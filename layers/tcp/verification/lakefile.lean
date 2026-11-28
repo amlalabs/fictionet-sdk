@@ -1215,7 +1215,6 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 
 
 @[default_target]
-<<<<<<< HEAD
 lean_lib TcpLayerTopCloseArrivePeerFinResidual
 
 @[default_target]
@@ -1228,32 +1227,22 @@ lean_lib TcpLayerTopTimersRowEmitActive
 lean_lib TcpLayerTopHandshakeSynRecvGoCong
 
 @[default_target]
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
 lean_lib TcpLayerTopDataArriveDuePlus
-<<<<<<< HEAD
-=======
-lean_lib TcpLayerTopRecordsPreservedArriveJoin
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveOpenData
->>>>>>> rebuild/agy-tcp-rowsplus-arrive-opendata
-=======
+
+@[default_target]
 lean_lib TcpLayerTopTimersDeferredOriginInv
->>>>>>> rebuild/agy-tcp-deferred-origin-inv
-=======
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynSent
->>>>>>> rebuild/agy-tcp-rowsplus-arrive-synsent
-=======
+
+@[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
->>>>>>> rebuild/agy-tcp-rowsplus-arrive-synrecv
-=======
+
+@[default_target]
 lean_lib TcpLayerTopTimersTickDeferredPlus
->>>>>>> rebuild/claude-tcp-16-tick-deferred-plus
-=======
+
+@[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveMatched
->>>>>>> rebuild/claude-tcp-16-arrive-matched-records

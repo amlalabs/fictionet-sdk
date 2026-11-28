@@ -1623,12 +1623,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]) (by rw [hshape])
         (fun ourSyn => TcpLayerTopRowReads.ourSynIss_of_same ourSyn
           (by rw [hshape]) (by rw [hshape]) htx)
-<<<<<<< HEAD
         (by rw [hshape]) (by rw [hshape])
-        (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) st)
-=======
-        (by rw [hshape]) (by rw [hshape]) (fun x => by rw [hshape]; exact x) st)
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+        (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) st)
       (fun hold => TcpLayerTopRowReads.probeSync_of_same hold (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by unfold TcpLayerTopRowReads.effProbeAny; rw [hag, hproto]))
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old (by rw [hshape]) (by rw [hshape])
@@ -1652,26 +1648,17 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (fun t => by rw [hproto]) (by rw [hag, hproto]) (by rw [hproto]))
       (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]))
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
       (fun old => TcpLayerTopRowReads.awaitedOpen_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx))
       (fun old => TcpLayerTopRowReads.awaitedQuiet_of_same old (by rw [hshape]) (by rw [hshape]) passive
         (by rw [hshape]) (by rw [hproto]))
-=======
       (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]))
       (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hag hproto)
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
       (fun old => TcpLayerTopRowReads.shiftOff_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]))
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]))
->>>>>>> rebuild/claude-tcp-16-idle-restart
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 

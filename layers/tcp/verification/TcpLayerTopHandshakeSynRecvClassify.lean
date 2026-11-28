@@ -628,11 +628,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                         have marked := TcpLayerArrive.crossing_arrived_result iR iM eR eM c1' sg ack st1 aw1
                           peer1 lifted1 cover1
                         obtain ⟨c1'', howe'', hform⟩ := hactcase hn hop
-<<<<<<< HEAD
-                        rw [hcc1, e3] at howe''
-=======
                         rw [howe'] at howe''
->>>>>>> rebuild/claude-tcp-fix-synrecv-reset-report
                         have e4 : c1' = c1'' := TcpLayerArrive.ok_inj howe''
                         rw [← e4, hb, hackf, marked] at hform
                         simp only [eq_self_iff_true, ↓reduceIte, bind_ok] at hform

@@ -64,12 +64,8 @@ theorem bytesSent_snoc_sent_zero {p : List Event} {tx : Tx} (noText : tx.seg.dat
 no text) keeps `SynSentFresh`, given the fields `SentCorePreserved` does not name
 (the delayed-ACK timer, the unacknowledged count, RCV.WND's edge, the timestamp
 byte count and its clock, the previous loss end, the ECN echo and timer hold, the
-<<<<<<< HEAD
-zero-window probe clock), our SYN (`ourSyn`), `recover` at the ISS (`recover`) and
-the first-segment handoff once the SYN is out (`handoff`). -/
-=======
-zero-window probe clock, the recovery phase) and our SYN (`ourSyn`). -/
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+zero-window probe clock), our SYN, the recover point, the first-segment handoff,
+and the recovery phase. -/
 theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx}
     {more : SendMore}
     (old : row.state = .SynSent → SynSentFresh row inc)
@@ -83,15 +79,11 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (ece : row'.ecn.ece_owed = row.ecn.ece_owed) (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since)
-<<<<<<< HEAD
     (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx]))
     (recover : row.congestion.recover = row.send.iss → row'.congestion.recover = row'.send.iss)
     (handoff : (row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None) →
-      row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None) :
-=======
-    (recovery : row'.congestion.recovery = row.congestion.recovery)
-    (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx])) :
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+      row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None)
+    (recovery : row'.congestion.recovery = row.congestion.recovery) :
     row'.state = .SynSent →
       SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro st
@@ -119,24 +111,14 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     probeSince
     (fun o => by rw [proto]; exact ourSyn o)
     (by show row'.incarnation.agreed.ecn = row.incarnation.agreed.ecn; rw [hcore.agreed_eq])
-<<<<<<< HEAD
     (by show row'.incarnation.opened = row.incarnation.opened; exact hcore.opened_eq)
-    recover handoff st
-=======
-    (by show row'.incarnation.opened = row.incarnation.opened; exact hcore.opened_eq) (fun x => by rw [recovery]; exact x)
-    st
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+    recover handoff (fun x => by rw [recovery]; exact x) st
 
 /-- `synSentFresh_after_sent` with its ten row fields from the native send: the
 segment is our SYN alone (`output.Conn.sent` of a plan with a SYN, no ACK and no
 text), so `TcpLayerTopTimersBurstSent.sent_synOnly_fields` keeps every one of them
-<<<<<<< HEAD
-(the row had no previous loss end, `SynSentFresh.prev_loss_zero`); `recover` and
-`handoff` as `synSentFresh_after_sent` takes them. -/
-=======
-(the row had no previous loss end, `SynSentFresh.prev_loss_zero`), and the send
-keeps the recovery phase (`SentCursor.recovery`). -/
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+(the row had no previous loss end, `SynSentFresh.prev_loss_zero`) and the recovery phase.
+The native send also carries the recover point and handoff. -/
 theorem synSentFresh_after_sent_syn
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -168,11 +150,7 @@ theorem synSentFresh_after_sent_syn
       planNoText (old st0).prev_loss_zero hsent
   obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor bR bM eR eM now row row' built hsent
   exact synSentFresh_after_sent old hcore noRst noText ack unack edge tsBytes tsAt prevLoss ece
-<<<<<<< HEAD
-    hold probeSince ourSyn recover handoff st
-=======
-    hold probeSince cursor.recovery ourSyn st
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+    hold probeSince ourSyn recover handoff cursor.recovery st
 
 end
 

@@ -433,7 +433,6 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
         (fun ho => by rw [hrow1, hack_s.1, hackI_owed]; exact ho)
   subst hrow1
   rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
-<<<<<<< HEAD
   all_goals try rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
   all_goals apply rowRecords_of_append_finAckOwed (es := []) old
   all_goals first
@@ -444,17 +443,6 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
     | exact hfinAck
     | exact id
     | simp
-=======
-  · exact rowRecords_of_append_finAckOwed (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
-      rfl rfl rfl rfl rfl hle_now rfl (fun st => absurd st hnss)
-      rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-      exact rowRecords_of_append_finAckOwed (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
-        rfl rfl rfl rfl rfl hle_now rfl (fun st => absurd st hnss)
-        rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-RECEIVED` row
 (preserving `SavedEst` via `ReopenKept.of_same`). -/
@@ -774,31 +762,22 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hproto_cw, ourSyns_cw])
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same old.2.1.synrecv_max
           hstate hiss hsmax
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same old.2.1.awaited_open
           hstate hcrossing (congrArg (·.scaling) hag) (congrArg (·.send_shift) hag)
           (TcpLayerTopRowReads.awaitedLogOk_of_eq (by rw [hproto_cw, rxs_cw])
             (by rw [hproto_cw, txs_cw]))
         awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same old.2.1.awaited_quiet
           hstate hcrossing (by rw [hproto_cw, passiveOpen_cw]) hece_eq
-          (by unfold ectEver; rw [hproto_cw, txs_cw]) }
-=======
+          (by unfold ectEver; rw [hproto_cw, txs_cw])
         syn_unseen := TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate hiss huna
           hprobe_seen
         synack_head := fun four ntw => by
           unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
           rw [hagreed, hproto_cw]
-          exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw)) }
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
-        shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag }
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+          exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw))
+        shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
           (by rw [hstSr]; exact conn.State.noConfusion) }
->>>>>>> rebuild/claude-tcp-16-idle-restart
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -1078,24 +1057,15 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_tw htw1
       awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
       awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv
-      awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv }
-=======
+      awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv
       syn_unseen := TcpLayerTopRowReads.synUnseen_of_tw htw1
-      synack_head := TcpLayerTopRowReads.synackHead_of_tw htw1 }
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
+      synack_head := TcpLayerTopRowReads.synackHead_of_tw htw1
       shift_off := fun _ _ off => by
         rw [hag1] at off ⊢
-        exact savedRec.shift_off off }
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+        exact savedRec.shift_off off
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [htw1]; exact conn.State.noConfusion) }
->>>>>>> rebuild/claude-tcp-16-idle-restart
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
 
@@ -1329,15 +1299,17 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (by rw [hag, hproto]) (by rw [hproto]))
       (fun hold => TcpLayerTopRowReads.synRecvMaxLe_of_same hold hstate
         (congrArg (·.iss) hsend) (congrArg (·.max) hsend))
-<<<<<<< HEAD
       (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold hstate
         (congrArg (·.crossing) hsendCold) (congrArg (·.scaling) hagRow)
         (congrArg (·.send_shift) hagRow) (by rw [hproto]; exact id))
       (fun hold => TcpLayerTopRowReads.awaitedQuiet_of_same hold hstate
         (congrArg (·.crossing) hsendCold) (by rw [hproto]) hece (by rw [hproto]))
-=======
+      (fun old => TcpLayerTopRowReads.synUnseen_of_same old hstate
+        (congrArg (·.iss) hsend) (congrArg (·.una) hsend) (congrArg (·.probe_seen) hretrans))
+      (fun old => TcpLayerTopRowReads.synackHead_of_log old hstate hag hproto)
       (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold hstate hagRow)
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+      (fun _ => TcpLayerTopRowReads.closingNoText_of_not_closing
+        (by rw [hstSr]; exact conn.State.noConfusion))
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)

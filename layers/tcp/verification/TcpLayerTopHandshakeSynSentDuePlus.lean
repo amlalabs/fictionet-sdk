@@ -223,35 +223,17 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl rfl hle_now rfl
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
-<<<<<<< HEAD
-        rfl rfl id id st)
+        rfl rfl id id id st)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-=======
-        rfl rfl id st)
-      rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-<<<<<<< HEAD
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
-      rfl rfl rfl rfl
-=======
       rfl rfl rfl rfl id
->>>>>>> rebuild/claude-tcp-16-idle-restart
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
-<<<<<<< HEAD
-          rfl rfl id id st)
+          rfl rfl id id id st)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-=======
-          rfl rfl id st)
-        rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-<<<<<<< HEAD
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
-        rfl rfl rfl rfl
-=======
         rfl rfl rfl rfl id
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
 theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
@@ -516,7 +498,6 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
         (fun hb => by rw [hproto_eq]; exact hb)
         hstamps_eq hprobe_since
         (fun hos => TcpLayerTopRowReads.ourSynIss_of_same hos hiss hsmax (by rw [hproto_eq]))
-<<<<<<< HEAD
         hecn_eq (keptParts .opened (by decide))
         (fun _ => by
           -- the RTO sets `recover` to SND.MAX - 1, and SYN-SENT has SND.MAX = ISS + 1
@@ -527,9 +508,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           apply UScalar.eq_of_val_eq
           omega)
         (TcpLayerTopRowReads.handoffSent_of_same hiss hsmax fields.handoff_eq)
-=======
-        hecn_eq (keptParts .opened (by decide)) (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+        (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     exact
       { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
           (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -564,26 +543,18 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hstSs]; exact fun h => nomatch h)
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
         awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv
-=======
-        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
->>>>>>> rebuild/claude-tcp-16-idle-restart
-          (by rw [hstSs]; exact fun h => nomatch h) }
-=======
+          (by rw [hstSs]; exact fun h => nomatch h)
         syn_unseen := TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate hiss huna
           hprobe_seen
         synack_head := TcpLayerTopRowReads.synackHead_of_log old.2.1.synack_head hstate hagreed
-          hproto_eq }
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
+          hproto_eq
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate
-          (keptParts .agreed (by decide)) }
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+          (keptParts .agreed (by decide))
+        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
+          (by rw [hstSs]; exact fun h => nomatch h) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
@@ -617,12 +588,8 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-<<<<<<< HEAD
     (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff)
     (hnoFast : row.congestion.recovery ≠ .Fast) :
-=======
-    (hinputs : TickRecordInputs laws config key cs slot row eff) :
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
@@ -1126,16 +1093,12 @@ structure SynSentDuePlusInputs {M Bf Rn Rw Ow : Type}
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInvPlus mem laws config key s cs l →
     SlotSome mem s slot row → row.state = .SynSent →
-<<<<<<< HEAD
     TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now)
   /-- Minimal `SynSentFresh.prev_loss_zero` guard across the first SYN RTO tick
   (automatically discharged by `noFast_of_syn_resent` once `1 < ourSyns.length`). -/
   noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
     SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     row.congestion.recovery ≠ .Fast
-=======
-    TickRecordInputs laws config key cs slot row (effNow s now)
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
   /-- `Layer.prepare` totality for `0 < owed_len` on the ticked host `after`. -/
   prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
     TcpTopInvPlus mem laws config key after l' h →

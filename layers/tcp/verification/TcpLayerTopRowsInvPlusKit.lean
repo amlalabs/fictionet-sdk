@@ -268,14 +268,10 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
             (fun tr e q => tsState_snoc_quiet_entry inc.agreed tr e q) _ es quiet)
         (by unfold ourSyns; rw [htx]))
       (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old state (by rw [send]) (by rw [send]))
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
       (fun old => TcpLayerTopRowReads.awaitedOpen_of_same old state sendCold.crossing
         (by rw [agreedRow]) (by rw [agreedRow]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx))
       (fun old => TcpLayerTopRowReads.awaitedQuiet_of_same old state sendCold.crossing passive ece
         (by unfold ectEver; rw [htx]))
-=======
       (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u state (by rw [send]) (by rw [send])
         probeSeen)
       (fun hd => by
@@ -284,13 +280,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         change TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed (proj (entries inc'.log))
         rw [log]
         exact synAckHead_append_quiet inc.agreed _ es quiet hd)
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
       (fun old => TcpLayerTopRowReads.shiftOff_of_agreed old state agreedRow)
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
       closingNoText
->>>>>>> rebuild/claude-tcp-16-idle-restart
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)
@@ -435,18 +426,9 @@ theorem rowRecords_of_bump {Bf Rn : Type}
     RowRecords lwE { row with now := x } inc :=
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
-<<<<<<< HEAD
-      rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id st)
+      rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-=======
-      rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id st)
-    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-<<<<<<< HEAD
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
-    rfl rfl rfl rfl
-=======
     rfl rfl rfl rfl id
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 theorem lastRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

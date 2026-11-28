@@ -36,14 +36,9 @@ theorem crossingRowOk_of_records : TcpLayerTopHandshakeSynSentCrossingArrive.Cro
 /-- **`SynSentRemainder` over the carried relation.** The unsent arm (named), the due
 arm through `synSentRemainder_of_plus` with the post-tick continuations
 `process_after_tick` and `takenEmpty_of_process`, and the quiet split
-<<<<<<< HEAD
 `arrive_synSent_process`. Named inputs: `unsent`, the tick record inputs, `noFast`
 (`SynSentDuePlusInputs`), `pathRoom`, `react`, `text` and `stampsOff` (the ticked
 SYN-SENT row's Timestamps off, `SynSentStampsOff`). -/
-=======
-`arrive_synSent_process`. Named inputs: `unsent`, the tick record inputs
-(`SynSentDuePlusInputs`), `pathRoom`, `react` and `text`. -/
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
 theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -75,14 +70,10 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
-<<<<<<< HEAD
       TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now))
     (noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
       row.congestion.recovery ≠ .Fast)
-=======
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row (effNow s now))
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk)
@@ -90,12 +81,8 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
     SynSentRemainder mem laws config key s l h now :=
   TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare unsent
     { tickInputs := tickInputs
-<<<<<<< HEAD
       noFast := noFast
       prepareAfter := prepareAfter
-=======
-      prepareAfter := fun Ha pos => prepareAfter Ha.toRel pos
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
       processOwedPos := fun proto dg src dst net bytes decoded sy slot current _ Ha clock
           addresses network datagram decode unicast syns admitted find selected state _ sent quiet
           process =>
@@ -152,14 +139,10 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
-<<<<<<< HEAD
       TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now))
     (noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
       row.congestion.recovery ≠ .Fast)
-=======
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row (effNow s now))
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk)
@@ -191,13 +174,9 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         (effNow s now) hPlus.toRel hpos (prepareTotal (effNow s now) hPlus)
   exact connected_synSent_of_remainder H.toRel prepare
-<<<<<<< HEAD
     (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text
       stampsOff)
     stampsOff
-=======
-    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs pathRoom react text)
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 

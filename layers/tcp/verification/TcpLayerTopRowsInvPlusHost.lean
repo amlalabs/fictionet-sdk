@@ -2929,7 +2929,6 @@ private theorem deferred_row_arm_step_plus
                     (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
                     (by rw [hshape]) hps
                     (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hshape]) (by rw [hshape]) (by rw [hproto]))
-<<<<<<< HEAD
                     (by rw [hshape]) (by rw [hshape])
                     (fun h => by rw [hshape]; exact h)
                     (fun _ hlt => by
@@ -2938,10 +2937,7 @@ private theorem deferred_row_arm_step_plus
                       change row.send.iss.val < row.send.max.val at hlt
                       have e1 := congrArg UScalar.val huna
                       have e2 := congrArg UScalar.val huna_iss
-                      omega) hss
-=======
-                    (by rw [hshape]) (by rw [hshape]) (fun x => by rw [hshape]; exact x) hss
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+                      omega) (fun h => by rw [hshape]; exact h) hss
                 probe_sync := TcpLayerTopRowReads.probeSync_of_same reads0.probe_sync
                   hst_arm (by rw [hshape]) (by rw [hshape])
                   (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto])
@@ -2969,28 +2965,19 @@ private theorem deferred_row_arm_step_plus
                   (by rw [hproto]) (by rw [hproto])
                 synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same reads0.synrecv_max
                   hst_arm (by rw [hshape]) (by rw [hshape])
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
                 awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
                   (fun h => by rw [hproto]; exact h)
                 awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same reads0.awaited_quiet hst_arm
-                  (by rw [hshape]) (by rw [hproto]) (by rw [hshape]) (by rw [hproto]) }
-=======
+                  (by rw [hshape]) (by rw [hproto]) (by rw [hshape]) (by rw [hproto])
                 syn_unseen := TcpLayerTopRowReads.synUnseen_of_same reads0.syn_unseen hst_arm
                   (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
                 synack_head := TcpLayerTopRowReads.synackHead_of_log reads0.synack_head hst_arm rfl
-                  hproto }
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
+                  hproto
                 shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hst_arm
-                  (by rw [hshape]) (by rw [hshape]) }
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+                  (by rw [hshape]) (by rw [hshape])
                 closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) }
->>>>>>> rebuild/claude-tcp-16-idle-restart
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
               (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
               hent (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3771,14 +3758,11 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           hstep.ecn_ece hstep.ecn_th (by rw [hproto]; exact id)
           (by rw [hpres.agreed]) hstep.retrans_probe
           (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto]))
-<<<<<<< HEAD
           (by rw [hpres.agreed]) hpres.opened
           (TcpLayerTopRowReads.recoverIss_of_same (by rw [hpres.congestion]) (by rw [hpres.send]))
           (TcpLayerTopRowReads.handoffSent_of_same (by rw [hpres.send]) (by rw [hpres.send])
             hkept.first_handoff)
-=======
-          (by rw [hpres.agreed]) hpres.opened (fun x => by rw [hpres.congestion]; exact x)
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+          (fun h => by rw [hpres.congestion]; exact h)
         probe_sync := TcpLayerTopRowReads.probeSync_of_same reads0.probe_sync
           hpres.state hkept.probe_seen hstep.probe_ans_eq
           (by unfold TcpLayerTopRowReads.effProbeAny; rw [hagreed, hproto])
@@ -3809,29 +3793,20 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
             (by rw [hproto]) synRecv passive awaited stamps offered
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same reads0.synrecv_max
           hpres.state (by rw [hpres.send]) (by rw [hpres.send])
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open hpres.state
           (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
           (by rw [hpres.agreed]) (by rw [hpres.agreed]) (fun h => by rw [hproto]; exact h)
         awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same reads0.awaited_quiet hpres.state
           (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc]) (by rw [hproto])
-          hstep.ecn_ece (by rw [hproto]) }
-=======
+          hstep.ecn_ece (by rw [hproto])
         syn_unseen := TcpLayerTopRowReads.synUnseen_of_same reads0.syn_unseen hpres.state
           (by rw [hpres.send]) (by rw [hpres.send]) hkept.probe_seen
         synack_head := TcpLayerTopRowReads.synackHead_of_log reads0.synack_head hpres.state hagreed
-          hproto }
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
+          hproto
         shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hpres.state
-          (by rw [hpres.agreed]) (by rw [hpres.agreed]) }
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+          (by rw [hpres.agreed]) (by rw [hpres.agreed])
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
           hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send_buffer]) }
->>>>>>> rebuild/claude-tcp-16-idle-restart
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -6581,12 +6556,11 @@ theorem open_active_records_fields {B E : Type}
   obtain ⟨⟨rmss, smss⟩, hmss, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨cg1, hcg1, h⟩ := bind_ok_inv h
-<<<<<<< HEAD
   have hrec1 : cg1.recover = s1.incarnation.send.iss := by
     unfold congestion.Congestion.opened at hcg1
     obtain ⟨c0, -, hc⟩ := bind_ok_inv hcg1
     obtain rfl := ok_inj hc
-=======
+    rfl
   have hcg1_rec : cg1.recovery = .None := by
     unfold congestion.Congestion.opened congestion.Congestion.new at hcg1
     obtain ⟨out, hout, hcg1⟩ := bind_ok_inv hcg1
@@ -6594,17 +6568,12 @@ theorem open_active_records_fields {B E : Type}
     obtain ⟨_, _, hout⟩ := bind_ok_inv hout
     obtain rfl := ok_inj hout
     obtain rfl := ok_inj hcg1
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
     rfl
   obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
   rw [hm2, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-<<<<<<< HEAD
-  exact ⟨hrec1, hs1_f⟩
-=======
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩ := hs1_f
-  exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, hcg1_rec⟩
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+  exact ⟨hrec1, f1, f2, f3, f4, f5, f6, f7, f8, f9, hcg1_rec⟩
 
 /-- Every freshly active-opened `SynSent` row satisfies `RowRecords` and `SavedEst`
 against any singleton `[inc]` with `inc.carried = []` and
@@ -6633,13 +6602,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   obtain ⟨_, _, _, _, _, _, hr'_rto_eq, _, _, _, _, _, _, _, hr'_stamps_off, _, _, _, hr'_ps, _, _,
     hr'_prb, hr'_pa, hr'_karn, _, hr'_ecn_off, _⟩ :=
     TcpLayerTopHandshakeOpen.open_active_extra_spec bR bM eR eM lwB c row' ends eff hcl href hoa
-<<<<<<< HEAD
-  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin⟩ :=
+  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery⟩ :=
     open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa
-=======
-  obtain ⟨hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin,
-    hr'_rec⟩ := open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
   have hent : entries inc.log = [.user t (.openActive la b rem)] := by
     show entries (inc.carried ++ inc.own) = _; rw [hcar, hown]; rfl
   have hproto : inc.proto = [] := by
@@ -6697,17 +6661,14 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
           our_syn := fun _ hfind => by rw [hproto] at hfind; cases hfind
           ecn_off := hr'_ecn_off
           active := hr'_op
-<<<<<<< HEAD
           recover_iss := hr'_rec
           handoff_sent := fun hlt => by
             change row'.send.iss.val < row'.send.max.val at hlt
-            rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _) }
-=======
+            rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
           not_fast := by
             change row'.congestion.recovery ≠ .Fast
-            rw [hr'_rec]
+            rw [hr'_recovery]
             exact fun e => nomatch e }
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
       probe_sync := fun _ =>
         ⟨by change row'.retrans.probe_seen = true ↔ _; rw [hr'_pseen, hproto]; simp [withPrefix, withPrefixAux],
          fun hpa => by change row'.probe_answered = .Yes at hpa; rw [hr'_pa] at hpa; cases hpa⟩
@@ -6720,25 +6681,16 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_far hr'_ta
       awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv (by rw [hrts_st]; simp)
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hrts_st]; simp)
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
       awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv (by rw [hrts_st]; simp)
-      awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv (by rw [hrts_st]; simp) }
-=======
+      awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv (by rw [hrts_st]; simp)
       syn_unseen := TcpLayerTopRowReads.synUnseen_of_probe_false
         (by change row'.retrans.probe_seen = false; exact hr'_pseen)
       synack_head := TcpLayerTopRowReads.synackHead_of_head (by
         unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
         rw [hproto]
-        exact TcpLayerTopRowSynUnacked.head_nil _) }
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
-      shift_off := TcpLayerTopRowReads.shiftOff_of_synSent hrts_st }
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+        exact TcpLayerTopRowSynUnacked.head_nil _)
+      shift_off := TcpLayerTopRowReads.shiftOff_of_synSent hrts_st
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by rw [hrts_st]; simp) }
->>>>>>> rebuild/claude-tcp-16-idle-restart
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
