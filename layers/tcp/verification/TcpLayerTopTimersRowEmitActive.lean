@@ -5059,11 +5059,14 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     · rw [e] at h; cases h
     · rw [e] at h; cases h
     · rw [e] at h; cases h
-  have hpo_eq_sr : row.state = .SynReceived →
-      passiveOpen (inc.proto ++ [.sent tx]) = passiveOpen inc.proto := by
+  have hpo_eq_sr : passiveOpen (inc.proto ++ [.sent tx]) = passiveOpen inc.proto := by
+    unfold passiveOpen
+    rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
+  have initial_eq_sr : row.state = .SynReceived →
+      (ourSyns (inc.proto ++ [.sent tx])).any (·.isInitialSyn) =
+        (ourSyns inc.proto).any (·.isInitialSyn) := by
     intro hsr
     have hnis := hno_init_syn_in_synRecv hsr
-    unfold passiveOpen
     rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, List.any_append]
     cases hsyn : tx.seg.isSyn <;> simp [hsyn, hnis]
   have hca_eq_sr : row.state = .SynReceived →
@@ -5134,12 +5137,12 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       crossing_taken := fun hsr' hpo' hne' => by
         have hsr0 := hst_synRecv hsr'
         rw [hproto2, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent]
-        rw [hproto2, hpo_eq_sr hsr0] at hpo'
+        rw [hproto2, initial_eq_sr hsr0] at hpo'
         exact hrr0.crossing_taken hsr0 hpo' (by rw [← hcrossing_eq]; exact hne')
       crossing_awaited := fun hsr' hpo' haw' => by
         have hsr0 := hst_synRecv hsr'
         rw [hproto2, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent, hca_eq_sr hsr0]
-        rw [hproto2, hpo_eq_sr hsr0] at hpo'
+        rw [hproto2, hpo_eq_sr] at hpo'
         exact hrr0.crossing_awaited hsr0 hpo' (by rw [← hcrossing_eq]; exact haw')
       unsent_wnd := hunsent_wnd
       unsent_crossing := fun hsr' hmi' => by
@@ -5155,7 +5158,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       awaited_syns := fun hsr' hpo' haw' => by
         have hsr0 := hst_synRecv hsr'
         rw [hproto2] at hpo' ⊢
-        have hpo0 : passiveOpen inc.proto = false := (hpo_eq_sr hsr0) ▸ hpo'
+        have hpo0 : passiveOpen inc.proto = false := hpo_eq_sr ▸ hpo'
         obtain ⟨hpirs0, houri0⟩ := hrr0.awaited_syns hsr0 hpo0 (hcrossing_eq ▸ haw')
         refine ⟨fun theirs hth => ?_, hawaited_our hsr' hpo' haw' houri0⟩
         rw [TcpLayerTopTimersSendRfc.rxs_snoc_sent] at hth
@@ -5182,7 +5185,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       awaited_quiet := by
         intro hsr' hpo' haw'
         have hsr0 := hst_synRecv hsr'
-        rw [hproto2, hpo_eq_sr hsr0] at hpo'
+        rw [hproto2, hpo_eq_sr] at hpo'
         obtain ⟨hece, hect⟩ := hrr0.awaited_quiet hsr0 hpo' (hcrossing_eq ▸ haw')
         refine ⟨hece_eq.trans hece, ?_⟩
         unfold ectEver
