@@ -2682,7 +2682,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     have e_pa : c'.probe_answered = c2.probe_answered := by rw [hc', shape6, hc5s]
     have hissu : c2.send.iss.val < c2.send.una.val := by
       rw [iss2, una2]
-      have hadv' : opened.send.una < ack0 := advancing
+      have hadv' : opened.send.una.val < ack0.val := advancing
       simp only [hadv', ↓reduceIte]
       have : c.send.iss.val ≤ c.send.una.val := issUna
       have : c.send.una.val < ack0.val := advancing
