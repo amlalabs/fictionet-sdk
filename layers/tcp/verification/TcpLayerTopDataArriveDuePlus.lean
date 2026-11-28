@@ -300,10 +300,11 @@ private theorem rowRecords_open_calm_tick
       (r2stEq : rowI.state = row.state) (r2finEq : rowI.recv.fin = row.recv.fin)
       (r2ackEq : rowI.timers.ack = row.timers.ack) (r2owedEq : rowI.ack_owed = row.ack_owed)
       (hnow1 : row.now.val ≤ row1.now.val)
-      (rtEq : row1.timers.retransmit = row.timers.retransmit),
+      (rtEq : row1.timers.retransmit = row.timers.retransmit)
+      (trEq : row1.send_cold.timer_resent_end = row.send_cold.timer_resent_end),
       RowRecords (runsLaw laws) row1 inc := by
     intro stEq sendEq recEq limEq retEq karnEq rttEq lastEq kaEq prEq paEq agEq ecnEq chEq
-      pmEq lfsEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 rtEq
+      pmEq lfsEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 rtEq trEq
     have hissEq : row1.send.iss = row.send.iss := congrArg (·.iss) sendEq
     have hunaEq : row1.send.una = row.send.una := congrArg (·.una) sendEq
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
@@ -333,6 +334,7 @@ private theorem rowRecords_open_calm_tick
           (congrArg (·.first_handoff) retEq) (congrArg (·.una_since) retEq) rtEq)
         (fun fc => flightCover_of_same fc (fun four => stEq ▸ four) sendEq lfsEq rfl
           ⟨[], (List.append_nil _).symm⟩)
+        trEq
     · exact
         { ka_off_probes := kaOffProbes_of_same old.2.1.ka_off_probes stEq kaEq prEq
           tw_probes_zero := twProbesZero_of_same old.2.1.tw_probes_zero stEq prEq
@@ -379,10 +381,10 @@ private theorem rowRecords_open_calm_tick
   subst hrow1
   rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
   · exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl hle_now rfl
+      rfl rfl rfl rfl rfl hle_now rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        rfl rfl rfl rfl rfl hle_now rfl
+        rfl rfl rfl rfl rfl hle_now rfl rfl
 
 /-- Preserved fields outside `TickRtoShape` needed by open-data `RowRecords`. -/
 private theorem open_rto_backoff_extra_fields
@@ -477,7 +479,7 @@ private theorem rowRecords_open_rto_backoff
     _, _, _, _, _, _, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
     hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, _, _,
-    hecn, hcong, _, fields, _, _, keptParts⟩ :=
+    hecn, hcong, hloss, fields, _, _, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -611,7 +613,10 @@ private theorem rowRecords_open_rto_backoff
         flight_cover := flightCover_of old.1.flight_cover (fun _ => hft) hiss
           (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by
             rw [show row1.send.fin = row.send.fin from keptParts .sendFin (by decide)]; exact hp)
-          (Nat.le_of_eq (by rw [hlfs])) hagreed ⟨es, hentries⟩ }
+          (Nat.le_of_eq (by rw [hlfs])) hagreed ⟨es, hentries⟩
+        resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
+          old.1.resent_sync (fun _ => hft) hft issUna houtstanding heo hiss huna hsmax hloss.1
+          hcong.2.2.2.1 hagreed hlog_cons hquiet }
   have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
   have hecn_eq : row1.agreed.ecn = row.agreed.ecn := congrArg (·.ecn) hag
   have hstamps_eq : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hag
@@ -811,7 +816,10 @@ private theorem rowRecords_open_ecn_release
             exact syn_prefix_sync_snoc_timer inc.agreed _ clk.val (old.1.deferred_origin hft).syn_prefix_sync)
         una_since_far := UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq])
         flight_cover := flightCover_of_same old.1.flight_cover (fun _ => hft) hsend1
-          (congrArg (·.largest_flight_segment) hsc1) hagreed ⟨_, hentries⟩ }
+          (congrArg (·.largest_flight_segment) hsc1) hagreed ⟨_, hentries⟩
+        resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
+          (congrArg (·.timer_resent_end) hsc1) (congrArg (·.recovery) hcong1)
+          (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h) }
     have hece1 : row1.ecn.ece_owed = row.ecn.ece_owed := by
       rw [hrow1, hr2eq]; exact congrArg (·.ece_owed) ecnEq
     have hreads1 : RowReads row1 inc' :=
@@ -1441,7 +1449,10 @@ private theorem rowRecords_open_deferred_backoff
             rw [hwf.send, hprobe_since1]
             exact (old.1.deferred_origin hft).probe hft huna hdef armed o ho }
       una_since_far := old.1.una_since_far.of_armed hft (Or.inr hdef) armed hus1
-      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hwf.send, huna])) }
+      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
+      resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
+        (by rw [hwf.send_cold]) (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo hagreed
+        hlog_cons hquiet }
   have hfinAck : FinAckOwed row1 := by
     intro _ _ fin1 neFar1
     rcases hwf.timers_ack_cases with hfar | hsame
