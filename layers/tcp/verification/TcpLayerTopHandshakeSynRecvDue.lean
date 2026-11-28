@@ -1541,7 +1541,8 @@ theorem arriveObl_of_open_tick_taken {M Bf Rn Rw Ow : Type}
     harr_s (by simpa only [answer] using hRel_s) hAt_suf hOT_suf
 
 /-- When `0 < s.owed_len.val`, lift ANY `ArriveObl` (both `Taken` and `Offered`)
-on the open-ticked host `after` back to `ArriveObl` on `s`. -/
+on the open-ticked host `after` back to `ArriveObl` on `s` when control-only
+classification for a refused segment carries back to the original log. -/
 theorem arriveObl_of_open_tick_owed_pos {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1550,12 +1551,7 @@ theorem arriveObl_of_open_tick_owed_pos {M Bf Rn Rw Ow : Type}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {ce : Bool}
-    {slot : Usize} {row current : conn.Conn Bf Rn}
-    (hRel_s : TcpTopRel mem laws config key s l h)
-    (hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some slot))
-    (hslot_s : SlotSome mem s slot row)
-    (hsr_s : row.state = .SynReceived) (hsent_s : row.send.iss.val < row.send.max.val)
+    {slot : Usize} {current : conn.Conn Bf Rn}
     (howed_pos : 0 < s.owed_len.val)
     (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
@@ -1598,7 +1594,11 @@ theorem arriveObl_of_open_tick_owed_pos {M Bf Rn Rw Ow : Type}
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (hnoRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
+    (hcontrol :
+      (tcpHostForm config.receive_bytes key).controlOnly (l ++ events)
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) →
+      (tcpHostForm config.receive_bytes key).controlOnly l
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hobl : ArriveObl mem laws config key after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
@@ -1628,16 +1628,14 @@ theorem arriveObl_of_open_tick_owed_pos {M Bf Rn Rw Ow : Type}
   have hclkAfter : (tcpHostForm config.receive_bytes key).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock
     rw [← hRel_after.clock_inv.clock_eq, hafter_clk, Nat.max_self]
-  rcases hbranch with ⟨suffix, hRel_final, hAt_suf, hOT_suf, _, _⟩ | ⟨_, _, _, suffix, hRel_off, hAt_off, hOT_off⟩
+  rcases hbranch with ⟨suffix, hRel_final, hAt_suf, hOT_suf, _, _⟩ | ⟨_, _, hctrl, suffix, hRel_off, hAt_off, hOT_off⟩
   · have hRel_s' := tcpTopRel_of_rowsEquiv hobs_final hRel_final
     rw [hclkAfter] at hAt_suf hOT_suf
     exact TcpLayerTopCloseArriveTwListener.finish_after_listener now eff _ heff_clk hAt_tick hOT_tick
       harr_s (by simpa only [answer] using hRel_s') hAt_suf hOT_suf
-  · have hctrl_s := synRecv_sent_controlOnly (proto := proto) hRel_s hslot_s hsr_s hsent_s haddr hnet hbytes hdec
-      hseg hfind_s hnoRst
-    have hRel_s' := tcpTopRel_of_rowsEquiv hobs_final hRel_off
+  · have hRel_s' := tcpTopRel_of_rowsEquiv hobs_final hRel_off
     rw [hclkAfter] at hAt_off hOT_off
-    refine ⟨.Done, final_s0, harr_s, trivial, Or.inr ⟨rfl, hprep howed_pos, hctrl_s,
+    refine ⟨.Done, final_s0, harr_s, trivial, Or.inr ⟨rfl, hprep howed_pos, hcontrol hctrl,
       events ++ suffix, by simpa only [← List.append_assoc] using hRel_s', ?_, ?_⟩⟩
     · rw [← heff_clk]
       intro ev hev t ht
@@ -3947,10 +3945,12 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
                 fun _ hact => inputs.twChallenge hRel_after hact htw⟩
               hord
               (fun cs1 inc1 c' rx clk hact hstay => inputs.twStay hRel_after hact htw hstay))
-      exact arriveObl_of_open_tick_owed_pos rel hfind hslot hsr hsent hposRst.1 prepare hs0_clk
+      exact arriveObl_of_open_tick_owed_pos hposRst.1 prepare hs0_clk
         hafter_clk heff_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
         hfind_s0 htick hfind_after hslot_after hnotEst hneCl hnotWake hnotFar hnowEq hRel_after
-        hAt hOT hpublic hposRst.2 htwLive
+        hAt hOT hpublic
+        (fun _ => synRecv_sent_controlOnly rel hslot hsr hsent haddr hnet hbytes hdec
+          hsg hfind hposRst.2) htwLive
     · -- Either `s.owed_len.val = 0` or `RST = true`: lift `twTakenEmptyQueue` directly via `arriveObl_of_open_tick_taken`.
       have hcond : after.owed_len.val = 0 ∨
           ∀ decoded' seg', TcpLayerTopCloseArriveReopen.ReopenInput mem after (.Upward (.Transport proto dg))
@@ -4056,10 +4056,12 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
         cases h0 : ((sg'.flags &&& arrive.RST) != 0#u8)
         · rfl
         · simp [h0] at hwr_ok
-      exact arriveObl_of_open_tick_owed_pos rel hfind hslot hsr hsent hpos_s prepare hs0_clk
+      exact arriveObl_of_open_tick_owed_pos hpos_s prepare hs0_clk
         hafter_clk heff_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
         hfind_s0 htick hfind_after hslot_after hnotEst hneCl hnotWakeVal hnotFar hnowEq hRel_after
-        hAt hOT hpublic hnoRst' huntaken
+        hAt hOT hpublic
+        (fun _ => synRecv_sent_controlOnly rel hslot hsr hsent haddr hnet hbytes hdec
+          hsg hfind hnoRst') huntaken
     · -- Taken on `after`: split on `crossing = .Awaited`, else classify `arrive_open_with`!
       by_cases hawaited : current.incarnation.send_cold.crossing = .Awaited
       · have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
