@@ -2412,6 +2412,7 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
       syn_recv_passive := fun hsr => by rw [hproto, hshape]; exact hm.syn_recv_passive (hst ▸ hsr)
       syn_recv_reopened := fun hsr hre => by rw [hshape]; exact hm.syn_recv_reopened (hst ▸ hsr) hre
       syn_recv_not_resumed := fun hsr => hm.syn_recv_not_resumed (hst ▸ hsr)
+      syn_recv_crossing_offer := by rw [hproto, hshape]; exact hm.syn_recv_crossing_offer
       syn_recv_listen_carried := fun hsr hop' hftw => by
         rw [hshape] at hop' hftw
         have hsr0 : row.state = .SynReceived := hst ▸ hsr
@@ -4395,6 +4396,15 @@ private theorem rmi_snoc_status_or_setting
       syn_recv_passive := fun hsr => by rw [hproto, hpres.opened, hpres.reopen]; exact hrm.syn_recv_passive (hst ▸ hsr)
       syn_recv_reopened := fun hsr hre => by rw [hpres.reopen]; exact hrm.syn_recv_reopened (hst ▸ hsr) hre
       syn_recv_not_resumed := fun hsr => hrm.syn_recv_not_resumed (hst ▸ hsr)
+      syn_recv_crossing_offer := by
+        rw [hproto]
+        have hcross : row'.send_cold.crossing = row.send_cold.crossing :=
+          congrArg conn.SendCold.crossing hsc
+        intro hsr hcr
+        have hoff := (hstep.syn_opts_ok
+          ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inr ⟨hsr, hcr⟩))).1
+        exact TcpLayerTopInv.synRecvCrossingOffer_of_same hrm.syn_recv_crossing_offer hst hcross
+          hoff rfl hsr hcr
       syn_recv_listen_carried := fun hsr hop' hftw => by
         have hsr0 : row.state = .SynReceived := hst ▸ hsr
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hrm.syn_recv_listen_carried hsr0 (hpres.opened ▸ hop') (hpres.reopen ▸ hftw)
@@ -7148,6 +7158,7 @@ private theorem step_fresh_open_passive_plus
       syn_recv_passive := fun h0 => by rw [hr'_st] at h0; cases h0
       syn_recv_reopened := fun h0 => by rw [hr'_st] at h0; cases h0
       syn_recv_not_resumed := fun h0 => by rw [hr'_st] at h0; cases h0
+      syn_recv_crossing_offer := fun h0 _ => by rw [hr'_st] at h0; cases h0
       syn_recv_listen_carried := fun h0 => by rw [hr'_st] at h0; cases h0
       agreed_scaling_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       live_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
