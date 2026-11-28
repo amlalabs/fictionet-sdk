@@ -4262,7 +4262,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         · exact h0
         · rw [hnew_octets]
           have hmax_le : row.send.max.val ≤ max row.send.max.val pl.seq.val := Nat.le_max_left _ _
-          omega
+          exact Nat.sub_eq_zero_of_le
+            (Nat.le_trans hle (Nat.le_trans hle_m (Nat.le_trans hru_le0 hmax_le)))
       have := h_m (Nat.le_trans hde_mono hle_m)
       omega
   have h7 : (row.send.una.val < row.ecn.reduced_until.val ∨
