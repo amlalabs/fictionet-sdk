@@ -298,9 +298,9 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     have hk : keptPeerFin c1 = none :=
       (keptPeerFin_none_iff c1).2 (fun ⟨h, _, _⟩ => by rw [hfinT] at h; cases h)
     have e1 : boardOf (lwE.view c1.early.rows) c1.early.len = [] := by
-      rw [hlen0] <;> exact boardOf_zero
+      rw [hlen0]; exact boardOf_zero
     have hqnil : x.d.queued = [] := by
-      rw [hq, e1, hk] <;> rfl
+      rw [hq, e1, hk]; rfl
     unfold ReceiveQueueOk
     rw [hqnil]
     cases receiveArrival a p (receiveState a p) x with
