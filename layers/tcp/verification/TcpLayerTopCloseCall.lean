@@ -722,10 +722,14 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
 <<<<<<< HEAD
+<<<<<<< HEAD
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
 =======
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+>>>>>>> rebuild/claude-tcp-16-idle-restart
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -798,6 +802,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [iss, smax]
     exact old.synrecv_max (sr' st)
 <<<<<<< HEAD
+<<<<<<< HEAD
   · intro st aw
     obtain ⟨hlog, hsh⟩ := old.awaited_open (sr' st) (marker ▸ aw)
     rw [hproto]
@@ -814,6 +819,12 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [agreedRow] at off ⊢
     exact old.shift_off four0 ss0 off
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+  · intro st
+    exfalso
+    rw [state] at st
+    rcases sync with h | h | h <;> rw [h] at st <;> simp [TcpLayerTopCloseSpec.finQueuedState] at st
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log

@@ -1647,6 +1647,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]))
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       (fun old => TcpLayerTopRowReads.awaitedOpen_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx))
       (fun old => TcpLayerTopRowReads.awaitedQuiet_of_same old (by rw [hshape]) (by rw [hshape]) passive
@@ -1660,6 +1661,10 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old => TcpLayerTopRowReads.shiftOff_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]))
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+      (fun old => TcpLayerTopRowReads.closingNoText_of_same old (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]))
+>>>>>>> rebuild/claude-tcp-16-idle-restart
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 

@@ -5042,12 +5042,16 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hawaited_fresh : TcpLayerTopRowReads.AwaitedFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hsynrecv_max : TcpLayerTopRowReads.SynRecvMaxLe row')
 <<<<<<< HEAD
+<<<<<<< HEAD
     (hsyn_unseen : row'.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen row')
     (hfour_back : HasFourTuple row'.state → HasFourTuple row.state)
     (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait) :
 =======
     (hshift_off : TcpLayerTopRowReads.ShiftOff row') :
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row') :
+>>>>>>> rebuild/claude-tcp-16-idle-restart
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5173,6 +5177,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       synrecv_max := hsynrecv_max
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := by
         intro hsr' haw'
         obtain ⟨hlog, hshift⟩ := hrr0.awaited_open (hst_synRecv hsr') (hcrossing_eq ▸ haw')
@@ -5204,6 +5209,9 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
 =======
       shift_off := hshift_off }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+      closing_no_text := hclosing_no_text }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 end OwedCongSendRulesAndRowReads
 

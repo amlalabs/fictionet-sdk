@@ -537,7 +537,11 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
     (hack : row'.ack_owed = row.ack_owed)
     (hlastAck : row'.last_ack_sent = row.last_ack_sent)
     (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+<<<<<<< HEAD
     (hcong : row'.congestion = row.congestion) :
+=======
+    (hbuf : row'.send_buffer = row.send_buffer) :
+>>>>>>> rebuild/claude-tcp-16-idle-restart
     RowReads row' inc where
   ka_off_probes := fun four hfar => by
     rw [hst] at four; rw [hka] at hfar; rw [hprobes]; exact h.ka_off_probes four hfar
@@ -591,6 +595,7 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
     (by rw [hsend]) (by rw [hsend])
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
   awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same h.awaited_open hst
     (congrArg conn.SendCold.crossing hscold) (congrArg conn.Agreed.scaling hag)
     (congrArg conn.Agreed.send_shift hag) id
@@ -604,6 +609,10 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
 =======
   shift_off := TcpLayerTopRowReads.shiftOff_of_agreed h.shift_off hst hag
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+  closing_no_text := TcpLayerTopRowReads.closingNoText_of_same h.closing_no_text hst
+    (by rw [hsend]) (by rw [hsend]) (by rw [hbuf])
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecords (runsLaw laws) row inc)
@@ -632,11 +641,16 @@ private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc 
     (hsack : row'.sacked = row.sacked)
     (hack : row'.ack_owed = row.ack_owed)
     (hlastAck : row'.last_ack_sent = row.last_ack_sent)
-    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
+    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (hbuf : row'.send_buffer = row.send_buffer) :
     RowRecords (runsLaw laws) row' inc :=
   ⟨rowRecovery_of_unchanged h.1 hst hag hsend hscold hretrans hcong hkarn hrtt hlastSend,
     rowReads_of_unchanged h.2.1 hst hka hprobes hag hece hhold hretrans hnow hchal hackT hsend
+<<<<<<< HEAD
       hscold hrecv hrcold hpa hopen hpent hack hlastAck hoffer hcong,
+=======
+      hscold hrecv hrcold hpa hopen hpent hack hlastAck hoffer hbuf,
+>>>>>>> rebuild/claude-tcp-16-idle-restart
     h.2.2.1.of_same (fun f l => ⟨hst ▸ f, hst ▸ l⟩) (congrArg conn.Ends.network hends)
       (congrArg conn.SendCold.path_mss hscold) (congrArg congestion.Congestion.mss hcong)
       (congrArg conn.Agreed.stamps hag) (fun _ => rfl),
@@ -960,7 +974,7 @@ theorem rto_gap_obstructed_of_owes
     recordsInv_replace mem hrec hslot hwrite rfl fun hlast =>
       { last := fun inc hi =>
           rowRecords_of_unchanged mem (hlast.last inc hi)
-            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         saved := hlast.saved }
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r0 inc hact hret => by
@@ -1538,7 +1552,7 @@ theorem seat_reduced_obstructed_of_inv
     recordsInv_replace mem hrec hslot hwrite rfl fun hlast =>
       { last := fun inc hi =>
           rowRecords_of_unchanged mem (hlast.last inc hi)
-            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         saved := hlast.saved }
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r0 inc hact => by
