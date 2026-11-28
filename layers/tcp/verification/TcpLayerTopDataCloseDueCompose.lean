@@ -15,12 +15,10 @@ or any existing Phase 2/3/4 module:
    `peerFinKept_of_inputs` discharges the kept-tick arm of a peer `<FIN>`
    arrival on any open data row (`Established`, `FinWait1`, `FinWait2`,
    `CloseWait`) directly from `challengeCountOk`, `peerFinGoInputs`, and
-   `unaIssCrossingOffers` (all already parameters of
-   `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`). Because
+   `unaIssCrossingOffers`. Because
    `tick_settles_open` + `tick_fixed_open` make the ticked row a fixed point of
    `Conn::tick` (`rowTick_of_tickRun_fixed`), this covers both quiet and
-   still-due-persist ticked rows in one proof, and `peerFinDue_of_inputs`
-   composes it with `peerFinDue_of_arms`.
+   still-due-persist ticked rows in one proof.
 
 2. **`lastAckFinAckedLog` (both due and quiet `LAST-ACK`)**:
    `lastAck_finAckedLog_of_run` proves `FinAckedLog` directly from `FinAckedRun`
@@ -40,8 +38,7 @@ or any existing Phase 2/3/4 module:
    `dataStillDue_of_open_go` then discharges the still-due-persist branch on a
    tick-fixed open data row directly from `challengeCountOk`,
    `openDataGoInputs`, and `unaIssCrossingOffers`, and
-   `dataKeptArm_of_quiet_and_open_go` / `dataDue_of_quiet_and_open_go` compose
-   it with unicast `dataQuietEst` / `dataQuietOther` at `effNow base effective`.
+   `dataKeptArm_of_quiet_and_open_go` composes it with unicast `dataQuietEst` / `dataQuietOther` at `effNow base effective`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -862,43 +859,6 @@ theorem peerFinKept_of_inputs
     rw [hL1] at atS' onS'
     exact finish afterP esP htake relA atS' onS'
 
-/-- Direct discharge of `peerFinDue` (verbatim type of
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`'s `peerFinDue`) by
-plugging `peerFinKept_of_inputs` into `peerFinDue_of_arms`. -/
-theorem peerFinDue_of_inputs
-    (total : PrepareTotal mem laws config key)
-    (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val)
-    (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
-      (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
-      (row.state = .Closing ∨ row.state = .FinWait1) →
-      row.send.una = row.send.iss →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
-        { row with now := arrivalClock s now } inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := arrivalClock s now } inc.agreed inc.proto)
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TickRecordInputs laws config key cs i row (effNow s now))
-    (timerTickDeferredReceipt : TickDeferredReceipt laws config key)
-    (deferredControl : PeerFinDeferredControl mem laws config key) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h → IsPhase3Arrival mem s b →
-      ∀ i row,
-        SelectedCloseArrival mem laws config key s l b i row true →
-        IsOpenDataState row.state →
-        (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR) →
-        ArriveObl mem laws config key s l h now b :=
-  TcpLayerTopCloseArrivePeerFinDue.peerFinDue_of_arms total timerTickRecordInputs
-    timerTickDeferredReceipt deferredControl
-    (peerFinKept_of_inputs challengeCountOk peerFinGoInputs unaIssCrossingOffers)
 
 end PeerFinKept
 
@@ -3828,89 +3788,6 @@ theorem dataKeptArm_of_quiet_and_open_go
   exact ⟨.Done, A2, publicRun _ _ htake2, trivial,
     Or.inl ⟨es, relF, atF, onF, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-/-- Direct discharge of `dataDue` (`ArriveObl`) plugging
-`dataKeptArm_of_quiet_and_open_go` into `TcpLayerTopDataArriveDueClose.dataDue_of_arms`,
-eliminating `dataStillDue` completely. -/
-theorem dataDue_of_quiet_and_open_go
-    (total : PrepareTotal mem laws config key)
-    (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val)
-    (openDataGoInputs : OpenDataGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
-      (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
-      (row.state = .Closing ∨ row.state = .FinWait1) →
-      row.send.una = row.send.iss →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
-        { row with now := arrivalClock s now } inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := arrivalClock s now } inc.agreed inc.proto)
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TickRecordInputs laws config key cs i row (effNow s now))
-    (timerTickDeferredReceipt : TickDeferredReceipt laws config key)
-    (deferredControl : TcpLayerTopDataArriveDueClose.DataDeferredControl mem laws config key)
-    (dataQuietEst : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
-      ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-        src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := tcpHostForm config.receive_bytes key
-        let t := r.clock l now
-        let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
-        b = .Upward (.Transport proto dg) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-        network_of src dst = ok (some net) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-        syns_of dg = ok sy → ce_of net dg = ok ce →
-        DestinationUnicast b →
-        (if ce then base = s ∧ effective = now
-         else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-           effective = (if now > s.clock then now else s.clock)) →
-        TcpTopRel mem laws config key base (l ++ prelude) h →
-        r.clock (l ++ prelude) effective = t →
-        TargetsRow mem base b at_ row false → row.state = .Established →
-        ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
-        ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-          r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    (dataQuietOther : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
-      ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-        src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := tcpHostForm config.receive_bytes key
-        let t := r.clock l now
-        let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
-        b = .Upward (.Transport proto dg) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-        network_of src dst = ok (some net) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-        syns_of dg = ok sy → ce_of net dg = ok ce →
-        DestinationUnicast b →
-        (if ce then base = s ∧ effective = now
-         else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-           effective = (if now > s.clock then now else s.clock)) →
-        TcpTopRel mem laws config key base (l ++ prelude) h →
-        r.clock (l ++ prelude) effective = t →
-        TargetsRow mem base b at_ row false →
-        (row.state = .FinWait1 ∨ row.state = .FinWait2 ∨ row.state = .CloseWait) →
-        ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
-        ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-          r.At t es ∧ OnTime r (l ++ prelude) es t t) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
-      ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
-      (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
-      ArriveObl mem laws config key s l h now b :=
-  TcpLayerTopDataArriveDueClose.dataDue_of_arms total timerTickRecordInputs
-    timerTickDeferredReceipt deferredControl
-    (dataKeptArm_of_quiet_and_open_go challengeCountOk openDataGoInputs unaIssCrossingOffers
-      dataQuietEst dataQuietOther)
 
 end DataStillDue
 
@@ -3921,7 +3798,6 @@ end DataStillDue
 #print axioms take_general_open_fixed_row
 #print axioms take_general_open_fixed_closed
 #print axioms peerFinKept_of_inputs
-#print axioms peerFinDue_of_inputs
 #print axioms lastAck_finAckedLog_of_run
 #print axioms lastAck_fin_acked_due_closed
 #print axioms lastAckDueSurvive_closed
@@ -3932,6 +3808,5 @@ end DataStillDue
 #print axioms openDataGoStep_of_inputs
 #print axioms dataStillDue_of_open_go
 #print axioms dataKeptArm_of_quiet_and_open_go
-#print axioms dataDue_of_quiet_and_open_go
 
 end TcpLayerTopDataCloseDueCompose
