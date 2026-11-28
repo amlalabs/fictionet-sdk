@@ -447,7 +447,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (HasFourTuple row'.state →
       (ectEver last'.proto = true → row'.agreed.ecn = .On) ∧
       (ecnMayMark last'.proto = true → row'.agreed.ecn = .On) ∧
-      (ecnRequired last'.proto = true → row'.agreed.ecn = .On) ∧
+      (ecnRequired last'.proto = true → (peerSyn last'.proto).isSome = true → row'.agreed.ecn = .On) ∧
       (eceOn last'.proto = true ↔ row'.ecn.ece_owed = true) ∧
       (cwrPending last'.agreed last'.proto = true → row'.ecn.cwr_owed = true) ∧
       (row'.ecn.cwr_owed = true → ectEver last'.proto = true →

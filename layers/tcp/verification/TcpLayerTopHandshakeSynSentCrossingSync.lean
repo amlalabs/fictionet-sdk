@@ -318,7 +318,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
       ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, crossingInc_entries]
   intro _
-  refine ⟨fun he => ?_, fun he => ?_, fun he => ?_, ?_, fun hp' => ?_, fun hco he => ?_,
+  refine ⟨fun he => ?_, fun he => ?_, fun he _ => ?_, ?_, fun hp' => ?_, fun hco he => ?_,
     fun hr => ?_, fun _ hh => ?_, fun _ => ?_, ?_⟩
   · rw [hect] at he
     exact hecnA (o1 he)

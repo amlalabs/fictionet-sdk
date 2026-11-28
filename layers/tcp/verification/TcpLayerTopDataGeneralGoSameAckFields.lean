@@ -1369,6 +1369,17 @@ theorem ecnRequired_snoc_nonsyn (p : List Event) (x : Rx) (h : x.seg.header.flag
     ecnRequired (p ++ [.received x]) = ecnRequired p := by
   unfold ecnRequired; rw [txs_snoc_rx, peerSyns_snoc_nonsyn p x h]
 
+/-- A non-SYN receive keeps the peer's processed SYN. -/
+theorem peerSyn_snoc_nonsyn (p : List Event) (x : Rx) (h : x.seg.header.flags.syn = false) :
+    peerSyn (p ++ [.received x]) = peerSyn p := by
+  unfold peerSyn
+  have hrxs : rxs (p ++ [.received x]) = rxs p ++ [x] := by
+    simp [rxs, List.filterMap_append, Event.rx?]
+  rw [hrxs, List.find?_append]
+  cases (rxs p).find? (fun r => r.seg.isSyn && r.d.action == .process) with
+  | some _ => rfl
+  | none => simp [Segment.isSyn, h]
+
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -1436,6 +1447,9 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have eReq : ecnRequired (inc.proto ++ [.received x] ++ proj rs) = ecnRequired inc.proto := by
     rw [cw_list ecnRequired (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ecnRequired_cw true t p) _ _
       hws, ecnRequired_snoc_nonsyn _ _ hsynx]
+  have ePs : peerSyn (inc.proto ++ [.received x] ++ proj rs) = peerSyn inc.proto := by
+    rw [cw_list peerSyn (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.peerSyn_cw true t p) _ _ hws,
+      peerSyn_snoc_nonsyn _ _ hsynx]
   have eEce : eceOn (inc.proto ++ [.received x] ++ proj rs) =
       (if x.d.ceHonored then true
        else if x.seg.header.flags.cwr && x.d.action == .process then false
@@ -1451,7 +1465,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     · rw [hrs0, TcpLayerTopDataRfc.proj_append,
         show proj [Entry.wire (Event.cwndReduced t) (Message := Msg)] = [.cwndReduced t] from rfl,
         ← List.append_assoc, TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
-  refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq]; exact o3, ?_, ?_, ?_, ?_,
+  refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_, ?_,
     fun _ hh => h8 hh, ?_, ?_⟩
   · -- ECN-Echo owed
     rw [eEce, hece, hact]
