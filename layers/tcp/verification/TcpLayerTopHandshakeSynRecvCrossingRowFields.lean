@@ -53,6 +53,8 @@ structure Took where
   cmss : U64
   kact : Bool
   tsat : U64
+  ecn : conn.Ecn
+  ece : Bool
 
 /-- The row the crossing SYN,ACK leaves. -/
 def finalRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U64) (k : Took) : conn.Conn Bf Rn :=
@@ -66,9 +68,10 @@ def finalRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U64) (k : Took) : con
       ts_recent := k.ts
       agreed := { row.incarnation.agreed with
         send_mss := k.sm, send_shift := k.ss, receive_shift := k.rsh, stamps := k.st,
-        scaling := k.sc }
+        scaling := k.sc, ecn := k.ecn }
       congestion := { row.incarnation.congestion with mss := k.cmss }
       karn := { row.incarnation.karn with active := k.kact }
+      ecn := { row.incarnation.ecn with ece_owed := k.ece }
       recv_cold := { row.incarnation.recv_cold with ts_recent_at := k.tsat }
       send_cold := { row.incarnation.send_cold with crossing := .Settled } } }
 
@@ -82,6 +85,20 @@ def TsOn {Bf Rn : Type} (row : conn.Conn Bf Rn) (x : Rx) : Prop :=
 a Window Scale option. -/
 def WsOn {Bf Rn : Type} (row : conn.Conn Bf Rn) (x : Rx) : Prop :=
   row.agreed.scaling = .Off ∧ (!x.seg.wsValues.isEmpty) = true
+
+/-- On a SYN,ACK, `crossing_syn_ack`'s ECN test is the RFC 3168 section 6.1.1
+"non-ECN-setup SYN-ACK" (any ECE and CWR other than ECE set, CWR clear). -/
+theorem ecnTurnsOff_iff {sg : arrive.Seg} {sgm : Segment}
+    (hf : sgm.header.flags = Flags.ofNat sg.flags.val) (hsa : sgm.isSynAck = true) :
+    TcpLayerTopHandshakeSynRecvCrossingRowNative.EcnTurnsOff sg ↔ sgm.isNonEcnSetup = true := by
+  unfold TcpLayerTopHandshakeSynRecvCrossingRowNative.EcnTurnsOff Segment.isNonEcnSetup
+    Segment.isEcnSetup Segment.isEcnSetupSyn Segment.isEcnSetupSynAck Segment.isInitialSyn
+  unfold Segment.isSynAck at hsa ⊢
+  unfold Segment.isSyn
+  rw [hf] at hsa ⊢
+  revert hsa
+  cases (Flags.ofNat sg.flags.val).syn <;> cases (Flags.ofNat sg.flags.val).ack <;>
+    cases (Flags.ofNat sg.flags.val).ece <;> cases (Flags.ofNat sg.flags.val).cwr <;> decide
 
 /-- The facts of the step the fields read. -/
 structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
@@ -101,6 +118,8 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
     k.rsh.val = tcpShiftFor (lwB.view row.recv_buffer.storage).length
   ws_off : ¬ WsOn row x → k.sc = row.agreed.scaling ∧ k.ss = row.agreed.send_shift ∧
     k.rsh = row.agreed.receive_shift
+  ecn_off : x.seg.isNonEcnSetup = true → k.ecn = .Off ∧ k.ece = false
+  ecn_keep : x.seg.isNonEcnSetup = false → k.ecn = row.agreed.ecn ∧ k.ece = row.ecn.ece_owed
 
 section
 variable {Bf Rn : Type}
@@ -109,7 +128,7 @@ variable {Bf Rn : Type}
 
 /-- The parts of the row the step changes. -/
 def crossingChanged : List Part :=
-  [.agreed, .ackOwed, .tsRecent, .recvColdTs, .congestion, .karn, .crossing]
+  [.agreed, .ecnState, .ackOwed, .tsRecent, .recvColdTs, .congestion, .karn, .crossing]
 
 theorem finalRow_parts (row : conn.Conn Bf Rn) (eff : U64) (k : Took) (hnow : row.now.val ≤ eff.val) :
     ∀ p, p ∉ crossingChanged → p.Same row (finalRow row eff k) := by
@@ -120,7 +139,6 @@ theorem finalRow_parts (row : conn.Conn Bf Rn) (eff : U64) (k : Took) (hnow : ro
     | exact hnow
     | exact ⟨rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl⟩
-    | exact ⟨rfl, rfl, rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | rfl
 
@@ -303,12 +321,18 @@ theorem f_syn_ack_peer_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesI
   rw [peerSyn_snoc_nonProcess _ _ L.ne]
   exact hm.syn_ack_peer_sync hft hs hu
 
-theorem f_ecn_setup_syn_ack (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
+theorem f_ecn_setup_syn_ack (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+    (F : RowFacts lwB row x eff k) :
     Fld.ecn_setup_syn_ack.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro hft he hu
-  rw [L.peerSyns', List.any_append, hm.ecn_setup_syn_ack hft he hu, Bool.true_or]
+  have he1 : k.ecn = .On := he
+  have he' : row.agreed.ecn = .On := by
+    cases hn : x.seg.isNonEcnSetup
+    · rw [← (F.ecn_keep hn).1]; exact he1
+    · rw [(F.ecn_off hn).1] at he1; cases he1
+  rw [L.peerSyns', List.any_append, hm.ecn_setup_syn_ack hft he' hu, Bool.true_or]
 
 theorem f_ack_allowance_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
     Fld.ack_allowance_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
@@ -466,13 +490,17 @@ theorem f_ts_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE
       hinv L.ne hts rfl hat (Nat.le_refl _) hon1 tc htc
     exact ⟨hT'.1, hT'.2.1, hT'.2.2.1, hT'.2.2.2, q5, q6⟩
 
-/-- `ecn_sync`: the SYN,ACK takes no CE mark and is not processed, so ECN-Echo,
-CWR and the reaction history stay; it adds a peer SYN, which can only clear
-the "required" test (RFC 3168 section 6.1.1); the "may mark" test is the named
-input `hmay`. -/
+/-- `ecn_sync`: the SYN,ACK takes no CE mark and is not processed, so CWR and
+the reaction history stay; it adds a peer SYN, which can only clear the
+"required" test (RFC 3168 section 6.1.1); the "may mark" test is the named
+input `hmay`. A non-ECN-setup SYN,ACK turns ECN off and clears the owed
+ECN-Echo (RFC 3168 section 6.1.1); then the log may not mark, does not
+require ECN, and, by `hquiet` (the awaited row read), owes no ECN-Echo and
+has sent no ECT. -/
 theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
-    (hce : x.d.ceHonored = false)
-    (hmay : ecnMayMark (inc.proto ++ [.received x]) = true → ecnMayMark inc.proto = true) :
+    (F : RowFacts lwB row x eff k) (hce : x.d.ceHonored = false)
+    (hmay : ecnMayMark (inc.proto ++ [.received x]) = true → ecnMayMark inc.proto = true)
+    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
     Fld.ecn_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, crossingInc_entries]
@@ -506,8 +534,33 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lw
     (TcpLayerTopAgreedSameCongFns.sentNew_eqA _ _ hS).symm
   have acked := (ackedStreamOffset_snoc_nonProcess a' inc.proto x hne).trans
     (TcpLayerTopAgreedSameCongFns.ackedStreamOffset_eqA _ _ L.same).symm
+  have h1to4 : (ectEver inc.proto = true → k.ecn = .On) ∧
+      (ecnMayMark (inc.proto ++ [.received x]) = true → k.ecn = .On) ∧
+      (ecnRequired (inc.proto ++ [.received x]) = true →
+        (peerSyn (inc.proto ++ [.received x])).isSome = true → k.ecn = .On) ∧
+      (eceOn inc.proto = true ↔ k.ece = true) := by
+    cases hn : x.seg.isNonEcnSetup
+    · obtain ⟨hk1, hk2⟩ := F.ecn_keep hn
+      rw [hk1, hk2]
+      exact ⟨e1, fun h => e2 (hmay h),
+        fun h g => e3 (hreq h) (by rw [peerSyn_snoc_nonProcess _ _ L.ne] at g; exact g), e4⟩
+    · obtain ⟨hk1, hk2⟩ := F.ecn_off hn
+      have hmayF : ecnMayMark (inc.proto ++ [.received x]) = false := by
+        unfold ecnMayMark
+        rw [L.peerSyns']
+        simp [List.any_append, hn]
+      have hreqF : ecnRequired (inc.proto ++ [.received x]) = false := by
+        unfold ecnRequired
+        rw [L.peerSyns']
+        simp [List.any_append, hn]
+      rw [hk1, hk2]
+      refine ⟨fun h => absurd h (by rw [hquiet.2]; simp), fun h => absurd h (by rw [hmayF]; simp),
+        fun h => absurd h (by rw [hreqF]; simp), ⟨fun h => ?_, fun h => absurd h (by simp)⟩⟩
+      have h' := e4.mp h
+      rw [hquiet.1] at h'
+      exact h'
   rw [hect, hece, hcwr, hred]
-  refine ⟨e1, fun h => e2 (hmay h), fun h => e3 (hreq h), e4, e5, e6, e7, e8, ?_,
+  refine ⟨h1to4.1, h1to4.2.1, h1to4.2.2.1, h1to4.2.2.2, e5, e6, e7, e8, ?_,
     reductionWindow_keep reduction offset sent acked rfl rfl rfl⟩
   intro hntw i x0 m0 hi hpr hec hmay0 hred0 c hc hcw hnote
   have hlti : i < (entries inc.log).length := by
@@ -661,6 +714,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
     (hspan : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hce : x.d.ceHonored = false)
     (hmay : ecnMayMark (inc.proto ++ [.received x]) = true → ecnMayMark inc.proto = true)
+    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false)
     (hfresh : TsOn row x → row.last_ack_sent = row.recv.next ∧
       row.recv.next.val = row.recv.irs.val + 1 ∧ (∀ t, bytesSent inc.proto t = 0) ∧
       row.send_cold.ts_bytes.val < 2147483648 ∧ row.send_cold.ts_bytes_at.val ≤ row.now.val ∧
@@ -691,11 +745,11 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_our_syns_ws L hm
   · exact f_ts_sync L hm F ha_ts ha_paws hts_now hts_some hts_sync hinv hxt hseq hrst hwin hfresh
   · exact f_cong_sync L hest
-  · exact f_ecn_sync L hm hce hmay
+  · exact f_ecn_sync L hm F hce hmay hquiet
   · exact f_owed_sync L hm hrn
   · exact f_receive_mss_ok hm
   · exact f_syn_ack_peer_sync L hm
-  · exact f_ecn_setup_syn_ack L hm
+  · exact f_ecn_setup_syn_ack L hm F
   · exact f_ack_allowance_sync L hm
   · exact f_retrans_sync L hm (Nat.le_of_eq (by rw [F.una])) hspan
   · exact f_last_send_rto L hest

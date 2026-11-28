@@ -175,7 +175,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg.stamps decoded.options.window_scale = ok c')
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c')
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = c'.agreed.receive_shift.val)
     (ha_s : a'.sndShift = c'.agreed.send_shift.val)
     (ha_ts : a'.tsOk = (match c'.agreed.stamps with | .On => true | .Off => false))
@@ -192,7 +192,8 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
       (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
     (hmay : ecnMayMark (inc.proto ++ [.received
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        rs.queued)]) = true → ecnMayMark inc.proto = true) :
+        rs.queued)]) = true → ecnMayMark inc.proto = true)
+    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
     ProcRowOk mem laws config key
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
@@ -237,7 +238,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     harr hgen
   exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk F hRel hRows hNB hslot hsr
     hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws
-    (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hfresh hmay
+    (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hfresh hmay hquiet
 
 #print axioms synRecvCrossing_procRowOk_of_run
 

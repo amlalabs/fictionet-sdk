@@ -77,13 +77,33 @@ theorem refresh_frame (x c' : conn.Conn B E)
   subst e
   exact ⟨rfl, sound, deferred⟩
 
+/-- The ECN choice `crossing_syn_ack` makes on a row marked `Arrived` (RFC 3168
+section 6.1.1: a host that received a non-ECN-setup SYN,ACK does not set ECT):
+when its test holds ECN goes off and no ECN-Echo is owed, otherwise both stay.
+Either way the Agreed changes only in its ECN field and the ECN state only in
+its owed ECN-Echo. -/
+theorem crossing_ecn_choice {p : Prop} [Decidable p] {ag a : conn.Agreed} {e es : conn.EcnState}
+    (h : (if p then (ok ({ ag with ecn := conn.Ecn.Off }, { e with ece_owed := false }) :
+        Result (conn.Agreed × conn.EcnState)) else ok (ag, e)) = ok (a, es)) :
+    a = { ag with ecn := a.ecn } ∧ es = { e with ece_owed := es.ece_owed } ∧
+      (p → a.ecn = .Off ∧ es.ece_owed = false) ∧ (¬p → a = ag ∧ es = e) := by
+  by_cases hp : p
+  · simp only [hp, ↓reduceIte] at h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun hn => absurd hp hn⟩
+  · simp only [hp, ↓reduceIte] at h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact ⟨rfl, rfl, fun hp' => absurd hp' hp, fun _ => ⟨rfl, rfl⟩⟩
+
+#print axioms crossing_ecn_choice
+
 /-- `crossing_syn_ack` on a row marked `Arrived` changes only the Agreed,
 TS.Recent and its time, the congestion MSS, the Karn marker, the crossing
 marker (now `Settled`) and the cold mask, whose deferred bits it keeps and
 which it leaves sound. -/
-theorem crossing_syn_ack_arrived_frame (c c' : conn.Conn B E) (stamps : Option (U32 × U32))
+theorem crossing_syn_ack_arrived_frame (c c' : conn.Conn B E) (sg : arrive.Seg)
     (ws : Option U8) (arrived : c.incarnation.send_cold.crossing = .Arrived)
-    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c stamps ws = ok c') :
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg ws = ok c') :
     c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.state = c.state ∧ c'.now = c.now ∧
       c'.reports = c.reports ∧ c'.retrans = c.retrans ∧ c'.owes = c.owes ∧
       c'.ack_owed = c.ack_owed ∧ c'.reopen = c.reopen ∧
@@ -93,9 +113,13 @@ theorem crossing_syn_ack_arrived_frame (c c' : conn.Conn B E) (stamps : Option (
   rw [arrived] at h
   simp only [bind_ok] at h
   obtain ⟨b1, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨st, b2⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨b2, -, h⟩ := bind_ok_inv h
+  obtain ⟨b3, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨a, es⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨b4, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨st, b5⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨i, i1, s1, c1, kr, rc⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨sc, b3⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨sc, b6⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨i2, i3, s3⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨e, sound, deferred⟩ := refresh_frame iR iM eR eM _ _ h
   exact ⟨(congrArg (·.generation) e).trans rfl, (congrArg (·.ends) e).trans rfl,
@@ -115,9 +139,9 @@ row with only what it owes changed), then `crossing_syn_ack`: against the row
 theorem crossing_final_frame {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c c1 c' : conn.Conn B E} {stamps : Option (U32 × U32)} {ws : Option U8}
+    {c c1 c' : conn.Conn B E} {sg : arrive.Seg} {ws : Option U8}
     (hrow : NonProcRow (crossingMarked c) c1)
-    (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 stamps ws = ok c') :
+    (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg ws = ok c') :
     c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.state = c.state ∧ c'.now = c.now ∧
       c'.reports = c.reports ∧ c'.retrans = c.retrans ∧ c'.reopen = c.reopen ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -126,7 +150,7 @@ theorem crossing_final_frame {B E : Type}
   have arrived : c1.incarnation.send_cold.crossing = .Arrived :=
     (congrArg (·.incarnation.send_cold.crossing) e).trans rfl
   obtain ⟨g, en, st, nw, rp, rt, ow, ak, ro, df, snd, -⟩ :=
-    crossing_syn_ack_arrived_frame iR iM eR eM c1 c' stamps ws arrived hfin
+    crossing_syn_ack_arrived_frame iR iM eR eM c1 c' sg ws arrived hfin
   exact ⟨g.trans ((congrArg (·.generation) e).trans rfl), en.trans ((congrArg (·.ends) e).trans rfl),
     st.trans ((congrArg (·.state) e).trans rfl), nw.trans ((congrArg (·.now) e).trans rfl),
     rp.trans ((congrArg (·.reports) e).trans rfl), rt.trans ((congrArg (·.retrans) e).trans rfl),
@@ -249,7 +273,7 @@ def SynRecvCrossingStepOk : Prop :=
     CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply →
     arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg.stamps decoded.options.window_scale = ok c' →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c' →
     (row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince

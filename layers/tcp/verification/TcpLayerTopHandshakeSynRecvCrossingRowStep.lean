@@ -84,11 +84,11 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
     {queued : List UInt32}
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg arv reply)
     (hece : c1.ecn.ece_owed = row.ecn.ece_owed)
-    (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg.stamps ws = ok c')
+    (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg ws = ok c')
     (hseg : SegRel sg arv.segment)
     (hws : ws.map (·.val) = arv.segment.wsValues.head?)
     (hnow : row.now.val ≤ eff.val) (hsr : row.state = .SynReceived)
-    (huna : row.send.una = row.send.iss) :
+    (huna : row.send.una = row.send.iss) (hsa : arv.segment.isSynAck = true) :
     ∃ k : Took, c' = finalRow row eff k ∧
       RowFacts lw row (crossingDecision { row with now := eff } eff.val bytes arv queued) eff k ∧
       ColdMaskSound c' ∧ k.ch.count.val ≤ row.settings.challenge_limit.val := by
@@ -101,15 +101,17 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   have hak' : ak = true := hak
   have hece' : ece = row.ecn.ece_owed := hece
   subst how' hak' hece'
-  obtain ⟨e, ton, toff, won, woff, sound⟩ :=
+  obtain ⟨e, eoff, ekeep, ton, toff, won, woff, sound⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingRowNative.crossing_syn_ack_take iR iM eR eM lw _ c' _ _ rfl hfin
+  have hiff := ecnTurnsOff_iff hseg.flags hsa
   obtain ⟨ack, -, hlt, hle⟩ := crossing.covers
   have hlt' : row.send.iss.val < ack.val := hlt
   have hle' : ack.val ≤ row.send.max.val := hle
   let k : Took := ⟨ch, c'.incarnation.cold_mask, c'.incarnation.ts_recent,
     c'.incarnation.agreed.send_mss, c'.incarnation.agreed.send_shift,
     c'.incarnation.agreed.receive_shift, c'.incarnation.agreed.stamps, c'.incarnation.agreed.scaling,
-    c'.incarnation.congestion.mss, c'.incarnation.karn.active, c'.incarnation.recv_cold.ts_recent_at⟩
+    c'.incarnation.congestion.mss, c'.incarnation.karn.active, c'.incarnation.recv_cold.ts_recent_at,
+    c'.incarnation.agreed.ecn, c'.incarnation.ecn.ece_owed⟩
   have hts_iff : sg.stamps.isSome = !arv.segment.tsValues.isEmpty := by
     have h := hseg.stamps
     cases hs : sg.stamps with
@@ -152,7 +154,9 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
     rw [hx, hws_iff]
     exact Iff.rfl
   refine ⟨k, e, ?_, sound, hch⟩
-  refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, fun hT => ?_, fun hT => ?_, fun hW => ?_, fun hW => ?_⟩
+  refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, fun hT => ?_, fun hT => ?_,
+    fun hW => ?_, fun hW => ?_, fun hn => eoff (hiff.mpr hn),
+    fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp))⟩
   · obtain ⟨v, ev, hsv, h1, h2, h3, h4, h5, h6⟩ := ton ((htsT _ rfl).mp hT)
     refine ⟨h1, h3, h4, h5, h6, ?_⟩
     show _ = some (UInt32.ofNat c'.incarnation.ts_recent.val)
@@ -189,8 +193,9 @@ Inputs beyond the arm's premises:
   that the crossed SYNs left off (Last.ACK.sent = RCV.NXT = IRS + 1, no data
   sent, the timestamp byte count unset, no timestamp state on the log, our
   SYNs carry the TSopt), read where Timestamps turn on;
-* `hmay`: the SYN,ACK does not make ECN marking allowed where it was not
-  (board QUESTION: false on a reachable run). -/
+* `hmay`: the SYN,ACK does not make ECN marking allowed where it was not;
+* `hquiet`: the awaited row owes no ECN-Echo and its log has sent no ECT
+  (read where a non-ECN-setup SYN,ACK turns ECN off). -/
 theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -216,7 +221,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg.stamps decoded.options.window_scale = ok c')
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c')
     -- `a'`
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = c'.agreed.receive_shift.val)
     (ha_s : a'.sndShift = c'.agreed.send_shift.val)
@@ -237,7 +242,8 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
     (hmay : ecnMayMark (inc.proto ++ [.received
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        rs.queued)]) = true → ecnMayMark inc.proto = true) :
+        rs.queued)]) = true → ecnMayMark inc.proto = true)
+    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
     ProcRowOk mem laws config key
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
@@ -252,9 +258,9 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     have := hRel.clock_inv.row_now_le at_ row hslot
     rw [F.eff_eq]; omega
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  obtain ⟨k, rfl, RF, hcold, hch⟩ := finalRow_of (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
-    crossing hece hfin hseg hws hle hsr env.una_iss
   obtain ⟨hsa, hrst, hpass⟩ := crossing_spec_facts hcross
+  obtain ⟨k, rfl, RF, hcold, hch⟩ := finalRow_of (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
+    crossing hece hfin hseg hws hle hsr env.una_iss hsa
   have hest := established_false_of_sr env.phase
   have hiu : row.send.iss.val ≤ row.send.una.val := by rw [env.una_iss]
   have hss := hm.snd_sync hft RF.sent
@@ -278,7 +284,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     rw [hseg.seq, TcpLayerArrive.ofNat32_eq, hw, Nat.mod_mod]
   have hmatch' := finalRow_rowMatchesInc (l := l) (nm := slotRecordId at_ row) (m := segIn.ip) L hm RF
     ha_mss ha_r ha_s ha_ts ha_paws hest hpass rfl env.ts_now env.ts_some env.ts_sync rfl rfl hseq hrst
-    env.recv_win env.send_span rfl hmay (fun hT => hfresh hT.2.1 hT.1)
+    env.recv_win env.send_span rfl hmay hquiet (fun hT => hfresh hT.2.1 hT.1)
   exact TcpLayerTopHandshakeSynRecvCrossingRow.finalRow_procRowOk hRows hNB hslot hcs_nm hm RF hcold hch
     (by show s.clock.val ≤ s2.clock.val; rw [F.clock2, F.eff_eq]; omega) hpass hmatch'
 

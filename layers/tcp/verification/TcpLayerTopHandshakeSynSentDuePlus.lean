@@ -553,6 +553,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
+          (by rw [hstSs]; exact fun h => nomatch h)
+        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=

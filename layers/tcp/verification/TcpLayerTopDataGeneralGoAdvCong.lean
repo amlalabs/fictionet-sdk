@@ -1302,7 +1302,8 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]; exact o1
   · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ hsynx]; exact o2
-  · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ hsynx]; exact o3
+  · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ hsynx,
+      TcpLayerTopDataGeneralGoSameAckFields.peerSyn_snoc_nonsyn _ _ hsynx]; exact o3
   · rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open, hce0, hoff, hece0]
     simp only [Bool.false_eq_true, ↓reduceIte]
     split <;> simp

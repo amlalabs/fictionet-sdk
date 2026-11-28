@@ -2967,7 +2967,9 @@ private theorem deferred_row_arm_step_plus
                   hst_arm (by rw [hshape]) (by rw [hshape])
                 awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-                  (fun h => by rw [hproto]; exact h) }
+                  (fun h => by rw [hproto]; exact h)
+                awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same reads0.awaited_quiet hst_arm
+                  (by rw [hshape]) (by rw [hproto]) (by rw [hshape]) (by rw [hproto]) }
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
               (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
               hent (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3784,7 +3786,10 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           hpres.state (by rw [hpres.send]) (by rw [hpres.send])
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open hpres.state
           (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
-          (by rw [hpres.agreed]) (by rw [hpres.agreed]) (fun h => by rw [hproto]; exact h) }
+          (by rw [hpres.agreed]) (by rw [hpres.agreed]) (fun h => by rw [hproto]; exact h)
+        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same reads0.awaited_quiet hpres.state
+          (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc]) (by rw [hproto])
+          hstep.ecn_ece (by rw [hproto]) }
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -6645,7 +6650,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_far hr'_ta
       awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv (by rw [hrts_st]; simp)
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hrts_st]; simp)
-      awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv (by rw [hrts_st]; simp) }
+      awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv (by rw [hrts_st]; simp)
+      awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv (by rw [hrts_st]; simp) }
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
