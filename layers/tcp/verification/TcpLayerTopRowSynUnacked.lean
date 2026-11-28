@@ -143,16 +143,15 @@ theorem head_snoc_quiet {a : Agreed} {p : List Event} {e : Event}
     cases e <;>
       first
         | rfl
-        | exact absurd he (by simp [Event.tx?])
-        | exact absurd hr (by simp [Event.rx?])
         | exact absurd rfl (hc _ _)
+        | (simp [Event.tx?, Event.rx?] at he hr)
   have hfin : ourFinSeq p = none → ourFinSeq (p ++ [e]) = none := by
     intro h
     rw [SendStream.ourFinSeq_append, h]
     cases e <;>
       first
         | rfl
-        | exact absurd he (by simp [Event.tx?])
+        | (simp [Event.tx?] at he)
   intro hm
   rw [howed] at hm ⊢
   exact ⟨hfin (old hm).1, (old hm).2⟩
@@ -162,7 +161,7 @@ theorem head_snoc_closed (a : Agreed) (p : List Event) (t : Nat) (r : CloseCause
     SynAckHeadLog a (p ++ [.closed t r]) := by
   intro hm
   rw [ResetProgress.owedReplies_append] at hm
-  simp [owedStep] at hm
+  simp [TcpProtoSpec.owedStep] at hm
 
 /-- An arrival that resets the connection, returns it to LISTEN or reopens it
 owes nothing after it (`owedStep` flushes the list). -/
@@ -171,7 +170,7 @@ theorem head_snoc_received_flush (a : Agreed) (p : List Event) (x : Rx)
     SynAckHeadLog a (p ++ [.received x]) := by
   intro hm
   rw [ResetProgress.owedReplies_append] at hm
-  unfold owedStep at hm
+  unfold TcpProtoSpec.owedStep at hm
   rcases hx with h | h | h <;> simp [h] at hm
 
 /-- An arrival that owes no <SYN,ACK> and owes nothing new keeps the owed list
@@ -200,7 +199,7 @@ theorem head_snoc_sent {a : Agreed} {p : List Event} {x : Tx}
         | [] => []
         | r :: rest => if r.isAck then rest.filter (fun q => !q.isAck) else rest) := by
     rw [ResetProgress.owedReplies_append]
-    unfold owedStep
+    unfold TcpProtoSpec.owedStep
     simp only [hrst, Bool.false_eq_true, ↓reduceIte]
     try rfl
   intro hm
