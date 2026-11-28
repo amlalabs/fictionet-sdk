@@ -240,7 +240,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd tr i ≤ k →
              ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -484,12 +484,14 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       rw [reactionEnd_snoc_nonReaction tr e i hlti hnr, take_snoc_of_le hre_le]
       exact hdt
     · intro i rx0 m0 hi hact hece hecn hred c hcn hcw k t hik hk hno
-      obtain ⟨hltk, hk'⟩ := lt_length_of_getElem?_snoc_ne hk (rx_ne_timer x m t)
+      have hltk := ecnHoldExpiry_snoc_lt hk rfl
+      have hk' := hk
+      rw [getElem?_snoc_lt hltk] at hk'
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hecn hred hcn
       have hno' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) := by
+          (e'.ecnHoldExpiry? = none) := by
         intro j hj1 hj2 e' hj
         exact hno j hj1 hj2 e' (by rw [getElem?_snoc_lt (by omega)]; exact hj)
       have hdt := hEceTimer.2 i rx0 m0 hi hact hece hecn hred c hcn hcw k t hik hk' hno'
@@ -718,7 +720,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hcub hpc
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
           (match e' with
-           | .lossDetected _ _ | .timerExpired _ => False
+           | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
            | .congestion _ c' =>
                reactionEnd tr i ≤ j →
                ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -751,7 +753,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         rw [hre_eq] at hmid ⊢
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -797,7 +799,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
           rw [hsub] at hmid ⊢
           have hmid' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
               (match e' with
-               | .lossDetected _ _ | .timerExpired _ => False
+               | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                | .congestion _ c' =>
                    reactionEnd tr i ≤ k →
                    ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

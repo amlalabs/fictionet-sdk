@@ -1,16 +1,17 @@
 //! Restart after idle (RFC 5681 section 4.1) right after an event the
-//! endpoint log counts as a trigger, with nothing logged in between.
+//! endpoint log counts as a trigger, with no other call in between.
 //!
-//! The run behind the IdleRestartStepResidual QUESTION: the last event before
-//! the restart's congestion record is an ICMP Source Quench that the row
-//! discards (RFC 9293 section 3.9.2.2, MUST-55), and the restart lowers cwnd.
+//! The restart is its own record in the endpoint log (`Entry.idleRestart`),
+//! so it answers none of these triggers: an ICMP Source Quench that the row
+//! discards (RFC 9293 section 3.9.2.2, MUST-55), a zero-window timeout that
+//! keeps cwnd, and a repair ACK that sets cwnd to ssthresh.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_interface_datagrams::{Errored, Specific};
 
 use fictionet_layer_tcp::{
-    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run,
-    Sack, State, Syns, Tcp, layout, runs_for, wire,
+    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery,
+    Run, Sack, State, Syns, Tcp, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
 
@@ -303,4 +304,125 @@ fn idle_restart_right_after_a_discarded_source_quench() {
     assert_eq!(after.ssthresh, ssthresh, "and keeps ssthresh");
     l.a.write_chosen(l.now, &mut l.out[..len]);
     assert!(text_of(&l.out[..len]) > 0, "the segment carries text");
+}
+
+/// Scenario (a), the zero-window probe. B closes its window while A has
+/// data queued; A probes, the probe is lost, and the retransmission timer
+/// expires with the probe outstanding. That timeout leaves cwnd and ssthresh
+/// as they were (the zero-window branch of `retransmit_timeout`). When the
+/// probe goes again more than an RTO after the last send, the choice
+/// restarts cwnd at the restart window. No call on A comes between the
+/// timer expiry and that choice.
+#[test]
+fn idle_restart_after_a_zero_window_probe_timeout() {
+    let mut l = Link::open(Algorithm::Reno, false);
+    let mss = l.mss();
+    let window = restart_window(mss);
+    l.write(64);
+    l.grow(8);
+    let grown = l.a.rows[0].incarnation.congestion.cwnd;
+    assert!(grown > window);
+    assert_eq!(l.flight(), 0);
+
+    let una = l.una();
+    l.ack_with_window(una, &[], false, 0);
+    assert_eq!(l.a.rows[0].incarnation.send.window, 0);
+    l.write(4);
+    assert_eq!(l.drain(), 0, "nothing fits a zero window");
+
+    let mut probes = 0;
+    while probes == 0 {
+        l.now += 1;
+        l.a.tick(l.now);
+        probes += l.drain();
+        assert!(l.now < 100_000, "the probe goes");
+    }
+    assert_eq!(l.flight(), 1, "one octet probes the window");
+    let probe_at = l.a.rows[0].incarnation.last_send;
+
+    let fire = l.a.rows[0].incarnation.timers.retransmit;
+    assert!(fire < u64::MAX / 2);
+    let before = l.a.rows[0].incarnation.congestion;
+    l.now = fire;
+    l.a.tick(l.now);
+    let kept = l.a.rows[0].incarnation.congestion;
+    assert_eq!(
+        (kept.cwnd, kept.ssthresh),
+        (before.cwnd, before.ssthresh),
+        "the zero-window timeout leaves cwnd and ssthresh"
+    );
+    assert_eq!(
+        l.a.rows[0].incarnation.send.next, una,
+        "the probe goes again"
+    );
+    assert_eq!(l.flight(), 1, "with the probe outstanding");
+
+    let rto = l.a.rows[0].rto_ms();
+    assert!(probe_at + rto + 1 > l.now);
+    l.now = probe_at + rto + 1;
+    let (len, _) = l.a.choose(l.now).expect("the probe is chosen");
+    let after = l.a.rows[0].incarnation.congestion;
+    assert_eq!(after.cwnd, window, "the restart lowers cwnd");
+    assert!(after.cwnd > mss, "above one segment");
+    assert_eq!(after.ssthresh, before.ssthresh, "and keeps ssthresh");
+    l.a.write_chosen(l.now, &mut l.out[..len]);
+    assert_eq!(text_of(&l.out[..len]), 1, "the probe carries one octet");
+}
+
+/// Enters fast recovery on a full flight, all lost: SACK blocks for the
+/// segments after the first, one per duplicate ACK, until A retransmits
+/// the first. Returns SND.MAX at entry.
+fn enter_recovery(l: &mut Link) -> u64 {
+    let mss = l.mss();
+    let segments = l.a.rows[0].incarnation.congestion.cwnd / mss;
+    l.write(segments);
+    assert_eq!(l.drain(), segments);
+    let una = l.una();
+    let max = l.a.rows[0].incarnation.send.max;
+    let mut k = 1;
+    while !matches!(l.a.rows[0].incarnation.congestion.recovery, Recovery::Fast) {
+        k += 1;
+        assert!(k <= segments, "fast recovery");
+        l.ack(una, &[(una + mss, una + k * mss)], false);
+    }
+    assert!(l.drain() > 0, "the first segment goes again");
+    max
+}
+
+/// Scenario (c), a repair. A full ACK ends fast recovery and sets cwnd to
+/// ssthresh, above the restart window. The next choice, more than an RTO
+/// after the last send, restarts cwnd below ssthresh. The data is queued
+/// before the repair ACK, so no call on A comes between that ACK and the
+/// choice.
+#[test]
+fn idle_restart_right_after_a_repair() {
+    let mut l = Link::open(Algorithm::Reno, false);
+    let mss = l.mss();
+    let window = restart_window(mss);
+    l.write(64);
+    l.grow(16);
+    let max = enter_recovery(&mut l);
+    l.write(8);
+    l.ack(max, &[], false);
+    let repaired = l.a.rows[0].incarnation.congestion;
+    assert!(matches!(repaired.recovery, Recovery::None));
+    assert_eq!(
+        repaired.cwnd, repaired.ssthresh,
+        "the repair sets cwnd to ssthresh"
+    );
+    assert!(
+        repaired.ssthresh > window,
+        "ssthresh above the restart window"
+    );
+    assert_eq!(l.flight(), 0);
+
+    let rto = l.a.rows[0].rto_ms();
+    l.now = l.a.rows[0].incarnation.last_send + rto + 1;
+    let (len, _) = l.a.choose(l.now).expect("a segment is chosen");
+    let after = l.a.rows[0].incarnation.congestion;
+    assert_eq!(after.cwnd, window, "the restart lowers cwnd");
+    assert_eq!(after.ssthresh, repaired.ssthresh, "and keeps ssthresh");
+    assert!(after.cwnd < after.ssthresh, "so cwnd is below ssthresh");
+    l.a.write_chosen(l.now, &mut l.out[..len]);
+    assert!(text_of(&l.out[..len]) > 0);
 }

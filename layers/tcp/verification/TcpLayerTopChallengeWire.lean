@@ -192,7 +192,7 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
     id id id id id id id id
     (fun old => TcpLayerTopRowReads.awaitedFresh_of_same (row' := { row with now := now' })
       old rfl rfl rfl rfl rfl rfl rfl rfl rfl hle rfl (fun _ => rfl) rfl rfl)
-    id id id id id id id
+    id id id id id id id id id id
 
 /-- Extract `RowReads row inc` from `RecordsInv` for an occupied slot and its
 last incarnation. -/

@@ -611,7 +611,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hnew
           obtain ⟨k, tk, hik, hkj, hk, hle⟩ :=
             hobl.eceTim_new i r m' hilt hi hact hece hmay hred cv hcv hcwnd hnew
-          exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)],
+          exact ⟨k, tk, hik, hkj, by simp [List.getElem?_append_left hkj, hk, Entry.ecnHoldExpiry?],
             by rwa [rtoAtReaction_snoc_sent cfg.rto a tr x m hilt]⟩
         · have hjlt : j < tr.length := by omega
           rw [List.getElem?_append_left hjlt] at hj
@@ -620,12 +620,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
             hEceTim.1 i r m' hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
           exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)],
             by rwa [rtoAtReaction_snoc_sent cfg.rto a tr x m hilt]⟩
-      · have hklt := lt_of_getElem?_snoc_ne hk (hne_tim tk)
+      · have hklt := ecnHoldExpiry_snoc_lt hk rfl
         have hilt : i < tr.length := by omega
         rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hklt] at hk
         rw [List.take_append_of_le_length (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
         rw [rtoAtReaction_snoc_sent cfg.rto a tr x m hilt]
         exact hEceTim.2 i r m' hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
@@ -916,7 +916,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [hre_i] at hrek hmid
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' => reactionEnd tr i ≤ j → ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
              | _ => True) := by
           intro j hij hjk e' hj
@@ -948,7 +948,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [range_filter_snoc_false tr.length _ (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' => reactionEnd tr i ≤ k → ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
              | _ => True) := by
           intro k hik hkh e' hk

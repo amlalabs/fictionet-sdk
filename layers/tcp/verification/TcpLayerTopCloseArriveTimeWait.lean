@@ -396,7 +396,8 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened)
     (hnm_in' : slotRecordId i c' ∈ names (toHostLog l'))
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) :
+    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    (hen : row.recv.edge.val - row.recv.next.val ≤ 1073741824) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
       (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m)) with hinc'_def
@@ -700,7 +701,9 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
     intro _ r hr
     rw [hag', hproto', owedReplies_snoc_tw hph_sync] at hr
     have hold : r ∈ owedReplies inc.agreed inc.proto →
-        (∃ n, r = .ack n ∧ c'.ack_owed = true ∧ le32 n (UInt32.ofNat c'.recv.next.val) = true) ∨
+        (∃ n, r = .ack n ∧ c'.ack_owed = true ∧ le32 n (UInt32.ofNat c'.recv.next.val) = true ∧
+          (UInt32.ofNat c'.recv.next.val - n).toNat + (c'.recv.edge.val - c'.recv.next.val) <
+            2147483648) ∨
         (r = .ackData ∧ c'.ack_owed = true) ∨ (r = .synAck ∧ c'.send.next = c'.send.iss) := by
       intro hr0
       rw [hstay.recv, hstay.send_next, hstay.send_iss]
@@ -708,10 +711,14 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       · exact Or.inl ⟨n, h1, hstay.ack_owed_mono h2, h3⟩
       · exact Or.inr (Or.inl ⟨h1, hstay.ack_owed_mono h2⟩)
       · exact Or.inr (Or.inr h3)
+    -- the new ACK owes RCV.NXT, whose serial window is the offered window
     have hnew : c'.ack_owed = true →
         (∃ n, Reply.ack x.d.rcvNxt = .ack n ∧ c'.ack_owed = true ∧
-          le32 n (UInt32.ofNat c'.recv.next.val) = true) := fun ha =>
-      ⟨x.d.rcvNxt, rfl, ha, by rw [hstay.recv, hrx]; exact hle_self⟩
+          le32 n (UInt32.ofNat c'.recv.next.val) = true ∧
+          (UInt32.ofNat c'.recv.next.val - n).toNat + (c'.recv.edge.val - c'.recv.next.val) <
+            2147483648) := fun ha =>
+      ⟨x.d.rcvNxt, rfl, ha, by rw [hstay.recv, hrx]; exact hle_self,
+        by rw [hstay.recv, hrx]; exact TcpLayerTopInv.owedWindow_self _ _ hen⟩
     rcases hact_stay with ha | ha | ha
     · simp only [ha] at hr; exact hold hr
     · simp only [ha, List.mem_append, List.mem_singleton] at hr
@@ -1079,12 +1086,13 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     have hsy : synced inc.agreed inc.proto = true := by unfold synced; rw [hph_sync]
     have hrn0 := (hrecv_ok.2.2.2.2.2.2.2.2.2.2 hsy).2.1
     unfold RcvNxtOk at hrn0; rw [hrs] at hrn0; exact hrn0
-  obtain ⟨-, -, hun_le0, hnm_le0, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hkaf_le0, -, -, hlh_le0, -⟩ :=
+  obtain ⟨-, -, hun_le0, hnm_le0, -, -, -, -, -, -, -, -, -, hen0, -, -, -, -, -, -, hkaf_le0, -, -,
+      hlh_le0, -⟩ :=
     (hRows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
   have hrmi' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' inc' :=
     rmi_tw_stay hact htw huna_max hiss_lt (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
       hlh_le0 hkaf_le0 hxt hnsyn hact_stay hrs hdone hq hrn hps_some hstay hopen hno'
-      (by rw [hid_c']; exact hnm_in') hsettled
+      (by rw [hid_c']; exact hnm_in') hsettled hen0
   have hslotWf' : SlotWf laws config cs' l' i c' :=
     slotWf_tw_stay hRows hact htw (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hstay hlast_c' hrmi'
   have hact_new : ActiveRowInc mem laws s' cs' l' i c' inc' :=

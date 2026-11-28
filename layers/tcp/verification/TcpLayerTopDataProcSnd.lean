@@ -267,6 +267,35 @@ theorem ended_and_owed_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
     unfold TcpProtoSpec.owedStep demandedReply
     simp [hact, hph, hverd, settleOwed_of_phase]
 
+/-- A processed segment outside the window on a synchronized log (the
+zero-window allowance of RFC 9293 section 3.10.7.4 first check: the ACK is
+processed, the text and FIN are not taken) owes the ACK of section 3.8.6.1
+(`demandedReply`): the owed replies gain `.ack RCV.NXT`, after the ones
+already owed. -/
+theorem ended_and_owed_snoc_process_outside (a : Agreed) (p : List Event) (x : Rx)
+    (hact : x.d.action = .process)
+    (hverd : x.d.verdict = .outsideWindow)
+    (hph : phase a p = .synchronized)
+    (hnot_ended : ended p = false) :
+    ended (p ++ [.received x]) = false ∧
+    awaitingRstClose (p ++ [.received x]) = false ∧
+    pendingAbort a (p ++ [.received x]) = false ∧
+    owedReplies a (p ++ [.received x]) = owedReplies a p ++ [.ack x.d.rcvNxt] := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold ended at hnot_ended ⊢
+    rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
+    simp [hnot_ended, hact]
+  · unfold awaitingRstClose lastRxTx
+    rw [List.filter_append]
+    simp [hact]
+  · exact pendingAbort_snoc_rx a p x
+  · unfold owedReplies
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change TcpProtoSpec.owedStep a (owedReplies a p) (p, .received x) =
+      owedReplies a p ++ [.ack x.d.rcvNxt]
+    unfold TcpProtoSpec.owedStep demandedReply
+    simp [hact, hph, hverd, settleOwed_of_phase]
+
 theorem state_flags_snoc_process_open_nofin (a : Agreed) (p : List Event) (x : Rx)
     (hno_syn : x.seg.header.flags.syn = false)
     (hpfin_eq : peerFinSeq a (p ++ [.received x]) = peerFinSeq a p) :
@@ -541,6 +570,7 @@ theorem connectionLive_snoc_process_open {Message : Type} (a : Agreed)
 #print axioms agreedOk_snoc_process_open
 #print axioms established_and_phase_snoc_process_open
 #print axioms ended_and_owed_snoc_process_open
+#print axioms ended_and_owed_snoc_process_outside
 #print axioms state_flags_snoc_process_open_nofin
 #print axioms ecn_observers_snoc_process_open
 #print axioms sentBefore_snoc_process_open

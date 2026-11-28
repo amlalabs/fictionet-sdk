@@ -598,8 +598,7 @@ structure SynRecvGoLogFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
 `l ++ r`. The log leaves SYN-RECEIVED for the synchronized phase: the ACK
 sets the acknowledged-SYN latch (`hsnd'`, the processed row's `snd_sync`,
 `synRecv_go_snd_sync`). `hph`, `hui` and `hfin0` are the old row's
-`SynRecvEnv.phase`, `una_iss` and `fin`; `hsettled` is `SynRecvGoInputs`'
-settled crossing options. -/
+`SynRecvEnv.phase`, `una_iss` and `fin`. -/
 theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l r : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
@@ -613,8 +612,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (hackx : x.seg.header.flags.ack = true)
     (hwinx : x.seg.header.window = UInt16.ofNat sg.window.val)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd' : Fld.snd_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) :
+    (hsnd' : Fld.snd_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es))) :
     SynRecvGoLogFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
@@ -801,20 +799,14 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     exact hm.agreed_scaling_sync hft hnss
   · dsimp only [Fld.holds]
     intro _ _
-    have hack_seen := TcpLayerTopDataGeneralGoAdvRow.cwnd_list crossingAckSeen
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
     rw [k.agreed, k.ends, hagreed, hproto]
     obtain ⟨hmss, hrcv, hsnd, hts, hpaws, -⟩ := hm.agreed_sync hft hnss
-    refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun _ hc => ?_⟩
-    rw [TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ hws, hcrossing] at hc
-    have ho := hsettled hc
-    unfold crossingOptionsSettled at ho ⊢
-    rw [hack_seen, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, o_pss, hours, hpeer_syns]
-    rcases Bool.or_eq_true_iff.mp ho with h | h
-    · exact Bool.or_eq_true_iff.mpr
-        (Or.inl (TcpLayerTopDataProcSnd.crossingAckSeen_mono_snoc_rx inc.proto x h))
-    · exact Bool.or_eq_true_iff.mpr (Or.inr h)
+    -- the new log is established, so a crossed handshake was completed by a
+    -- processed ACK of our SYN (`crossingAckSeen_of_established`)
+    refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun hest' hc => ?_⟩
+    unfold crossingOptionsSettled
+    rw [TcpProtoSpec.crossingAckSeen_of_established _ hest' hc]
+    rfl
   · exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go hes hact hackx
       k.has_rx_ack_window k.last_rx_ack_window hwinx
   · intro hs
@@ -3275,8 +3267,8 @@ of nothing outstanding after the ACK (`sent_before`, `retrans_sync`,
 `RowReads.synrecv_max`, `hreads`), `alive_sync` (`synRecv_go_alive_sync`, on the
 old row's `RowReads`), `no_pending_obl` from the step's endpoint trace (`hnpo`,
 `synRecv_go_no_pending_obl`), and the fields `SynRecvGoOpenFields` names. `hph`, `hui` and `hfin0` are the old row's
-`SynRecvEnv.phase`, `una_iss` and `fin`; `hshift` the settled send shift;
-`hsettled` the settled crossing options; `hsmb` the old row's
+`SynRecvEnv.phase`, `una_iss` and `fin`; `hshift` the send shift in force;
+`hsmb` the old row's
 `RowsInv.send_max_le_buf`; the receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
@@ -3294,7 +3286,6 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hreads : TcpLayerTopRowReads.RowReads c inc)
@@ -3351,7 +3342,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   have hest1 := synRecv_go_established k hph hui hsynx hes hsnd
   have logf := synRecv_go_log_fields k hm hst hph hui hfin0 hrfin hnoKept hact hacc hsynx
     (by rw [hxseg]; exact hfin) (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hseg.window) hes
-    hsnd hsettled
+    hsnd
   obtain ⟨-, hrcv, hbuf, hearly⟩ := synRecv_go_recv_fields (l' := l ++ r) (nm' := nm) (m := m)
     state wf hm hph hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata
     hact hacc hnxt hrwnd hq hes hest1
@@ -3661,7 +3652,6 @@ theorem synRecv_go_procRowOk
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     -- the old row's clauses
     (old_smb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
@@ -3771,7 +3761,7 @@ theorem synRecv_go_procRowOk
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
       (procInc inc (.received x m :: es)) := by
     rw [hid] at fields ⊢
-    exact synRecv_go_rowMatchesInc htr state wf hm env hph hui hfin0 hshift hsettled old_smb old_reads
+    exact synRecv_go_rowMatchesInc htr state wf hm env hph hui hfin0 hshift old_smb old_reads
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
       hrwnd hq htsv hinv hinw hxt hurgp hes hnpo fields

@@ -96,7 +96,8 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   let k : Took := ⟨ch, c'.incarnation.cold_mask, c'.incarnation.ts_recent,
     c'.incarnation.agreed.send_mss, c'.incarnation.agreed.send_shift,
     c'.incarnation.agreed.receive_shift, c'.incarnation.agreed.stamps, c'.incarnation.agreed.scaling,
-    c'.incarnation.congestion.mss, c'.incarnation.karn.active, c'.incarnation.recv_cold.ts_recent_at,
+    c'.incarnation.congestion.mss, c'.incarnation.congestion.cwnd,
+    c'.incarnation.karn.active, c'.incarnation.recv_cold.ts_recent_at,
     c'.incarnation.agreed.ecn, c'.incarnation.ecn.ece_owed⟩
   have hts_iff : sg.stamps.isSome = !arv.segment.tsValues.isEmpty := by
     have h := hseg.stamps

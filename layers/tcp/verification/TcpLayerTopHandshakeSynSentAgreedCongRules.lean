@@ -72,13 +72,16 @@ theorem smssCap_agreed_noProc (lcfg : LocalConfig) (net : Network) (a a' : Agree
   simp only [smssCap, sendMssNow_noProc net.version a a' h, tsOkNow_noProc a h,
     tsOkNow_noProc a' h]
 
-theorem congestionRecordsOk_agreed (lcfg : LocalConfig) (net : Network) (a a' : Agreed) {tr : List (Entry Message)}
-    (h : NoProc (proj tr)) (H : CongestionRecordsOk lcfg net a tr) : CongestionRecordsOk lcfg net a' tr := by
+theorem congestionRecordsOk_agreed (lcfg : LocalConfig) (p : RtoProfile) (net : Network) (a a' : Agreed)
+    {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (H : CongestionRecordsOk lcfg p net a tr) :
+    CongestionRecordsOk lcfg p net a' tr := by
   unfold CongestionRecordsOk at H ⊢
   obtain ⟨H1, H2, H3, H4⟩ := H
   refine ⟨fun pe hpe => ?_, ?_, ?_, ?_⟩
   · have hq := np_prefixes h hpe
-    simpa only [congestionStepOk_eqA a a' hq, smssCap_agreed_noProc lcfg net a a' hq] using H1 pe hpe
+    simpa only [congestionStepOk_eqA a a' hq, smssCap_agreed_noProc lcfg net a a' hq, IdleRestartStepOk,
+      TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc a a' p hq] using H1 pe hpe
   · simpa only [established_take a a' h, earliestOutstanding_take a a' h, streamSend_take a a' h,
       resentByTimer_take a a' h, flightSize_take a a' h] using H2
   · simpa only [acksNew_take a a' h, inRecovery_take a a' h, lossEpisode_take a a' h,
@@ -150,12 +153,12 @@ theorem lossDetectedOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : N
 while no received segment was processed (RFC 9293 §3.10.7.3). -/
 theorem congRules_agreed (lcfg : LocalConfig) (net : Network) (p : RtoProfile) (a a' : Agreed)
     {tr : List (Entry Message)} (h : NoProc (proj tr))
-    (H : CongestionRecordsOk lcfg net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk p a tr ∧
+    (H : CongestionRecordsOk lcfg p net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk p a tr ∧
       EcnResponseOk a tr ∧ CwndReducedOk a tr ∧ LossRecoveryOk a tr p ∧ LossDetectedOk a tr) :
-    CongestionRecordsOk lcfg net a' tr ∧ CaPerRttOk a' tr ∧ CwndBoundOk a' tr ∧ EceTimerOk p a' tr ∧
+    CongestionRecordsOk lcfg p net a' tr ∧ CaPerRttOk a' tr ∧ CwndBoundOk a' tr ∧ EceTimerOk p a' tr ∧
       EcnResponseOk a' tr ∧ CwndReducedOk a' tr ∧ LossRecoveryOk a' tr p ∧ LossDetectedOk a' tr := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := H
-  exact ⟨congestionRecordsOk_agreed lcfg net a a' h h1, caPerRttOk_agreed a a' h h2,
+  exact ⟨congestionRecordsOk_agreed lcfg p net a a' h h1, caPerRttOk_agreed a a' h h2,
     cwndBoundOk_agreed a a' h h3, eceTimerOk_agreed p a a' h h4, ecnResponseOk_agreed a a' h h5,
     cwndReducedOk_agreed a a' h h6, lossRecoveryOk_agreed p a a' h h7, lossDetectedOk_agreed a a' h h8⟩
 

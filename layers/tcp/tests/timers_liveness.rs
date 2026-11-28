@@ -1680,6 +1680,217 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     assert_eq!(row.incarnation.send.max, position);
 }
 
+/// A deferred first send whose zero window opens at the clock's last value:
+/// the arrival first ticks the row (every armed timer is due at u64::MAX),
+/// and the rearm saturates to FAR, so when `zwp_acked` restarts the stall at
+/// u64::MAX (`una_since` = FAR) no retransmission timer is left armed. No
+/// later tick reads a stall clock of FAR (the invariant `una_since = FAR ->
+/// retransmit = FAR` the Lean records carry).
+#[test]
+fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
+    use fictionet_core::layer::Layer;
+    use fictionet_layer_tcp::FirstHandoff;
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.run(1100, &mut never);
+
+    let handoff = w.now + 1;
+    w.a.rows[0].send(&[3; 10]).unwrap();
+    w.a.prepare(handoff).expect("first data offer");
+    w.a.deferred(handoff);
+    let row = &w.a.rows[0];
+    let position = row.incarnation.send.una;
+    assert_eq!(row.incarnation.send.max, position);
+    assert_eq!(
+        row.incarnation.retrans.first_handoff,
+        FirstHandoff::Deferred
+    );
+    assert_ne!(row.incarnation.timers.retransmit, FAR);
+    let ack = |row: &Conn<Vec<u8>, Vec<Run>>, window: u16| {
+        let segment = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: row.incarnation.recv.next as u32,
+            acknowledgment: position as u32,
+            flags: 0x10,
+            window,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let header = encode(&BA, &segment, &[]).unwrap();
+        header.bytes[..usize::from(header.len)].to_vec()
+    };
+    let shut = ack(&w.a.rows[0], 0);
+    w.a.take(&BA, &shut, Syns::Taken, handoff + 1);
+    assert_eq!(w.a.rows[0].incarnation.send.window, 0);
+    assert_ne!(w.a.rows[0].incarnation.timers.retransmit, FAR);
+    let open = ack(&w.a.rows[0], 4096);
+    w.a.take(&BA, &open, Syns::Taken, FAR);
+    let row = &w.a.rows[0];
+    assert_ne!(row.incarnation.send.window, 0);
+    assert_eq!(row.incarnation.retrans.una_since, FAR, "stall restarted at u64::MAX");
+    assert_eq!(
+        row.incarnation.timers.retransmit, FAR,
+        "the due timer fired before the ACK and its rearm saturated"
+    );
+}
+
+/// DQ-4: the ECE hold's deadline saturates at the clock's far edge. An ACK
+/// carrying ECE at cwnd = 1 SMSS in a new window arrives when
+/// `now + RTO > u64::MAX`; `handle_ece` sets `timer_hold` and arms the
+/// retransmit timer to `now.saturating_add(rto)`, which is `FAR`. The held
+/// timer is then disarmed (`FAR`), and the RFC 3168 deadline `now + RTO`
+/// is past every representable clock, so no tick releases the hold.
+#[cfg(feature = "cubic")]
+#[test]
+fn ece_hold_deadline_saturates_at_far() {
+    use fictionet_core::layer::Layer;
+    use fictionet_layer_tcp::{Algorithm, Ecn};
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    // The whole run sits just below the far edge of the host clock.
+    let start = FAR - 1572;
+    w.now = start;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    w.a.rows[0].set_congestion_control(Algorithm::Cubic);
+    w.run(start + 100, &mut never);
+    assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
+
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    let sent = w.now;
+    let mut lost = false;
+    w.run(sent + 50, &mut |segment, _| {
+        if segment.dir == Dir::AtoB && segment.len > 0 && !lost {
+            lost = true;
+            true
+        } else {
+            false
+        }
+    });
+    assert!(lost);
+    let rto = w.a.rows[0].incarnation.timers.retransmit;
+    assert_ne!(rto, FAR);
+    w.run(rto + 150, &mut never);
+    w.a.rows[0].send(&[2; 10]).unwrap();
+    w.run(w.now + 150, &mut never);
+    let row = &w.a.rows[0];
+    assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
+    assert_eq!(
+        row.incarnation.congestion.cwnd,
+        row.incarnation.congestion.mss
+    );
+    assert!(row.incarnation.send.max > row.incarnation.ecn.reduced_until);
+
+    let handoff = w.now + 1;
+    w.a.rows[0].send(&[3; 10]).unwrap();
+    w.a.prepare(handoff).expect("first data offer");
+    w.a.deferred(handoff);
+    let position = w.a.rows[0].incarnation.send.una;
+    let row = &w.a.rows[0];
+    let echo = {
+        let segment = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: row.incarnation.recv.next as u32,
+            acknowledgment: position as u32,
+            flags: 0x50,
+            window: 4096,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let header = encode(&BA, &segment, &[]).unwrap();
+        header.bytes[..usize::from(header.len)].to_vec()
+    };
+    // The ECE arrives 1 ms after the handoff, 500 ms before the far edge.
+    let edge = handoff + 1;
+    assert_eq!(edge, FAR - 500);
+    let rto_ms = w.a.rows[0].incarnation.rtt.rto() as u64;
+    assert!(rto_ms >= 1000);
+    assert!(u128::from(edge) + u128::from(rto_ms) > u128::from(u64::MAX));
+    assert!(
+        w.a.rows[0].incarnation.timers.retransmit > edge,
+        "no timer is due"
+    );
+    w.a.take(&BA, &echo, Syns::Taken, edge);
+    let row = &w.a.rows[0];
+    assert_eq!(row.incarnation.retrans.retransmissions, 0, "no timeout ran");
+    assert!(row.incarnation.ecn.timer_hold, "the ECE hold is set");
+    assert_eq!(
+        row.incarnation.timers.retransmit, FAR,
+        "the held deadline saturates to FAR"
+    );
+    // No tick up to the last clock value releases the hold.
+    w.a.tick(FAR - 1);
+    let row = &w.a.rows[0];
+    assert!(row.incarnation.ecn.timer_hold, "the hold is never released");
+    assert_eq!(row.incarnation.timers.retransmit, FAR);
+}
+
+/// DQ-2: an ACK owed for an unacceptable segment (RFC 9293 section
+/// 3.10.7.4, `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>` with RCV.NXT = n) stays
+/// owed while the host takes in-order data and the application reads it,
+/// with no output pulled. RCV.NXT cannot cross n + 2^31 that way: with no
+/// segment sent the offered window edge `recv.edge` does not move
+/// (section 3.8.6.2.2), and data past it is trimmed, so RCV.NXT stops at
+/// the edge, less than 2^31 past n.
+#[test]
+fn owed_ack_rcv_nxt_stops_at_the_offered_edge() {
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.run(1100, &mut never);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
+    let now = w.now;
+    let segment = |row: &Conn<Vec<u8>, Vec<Run>>, seq: u32, payload: &[u8]| {
+        let outgoing = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: seq,
+            acknowledgment: row.incarnation.send.next as u32,
+            flags: 0x10,
+            window: 16384,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let header = encode(&BA, &outgoing, payload).unwrap();
+        let mut bytes = header.bytes[..usize::from(header.len)].to_vec();
+        bytes.extend_from_slice(payload);
+        bytes
+    };
+    // An unacceptable segment (far outside the window): the ACK of n is owed.
+    let n = w.a.rows[0].incarnation.recv.next;
+    let edge = w.a.rows[0].incarnation.recv.edge;
+    assert!(!w.a.rows[0].incarnation.ack_owed);
+    let outside = segment(&w.a.rows[0], (n as u32).wrapping_add(1 << 30), &[7]);
+    w.a.take(&BA, &outside, Syns::Taken, now);
+    assert!(w.a.rows[0].incarnation.ack_owed, "the ACK of n is owed");
+    assert_eq!(w.a.rows[0].incarnation.recv.next, n);
+    // In-order data, read by the application, with no output pulled.
+    let chunk = vec![9u8; 1000];
+    for _ in 0..1000 {
+        let at = w.a.rows[0].incarnation.recv.next;
+        let data = segment(&w.a.rows[0], at as u32, &chunk);
+        w.a.take(&BA, &data, Syns::Taken, now);
+        let row = &mut w.a.rows[0];
+        let queued = row.receive_queue();
+        row.receive_read(queued).unwrap();
+    }
+    let row = &w.a.rows[0];
+    assert!(row.incarnation.ack_owed, "the ACK is still owed");
+    assert_eq!(row.incarnation.recv.edge, edge, "no window was offered");
+    assert_eq!(row.incarnation.recv.next, edge, "RCV.NXT stops at the edge");
+    assert!(edge - n < 1 << 31);
+    assert_eq!(row.incarnation.state, State::Established);
+}
+
 /// Simultaneous open with the first SYNs lost on both sides, then data
 /// and a simultaneous close: both end, no busy poll.
 #[test]

@@ -13,8 +13,9 @@ use crate::assemble::Run;
 use crate::congestion::Congestion;
 use crate::conn::{
     Bound, COLD_DEFERRED, COLD_IW, COLD_RX, Cc, ChallengeLimit, CloseReport, Conn, DEFAULT_MSS_V4,
-    DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, IcmpReport, Idle, Isn, MSS_V4, MSS_V6, Nagle, Opened,
-    RecvCold, ReopenState, Reset, RetransLimits, Sack, SendCold, Stamps, State, Timers,
+    DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, FirstHandoff, IcmpReport, Idle, Isn, MSS_V4, MSS_V6,
+    Nagle, Opened, RecvCold, ReopenState, Reset, RetransLimits, Sack, SendCold, Stamps, State,
+    Timers,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR};
@@ -423,6 +424,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.tx_max_len = segment::max_segment_len(&ends.network);
         self.now = now;
         self.start_sending();
+        self.incarnation.challenge = ChallengeLimit::DEFAULT;
+        self.incarnation.retrans.first_handoff = FirstHandoff::None;
         let shift = shift_for(self.recv_buffer.capacity());
         self.incarnation.recv.irs = CYCLE + u64::from(seg.seq);
         self.incarnation.recv.next = self.incarnation.recv.irs + 1;

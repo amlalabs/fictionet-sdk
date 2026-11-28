@@ -519,9 +519,9 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
           hEceTim.1 i x0 m0 hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_append_lt (by omega)],
           by rwa [hrto_re_eq i hilt]⟩
-      · have hklt := lt_of_getElem?_append_not_mem hk (hmisc.2.2.2.2.1 tk)
-        have hilt : i < tr.length := by omega
-        rw [take_append_le tr suf (by omega), hno_cong i] at hcv
+      · have hilt : i ≤ tr.length := by
+          rcases hrx_idx i x0 m0 hi with before | ⟨atHead, _, _⟩ <;> omega
+        rw [take_append_le tr suf hilt, hno_cong i] at hcv
         cases hcv
     -- EcnResponseOk
     · intro i x0 m0 pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata
@@ -733,7 +733,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
           rw [hre_eq i hilt] at hrek
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
               (match e' with
-               | .lossDetected _ _ | .timerExpired _ => False
+               | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                | .congestion _ c' =>
                    reactionEnd tr i ≤ j →
                    ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -766,7 +766,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
             rw [range_filter_append_false (fun k hk1 _ => by simp; omega)]
             have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
                 (match e' with
-                 | .lossDetected _ _ | .timerExpired _ => False
+                 | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                  | .congestion _ c' =>
                      reactionEnd tr i ≤ k →
                      ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
