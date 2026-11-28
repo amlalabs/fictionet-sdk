@@ -59,8 +59,9 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
 6. **Host / Call / Pull / Arrive Records & Canonical `tcp_meets_rfc_discharged`:**
    - Discharges all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
      unconditionally (`TcpLayerTopRowsInvPlusHost`, `TcpLayerTopRowsInvPlusArrive`,
-     `Phase4TimersPlusHz`) and the unicast decode-error arrival
-     (`TcpLayerTopRowsInvPlusArriveMatched`), leaving the 6 matched-connection / ICMP
+     `Phase4TimersPlusHz`), the unicast decode-error arrival
+     (`TcpLayerTopRowsInvPlusArriveMatched`) and the ICMP arrival
+     (`TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus`), leaving the 5 matched-connection
      `ArriveMatchedRecords` leaves, each an `ArriveOblPlus` producer for its own step.
 -/
 
@@ -1600,18 +1601,13 @@ theorem arriveOblPlus_of_matched_leaves
         (leaves.openData now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
         (leaves.closing now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
 
-/-- The matched-connection and ICMP arrivals still open: for each, the arrival's obligation
+/-- The matched-connection arrivals still open: for each, the arrival's obligation
 over the carried relation (`ArriveOblPlus`) for that step, with the step's plain obligation
 (`ArriveObl`, from the Phase-1/2/3 producers) available. Each field has the type of its
 `ArriveMatchedLeaves` field plus that `ArriveObl` premise, so its producer reads the records of
 the state the step itself reaches. -/
 structure ArriveMatchedRecords (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  icmp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)),
-    TcpTopInvPlus mem laws config key s l h →
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) →
-    ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e))
   listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -1713,7 +1709,7 @@ structure ArriveMatchedRecords (mem : memory.Memory M Bf Rn Rw Ow)
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- Build `ArriveMatchedLeaves` from the Phase-1/2/3 `ArriveObl` producers, the carried
-unicast decode-error arrival and `ArriveMatchedRecords`. -/
+unicast decode-error and ICMP arrivals and `ArriveMatchedRecords`. -/
 theorem arriveMatchedLeaves_of_producers
     (phase1Plus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
@@ -1739,7 +1735,7 @@ theorem arriveMatchedLeaves_of_producers
           (closeInputsPlus now b H h3)
       · exact phase1Plus now b H ⟨h2, h3⟩
   exact
-    { icmp := fun now p e H => matchedRec.icmp now p e H (hOblAll now _ H)
+    { icmp := fun now p e H => TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now p e H
       discardedUnicast :=
         TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus
       listenSynUsable := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
@@ -1871,8 +1867,8 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers together with `ArriveMatchedRecords`:
   `timerTickDeferredReceipt`, `timerIdleRestart`, `timerOfferRowResidual`, and
   `timerRowEmitResidual` reduced to their minimal `RowsInvPlus` residuals);
 - **Carrier:** all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
-  and the unicast decode-error arrival deleted, leaving only `ArriveMatchedRecords` (6
-  matched-connection / ICMP leaves, each an `ArriveOblPlus` producer for its own step). -/
+  and the unicast decode-error and ICMP arrivals deleted, leaving only `ArriveMatchedRecords` (5
+  matched-connection leaves, each an `ArriveOblPlus` producer for its own step). -/
 theorem tcp_meets_rfc_discharged
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -1966,9 +1962,9 @@ theorem tcp_meets_rfc_discharged
       row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
       row.send.max = row.send.iss → row.retrans.first_handoff = .None)
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    -- The 6 matched-connection / ICMP `arrive` leaves, each an `ArriveOblPlus` producer for its
+    -- The 5 matched-connection `arrive` leaves, each an `ArriveOblPlus` producer for its
     -- own step given that step's plain `ArriveObl` (all 12 non-`arrive`, all non-matched
-    -- `arrive` and the unicast decode-error transitions discharged unconditionally):
+    -- `arrive`, the unicast decode-error and the ICMP transitions discharged unconditionally):
     (matchedArriveRecords : ArriveMatchedRecords mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
     ∃ Rel,
       Rel s₀ [] [] ∧

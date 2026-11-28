@@ -480,7 +480,7 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
   | Upward up =>
     cases up with
     | Error protocol error =>
-      exact TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_impl now protocol error carried
+      exact (TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now protocol error carried).toArriveObl
     | Transport protocol datagram =>
       refine arrive_transport_of_decoded now protocol datagram rel ?_
       intro src dst net bytes decoded addresses network data decode unicast

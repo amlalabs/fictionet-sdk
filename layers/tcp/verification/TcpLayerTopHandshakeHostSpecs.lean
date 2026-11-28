@@ -7,7 +7,7 @@ import TcpLayerTopArriveOver
 
 Reusable invariant-independent `*_spec` and `TcpTopRel` stepping lemmas (named projections only):
 * `tcp_error_of_spec`, `bound_of_spec`,
-* `report_unmatched_spec` and `arrive_icmp_unmatched` (complete `ArriveObl` for unmatched ICMP),
+* `report_unmatched_spec` and `arrive_icmp_unmatched_with` (unmatched ICMP, rows and witness kept),
 * `call_open_active_refused_*` (complete `CallObl` for all 6 refusal branches of `OpenActive`),
 * `call_open_passive_refused_*` (complete `CallObl` for all non-`PortInUse` refusal branches of `OpenPassive`),
 * `step_host_non_conn_event`: general `TcpTopRel` stepper for any non-`.conn`, non-reply `HostEv`
@@ -64,7 +64,7 @@ theorem bound_of_spec (b : fictionet_interface_streams.tcp.TcpBound) :
   | V4 _ => exact ⟨_, rfl, rfl⟩
   | V6 _ => exact ⟨_, rfl, rfl⟩
 
-/-! ## `Tcp.report` unmatched case and `arrive_icmp_unmatched` -/
+/-! ## `Tcp.report` unmatched case and `arrive_icmp_unmatched_with` -/
 
 theorem errored_quoted_spec (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ q, fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e = ok q ∧
@@ -120,20 +120,6 @@ theorem arrive_icmp_unmatched_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     (by simp [ev, CallsEv.up, ups])
     (by simp [ev, CallsEv.down, downs]) hreads hrows hnb hdue
   exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
-
-/-- `arrive_icmp_unmatched_with` at the relation's own witness. -/
-theorem arrive_icmp_unmatched {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (hRel : TcpTopRel mem laws config key s l h)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key).clock l now) (tcpErroredOf e)]))
-    (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff }) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
-  exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
-    (arrive_icmp_unmatched_with now p e hRel icmp hrep hreads hrows hnb hdue)
 
 /-! ## `CallObl` discharges for all refusal branches of `OpenActive` -/
 
