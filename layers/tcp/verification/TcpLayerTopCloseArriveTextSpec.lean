@@ -2316,7 +2316,8 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       ∀ whole x, arrive.Conn.take_text iR iM eR eM c seg bytes position = ok (whole, x) →
         (whole = true → x.recv.next.val = position.val + seg.text.val) ∧
         (whole = false → position.val + seg.text.val ≠ x.recv.next.val ∨
-          x.recv.next.val = c.recv.edge.val)) ∨
+          x.recv.next.val = c.recv.edge.val) ∧
+        x.recv.next.val ≤ c.recv.edge.val) ∨
     ∃ (ao : Bool) (tm : conn.Timers) (nxt' : U64) (buf' : ring.Ring B),
       arrive.Conn.take_text iR iM eR eM c seg bytes position =
         ok (true, { c with
@@ -2351,7 +2352,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       unfold arrive.Conn.take_text at run
       simp only [hgt, ↓reduceIte, hhe, bind_ok] at run
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-      refine ⟨fun h => by cases h, fun _ => Or.inl ?_⟩
+      refine ⟨fun h => by cases h, fun _ => Or.inl ?_, hnext_le⟩
       show position.val + seg.text.val ≠ c.recv.next.val
       omega
   have hle : position.val ≤ c.recv.next.val := by
@@ -2378,7 +2379,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     intro whole x run
     rw [hrunS seg rfl] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-    refine ⟨fun h => ?_, fun h => Or.inl ?_⟩
+    refine ⟨fun h => ?_, fun h => Or.inl ?_, hnext_le⟩
     · have heq : skip = seg.text := of_decide_eq_true h
       have := congrArg UScalar.val heq
       show c.recv.next.val = position.val + seg.text.val
@@ -2513,13 +2514,15 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · intro whole x run
       rw [hrunS] at run
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-      refine ⟨fun h => ?_, fun h => Or.inl ?_⟩
+      refine ⟨fun h => ?_, fun h => Or.inl ?_, ?_⟩
       · have heq := congrArg UScalar.val (of_decide_eq_true h)
         show nxt1.val = position.val + seg.text.val
         omega
       · have hne : ¬ cnt = offd := of_decide_eq_false h
         have hne' : cnt.val ≠ offd.val := fun hv => hne (UScalar.eq_of_val_eq hv)
         show position.val + seg.text.val ≠ nxt1.val
+        omega
+      · show nxt1.val ≤ c.recv.edge.val
         omega
   -- Held text: the FIN bit decides whether the held runs are joined.
   have hcap_win : cnt.val ≤ c.recv.edge.val - c.recv.next.val := by omega
@@ -2645,7 +2648,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         intro hc
         by_contra hlt
         exact hhere ⟨hc, by change nxt1.val < c.recv.edge.val; omega⟩
-      refine ⟨fun h => ?_, fun h => Or.inr ?_⟩
+      refine ⟨fun h => ?_, fun h => Or.inr ?_, hle''⟩
       · have hc : cnt = offd := of_decide_eq_true h
         have := congrArg UScalar.val hc
         have := hedge_hit hc
