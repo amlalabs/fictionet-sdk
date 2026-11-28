@@ -1533,22 +1533,24 @@ theorem tx_tos_ecn_rfc
 
 /-! ## 7. `handle_ece_rfc` (RFC 3168 §6.1.2 / RFC 5681 / RFC 9438 §4.6) -/
 
-/-- RFC 3168 §§5, 6.1.2, RFC 5681, and RFC 9438 §4.6: `arrive.Conn.handle_ece`:
-* when `cwnd ≤ mss`, always sets `timer_hold = true`, monotonically arms
-  `timers.retransmit ≥ saturating_add now rto` (`EceTimerOk`, RFC 3168 §6.1.2),
-  and sets `cwr_owed = true` / `reduced_until = send.max` if `reduced_until ≤ una`;
-* when `cwnd > mss` and `una < reduced_until`, leaves the connection unchanged;
-* when `cwnd > mss` and `reduced_until ≤ una`, sets `cwr_owed = true` and
-  `reduced_until = send.max`, and monotonically lowers `cwnd` and `ssthresh`
-  (`c'.cwnd ≤ c.cwnd`, `c'.ssthresh ≤ c.ssthresh`) via Reno or CUBIC. -/
+/-- RFC 3168 §§5, 6.1.2, RFC 5681, and RFC 9438 §4.6: handle at most one
+ECE response per window of transmitted data. A sent FIN contributes a
+sequence number but no data. When the prior reduction is still outstanding
+or there is no new data beyond the marker, the connection is unchanged.
+Otherwise set CWR and advance the marker to the data end. At the minimum
+window, hold the retransmit timer. Above it, reduce the congestion window
+and threshold according to Reno or CUBIC. -/
 theorem handle_ece_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : arrive.Conn.handle_ece iR iM eR eM c = ok c') :
-    ((c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val) → c' = c) ∧
-    (c.incarnation.ecn.reduced_until.val ≤ c.incarnation.send.una.val → c.incarnation.ecn.reduced_until.val < c.incarnation.send.max.val →
+    let dataEnd := match c.incarnation.send.fin with
+      | .Sent _ => core.num.U64.saturating_sub c.incarnation.send.max 1#u64
+      | _ => c.incarnation.send.max
+    ((c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ dataEnd.val ≤ c.incarnation.ecn.reduced_until.val) → c' = c) ∧
+    (c.incarnation.ecn.reduced_until.val ≤ c.incarnation.send.una.val → c.incarnation.ecn.reduced_until.val < dataEnd.val →
       c'.incarnation.ecn.cwr_owed = true ∧
-      c'.incarnation.ecn.reduced_until = c.incarnation.send.max ∧
+      c'.incarnation.ecn.reduced_until = dataEnd ∧
       (c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val →
         c'.incarnation.ecn.timer_hold = true ∧
         ∃ rto, conn.Conn.rto_ms iR iM eR eM c = ok rto ∧
@@ -1577,14 +1579,17 @@ theorem handle_ece_rfc
             (c'.incarnation.congestion.ssthresh.val : ℝ) ≤ s_rfc.ssthresh ∧
             c'.incarnation.cc.cubic.epoch_active = false))) := by
   unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rename_i hguard
-    have hgp : c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by
+    have hgp : c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val := by
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hguard
       exact hguard
-    exact ⟨fun _ => (ok_inj h).symm, fun h1 h2 => by omega⟩
+    refine ⟨fun _ => (ok_inj h).symm, fun h1 h2 => ?_⟩
+    change c.incarnation.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd c.incarnation.send).val at h2
+    omega
   · rename_i hnoguard
-    have hnotg : ¬ (c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val) := by
+    have hnotg : ¬ (c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val) := by
       intro hg; apply hnoguard
       simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
     obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
@@ -1601,7 +1606,7 @@ theorem handle_ece_rfc
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
       have hrto_c : conn.Conn.rto_ms iR iM eR eM c = ok rto := by
         rw [rto_ms_congr_rtt iR iM eR eM c _ rfl]; exact hrto
-      have hst : self1.ecn.cwr_owed = true ∧ self1.ecn.reduced_until = c.incarnation.send.max ∧
+      have hst : self1.ecn.cwr_owed = true ∧ self1.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.incarnation.send ∧
           self1.ecn.timer_hold = true ∧
           (((c.incarnation.timers.retransmit = seq.FAR ∧ c.incarnation.ecn.timer_hold = false) ∨
               (core.num.U64.saturating_add c.now rto).val > c.incarnation.timers.retransmit.val →
