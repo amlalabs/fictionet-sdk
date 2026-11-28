@@ -3698,9 +3698,32 @@ def receivePositions (a : Agreed) (p : List Event) (r : Rx) : List UInt32 :=
         remote side.  Ignore the segment text.
 -/
 
+/- RFC 9293 §3.10.4, verbatim (CLOSE call, SYN-RECEIVED STATE):
+
+  *  If no SENDs have been issued and there is no pending data to send,
+     then form a FIN segment and send it, and enter FIN-WAIT-1 state;
+
+RFC 9293 §3.10.7.4, verbatim (fifth check, FIN-WAIT-1 STATE):
+
+  +  In addition to the processing for the ESTABLISHED state, if
+     the FIN segment is now acknowledged, then enter FIN-WAIT-2
+     and continue processing in that state.
+
+and for ESTABLISHED: "If the ACK is a duplicate (SEG.ACK =< SND.UNA), it
+can be ignored." The seventh check processes the text in FIN-WAIT-1 and the
+eighth check takes the FIN ("FIN-WAIT-1 STATE: If our FIN has been ACKed
+(perhaps in this segment), then enter TIME-WAIT, ...; otherwise, enter the
+CLOSING state").
+-/
+
 /-- The receive state before optional out-of-order discarding. Data on a
 passive SYN remains queued until the handshake completes; in-order data
 and FIN advance RCV.NXT exactly (RFC 9293 §3.10.7.2–§3.10.7.4).
+RCV.NXT moves once the connection is established after this arrival, or
+when the arrival finds FIN-WAIT-1 entered by a CLOSE in SYN-RECEIVED (the
+peer's SYN processed and our FIN sent, as `phase` reads it): there an ACK
+of SEG.ACK = SND.UNA = ISS is a duplicate that is ignored, and the text and
+FIN are processed (§3.10.4, §3.10.7.4 fifth, seventh and eighth checks).
 After FIN, subsequent text cannot extend the stream (§3.10.7.4 seventh
 step). An out-of-order FIN that the receiver discards leaves the previous
 FIN and the eligible queued data in place. -/
@@ -3724,7 +3747,8 @@ def receiveArrival (a : Agreed) (p : List Event) (st : Option ReceiveState)
         (old.queued ++ positions).filter fun y =>
           le32 old.next y && (match fin with | none => true | some f => le32 y f)
       let qs := eligible candidate added
-      let ready := established a (p ++ [.received r])
+      let ready := established a (p ++ [.received r]) ||
+        ((peerSyn p).isSome && (ourFinSeq p).isSome)
       let next := if ready then consumePositions qs.length old.next qs else old.next
       let finDone := candidate.any (fun f => lt32 f next)
       let discard := offersFin && (candidate != old.fin) && !finDone &&

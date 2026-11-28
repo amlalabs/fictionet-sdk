@@ -1001,6 +1001,27 @@ theorem r3_m2_neg :
     ¬ SyncedActionOk exWireConfig agreed r3m2FinWait1 r3m2ExactRst .toListen := by
   decide +kernel
 
+/-- The peer's <SEQ=RCV.NXT><ACK=ISS><FIN,ACK>, window 4000, in that FIN-WAIT-1. -/
+def r3m2PeerFin : Rx := mkRx 4 5001 1000 fAckFin 5001 (window := 4000)
+
+/-- **R3-M2 FIN in FIN-WAIT-1 before our SYN is acknowledged** (RFC 9293
+§3.10.7.4): SEG.ACK = SND.UNA = ISS is a duplicate ACK that "can be
+ignored", so the segment is processed (`.process`) and SND.UNA stays at ISS;
+"If SND.UNA =< SEG.ACK =< SND.NXT, the send window should be updated": with
+no earlier window update, SND.WND <- 4000, SND.WL1 <- 5001, SND.WL2 <- 1000;
+the eighth check takes the FIN: RCV.NXT moves over it to 5002, and the
+connection is still not established (our SYN unacknowledged). -/
+theorem r3_m2_fin_taken :
+    SyncedActionOk exWireConfig agreed r3m2FinWait1 r3m2PeerFin .process ∧
+    (sndState agreed (r3m2FinWait1 ++ [.received r3m2PeerFin])).una = 1000 ∧
+    (sndState agreed (r3m2FinWait1 ++ [.received r3m2PeerFin])).wnd = some (5001, 1000, 4000) ∧
+    established agreed (r3m2FinWait1 ++ [.received r3m2PeerFin]) = false ∧
+    (receiveState agreed (r3m2FinWait1 ++ [.received r3m2PeerFin])).map (·.next) = some 5002 ∧
+    peerFinSeq agreed (r3m2FinWait1 ++ [.received r3m2PeerFin]) = some 5001 := by
+  decide +kernel
+
+#print axioms r3_m2_fin_taken
+
 /-! ## R3-M3: `lastTsVal` Monotonic `TS.Recent` -/
 
 def r3m3Syn : Tx := mkTx 1 1000 0 fSyn (opts := [.timestamps 10 0])
