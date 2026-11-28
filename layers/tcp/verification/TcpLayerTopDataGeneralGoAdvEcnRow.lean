@@ -489,7 +489,10 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4
       · cases hon : ecnOn c
         · have hoff' : c.agreed.ecn = .Off := by
-            unfold ecnOn at hon; cases h : c.agreed.ecn <;> simp_all
+            unfold ecnOn at hon
+            cases h : c.agreed.ecn with
+            | Off => rfl
+            | On => rw [h] at hon; cases hon
           simp [hoff hoff']
         · simp
   · -- CWR owed
@@ -826,7 +829,10 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
       · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4
       · cases hon : ecnOn c
         · have hoff' : c.agreed.ecn = .Off := by
-            unfold ecnOn at hon; cases h : c.agreed.ecn <;> simp_all
+            unfold ecnOn at hon
+            cases h : c.agreed.ecn with
+            | Off => rfl
+            | On => rw [h] at hon; cases hon
           simp [hoff hoff']
         · simp
   · -- CWR owed

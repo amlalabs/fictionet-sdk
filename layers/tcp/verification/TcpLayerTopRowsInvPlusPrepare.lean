@@ -11089,7 +11089,7 @@ theorem heldFuturePlus :
     live four
   have notTimeWait := TcpLayerTopTimersTickHeldFuture.no_timeWait_of_rowReads_deferred
     (rows.reads present last) guard.1.2
-  obtain ⟨out, _, kept, atNow, own, timed, cs', reads', rows', nb', due', other, recStep, _, _, _⟩ :=
+  obtain ⟨out, _, kept, atNow, own, timed, ⟨cs', reads', rows', nb', due', other, recStep⟩, -, -, -⟩ :=
     TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last
       rel reads rows.1 notBefore dueBefore rfl present mutable guard.1 guard.2 notTimeWait bumped tick
   refine ⟨out, _, ?_, kept, atNow, own, cs', reads', ⟨rows', recStep rows.2⟩,
