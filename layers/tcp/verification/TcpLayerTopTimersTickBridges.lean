@@ -1662,7 +1662,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
         rw [hst_eq, hdup_s, hir_s, hle_s]; exact ⟨ih_dup, ih_ir, ih_le⟩
       | report _ _ | rtt _ _ | rttCleared _ | negativeAdvice _ | sourceSelected _ _
       | interfaceMtus _ _ | icmp _ _ | memoryLost _ | optionReset _ _ _ | refused _ _ _ | reclaimed _
-      | lowerDeferred _ _ _ =>
+      | lowerDeferred _ _ _ | ecnHoldReleased _ =>
         rw [hproj_snoc, hdup_s, hir_s, hle_s]
         exact ⟨ih_dup, ih_ir, ih_le⟩
   obtain ⟨h1, h2, h3⟩ := hmain tr hshape0 hevs hloss_ok hmaxWnd
@@ -1874,8 +1874,9 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           rw [htr', List.getElem?_append_right (Nat.not_lt.mp hge)] at hi
           have hm := List.mem_of_getElem? hi; rw [List.mem_singleton] at hm; cases hm
         exfalso
-        exact hno_te (entries inc.log).length hilt (by rw [htr']; simp) (.timerExpired now.val)
-          (by rw [htr']; simp)
+        have noExpiry := hno_te (entries inc.log).length hilt (by rw [htr']; simp)
+          (.timerExpired now.val) (by rw [htr']; simp)
+        cases noExpiry
       owed_sync := fun hft => by rw [hproto']; exact hrm.owed_sync hft
       receive_mss_ok := hrm.receive_mss_ok
       path_room := by rw [hproto']; exact hrm.path_room

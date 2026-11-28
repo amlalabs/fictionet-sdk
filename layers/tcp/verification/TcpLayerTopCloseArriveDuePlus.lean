@@ -44,7 +44,7 @@ due `CLOSING`, `LAST-ACK`, and peer-`<FIN>` arrival handlers:
      discharges due `CLOSING` / `LAST-ACK` arrivals without `challengeCountOk`,
      `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`, or
      `timerTickDeferredReceipt` (and for `LAST-ACK`, without `TickDeferredPlusReceipt`,
-     `NoUnansweredOneSmssEce`, or `deferredControl`).
+     or `deferredControl`).
 
 4. **Section 4 — Due peer-`<FIN>` arrival producers over `TcpTopInvPlus`:**
    * `peerFin_due_tick_plus`, `PeerFinKeptPlusArm`, `peerFinKeptPlus_of_inputsResidual`,
@@ -67,8 +67,7 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickResidual (TickRecordSoundResidual tickRecordInputs_of_sound_residual)
-open TcpLayerTopTimersTickHeldFuture (NoUnansweredOneSmssEce heldFutureResidual_of_rowReads
-  tick_row_out_held_future_with_last)
+open TcpLayerTopTimersTickHeldFuture (tick_row_out_held_future_with_last)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -1005,8 +1004,6 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
     (hco : IsCloseOrOpenState row.state)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val)
     (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff)
-    (hnoUnansweredEce : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
-      TickHeldDeferred row eff → ¬ DeferredDeadlineDue row eff → NoUnansweredOneSmssEce inc)
     (hdeferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     ∃ closed after current events cs',
@@ -1364,34 +1361,21 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               exact ⟨closed, after, cur, es, cs', htick, out, frame, currentSlot, closedIff,
                 stateOrOf cur stateOf, mkPlus after es cs' kept reads' rowsPlus' nb' due',
                 reads', rowsPlus', nb', due', off, own, atNow, onTime'⟩
-            · -- Branch 5: held-deferred future ECN release (`TcpLayerTopTimersTickHeldFuture`).
-              obtain ⟨out, kept, frame, rows', nb', due', recStep, _, _, currentSlot⟩ :=
+            · -- The pacing hold expires while the first handoff remains deferred.
+              let es := [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row)
+                (endsToPair row.ends) (.ecnHoldReleased s0.clock.val)]
+              obtain ⟨out, frame, kept, atNow, own, timed, cs', reads', rows', nb', due', other, recStep,
+                _, _, currentSlot⟩ :=
                 tick_row_out_held_future_with_last hRel hR hRows hNB hDue rfl hslot hmut
-                  ⟨release, marker⟩ hdDue
-                  (fun inc hlast => heldFutureResidual_of_rowReads (hRowsPlus.reads hslot hlast)
-                    (hnoUnansweredEce inc hlast))
-                  hrun_bumped htick
+                  ⟨release, marker⟩ hdDue hco.ne_timeWait hrun_bumped htick
               obtain ⟨_, _, _, _, _, _, cur, curSlot', closedIff, stateOf⟩ := id out
               have hcurEq : cur = row1 := slot_row_eq curSlot' currentSlot
               subst cur
-              have hrec' : RecordsInv laws after cs := recStep hRec
-              have kept' : TcpTopRel mem laws config key after (l ++ []) h := by
-                simpa only [List.append_nil] using kept
-              have reads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-                  (toHostLog (l ++ [])) cs := by
-                simpa only [List.append_nil] using hR
-              have rowsPlus' : RowsInvPlus mem laws config key after cs (l ++ []) := by
-                rw [List.append_nil]; exact ⟨rows', hrec'⟩
-              have nb'' : NotBeforeInv mem laws after cs (l ++ []) := by
-                simpa only [List.append_nil] using nb'
-              have due'' : DueInv mem laws after cs (l ++ []) := by
-                simpa only [List.append_nil] using due'
-              exact ⟨closed, after, row1, [], cs, htick, out, frame, currentSlot, closedIff,
-                stateOrOf row1 stateOf, mkPlus after [] cs kept' reads' rowsPlus' nb'' due'',
-                reads', rowsPlus', nb'', due'', fun _ _ => rfl,
-                fun _ h0 => absurd h0 List.not_mem_nil,
-                fun _ h0 => absurd h0 List.not_mem_nil,
-                fun h0 => by simpa only [List.append_nil] using h0⟩
+              have rowsPlus' : RowsInvPlus mem laws config key after cs' (l ++ es) :=
+                ⟨rows', recStep hRec⟩
+              exact ⟨closed, after, row1, es, cs', htick, out, frame, currentSlot, closedIff,
+                stateOrOf row1 stateOf, mkPlus after es cs' kept reads' rowsPlus' nb' due',
+                reads', rowsPlus', nb', due', other, own, atNow, timed⟩
         · -- Branch 6a: unheld deferred-RTO expiry (`unheld` via `TickDeferredPlusReceipt`).
           have hnoHold : row.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
           obtain ⟨out, es, kept, atNow, own, cs', reads', rowsPlus', nb', due', off, onTime'⟩ :=
@@ -1501,9 +1485,6 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
     (hco : IsCloseOrOpenState row.state)
     (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (inputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs i row (effNow s now))
-    (noUnansweredEce : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     let eff := effNow s now
@@ -1544,7 +1525,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
   obtain ⟨closed, after, current, events, cs', htick, _, hframe, currentSlot, isClosed, stateOf,
     hplus, keptReads, keptRowsPlus, keptNotBefore, keptDue, other, own, atTick, timelyTick⟩ :=
     close_open_due_tick_plus clockedRel clockedReads clockedRowsPlus clockedNotBefore clockedDue
-      clockSame clockedSlot hco hwake inputs noUnansweredEce deferred
+      clockSame clockedSlot hco hwake inputs deferred
   rw [← time] at atClock timelyClock
   refine ⟨closed, after, current, events, cs', step, htick, hframe, currentSlot, isClosed, stateOf,
     ?_, ?_, ?_, ?_, ?_, other, own, ?_, ?_⟩
@@ -1585,9 +1566,6 @@ theorem closing_due_tick_plus
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (res : TickRecordSoundResidual laws cs i row (effNow s now))
-    (noUnansweredEce : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     let eff := effNow s now
@@ -1613,10 +1591,10 @@ theorem closing_due_tick_plus
   close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
     (IsCloseOrOpenState.of_closing state) hwake
     (tickRecordInputs_of_sound_residual now rel reads rowsPlus present res)
-    noUnansweredEce deferred
+    deferred
 
 /-- **Due `LAST-ACK` arrival tick over `TcpTopInvPlus`:**
-requires **neither** `TickDeferredPlusReceipt` **nor** `NoUnansweredOneSmssEce`, since
+requires no `TickDeferredPlusReceipt`, since
 `lastAck_una_lt_max` rules out `¬ (row.send.una < row.send.max)` unconditionally. -/
 theorem lastAck_due_tick_plus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -2428,7 +2406,7 @@ private theorem phase3_public_take_general_plus
 
 /-- **Full (quiet + due) `CLOSING` / `LAST-ACK` arrival over `TcpTopInvPlus`:**
 discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopInvPlus`,
-`prepare`, `TickRecordSoundResidual`, `NoUnansweredOneSmssEce`, `TickDeferredPlusReceipt`,
+`prepare`, `TickRecordSoundResidual`, `TickDeferredPlusReceipt`,
 `deferredControl`, and `CloseGoInputs` — eliminating `PrepareTotal`, `rowReads`,
 `challengeCountOk`, `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`,
 and `timerTickDeferredReceipt`. -/
@@ -2445,11 +2423,6 @@ theorem closing_due_arrive_plus
     (res : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       TickRecordSoundResidual laws cs i row (effNow s now))
-    (noUnansweredEce : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
@@ -2483,7 +2456,7 @@ theorem closing_due_arrive_plus
     obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
       closing_due_tick_plus now startRel reads startRowsPlus startNb startDue startSlot state
-        hwakeStart (res cs reads rowsPlus) (noUnansweredEce cs reads rowsPlus) deferred
+        hwakeStart (res cs reads rowsPlus) deferred
     cases closed with
     | true =>
       have currentClosed : current.state = .Closed := isClosed.mp rfl
@@ -2589,7 +2562,7 @@ theorem closing_due_arrive_plus
       atClock onTimeClock closeGoInputs
 
 /-- **Full (quiet + due) `LAST-ACK` arrival over `TcpTopInvPlus`:**
-requires **zero** `TickDeferredPlusReceipt`, **zero** `NoUnansweredOneSmssEce`, **zero**
+requires **zero** `TickDeferredPlusReceipt` and **zero**
 `deferredControl`, **zero** `PrepareTotal`, **zero** `rowReads`, **zero** `challengeCountOk`,
 **zero** `unaIssCrossingOffers`, and **zero** `lastAckFinAckedLog`. -/
 theorem lastAck_due_arrive_plus
@@ -2641,9 +2614,6 @@ theorem peerFin_due_tick_plus
     (openRow : IsOpenDataState row.state)
     (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (res : TickRecordSoundResidual laws cs i row (effNow s now))
-    (noUnansweredEce : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     let eff := effNow s now
@@ -2669,7 +2639,7 @@ theorem peerFin_due_tick_plus
   close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
     (IsCloseOrOpenState.of_open openRow) hwake
     (tickRecordInputs_of_sound_residual now rel reads rowsPlus present res)
-    noUnansweredEce deferred
+    deferred
 
 /-- Post-kept-tick peer-`<FIN>` continuation carrying `TcpTopInvPlus` and `RowsInvPlus`
 on the post-tick host (`PeerFinKeptArm` upgraded to `RowsInvPlus`). -/
@@ -3264,11 +3234,6 @@ theorem peerFin_due_arrive_plus
     (res : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       TickRecordSoundResidual laws cs i row (effNow s now))
-    (noUnansweredEce : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     ArriveObl mem laws config key s l h now b := by
@@ -3290,7 +3255,7 @@ theorem peerFin_due_arrive_plus
   obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
     keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
     peerFin_due_tick_plus now startRel reads startRowsPlus startNb startDue startSlot openRow
-      hwakeStart (res cs reads rowsPlus) (noUnansweredEce cs reads rowsPlus) deferred
+      hwakeStart (res cs reads rowsPlus) deferred
   cases closed with
   | true =>
     exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel prepare offerRead openRow
@@ -3322,11 +3287,6 @@ theorem peerFin_arrival_plus_of_residuals
     (tickRes : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       TickRecordSoundResidual laws cs i row (effNow s now))
-    (noUnansweredEce : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     ArriveObl mem laws config key s l h now b :=
@@ -3334,7 +3294,7 @@ theorem peerFin_arrival_plus_of_residuals
     (peerFinGoPlusStep_of_inputsResidual finRes)
     (fun hdue =>
       peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes)
-        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ tickRes noUnansweredEce deferred)
+        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ tickRes deferred)
 
 end PeerFinDuePlus
 

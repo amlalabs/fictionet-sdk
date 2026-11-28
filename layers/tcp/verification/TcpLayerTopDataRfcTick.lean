@@ -33,38 +33,37 @@ variable {Message : Type}
 
 /-! ## Unified predicate `IsTimerOrAdvice` -/
 
-/-- Either `.timerExpired t` or `.negativeAdvice t`: both have `event? = none`,
-`isReaction = false`, `input = false`, `isOpen = false`, `addressed = false`,
-`ends = false`, and leave `lastCall` / `listens` unchanged. -/
+/-- Auxiliary timer and advice records leave the wire log and last call unchanged. -/
 def IsTimerOrAdvice (e : Entry Message) : Prop :=
-  (∃ t, e = .timerExpired t) ∨ (∃ t, e = .negativeAdvice t)
+  (∃ t, e = .timerExpired t) ∨ (∃ t, e = .negativeAdvice t) ∨
+    (∃ t, e = .ecnHoldReleased t)
 
 theorem isTimerOrAdvice_event?_none {e : Entry Message} (he : IsTimerOrAdvice e) :
     e.event? = none := by
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
 
 theorem isTimerOrAdvice_isReaction_false {e : Entry Message} (he : IsTimerOrAdvice e) :
     e.isReaction = false := by
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
 
 private theorem ta_ne_sent {e : Entry Message} (he : IsTimerOrAdvice e) (s : Tx) (n : SendMore) :
-    e ≠ .sent s n := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .sent s n := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 private theorem ta_ne_received {e : Entry Message} (he : IsTimerOrAdvice e) (x : Rx) (m : RecvMore) :
-    e ≠ .received x m := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .received x m := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 private theorem ta_ne_rtt {e : Entry Message} (he : IsTimerOrAdvice e) (t' r : Nat) :
-    e ≠ .rtt t' r := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .rtt t' r := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 private theorem ta_ne_wire {e : Entry Message} (he : IsTimerOrAdvice e) (ev : Event) :
-    e ≠ .wire ev := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .wire ev := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 private theorem ta_ne_cong {e : Entry Message} (he : IsTimerOrAdvice e) (t' : Nat) (c : CongestionVars) :
-    e ≠ .congestion t' c := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .congestion t' c := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 private theorem ta_ne_report {e : Entry Message} (he : IsTimerOrAdvice e) (t' : Nat) (r : Report) :
-    e ≠ .report t' r := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .report t' r := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 private theorem ta_ne_icmp {e : Entry Message} (he : IsTimerOrAdvice e) (t' : Nat) (ic : IcmpError Message) :
-    e ≠ .icmp t' ic := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .icmp t' ic := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 private theorem ta_ne_user {e : Entry Message} (he : IsTimerOrAdvice e) (t' : Nat) (c : UserCall) :
-    e ≠ .user t' c := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .user t' c := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 private theorem ta_ne_loss {e : Entry Message} (he : IsTimerOrAdvice e) (t' : Nat) (y : UInt32) :
-    e ≠ .lossDetected t' y := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
+    e ≠ .lossDetected t' y := by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro h <;> cases h
 
 /-! ## `EndpointTraceUntimed` snoc preservation for `.timerExpired` and `.negativeAdvice` -/
 
@@ -76,12 +75,13 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ e.time)
-    (hEce_new : ∀ t, e = .timerExpired t →
+    (hEce_new : ∀ t, e.ecnHoldExpiry? = some t →
       ∀ i x m, i < tr.length → tr[i]? = some (.received x m) → x.d.action = .process →
         x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+        reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          e'.ecnHoldExpiry? = none) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isTimerOrAdvice_event?_none he)
@@ -109,7 +109,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     rcases List.mem_append.mp hx with hx | hx
     · exact hShape x hx
     · simp only [List.mem_singleton] at hx; subst hx
-      rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+      rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
   -- 2. EntryTimesOk
   · intro i j hij x1 x2 hi hj
     by_cases hltj : j < tr.length
@@ -126,10 +126,10 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
   · rw [hproj]; exact hValid
   -- 6. RttClearOk
   · unfold RttClearOk; rw [forall_snoc]
-    exact ⟨hRttClear, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hRttClear, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 7. RetransmitTimingOk
   · unfold RetransmitTimingOk; rw [forall_snoc]
-    exact ⟨hRetrans, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hRetrans, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 8. TimeoutResendOk
   · intro i j t0 hij hi hout
     dsimp only
@@ -212,10 +212,10 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     · exact Or.inr (Or.inr h3)
   -- 14. KeepAliveOk
   · unfold KeepAliveOk; rw [forall_snoc]
-    exact ⟨hKeepAlive, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hKeepAlive, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 15. CongestionRecordsOk
   · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [forall_snoc]; exact ⟨hCongRec.1, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    · rw [forall_snoc]; exact ⟨hCongRec.1, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
     · intro i t0 hi hest hcn hout j x m hij hj hss hdata
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_sent he x m)
       have hlti : i < tr.length := by omega
@@ -271,7 +271,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     rw [getElem?_snoc_lt (by omega), take_snoc_of_le (by omega)]
   -- 17. CwndBoundOk
   · unfold CwndBoundOk; rw [forall_snoc]
-    exact ⟨hCwndBound, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hCwndBound, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 18. EceTimerOk (conjunct 2 at k = tr.length is hEce_new!)
   · refine ⟨?_, ?_⟩
     · intro i x m hi hact hece hecn hred c hcn hcw j s n hij hj hnew
@@ -294,7 +294,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
         rw [getElem?_snoc_lt hlti] at hi
         rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hecn hred hcn
         have hno' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) := by
+            e'.ecnHoldExpiry? = none := by
           intro j hj1 hj2 e' hj
           exact hno j hj1 hj2 e' (by rw [getElem?_snoc_lt (by omega)]; exact hj)
         have hdt := hEceTimer.2 i x m hi hact hece hecn hred c hcn hcw k t0 hik hk hno'
@@ -305,21 +305,20 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
       · by_cases heqk : k = tr.length
         · subst heqk
           simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-            List.getElem?_cons_zero, Option.some.injEq] at hk
-          have he_te : e = .timerExpired t0 := hk
+            List.getElem?_cons_zero, Option.bind_some] at hk
           rw [getElem?_snoc_lt hik] at hi
-          rw [take_snoc_of_le (Nat.le_of_lt hik)] at hecn hcn
+          rw [take_snoc_of_le (Nat.le_of_lt hik)] at hecn hred hcn
           have hno' : ∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-              (match e' with | .timerExpired _ => False | _ => True) := by
+              e'.ecnHoldExpiry? = none := by
             intro j hj1 hj2 e' hj
             exact hno j hj1 hj2 e' (by rw [getElem?_snoc_lt hj2]; exact hj)
-          have hdt := hEce_new t0 he_te i x m hik hi hact hece hecn c hcn hcw hno'
+          have hdt := hEce_new t0 hk i x m hik hi hact hece hecn hred c hcn hcw hno'
           have hre_le := reactionEnd_le_length tr i hik
           unfold rtoAtReaction at hdt ⊢
           rw [reactionEnd_snoc_nonReaction tr e i hik hnr, take_snoc_of_le hre_le]
           exact hdt
         · have : (tr ++ [e]).length ≤ k := by simp; omega
-          rw [List.getElem?_eq_none this] at hk; cases hk
+          simp [List.getElem?_eq_none this] at hk
   -- 19. EcnResponseOk
   · intro i x m pc hi hact hece hest hecn hcn hred j s n hij hj hss hdata
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_sent he s n)
@@ -406,7 +405,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hn⟩
   -- 23. SendUrgentOk
   · unfold SendUrgentOk; rw [forall_snoc]
-    exact ⟨hSendUrg, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hSendUrg, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 24. WindowUpdateBackedOk
   · intro i x m hi
     dsimp only
@@ -422,7 +421,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     exact hWndUpd i x m hi' hba hwu hall j t0 n hji hj hack hnsyn hnrst hmid'
   -- 25. UserCallsStateOk
   · unfold UserCallsStateOk; rw [forall_snoc]
-    exact ⟨hUserState, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hUserState, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 26. OpenOk
   · refine ⟨?_, ?_⟩
     · intro i t0 c hi
@@ -457,7 +456,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
       exact ⟨k, t', l', b', r', hkj, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   -- 27. PushOk
   · unfold PushOk; intro hpf; rw [forall_snoc]
-    exact ⟨hPush hpf, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hPush hpf, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 28. IcmpOk
   · refine ⟨⟨?_, ?_⟩, ?_⟩
     · intro i t0 c hi
@@ -509,7 +508,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
         cases k <;> simp [ta_ne_wire he (.pathMtuReduced t' n)]
   -- 29. IpFieldsOk
   · unfold IpFieldsOk; rw [forall_snoc]
-    exact ⟨hIpFields, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hIpFields, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 30. LossRecoveryOk
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i t0 y0 hi _ hep
@@ -613,7 +612,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
       rw [List.range_succ, List.filter_append]
       simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
         Nat.sub_self, List.getElem?_cons_zero]
-      rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+      rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
         (simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, List.append_nil];
          apply List.filter_congr; intro k hk; rw [List.mem_range] at hk;
          rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)])
@@ -631,15 +630,15 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     · simp only [List.mem_singleton] at hmem; exact absurd hmem.symm (ta_ne_received he x m)
   -- 33–37. SendDataOk, SendAfterCloseOk, FinAfterCloseOk, AbortCallOk, ReceiveDataOk
   · unfold SendDataOk; rw [forall_snoc]
-    exact ⟨hSendData, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hSendData, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   · unfold SendAfterCloseOk; rw [forall_snoc]
-    exact ⟨hSendAfterClose, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hSendAfterClose, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   · unfold FinAfterCloseOk; rw [forall_snoc]
-    exact ⟨hFinAfterClose, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hFinAfterClose, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   · unfold AbortCallOk; rw [forall_snoc]
-    exact ⟨hAbortCall, fun _ => by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hAbortCall, fun _ => by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   · unfold ReceiveDataOk; rw [forall_snoc]
-    exact ⟨hRecvData, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hRecvData, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 38. AbortCloseOk
   · intro i t0 hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ta_ne_wire he _)
@@ -660,7 +659,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
         by rw [take_snoc_of_le (by omega)]; exact hab⟩))))
   -- 39. RefusedOk
   · unfold RefusedOk; rw [forall_snoc]
-    exact ⟨hRefused, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hRefused, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 40. CloseCallOk
   · refine ⟨?_, ?_⟩
     · intro i t0 hi
@@ -686,10 +685,10 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
           by rw [getElem?_snoc_lt hltk]; exact hk⟩
   -- 41. LossDetectedOk
   · unfold LossDetectedOk; rw [forall_snoc]
-    exact ⟨hLossDet, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hLossDet, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 42. SynRequiresOpenOk
   · unfold SynRequiresOpenOk; rw [forall_snoc]
-    exact ⟨hSynReq, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+    exact ⟨hSynReq, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 43. UserTimeoutOk (at i = tr.length, i + 1 < tr.length + 1 and i + 2 < tr.length + 1 are both false!)
   · refine ⟨?_, ?_⟩
     · intro i t0 hi hexp
@@ -820,11 +819,14 @@ theorem endpointTraceUntimed_snoc_timerExpired {Secret : Type}
         x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          e'.ecnHoldExpiry? = none) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.timerExpired t]) reopened :=
   endpointTraceUntimed_snoc_timerOrAdvice (Or.inl ⟨t, rfl⟩) htr hnp htime (fun t0 ht0 => by
-    cases ht0; exact hEce_new)
+    simp only [Entry.ecnHoldExpiry?, Option.some.injEq] at ht0
+    subst t0
+    intro i x m lt received processed ece mayMark _ c recorded oneSmss noExpiry
+    exact hEce_new i x m lt received processed ece mayMark c recorded oneSmss noExpiry)
 
 theorem endpointTraceUntimed_snoc_negativeAdvice {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
@@ -834,7 +836,8 @@ theorem endpointTraceUntimed_snoc_negativeAdvice {Secret : Type}
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ t) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.negativeAdvice t]) reopened :=
-  endpointTraceUntimed_snoc_timerOrAdvice (Or.inr ⟨t, rfl⟩) htr hnp htime (fun _ h => by cases h)
+  endpointTraceUntimed_snoc_timerOrAdvice (Or.inr (Or.inl ⟨t, rfl⟩)) htr hnp htime
+    (fun _ h => by simp [Entry.ecnHoldExpiry?] at h)
 
 /-! ## `RecReads` and `HostReads` snoc preservation for `.timerExpired` and `.negativeAdvice` -/
 
@@ -983,7 +986,7 @@ private theorem listens_snoc_timerOrAdvice (l : List (Ev Message)) (e : Entry Me
   unfold listens
   rw [entries_snoc_entry]
   unfold lastCall
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 private theorem stateOf_append_last_snoc_ta_end (init : List (Inc Message))
     (last : Inc Message) (e : Entry Message) (he : IsTimerOrAdvice e)
@@ -1005,7 +1008,7 @@ private theorem stateOf_append_last_snoc_ta_end (init : List (Inc Message))
   have hact : activeOpen (last.carried ++ (last.own ++ [.entry e])) =
       activeOpen (last.carried ++ last.own) := by
     rw [← List.append_assoc]; unfold activeOpen; rw [entries_snoc_entry]; unfold lastCall
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
   simp only [hproj, hlis, hact]
 
 theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
@@ -1090,11 +1093,13 @@ theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
         subst hx
         refine ⟨last', ?_, ?_⟩
         · rw [hlen_tl]; exact incAt_append_last_at_end init last (.entry e)
-        · rcases he with ⟨t, rfl⟩ | ⟨t, rfl⟩
+        · rcases he with ⟨t, rfl⟩ | ⟨t, rfl⟩ | ⟨t, rfl⟩
           · dsimp only [tagPair, Ev.addressed]
             exact ⟨fun _ h => (by cases h), fun h => (by cases h), ⟨fun _ _ _ h => (by cases h), trivial⟩⟩
           · dsimp only [tagPair, Ev.addressed]
             exact ⟨fun p hp => (by cases hp; rfl), fun _ => rfl, ⟨fun _ _ _ h => (by cases h), trivial⟩⟩
+          · dsimp only [tagPair, Ev.addressed]
+            exact ⟨fun _ h => (by cases h), fun h => (by cases h), ⟨fun _ _ _ h => (by cases h), trivial⟩⟩
       · have hge : (tl ++ [(⟨tagPair, none, .entry e⟩ : Tagged Message)]).length ≤ k := by simp; omega
         rw [List.getElem?_eq_none hge] at hx; cases hx
   · intro c hc
@@ -1107,7 +1112,7 @@ theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
         simp only [last', List.mem_append, List.mem_singleton] at hev
         rcases hev with hev | rfl
         · exact hok ev hev
-        · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+        · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
       · simp only [last', Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
         exact hlast_ok net hnet
 
@@ -1158,7 +1163,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
         (subLog n (log.take i)).length (awaitsAt n (log.take i)) (by have := hsub_le i hi; omega)
     · simp only [cs', hn, ↓reduceIte]
   have hisOpen_false : Ev.isOpen (.entry e) = false := by
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   have hrecAt_end : ∀ n, recordAt cs' (log ++ [ev]) n = recordAt cs log n := by
     intro n
     unfold recordAt
@@ -1232,7 +1237,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     · by_cases heq : i = log.length
       · subst heq; simp at hi; subst hi
         dsimp only [ev, EvOk]
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
       · have : (log ++ [ev]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
   · intro i n x hi hpass j hji x' hj
@@ -1243,7 +1248,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     · by_cases heq : i = log.length
       · subst heq; simp at hi; dsimp only [ev] at hi; cases hi
         obtain ⟨t0, la, h0⟩ := hpass
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases h0
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases h0
       · have : (log ++ [ev]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
   · intro i t0 l la hi
@@ -1325,7 +1330,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
           exact Or.inr ⟨c, hinc, hcp⟩
     · by_cases heq : i = log.length
       · subst heq; simp at hi; dsimp only [ev] at hi; cases hi
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases hx
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases hx
       · have : (log ++ [ev]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
   -- Listener uniqueness: no record's listening set changes.
@@ -1494,7 +1499,7 @@ theorem hostReads_snoc_conn_negativeAdvice {Secret : Type}
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.negativeAdvice t)] }]
       else cs n
     HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' :=
-  hostReads_snoc_conn_timerOrAdvice (Or.inr ⟨t, rfl⟩) hhr hmem hcs_nm htime hnot_tl hlast_ok
+  hostReads_snoc_conn_timerOrAdvice (Or.inr (Or.inl ⟨t, rfl⟩)) hhr hmem hcs_nm htime hnot_tl hlast_ok
 
 /-! ## Pure endpoint observer snoc lemmas for `.timerExpired` and `.negativeAdvice` -/
 
@@ -1546,28 +1551,28 @@ theorem congestionNow_snoc_timerOrAdvice (tr : List (Entry Message)) (e : Entry 
     (he : IsTimerOrAdvice e) :
     congestionNow (tr ++ [e]) = congestionNow tr := by
   unfold congestionNow
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem sentNew_snoc_timerOrAdvice (a : Agreed) (tr : List (Entry Message)) (e : Entry Message)
     (he : IsTimerOrAdvice e) :
     sentNew a (tr ++ [e]) = sentNew a tr := by
   unfold sentNew
   rw [prefixes_snoc, List.map_append, List.sum_append]
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem written_snoc_timerOrAdvice (tr : List (Entry Message)) (e : Entry Message)
     (he : IsTimerOrAdvice e) :
     written (tr ++ [e]) = written tr := by
   unfold written sendStream
   rw [List.filterMap_append]
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem receivedStream_snoc_timerOrAdvice (tr : List (Entry Message)) (e : Entry Message)
     (he : IsTimerOrAdvice e) :
     receivedStream (tr ++ [e]) = receivedStream tr := by
   unfold receivedStream
   rw [List.filterMap_append]
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem lastReductionOffset_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
     lastReductionOffset a (tr ++ [.timerExpired t]) = some (sentNew a tr) := by
@@ -1600,10 +1605,10 @@ theorem settings_snoc_timerOrAdvice (cfg : EndpointConfig) (tr : List (Entry Mes
   have hlc : ∀ {α : Type} (f : UserCall → Option α), lastCall (tr ++ [e]) f = lastCall tr f := by
     intro α f
     unfold lastCall
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
   have settings (defaults : Settings) : Settings.read defaults (tr ++ [e]) = Settings.read defaults tr := by
     rw [Settings.read_append]
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold nagleOn; rw [show settingsNow cfg (tr ++ [e]) = settingsNow cfg tr from settings _]
   · unfold cubicOn; rw [settings]
@@ -1622,7 +1627,7 @@ theorem connectionLive_snoc_timerOrAdvice (a : Agreed) (tr : List (Entry Message
   unfold connectionLive
   rw [proj_snoc_timerOrAdvice tr e he, List.any_append]
   have hno : e.openCall = false := by
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   simp [hno]
 
 #print axioms endpointTraceUntimed_snoc_timerExpired
