@@ -1579,7 +1579,11 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true :=
           outstanding_una_true_rfc _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 hflt_row.2.2
         obtain ⟨r1, r2, r3, r4⟩ := hm.retrans_sync hft hlt0
-        rw [hent_eq, hsend, hretrans, hidle, hout_since, hrr.1 _ hout, hrr.2.1 _ hout]
+        have hsndrx : sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m])) =
+            sndState inc.agreed (proj (entries inc.log)) := by
+          rw [proj_snoc_received]; exact sndState_snoc_nonProcess _ _ _ hne
+        rw [hent_eq, hsend, hretrans, hidle, hout_since, hrr.1 _ hout,
+          TcpLayerTopInv.rtoProbeSince_snoc_received_np _ _ x m _ hne hsndrx (hrr.2.1 _ hout)]
         refine ⟨r1, r2, r3, fun hrad hrep => ?_⟩
         rw [hobs.2.2.2.2.2.1] at hrep
         obtain ⟨k, tk, hsame, hreach, hk⟩ := r4 hrad hrep

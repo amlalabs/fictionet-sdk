@@ -115,6 +115,53 @@ theorem probeTransmissions_snd_none_noProc (a : Agreed) {tr : List (Entry Msg)}
     · exact hacc
     · rfl
 
+/-- No deferred origin carries a probe clock while no segment is processed: a
+deferral starts a probe clock only in the zero-window regime, which needs an
+adopted window. -/
+theorem deferredProbe_none_noProc (a : Agreed) {tr : List (Entry Msg)}
+    (h : NoProc (proj tr)) : (deferredRtoOrigin a tr).bind (·.probe) = none := by
+  unfold deferredRtoOrigin
+  apply foldl_inv (fun acc : Option DeferredSend => acc.bind (·.probe) = none) _ _ _ rfl
+  intro pe hpe acc hacc
+  obtain ⟨q, e⟩ := pe
+  have h1 := (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_mem_prefixes h hpe).1
+  cases e with
+  | lowerDeferred t s syn =>
+    have hz : zeroWindowRegime a (proj q) = false := by
+      unfold zeroWindowRegime
+      rw [(TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a _ h1).2, Bool.false_and]
+    dsimp only
+    split
+    · simp [hz]
+    · exact hacc
+  | wire w =>
+    cases w <;> first | rfl | exact hacc
+  | received r n =>
+    dsimp only
+    split
+    · rfl
+    · split
+      · split
+        · rfl
+        · cases acc with
+          | none => rfl
+          | some o => rfl
+      · exact hacc
+  | _ => exact hacc
+
+/-- The probe clock is off while no segment is processed. -/
+theorem rtoProbeSince_none_noProc (a : Agreed) {tr : List (Entry Msg)}
+    (h : NoProc (proj tr)) (y : UInt32) : rtoProbeSince a tr y = none := by
+  have hd := deferredProbe_none_noProc a h
+  unfold rtoProbeSince
+  rw [probeTransmissions_snd_none_noProc a h y]
+  cases ho : deferredRtoOrigin a tr with
+  | none => rfl
+  | some o =>
+    have hp : o.probe = none := by simpa [ho] using hd
+    simp only [Option.filter]
+    split <;> simp [hp]
+
 /-- A received segment without ACK that leaves SND.UNA and the outstanding
 position `y` keeps the stall origin of `y` (RFC 9293 section 3.8.3). -/
 theorem stalledSince_snoc_crossing {M : Type} (a : Agreed) (tr : List (Entry M)) (x : Rx)
@@ -556,8 +603,16 @@ theorem crossing_retrans_sync (hm : RowMatchesInc lwB lwE l nm row inc)
   · rw [stalledSince_snoc_crossing a' _ x m _ hackf hunaA houtA,
       ← TcpLayerTopHandshakeSynSentAgreedUserTimers.stalledSince_noProc inc.agreed a' hnp']
     exact r1
-  · rw [probeTransmissions_snoc_crossing a' _ x m _ hackf houtA,
-      probeTransmissions_snd_none_noProc a' hnp', hprobe]
+  · have horigin : deferredRtoOrigin a' (entries inc.log ++ [.received x m]) =
+        deferredRtoOrigin a' (entries inc.log) := by
+      refine TcpLayerTopInv.deferredRtoOrigin_snoc_received_keep a' _ x m ?_ ?_
+      · unfold earliestOutstanding
+        rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx, hp]
+        simp only [hsI, hsU, hsN, hsw]
+      · simp [hackf]
+    rw [TcpLayerTopInv.rtoProbeSince_congr horigin
+        (probeTransmissions_snoc_crossing a' _ x m _ hackf houtA),
+      rtoProbeSince_none_noProc a' hnp', hprobe]
     try simp
   · have hrep' : reportsOn tcpEndpointConfig (entries inc.log) = true := by
       rw [← (TcpLayerTopHandshakeSynSentDropSpec.settings_snoc_rx tcpEndpointConfig _ x
@@ -751,6 +806,8 @@ end TcpLayerTopHandshakeSynSentCrossingSync
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.peerSyns_noProc
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.ecnMayMark_noProc
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.probeTransmissions_snd_none_noProc
+#print axioms TcpLayerTopHandshakeSynSentCrossingSync.deferredProbe_none_noProc
+#print axioms TcpLayerTopHandshakeSynSentCrossingSync.rtoProbeSince_none_noProc
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.stalledSince_snoc_crossing
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.probeTransmissions_snoc_crossing
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.sameStall_snoc_crossing
