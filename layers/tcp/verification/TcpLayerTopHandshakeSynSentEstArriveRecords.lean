@@ -219,6 +219,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           rcases st' with e | e <;> rw [e] <;> rintro (h | h | h) <;> cases h)
         seat_reads := TcpLayerTopRowReads.seatReads_of_state ⟨notSS, notSR⟩
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSR
         rto_armed := fun _ hold lt => by
           rw [ecn] at hold
           rw [send] at lt

@@ -559,6 +559,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived)
+      syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv
+        (by rw [hstate]; exact hco.ne_synReceived)
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend]; exact huna) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
@@ -891,6 +893,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         seat_reads := TcpLayerTopRowReads.seatReads_of_state
           ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+          (by rw [hstate]; exact hco.ne_synReceived)
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived)
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   -- 3. `RowPathCong row1 afterInc`
