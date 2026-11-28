@@ -213,11 +213,8 @@ theorem synSentFresh_of_open {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (prevLoss : row.send_cold.prev_loss_end = 0#u64) (ecnState : row.ecn = conn.EcnState.OFF)
     (stamps : row.agreed.stamps = .Off) (probeSince : row.retrans.probe_since = seq.FAR)
     (agreedEcn : row.agreed.ecn = .Off) (opened : row.opened = .Active)
-<<<<<<< HEAD
-    (recover : row.congestion.recover = row.send.iss) (unsent : row.send.max = row.send.iss) :
-=======
+    (recover : row.congestion.recover = row.send.iss) (unsent : row.send.max = row.send.iss)
     (recovery : row.congestion.recovery = .None) :
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
     SynSentFresh row inc where
   ack_far := ack
   unacked_zero := unacked
@@ -236,12 +233,9 @@ theorem synSentFresh_of_open {row : conn.Conn Bf Rn} {inc : Inc Msg}
   our_syn := ourSynIss_of_noInitialSyn (by rw [proto]; intro t ht; simp [txs] at ht)
   ecn_off := agreedEcn
   active := opened
-<<<<<<< HEAD
   recover_iss := recover
   handoff_sent := fun hlt => by rw [unsent] at hlt; exact absurd hlt (Nat.lt_irrefl _)
-=======
   not_fast := by rw [recovery]; exact fun e => nomatch e
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 /-- The SYN-SENT row facts `CrossingSynSentExtra` (`TcpLayerTopHandshakeSynSentCrossingCompose`)
 names, from the row's `SynSentFresh`: Timestamps and ECN not agreed, no zero-window probe

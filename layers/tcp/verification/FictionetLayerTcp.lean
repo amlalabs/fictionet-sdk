@@ -438,10 +438,7 @@ public import FictionetLayerTcp.Groups.output_Conn_resend_waits
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 public import FictionetLayerTcp.Groups.Tcp_take_owed
-<<<<<<< HEAD
 public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
-=======
->>>>>>> rebuild/claude-fix-pmtu-repair
 public import FictionetLayerTcp.Groups.Tcp_link_mtu_of
 public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 public import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
