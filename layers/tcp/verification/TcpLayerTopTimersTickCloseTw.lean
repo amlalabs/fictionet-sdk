@@ -140,7 +140,7 @@ theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
     (by rw [actual]) (by rw [actual]) (by rw [actual]) (by rw [actual]) (by rw [actual])
     (Or.inl ⟨rfl, rfl⟩) (by rw [actual]) (by rw [actual]) (by rw [actual])
-    (by rw [actual]) (by rw [actual]) (by
+    (by rw [actual]) (by rw [actual]) (by rw [actual]) (by
       rw [actual]
       change row.reports.r1 = (row.reports.r1 || false)
       rw [Bool.or_false]) hcause

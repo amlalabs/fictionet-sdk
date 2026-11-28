@@ -151,7 +151,7 @@ theorem tick_row_idle_rel_with_timing
       else conn.CloseReport.Aborted)
     hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
     (by rw [hrow]) hcr (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-    (by rw [hrow]) (by rw [hrow]) (by rw [hrow]; simp) hcause (fun _ impossible => by cases impossible)
+    (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]; simp) hcause (fun _ impossible => by cases impossible)
     (fun cs hold cs' l' => by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := hold.slot_wf
       have hcm := hold.cold_mask_sound

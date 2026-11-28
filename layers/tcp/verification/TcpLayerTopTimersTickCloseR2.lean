@@ -318,6 +318,9 @@ theorem tick_row_r2_rel_with_timing_cs
       cases row.retrans.r1_advised <;> cases row.settings.reports <;> rfl)
     (by
       rw [hrowF, hIeq]; dsimp only
+      cases row.retrans.r1_advised <;> cases row.settings.reports <;> rfl)
+    (by
+      rw [hrowF, hIeq]; dsimp only
       cases row.retrans.r1_advised <;> cases row.settings.reports <;> simp)
     (fun h0 => by cases h0) (fun _ h0 => by cases h0)
     (fun cs0 hold cs' l' => by
