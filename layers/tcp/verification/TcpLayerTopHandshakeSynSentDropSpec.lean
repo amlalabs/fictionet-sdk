@@ -177,10 +177,11 @@ theorem urgentEndOffset_snoc_rx {M : Type} (tr : List (Entry M)) (x : Rx) (m : R
   simp only [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 theorem lastSend_snoc_rx {M : Type} (p : RtoProfile) (a : Agreed) (tr : List (Entry M))
-    (x : Rx) (m : RecvMore) (y : UInt32) :
+    (x : Rx) (m : RecvMore) (y : UInt32) (hno : synRtoReinit p a tr (.received x m) = false) :
     lastSend p a (tr ++ [.received x m]) y = lastSend p a tr y := by
   unfold lastSend
-  simp only [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  simp only [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, hno]
+  all_goals rfl
 
 /-- `crossingSynAck` needs a processed initial SYN; before the peer's SYN there is none. -/
 theorem crossingSynAck_false_of_peerSyn_none {p : List Event} (hps : peerSyn p = none) (x : Rx) :

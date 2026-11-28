@@ -2,6 +2,7 @@ import TcpLayerTopDataArriveRfcCore
 import TcpLayerTopDataProcPos
 import TcpLayerTopDataProcRfc
 import TcpProtoSpec.SendStream
+import TcpProtoSpec.Progress
 
 /-! # Phase 2 arrival: open-row `.process` RFC send-side, state-flag, ECN, and observer steps
 
@@ -189,15 +190,8 @@ theorem nonSyn_observers_snoc_rx (a : Agreed) (p : List Event) (x : Rx)
 
 theorem crossingAckSeen_mono_snoc_rx (p : List Event) (x : Rx)
     (h : crossingAckSeen p = true) :
-    crossingAckSeen (p ++ [.received x]) = true := by
-  unfold crossingAckSeen at h ⊢
-  rw [txs_snoc_received, rxs_snoc_received]
-  cases htx : (txs p).find? (·.seg.isInitialSyn) with
-  | none => simp [htx] at h
-  | some s =>
-    simp only [htx] at h ⊢
-    rw [List.any_append]
-    exact Bool.or_eq_true_iff.mpr (Or.inl h)
+    crossingAckSeen (p ++ [.received x]) = true :=
+  TcpProtoSpec.Progress.crossingAckSeen_mono_snoc p _ h
 
 theorem agreedOk_snoc_process_open (v : IpVersion) (r : Nat) (p : List Event) (x : Rx) (a : Agreed)
     (hno_syn : x.seg.header.flags.syn = false)

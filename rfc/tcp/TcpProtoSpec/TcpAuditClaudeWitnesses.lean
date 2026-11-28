@@ -1718,6 +1718,33 @@ theorem crossing_synAck_closing_neg :
       crossingAckSeen crossClosing = false := by
   decide +kernel
 
+/-! ## Any acceptable ACK of our SYN settles a crossed handshake
+
+RFC 9293 §3.10.7.4 fifth check: an ACK with SND.UNA < SEG.ACK =< SND.NXT is
+acceptable. After CLOSE in SYN-RECEIVED our FIN went at ISS+1 (SND.NXT =
+ISS+2), so the peer's cumulative ACK of our SYN and our FIN completes the
+crossed handshake (`layers/tcp/tests/closing_syn_unacked.rs`,
+`closing_after_crossed_syns_then_ack_of_syn_and_fin`); an ACK beyond SND.NXT
+does not. -/
+
+/-- The crossed CLOSING log, then the peer's <SEQ=IRS+2><ACK=ISS+2><CTL=ACK>. -/
+def crossAckSynFin : List Event :=
+  crossClosing ++ [.received (mkRx 6 5002 1002 fAck 5002)]
+
+/-- The crossed CLOSING log, then an ACK of ISS+3, beyond SND.NXT = ISS+2. -/
+def crossAckBeyond : List Event :=
+  crossClosing ++ [.received (mkRx 6 5002 1003 fAck 5002)]
+
+/-- **Positive:** the ACK of our SYN and our FIN settles the crossed options. -/
+theorem crossing_ack_syn_fin_pos :
+    crossingAckSeen crossAckSynFin = true ∧ crossingOptionsSettled crossAckSynFin = true := by
+  decide +kernel
+
+/-- **Negative:** an ACK beyond SND.NXT acknowledges nothing and settles nothing. -/
+theorem crossing_ack_beyond_neg :
+    crossingAckSeen crossAckBeyond = false ∧ crossingOptionsSettled crossAckBeyond = false := by
+  decide +kernel
+
 /-! ## Only the first crossing SYN,ACK counts
 
 RFC 9293 §3.10.7.4 fourth check: a retransmitted copy of the peer's crossing
@@ -1754,6 +1781,8 @@ theorem crossing_synAck_retransmit_neg :
 #print axioms crossing_synAck_synRcvd_pos
 #print axioms crossing_synAck_closing_neg
 #print axioms crossing_synAck_first_pos
+#print axioms crossing_ack_syn_fin_pos
+#print axioms crossing_ack_beyond_neg
 #print axioms crossing_synAck_retransmit_neg
 #print axioms f1_syn_ok
 #print axioms f1_state

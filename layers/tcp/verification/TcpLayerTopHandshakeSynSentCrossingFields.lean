@@ -389,12 +389,18 @@ retransmission timer, SND.UNA and SND.MAX are the SYN-SENT row's. -/
 theorem crossing_retrans_timer_ge_lastSend (hm : RowMatchesInc lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto)
     (hrt : row'.timers.retransmit = row.timers.retransmit)
-    (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max) :
+    (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
+    (hnest : established a' (inc.proto ++ [.received x]) = false) :
     Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have h := rowMatchesInc_field hm .retrans_timer_ge_lastSend
   simp only [Fld.holds] at h ⊢
   intro _
-  rw [crossingInc_entries, crossingInc_agreed, TcpLayerTopHandshakeSynSentDropSpec.lastSend_snoc_rx,
+  have hno : synRtoReinit tcpEndpointConfig.rto a' (entries inc.log) (.received x m) = false := by
+    apply synRtoReinit_false_of_unestablished
+    rw [TcpProtoSpec.SendStream.proj_append]
+    exact hnest
+  rw [crossingInc_entries, crossingInc_agreed, TcpLayerTopHandshakeSynSentDropSpec.lastSend_snoc_rx
+    (hno := hno),
     hrt, huna, hmx,
     ← TcpLayerTopHandshakeSynSentAgreedRttFns.lastSend_noProc inc.agreed a' tcpEndpointConfig.rto
       (q := entries inc.log) hnp]
@@ -844,7 +850,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_ack_timer_unacked hackt
   · exact hRetrans
   · exact crossing_rto_sync hm hst hnp hnest hrtt
-  · exact crossing_retrans_timer_ge_lastSend hm hst hnp hrt huna hmx
+  · exact crossing_retrans_timer_ge_lastSend hm hst hnp hrt huna hmx hnest
   · exact crossing_last_send_rto hs hnp hact hackf hinit
   · exact hKarn
   · exact crossing_sent_before hs hnp hact hackf hinit huna0 hmax hiss huna hmx hv
