@@ -228,17 +228,17 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
+      RtoProgressClock row clk)
   zwp_armed : ∀ inc b, ActiveAt laws cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →
     (row.send.una = row.send.next →
       RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
         (row.send.una.val < row.send.max.val ∧ row.timers.retransmit ≠ seq.FAR) ∨
-        seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val) ∧
+        RtoProgressClock row clk) ∧
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
+        RtoProgressClock row clk)
   fin_queued_progress : ∀ inc, ActiveAt laws cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨

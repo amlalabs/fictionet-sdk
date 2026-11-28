@@ -4429,15 +4429,14 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
       seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
     rw [rowShape]
     exact Nat.le_trans before (Nat.add_le_add_right step.clk_le _)
+  have clockProgress (before : RtoProgressClock row sClock.clock) :
+      RtoProgressClock row1 final.clock := by
+    rw [rowShape]
+    exact before.clock_mono step.clk_le
   have dueProgress {armed : Prop}
-      (before : RowReadyOrDeferred row ∨ armed ∨
-        seq.FAR.val ≤ sClock.clock.val + max 1000 row.rtt.rto.val) :
-      RowReadyOrDeferred row1 ∨ armed ∨
-        seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
-    rcases before with ready | timer | saturated
-    · exact Or.inl (readyAfter ready)
-    · exact Or.inr (Or.inl timer)
-    · exact Or.inr (Or.inr (clockFloor saturated))
+      (before : RowReadyOrDeferred row ∨ armed ∨ RtoProgressClock row sClock.clock) :
+      RowReadyOrDeferred row1 ∨ armed ∨ RtoProgressClock row1 final.clock := by
+    exact before.imp readyAfter (fun rest => rest.imp_right clockProgress)
   have timerRead : row1.timers = row.timers := by rw [rowShape]
   have sendRead : row1.send = row.send := by rw [rowShape]
   refine
@@ -4480,7 +4479,7 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     rcases armed with ready | armed | far
     · exact Or.inl (readyAfter ready)
     · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
-    · exact Or.inr (Or.inr (clockFloor far))
+    · exact Or.inr (Or.inr (clockProgress far))
   · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr sndRead] at read
     rw [rowShape] at hasData
     obtain ⟨persist, retransmit⟩ :=
@@ -4493,7 +4492,7 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
       · exact Or.inl (readyAfter ready)
       · exact Or.inr (Or.inl timer)
       · exact Or.inr (Or.inr (Or.inl armed))
-      · exact Or.inr (Or.inr (Or.inr (clockFloor far)))
+      · exact Or.inr (Or.inr (Or.inr (clockProgress far)))
     · intro ahead
       rw [rowShape] at ahead
       rw [timerRead]

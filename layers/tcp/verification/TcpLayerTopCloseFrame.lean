@@ -583,7 +583,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       rcases h2 with h2 | h2 | h2
       · exact Or.inl h2
       · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr (Nat.le_trans h2 (Nat.add_le_add_right hcl _)))
+      · exact Or.inr (Or.inr (h2.clock_mono hcl))
     · intro i r' inc b ha hpw hbuf
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ha0 hpw hbuf
@@ -592,11 +592,11 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
         · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-        · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _))))
+        · exact Or.inr (Or.inr (Or.inr (h.clock_mono hcl)))
       · rcases h2 he with h | h | h
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _)))
+        · exact Or.inr (Or.inr (h.clock_mono hcl))
     · intro i r' inc ha hf
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       rcases hdue.fin_queued_progress i r inc ha0 hf with h | h | h | h

@@ -1195,7 +1195,7 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
         rcases h2 with h2 | h2 | h2
         · exact Or.inl h2
         · exact Or.inr (Or.inl h2)
-        · exact Or.inr (Or.inr (by rw [hsClk_val]; omega))
+        · exact Or.inr (Or.inr (h2.clock_mono (by rw [hsClk_val]; omega)))
       zwp_armed := fun i row inc b hact hpw hpos => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed i row inc b ((hact_iff _ _ _).mp hact) hpw hpos
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1203,11 +1203,11 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
           · exact Or.inl h
           · exact Or.inr (Or.inl h)
           · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-          · exact Or.inr (Or.inr (Or.inr (by rw [hsClk_val]; omega)))
+          · exact Or.inr (Or.inr (Or.inr (h.clock_mono (by rw [hsClk_val]; omega))))
         · rcases h2 hlt with h | h | h
           · exact Or.inl h
           · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (by rw [hsClk_val]; omega))
+          · exact Or.inr (Or.inr (h.clock_mono (by rw [hsClk_val]; omega)))
       fin_queued_progress := fun i row inc hact hfq => by
         rcases hDue.fin_queued_progress i row inc ((hact_iff _ _ _).mp hact) hfq with h | h | h | h
         · exact Or.inl h
