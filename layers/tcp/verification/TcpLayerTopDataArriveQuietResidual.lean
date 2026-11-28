@@ -1877,7 +1877,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
     · have heq3 : self3 = self1 := (ok_inj h3).symm
       rw [heq3, e1cong]
       exact ⟨e1st, rfl, rfl, rfl, rfl⟩
-  obtain ⟨hst3, hcw3, hss3, hrec3, hms3⟩ := h3facts
+  obtain ⟨-, hcw3, hss3, hrec3, hms3⟩ := h3facts
   have hmss3 : self3.congestion.mss.val ≤ 65535 := by rw [hms3]; exact hwf.1
   obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
   have hentry : self4.state = self3.state ∧
@@ -1898,12 +1898,6 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
     · exact keep (ok_inj h4).symm
   have hrest : c2.congestion = self4.congestion := by
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have s5 : self5.state = .Established := by
-      split at h5
-      · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
-        exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ h5).2.1.trans
-          (hentry.1.trans hst3)
-      · rw [← ok_inj h5, ← hst3, ← hentry.1]
     have e5 : self5.congestion = self4.congestion := by
       split at h5
       · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
@@ -1914,10 +1908,6 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       split at h6
       · exact (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h6).1
       · rw [← ok_inj h6]
-    have s6 : self6.state = .Established := by
-      split at h6
-      · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h6).2.1.trans s5
-      · rw [← ok_inj h6]; exact s5
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self7, h7, hgo⟩ := bind_ok_inv hgo
     have e7 : self7.congestion = self6.congestion ∧ self7.state = self6.state := by
@@ -1928,7 +1918,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         rw [← ok_inj h7]; exact ⟨rfl, rfl⟩
       · rw [← ok_inj h7]; exact ⟨rfl, rfl⟩
     obtain ⟨a1, -, -⟩ :=
-      TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo (by rw [e7.2]; exact Or.inl s6)
+      TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo
     exact a1.trans (e7.1.trans (e6.trans e5))
   rcases hentry.2 with rfl | hsec
   · rw [hrest]; exact ⟨hcw3, hss3⟩
