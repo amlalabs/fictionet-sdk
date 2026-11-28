@@ -2,6 +2,7 @@ import TcpLayerTopInv
 import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopTimersTickRtoRmiQuiet
 import TcpLayerTopDataProcRetransObs
+import TcpLayerTopHandshakeSynRecvRstObsEnd
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -1032,6 +1033,21 @@ theorem timerResentPosition_bit_quiet_received (a : Agreed) (tr : List (Entry Ms
   rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
   simp [h0]
 
+/-- A quiet `<RST>` (no SYN, FIN or text) retransmits nothing and keeps the
+timer-resent observer. -/
+theorem timerResentPosition_snoc_sent_rst (a : Agreed) (tr : List (Entry Msg)) (tx : Tx)
+    (more : SendMore) (y : UInt32) (hq : TcpLayerTopHandshakeSynRecvRstObs.QuietRst tx) :
+    timerResentPosition a (tr ++ [.sent tx more]) y = timerResentPosition a tr y := by
+  rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]
+  simp [retransmits, streamSend, hq.rst]
+
+/-- A quiet `<RST>` keeps the sending state. -/
+theorem sndState_snoc_sent_rst (a : Agreed) (tr : List (Entry Msg)) (tx : Tx) (more : SendMore)
+    (hq : TcpLayerTopHandshakeSynRecvRstObs.QuietRst tx) :
+    sndState a (proj (tr ++ [.sent tx more])) = sndState a (proj tr) := by
+  rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
+    TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet a (proj tr) tx hq]
+
 theorem established_append_quiet (a : Agreed) (tr es : List (Entry Msg))
     (q : ∀ e ∈ es, Quiet e) : established a (proj (tr ++ es)) = established a (proj tr) :=
   append_quiet_of_snoc (fun tr => established a (proj tr)) (established_snoc_quiet a) tr es q
@@ -1459,6 +1475,54 @@ theorem proj_snoc_received (tr : List (Entry Msg)) (x : Rx) (m : RecvMore) :
   unfold proj
   rw [List.filterMap_append]
   simp [Entry.event?]
+
+/-- **A received segment that moves no send variable** (not processed), then a
+tail that keeps the timer-resent observer and the sending state (quiet entries,
+a quiet `<RST>` reply): the timeout bit is kept, and the positions the log still
+has outstanding keep their resend marks. -/
+theorem ResentSync.received_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : ResentSync row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es)
+    (tailPositions : ∀ y, timerResentPosition inc.agreed ((entries inc.log ++ [.received x m]) ++ es) y =
+      timerResentPosition inc.agreed (entries inc.log ++ [.received x m]) y)
+    (tailSnd : sndState inc.agreed (proj ((entries inc.log ++ [.received x m]) ++ es)) =
+      sndState inc.agreed (proj (entries inc.log ++ [.received x m])))
+    (hsnd : sndState inc.agreed (proj (entries inc.log) ++ [.received x]) =
+      sndState inc.agreed (proj (entries inc.log)))
+    (noAck : acksNew inc.agreed (proj (entries inc.log)) x = false) :
+    ResentSync row' inc' := by
+  intro hf
+  obtain ⟨range, bound, unsent, bit, flight⟩ := h (four hf)
+  have snd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto := by
+    change sndState inc'.agreed (proj (entries inc'.log)) = sndState inc.agreed (proj (entries inc.log))
+    rw [agreed, log, tailSnd, proj_snoc_received, hsnd]
+  have hpos : ∀ y, timerResentPosition inc'.agreed (entries inc'.log) y =
+      ((timerResentPosition inc.agreed (entries inc.log) y).1,
+        (timerResentPosition inc.agreed (entries inc.log) y).2 &&
+          outstanding (sndState inc.agreed (proj (entries inc.log))) y) := fun y => by
+    rw [agreed, log, tailPositions, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+    dsimp only
+    rw [hsnd, noAck]
+    simp
+  refine ⟨fun pos start finish live => ?_, ?_, ?_, ?_, ?_⟩
+  · rw [snd] at live
+    rw [hpos, resentEnd]
+    rw [una] at start
+    rw [smax] at finish
+    show ((timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat pos)).2 &&
+      outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat pos)) = _
+    rw [live, Bool.and_true]
+    exact range pos start finish live
+  · rw [resentEnd, smax]; exact bound
+  · rw [resentEnd, smax, iss]; exact unsent
+  · rw [hpos, recovery]; exact bit
+  · rw [recovery, una, smax]; exact flight
 
 
 /-- An entry an arrival's reaction appends after the received segment: a
