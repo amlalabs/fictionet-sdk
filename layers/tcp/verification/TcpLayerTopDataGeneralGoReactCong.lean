@@ -1348,7 +1348,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       c.incarnation.state = .CloseWait := hest
   -- SEG.ACK does not pass SND.UNA
   have hna : ¬ (c.incarnation.send.una < a) := fun h =>
-    absurd (show c.send.una.val < a.val from h) (by omega)
+    absurd (show c.send.una.val < a.val from h) (Nat.not_lt.mpr hle)
   -- one run of the proof per state; each reduces the state matches the same way
   rcases hest' with h | h | h
   all_goals
@@ -1360,7 +1360,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     -- the state match: not SYN-RECEIVED, so the row keeps its own state
     rw [h] at hgo
     simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Bool.false_or, lt_self_iff_false, hna, decide_false, Bool.and_false] at hgo
+      Bool.false_or, hna, decide_false, Bool.and_false] at hgo
     rw [← h] at hgo
     -- `accept_ack` on the row with its own state
     have hc : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
@@ -1476,7 +1476,8 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     -- the duplicate stage: SEG.ACK does not pass SND.UNA, so no advance
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
     have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
-      rw [huna]; simp [hna]
+      have hna' : ¬ (c.send.una < a) := hna
+      rw [huna]; simp [hna']
     rw [hnoadv] at h3
     simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
       bind_ok] at h3
