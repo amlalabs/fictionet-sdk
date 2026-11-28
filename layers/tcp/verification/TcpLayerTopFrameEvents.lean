@@ -129,7 +129,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataArriveRfcCore (IsNonProcessReply sndState_snoc_nonProcess
   receiveState_snoc_nonProcess receiveState_snoc_nonProcess_none peerFinSeq_snoc_nonProcess_gen
-  sentAcks_snoc_rx passiveOpen_snoc_rx bytesSent_snoc_rx rxs_process_ack_snoc_nonProcess
+  sentAcks_snoc_rx passiveOpen_snoc_nonProcess bytesSent_snoc_rx rxs_process_ack_snoc_nonProcess
   rxs_process_snoc_nonProcess rcvUpOffset_snoc_nonProcess keepAlivesUnanswered_snoc_nonProcess
   lastKeepAliveTime_snoc_nonProcess probesAnswered_snoc_nonProcess urgentEndOffset_snoc_rx
   ackedStreamOffset_snoc_nonProcess retrans_rto_snoc_nonProcess ended_snoc_nonProcessReply
@@ -253,7 +253,7 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case syns =>
     refine ⟨TcpLayerTopDataRfcRx.ourSyns_snoc_received _ _,
       peerSyns_snoc_nonProcess _ _ hne hx.noCross, peerSyn_snoc_nonProcess _ _ hne,
-      passiveOpen_snoc_rx _ _, crossingSyns_snoc_nonProcess _ _ hne, ?_,
+      passiveOpen_snoc_nonProcess _ _ hne, crossingSyns_snoc_nonProcess _ _ hne, ?_,
       established_snoc_nonProcess _ _ _ hne⟩
     unfold crossingOptionsSettled
     rw [crossingAckSeen_snoc_nonProcess _ _ hne, TcpLayerTopDataRfcRx.ourSyns_snoc_received,
