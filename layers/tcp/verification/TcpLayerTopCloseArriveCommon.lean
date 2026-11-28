@@ -2507,7 +2507,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     obtain ⟨idl, w, harm, -, -⟩ := arm_idle_general_spec iR iM eR eM c_h
     exact ⟨_, harm, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.zero_le _, rfl, fun _ => rfl⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.zero_le _, rfl, fun _ => rfl, rfl⟩⟩
 
 end liveTw
 
