@@ -349,7 +349,7 @@ private theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
             ⟨[], (List.append_nil _).symm⟩ },
       { h2 with
           syn_sent := fun hs => { h2.syn_sent hs with },
-          syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same h2.syn_recv_fresh rfl rfl rfl rfl rfl rfl,
+          syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same h2.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl,
           rto_armed := fun f hd lt => h2.rto_armed f hd lt,
           syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same h2.syn_recv_lost rfl rfl rfl rfl rfl rfl rfl rfl },
       { h3 with }, { h4 with }⟩,
@@ -3120,7 +3120,7 @@ private theorem deferred_row_arm_step_plus
                   (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hseated
                 syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same reads0.syn_recv_fresh
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-                  (by rw [hshape])
+                  (by rw [hshape]) (by rw [hshape])
                 rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hshape]; exact huna)
                 syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same reads0.syn_recv_lost
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
@@ -3978,7 +3978,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           hkept.first_handoff
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same reads0.syn_recv_fresh
           hpres.state (by rw [hpres.congestion]) (by rw [hpres.agreed]) (by rw [hpres.congestion])
-          (by rw [hsc]) (by rw [hpres.congestion])
+          (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.recv_cold])
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_same reads0.rto_armed hpres.state hstep.ecn_th
           (by rw [hpres.send]) (by rw [hpres.send]) hpres.timer_retx (by rw [hpres.rtt]) hnow_ge
         syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same reads0.syn_recv_lost

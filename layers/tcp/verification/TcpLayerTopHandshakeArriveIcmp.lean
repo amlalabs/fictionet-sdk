@@ -2239,7 +2239,7 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
     (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old id rfl hrto)
     (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old id rfl rfl rfl rfl hag hlog notSent)
     rfl rfl hag hlog quiet notPath (fun hm => by rw [hproto]; exact hm)
-    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-! ## Case 1/3: Matched ICMP the row keeps without a report (`[.host (.conn nm .icmp)]`)
 

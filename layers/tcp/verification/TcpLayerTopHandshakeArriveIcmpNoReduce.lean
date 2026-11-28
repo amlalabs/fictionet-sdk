@@ -1686,7 +1686,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         have h0 := old st0
         have cap := hwin.synRecv_cap hcmle st0 h0.iw_cap
         subst hshape
-        exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩)
+        exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩)
       (fun old => TcpLayerTopRowReads.rtoArmed_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
         (Nat.le_of_eq (by rw [hshape])))
