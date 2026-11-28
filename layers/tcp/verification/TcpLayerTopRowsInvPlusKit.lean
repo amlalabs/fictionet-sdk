@@ -95,6 +95,24 @@ theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopR
     rw [hp]
     exact TcpProtoSpec.Progress.rxs_quiet (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t) _
 
+
+/-- Quiet entries keep the owed <SYN,ACK> read of the log: their events are
+none or `cwndReduced`, which no reply reads. -/
+theorem synAckHead_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e)
+    (h : TcpLayerTopRowSynUnacked.SynAckHeadLog a (proj tr)) :
+    TcpLayerTopRowSynUnacked.SynAckHeadLog a (proj (tr ++ es)) := by
+  have hp : proj (tr ++ es) = proj tr ++ proj es := by
+    unfold proj; rw [List.filterMap_append]
+  rw [hp]
+  refine TcpLayerTopRowSynUnacked.head_append_noRx _ _ ?_ h
+  intro ev hev
+  unfold proj at hev
+  obtain ⟨e, he, hee⟩ := List.mem_filterMap.1 hev
+  rcases (quiet e he).1 with hn | ⟨t, rfl⟩
+  · rw [hn] at hee; cases hee
+  · cases hee; rfl
+
 /-- A quiet entry keeps the timestamp state of the log. -/
 theorem tsState_snoc_quiet_entry (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
     (q : TcpLayerTopRowRecovery.Quiet e) : tsState a (proj (tr ++ [e])) = tsState a (proj tr) := by
@@ -194,6 +212,14 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
             (fun tr e q => tsState_snoc_quiet_entry inc.agreed tr e q) _ es quiet)
         (by unfold ourSyns; rw [htx]))
       (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old state (by rw [send]) (by rw [send]))
+      (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u state (by rw [send]) (by rw [send])
+        probeSeen)
+      (fun hd => by
+        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hd ⊢
+        rw [agreed]
+        change TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed (proj (entries inc'.log))
+        rw [log]
+        exact synAckHead_append_quiet inc.agreed _ es quiet hd)
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)
