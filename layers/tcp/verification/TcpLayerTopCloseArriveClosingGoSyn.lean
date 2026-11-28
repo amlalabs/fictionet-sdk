@@ -89,6 +89,7 @@ end Fields
 section ProcRow
 
 open TcpLayerTopCloseArriveClosingGoRest (CloseGoOpenFields close_go_procRowOk)
+open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
 /-- The fields of `CloseGoOpenFields` other than `owed_sync`, `alive_sync` and
 `syn_probe_unanswered`, which `close_go_procRowOk_reads` produces. -/
