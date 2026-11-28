@@ -1090,10 +1090,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         // Active (simultaneous-open) SYN-RECEIVED or synchronized states:
         // RFC 5961 sections 4.2 and 7 rate-limited challenge ACK. A crossed
-        // SYN,ACK it answers counts toward the options.
-        self.crossing_syn_ack_challenged(seg);
+        // SYN,ACK answered with an ACK counts toward the options: the
+        // challenge ACK, or an ACK already owed when the limit withholds it.
         self.owe_challenge_ack();
         if self.incarnation.ack_owed {
+            if has(seg.flags, ACK) {
+                self.crossing_syn_ack_arrived(seg);
+            }
             self.owes = true;
         }
     }
@@ -1125,17 +1128,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn crossing_awaited(&self) -> bool {
         matches!(self.incarnation.state, State::SynReceived)
             & matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
-    }
-
-    /// `crossing_syn_ack_arrived` for a SYN answered with a challenge ACK:
-    /// only when it carries an ACK and the challenge ACK is not withheld
-    /// (RFC 5961 section 7), as only then is it answered with an ACK.
-    #[cold]
-    #[inline(never)]
-    const fn crossing_syn_ack_challenged(&mut self, seg: &Seg) {
-        if has(seg.flags, ACK) && self.challenge_ack_due() {
-            self.crossing_syn_ack_arrived(seg);
-        }
     }
 
     /// The options of the first crossed SYN,ACK, `stamps` and
