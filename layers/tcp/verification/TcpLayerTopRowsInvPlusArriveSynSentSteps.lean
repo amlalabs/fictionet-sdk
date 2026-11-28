@@ -423,7 +423,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         ⟨_, by rw [hlog, List.append_assoc]⟩
       resent_sync := old.resent_sync.received_same id rfl rfl rfl rfl rfl hag hlog
         (fun _ => TcpLayerTopRowRecovery.timerResentPosition_snoc_sent_rst _ _ _ _ _ hq)
-        (TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq) hsnd1 hno_ack }
+        (TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq) (fun _ => by rw [hsnd1]) hno_ack }
 
 /-- `RowReads` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/

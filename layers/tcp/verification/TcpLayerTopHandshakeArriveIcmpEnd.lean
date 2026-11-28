@@ -4898,7 +4898,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             exact TcpLayerTopRowRecovery.timerResentPosition_snoc_other _ _ _ _
               (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
               (fun _ _ h => by cases h))
-          (by rw [hag']; exact hsnd_eq) }
+          (fun _ => by rw [hag', hsnd_eq]) }
   · -- 2. `RowReads after inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])

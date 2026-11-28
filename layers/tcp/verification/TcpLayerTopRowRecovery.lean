@@ -232,7 +232,8 @@ theorem ResentSync.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (positions : ∀ y, timerResentPosition inc'.agreed (entries inc'.log) y =
       timerResentPosition inc.agreed (entries inc.log) y)
-    (snd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto) :
+    (outst : ∀ y, outstanding (sndState inc'.agreed inc'.proto) y =
+      outstanding (sndState inc.agreed inc.proto) y) :
     ResentSync row' inc' := by
   intro hf
   obtain ⟨range, bound, unsent, bit, flight⟩ := h (four hf)
@@ -240,7 +241,7 @@ theorem ResentSync.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
   · rw [positions, resentEnd]
     rw [una] at start
     rw [smax] at finish
-    rw [snd] at live
+    rw [outst] at live
     exact range pos start finish live
   · rw [resentEnd, smax]; exact bound
   · rw [resentEnd, smax, iss]; exact unsent
@@ -910,8 +911,9 @@ theorem ResentSync.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc
     ResentSync row' inc' :=
   h.of_same four iss una smax resentEnd recovery (fun y => by
     rw [agreed, log, timerResentPosition_append_quiet _ _ _ quiet])
-    (by
-      change sndState inc'.agreed (proj (entries inc'.log)) = sndState inc.agreed (proj (entries inc.log))
+    (fun y => by
+      change outstanding (sndState inc'.agreed (proj (entries inc'.log))) y =
+        outstanding (sndState inc.agreed (proj (entries inc.log))) y
       rw [agreed, log, sndState_append_quiet _ _ _ quiet])
 
 /-- **A retransmission timer expiry, then quiet entries** (a backoff, an ECN
@@ -1493,22 +1495,24 @@ theorem ResentSync.received_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
       timerResentPosition inc.agreed (entries inc.log ++ [.received x m]) y)
     (tailSnd : sndState inc.agreed (proj ((entries inc.log ++ [.received x m]) ++ es)) =
       sndState inc.agreed (proj (entries inc.log ++ [.received x m])))
-    (hsnd : sndState inc.agreed (proj (entries inc.log) ++ [.received x]) =
-      sndState inc.agreed (proj (entries inc.log)))
+    (hout : ∀ y, outstanding (sndState inc.agreed (proj (entries inc.log) ++ [.received x])) y =
+      outstanding (sndState inc.agreed (proj (entries inc.log))) y)
     (noAck : acksNew inc.agreed (proj (entries inc.log)) x = false) :
     ResentSync row' inc' := by
   intro hf
   obtain ⟨range, bound, unsent, bit, flight⟩ := h (four hf)
-  have snd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto := by
-    change sndState inc'.agreed (proj (entries inc'.log)) = sndState inc.agreed (proj (entries inc.log))
-    rw [agreed, log, tailSnd, proj_snoc_received, hsnd]
+  have snd : ∀ y, outstanding (sndState inc'.agreed inc'.proto) y =
+      outstanding (sndState inc.agreed inc.proto) y := fun y => by
+    change outstanding (sndState inc'.agreed (proj (entries inc'.log))) y =
+      outstanding (sndState inc.agreed (proj (entries inc.log))) y
+    rw [agreed, log, tailSnd, proj_snoc_received, hout]
   have hpos : ∀ y, timerResentPosition inc'.agreed (entries inc'.log) y =
       ((timerResentPosition inc.agreed (entries inc.log) y).1,
         (timerResentPosition inc.agreed (entries inc.log) y).2 &&
           outstanding (sndState inc.agreed (proj (entries inc.log))) y) := fun y => by
     rw [agreed, log, tailPositions, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
     dsimp only
-    rw [hsnd, noAck]
+    rw [hout, noAck]
     simp
   refine ⟨fun pos start finish live => ?_, ?_, ?_, ?_, ?_⟩
   · rw [snd] at live
@@ -2362,7 +2366,7 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle]),
-    h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (by rw [hp, agreed])⟩
+    h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (fun _ => by rw [hp, agreed])⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
