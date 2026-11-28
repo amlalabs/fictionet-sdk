@@ -96,7 +96,7 @@ private theorem bind_ok_inv {α β : Type} {x : Result α} {f : α → Result β
 /-- Any non-RST segment targeting a `SYN-RECEIVED` row whose `<SYN,ACK>` has
 been sent satisfies `HostCalls.form.controlOnly` (branch 3 via
 `earliestOutstanding.isSome = true`). -/
-theorem synRecv_sent_controlOnly {M Bf Rn Rw Ow : Type}
+theorem synRecv_controlOnly_of_sent_or_ack {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -104,7 +104,6 @@ theorem synRecv_sent_controlOnly {M Bf Rn Rw Ow : Type}
     (rel : TcpTopRel mem laws config key s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived)
-    (sent : row.send.iss.val < row.send.max.val)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -115,6 +114,7 @@ theorem synRecv_sent_controlOnly {M Bf Rn Rw Ow : Type}
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
+    (control : row.send.iss.val < row.send.max.val ∨ ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
@@ -123,14 +123,6 @@ theorem synRecv_sent_controlOnly {M Bf Rn Rw Ow : Type}
   have wf := (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
   obtain ⟨_, _, _, _, _, hdiff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, inc, last, matched, _⟩ := wf
-  have unaEqIss : row.send.una = row.send.iss :=
-    (rows.syn_una_iss_sync slot row selected four).1 (Or.inr state)
-  have unaLtMax : row.send.una.val < row.send.max.val := by rw [unaEqIss]; exact sent
-  have eo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val) := by
-    have h0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four (by rw [unaEqIss])
-      (Nat.le_of_lt unaLtMax) hdiff
-    simpa only [unaLtMax, ↓reduceIte] using h0
-  have eoSome : (earliestOutstanding inc.agreed inc.proto).isSome = true := by rw [eo]; rfl
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last
   obtain ⟨localPort, remotePort, directions⟩ :=
     find_for_conn_ends mem s net
@@ -173,18 +165,63 @@ theorem synRecv_sent_controlOnly {M Bf Rn Rw Ow : Type}
       simpa [TcpLayerTopHandshakeHostLog.totalOwn] using congrArg List.length readers.2.2.2.2.2.1
     rw [total, split, TcpLayerTopHandshakeHostLog.current_end]
     rfl
-  have rtoSome : (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true := by
-    unfold earliestRtoPosition
-    change ((earliestOutstanding inc.agreed inc.proto).or _).isSome = true
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp eoSome
-    rw [hy]; rfl
   rw [readBelow]
-  exact ⟨cs, reads, Or.inr (Or.inr ⟨by rw [parsed]; exact noRstSpec,
+  refine ⟨cs, reads, Or.inr (Or.inr ⟨by rw [parsed]; exact noRstSpec,
     nm, matched.in_names, inc, inc.log, currentRow, matched.not_ended,
     pairEq ▸ local_, pairEq ▸ remote,
     by rw [parsed, ← pairEq, header]; unfold endsToPair; rw [localPort],
     by rw [parsed, ← pairEq, header]; unfold endsToPair; rw [remotePort],
-    Or.inr (Or.inr (Or.inl rtoSome))⟩)⟩
+    ?_⟩)⟩
+  rcases control with sent | ack
+  ·
+    have unaEqIss : row.send.una = row.send.iss :=
+      (rows.syn_una_iss_sync slot row selected four).1 (Or.inr state)
+    have unaLtMax : row.send.una.val < row.send.max.val := by rw [unaEqIss]; exact sent
+    have eo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val) := by
+      have h0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four (by rw [unaEqIss])
+        (Nat.le_of_lt unaLtMax) hdiff
+      simpa only [unaLtMax, ↓reduceIte] using h0
+    have eoSome : (earliestOutstanding inc.agreed inc.proto).isSome = true := by rw [eo]; rfl
+    have rtoSome : (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true := by
+      unfold earliestRtoPosition
+      change ((earliestOutstanding inc.agreed inc.proto).or _).isSome = true
+      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp eoSome
+      rw [hy]; rfl
+    exact Or.inr (Or.inr (Or.inl rtoSome))
+  · have nativeAck := TcpLayerArrive.has_ack seg.flags
+    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, ack] at nativeAck
+    have ackSpec : spec.header.flags.ack = true := by
+      rw [header, ← flags]
+      exact (Result.ok_injective nativeAck).symm
+    have phaseEq : phase inc.agreed inc.proto = .synReceived := by
+      rw [matched.phase_eq, rowPhase, state]
+    exact Or.inl ⟨Or.inr (Or.inl phaseEq), by rw [parsed]; exact ackSpec⟩
+
+/-- A due sent SYN in SYN-RECEIVED makes a non-reset segment control-only. -/
+theorem synRecv_sent_controlOnly {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {slot : Usize} {row : conn.Conn Bf Rn}
+    (rel : TcpTopRel mem laws config key s l h)
+    (selected : SlotSome mem s slot row)
+    (state : row.state = .SynReceived)
+    (sent : row.send.iss.val < row.send.max.val)
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (addr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
+    (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) :=
+  synRecv_controlOnly_of_sent_or_ack rel selected state addr network data decode segment find
+    (Or.inl sent) noReset
 
 /-- Generalization of `TcpLayerTopCloseArriveDue.time_wait_next_listener` to any
 4-tuple connection state (including `SYN-RECEIVED`): a second `find_for` match
@@ -4179,6 +4216,7 @@ theorem arrive_synRecv_due {M Bf Rn Rw Ow : Type}
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
       hsy hign hfind hslot hsr (Nat.le_of_not_gt hsent)
 
+#print axioms synRecv_controlOnly_of_sent_or_ack
 #print axioms synRecv_sent_controlOnly
 #print axioms synRecv_next_listener
 #print axioms find_for_after_same_ends
