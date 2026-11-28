@@ -919,6 +919,40 @@ theorem handle_ece_hold {x d : conn.Conn B E}
     rw [hm]
     exact ⟨rfl, id, fun h => Or.inl h⟩
 
+/-- An ECE receive creates a saturated pacing timer only from a bounded
+allocation, or retains an existing saturated hold. -/
+theorem handle_ece_hold_clock {x d : conn.Conn B E}
+    (run : arrive.Conn.handle_ece iR iM eR eM x = ok d)
+    (wellFormed : CongestionWf x.congestion x.cc.cubic)
+    (rtoBound : x.rtt.rto.val ≤ 60000) {beforeClock afterClock : U64}
+    (prior : EcnHoldClock x beforeClock)
+    (clockMono : beforeClock.val ≤ afterClock.val)
+    (rowClock : x.now.val ≤ afterClock.val) : EcnHoldClock d afterClock := by
+  obtain ⟨cm, tm, cg, ecn, cb, chosen, _, _, _, _, _, _, _, timer, _, _, _, _, _⟩ :=
+    TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM x wellFormed
+  rw [run] at chosen
+  obtain rfl := ok_inj chosen
+  intro held far
+  change tm.retransmit = seq.FAR at far
+  rcases timer with kept | allocated
+  · have oldFar := kept.symm.trans far
+    by_cases previous : x.ecn.timer_hold = true
+    · exact (prior previous oldFar).trans clockMono
+    · have off : x.ecn.timer_hold = false := Bool.eq_false_iff.mpr previous
+      rcases (handle_ece_hold run).2.2 held with already | ⟨outside, small⟩
+      · exact (previous already).elim
+      · obtain ⟨_, cut⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
+        have lower : x.ecn.reduced_until.val ≤ x.send.una.val := by omega
+        have upper : x.ecn.reduced_until.val < x.send.max.val := by omega
+        obtain ⟨_, rto, rtoRun, set, _⟩ := (cut lower upper).2.2.1 small
+        rw [TcpLayerTopCloseSpec.rto_ms_spec] at rtoRun
+        obtain rfl := ok_inj rtoRun
+        have deadline := (set (Or.inl ⟨oldFar, off⟩)).1
+        exact (TcpLayerTopDataGeneralGo.rto_deadline_near_max rtoBound
+          (deadline.symm.trans far)).trans rowClock
+  · exact (TcpLayerTopDataGeneralGo.rto_deadline_near_max rtoBound
+      (allocated.symm.trans far)).trans rowClock
+
 #print axioms handle_ece_hold
 
 end Walk

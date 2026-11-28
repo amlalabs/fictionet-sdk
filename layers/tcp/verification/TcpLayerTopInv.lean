@@ -1238,6 +1238,25 @@ theorem ecnDeadline_le_of_finite {required : Rat} {timer : U64}
     required ≤ (timer.val : Rat) :=
   cappedDeadline_le_of_lt (by exact_mod_cast finite) bound
 
+/-- A saturated ECN pacing timer can only be retained near the clock limit. -/
+def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
+  row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
+    seq.FAR.val / 2 ≤ clock.val
+
+theorem EcnHoldClock.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (prior : EcnHoldClock before beforeClock)
+    (hold : after.ecn.timer_hold = true → before.ecn.timer_hold = true)
+    (timer : after.timers.retransmit = before.timers.retransmit)
+    (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock after afterClock :=
+  fun held far => (prior (hold held) (timer.symm.trans far)).trans clock
+
+theorem rto_clock_near_max {clock rto : Nat} (rtoBound : rto ≤ 60000)
+    (saturated : seq.FAR.val ≤ clock + max 1000 rto) : seq.FAR.val / 2 ≤ clock := by
+  have far : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  rw [far] at saturated ⊢
+  omega
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
