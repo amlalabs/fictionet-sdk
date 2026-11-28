@@ -10154,7 +10154,10 @@ theorem timer_row_emit_plus
     0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened tx more
     htr0 hrm0.no_pending_obl hent_time
     (fun hr => by rw [hno_rst] at hr; cases hr) hrm0.not_ended hrm0.no_abort_call
-    hstepP.valid_sent hstepP.sent_obl hstepP.syn_ack_ts
+    hstepP.valid_sent hstepP.sent_obl
+    (fun hsyn hno => hstepP.syn_ack_ts hsyn (by
+      change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
+      simpa using hno))
     (by
       have read := hR.1 nm hrm0.in_names
       rw [hcs_nm] at read
