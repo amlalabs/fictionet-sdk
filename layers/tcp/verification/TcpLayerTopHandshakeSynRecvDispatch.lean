@@ -454,7 +454,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   exact synRecv_dispatch_crossing now proto dg srcA dstA net bytes syns ce segIn decoded at_ row hRel
     hnet_of hdec hsyns hign hfind hslot hsr hwake hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq
     hnet_pair haddr hbytes hce hce_eq hbelow_eq hloc_eq hret hprep hsent hco (fun _ => hnc) hproc
-    (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
+    (fun pending => (inactive pending).elim)
     (fun _ => inactive) (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
     hchallenge
 
