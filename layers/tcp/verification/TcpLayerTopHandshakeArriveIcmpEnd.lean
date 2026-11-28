@@ -3320,16 +3320,13 @@ private theorem selected_too_big_native_effect {B E : Type}
   have stable : reduced.reports = row.reports ∧ reduced.state = row.state ∧
       reduced.ends = row.ends ∧ reduced.send = row.send ∧ reduced.soft_error = row.soft_error ∧
       (row.owes = true → reduced.owes = true) ∧
-      (row.state ≠ .SynReceived → reduced.congestion.cwnd = row.congestion.cwnd) ∧
+      reduced.congestion.cwnd.val ≤ row.congestion.cwnd.val ∧
       reduced.congestion.ssthresh = row.congestion.ssthresh ∧
       reduced.congestion.mss.val ≤ row.congestion.mss.val := by
     rcases observed with rfl | ⟨_, _, write⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, id, fun _ => rfl, rfl, Nat.le_refl _⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, id, Nat.le_refl _, rfl, Nat.le_refl _⟩
     · obtain ⟨_, _, _, _, _, _, _, _, mssBound, _, _, keepOwed, window, shape⟩ := write
-      have same (notSyn : row.state ≠ .SynReceived) :
-          reduced.congestion.cwnd = row.congestion.cwnd := by
-        simpa [PathMtuWindow, notSyn] using window
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, same, ?_, ?_⟩ <;> rw [shape]
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, window.cwnd_le, ?_, ?_⟩ <;> rw [shape]
       · exact keepOwed
       · exact mssBound
   obtain ⟨reports, state, ends, send, soft, owes, window, threshold, mssBound⟩ := stable
@@ -3346,12 +3343,12 @@ private theorem selected_too_big_native_effect {B E : Type}
         _ ≤ reduced.congestion.cwnd.val * row.congestion.mss.val /
             row.congestion.mss.val :=
           Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.le_of_lt smaller))
-        _ = row.congestion.cwnd.val := by
-          rw [Nat.mul_comm, Nat.mul_div_cancel_left _ positive, window notSyn]
+        _ ≤ row.congestion.cwnd.val := by
+          rwa [Nat.mul_comm, Nat.mul_div_cancel_left _ positive]
     exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes, shrunk, threshold, mssBound⟩
   · subst after
     exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
-      (fun notSyn => Nat.le_of_eq (congrArg UScalar.val (window notSyn))), threshold, mssBound⟩
+      (fun _ => window), threshold, mssBound⟩
 
 private theorem path_reduction_no_congestion_before_established {M Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
