@@ -3147,6 +3147,13 @@ private theorem crossing_row_reads_unsent {B E : Type}
         TcpLayerTopHandshakeSynSentCrossingCompose.send_shift_off_after_active_crossing
           bR bM eR eM row clock mss ws sack seg bytes shift v noAck noRst syn room positive
           shiftBound state after run
+      recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state (by
+          change after.incarnation.state ≠ conn.State.CloseWait
+          rw [st]
+          exact conn.State.noConfusion) (by
+          change after.incarnation.state ≠ conn.State.FinWait1
+          rw [st]
+          exact conn.State.noConfusion)
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]

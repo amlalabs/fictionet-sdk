@@ -5009,6 +5009,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
     (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
+    (hrecv_fin_state : TcpLayerTopRowReads.RecvFinState row')
     (hrst : tx.seg.header.flags.rst = false)
     (hseat : TcpLayerTopRowReads.SeatReads row')
     (hcong_keep : row'.state = .SynReceived →
@@ -5208,6 +5209,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           (hrr0.synack_head (hfour_back four) (htw_back ntw))
       shift_off := hshift_off
       closing_no_text := hclosing_no_text
+      recv_fin_state := hrecv_fin_state
       synack_ack := fun st _ hm => by
         have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
         have ntw' : row'.state ≠ .TimeWait := by
