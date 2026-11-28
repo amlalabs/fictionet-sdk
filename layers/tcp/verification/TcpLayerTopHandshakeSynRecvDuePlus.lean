@@ -1304,9 +1304,9 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (congrArg (·.send_shift) hagRow) (by rw [hproto]; exact id))
       (fun hold => TcpLayerTopRowReads.awaitedQuiet_of_same hold hstate
         (congrArg (·.crossing) hsendCold) (by rw [hproto]) hece (by rw [hproto]))
-      (fun old => TcpLayerTopRowReads.synUnseen_of_same old hstate
+      (fun old => TcpLayerTopRowSynUnacked.unseen_of_same old hstate
         (congrArg (·.iss) hsend) (congrArg (·.una) hsend) (congrArg (·.probe_seen) hretrans))
-      (fun old => TcpLayerTopRowReads.synackHead_of_log old hstate hag hproto)
+      (fun old => TcpLayerTopRowSynUnacked.owedHead_of_log old hag hproto)
       (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold hstate hagRow)
       (fun _ => TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [hstSr]; exact conn.State.noConfusion))
