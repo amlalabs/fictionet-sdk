@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.congestion_Congestion_lowered_before_data
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
@@ -147,27 +148,70 @@ def icmp.Conn.path_mtu
             else ok (self.incarnation.agreed.send_mss, self.owes)
           if mss < self.incarnation.congestion.mss
           then
-            ok
-              {
-                self
-                  with
-                  incarnation :=
-                    {
-                      self.incarnation
-                        with
-                        ends := { self.incarnation.ends with network := n },
-                        agreed :=
-                          {
-                            self.incarnation.agreed
-                              with
-                              send_mss := i4, stamps := s
-                          },
-                        congestion := { self.incarnation.congestion with mss },
-                        send_cold :=
-                          { self.incarnation.send_cold with path_mss := i3 }
-                    },
-                  owes := b
-              }
+            let (s1, b1) ←
+              match self.incarnation.state with
+              | conn.State.Closed => ok (conn.State.Closed, false)
+              | conn.State.Listen => ok (conn.State.Listen, false)
+              | conn.State.SynSent => ok (conn.State.SynSent, false)
+              | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+              | conn.State.Established => ok (conn.State.Established, false)
+              | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+              | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+              | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+              | conn.State.Closing => ok (conn.State.Closing, false)
+              | conn.State.LastAck => ok (conn.State.LastAck, false)
+              | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+            if b1
+            then
+              let c ←
+                congestion.Congestion.lowered_before_data
+                  self.incarnation.congestion mss
+              ok
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          state := s1,
+                          ends := { self.incarnation.ends with network := n },
+                          agreed :=
+                            {
+                              self.incarnation.agreed
+                                with
+                                send_mss := i4, stamps := s
+                            },
+                          congestion := c,
+                          send_cold :=
+                            { self.incarnation.send_cold with path_mss := i3 }
+                      },
+                    owes := b
+                }
+            else
+              ok
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          state := s1,
+                          ends := { self.incarnation.ends with network := n },
+                          agreed :=
+                            {
+                              self.incarnation.agreed
+                                with
+                                send_mss := i4, stamps := s
+                            },
+                          congestion :=
+                            { self.incarnation.congestion with mss },
+                          send_cold :=
+                            { self.incarnation.send_cold with path_mss := i3 }
+                      },
+                    owes := b
+                }
           else
             ok
               {
@@ -267,28 +311,72 @@ def icmp.Conn.path_mtu
               else ok (self.incarnation.agreed.send_mss, self.owes)
             if mss < self.incarnation.congestion.mss
             then
-              ok
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          ends := { self.incarnation.ends with network := n },
-                          agreed :=
-                            {
-                              self.incarnation.agreed
-                                with
-                                send_mss := i5, stamps := s
-                            },
-                          congestion :=
-                            { self.incarnation.congestion with mss },
-                          send_cold :=
-                            { self.incarnation.send_cold with path_mss := i4 }
-                      },
-                    owes := b
-                }
+              let (s1, b1) ←
+                match self.incarnation.state with
+                | conn.State.Closed => ok (conn.State.Closed, false)
+                | conn.State.Listen => ok (conn.State.Listen, false)
+                | conn.State.SynSent => ok (conn.State.SynSent, false)
+                | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+                | conn.State.Established => ok (conn.State.Established, false)
+                | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+                | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+                | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+                | conn.State.Closing => ok (conn.State.Closing, false)
+                | conn.State.LastAck => ok (conn.State.LastAck, false)
+                | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+              if b1
+              then
+                let c ←
+                  congestion.Congestion.lowered_before_data
+                    self.incarnation.congestion mss
+                ok
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s1,
+                            ends := { self.incarnation.ends with network := n },
+                            agreed :=
+                              {
+                                self.incarnation.agreed
+                                  with
+                                  send_mss := i5, stamps := s
+                              },
+                            congestion := c,
+                            send_cold :=
+                              { self.incarnation.send_cold with path_mss := i4
+                              }
+                        },
+                      owes := b
+                  }
+              else
+                ok
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s1,
+                            ends := { self.incarnation.ends with network := n },
+                            agreed :=
+                              {
+                                self.incarnation.agreed
+                                  with
+                                  send_mss := i5, stamps := s
+                              },
+                            congestion :=
+                              { self.incarnation.congestion with mss },
+                            send_cold :=
+                              { self.incarnation.send_cold with path_mss := i4
+                              }
+                        },
+                      owes := b
+                  }
             else
               ok
                 {
@@ -357,27 +445,70 @@ def icmp.Conn.path_mtu
             else ok (self.incarnation.agreed.send_mss, self.owes)
           if mss < self.incarnation.congestion.mss
           then
-            ok
-              {
-                self
-                  with
-                  incarnation :=
-                    {
-                      self.incarnation
-                        with
-                        ends := { self.incarnation.ends with network := n },
-                        agreed :=
-                          {
-                            self.incarnation.agreed
-                              with
-                              send_mss := i4, stamps := s
-                          },
-                        congestion := { self.incarnation.congestion with mss },
-                        send_cold :=
-                          { self.incarnation.send_cold with path_mss := i3 }
-                    },
-                  owes := b
-              }
+            let (s1, b1) ←
+              match self.incarnation.state with
+              | conn.State.Closed => ok (conn.State.Closed, false)
+              | conn.State.Listen => ok (conn.State.Listen, false)
+              | conn.State.SynSent => ok (conn.State.SynSent, false)
+              | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+              | conn.State.Established => ok (conn.State.Established, false)
+              | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+              | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+              | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+              | conn.State.Closing => ok (conn.State.Closing, false)
+              | conn.State.LastAck => ok (conn.State.LastAck, false)
+              | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+            if b1
+            then
+              let c ←
+                congestion.Congestion.lowered_before_data
+                  self.incarnation.congestion mss
+              ok
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          state := s1,
+                          ends := { self.incarnation.ends with network := n },
+                          agreed :=
+                            {
+                              self.incarnation.agreed
+                                with
+                                send_mss := i4, stamps := s
+                            },
+                          congestion := c,
+                          send_cold :=
+                            { self.incarnation.send_cold with path_mss := i3 }
+                      },
+                    owes := b
+                }
+            else
+              ok
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          state := s1,
+                          ends := { self.incarnation.ends with network := n },
+                          agreed :=
+                            {
+                              self.incarnation.agreed
+                                with
+                                send_mss := i4, stamps := s
+                            },
+                          congestion :=
+                            { self.incarnation.congestion with mss },
+                          send_cold :=
+                            { self.incarnation.send_cold with path_mss := i3 }
+                      },
+                    owes := b
+                }
           else
             ok
               {
