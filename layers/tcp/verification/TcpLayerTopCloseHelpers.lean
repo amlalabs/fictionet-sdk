@@ -1046,7 +1046,7 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
             exact ih m (by omega) p hpm ev hsub ta hta
           | reopened =>
             simp only [hst] at hcm
-            obtain ⟨x, y, m0, hplast, hby⟩ := hcm
+            obtain ⟨x, y, m0, hplast, _, hby⟩ := hcm
             rw [hby, reopenCarried, List.mem_append, List.mem_singleton] at hcar
             rcases hcar with setting | rfl
             · exact ih m (by omega) p hpm ev (List.mem_filter.mp setting).1 ta hta
