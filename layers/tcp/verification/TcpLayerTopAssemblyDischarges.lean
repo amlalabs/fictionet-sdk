@@ -237,7 +237,8 @@ theorem connected_synRecv_crossing_plus_joined
       TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (synRecvUnsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h
       now (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
+        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynReceived := by
@@ -248,9 +249,21 @@ theorem connected_synRecv_crossing_plus_joined
   have hgo : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep :=
     TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of synRecvGoInputs
       TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge
+  have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val ∧
+        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) := by
+    intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode
+      unicast syns ignore find selected state ⟨unsent, wake⟩
+    by_cases retry : row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+        row.timers.retransmit.val < seq.FAR.val
+    · exact synRecvUnsentDue proto dg src dst net bytes decoded sy slot row addresses network
+        datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry⟩
+    · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_calm_plus H hprep
+        prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
+        datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry⟩
   have hdue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) :=
-    TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep synRecvUnsentDue
+    TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep hunsentDue
       { tickInputs := fun _ _ _ hR hRowsPlus hslot _ _ =>
           TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel hR hRowsPlus
             hslot (tickCore hslot)
@@ -377,7 +390,8 @@ theorem arrive_phase_one_plus
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
         (fun row => row.send.max.val ≤ row.send.iss.val ∧
-          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
+          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+          (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
@@ -1877,7 +1891,8 @@ theorem tcp_meets_rfc_discharged
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
         s l h now (fun row => row.send.max.val ≤ row.send.iss.val ∧
-          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
+          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+          (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`DataQuietGoInputs` reduced to `DataQuietGoLeafResidual`):
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
