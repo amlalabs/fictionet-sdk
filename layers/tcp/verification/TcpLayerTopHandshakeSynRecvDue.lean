@@ -1767,8 +1767,8 @@ private theorem synRecv_idle_not_due_after {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch the six reachable branches of `Tcp.tick_row_for_take` on a
 clock-stepped host `s0` holding a sent `SYN-RECEIVED` row with a due timer at
-`eff = s0.clock`. Never touches `TickDeferredReceipt` or `TickEcnRelease`. -/
-theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
+`eff = s0.clock` (`TickRecordInputsCs` form). Never touches `TickDeferredReceipt` or `TickEcnRelease`. -/
+theorem synRecv_arrival_due_tick_cs {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -1784,7 +1784,7 @@ theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
     (hsr : row.state = .SynReceived)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row eff) :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
@@ -1844,12 +1844,12 @@ theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
         · -- Branch 2: R2 return to TIME-WAIT (keeps `.TimeWait` or closes immediately).
           obtain ⟨out, events, kept, atNow, _, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
             TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_with_timing
-              hRel hR hRows hNB hDue rfl hslot ⟨hretDue, hsaved⟩ (hinputs.2.1 hr2).1 htick
+              hRel hR hRows hNB hDue rfl hslot ⟨hretDue, hsaved⟩ (hinputs.2.1 hft houtstanding hr2).1 htick
           obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := out
           have hp := fun hft' hsyn => TcpLayerTopTimersTickReturnOut.syn_probe_not_answered hRel hslot hft' hsyn
           obtain ⟨_, _, _, _, _, hends, hstCases, hslot1, _, _, _⟩ :=
             TcpLayerTopTimersTickReturnTwRel.tick_return_tw_rel_with_timing
-              hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hretDue, hsaved⟩ htick (hinputs.2.1 hr2).1 hp
+              hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hretDue, hsaved⟩ htick (hinputs.2.1 hft houtstanding hr2).1 hp
           obtain rfl := slot_row_eq hslot1 currentSlot
           rcases hstCases with htw | hcl
           · have hclosedF : closed = false := by
@@ -1920,13 +1920,13 @@ theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
           · -- Branch 3: R2 passive return to LISTEN (keeps `.Listen` or closes on conflict).
             obtain ⟨out, events, kept, atNow, _, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
               TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
-                hRel hR hRows hNB hDue rfl hslot ⟨hretDue, hsaved, hpassive⟩ (hinputs.2.1 hr2).1 htick
+                hRel hR hRows hNB hDue rfl hslot ⟨hretDue, hsaved, hpassive⟩ (hinputs.2.1 hft houtstanding hr2).1 htick
             obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := out
             have hp := fun hft' hsyn => TcpLayerTopTimersTickReturnOut.syn_probe_not_answered hRel hslot hft' hsyn
             obtain ⟨_, _, _, _, _, hends, hstCases, cur', hslot', _, hkeep, _, _⟩ :=
               TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing
                 hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hretDue, hsaved, hpassive⟩
-                (hinputs.2.1 hr2).1 htick hp
+                (hinputs.2.1 hft houtstanding hr2).1 htick hp
             obtain rfl := (slot_row_eq hslot' currentSlot).symm
             cases hcl : closed with
             | true =>
@@ -1982,14 +1982,14 @@ theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
                   row.opened = conn.Opened.Passive)) := by
               rintro ⟨_, hsp⟩; exact hsp.elim hsaved hpassive
             obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
-              TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
+              TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
                 hR hRows hNB hDue hRel rfl hslot ⟨hwake.1, hwake.2⟩ hnoIdle hret houtstanding hr2
-                ((hinputs.2.1 hr2).2 l) hnsr htick
+                (hinputs.2.1 hft houtstanding hr2).2 hnsr htick
             obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := out
             obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
-              TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing
+              TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
                 hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnoIdle
-                hret houtstanding hr2 ((hinputs.2.1 hr2).2 l) hnsr
+                hret houtstanding hr2 (hinputs.2.1 hft houtstanding hr2).2 hnsr
             have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
               rw [hrow1Cl, hsr]; rfl
             have hcl_true : closed = true := by
@@ -2195,6 +2195,40 @@ theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
         fun _ h0 => absurd h0 List.not_mem_nil,
         fun hr => by simpa only [List.append_nil] using hr,
         .synRecv row1 hstSr hnowEq hsent1 hendsEq hnotWake hnotFar⟩
+
+/-- Legacy `TickRecordInputs` wrapper around `synRecv_arrival_due_tick_cs`. -/
+theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
+    (hRel : TcpTopRel mem laws config key s0 l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s0 cs l)
+    (hNB : NotBeforeInv mem laws s0 cs l)
+    (hDue : DueInv mem laws s0 cs l)
+    (hclk : s0.clock = eff)
+    (hslot : SlotSome mem s0 slot row)
+    (hsr : row.state = .SynReceived)
+    (hsent : row.send.iss.val < row.send.max.val)
+    (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row eff) :
+    ∃ closed after current events cs',
+      Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
+      TickFrame mem s0 after slot ∧
+      SlotSome mem after slot current ∧
+      TcpTopRel mem laws config key after (l ++ events) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ events)) cs' ∧
+      RowsInv mem laws config key after cs' (l ++ events) ∧
+      NotBeforeInv mem laws after cs' (l ++ events) ∧
+      DueInv mem laws after cs' (l ++ events) ∧
+      (tcpHostForm config.receive_bytes key).At eff.val events ∧
+      OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val ∧
+      SynRecvDueTickOutcome row eff closed current :=
+  synRecv_arrival_due_tick_cs hRel hR hRows hNB hDue hclk hslot hsr hsent hwake
+    (hinputs.toCs l hRows hslot)
 
 /-! ## Section 5: Case A — Post-tick closed row (`closed = true`) -/
 
@@ -3678,16 +3712,118 @@ structure SynRecvDueInputs {M Bf Rn Rw Ow : Type}
   /-- Open `Outcome.process` arm (taken) for a ticked quiet `SYN-RECEIVED` row. -/
   hprocTaken : SynRecvProcArmTaken
 
-/-- **Main theorem (sent `<SYN,ACK>`):** a decoded unicast transport segment
-arriving for a `SYN-RECEIVED` row whose `<SYN,ACK>` has already been sent and
-whose timer is due at `max now s.clock` satisfies `ArriveObl`. -/
-theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
+/-- `TickRecordInputsCs` counterpart of `SynRecvDueInputs`. -/
+structure SynRecvDueInputsCs {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
+  tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l →
+    SlotSome mem s slot row → row.state = .SynReceived →
+    TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now)
+  twStay : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
+    {c' : conn.Conn Bf Rn} {rx : Rx} {clk : U64},
+    TcpTopRel mem laws config key after l' h →
+    ActiveRowInc mem laws after cs' l' slot current inc →
+    current.state = .TimeWait →
+    TcpLayerTopCloseArriveTwClassify.TwStayRel current c' clk inc rx →
+    TcpLayerTopCloseArriveTimeWait.TwStayOpen current c' inc rx
+  twChallenge : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},
+    TcpTopRel mem laws config key after l' h →
+    ActiveRowInc mem laws after cs' l' slot current inc →
+    current.state = .TimeWait →
+    current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+    current.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+    current.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+      (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+      current.incarnation.challenge.window_ms.val
+  twNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
+    TcpTopRel mem laws config key after l' h →
+    TargetsRow mem after b slot current hasFin →
+    current.state = .TimeWait →
+    after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
+    (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
+      TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
+      TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
+    ArriveObl mem laws config key after l' h (effNow s now) b
+  twTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
+    (after.owed_len.val = 0 ∨
+      ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
+        ((seg.flags &&& arrive.RST) != 0#u8) = true) →
+    TcpTopRel mem laws config key after l' h →
+    TargetsRow mem after b slot current hasFin →
+    current.state = .TimeWait →
+    TcpLayerTopCloseSpec.isTimeWaitDue current (effNow s now) = false →
+    current.incarnation.timers.retransmit = seq.FAR →
+    current.user_timeout_at = seq.FAR →
+    TakenArriveObl mem laws config key after l' h (effNow s now) b
+  prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+    TcpTopRel mem laws config key after l' h →
+    0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now)
+  awaitedTaken : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+    TcpTopRel mem laws config key after l' h →
+    after.clock = effNow s now →
+    ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+      (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+      (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+      (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn),
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      (dg.directed_broadcast ||
+        (match dg.link with | .Unicast => false | _ => true) ||
+        (netSwap (netOf net)).localGroup) = false →
+      syns_of dg = ok sy →
+      syn_ignored decoded.fields.flags sy net = ok false →
+      Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+        ok (some slot) →
+      SlotSome mem after slot current → current.state = .SynReceived →
+      current.incarnation.send_cold.crossing = .Awaited →
+      TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
+  hco : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},
+    TcpTopRel mem laws config key after l' h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' →
+    RowsInv mem laws config key after cs' l' →
+    SlotSome mem after slot current → current.state = .SynReceived →
+    (cs' (slotRecordId slot current)).getLast? = some inc →
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
+    TcpLayerTopDataGeneralEnvTrace.CrossingOffers current inc.agreed inc.proto
+  hnc : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+    {slot : Usize} {current : conn.Conn Bf Rn} {inc : Inc Msg},
+    TcpTopRel mem laws config key after l' h →
+    SlotSome mem after slot current → current.state = .SynReceived →
+    current.incarnation.send_cold.crossing ≠ .Awaited →
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
+    passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true
+  hchallenge : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {current : conn.Conn Bf Rn} {inc : Inc Msg},
+    TcpTopRel mem laws config key after l' h →
+    SlotSome mem after slot current → current.state = .SynReceived →
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
+    current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+    current.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+    current.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+      (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+      current.incarnation.challenge.window_ms.val
+  hprocTaken : SynRecvProcArmTaken
+
+/-- **Main theorem (`TickRecordInputsCs` form, sent `<SYN,ACK>`):** a decoded unicast transport
+segment arriving for a `SYN-RECEIVED` row whose `<SYN,ACK>` has already been sent and whose timer
+is due at `max now s.clock` satisfies `ArriveObl`. -/
+theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (inputs : SynRecvDueInputs mem laws config key s l h now) :
+    (inputs : SynRecvDueInputsCs mem laws config key s l h now) :
     SynRecvRoute mem laws config key s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) := by
@@ -3774,7 +3910,7 @@ theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
   have htickInputs := inputs.tickInputs cs slot row reads rows hslot hsr
   obtain ⟨closed, after, current, tickEvents, cs', htick, hframe, hslot_after,
     afterRel, afterReads, afterRows, afterNB, afterDue, atTick, onTimeTick, outcome⟩ :=
-    synRecv_arrival_due_tick s0Rel steppedReads s0Rows s0NB s0Due hs0_clk_eq hslot_s0 hsr hsent
+    synRecv_arrival_due_tick_cs s0Rel steppedReads s0Rows s0NB s0Due hs0_clk_eq hslot_s0 hsr hsent
       ⟨by rw [heff_val]; exact hwake_le, hwake_lt⟩ htickInputs
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
@@ -4037,6 +4173,32 @@ theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
           hsg hsy ceRead hign_sg hrec_raw hseg_hdr hfind_s0 htick hfind_after hslot_after hnotEst hneCl
           hnotWakeVal hnotFar hnowEq hRel_after hAt hOT hpublic htaken
 
+/-- **Main theorem (sent `<SYN,ACK>`):** legacy `SynRecvDueInputs` wrapper around
+`arrive_synRecv_due_sent_cs`. -/
+theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (inputs : SynRecvDueInputs mem laws config key s l h now) :
+    SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.iss.val < row.send.max.val ∧
+        row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) :=
+  arrive_synRecv_due_sent_cs rel prepare
+    { tickInputs := fun cs slot row reads rows hslot hsr =>
+        (inputs.tickInputs cs slot row reads rows hslot hsr).toCs l rows hslot
+      twStay := inputs.twStay
+      twChallenge := inputs.twChallenge
+      twNoRoom := inputs.twNoRoom
+      twTakenEmptyQueue := inputs.twTakenEmptyQueue
+      prepareAfter := inputs.prepareAfter
+      awaitedTaken := inputs.awaitedTaken
+      hco := inputs.hco
+      hnc := inputs.hnc
+      hchallenge := inputs.hchallenge
+      hprocTaken := inputs.hprocTaken }
+
 /-- **Wrapper matching `connected_synRecv_of_routes`'s `due` parameter verbatim:**
 dispatches unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
 `arrive_synRecv_due_sent`. -/
@@ -4066,10 +4228,12 @@ theorem arrive_synRecv_due {M Bf Rn Rw Ow : Type}
 #print axioms take_general_obsEq_of_open_tick
 #print axioms arriveObl_of_open_tick_taken
 #print axioms arriveObl_of_open_tick_owed_pos
+#print axioms synRecv_arrival_due_tick_cs
 #print axioms synRecv_arrival_due_tick
 #print axioms finish_synRecv_due_closed_case
 #print axioms finish_synRecv_due_listen_case
 #print axioms synRecv_of_outcome_taken
+#print axioms arrive_synRecv_due_sent_cs
 #print axioms arrive_synRecv_due_sent
 #print axioms arrive_synRecv_due
 

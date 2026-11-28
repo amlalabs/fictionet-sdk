@@ -180,8 +180,10 @@ theorem ne_timeWait_of_outstanding (hrm : RowMatchesInc lwB lwE l nm r inc)
 
 /-- **The RFC conditions of the expiry** (`TimerAuxCond .timerExpired`) of an RTO
 backoff. R2: when the stall of SND.UNA reached R2 the zero-window probe was answered
-(`¬ R2Hit`, `RowMatchesInc.alive_sync`); ECE: `RowMatchesInc.ecn_sync` puts every
-unanswered reaction one RTO before the timer, which is reached. -/
+(`¬ R2Hit`, `RowMatchesInc.alive_sync`); when `rtoSince r = seq.FAR` (e.g. after
+`zwp_acked`), `rtoStallSince = none` so R2 elapsed is not reached; ECE:
+`RowMatchesInc.ecn_sync` puts every unanswered reaction one RTO before the timer,
+which is reached. -/
 theorem rto_te_cond {net : Network} {now : U64}
     (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hntw : r.state ≠ .TimeWait)
@@ -191,9 +193,8 @@ theorem rto_te_cond {net : Network} {now : U64}
     (hcount : (rtoExpiryCount r).val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (UInt32.ofNat r.send.una.val)) U8.max)
-    (stallFinite : (rtoSince r).val < seq.FAR.val)
     (logicalClock : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val) =
-      some (rtoSince r).val)
+      if rtoSince r = seq.FAR then none else some (rtoSince r).val)
     (hret : r.timers.retransmit.val ≤ now.val)
     (finite : r.timers.retransmit ≠ seq.FAR)
     (hut : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
@@ -253,14 +254,22 @@ theorem rto_te_cond {net : Network} {now : U64}
     change (rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val)).any
       (fun f => decide (f + R.val ≤ now.val)) = true at time
     rw [logicalClock] at time
-    simp only [Option.any_some, decide_eq_true_eq] at time
-    have elapsed : R.val ≤ now.val - (rtoSince r).val := by omega
-    by_contra hpa
-    apply hnr2
-    unfold R2Hit
-    dsimp only
-    refine ⟨stallFinite, count, hRlt, elapsed, fun hz => hpa ?_⟩
-    exact ((hrm.alive_sync hft).2.2 hntw).mp ⟨hz.2.1, hz.2.2⟩
+    by_cases hfar : rtoSince r = seq.FAR
+    · simp [hfar] at time
+    · simp only [hfar, ↓reduceIte, Option.any_some, decide_eq_true_eq] at time
+      have stallFinite : (rtoSince r).val < seq.FAR.val := by
+        have hb := (rtoSince r).hBounds
+        have hne : (rtoSince r).val ≠ seq.FAR.val := fun hv => hfar (UScalar.eq_of_val_eq hv)
+        rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hne ⊢
+        dsimp only [UScalar.max, UScalarTy.numBits] at hb
+        omega
+      have elapsed : R.val ≤ now.val - (rtoSince r).val := by omega
+      by_contra hpa
+      apply hnr2
+      unfold R2Hit
+      dsimp only
+      refine ⟨stallFinite, count, hRlt, elapsed, fun hz => hpa ?_⟩
+      exact ((hrm.alive_sync hft).2.2 hntw).mp ⟨hz.2.1, hz.2.2⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have lower : r.timers.retransmit ≠ seq.FAR →

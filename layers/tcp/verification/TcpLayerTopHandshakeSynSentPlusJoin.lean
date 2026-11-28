@@ -69,7 +69,7 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row (effNow s now))
+      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now))
     (noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
       row.congestion.recovery ≠ .Fast)
@@ -136,7 +136,7 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row (effNow s now))
+      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now))
     (noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
       row.congestion.recovery ≠ .Fast)

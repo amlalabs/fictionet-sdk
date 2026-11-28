@@ -347,7 +347,7 @@ theorem tcp_meets_rfc_plus_joined {M Bf Rn Rw Ow : Type}
       (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
+      TcpLayerTopTimersTickRecordInputs.TickRecordResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
         (TcpLayerTopTimersChosen.effNow s now))
     (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv},
@@ -405,7 +405,9 @@ theorem tcp_meets_rfc_plus_joined {M Bf Rn Rw Ow : Type}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (_ : RowsInv mem laws config key s cs l) => (plusRecords rel reads).2
   have hprep : PrepareStep mem laws config key :=
-    prepareStep_of_plus_joined plusRec tickSound originResidual noUnansweredEce idleResidual
+    prepareStep_of_plus_joined plusRec
+      (fun now rel slot => (tickSound now rel slot).toTickRecordCoreResidual)
+      originResidual noUnansweredEce idleResidual
       timerOfferRowResidual timerRowEmitResidual hostLinkMtuZero timerRowUnsentCond
   have hprepTotal : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopRel mem laws config key s l h →
@@ -421,7 +423,7 @@ theorem tcp_meets_rfc_plus_joined {M Bf Rn Rw Ow : Type}
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
         (TcpLayerTopTimersChosen.effNow s now) := by
     intro s l h cs now i row rel reads slot
-    exact TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel reads
+    exact TcpLayerTopTimersTickRecordInputs.timerTickRecordInputs_of_rowsInvPlus now rel reads
       (plusRecords rel reads) slot (tickSound now rel slot)
   have htickDeferred : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key :=
     TcpLayerTopTimersTickResidual.tickDeferredReceipt_of_plus_residual mem plusRec originResidual
@@ -661,7 +663,7 @@ theorem tcp_meets_rfc_plus_joined_dataPlus {M Bf Rn Rw Ow : Type}
       (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
+      TcpLayerTopTimersTickRecordInputs.TickRecordResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
         (TcpLayerTopTimersChosen.effNow s now))
     (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv},
@@ -719,7 +721,9 @@ theorem tcp_meets_rfc_plus_joined_dataPlus {M Bf Rn Rw Ow : Type}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (_ : RowsInv mem laws config key s cs l) => (plusRecords rel reads).2
   have hprep : PrepareStep mem laws config key :=
-    prepareStep_of_plus_joined plusRec tickSound originResidual noUnansweredEce idleResidual
+    prepareStep_of_plus_joined plusRec
+      (fun now rel slot => (tickSound now rel slot).toTickRecordCoreResidual)
+      originResidual noUnansweredEce idleResidual
       timerOfferRowResidual timerRowEmitResidual hostLinkMtuZero timerRowUnsentCond
   have hprepTotal : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopRel mem laws config key s l h →
@@ -735,7 +739,7 @@ theorem tcp_meets_rfc_plus_joined_dataPlus {M Bf Rn Rw Ow : Type}
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
         (TcpLayerTopTimersChosen.effNow s now) := by
     intro s l h cs now i row rel reads slot
-    exact TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel reads
+    exact TcpLayerTopTimersTickRecordInputs.timerTickRecordInputs_of_rowsInvPlus now rel reads
       (plusRecords rel reads) slot (tickSound now rel slot)
   have htickDeferred : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key :=
     TcpLayerTopTimersTickResidual.tickDeferredReceipt_of_plus_residual mem plusRec originResidual
