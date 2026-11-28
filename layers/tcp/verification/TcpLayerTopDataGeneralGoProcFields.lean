@@ -216,7 +216,7 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   obtain ⟨-, -, -, howed⟩ :=
     TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
       hact haccept hphase hm.not_ended
-  obtain ⟨-, -, -, hmono, hcap, hedge', keptOwed⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
+  obtain ⟨-, -, -, ⟨hmono, hcap, hedge'⟩, keptOwed⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
     hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   have harm : c.ack_owed = true → c'.ack_owed = true := by
     rcases hgeometry with hnoKept | ⟨kept, -⟩
