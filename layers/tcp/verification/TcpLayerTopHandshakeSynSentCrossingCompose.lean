@@ -1035,6 +1035,51 @@ private theorem crossing_read_frames {B E : Type}
       rw [c2Ecn, ecnOff] at on
       cases on
 
+/-- **The crossing row's congestion state.** `agree` opens it with the send MSS and
+no recovery (`agree_spec`, RFC 5681 section 3.1); the crossing writes neither the
+congestion state nor the send MSS after it (only the ECN flag of the agreed
+options). -/
+theorem crossing_congestion_opened {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      ok (.None, after)) :
+    after.congestion.mss = after.agreed.send_mss ∧ after.congestion.recovery = .None := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, -, hagree, -, harr⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      c mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift
+  rw [run] at harr
+  obtain rfl := (Prod.mk.inj (ok_inj harr)).2
+  obtain ⟨c2', ha, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+      hmss, -, hrec, -, -, -, -⟩ :=
+    TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM
+      { c1 with
+        incarnation :=
+          { c1.incarnation with
+            last_ack_sent := nxt
+            recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
+            recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
+      mss ws seg.stamps sack_perm shift hshift
+  rw [hagree] at ha
+  obtain rfl := ok_inj ha
+  refine ⟨?_, hrec⟩
+  show c2.incarnation.congestion.mss =
+    (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true then
+      ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else
+        c2.incarnation.agreed).send_mss
+  split <;> exact hmss
+
+#print axioms crossing_congestion_opened
+
 /-- Read all post-crossing fields from the selected bare SYN and its native row. -/
 theorem selected_crossing_row_reads {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -1123,6 +1168,11 @@ theorem selected_crossing_row_reads {B E : Type}
   have probeAnswered : after.probe_answered = row.probe_answered := kept .probeAnswered (by decide)
   have ece := kept .ecnState (by decide)
   simp only [Part.Same] at ece
+  have loss := kept .sendColdLoss (by decide)
+  simp only [Part.Same] at loss
+  have opened := crossing_congestion_opened bR bM eR eM { row with now := clock }
+    decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
+    row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run
   have noPeerAck : crossingAckSeen (inc.proto ++ [.received x]) = false :=
     TcpProtoSpec.Progress.crossingAckSeen_false_of _ (fun r member hpr => by
       rw [TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx, List.mem_append] at member
@@ -1184,7 +1234,10 @@ theorem selected_crossing_row_reads {B E : Type}
       seat_reads := TcpLayerTopRowReads.seatReads_of_sent (by
         intro he
         have hv := congrArg UScalar.val he
-        omega) }
+        omega)
+      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
+        ⟨opened.1, by rw [opened.2]; intro h; cases h,
+          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero⟩ }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8

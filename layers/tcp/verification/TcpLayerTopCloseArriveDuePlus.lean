@@ -554,7 +554,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (TcpLayerTopRowReads.tickAck_mono (by rw [hr2]; exact f13) hack_s (by rw [hrow1]))
         (congrArg (·.una) hsend)
       seat_reads := TcpLayerTopRowReads.seatReads_of_state
-        ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩ }
+        ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩
+      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+        (by rw [hstate]; exact hco.ne_synReceived) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) hends) (congrArg (·.path_mss) hsc) (congrArg (·.mss) hcong)
@@ -884,7 +886,9 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           (fun h => by rw [hagreed, hlogEq] at h; exact synAck_mem_cw h) hsmax hiss
           (TcpLayerTopRowReads.tickAck_mono hr2_owed hack_s (by rw [hrow1])) huna
         seat_reads := TcpLayerTopRowReads.seatReads_of_state
-          ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩ }
+          ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+          (by rw [hstate]; exact hco.ne_synReceived) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
