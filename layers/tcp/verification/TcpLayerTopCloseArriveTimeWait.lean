@@ -2623,7 +2623,8 @@ theorem finish_timeWait_full_reset_queue {M Bf Rn Rw Ow : Type}
   have positive : 0 < s.owed_len.val := by
     rw [full, Slice.len_val]
     exact rel.clock_inv.owed_cap_pos
-  have final : TcpLayerTopTimersTickTake.raiseFlags ticked { started with rows := back (some ticked) } =
+  have final : (TcpLayerTopTimersTickTake.raiseFlags (M := M) ticked
+      { started with rows := back (some ticked) } : Tcp M Bf Rn Rw Ow) =
       { s with clock := eff, rows := back (some ticked) } := by
     simp only [TcpLayerTopTimersTickTake.raiseFlags, started, reports, advice]
   obtain ⟨steppedRel, steppedRows, steppedNb, steppedDue⟩ := stepped
