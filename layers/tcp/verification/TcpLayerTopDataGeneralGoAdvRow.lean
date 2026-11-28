@@ -1637,7 +1637,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     obtain ⟨sameNow, hlt, harm⟩ := go_slice_advancing_unacked_rto_armed (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hlift hadv hsa hshift hes harr_x hact_x t0 ht0
-    exact ⟨hlt, Or.inr (ack_rto_armed_at_host harm hHoldClock o_rhi hclk hnow'
+    have live : c.state ≠ .TimeWait := by rw [hest]; intro impossible; cases impossible
+    exact ⟨hlt, Or.inr (ack_rto_armed_at_host harm hHoldClock hft live o_rhi hclk hnow'
       (by rw [sameNow]; exact hnow'))⟩
   have h_zwp_rto : c'.send.una.val < c'.send.next.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by

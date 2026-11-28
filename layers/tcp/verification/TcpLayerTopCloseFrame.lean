@@ -315,7 +315,8 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         owed_start_lt := by rw [hs.owed, hs.owed_start]; exact hc.owed_start_lt
         turn_bound := ?_
         deferred_clock := ?_
-        row_now_le := ?_ }
+        row_now_le := ?_
+        row_ecn_hold_clock := ?_ }
     · rw [hl.host]
       intro e he ta ht
       exact Nat.le_trans (hc.host_time_le e he ta ht) hs.clock_le
@@ -330,6 +331,10 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     · intro i r' hsl
       obtain ⟨_, _, hb⟩ := slot_back hs hsl
       exact hb.2.2
+    · intro i r' hsl
+      obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
+      rw [stepped.1]
+      exact (hc.row_ecn_hold_clock i row previous).clock_mono hs.clock_le
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp, hpnd, hp1, hp2⟩ := hq.pending_reports_match

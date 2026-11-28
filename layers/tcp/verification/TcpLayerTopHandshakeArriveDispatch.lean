@@ -158,7 +158,9 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           owed_start_lt := by rw [hstart, hview]; exact hRel.clock_inv.owed_start_lt
           turn_bound := fun n hn => by rw [hturn]; exact hRel.clock_inv.turn_bound n (by rwa [← hcnt])
           deferred_clock := by rw [hdm, hda, hclk]; exact hRel.clock_inv.deferred_clock
-          row_now_le := fun i row hs => by rw [hclk]; exact hRel.clock_inv.row_now_le i row ((hslot_iff i row).mp hs) }
+          row_now_le := fun i row hs => by rw [hclk]; exact hRel.clock_inv.row_now_le i row ((hslot_iff i row).mp hs)
+          row_ecn_hold_clock := fun i row hs => by
+            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i row ((hslot_iff i row).mp hs) }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hRel.host_queue.owed_match

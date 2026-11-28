@@ -287,9 +287,11 @@ def abortResetOwed (ends : conn.Ends) (seqNo : U32) (tos : U8) (hop : Option U8)
 
 /-! ## Host-level invariants (`ClockInv` and `HostQueueInv`) -/
 
-/-- A saturated ECN pacing timer can only be retained near the clock limit. -/
+/-- A saturated ECN pacing timer on a live connection requires a clock near
+its limit. TIME-WAIT stops the retransmission timer. -/
 def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
-  row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
+  HasFourTuple row.state → row.state ≠ .TimeWait →
+    row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
     seq.FAR.val / 2 ≤ clock.val
 
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
@@ -1244,17 +1246,29 @@ theorem ecnDeadline_le_of_finite {required : Rat} {timer : U64}
     required ≤ (timer.val : Rat) :=
   cappedDeadline_le_of_lt (by exact_mod_cast finite) bound
 
+theorem EcnHoldClock.of_closed {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (closed : row.state = .Closed) : EcnHoldClock row clock := by
+  intro four
+  rw [closed] at four
+  exact False.elim four
+
+theorem EcnHoldClock.of_time_wait {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (waiting : row.state = .TimeWait) : EcnHoldClock row clock :=
+  fun _ live => (live waiting).elim
+
 theorem EcnHoldClock.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     {beforeClock afterClock : U64} (prior : EcnHoldClock before beforeClock)
+    (state : after.state = before.state)
     (hold : after.ecn.timer_hold = true → before.ecn.timer_hold = true)
     (timer : after.timers.retransmit = before.timers.retransmit)
     (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock after afterClock :=
-  fun held far => (prior (hold held) (timer.symm.trans far)).trans clock
+  fun four live held far =>
+    (prior (state ▸ four) (state ▸ live) (hold held) (timer.symm.trans far)).trans clock
 
 theorem EcnHoldClock.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
     {beforeClock afterClock : U64} (prior : EcnHoldClock row beforeClock)
     (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock row afterClock :=
-  prior.of_frame id rfl clock
+  prior.of_frame rfl id rfl clock
 
 theorem rto_clock_near_max {clock rto : Nat} (rtoBound : rto ≤ 60000)
     (saturated : seq.FAR.val ≤ clock + max 1000 rto) : seq.FAR.val / 2 ≤ clock := by
@@ -1294,9 +1308,10 @@ theorem RtoProgressClock.near_max {Bf Rn : Type} {row : conn.Conn Bf Rn}
   progress.elim (rto_clock_near_max rtoBound) And.right
 
 theorem EcnHoldClock.rto_progress {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
-    (prior : EcnHoldClock row clock) (held : row.ecn.timer_hold = true)
-    (far : row.timers.retransmit = seq.FAR) : RtoProgressClock row clock :=
-  Or.inr ⟨held, prior held far⟩
+    (prior : EcnHoldClock row clock) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (held : row.ecn.timer_hold = true) (far : row.timers.retransmit = seq.FAR) :
+    RtoProgressClock row clock :=
+  Or.inr ⟨held, prior four live held far⟩
 
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
