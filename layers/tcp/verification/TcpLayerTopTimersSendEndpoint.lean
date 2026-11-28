@@ -339,12 +339,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [Entry.sent x m])))
     (hobl : SentEndpointObl net (cfgOf secret) cfg a tr x m)
-    (timestamp : x.seg.isSynAck = true → passiveOpen (proj tr) = true →
+    (timestamp : x.seg.isSynAck = true → !(ourSyns (proj tr)).any (·.isInitialSyn) = true →
       ∀ syn, peerInitialSyn (proj tr) = some syn →
         (!x.seg.tsValues.isEmpty) =
           (match (txs (proj tr)).find? (fun tx => tx.seg.isSynAck) with
           | some first => !first.seg.tsValues.isEmpty
-          | none => passiveSynOffer a tr reopened && !syn.tsValues.isEmpty)) :
+          | none => passiveSynOffer a tr reopened && !syn.tsValues.isEmpty))
+    (hopened : x.seg.isInitialSyn = true → openedActively tr = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened := by
   let e : Entry M := Entry.sent x m
@@ -1028,7 +1029,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt], by rwa [List.getElem?_append_left hklt]⟩
     -- LossDetectedOk, SynRequiresOpenOk
     · exact forall_prefixes_snoc hLossDet trivial
-    · exact forall_prefixes_snoc hSynReq trivial
+    · exact forall_prefixes_snoc hSynReq hopened
     -- UserTimeoutOk
     · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti)
