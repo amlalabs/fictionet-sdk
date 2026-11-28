@@ -452,7 +452,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl hnow_mono) (fun rr =>
                 TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du rfl rfl rfl rfl
                   (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hnow_mono rfl (fun _ st => absurd st hnot_ss) rfl rfl rfl rfl rfl rfl
-                  hlogE rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id)
+                  hlogE rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl)
             exact key _ (ite_eq_left hid')
           exact ⟨(.Refused .ConnectionClosing, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
@@ -1226,7 +1226,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   (by rw [hrow'_eq]) (by rw [hr_timers]) hack_mono
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]; rfl) (by rw [hsc]) (by rw [hsc])
                   (fun old => TcpLayerTopRowReads.closingNoText_of_same old hr_state
-                    (by rw [hr_send]) (by rw [hr_send]) (by rw [hrow'_eq])))
+                    (by rw [hr_send]) (by rw [hr_send]) (by rw [hrow'_eq]))
+                  (by rw [hr_timers]) (by rw [hrow'_eq]))
             exact key _ (ite_eq_left hid')
           exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

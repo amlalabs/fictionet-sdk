@@ -17,7 +17,8 @@ SEG.ACK against SND.UNA `U` (`seq::lift_seq`), in `[U - MAX.SND.WND, SND.MAX]`.
   `sent_le_now_go`, `rx_ack_window_go`: our SYNs, our FIN, the octets sent
   and the last ACK's window.
 * `snd_sync_go`: SND.UNA, SND.NXT, ISS, SND.WND and its WL1/WL2, MAX.SND.WND
-  (RFC 9293 §3.10.7.4 fifth check), on a row whose SYN is acknowledged.
+  (RFC 9293 §3.10.7.4 fifth check), on a row whose SYN is acknowledged or
+  whose SND.UNA the ACK leaves where it was.
 * `written_eq_go`, `send_buf_bytes_go`: the octets the application wrote,
   and the send buffer as the part of them not yet acknowledged.
 -/
@@ -108,8 +109,8 @@ theorem rx_ack_window_go {c' : conn.Conn Bf Rn}
   simp [hwx]
 
 /-- SND.UNA, SND.NXT, ISS, SND.WND with SND.WL1 and SND.WL2, and MAX.SND.WND
-after an ACK on a row whose SYN is acknowledged (`iss < una`), in a state
-other than TIME-WAIT. `aw` is SEG.ACK, `A = lifted U aw` its lift against
+after an ACK on a row whose SYN is acknowledged (`iss < una`) or whose
+SND.UNA the ACK does not move (`hsa`), in a state other than TIME-WAIT. `aw` is SEG.ACK, `A = lifted U aw` its lift against
 SND.UNA `U`; `wv` is SEG.WND as received. The Rust facts: SND.UNA moves to
 `A` when `U < A`; SND.WND, SND.WL1, SND.WL2 take SEG.WND (scaled), SEG.SEQ
 and `A` when `U ≤ A` and the segment is newer than the last update
@@ -122,7 +123,8 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (htw : c.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsyn : c.send.iss.val < c.send.max.val) (hsa : c.send.iss.val < c.send.una.val)
+    (hsyn : c.send.iss.val < c.send.max.val)
+    (hsa : c.send.iss.val < c.send.una.val ∨ ¬ c.send.una.val < lifted c.send.una.val aw)
     (hcyc : 4294967296 ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val ≤ 1073741826)
     (hmw : c.send.max_window.val ≤ 1073725440)
@@ -182,78 +184,124 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     | none => rw [h] at hwnd_some; cases hwnd_some
     | some v => exact ⟨v.1, v.2.1, v.2.2, rfl⟩
   obtain ⟨hw1, hw2, hw3⟩ := hs_wnd htw wl1₀ wl2₀ wnd₀ hw0
-  have hsa_true : (sndState inc.agreed inc.proto).synAcked = true := by
-    rw [hs_sa]; exact decide_eq_true hsa
   have hpw : peerWindow x.seg (sndShiftNow inc.agreed inc.proto) = wv * 2 ^ c.agreed.send_shift.val := by
     unfold peerWindow
     have : x.seg.isSyn = false := by unfold Segment.isSyn; simp [hsynx]
     rw [this, hshift, hwin]; rfl
   have hisSome : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hs_iss]; rfl
-  unfold sndStep
-  simp only [hact, hackf, hisSome, beq_self_eq_true, Bool.and_self, ↓reduceIte, hpw]
-  rw [hs_una, hs_nxt, hackw, hlt, hnxt32, hsa_true, hw0]
-  simp only [Bool.and_true, Bool.not_true, Bool.false_and, Bool.false_or, Bool.true_or]
   have hfresh : (lt32 wl1₀ x.seg.header.seq || (wl1₀ == x.seg.header.seq && le32 wl2₀ (UInt32.ofNat aw))) =
       (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
         (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
           le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) := by
     rw [hw1, hw2, hackw]
-  rw [hfresh]
-  refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_⟩
-  · by_cases h : U < A
-    · rw [decide_eq_true h, huna']
-      simp only [h, ↓reduceIte]
-      exact hofA.symm
-    · rw [decide_eq_false h, huna']
-      simp only [h, Bool.false_eq_true, ↓reduceIte]
-  · rw [huna', hiss']
-    have : c.send.iss.val < (if U < A then A else U) := by split <;> omega
-    simp only [this, decide_true]
-  · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
-      c'.send.max_window.val
-    rw [hs_mw, hmw']
-  · intro _ wl1 wl2 wnd hwnd
-    by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
-        (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
-          le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
-    · rw [hle32, hc] at hwnd
-      simp only [↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
-      obtain ⟨rfl, rfl, rfl⟩ := hwnd
-      rw [hle32, hc]
-      simp only [↓reduceIte]
-      rw [Bool.and_eq_true, decide_eq_true_eq] at hc
-      obtain ⟨hw', hl1', hl2'⟩ := hupd hc.1 hc.2
-      refine ⟨hl1'.symm, ?_, hw'.symm⟩
-      rw [hl2', hofA]
-    · rw [hle32, Bool.eq_false_iff.mpr hc] at hwnd
-      simp only [Bool.false_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
-      rw [hle32, Bool.eq_false_iff.mpr hc]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨rfl, rfl, rfl⟩ := hwnd
-      have hnot : ¬ (U ≤ A ∧ (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+  unfold sndStep
+  simp only [hact, hackf, hisSome, beq_self_eq_true, Bool.and_self, ↓reduceIte, hpw]
+  rcases hsa with hsa | hnadv
+  · have hsa_true : (sndState inc.agreed inc.proto).synAcked = true := by
+      rw [hs_sa]; exact decide_eq_true hsa
+    rw [hs_una, hs_nxt, hackw, hlt, hnxt32, hsa_true, hw0]
+    simp only [Bool.and_true, Bool.not_true, Bool.false_and, Bool.false_or, Bool.true_or]
+    rw [hfresh]
+    refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_⟩
+    · by_cases h : U < A
+      · rw [decide_eq_true h, huna']
+        simp only [h, ↓reduceIte]
+        exact hofA.symm
+      · rw [decide_eq_false h, huna']
+        simp only [h, Bool.false_eq_true, ↓reduceIte]
+    · rw [huna', hiss']
+      have : c.send.iss.val < (if U < A then A else U) := by split <;> omega
+      simp only [this, decide_true]
+    · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
+        c'.send.max_window.val
+      rw [hs_mw, hmw']
+    · intro _ wl1 wl2 wnd hwnd
+      by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
           (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
-            le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true) := by
-        intro hh
-        apply hc
-        rw [Bool.and_eq_true, decide_eq_true_eq]
-        exact hh
-      obtain ⟨hk3, hk1, hk2⟩ := hkeep hnot
-      rw [hk1, hk2, hk3]
-      refine ⟨hw1, hw2, ?_⟩
-      -- The width loses the octets acknowledged: `A - U` on the lifted
-      -- line, `SEG.ACK - SND.UNA` in sequence space when SND.UNA moves.
-      by_cases hadv : U < A
-      · have hsub : (UInt32.ofNat aw - UInt32.ofNat U).toNat = A - U := by
-          rw [← hofA]
-          simp only [UInt32.toNat_sub, UInt32.toNat_ofNat']
-          have h2 : (2 : Nat) ^ 32 = 4294967296 := by decide
-          rw [h2]
-          omega
-        rw [decide_eq_true hadv]
+            le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
+      · rw [hle32, hc] at hwnd
+        simp only [↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
+        obtain ⟨rfl, rfl, rfl⟩ := hwnd
+        rw [hle32, hc]
         simp only [↓reduceIte]
-        rw [hsub, hw3]
-      · rw [decide_eq_false hadv]
+        rw [Bool.and_eq_true, decide_eq_true_eq] at hc
+        obtain ⟨hw', hl1', hl2'⟩ := hupd hc.1 hc.2
+        refine ⟨hl1'.symm, ?_, hw'.symm⟩
+        rw [hl2', hofA]
+      · rw [hle32, Bool.eq_false_iff.mpr hc] at hwnd
+        simp only [Bool.false_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
+        rw [hle32, Bool.eq_false_iff.mpr hc]
         simp only [Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨rfl, rfl, rfl⟩ := hwnd
+        have hnot : ¬ (U ≤ A ∧ (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+            (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+              le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true) := by
+          intro hh
+          apply hc
+          rw [Bool.and_eq_true, decide_eq_true_eq]
+          exact hh
+        obtain ⟨hk3, hk1, hk2⟩ := hkeep hnot
+        rw [hk1, hk2, hk3]
+        refine ⟨hw1, hw2, ?_⟩
+        -- The width loses the octets acknowledged: `A - U` on the lifted
+        -- line, `SEG.ACK - SND.UNA` in sequence space when SND.UNA moves.
+        by_cases hadv : U < A
+        · have hsub : (UInt32.ofNat aw - UInt32.ofNat U).toNat = A - U := by
+            rw [← hofA]
+            simp only [UInt32.toNat_sub, UInt32.toNat_ofNat']
+            have h2 : (2 : Nat) ^ 32 = 4294967296 := by decide
+            rw [h2]
+            omega
+          rw [decide_eq_true hadv]
+          simp only [↓reduceIte]
+          rw [hsub, hw3]
+        · rw [decide_eq_false hadv]
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          rw [hw3]
+          omega
+  · -- SND.UNA does not move (the ACK is not above it): the latch of our SYN
+    -- stays, the window update test is the same, and the width loses nothing.
+    have hdF : decide (U < A) = false := decide_eq_false hnadv
+    rw [hs_una, hs_nxt, hackw, hlt, hnxt32, hw0, hdF]
+    simp only [Bool.and_true, Bool.and_false, Bool.or_false, Bool.false_or, Bool.false_eq_true,
+      ↓reduceIte]
+    rw [hfresh]
+    refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_⟩
+    · rw [huna']
+      simp only [hnadv, ↓reduceIte]
+    · rw [hs_sa, huna', hiss']
+      simp only [hnadv, ↓reduceIte]
+    · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
+        c'.send.max_window.val
+      rw [hs_mw, hmw']
+    · intro _ wl1 wl2 wnd hwnd
+      by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+          (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+            le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
+      · rw [hle32, hc] at hwnd
+        simp only [↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
+        obtain ⟨rfl, rfl, rfl⟩ := hwnd
+        rw [hle32, hc]
+        simp only [↓reduceIte]
+        rw [Bool.and_eq_true, decide_eq_true_eq] at hc
+        obtain ⟨hw', hl1', hl2'⟩ := hupd hc.1 hc.2
+        refine ⟨hl1'.symm, ?_, hw'.symm⟩
+        rw [hl2', hofA]
+      · rw [hle32, Bool.eq_false_iff.mpr hc] at hwnd
+        simp only [Bool.false_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
+        rw [hle32, Bool.eq_false_iff.mpr hc]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨rfl, rfl, rfl⟩ := hwnd
+        have hnot : ¬ (U ≤ A ∧ (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+            (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+              le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true) := by
+          intro hh
+          apply hc
+          rw [Bool.and_eq_true, decide_eq_true_eq]
+          exact hh
+        obtain ⟨hk3, hk1, hk2⟩ := hkeep hnot
+        rw [hk1, hk2, hk3]
+        refine ⟨hw1, hw2, ?_⟩
         rw [hw3]
         omega
 

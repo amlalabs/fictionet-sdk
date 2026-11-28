@@ -84,6 +84,110 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state → ∀ t0, lastTextSendAt (entries inc.log) = some t0 →
     t0 ≤ row.incarnation.last_send.val
 
+/-- The deferred first-handoff facts of the row `row` against its incarnation
+`inc`, which a retransmission tick on an idle row reads.
+
+* `unheld_deferred`: with nothing outstanding and no ECN hold, an armed
+  retransmission timer of a live row (not CLOSED, LISTEN or TIME-WAIT) belongs
+  to a first segment still held by the layer below (`FirstHandoff.Deferred`).
+* `flight_no_handoff`, `non_live_no_handoff`: no hand-off is pending with data
+  outstanding, or in a CLOSED, LISTEN or TIME-WAIT row.
+* `syn_prefix_sync`: the deferred origin after every prefix of the log is a
+  SYN origin exactly while our SYN is unacknowledged after that prefix.
+* `idle_probe_sync`: while a hand-off waits, the deferred origin's probe clock
+  is the native `probe_since` in the zero-window regime (`seq.FAR` read as no
+  clock) and none outside it, or the origin started at the clock's last value
+  (`seq.FAR`): then the native retransmission deadline saturated to `seq.FAR`
+  (`now.saturating_add`), so no timer can read the clock. -/
+structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  unheld_deferred :
+    row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .TimeWait →
+    row.send.una = row.send.max → row.timers.retransmit ≠ seq.FAR →
+    row.ecn.timer_hold = false → row.retrans.first_handoff = .Deferred
+  flight_no_handoff :
+    row.send.una.val < row.send.max.val → row.retrans.first_handoff = .None
+  non_live_no_handoff :
+    (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait) →
+    row.retrans.first_handoff = .None
+  syn_prefix_sync :
+    ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked
+  idle_probe_sync :
+    HasFourTuple row.state → row.send.una = row.send.max →
+    row.retrans.first_handoff = .Deferred →
+    ∀ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o →
+      o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
+        if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
+        else none) ∨
+      (o.probe = some seq.FAR.val ∧ row.retrans.probe_since = seq.FAR ∧
+        row.timers.retransmit = seq.FAR)
+
+/-- The probe clock of a waiting hand-off whose retransmission timer is armed. -/
+theorem DeferredOriginRowInv.probe {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : DeferredOriginRowInv row inc) (four : HasFourTuple row.state)
+    (idle : row.send.una = row.send.max) (held : row.retrans.first_handoff = .Deferred)
+    (armed : row.timers.retransmit ≠ seq.FAR) :
+    ∀ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o →
+      o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
+        if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
+        else none) := by
+  intro o ho
+  rcases h.idle_probe_sync four idle held o ho with typed | ⟨_, _, far⟩
+  · exact typed
+  · exact absurd far armed
+
+/-- A stall clock at the clock's last value (`una_since = seq.FAR`, written by
+`una_since := now` at `now = u64::MAX`) has no retransmission timer armed: an
+arrival at that clock first fires every armed timer (`tick_row_for_take`), and
+every arm at that clock saturates to `seq.FAR` (`now.saturating_add`,
+`una_since.saturating_add`). -/
+def UnaSinceFar {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state →
+    (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
+    row.retrans.una_since = seq.FAR → row.timers.retransmit = seq.FAR
+
+theorem UnaSinceFar.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : UnaSinceFar row)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (since : row'.retrans.una_since = row.retrans.una_since)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit) : UnaSinceFar row' := by
+  intro hf hcase hs
+  rw [retransmit]; rw [una, smax, handoff] at hcase; rw [since] at hs
+  exact h (four hf) hcase hs
+
+/-- A row with no retransmission timer armed. -/
+theorem UnaSinceFar.of_disarmed {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (h : row.timers.retransmit = seq.FAR) : UnaSinceFar row := fun _ _ _ => h
+
+/-- A row whose stall clock is a time before the clock's last value. -/
+theorem UnaSinceFar.of_since_ne {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (h : row.retrans.una_since ≠ seq.FAR) : UnaSinceFar row := fun _ _ hs => absurd hs h
+
+/-- A row that keeps its stall clock, with an armed timer before (the tick that
+fired it): the stall clock was not at the clock's last value. -/
+theorem UnaSinceFar.of_armed {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : UnaSinceFar row)
+    (four : HasFourTuple row.state)
+    (stall : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred)
+    (armed : row.timers.retransmit ≠ seq.FAR)
+    (since : row'.retrans.una_since = row.retrans.una_since) : UnaSinceFar row' :=
+  UnaSinceFar.of_since_ne (by rw [since]; exact fun hs => armed (h four stall hs))
+
+/-- The flight coverage behind the RFC 5681 section 4.3 budget ("half the number of
+outstanding segments when the loss was detected"): every outstanding data octet `k`
+(lifted, SND.UNA =< k < SND.MAX, not the SYN at ISS and not the FIN) lies in a stream
+send of the log that starts at `σ` (lifted), within its occupied positions and within
+the first `largest_flight_segment` of them. `output.rs` `Conn::sent` raises
+`largest_flight_segment` to every send's text; only a full ACK (nothing outstanding)
+clears it. -/
+def FlightCover {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → ∀ k : Nat, row.send.una.val ≤ k → k < row.send.max.val →
+    k ≠ row.send.iss.val → (∀ p, row.send.fin = .Sent p → k ≠ p.val) →
+    ∃ i s n σ, (entries inc.log)[i]? = some (.sent s n) ∧
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true ∧
+      s.seg.header.seq = UInt32.ofNat σ ∧ σ ≤ k ∧ k < σ + s.seg.segLen ∧
+      k < σ + row.send_cold.largest_flight_segment.val
+
 /-- The loss-recovery facts of the live row `row` against its incarnation
 `inc`.
 
@@ -110,7 +214,10 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 * `karn_before`: `KarnBefore`.
 * `rto_est_sync`: `RtoEst`.
 * `last_send_sync`: `LastSendLe`.
-* `karn_after`: `KarnAfter`. -/
+* `karn_after`: `KarnAfter`.
+* `deferred_origin`: with a four-tuple, `DeferredOriginRowInv`.
+* `una_since_far`: `UnaSinceFar`.
+* `flight_cover`: `FlightCover`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -151,6 +258,102 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   rto_est_sync : RtoEst row inc
   last_send_sync : LastSendLe row inc
   karn_after : KarnAfter row inc
+  deferred_origin : HasFourTuple row.state → DeferredOriginRowInv row inc
+  una_since_far : UnaSinceFar row
+  flight_cover : FlightCover row inc
+
+/-! ## `flight_cover` producers -/
+
+/-- A row without a four-tuple has nothing to cover. -/
+theorem flightCover_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : FlightCover row inc := fun four => absurd four h
+
+/-- Nothing outstanding: nothing to cover. -/
+theorem flightCover_of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (idle : row.send.max.val ≤ row.send.una.val) : FlightCover row inc :=
+  fun _ k hlo hhi _ _ => absurd (Nat.lt_of_le_of_lt hlo hhi) (Nat.not_lt.mpr idle)
+
+/-- Only the SYN outstanding: nothing to cover. -/
+theorem flightCover_of_syn_only {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (syn : row.send.max.val ≤ row.send.iss.val + 1) (le : row.send.iss.val ≤ row.send.una.val) :
+    FlightCover row inc :=
+  fun _ k hlo hhi hiss _ => absurd (show k = row.send.iss.val by omega) hiss
+
+/-- **The frame.** SND.UNA only grows, SND.MAX does not, ISS and a sent FIN are kept,
+`largest_flight_segment` does not shrink and the log only grows: every octet still
+outstanding keeps its send. -/
+theorem flightCover_of {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : FlightCover row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row.send.una.val ≤ row'.send.una.val)
+    (smax : row'.send.max.val ≤ row.send.max.val)
+    (fin : ∀ p, row.send.fin = .Sent p → row'.send.fin = .Sent p)
+    (largest : row.send_cold.largest_flight_segment.val ≤
+      row'.send_cold.largest_flight_segment.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : ∃ es, entries inc'.log = entries inc.log ++ es) :
+    FlightCover row' inc' := by
+  intro hf k hlo hhi hiss hfin
+  obtain ⟨es, hlog⟩ := log
+  obtain ⟨i, s, n, σ, hi, hs, hseq, h1, h2, h3⟩ :=
+    h (four hf) k (Nat.le_trans una hlo) (Nat.lt_of_lt_of_le hhi smax)
+      (by rw [← iss]; exact hiss) (fun p hp => hfin p (fin p hp))
+  have hlt : i < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hi).1
+  refine ⟨i, s, n, σ, ?_, ?_, hseq, h1, h2, Nat.lt_of_lt_of_le h3 (Nat.add_le_add_left largest σ)⟩
+  · rw [hlog, List.getElem?_append_left hlt]; exact hi
+  · rw [agreed, hlog, List.take_append_of_le_length (Nat.le_of_lt hlt)]; exact hs
+
+/-- The frame with the row's send fields, its state's four-tuple and
+`largest_flight_segment` all kept. -/
+theorem flightCover_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : FlightCover row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (send : row'.send = row.send)
+    (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : ∃ es, entries inc'.log = entries inc.log ++ es) :
+    FlightCover row' inc' :=
+  flightCover_of h four (by rw [send]) (Nat.le_of_eq (by rw [send])) (Nat.le_of_eq (by rw [send]))
+    (fun p hp => by rw [send]; exact hp) (Nat.le_of_eq (by rw [largest])) agreed log
+
+/-- **A send.** The new entry is a stream send starting at `σ` at or below the old SND.MAX;
+the octets it adds (from the old SND.MAX up to the new one, data only) lie within its
+occupied positions and within the new `largest_flight_segment` of its start. -/
+theorem flightCover_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {tx : Tx} {more : SendMore} {σ : Nat}
+    (h : FlightCover row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row.send.una.val ≤ row'.send.una.val)
+    (fin : ∀ p, row.send.fin = .Sent p → row'.send.fin = .Sent p)
+    (largest : row.send_cold.largest_flight_segment.val ≤
+      row'.send_cold.largest_flight_segment.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.sent tx more])
+    (stream : streamSend inc.agreed (proj (entries inc.log)) tx.seg = true)
+    (seq : tx.seg.header.seq = UInt32.ofNat σ)
+    (start : σ ≤ row.send.max.val)
+    (cover : ∀ k, row.send.max.val ≤ k → k < row'.send.max.val → k ≠ row'.send.iss.val →
+      (∀ p, row'.send.fin = .Sent p → k ≠ p.val) →
+      k < σ + tx.seg.segLen ∧ k < σ + row'.send_cold.largest_flight_segment.val) :
+    FlightCover row' inc' := by
+  intro hf k hlo hhi hiss hfin
+  by_cases hold : k < row.send.max.val
+  · obtain ⟨i, s, n, σ', hi, hs, hseq, h1, h2, h3⟩ :=
+      h (four hf) k (Nat.le_trans una hlo) hold (by rw [← iss]; exact hiss)
+        (fun p hp => hfin p (fin p hp))
+    have hlt : i < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hi).1
+    refine ⟨i, s, n, σ', ?_, ?_, hseq, h1, h2,
+      Nat.lt_of_lt_of_le h3 (Nat.add_le_add_left largest σ')⟩
+    · rw [log, List.getElem?_append_left hlt]; exact hi
+    · rw [agreed, log, List.take_append_of_le_length (Nat.le_of_lt hlt)]; exact hs
+  · obtain ⟨c1, c2⟩ := cover k (Nat.le_of_not_lt hold) hhi hiss hfin
+    refine ⟨(entries inc.log).length, tx, more, σ, ?_, ?_, seq,
+      Nat.le_trans start (Nat.le_of_not_lt hold), c1, c2⟩
+    · rw [log]; simp
+    · rw [agreed, log, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+      exact stream
 
 /-! ## Consumer forms -/
 
@@ -521,6 +724,221 @@ theorem established_append_quiet (a : Agreed) (tr es : List (Entry Msg))
     (q : ∀ e ∈ es, Quiet e) : established a (proj (tr ++ es)) = established a (proj tr) :=
   append_quiet_of_snoc (fun tr => established a (proj tr)) (established_snoc_quiet a) tr es q
 
+theorem prefix_snoc_cases {α : Type} {pre tr : List α} {e : α}
+    (h : pre <+: tr ++ [e]) : pre <+: tr ∨ pre = tr ++ [e] := by
+  obtain ⟨suf, hs⟩ := h
+  cases suf using List.reverseRecOn with
+  | nil =>
+    simp only [List.append_nil] at hs
+    exact Or.inr hs
+  | append_singleton suf' _ =>
+    rw [← List.append_assoc] at hs
+    exact Or.inl ⟨suf', List.append_inj_left' hs rfl⟩
+
+/-- `syn_prefix_sync` over a run of quiet entries: a quiet entry leaves both the
+deferred origin and `synAcked` unchanged. -/
+theorem syn_prefix_sync_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (quiet : ∀ e ∈ es, Quiet e)
+    (h : ∀ pre, pre <+: tr → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked) :
+    ∀ pre, pre <+: tr ++ es → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked := by
+  induction es generalizing tr with
+  | nil => simpa only [List.append_nil] using h
+  | cons e es ih =>
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
+    refine ih (tr ++ [e]) (fun x hx => quiet x (List.mem_cons_of_mem e hx)) ?_
+    intro pre hpre o ho
+    rcases prefix_snoc_cases hpre with hp | rfl
+    · exact h pre hp o ho
+    · have qe := quiet e List.mem_cons_self
+      rw [deferredRtoOrigin_snoc_quiet a tr e qe] at ho
+      rw [sndState_snoc_quiet a tr e qe]
+      exact h tr (List.prefix_refl _) o ho
+
+/-- `syn_prefix_sync` across a timer expiry: it moves neither the deferred
+origin nor `synAcked`. -/
+theorem syn_prefix_sync_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (h : ∀ pre, pre <+: tr → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked) :
+    ∀ pre, pre <+: tr ++ [.timerExpired t] → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked := by
+  intro pre hpre o ho
+  rcases prefix_snoc_cases hpre with hp | rfl
+  · exact h pre hp o ho
+  · rw [deferredRtoOrigin_snoc_timer] at ho
+    have hpr : proj (tr ++ [.timerExpired t]) = proj tr := by
+      unfold proj; simp [Entry.event?]
+    rw [hpr]
+    exact h tr (List.prefix_refl _) o ho
+
+/-- **The quiet frame of the deferred first-handoff record.** A step that keeps
+the row fields the record reads and appends only quiet entries keeps it. -/
+theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {es : List (Entry Msg)} (h : DeferredOriginRowInv row inc)
+    (state : row'.state = row.state)
+    (send : row'.send = row.send)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (probe : row'.retrans.probe_since = row.retrans.probe_since)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    DeferredOriginRowInv row' inc' where
+  unheld_deferred := fun h1 h2 h3 h4 h5 h6 => by
+    rw [handoff]; rw [state] at h1 h2 h3; rw [send] at h4; rw [retransmit] at h5
+    rw [hold] at h6
+    exact h.unheld_deferred h1 h2 h3 h4 h5 h6
+  flight_no_handoff := fun hfl => by
+    rw [send] at hfl; rw [handoff]; exact h.flight_no_handoff hfl
+  non_live_no_handoff := fun hnl => by
+    rw [state] at hnl; rw [handoff]; exact h.non_live_no_handoff hnl
+  syn_prefix_sync := by
+    rw [agreed, log]
+    exact syn_prefix_sync_append_quiet inc.agreed (entries inc.log) es quiet h.syn_prefix_sync
+  idle_probe_sync := fun h4 huna hdef o ho => by
+    rw [agreed, log, append_quiet_of_snoc _ (deferredRtoOrigin_snoc_quiet inc.agreed) _ _ quiet]
+      at ho
+    rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe, retransmit]
+    exact h.idle_probe_sync h4 huna hdef o ho
+
+/-- The deferred first-handoff record of a row with data outstanding and no
+hand-off pending. -/
+theorem DeferredOriginRowInv.of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (flight : row.send.una.val < row.send.max.val)
+    (handoff : row.retrans.first_handoff = .None)
+    (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
+    DeferredOriginRowInv row inc where
+  unheld_deferred := fun _ _ _ idle _ _ => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
+  flight_no_handoff := fun _ => handoff
+  non_live_no_handoff := fun _ => handoff
+  syn_prefix_sync := sync
+  idle_probe_sync := fun _ idle => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
+
+/-- **Arming the retry timer for a first segment held below TCP**
+(`arm_deferred_first`): the log gains `.lowerDeferred t SND.UNA syn` with
+`syn` the SYN state, the row marks the hand-off `Deferred`, starts the probe
+clock at `t` in the zero-window regime and arms the timer at
+`t.saturating_add(rto)`. An origin started at the clock's last value has the
+saturated timer (`idle_probe_sync`'s second case). -/
+theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {t : U64} {rto : Nat}
+    (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked)
+    (live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (idle : row.send.una = row.send.max)
+    (handoff : row'.retrans.first_handoff = .Deferred)
+    (probe : row'.retrans.probe_since =
+      (if row.send.una != row.send.iss then
+        if row.send.window = 0#u64 then t else row.retrans.probe_since
+      else row.retrans.probe_since))
+    (deadline : row'.timers.retransmit.val = min (t.val + rto) seq.FAR.val)
+    (flight : earliestOutstanding inc.agreed inc.proto = none)
+    (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++
+      [.lowerDeferred t.val (UInt32.ofNat row.send.una.val) (decide (row.send.una = row.send.iss))])
+    (synIff : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
+    (zwIff : row.send.una ≠ row.send.iss →
+      (zeroWindowRegime inc.agreed inc.proto = true ↔ row.send.window = 0#u64)) :
+    DeferredOriginRowInv row' inc' := by
+  have hflight : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
+  have horigin := deferredRtoOrigin_snoc_lowerDeferred inc.agreed (entries inc.log) t.val
+    (UInt32.ofNat row.send.una.val) (decide (row.send.una = row.send.iss)) hflight noOrigin
+  refine
+    { unheld_deferred := fun _ _ _ _ _ _ => handoff
+      flight_no_handoff := fun hfl => by
+        rw [send, idle] at hfl; exact absurd hfl (Nat.lt_irrefl _)
+      non_live_no_handoff := fun hnl => by
+        rw [state] at hnl
+        rcases hnl with h | h | h
+        · exact absurd h live.1
+        · exact absurd h live.2.1
+        · exact absurd h live.2.2
+      syn_prefix_sync := ?_
+      idle_probe_sync := ?_ }
+  · rw [agreed, log]
+    intro pre hpre o ho
+    rcases prefix_snoc_cases hpre with hp | rfl
+    · exact sync pre hp o ho
+    · rw [horigin] at ho
+      obtain rfl := Option.some.inj ho
+      rw [proj_snoc_lowerDeferred]
+      change decide (row.send.una = row.send.iss) = !(sndState inc.agreed inc.proto).synAcked
+      by_cases h : row.send.una = row.send.iss
+      · simp [h, synIff.mpr h]
+      · have hacked : (sndState inc.agreed inc.proto).synAcked = true := by
+          cases hs : (sndState inc.agreed inc.proto).synAcked
+          · exact absurd (synIff.mp hs) h
+          · rfl
+        simp [h, hacked]
+  · intro _ _ _ o ho
+    rw [agreed, log, horigin] at ho
+    obtain rfl := Option.some.inj ho
+    change (if zeroWindowRegime inc.agreed inc.proto then some t.val else none) = _ ∨ _
+    rw [send, probe]
+    by_cases hsyn : row.send.una = row.send.iss
+    · have hnotZw : zeroWindowRegime inc.agreed inc.proto = false := by
+        unfold zeroWindowRegime
+        rw [synIff.mpr hsyn]; rfl
+      left
+      simp [hnotZw, hsyn]
+    · by_cases hw : row.send.window = 0#u64
+      · have hzw : zeroWindowRegime inc.agreed inc.proto = true := (zwIff hsyn).mpr hw
+        have hbne : (row.send.una != row.send.iss) = true := bne_iff_ne.mpr hsyn
+        by_cases hfar : t = seq.FAR
+        · right
+          refine ⟨by simp [hfar]; exact hzw, by simp [hbne, hw, hfar], ?_⟩
+          apply UScalar.eq_of_val_eq
+          rw [deadline, hfar]
+          omega
+        · left
+          simp [hzw, hsyn, hw, hbne, hfar]
+      · have hnotZw : zeroWindowRegime inc.agreed inc.proto = false := by
+          cases hz : zeroWindowRegime inc.agreed inc.proto
+          · rfl
+          · exact absurd ((zwIff hsyn).mp hz) hw
+        left
+        simp [hnotZw, hw]
+
+/-- The deferred first-handoff record of a row with no hand-off pending and no
+retransmission timer armed. -/
+theorem DeferredOriginRowInv.of_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (handoff : row.retrans.first_handoff = .None)
+    (disarmed : row.timers.retransmit = seq.FAR)
+    (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
+    DeferredOriginRowInv row inc where
+  unheld_deferred := fun _ _ _ _ armed _ => absurd disarmed armed
+  flight_no_handoff := fun _ => handoff
+  non_live_no_handoff := fun _ => handoff
+  syn_prefix_sync := sync
+  idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
+
+/-- The deferred first-handoff record of a row with no hand-off pending, no
+armed retransmission timer and no deferred origin in any prefix of its log. -/
+theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (handoff : row.retrans.first_handoff = .None)
+    (disarmed : row.timers.retransmit = seq.FAR ∨ row.send.una ≠ row.send.max ∨
+      row.ecn.timer_hold = true ∨
+      (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait))
+    (noOrigin : ∀ pre, pre <+: entries inc.log → deferredRtoOrigin inc.agreed pre = none) :
+    DeferredOriginRowInv row inc where
+  unheld_deferred := fun h1 h2 h3 h4 h5 h6 => by
+    rcases disarmed with h | h | h | h | h | h
+    · exact absurd h h5
+    · exact absurd h4 h
+    · rw [h] at h6; cases h6
+    · exact absurd h h1
+    · exact absurd h h2
+    · exact absurd h h3
+  flight_no_handoff := fun _ => handoff
+  non_live_no_handoff := fun _ => handoff
+  syn_prefix_sync := fun pre hpre o ho => by rw [noOrigin pre hpre] at ho; cases ho
+  idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
+
 /-- **The quiet frame.** A step that keeps the row fields the record reads
 and appends only quiet entries to the incarnation's log keeps the record. -/
 theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -540,10 +958,14 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc') :
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
+    (sinceFar : UnaSinceFar row → UnaSinceFar row')
+    (flightCover : FlightCover row inc → FlightCover row' inc') :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
+    sinceFar h.una_since_far, flightCover h.flight_cover⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -614,12 +1036,16 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc') :
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
+    (sinceFar : UnaSinceFar row → UnaSinceFar row')
+    (flightCover : FlightCover row inc → FlightCover row' inc') :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four' f)),
+    sinceFar h.una_since_far, flightCover h.flight_cover⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -691,9 +1117,11 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
     (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1)
     (karnBefore : KarnBefore row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
-    (karnAfter : KarnAfter row inc) :
+    (karnAfter : KarnAfter row inc) (origin : DeferredOriginRowInv row inc)
+    (sinceFar : UnaSinceFar row) :
     RowRecovery row inc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter, fun _ => origin, sinceFar,
+    flightCover_of_idle idle⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -1538,14 +1966,17 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc') :
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
+    (sinceFar : UnaSinceFar row → UnaSinceFar row') :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [log, proj_snoc_lowerDeferred]
   have hf : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
+    sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle])⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by

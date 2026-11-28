@@ -211,6 +211,8 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
   settings : c'.settings = c.settings
   has_rx_ack_window : c'.has_rx_ack_window = true
   last_rx_ack_window : c'.last_rx_ack_window = sg.window
+  /-- No negative-advice reply is raised or cleared by the ACK. -/
+  negative_advice_owed : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
 
 /-- **What the processed SYN-RECEIVED row keeps** (`SynRecvGoKeep`). The
 receive premises are `open_tail_shape`'s. -/
@@ -309,7 +311,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   subst sameNext
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, hnagle2,
     hidle2, -, -, -, -, hopened2, -, -, -, -, hkam2, hutm2, -, -, -, hgen2, htos2, hhop2, -, -, -,
-    -, hset2, -, -, -, -, -, -, -, -, -, -, -, hhas2, hlast2, afterAck⟩ := core
+    -, hset2, -, -, -, hnao2, -, -, -, -, -, -, -, hhas2, hlast2, afterAck⟩ := core
   dsimp only at afterAck
   -- The ACK stage keeps our FIN, and leaves FIN-WAIT-2 only from FIN-WAIT-1.
   have hfin2 : c2.send.fin = c.send.fin ∧
@@ -367,6 +369,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     rw [hc', shape6, hc5s]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨kNow, kEnds, kAgr, kNagle, kIdle, kOpened, kKam, kUtm, kTos, kHop, kSet, kHas, kLast⟩ := k
+  have kNao : c'.retrans.negative_advice_owed = c2.retrans.negative_advice_owed := by
+    rw [hc', shape6, hc5s]
   have hclosed : c'.state ≠ .Established → c.send.fin ≠ .None := by
     intro hne hnone
     have hf : opened.state = .FinWait1 := hfin2.2.1 (by rw [← hst']; exact hne)
@@ -388,7 +392,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       user_timeout_ms := kUtm.trans hutm2
       generation := hgen'
       tos := kTos.trans htos2, hop_limit := kHop.trans hhop2, settings := kSet.trans hset2
-      has_rx_ack_window := kHas.trans hhas2, last_rx_ack_window := kLast.trans hlast2 }
+      has_rx_ack_window := kHas.trans hhas2, last_rx_ack_window := kLast.trans hlast2
+      negative_advice_owed := kNao.trans hnao2 }
 
 #print axioms synRecv_go_keep
 
@@ -2350,7 +2355,8 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
           mem.coreconvertAsMutSelf_RunsSliceRunInst xr sg.stamps ack c'.rtt valid ∧
         xr.now = c.now ∧ xr.incarnation.karn = c.incarnation.karn ∧
         xr.incarnation.agreed = c.incarnation.agreed ∧
-        xr.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) := by
+        xr.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) ∧
+    (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -2620,7 +2626,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     by rw [e_send, mwA]; exact max_le maxWindow hprod,
     by rw [e_rcfg, rcfg2]; rfl, by rw [e_rtt]; exact rtt2,
     by unfold TxChecksumAndMtuOk; rw [e_ends, e_sum, e_len, ends2, sum2, len2]; exact txOk,
-    by rw [e_cong, e_cc]; exact cong2, ?_, ?_, ?_, ?_, ?_, ?_, ackOwed2, ?_, ?_⟩
+    by rw [e_cong, e_cc]; exact cong2, ?_, ?_, ?_, ?_, ?_, ?_, ackOwed2, ?_, ?_, ?_⟩
   · rw [hc']
     exact ⟨fun hcold => mask6.1 hcold, mask6.2⟩
   · have hmin : min c'.recv.edge.val (c'.recv.next.val +
@@ -2719,7 +2725,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     intro hact
     have e_karn : c'.karn = c2.karn := by rw [hc', shape6, hc5s]
     rw [e_karn] at hact
-    obtain ⟨act0, hlt, -⟩ := karnA hact
+    obtain ⟨act0, hlt, -⟩ := karnA.2.2 hact
     refine ⟨act0, ?_⟩
     rw [e_send, una2]
     simp only [show opened.send.una.val < ack0.val from advancing, ↓reduceIte]
@@ -2731,6 +2737,19 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     refine ⟨ack0, xr, valid, hlift0, advancing, cfg, began, ?_, xnow, xkarn, xagr, xoff⟩
     rw [e_rtt']
     exact obs
+  · -- the deferred bit is kept (COLD_DEFERRED, read by the host step)
+    have hst6 : c6.state ≠ .Closed := by
+      have e : c6.state = c2.state := by rw [shape6, hc5s]
+      rw [e]; exact hst2
+    have e1 : c'.cold_mask = c6.cold_mask := by rw [hc']
+    rw [e1, def6]
+    split
+    next h => exact absurd h hst6
+    next =>
+      rw [h5def, def2]
+      split
+      next h => exact absurd h hst2
+      next => exact def0
 
 #print axioms synRecv_go_tail_rows
 
@@ -2873,7 +2892,8 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
     (hq : x.d.queued = boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len))
     (hxt : x.t = c.now.val)
     (hold : AckArmed c inc.agreed inc.proto l0 nm0 clock) :
-    AckArmed c' inc.agreed (inc.proto ++ [.received x]) l' nm0 clock' := by
+    AckArmed c' inc.agreed (inc.proto ++ [.received x]) l' nm0 clock' ∧
+      (c.ack_owed = true → c'.ack_owed = true) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
@@ -2949,6 +2969,7 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
   have hdelay' : c5.ack_delay_ms.val ≤ 200 := by
     rw [← a_delay, ← e6.2.2.2.1, r_ad]; exact hdelay
   have hnow5 : c5.now = c.now := by rw [← a_now, ← e6.2.2.1, k.now]
+  refine ⟨?_, a2⟩
   -- RCV.NXT after the arrival, against the log with it.
   have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have hnil : ∀ e ∈ ([] : List (Entry Msg)), ReactEntry e := fun _ h => absurd h List.not_mem_nil
@@ -3796,10 +3817,10 @@ theorem synRecv_go_procRowOk
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
   -- the delayed-ACK deadlines: the arrival's, carried over the reaction
-  have harm := synRecv_go_ack_armed (l0 := l) (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+  have harm := (synRecv_go_ack_armed (l0 := l) (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
     (clock' := s'.clock.val) (m := m) state wf hm env hph hui hfin0 hshift hlo hwnd hruns hroom hnot hseg hrst
     hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt hrwnd hq hxt
-    old_armed
+    old_armed).1
   have hp0 : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
     rw [TcpLayerTopDataGeneralGoProcAlive.proto_procInc inc x m []]; exact List.append_nil _
   have hreact := TcpLayerTopDataGeneralGoAdvRow.ack_armed_react (row := c')

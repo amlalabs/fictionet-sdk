@@ -168,7 +168,9 @@ theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
     {now' : U64} (h : RowRecovery row inc) :
     RowRecovery { row with now := now' } inc :=
   ⟨h.newreno_sync, h.limited_sync, h.retrans_origin_sync, h.rto_sync, h.handoff_sync,
-    h.syn_resent_timeout, h.karn_before, h.rto_est_sync, h.last_send_sync, h.karn_after⟩
+    h.syn_resent_timeout, h.karn_before, h.rto_est_sync, h.last_send_sync, h.karn_after,
+    h.deferred_origin, h.una_since_far,
+    h.flight_cover⟩
 
 /-- Moving a row's clock forward preserves `RowPathCong` against the same incarnation. -/
 theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -824,9 +826,13 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 /-- Once `Fld.snd_sync` holds on `procInc inc [Entry.received x m]` for a non-`TimeWait`
 row whose SYN is acknowledged (`ISS < SND.UNA ≤ SND.MAX`), `adoptedZero` on
 `inc.proto ++ [.received x]` agrees with `c'.send.window = 0#u64`. -/
-theorem adoptedZero_of_snd_sync {c' : conn.Conn Bf Rn} {l1 : List (CallsEv Msg)} {nm' : Nat}
+theorem adoptedZero_of_snd_sync {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c' : conn.Conn B E} {l1 : List (CallsEv Msg)} {nm' : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l1 nm' c'
+    (hsnd1 : Fld.snd_sync.holds lwB lwE l1 nm' c'
       (procInc inc [Entry.received x m]))
     (hft' : HasFourTuple c'.state) (hnot_tw : c'.state ≠ .TimeWait)
     (hiu' : c'.send.iss.val < c'.send.una.val)
@@ -1186,7 +1192,7 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       c'.probe_answered = .Yes := by
     intro hw0 hps0
     rw [t_pa]
-    exact hzero2 rfl (by rw [← t_send]; exact hw0) hps0
+    exact hzero2 rfl (by rw [← t_send]; exact hiu') (by rw [← t_send]; exact hw0) hps0
   have hzwp := TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft
     hans' hzero' hwnd
   have hack_x : x.seg.header.flags.ack = true := by
@@ -1543,7 +1549,6 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hingress : Lookup.discardsIngress arv = false)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
-    (hurg : arv.segment.header.flags.urg = false)
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c) (hverd : rxVerd c arv.segment = .accept)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1623,7 +1628,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨c5, c6, _, _, hearly, hstep_adv⟩ :=
     TcpLayerTopDataGeneralGoAdvReact.goStep_adv (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hce
-      hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hurg hlift hadv hce_back hnet m
+      hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hlift hadv hce_back hnet m
       hlocal hret samp (fun q sample hs => hsamp bts (ce && ecnOn c) q sample hs)
       (fun q => connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩)
       ⟨hdst, hsrc, hloc⟩ hdispatch hrb.old_deadlines optRtt (some cv) false hreact []

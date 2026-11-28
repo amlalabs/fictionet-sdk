@@ -123,7 +123,7 @@ impl Congestion {
         let mut out = self;
         out.mss = mss;
         if self.cwnd <= self.mss {
-            out.cwnd = mss;
+            out.cwnd = min64(self.cwnd, mss);
             return out;
         }
         // cwnd = min(cwnd, segments * mss), the product formed only when it

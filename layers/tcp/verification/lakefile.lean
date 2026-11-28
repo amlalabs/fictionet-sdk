@@ -86,6 +86,12 @@ package layerTcp where
 -- Loss-recovery row facts carried next to RowMatchesInc (NewReno recover, Limited Transmit, RTO origin).
 @[default_target] lean_lib TcpLayerTopRowRecovery
 
+-- The deferred first-handoff record across received segments and closes.
+@[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
+
+-- SYN and zero-window readbacks of an idle row (synAcked, zeroWindowRegime).
+@[default_target] lean_lib TcpLayerTopRowDeferredOriginNative
+
 -- Path row facts carried next to RowMatchesInc (path_sync, mss_path, path floor; SMSS <= smssCap).
 @[default_target] lean_lib TcpLayerTopRowPath
 @[default_target] lean_lib TcpLayerTopRowPathNative
@@ -1119,6 +1125,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRtt
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoSyn
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoOpen
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRun
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRfc
 @[default_target] lean_lib TcpLayerTopDataGeneralGoRttInputs
@@ -1183,9 +1190,6 @@ lean_lib TcpLayerTopHandshakeArriveIcmpNoReduce
 lean_lib TcpLayerTopTimersTickHeldFuture
 
 @[default_target]
-lean_lib TcpLayerTopTimersOfferRowResidual
-
-@[default_target]
 lean_lib TcpLayerTopHandshakeSynSentDuePlus
 
 -- The SYN-SENT arrival over the carried relation, the due tick's continuations the split's own.
@@ -1233,7 +1237,7 @@ lean_lib TcpLayerTopDataArriveDuePlus
 lean_lib TcpLayerTopRowsInvPlusArriveOpenData
 
 @[default_target]
-lean_lib TcpLayerTopTimersDeferredOriginInv
+lean_lib TcpLayerTopRowsInvPlusArriveSynSentSteps
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynSent

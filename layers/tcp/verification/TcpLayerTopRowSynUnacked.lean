@@ -462,6 +462,155 @@ theorem head_append_synced {a : Agreed} (p es : List Event) (h : (peerSyn p).isS
     rw [List.append_assoc, List.singleton_append] at h2
     exact h2
 
+/-! ### Which replies stay owed
+
+A step owes a <SYN,ACK> after it only if it was owed before, unless an arrival
+demands one; once the peer's SYN is in the log no arrival does
+(`demanded_ne_synAck`). A segment we send that is no reset answers an owed
+<SYN,ACK>, the head (`SynAckHeadLog`). -/
+
+/-- A segment we send owes nothing that was not owed before it. -/
+theorem mem_snoc_sent {a : Agreed} {p : List Event} {x : Tx} {q : Reply}
+    (hm : q ∈ owedReplies a (p ++ [.sent x])) : q ∈ owedReplies a p := by
+  rw [ResetProgress.owedReplies_append] at hm
+  unfold TcpProtoSpec.owedStep at hm
+  simp only at hm
+  cases hrst : x.seg.header.flags.rst with
+  | false =>
+    simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hm
+    revert hm
+    cases owedReplies a p with
+    | nil => intro h; cases h
+    | cons r rest => intro h; exact List.mem_cons_of_mem _ (List.mem_of_mem_filter h)
+  | true =>
+    simp only [hrst, ↓reduceIte] at hm
+    cases hrm : removeAnsweredRst x.seg (owedReplies a p) with
+    | none =>
+      rw [hrm] at hm
+      simp only at hm
+      revert hm
+      cases owedReplies a p with
+      | nil => intro h; cases h
+      | cons r rest =>
+        intro h
+        simp only at h
+        split at h
+        · exact List.mem_cons_of_mem _ (List.mem_of_mem_filter h)
+        · exact List.mem_cons_of_mem _ h
+    | some o' =>
+      rw [hrm] at hm
+      exact mem_of_removeAnsweredRst x.seg _ o' hrm _ hm
+
+/-- A segment we send that is no reset leaves no <SYN,ACK> owed: an owed one is
+the head and the only one, and the segment pops the head. -/
+theorem notMem_snoc_sent {a : Agreed} {p : List Event} {x : Tx}
+    (hrst : x.seg.header.flags.rst = false) (old : SynAckHeadLog a p) :
+    Reply.synAck ∉ owedReplies a (p ++ [.sent x]) := by
+  intro hm
+  obtain ⟨-, hd, htl⟩ := old (mem_snoc_sent hm)
+  rw [ResetProgress.owedReplies_append] at hm
+  unfold TcpProtoSpec.owedStep at hm
+  simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hm
+  revert hm hd htl
+  cases owedReplies a p with
+  | nil => intro hd; cases hd
+  | cons r rest =>
+    intro _ htl hm
+    exact htl (List.mem_of_mem_filter hm)
+
+/-- An event that is no segment and no close keeps the owed replies. -/
+theorem owed_snoc_quiet {a : Agreed} {p : List Event} {e : Event}
+    (he : e.tx? = none) (hr : e.rx? = none) (hc : ∀ t r, e ≠ .closed t r) :
+    owedReplies a (p ++ [e]) = owedReplies a p := by
+  rw [ResetProgress.owedReplies_append]
+  cases e <;>
+    first
+      | rfl
+      | exact absurd rfl (hc _ _)
+      | (simp [Event.tx?, Event.rx?] at he hr)
+
+/-- An event that is no arrival owes nothing that was not owed before it. -/
+theorem mem_snoc_noRx {a : Agreed} {p : List Event} {e : Event} {q : Reply}
+    (he : e.rx? = none) (hm : q ∈ owedReplies a (p ++ [e])) : q ∈ owedReplies a p := by
+  cases e with
+  | sent x => exact mem_snoc_sent hm
+  | received x => simp [Event.rx?] at he
+  | closed t r =>
+    rw [ResetProgress.owedReplies_append] at hm
+    simp [TcpProtoSpec.owedStep] at hm
+  | cwndReduced t =>
+    rwa [owed_snoc_quiet (e := Event.cwndReduced t) rfl rfl (fun _ _ => nofun)] at hm
+  | pathMtuReduced t n =>
+    rwa [owed_snoc_quiet (e := Event.pathMtuReduced t n) rfl rfl (fun _ _ => nofun)] at hm
+  | pathMtuConfirmed t n =>
+    rwa [owed_snoc_quiet (e := Event.pathMtuConfirmed t n) rfl rfl (fun _ _ => nofun)] at hm
+  | pathProbeRequested t n k =>
+    rwa [owed_snoc_quiet (e := Event.pathProbeRequested t n k) rfl rfl (fun _ _ => nofun)] at hm
+  | closeRequested t =>
+    rwa [owed_snoc_quiet (e := Event.closeRequested t) rfl rfl (fun _ _ => nofun)] at hm
+
+/-- Events that are no arrivals owe nothing that was not owed before them. -/
+theorem mem_append_noRx {a : Agreed} (p es : List Event) (h : ∀ e ∈ es, e.rx? = none)
+    {q : Reply} (hm : q ∈ owedReplies a (p ++ es)) : q ∈ owedReplies a p := by
+  induction es generalizing p with
+  | nil => rw [List.append_nil] at hm; exact hm
+  | cons e es ih =>
+    rw [← List.singleton_append, ← List.append_assoc] at hm
+    exact mem_snoc_noRx (h e List.mem_cons_self)
+      (ih (p ++ [e]) (fun e' he' => h e' (List.mem_cons_of_mem _ he')) hm)
+
+/-- An arrival after the peer's SYN owes no <SYN,ACK> that was not owed before it. -/
+theorem mem_snoc_received_synced {a : Agreed} {p : List Event} {x : Rx}
+    (h : (peerSyn p).isSome = true)
+    (hm : Reply.synAck ∈ owedReplies a (p ++ [.received x])) :
+    Reply.synAck ∈ owedReplies a p := by
+  rw [ResetProgress.owedReplies_append] at hm
+  unfold TcpProtoSpec.owedStep at hm
+  simp only at hm
+  by_cases hfl : (x.d.action == .reset || x.d.action == .toListen || x.d.action == .reopen) = true
+  · rw [ite_eq_left hfl] at hm
+    cases hm
+  · rw [ite_eq_right hfl] at hm
+    cases hd : demandedReply a p x with
+    | none =>
+      rw [hd] at hm
+      simp only at hm
+      rw [settle_eq_of_mem hm] at hm
+      exact hm
+    | some r =>
+      rw [hd] at hm
+      simp only at hm
+      have hr : r ≠ Reply.synAck := fun e => demanded_ne_synAck h (e ▸ hd)
+      by_cases hrc : (x.d.action == .rstClose) = true
+      · rw [ite_eq_left hrc] at hm
+        exact absurd (List.mem_singleton.1 hm).symm hr
+      · rw [ite_eq_right hrc] at hm
+        rcases List.mem_append.1 hm with h' | h'
+        · rw [settle_eq_of_mem h'] at h'
+          exact h'
+        · exact absurd (List.mem_singleton.1 h').symm hr
+
+/-- One event after the peer's SYN owes no <SYN,ACK> that was not owed before it. -/
+theorem mem_snoc_synced {a : Agreed} {p : List Event} {e : Event}
+    (h : (peerSyn p).isSome = true) (hm : Reply.synAck ∈ owedReplies a (p ++ [e])) :
+    Reply.synAck ∈ owedReplies a p := by
+  cases e with
+  | received x => exact mem_snoc_received_synced h hm
+  | _ => exact mem_snoc_noRx rfl hm
+
+/-- Events after the peer's SYN owe no <SYN,ACK> that was not owed before them. -/
+theorem mem_append_synced {a : Agreed} (p es : List Event) (h : (peerSyn p).isSome = true)
+    (hm : Reply.synAck ∈ owedReplies a (p ++ es)) : Reply.synAck ∈ owedReplies a p := by
+  induction es generalizing p with
+  | nil => rw [List.append_nil] at hm; exact hm
+  | cons e es ih =>
+    have hps : (peerSyn (p ++ [e])).isSome = true := by
+      cases hf : peerSyn p with
+      | none => rw [hf] at h; cases h
+      | some ps => rw [Handshake.peerSyn_append hf]; rfl
+    rw [← List.singleton_append, ← List.append_assoc] at hm
+    exact mem_snoc_synced h (ih (p ++ [e]) hps hm)
+
 end Head
 
 end TcpLayerTopRowSynUnacked
@@ -488,3 +637,7 @@ end TcpLayerTopRowSynUnacked
 #print axioms TcpLayerTopRowSynUnacked.head_append_noRx
 #print axioms TcpLayerTopRowSynUnacked.head_append_synced
 #print axioms TcpLayerTopRowSynUnacked.head_snoc_synced
+#print axioms TcpLayerTopRowSynUnacked.mem_snoc_sent
+#print axioms TcpLayerTopRowSynUnacked.notMem_snoc_sent
+#print axioms TcpLayerTopRowSynUnacked.mem_append_noRx
+#print axioms TcpLayerTopRowSynUnacked.mem_append_synced

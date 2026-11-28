@@ -51,6 +51,7 @@ structure Took where
   st : conn.Stamps
   sc : conn.Scaling
   cmss : U64
+  ccwnd : U64
   kact : Bool
   tsat : U64
   ecn : conn.Ecn
@@ -69,7 +70,7 @@ def finalRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U64) (k : Took) : con
       agreed := { row.incarnation.agreed with
         send_mss := k.sm, send_shift := k.ss, receive_shift := k.rsh, stamps := k.st,
         scaling := k.sc, ecn := k.ecn }
-      congestion := { row.incarnation.congestion with mss := k.cmss }
+      congestion := { row.incarnation.congestion with mss := k.cmss, cwnd := k.ccwnd }
       karn := { row.incarnation.karn with active := k.kact }
       ecn := { row.incarnation.ecn with ece_owed := k.ece }
       recv_cold := { row.incarnation.recv_cold with ts_recent_at := k.tsat }
@@ -612,9 +613,15 @@ theorem f_retrans_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lw
     exact h0
   have hrr := retrans_rto_snoc_nonProcess tcpEndpointConfig.rto a' (entries inc.log) x m hne
   obtain ⟨r1, r2, r3, r4⟩ := hm.retrans_sync hft hlt0
-  rw [hrr.1 _ hout, hrr.2.1 _ hout,
+  have hsndA : sndState a' (proj (entries inc.log ++ [Entry.received x m])) =
+      sndState a' (proj (entries inc.log)) := by
+    rw [TcpLayerTopDataRfcRx.proj_snoc_received]
+    exact L.snd'.trans (TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _ L.same)
+  rw [hrr.1 _ hout, TcpLayerTopInv.rtoProbeSince_snoc_received_np a' _ x m _ hne hsndA (hrr.2.1 _ hout),
     ← TcpLayerTopAgreedSameUserTimers.stalledSince_same _ _ hS,
-    ← TcpLayerTopAgreedSameUserTimers.probeTransmissions_same _ _ hS]
+    TcpLayerTopInv.rtoProbeSince_congr
+      (TcpLayerTopAgreedSameUserTimers.deferredRtoOrigin_same _ _ hS).symm
+      (TcpLayerTopAgreedSameUserTimers.probeTransmissions_same _ _ hS _).symm]
   refine ⟨r1, r2, r3, fun hrad hrep => ?_⟩
   rw [(settings_observers_snoc_rx tcpEndpointConfig (entries inc.log) x m L.nonProc).2.2.2.2.2.1] at hrep
   obtain ⟨kk, tk, hsame, hreach, hk⟩ := r4 hrad hrep
