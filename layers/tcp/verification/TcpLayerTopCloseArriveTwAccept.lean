@@ -703,7 +703,8 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     simp [conn.ChallengeLimit.DEFAULT]
   have challengeZero : row'.challenge.count = 0#u32 := by
     rw [challenge]
-    unfold conn.ChallengeLimit.DEFAULT <;> rfl
+    unfold conn.ChallengeLimit.DEFAULT
+    rfl
   refine ⟨[.host he], hRel2, hAt, hOnTime_of_rows hrows',
     cs', hreads', hrows', hnb', hdue', fun old => ?_⟩
   exact TcpLayerTopRowsInvPlusArrive.recordsInv_accept_syn (init := init) old hrows finalCount
