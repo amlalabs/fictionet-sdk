@@ -152,7 +152,7 @@ theorem cwndReduced_endpoint_obs (cfg : EndpointConfig) (a : Agreed)
     dupAcks a (tr ++ [.wire (.cwndReduced t)]) = dupAcks a tr ∧
     inRecovery a (tr ++ [.wire (.cwndReduced t)]) = inRecovery a tr ∧
     lossEpisode a (tr ++ [.wire (.cwndReduced t)]) = lossEpisode a tr ∧
-    sackedBlocksSinceRto (tr ++ [.wire (.cwndReduced t)]) = sackedBlocksSinceRto tr ∧
+    sackedBlocksSinceRto a (tr ++ [.wire (.cwndReduced t)]) = sackedBlocksSinceRto a tr ∧
     congestionNow (tr ++ [.wire (.cwndReduced t)]) = congestionNow tr ∧
     sendStream (tr ++ [.wire (.cwndReduced t)]) = sendStream tr ∧
     written (tr ++ [.wire (.cwndReduced t)]) = written tr ∧
@@ -187,7 +187,7 @@ theorem cwndReduced_endpoint_obs (cfg : EndpointConfig) (a : Agreed)
   · unfold dupAcks; rw [prefixes_snoc, List.foldl_append]; rfl
   · unfold inRecovery; rw [prefixes_snoc, List.foldl_append]; rfl
   · unfold lossEpisode; rw [prefixes_snoc, List.foldl_append]; rfl
-  · unfold sackedBlocksSinceRto; rw [List.foldl_append]; rfl
+  · rw [sackedBlocksSinceRto_snoc]; rfl
   · unfold congestionNow; simp
   · unfold written; rw [hss]
   · unfold receivedStream; rw [List.filterMap_append]; simp
@@ -221,7 +221,7 @@ theorem nonWireReact_common_obs (cfg : EndpointConfig) (a : Agreed)
     proj (tr ++ [e]) = proj tr ∧
     dupAcks a (tr ++ [e]) = dupAcks a tr ∧
     lossEpisode a (tr ++ [e]) = lossEpisode a tr ∧
-    sackedBlocksSinceRto (tr ++ [e]) = sackedBlocksSinceRto tr ∧
+    sackedBlocksSinceRto a (tr ++ [e]) = sackedBlocksSinceRto a tr ∧
     sendStream (tr ++ [e]) = sendStream tr ∧
     written (tr ++ [e]) = written tr ∧
     sentNew a (tr ++ [e]) = sentNew a tr ∧
@@ -254,7 +254,7 @@ theorem nonWireReact_common_obs (cfg : EndpointConfig) (a : Agreed)
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   · unfold lossEpisode; rw [prefixes_snoc, List.foldl_append]
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-  · unfold sackedBlocksSinceRto; rw [List.foldl_append]
+  · rw [sackedBlocksSinceRto_snoc]
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   · unfold written; rw [hss]
   · unfold receivedStream; rw [List.filterMap_append]
@@ -356,7 +356,7 @@ theorem lossDetected_obs (cfg : EndpointConfig) (a : Agreed)
          (some { recover := st.nxt, segments := outstandingSegments a tr,
                  flight := if st.iss.isSome then (st.nxt - st.una).toNat else 0 },
           (lossEpisode a tr).2)) ∧
-    sackedBlocksSinceRto (tr ++ [.lossDetected t y]) = sackedBlocksSinceRto tr ∧
+    sackedBlocksSinceRto a (tr ++ [.lossDetected t y]) = sackedBlocksSinceRto a tr ∧
     congestionNow (tr ++ [.lossDetected t y]) = congestionNow tr ∧
     sendStream (tr ++ [.lossDetected t y]) = sendStream tr ∧
     written (tr ++ [.lossDetected t y]) = written tr ∧
@@ -391,7 +391,7 @@ theorem lossDetected_obs (cfg : EndpointConfig) (a : Agreed)
   · unfold dupAcks; rw [prefixes_snoc, List.foldl_append]; rfl
   · unfold inRecovery; rw [prefixes_snoc, List.foldl_append]; rfl
   · unfold lossEpisode; rw [prefixes_snoc, List.foldl_append]; rfl
-  · unfold sackedBlocksSinceRto; rw [List.foldl_append]; rfl
+  · rw [sackedBlocksSinceRto_snoc]; rfl
   · unfold congestionNow; simp
   · unfold written; rw [hss]
   · unfold receivedStream; rw [List.filterMap_append]; simp

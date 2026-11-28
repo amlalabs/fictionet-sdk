@@ -914,7 +914,11 @@ theorem timer_row_unsent_plus_of_minimal
         (fun hfalse => by rw [hfalse] at hftw'; cases hftw'))
   have hRec'' : RecordsInv laws s'' cs' :=
     recordsInv_after_unsent rfl hStep hRowsP.2 hcore_after hpm_eq hcm_eq
-      hstepP.recovery_after hstepP.reads_after hReopKept
+      hstepP.recovery_after hstepP.reads_after hReopKept (by
+        obtain ⟨_, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
+        show row.incarnation.send.max.val ≤ after.incarnation.send.max.val
+        rw [cur.max_val]
+        exact Nat.le_max_right _ _)
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState ((l ++ es) ++ [ev]) = some ost := by
     unfold owedState at host0 ⊢

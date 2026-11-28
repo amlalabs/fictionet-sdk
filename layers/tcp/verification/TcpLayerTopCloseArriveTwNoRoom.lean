@@ -1932,7 +1932,19 @@ theorem rowRecords_tw_noRoom
    rowReads_tw_noRoom old.2.1 htw R hprobes0 hhandoff hprobe_seen hprobe_ans hece
       hchal_win hchal_cnt hx_ne hnc htx_syn htx_data huna_max,
    RowPathCong.of_idle (fun _ => R.state),
-   RowSackCong.of_empty (by rw [R.sacked]; rfl)⟩
+   RowSackCong.of_empty (by rw [R.sacked]; rfl) (fun _ => by
+     show sackedBlocksSinceRto inc.agreed (entries (rstInc inc x m tx more).log) = []
+     rw [rstInc_entries, TcpLayerTopRowSack.sackedBlocks_append inc.agreed _ _
+       (fun e he t h => by
+         simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
+         rcases he with rfl | rfl <;> cases h)
+       (fun e he x' m' h => by
+         simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
+         rcases he with rfl | rfl
+         · cases h
+           exact hx_ne
+         · cases h)]
+     exact old.2.2.2.hist_nil_of_una_eq_max (by rw [htw]; trivial) (by rw [huna_max]))⟩
 
 /-- `LastRecords` preserved across `RestoreRow row c` onto `init ++ [rstInc inc x m tx more]`. -/
 theorem lastRecords_tw_noRoom

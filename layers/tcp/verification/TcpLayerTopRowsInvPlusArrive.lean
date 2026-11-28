@@ -3187,11 +3187,12 @@ private theorem deferredRtoOrigin_snoc_received_none {M : Type} (a : Agreed) (tr
 /-- `RowSackCong` for the accepted `SYN-RECEIVED` row (`sacked.len = 0`). -/
 theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
-    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32} {inc' : Inc Msg}
+    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32} {inc' : Inc Msg} {rx : Rx}
     (hacc : user.Conn.accept_syn
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row') :
+      row mss ws sack_perm sg ends eff = ok row')
+    (hproto' : inc'.proto = [.received rx]) :
     RowSackCong (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
   obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
@@ -3202,6 +3203,10 @@ theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
   exact RowSackCong.of_empty (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
+    (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
+      change sackAgreed inc'.proto = false
+      rw [hproto']
+      exact TcpLayerTopRowSackMerge.sackAgreed_received rx))
 
 /-- `RowPathCong` for the accepted `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
 theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -3483,7 +3488,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
   ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
    rowReads_accept_syn laws hlis hacc hhandoff hprobe_seen hproto' hece_off hchal_win hchal_cnt,
    rowPathCong_accept_syn laws hacc hproto',
-   rowSackCong_accept_syn hacc⟩
+   rowSackCong_accept_syn hacc hproto'⟩
 
 /-- `LastRecords` for the accepted `SYN-RECEIVED` row against `init ++ [inc']`. -/
 theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}

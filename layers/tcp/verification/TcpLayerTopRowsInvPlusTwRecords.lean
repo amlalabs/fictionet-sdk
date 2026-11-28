@@ -2,6 +2,7 @@ import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowDeferredOriginRx
+import TcpLayerTopRowSackMerge
 import TcpLayerTopHandshakeConnOps
 import TcpLayerTopCloseArriveTwClassify
 import TcpLayerTopCloseArriveCommon
@@ -918,17 +919,27 @@ theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
     exact settingsCarried_proj old
   rw [hpre, List.nil_append]
 
-/-- Unconditional `RowSackCong` for the reopened `SYN-RECEIVED` row (`c'.sacked.len = 0`). -/
+/-- `RowSackCong` for the reopened `SYN-RECEIVED` row: `c'.sacked.len = 0`, and the
+new log (the carried settings, then the SYN) has an empty SACK history (it has sent
+no SYN, so SACK is not agreed on it). -/
 theorem rowSackCong_tw_reopen
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {live c' : conn.Conn Bf Rn} {now1 : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends}
-    {cNew : Inc Msg}
-    (facts : ReopenNativeFacts lwB live c' decoded seg ends now1) :
-    RowSackCong lwE c' cNew :=
-  RowSackCong.of_empty (by rw [facts.sacked]; rfl)
+    {old : List (Ev Msg)} {y_syn : Rx} {m : RecvMore} {cNew : Inc Msg}
+    (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
+    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
+    RowSackCong lwE c' cNew := by
+  refine RowSackCong.of_empty (by rw [facts.sacked]; rfl) (fun _ => ?_)
+  apply TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
+  rw [(reopen_cNew_proto old y_syn m cNew hc hown).1, TcpProtoSpec.SendStream.proj_append,
+    show proj ((entries old).filter Entry.setting) = [] by
+      rw [← TcpLayerTopCloseArriveReopenRfc.entries_settingsCarried]
+      exact settingsCarried_proj old,
+    List.nil_append]
+  rfl
 
 /-- Unconditional `RowPathCong` for the reopened `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
 theorem rowPathCong_tw_reopen
@@ -1143,7 +1154,7 @@ theorem rowRecords_tw_reopen
   ⟨rowRecovery_tw_reopen facts hhandoff hc hown,
    rowReads_tw_reopen facts hhandoff window hc hown,
    rowPathCong_tw_reopen facts hc hown,
-   rowSackCong_tw_reopen facts⟩
+   rowSackCong_tw_reopen facts hc hown⟩
 
 /-- `LastRecords` for the reopened `SYN-RECEIVED` row against
 `pre ++ [extendLast inc (.entry (.received x_reop m)), cNew]`, combining `rowRecords_tw_reopen`

@@ -148,7 +148,7 @@ theorem pacing_observation_keeps_retry {M : Type} {tr : List (Entry M)}
     ordinaryRtoStallSince a history y = ordinaryRtoStallSince a tr y ∧
     retransmissionTimeouts a history y = retransmissionTimeouts a tr y ∧
     rtoAfter p a history = rtoAfter p a tr ∧
-    sackedBlocksSinceRto history = sackedBlocksSinceRto tr ∧
+    sackedBlocksSinceRto a history = sackedBlocksSinceRto a tr ∧
     rtoRecoveryPoint a history = rtoRecoveryPoint a tr := by
   have sameProj := TcpLayerTopHandshakeTickTrace.proj_snoc_none tr e invisible
   have sameOrigin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
@@ -181,8 +181,7 @@ theorem pacing_observation_keeps_retry {M : Type} {tr : List (Entry M)}
   · simp [ordinaryRtoStallSince, sameOrigin, stored, Option.filter_some, atOrigin]
   · rw [retransmissionTimeouts_snoc_other a tr y e noTimer noReceive, position]
     simp
-  · unfold sackedBlocksSinceRto
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+  · rw [sackedBlocksSinceRto_snoc]
     cases e <;> first | exact False.elim quiet | rfl
   · unfold rtoRecoveryPoint
     rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,

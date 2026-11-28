@@ -675,7 +675,15 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSynRecv
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend1]; exact hunaMax) }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
-    RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
+    RowSackCong.of_empty (by rw [hsacked1]; rfl) (fun _ => by
+      show sackedBlocksSinceRto d.agreed (entries d.log) = []
+      rw [hag, hent, TcpLayerTopRowSack.sackedBlocks_append _ _ sfx
+        (fun e he t => (hquiet e he).2.1 t)
+        (fun e he x m heq => by
+          have hq := (hquiet e he).1
+          subst heq
+          simp [Entry.event?] at hq)]
+      exact savedRec.sack_nil)⟩
 
 
 /-- **The restored TIME-WAIT row's records from the rows invariant.** The

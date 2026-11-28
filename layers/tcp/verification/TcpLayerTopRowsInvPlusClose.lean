@@ -615,17 +615,43 @@ theorem rowPathCong_closing_to_timeWait {c' : conn.Conn Bf Rn} {inc' : Inc Msg}
     RowPathCong c' inc' :=
   RowPathCong.of_idle (fun _ => htw)
 
-/-- `RowSackCong` holds automatically for `CLOSING -> TIME-WAIT` once our FIN is acknowledged
-(`c'.send.una = c'.send.max` forces `c'.sacked.len.val = 0` via `RunsInv`). -/
+/-- `RowSackCong` for `CLOSING -> TIME-WAIT` once our FIN is acknowledged
+(`c'.send.una = c'.send.max` forces `c'.sacked.len.val = 0` via `RunsInv`; the ACK
+to SND.MAX empties the SACK history, `sackedBlocks_ack_to_max`, and the reactions
+after it are no arrival). -/
 theorem rowSackCong_closing_to_timeWait
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
-    {c' : conn.Conn Bf Rn} {inc' : Inc Msg}
+    {row c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
+    {es : List (Entry Msg)}
+    (oldSack : RowSackCong lwE row inc) (four : HasFourTuple row.state)
     (hsacked : TcpLayerSackInv.RunsInv lwE c'.sacked c'.send.una.val c'.send.max.val)
-    (huna_max : c'.send.una = c'.send.max) :
+    (huna_max : c'.send.una = c'.send.max)
+    (hadv : row.send.una.val < row.send.max.val)
+    (hflight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (hu : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat row.send.una.val)
+    (hu' : (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).una =
+      UInt32.ofNat row.send.max.val)
+    (hnxt' : (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).nxt =
+      UInt32.ofNat row.send.max.val)
+    (hag : inc'.agreed = inc.agreed)
+    (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (hreact : ∀ e ∈ es, Reaction e) :
     RowSackCong lwE c' inc' := by
   rw [huna_max] at hsacked
-  exact RowSackCong.of_empty (runs_len_zero_of_eq hsacked)
+  refine RowSackCong.of_empty (runs_len_zero_of_eq hsacked) (fun _ => ?_)
+  have hq : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t := fun e he t h => by
+    rcases hreact e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
+  have hr : ∀ e ∈ es, ∀ x' m', e = .received x' m' → x'.d.action ≠ .process :=
+    fun e he x' m' h => by
+      rcases hreact e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
+  rw [hag, hlog,
+    show entries inc.log ++ Entry.received x m :: es = (entries inc.log ++ [Entry.received x m]) ++ es
+      by simp,
+    TcpLayerTopRowSack.sackedBlocks_append _ _ es hq hr]
+  exact TcpLayerTopRowSackMerge.sackedBlocks_ack_to_max inc.agreed (entries inc.log) x m hadv
+    (by omega) (fun blk hb => (oldSack.sack_right four blk hb).2) hu hu'
+    ((TcpLayerTopRowSackMerge.sndState_nxt_snoc_rx _ _ _).symm.trans hnxt')
 
 /-- `RowRecovery` across `CLOSING -> TIME-WAIT` when an in-range ACK advances `SND.UNA` to
 `SND.MAX` (acknowledging our FIN) with reaction entries `es`. -/
@@ -992,7 +1018,8 @@ theorem rowRecords_closing_to_timeWait
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
       (huna_max'.trans hsmax.symm),
    rowPathCong_closing_to_timeWait htw,
-   rowSackCong_closing_to_timeWait hsacked (huna_max'.trans hsmax.symm)⟩
+   rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
+      (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩
 
 /-- `LastRecords` across `CLOSING -> TIME-WAIT` onto `init ++ [inc']`. -/
 theorem lastRecords_closing_to_timeWait

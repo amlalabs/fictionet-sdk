@@ -109,6 +109,18 @@ def prefixesAux {α : Type} (acc : List α) : List α → List (List α × α)
 
 def prefixes {α : Type} (l : List α) : List (List α × α) := prefixesAux [] l
 
+private theorem prefixesAux_append_singleton {α : Type} (pre init : List α) (e : α) :
+    prefixesAux pre (init ++ [e]) = prefixesAux pre init ++ [(pre ++ init, e)] := by
+  induction init generalizing pre with
+  | nil => simp [prefixesAux]
+  | cons x xs ih =>
+    simp only [List.cons_append, prefixesAux]
+    rw [ih (pre ++ [x]), List.append_assoc, List.singleton_append]
+
+private theorem prefixes_append_singleton {α : Type} (init : List α) (e : α) :
+    prefixes (init ++ [e]) = prefixes init ++ [(init, e)] := by
+  simpa [prefixes] using prefixesAux_append_singleton [] init e
+
 /-! ## The application and IP interfaces (RFC 9293 §3.9) -/
 
 /- RFC 9293 §3.8.3, verbatim:
@@ -2185,16 +2197,47 @@ def insertSackInterval (iv : Nat × Nat) : List (Nat × Nat) → List (Nat × Na
 def mergeSackIntervals (ivs : List (Nat × Nat)) : List (Nat × Nat) :=
   ivs.foldl (fun acc iv => insertSackInterval iv acc) []
 
-/-- SACK blocks received on processed ACKs since the last retransmission
-timeout (RFC 2018 §5.1: prior SACK information is ignored after RTO). -/
-def sackedBlocksSinceRto (tr : List (Entry Message)) : List SackBlock :=
-  tr.foldl (fun acc e => match e with
-    | .timerExpired _ => []
-    | .received r _ =>
-      if r.d.action == .process && r.seg.header.flags.ack then
-        acc ++ r.seg.sackValues.flatten
-      else acc
-    | _ => acc) []
+/-- Both SYNs permit SACK for this connection. -/
+def sackAgreed (p : List Event) : Bool :=
+  (ourSyns p).any (·.hasSackPermitted) && (peerSyn p).any (·.seg.hasSackPermitted)
+
+/-- One entry of `sackedBlocksSinceRto`. A retransmission timeout clears
+the blocks (RFC 2018 §5.1: prior SACK information is ignored after RTO). A
+processed ACK on a SACK connection adds its blocks that are valid against
+the send state before it: above SND.UNA, nonempty, and ending at or before
+SND.NXT (RFC 2018 §4, RFC 6675 §4: the scoreboard holds valid SACK
+information only; a receiver cannot SACK unsent octets). Every processed ACK
+then drops the blocks that end at or below the new SND.UNA, which the
+cumulative ACK now covers. -/
+def sackHistStep (a : Agreed) (acc : List SackBlock)
+    (pe : List (Entry Message) × Entry Message) : List SackBlock :=
+  match pe.2 with
+  | .timerExpired _ => []
+  | .received r _ =>
+    if r.d.action == .process && r.seg.header.flags.ack then
+      let st := sndState a (proj pe.1)
+      let una := (sndState a (proj pe.1 ++ [.received r])).una
+      let valid :=
+        if sackAgreed (proj pe.1) then
+          r.seg.sackValues.flatten.filter fun b =>
+            lt32 st.una b.left && lt32 b.left b.right && lt32 st.una b.right &&
+              le32 b.right st.nxt
+        else []
+      (acc ++ valid).filter fun b => lt32 una b.right
+    else acc
+  | _ => acc
+
+/-- The valid SACK blocks received on processed ACKs since the last
+retransmission timeout and not yet covered by the cumulative ACK
+(`sackHistStep`). -/
+def sackedBlocksSinceRto (a : Agreed) (tr : List (Entry Message)) : List SackBlock :=
+  (prefixes tr).foldl (sackHistStep a) []
+
+theorem sackedBlocksSinceRto_snoc (a : Agreed) (tr : List (Entry Message))
+    (e : Entry Message) :
+    sackedBlocksSinceRto a (tr ++ [e]) = sackHistStep a (sackedBlocksSinceRto a tr) (tr, e) := by
+  unfold sackedBlocksSinceRto
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /- RFC 6675 §4, verbatim:
 
@@ -2218,7 +2261,7 @@ def sackIsLost (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Bool :=
     let smss := match congestionNow tr with
       | some c => c.smss
       | none => a.sendMss
-    let blocks := (sackedBlocksSinceRto tr).filterMap fun b =>
+    let blocks := (sackedBlocksSinceRto a tr).filterMap fun b =>
       if lt32 y b.left && lt32 b.left b.right && le32 b.right st.nxt then
         some ((b.left - y).toNat, (b.right - y).toNat)
       else none
@@ -2290,10 +2333,6 @@ def newRenoRecoveryEnd (a : Agreed) (tr : List (Entry Message)) : Option UInt32 
     | .lossDetected _ _ =>
       if (lossEpisode a pe.1).1.isNone then some st.nxt else bound
     | _ => bound) none
-
-/-- Both SYNs permit SACK for this connection. -/
-def sackAgreed (p : List Event) : Bool :=
-  (ourSyns p).any (·.hasSackPermitted) && (peerSyn p).any (·.seg.hasSackPermitted)
 
 /-- The duplicate ACK passes the RFC 6582 section 3.2 entry test. -/
 def entersFastRecovery (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Bool :=
@@ -2945,18 +2984,6 @@ def stalledSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option 
         some r.t
       else acc
     | _ => if outstanding stAfter y then acc else none) none
-
-private theorem prefixesAux_append_singleton {α : Type} (pre init : List α) (e : α) :
-    prefixesAux pre (init ++ [e]) = prefixesAux pre init ++ [(pre ++ init, e)] := by
-  induction init generalizing pre with
-  | nil => simp [prefixesAux]
-  | cons x xs ih =>
-    simp only [List.cons_append, prefixesAux]
-    rw [ih (pre ++ [x]), List.append_assoc, List.singleton_append]
-
-private theorem prefixes_append_singleton {α : Type} (init : List α) (e : α) :
-    prefixes (init ++ [e]) = prefixes init ++ [(init, e)] := by
-  simpa [prefixes] using prefixesAux_append_singleton [] init e
 
 theorem acksNew_false_of_duplicate {a : Agreed} {p : List Event} {x : Rx}
     (duplicate : isDuplicateAck a p x = true) : acksNew a p x = false := by

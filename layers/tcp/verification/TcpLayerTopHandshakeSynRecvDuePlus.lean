@@ -842,6 +842,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   -- 4. `RowSackCong (runsLaw laws) row1 afterInc`
   have hSack1 : RowSackCong (runsLaw laws) row1 afterInc :=
     RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)
+      (fun _ => by
+        rw [hagreed, hentries]
+        exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
   exact ⟨⟨hRec1, hReads1, hPath1, hSack1⟩, ReopenKept.of_same hstate hreopen (now := hnow_le)⟩
 
 /-! ## Section 4: `SavedTwRecords` (R2 return to `TIME-WAIT`) and unsent `TickEcnRelease` -/
@@ -885,6 +888,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
     TcpLayerTopRowRecovery.lastTextSendAt (entries prev.log.dropLast) = some t0 →
     t0 ≤ sv.last_send.val
   shift_off : sv.agreed.scaling = .Off → sv.agreed.send_shift.val = 0
+  /-- The SACK history of the TIME-WAIT log is empty (SND.UNA = SND.MAX there). -/
+  sack_nil : sackedBlocksSinceRto prev.agreed (entries prev.log.dropLast) = []
   syn_prefix : ∀ pre, pre <+: entries prev.log.dropLast → ∀ o,
     deferredRtoOrigin prev.agreed pre = some o → o.syn = !(sndState prev.agreed (proj pre)).synAcked
 
@@ -934,7 +939,10 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       last_send_sync := fun t0 ht0 => by
         rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0
       shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion)
-      syn_prefix := by rw [hag, hdrop]; exact (old.1.deferred_origin four).syn_prefix_sync }
+      syn_prefix := by rw [hag, hdrop]; exact (old.1.deferred_origin four).syn_prefix_sync
+      sack_nil := by
+        rw [hag, hdrop]
+        exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax]) }
 
 /-- Derive `SavedTwRecords` directly from `HostReads` and `RowsInvPlus`:
 the first 13 clauses come straight from `SavedEst.twRecords`, and `shift_off`
@@ -968,6 +976,7 @@ theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       rto_sync := base.rto_sync
       last_send_sync := base.last_send_sync
       syn_prefix := base.syn_prefix
+      sack_nil := base.sack_nil
       shift_off := fun hoff => ?_ }
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hlast : (cs (slotRecordId slot row)).getLast? = some inc := by rw [hcs]; simp
@@ -1332,6 +1341,9 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
     · omega
   have hSack1 : RowSackCong (runsLaw laws) row1 inc' :=
     RowSackCong.of_empty hsacked_empty
+      (fun _ => by
+        rw [hag, hent]
+        exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
   exact ⟨⟨hRec1, hReads1, hPath1, hSack1⟩, ReopenKept.of_same hstate hreopen (now := hnow_le)⟩
 
 /-! ## Section 5: Six-branch sent `SYN-RECEIVED` and unsent `SYN-RECEIVED` due-tick dispatchers over `TcpTopInvPlus` -/
