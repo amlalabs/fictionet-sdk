@@ -797,6 +797,9 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
             (fun o ho => hkept o (by simp only [Fld.logReads, List.mem_singleton] at ho; subst ho; decide))
             hsnd1
         · exact hfields f hf1 hf2 hf3
+  have h_est_recv_fin := (TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0
+    env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hce_back hbytes
+    hdata samp hsamp l' inc').1
   subst hinc' hl'
   exact {
     gen_mono := h_gen_mono
@@ -804,9 +807,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     live_no_reset := h_live_no_reset
     live_no_close_report := h_live_no_close_report
     est_fin_none := fun _ => by rw [k_fin]; exact hRows.est_fin_none at_ c hslot hest
-    est_recv_fin := fun _ => (TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0
-      env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hce_back hbytes
-      hdata samp hsamp l' inc').1
+    est_recv_fin := fun _ => h_est_recv_fin
     rx_shift_eq := h_rx_shift_eq
     retrans_limits_wf := h_retrans_limits_wf
     syn_una_iss_sync := fun _ => by

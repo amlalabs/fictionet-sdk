@@ -653,7 +653,7 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
       rcases h4 with h | ⟨v, t, h⟩ <;> rw [h] <;> rw [hc3e]
     by_cases hce : isAcc = true ∧ ce = true ∧ c4.agreed.ecn = .On
     · have hb : (isAcc && ce && ecnB c2.agreed.ecn) = true := by
-        rw [← hagr4, hce.1, hce.2.1, hce.2.2] <;> rfl
+        rw [← hagr4, hce.1, hce.2.1, hce.2.2]; rfl
       simp only [hb, ↓reduceIte]
       obtain ⟨mask, hm5, -, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
         { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
@@ -670,7 +670,7 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
         · rfl
         · cases hc : ce
           · rfl
-          · rw [← hagr4, hoff hA hc] <;> rfl
+          · rw [← hagr4, hoff hA hc]; rfl
       simp only [hb, Bool.false_eq_true, ↓reduceIte]
       rw [hc5b hoff]
       show (tailEcn c4 sg).ece_owed = (tailEcn c2 sg).ece_owed

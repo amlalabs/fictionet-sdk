@@ -567,7 +567,7 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
           closing_no_text := hrec.2.1.closing_no_text
           synack_ack := hrec.2.1.synack_ack
           seat_reads := hrec.2.1.seat_reads
-          syn_recv_fresh := hrec.2.1.syn_recv_fresh
+          syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_kept hrec.2.1.syn_recv_fresh rfl rfl rfl rfl rfl
           rto_armed := hrec.2.1.rto_armed
           syn_recv_lost := hrec.2.1.syn_recv_lost }
     · exact ⟨hrec.2.2.1.path_sync, hrec.2.2.1.mss_path, hrec.2.2.1.path_floor⟩
