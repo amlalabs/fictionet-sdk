@@ -2281,6 +2281,40 @@ theorem synRecv_unsent_after_deferred_retry {M Bf Rn Rw Ow : Type}
   exact TcpLayerTopTimersTickDeferredReceipt.synRecv_deferred_retry_waiting_fields
     inv rfl state retry notR2 run
 
+private theorem synRecv_unsent_deferred_retry_guard {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
+    (rows : RowsInv mem laws config key s cs l)
+    (selected : SlotSome mem s slot row)
+    (state : row.state = .SynReceived) (maxIss : row.send.max = row.send.iss)
+    (wake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
+    (expiry :
+      (row.ecn.timer_hold = false ∧
+        row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) ∨
+      (row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
+        DeferredDeadlineDue row eff ∧
+        row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val))
+    (noTimeout : ¬ (row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val)) :
+    TickDeferredDue row eff ∨ (TickHeldDeferred row eff ∧ DeferredDeadlineDue row eff) := by
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have empty : row.send.una = row.send.max :=
+    ((rows.syn_una_iss_sync slot row selected four).1 (Or.inr state)).trans maxIss.symm
+  have noFlight : ¬ row.send.una.val < row.send.max.val := by
+    rw [empty]
+    exact Nat.lt_irrefl _
+  have noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row eff := by
+    intro tw
+    exact conn.State.noConfusion (state.symm.trans tw.1)
+  have noClose : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
+    ⟨noTimeout, fun timeout => noFlight timeout.2.2.2.2.2.1⟩
+  rcases expiry with ⟨unheld, reached⟩ | ⟨held, marker, actualDue, reached⟩
+  · exact .inl ⟨noTw, ⟨wake.1, wake.2⟩, noClose, reached, noFlight, unheld⟩
+  · have release : TickEcnRelease row eff :=
+      ⟨noTw, ⟨wake.1, wake.2⟩, noTimeout, reached, noFlight, held⟩
+    exact .inr ⟨⟨release, marker⟩, actualDue⟩
+
 /-- The selected deferred retry receipts cover both expiry branches of an unsent
 SYN-RECEIVED tick and retain the resulting records for the arrival. -/
 theorem synRecv_unsent_deferred_retry_tick_plus {M Bf Rn Rw Ow : Type}
@@ -2315,29 +2349,13 @@ theorem synRecv_unsent_deferred_retry_tick_plus {M Bf Rn Rw Ow : Type}
         (tcpHostForm config.receive_bytes key).At eff.val es ∧
         OnTime (tcpHostForm config.receive_bytes key) l es eff.val eff.val := by
   subst eff
-  have four : HasFourTuple row.state := by rw [state]; trivial
-  have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
-    rows.1 nb due selected
-  have empty : row.send.una = row.send.max :=
-    ((inv.syn_una_iss_sync four).1 (Or.inr state)).trans maxIss.symm
-  have noFlight : ¬ row.send.una.val < row.send.max.val := by
-    rw [empty]
-    exact Nat.lt_irrefl _
-  have noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s.clock := by
-    intro tw
-    exact conn.State.noConfusion (state.symm.trans tw.1)
-  have noClose : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s.clock :=
-    ⟨noTimeout, fun timeout => noFlight timeout.2.2.2.2.2.1⟩
   have receipt : TickRowOut mem laws config key s l h slot row s.clock closed after ∧
       TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key after cs l h
         (slotRecordId slot row) s.clock := by
-    rcases expiry with ⟨unheld, reached⟩ | ⟨held, marker, actualDue, reached⟩
-    · exact deferred.unheld s after cs l h slot row closed rel reads rows nb due selected
-        ⟨noTw, ⟨wake.1, wake.2⟩, noClose, reached, noFlight, unheld⟩ tick
-    · have release : TickEcnRelease row s.clock :=
-        ⟨noTw, ⟨wake.1, wake.2⟩, noTimeout, reached, noFlight, held⟩
-      exact deferred.heldExpiry s after cs l h slot row closed rel reads rows nb due selected
-        ⟨⟨release, marker⟩, actualDue⟩ tick
+    rcases synRecv_unsent_deferred_retry_guard rows.1 selected state maxIss wake expiry noTimeout with
+      unheld | held
+    · exact deferred.unheld s after cs l h slot row closed rel reads rows nb due selected unheld tick
+    · exact deferred.heldExpiry s after cs l h slot row closed rel reads rows nb due selected held tick
   obtain ⟨out, es, kept, atTime, _, cs', reads', rows', nb', due', _, onTime⟩ := receipt
   exact ⟨out, es, cs',
     ⟨kept.kept, kept.clock_inv, kept.host_queue, ⟨cs', reads', rows', nb', due'⟩,
@@ -4327,6 +4345,114 @@ private theorem synRecv_unsent_release_of_due {M Bf Rn Rw Ow : Type}
   · rw [noFlight]
     exact Nat.lt_irrefl _
 
+/-- The SYN retry reaches R2 exactly when the selected row already has at least
+three retries and its SYN retry origin is at least 180 seconds old. -/
+theorem synRecv_r2_hit_iff {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
+    (rows : RowsInv mem laws config key s cs l)
+    (selected : SlotSome mem s slot row) (state : row.state = .SynReceived) :
+    RtoR2Hit row eff ↔
+      3 ≤ row.retrans.retransmissions.val ∧ row.retrans.una_since.val + 180000 ≤ eff.val := by
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have unaIss := (rows.syn_una_iss_sync slot row selected four).1 (.inr state)
+  have limit := rows.retrans_limits_wf slot row selected
+  have finiteLimit : (180000#u64).val < seq.FAR.val := by
+    rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
+    change 180000 < 18446744073709551615
+    omega
+  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have nowBound := TcpLayerTopTimersTickRow.u64_val_le_far eff
+  have count (finite : row.retrans.una_since.val < seq.FAR.val) :
+      (TcpLayerTopTimersTickRto.rtoExpiryCount row).val =
+        min 255 (row.retrans.retransmissions.val + 1) := by
+    rw [TcpLayerTopTimersTickRto.rtoExpiryCount_of_eligible row
+      (by simpa [unaIss] using finite) (by simp [unaIss])]
+    have cap : UScalar.max UScalarTy.U8 = 255 :=
+      UScalar.max_UScalarTy_U8_eq.trans U8.max_eq
+    have one : (1#u8).val = 1 := rfl
+    rw [core.num.U8.saturating_add_val_eq, cap, one]
+  unfold RtoR2Hit
+  simp only [unaIss, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+    ↓reduceIte, limit, threshold, finiteLimit, true_and, ne_self_iff_false, false_and,
+    not_false_eq_true, and_true]
+  change (row.retrans.una_since.val < seq.FAR.val ∧
+      3 < (TcpLayerTopTimersTickRto.rtoExpiryCount row).val ∧
+      180000 ≤ eff.val - row.retrans.una_since.val) ↔ _
+  constructor
+  · rintro ⟨finite, retry, elapsed⟩
+    rw [count finite] at retry
+    omega
+  · rintro ⟨retry, elapsed⟩
+    have finite : row.retrans.una_since.val < seq.FAR.val := by omega
+    exact ⟨finite, by rw [count finite]; omega, by omega⟩
+
+/-- A due deferred retry below R2 keeps the selected unsent row and then
+takes or offers the arrival using its actual reset queue. -/
+theorem arrive_synRecv_unsent_deferred_waiting_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+      (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
+    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key) :
+    SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val ∧
+        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+          row.timers.retransmit.val < seq.FAR) ∧
+        ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
+          (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
+        ¬ (3 ≤ row.retrans.retransmissions.val ∧
+          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) := by
+  have clock : (effNow s now).val = max now.val s.clock.val :=
+    TcpLayerTopTimersChosen.effNow_val s now
+  refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
+  intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
+    ⟨retry, notPacingOnly, belowR2⟩
+  have reached : row.timers.retransmit.val ≤ (effNow s now).val ∧
+      row.timers.retransmit.val < seq.FAR.val := by rwa [clock]
+  have expiry :
+      (row.ecn.timer_hold = false ∧
+        row.timers.retransmit.val ≤ (effNow s now).val ∧
+        row.timers.retransmit.val < seq.FAR.val) ∨
+      (row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
+        DeferredDeadlineDue row (effNow s now) ∧
+        row.timers.retransmit.val ≤ (effNow s now).val ∧
+        row.timers.retransmit.val < seq.FAR.val) := by
+    by_cases hold : row.ecn.timer_hold = true
+    · cases marker : row.retrans.first_handoff with
+      | None => exact (notPacingOnly ⟨hold, .inl marker⟩).elim
+      | Deferred => exact .inr ⟨hold, rfl, Classical.byContradiction (fun future =>
+          notPacingOnly ⟨hold, .inr ⟨marker, future⟩⟩), reached⟩
+    · exact .inl ⟨Bool.eq_false_iff.mpr hold, reached⟩
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have empty : row.send.una = row.send.max :=
+    ((rows.1.syn_una_iss_sync slot row selected four).1 (.inr state)).trans maxIss.symm
+  obtain ⟨_, _, matched, _⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows.1 selected four
+  have idleFar := (synRecv_unsent_idle_far nb selected matched state empty).1
+  have noTimeout : ¬ (row.user_timeout_at.val ≤ (effNow s now).val ∧
+      row.user_timeout_at.val < seq.FAR.val) := by
+    rw [idleFar]
+    exact fun timeout => (Nat.lt_irrefl _) timeout.2
+  have guard := synRecv_unsent_deferred_retry_guard rows.1 selected state maxIss wake expiry noTimeout
+  have notR2 : ¬ RtoR2Hit row (effNow s now) := fun hit =>
+    belowR2 (by rw [← clock]; exact (synRecv_r2_hit_iff rows.1 selected state).mp hit)
+  obtain ⟨out, events, _, afterInv, _, afterRows, afterNb, _, atTick, onTimeTick⟩ :=
+    synRecv_unsent_deferred_retry_tick_plus deferred rel reads rows nb due clock0
+      selected state maxIss wake tick expiry noTimeout
+  have stays := synRecv_unsent_after_deferred_retry rel rows.1 nb due selected state maxIss
+    (by rw [clock0]; exact guard) (by rw [clock0]; exact notR2)
+    (by rw [clock0]; exact tick) (by rw [clock0]; exact out) afterRows.1 afterNb
+  rw [clock0] at stays
+  exact ⟨out, events, afterInv, atTick, onTimeTick, stays⟩
+
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases before the retained retry. -/
 theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -4599,6 +4725,8 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
 #print axioms synRecv_unsent_after_ecn_release
 #print axioms synRecv_unsent_after_deferred_retry
 #print axioms synRecv_unsent_deferred_retry_tick_plus
+#print axioms synRecv_r2_hit_iff
+#print axioms arrive_synRecv_unsent_deferred_waiting_plus
 #print axioms synRecv_unsent_due_tick_plus
 #print axioms synRecvTickInputs_of_synRecv_residual
 #print axioms synRecvTickInputs_of_residual
