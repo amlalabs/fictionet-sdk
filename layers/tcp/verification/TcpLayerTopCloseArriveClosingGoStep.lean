@@ -1063,7 +1063,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
   have hRows := hRowsP.rows
   have hoff : TcpLayerTopRowReads.ShiftOff c :=
-    (hRowsP.reads hslot (by rw [hcs_nm]; simp)).shift_off
+    (hRowsP.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off
   obtain ⟨samp, optRtt, optCong, emitCwndRed, rs, hsamp, hfresh, hreact, hrs, hstep, hok⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
