@@ -41,10 +41,8 @@ set_option autoImplicit false
 namespace TcpLayerTopHandshakeSynRecvCrossingStep
 
 /-- Named: the inputs the two halves of the step still take, for the row `row`
-matched to its last log `inc`, the decoded segment `decoded` read as `seg`,
-and the crossing decision `x`.
+matched to its last log `inc` and the crossing decision `x`.
 
-* `ws`: the decoded Window Scale option is the segment's first one.
 * `awaited`: the log facts of the row awaiting the crossing SYN,ACK.
 * `shiftOff`: no send shift without window scaling.
 * `fresh`: on a row whose Timestamps turn on at the crossing, what the
@@ -53,8 +51,7 @@ and the crossing decision `x`.
   TSopt).
 * `mayMark`: the crossing decision opens no ECN marking the log did not. -/
 structure CrossingStepFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment) (x : Rx) : Prop where
-  ws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?
+    (x : Rx) : Prop where
   awaited : AwaitedLog row inc.proto
   shiftOff : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0
   fresh : row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
@@ -101,6 +98,7 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hseg : SegRel sg seg)
+    (hrep : TcpSegmentRfc.Rep decoded.options seg.options)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -109,7 +107,7 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg.stamps decoded.options.window_scale = ok c')
-    (facts : CrossingStepFacts row inc decoded seg
+    (facts : CrossingStepFacts row inc
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)) :
     ∃ a' : Agreed,
@@ -129,12 +127,15 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         (crossingInc inc a'
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
             rs.queued) segIn.ip) := by
+  have hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head? := by
+    rw [TcpSegmentRfc.wsValues_eq]
+    exact hrep.ws
   obtain ⟨hcross, hsame, hlog⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
-      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin facts.ws facts.awaited facts.shiftOff
+      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin hws facts.awaited facts.shiftOff
   exact ⟨crossingAgreed inc.agreed c', hlog,
     TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run F hRel hRows hNB hslot hsr
-      hcs_nm hm env hseg hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross facts.ws facts.fresh
+      hcs_nm hm env hseg hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross hws facts.fresh
       facts.mayMark⟩
 
 #print axioms synRecvCrossing_step
@@ -205,7 +206,7 @@ def SynRecvCrossingStepInputs : Prop :=
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val) →
-    CrossingStepFacts row inc decoded seg
+    CrossingStepFacts row inc
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)
 
@@ -215,10 +216,10 @@ theorem synRecvCrossingStepOk_of (inputs : SynRecvCrossingStepInputs) : SynRecvC
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast
-    hack_hdr hloc_eq hret hbelow_eq hnet_pair wr hrw hnot env hseg hopen hce' hgen crossing hfin
+    hack_hdr hloc_eq hret hbelow_eq hnet_pair wr hrw hnot env hseg hrep hopen hce' hgen crossing hfin
     hchallenge
   exact synRecvCrossing_step F hRel hR hRows hNB hslot hsr hcs_nm hm hunicast hloc_eq hret hbelow_eq
-    hnet_pair env hseg hgen crossing hfin
+    hnet_pair env hseg hrep hgen crossing hfin
     (inputs F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast
       hack_hdr hloc_eq hret hbelow_eq hnet_pair wr hrw hnot env hseg hopen hce' hgen crossing hfin
       hchallenge)
