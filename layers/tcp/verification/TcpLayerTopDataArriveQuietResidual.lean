@@ -733,7 +733,7 @@ theorem adv_cc_ack_of_no_eceCut
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
@@ -762,7 +762,7 @@ theorem adv_cc_ack_of_no_eceCut
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
-      hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hrfin hgeometry hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   have hc'cong : c'.congestion = c2.congestion := view.2.2.2.2.1
   have hcc : CcAck c.settings.algorithm c.congestion c'.congestion c.send.una.val c.send.max.val := by
@@ -827,7 +827,7 @@ theorem est_adv_reno_reaction_ok_of_no_eceCut
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
@@ -872,7 +872,7 @@ theorem est_adv_reno_reaction_ok_of_no_eceCut
     rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
   have hopen : OpenAck c.congestion c'.congestion c.send.una.val c.send.max.val :=
     (adv_cc_ack_of_no_eceCut hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hlift hadv hnf hno_ent hncut).2 hreno
+      hgeometry hfin hverd hbytes hlift hadv hnf hno_ent hncut).2 hreno
   have hcub : cubicOn (entries inc.log) = false := by
     rw [hmatch0.settings_sync.2.1, hreno]
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (Or.inl hest)
@@ -884,7 +884,7 @@ theorem est_adv_reno_reaction_ok_of_no_eceCut
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
-      hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hrfin hgeometry hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨a0, st0, r0, hs0, hl0, ho0, hi0, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
@@ -900,7 +900,7 @@ theorem est_adv_reno_reaction_ok_of_no_eceCut
   obtain ⟨t_st, -⟩ :=
     est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
-      hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hrfin hgeometry hfin hverd hbytes
   have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
   have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).2.2.2.2.2.2.2.2.2.1
   have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
@@ -978,7 +978,7 @@ theorem est_adv_reno_reaction_ok_of_karn_or_sample
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
@@ -998,7 +998,7 @@ theorem est_adv_reno_reaction_ok_of_karn_or_sample
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false :=
   est_adv_reno_reaction_ok_of_no_eceCut hrel hR hRows hslot hcs_nm hmatch0 hrec env hseg hrst hsyn
-    hack hnet hdst hsrc hrr hgo hrun hest hrfin hnoKept hfin hverd hbytes hlift hadv htv hreno hnf
+    hack hnet hdst hsrc hrr hgo hrun hest hrfin hgeometry hfin hverd hbytes hlift hadv htv hreno hnf
     hno_ent hncut
     (est_adv_honce_of_karn_or_sample hrel hR hslot hcs_nm hmatch0 env hnow hest hadv hkarn_or_samp)
 
@@ -1064,7 +1064,7 @@ theorem est_adv_reno_reaction_ok_of_full_ack_stamps_off
       rw [hfull]
       exact Or.inr ((hmatch0.karn_sync hft).1 hact).2.1
   exact est_adv_reno_reaction_ok_of_karn_or_sample hrel hR hRows hslot hcs_nm hmatch0 hrec env
-    hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin hnoKept hfin hverd hbytes hlift
+    hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes hlift
     hadv htv hreno hnf hno_ent hncut (Or.inr ⟨hoff, hkarn⟩)
 
 open TcpLayerTopDataGeneralGoAdvCongCc (CcAck CubicShape cubicOn_head avoid_tail_zero
@@ -1440,7 +1440,7 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
@@ -1495,7 +1495,7 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
     unfold established
     rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
   have hcc := (adv_cc_ack_of_no_eceCut hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest
-    hrfin hnoKept hfin hverd hbytes hlift hadv hnf hno_ent hncut).1
+    hrfin hgeometry hfin hverd hbytes hlift hadv hnf hno_ent hncut).1
   obtain ⟨hms, hss, hre⟩ := ccAck_frame hcc
   have hcub : cubicOn (entries inc.log) = true := by
     have h := hmatch0.settings_sync.2.1
@@ -1510,7 +1510,7 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
-      hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hrfin hgeometry hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨a0, st0, r0, hs0, hl0, ho0, hi0, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
@@ -1526,7 +1526,7 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
   obtain ⟨t_st, -⟩ :=
     est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
-      hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hrfin hgeometry hfin hverd hbytes
   have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
   have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).2.2.2.2.2.2.2.2.2.1
   have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
@@ -1625,7 +1625,7 @@ theorem est_adv_cubic_reaction_ok_of_slow_start_or_no_grow
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
@@ -1648,7 +1648,7 @@ theorem est_adv_cubic_reaction_ok_of_slow_start_or_no_grow
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false := by
   refine est_adv_cubic_reaction_ok_of_no_eceCut hrel hR hRows hslot hcs_nm hmatch0 hrec env hseg
-    hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin hnoKept hfin hverd hbytes hlift hadv htv
+    hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin hgeometry hfin hverd hbytes hlift hadv htv
     hcub_alg hnf hno_ent hncut (fun _ _ hlt => ?_)
     (est_adv_honce_of_karn_or_sample hrel hR hslot hcs_nm hmatch0 env hnow hest hadv hkarn_or_samp)
   rcases hcw with hle | ⟨hss_le, hgrow⟩
@@ -1689,7 +1689,7 @@ theorem est_adv_cc_reaction_ok_of_karn_or_sample
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
@@ -1714,10 +1714,10 @@ theorem est_adv_cc_reaction_ok_of_karn_or_sample
         false := by
   rcases hcc_cond with hreno | ⟨hcub_alg, hcw⟩
   · exact est_adv_reno_reaction_ok_of_karn_or_sample hrel hR hRows hslot hcs_nm hmatch0 hrec env
-      hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin hgeometry hfin hverd hbytes
       hlift hadv htv hreno hnf hno_ent hncut hkarn_or_samp
   · exact est_adv_cubic_reaction_ok_of_slow_start_or_no_grow hrel hR hRows hslot hcs_nm hmatch0
-      hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin hnoKept hfin hverd
+      hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin hgeometry hfin hverd
       hbytes hlift hadv htv hcub_alg hnf hno_ent hncut hcw hkarn_or_samp
 
 open TcpLayerArrive (bind_ok_inv ok_inj) in
@@ -4964,7 +4964,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
                   (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
                     c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val))))
         · exact est_adv_cc_reaction_ok_of_karn_or_sample hrel hR hRows hslot hcs_nm hmatch0 hrec
-            env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin hnoKept hfin hverd
+            env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd
             hbytes hlift hadv htv hcc.1 hno_ent hncut hcc.2.1 hcc.2.2
         · exact hreact_leaf hcc
       subst hbts
