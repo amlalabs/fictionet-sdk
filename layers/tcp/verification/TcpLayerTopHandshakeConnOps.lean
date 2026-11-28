@@ -142,7 +142,7 @@ theorem initial_window_spec (mss : U64) (hle : mss.val ≤ 65535) :
     obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by scalar_tac))
     refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
     unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
-    rw [if_pos h1v]
+    rw [ite_eq_left h1v]
     scalar_tac
   · have h1v : ¬ (mss.val > 2190) := h1
     simp only [h1, ↓reduceIte]
@@ -152,14 +152,14 @@ theorem initial_window_spec (mss : U64) (hle : mss.val ≤ 65535) :
       obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 3#u64) (y := mss) (by scalar_tac))
       refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
       unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
-      rw [if_neg h1v, if_pos h2v]
+      rw [ite_eq_right h1v, ite_eq_left h2v]
       scalar_tac
     · have h2v : ¬ (mss.val > 1095) := h2
       simp only [h2, ↓reduceIte]
       obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 4#u64) (y := mss) (by scalar_tac))
       refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
       unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
-      rw [if_neg h1v, if_neg h2v]
+      rw [ite_eq_right h1v, ite_eq_right h2v]
       scalar_tac
 
 theorem largest_window_spec :
@@ -818,7 +818,6 @@ theorem agree_full_spec {B E : Type}
       exact hiw_ge
     · show outgoingMss.val ≤ cg.mss.val
       rw [hcg_mss]
-      exact Nat.le_refl _
   · rw [bind_ok]
     obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
     rw [hm]
@@ -828,7 +827,6 @@ theorem agree_full_spec {B E : Type}
     · cases c.ends; rfl
     · show cg.cwnd.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_cw, hcg_mss]
-      exact Nat.le_refl _
     · exfalso
       rw [hss, htm] at hlost
       exact hlost rfl

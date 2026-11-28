@@ -1082,24 +1082,19 @@ theorem synRecvLost_of_fresh {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (syns : (ourSyns inc.proto).any (·.isSynAck) = false) (lost : synLost inc.proto = false) :
     SynRecvLost row inc := by
   intro _
-  refine ⟨fun ha => by rw [syns] at ha; cases ha, fun hl => ?_⟩
+  refine ⟨fun ha => (by rw [syns] at ha; cases ha), fun hl => ?_⟩
   rw [lost, syns] at hl
   simp at hl
 
 /-- The log of a single received segment shows no lost SYN. -/
 theorem synLost_single (x : Rx) : synLost [.received x] = false := by
-  have hone : ∀ f : Rx → Bool, ([x].filter f).length ≤ 1 := by
-    intro f
-    simp only [List.filter_cons, List.filter_nil]
-    split <;> simp
-  have h1 := hone (fun r => r.d.action == .process && r.seg.isInitialSyn)
-  have h2 := hone (fun r => r.d.action == .process && r.seg.isSynAck)
-  have hr : rxs [Event.received x] = [x] := rfl
-  have ho : ourSyns [Event.received x] = [] := rfl
   unfold synLost
-  rw [hr, ho]
-  simp only [List.filter_nil, List.length_nil, Bool.or_eq_false_iff, decide_eq_false_iff_not]
-  exact ⟨⟨⟨by omega, by omega⟩, by omega⟩, by omega⟩
+  change (decide (1 < (([] : List Tx).filter (·.isInitialSyn)).length) ||
+    decide (1 < (([] : List Tx).filter (·.isSynAck)).length) ||
+    decide (1 < ([x].filter fun r => r.d.action == .process && r.seg.isInitialSyn).length) ||
+    decide (1 < ([x].filter fun r => r.d.action == .process && r.seg.isSynAck).length)) = false
+  simp only [List.filter_nil, List.filter_cons, List.length_nil]
+  split <;> split <;> decide
 
 /-! ## `synrecv_max` -/
 
