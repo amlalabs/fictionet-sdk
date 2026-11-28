@@ -1156,3 +1156,6 @@ lean_lib TcpLayerTopTimersPrepareCompose
 
 @[default_target]
 lean_lib TcpLayerTopHandshakeArriveIcmpNoReduce
+
+@[default_target]
+lean_lib TcpLayerTopTimersTickHeldFuture
