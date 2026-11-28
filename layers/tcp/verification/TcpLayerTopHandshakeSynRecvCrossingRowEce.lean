@@ -185,6 +185,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued) = true)
     (hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
+    (hpass : passiveOpen inc.proto = false)
     (hfresh : row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
       row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
       (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
@@ -204,7 +205,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
       (crossingInc inc a'
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip) := by
-  obtain ⟨hsa, hrst, hpass⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross
+  obtain ⟨hsa, hrst⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross
   have hflags : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hrst' : (Flags.ofNat sg.flags.val).rst = false := by
     rw [← hflags]; exact hrst
@@ -237,7 +238,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     env.state hsent env.send_max_lim env.recv_nxt_lim F.text_limit hft hop hrst' hsyn' crossing.awaited
     harr hgen
   exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk F hRel hRows hNB hslot hsr
-    hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws
+    hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
     (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hfresh hmay hquiet
 
 #print axioms synRecvCrossing_procRowOk_of_run
