@@ -254,7 +254,9 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
            (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true then false
        else c.ecn.ece_owed) ∧
     (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
-      c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
+      c'.ecn.cwr_owed = true ∧
+      (TcpLayerTier1.eceDataEnd c.send).val ≤ c'.ecn.reduced_until.val ∧
+      c'.ecn.reduced_until.val ≤ c.send.max.val) ∧
     (¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
       ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
         TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) →
@@ -334,7 +336,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     rw [hu'] at h1
     omega
   -- the walk
-  obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1now, e1rtt, -,
+  obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, -,
       hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, _⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE env.sacked hlim env.cong hopen hgo
       hlift hle
@@ -343,7 +345,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   obtain ⟨fmss, frec, frecov, fdup, -, -⟩ := hframe
   obtain ⟨c21, c22, -, c24, c25, c26⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece (iR := iR) (iM := iM)
-      (eR := eR) (eM := eM) (sg := sg) e1ecn e1tim e1cong e1una e1max e1now e1rtt hecev hcall hskip
+      (eR := eR) (eM := eM) (sg := sg) e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt hecev hcall hskip
   -- `duplicate` on `s2`
   have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [fmss]; exact env.cong.1
   have hguard2 : (s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = sg.window ∧
@@ -416,7 +418,8 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)
     · by_cases hon : c.agreed.ecn = .On
       · obtain ⟨a1, a2⟩ := d34 hF hon
-        rw [hcw, hru, k31]; exact ⟨a1, a2⟩
+        rw [hcw, hru, k31, a2]
+        exact ⟨a1, TcpLayerTier1.eceDataEnd_le_max c.send, Nat.le_refl _⟩
       · have hoff : c.agreed.ecn = .Off := by
           cases h : c.agreed.ecn with
           | On => exact absurd h hon
@@ -425,7 +428,9 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock
           TcpLayerTopDataGeneralGoTextRecv.ecnOn at this
         rw [hoff] at this; simp at this
-    · rw [hcw, hru, k31, d33 hF]; exact c21 hc
+    · obtain ⟨owed, marker⟩ := c21 hc
+      rw [hcw, hru, k31, d33 hF, marker]
+      exact ⟨owed, Nat.le_refl _, TcpLayerTier1.eceDataEnd_le_max c.send⟩
   · rw [hcw, hru, k31, d33 hnf, (c22 hnc).1]; exact ⟨rfl, rfl⟩
   · obtain ⟨a1, a2⟩ := d34 hf hon
     rw [hcw, hru, k31]; exact ⟨a1, a2⟩

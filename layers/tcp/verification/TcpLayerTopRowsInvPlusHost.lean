@@ -2684,7 +2684,7 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
             exact prior.2),
           TcpLayerTopInv.reductionWindow_keep ⟨win, bound⟩
             (by unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl)
-            hsn rfl rfl rfl rfl⟩
+            hsn rfl rfl rfl rfl rfl⟩
       urgent_sync := fun hft => by rw [hent, hurg, hproto, hshape]; exact hm.urgent_sync (hst ▸ hft)
       settings_sync := by rw [hent, hnag, hcub, hr2, hut, hka, hrep, hds, httl, hop, hshape]; exact hm.settings_sync
       settings_reads := by
@@ -4813,7 +4813,7 @@ private theorem rmi_snoc_status_or_setting
             exact hres),
           TcpLayerTopInv.reductionWindow_keep e10
             (by unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl)
-            hsn rfl rfl rfl rfl⟩
+            hsn rfl rfl rfl rfl rfl⟩
       urgent_sync := fun hft => by rw [hent, hurg, hproto, hsc, hpres.send]; exact hrm.urgent_sync (hst ▸ hft)
       settings_sync := by
         rw [hent]
