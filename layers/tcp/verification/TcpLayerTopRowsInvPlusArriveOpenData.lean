@@ -682,7 +682,9 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
         (by
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
-          rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]) }
+          rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
+      karn_after := karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
+        (fun _ _ h => by cases h) }
 
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
@@ -690,6 +692,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowReads row inc)
     (hopen : IsOpenDataState row.state)
+    (hpeer : (peerSyn inc.proto).isSome = true)
     (hxt : x.t = row.now.val)
     (hece : ece = row.ecn.ece_owed)
     (hack_mono : row.ack_owed = true → ak = true)
@@ -758,7 +761,13 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
       fin_ack_owed := finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hack_mono
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv }
+      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
+      awaited_open := awaitedOpen_of_not_synRecv notSynRecv
+      awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv
+      syn_unseen := synUnseen_of_same old.syn_unseen rfl rfl rfl rfl
+      synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
+      shift_off := shiftOff_of_agreed old.shift_off rfl rfl
+      closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl }
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
@@ -766,6 +775,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowRecords (runsLaw laws) row inc)
     (hopen : IsOpenDataState row.state)
+    (hpeer : (peerSyn inc.proto).isSome = true)
     (hne : x.d.action ≠ .process)
     (hxt : x.t = row.now.val)
     (hece : ece = row.ecn.ece_owed)
@@ -784,7 +794,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     RowRecords (runsLaw laws) (owing row ak ow ch ece cm) inc' :=
   ⟨rowRecovery_nonProcess_open old.1 hne hag hlog,
    rowReads_nonProcess_open (mem := mem) (config := config) (key := key)
-     old.2.1 hopen hxt hece hack_mono hchal hag hlog,
+     old.2.1 hopen hpeer hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
    old.2.2.2.of_append id rfl hlog
@@ -879,9 +889,11 @@ theorem arrive_nonProcess_step_records
   have hne := isNonProcessReply_ne_process hact
   have hft : HasFourTuple row.state := open_data_has_four_tuple hopen
   have hne_st := open_data_state_ne hopen
-  have hph_ne : phase inc.agreed inc.proto ≠ .start := by
+  have hphase : phase inc.agreed inc.proto = .synchronized := by
     rw [hmatch0.phase_eq]
     rcases hopen with h0 | h0 | h0 | h0 <;> simp [rowPhase, h0]
+  have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hphase]; nofun
+  have hpeer := TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ hphase
   have hclk := hrel.clock_inv
   have ht_val : t = max now.val s.clock.val := by
     show (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val
@@ -1217,7 +1229,7 @@ theorem arrive_nonProcess_step_records
     hs'_cnt hs'_other hs'_at rfl rfl hne_st.1 hne_st.2.2.1 hnow' hdef'
     (fun _ => ⟨rfl, rfl⟩) (fun _ h0 => by cases h0) rfl hok
     (fun oldRec => rowRecords_nonProcess_open (mem := mem) (config := config) (key := key)
-      oldRec hopen hne hrow_now hece_eq hack_mono hchal_sync rfl hent_inc')
+      oldRec hopen hpeer hne hrow_now hece_eq hack_mono hchal_sync rfl hent_inc')
     (ReopenKept.of_not_synReceived hne_st.2.2.2.1)
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
