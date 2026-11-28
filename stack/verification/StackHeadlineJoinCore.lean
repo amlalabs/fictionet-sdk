@@ -1196,17 +1196,6 @@ theorem iface_reach_joined_of_link_open_api
     (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
-    (tickResidual : ∀ {s : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow}
-          {cs : Nat → List (TcpProtoSpec.HostForm.Inc TcpLayerTopInv.Msg)}
-          {l : List (TcpProtoSpec.HostCalls.CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
-          (now : U64) {i : Usize} {row : fictionet_layer_tcp.conn.Conn Bf Rn},
-          TcpLayerTopRowsInvPlus.TcpTopInvPlus tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey s l h →
-          TcpProtoSpec.HostForm.HostReads (TcpProtoSpec.HostCalls.tcpLocalConfigOf tcpCfg.receive_bytes) tcpKey 0
-            TcpProtoSpec.HostCalls.tcpEndpointConfig (TcpProtoSpec.HostCalls.toHostLog l) cs →
-          TcpLayerTopRowsInvPlus.RowsInvPlus tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey s cs l →
-          TcpLayerTopInv.SlotSome tcpMem s i row →
-          TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ cs i row
-            (TcpLayerTopTimersChosen.effNow s now))
     (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     (matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
@@ -1309,7 +1298,7 @@ theorem iface_reach_joined_of_link_open_api
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.first startTcp
-      synRecvGoInputs dataQuietLeaf closeGoInputs peerFinLeaf tickResidual rowEmitMinimal
+      synRecvGoInputs dataQuietLeaf closeGoInputs peerFinLeaf rowEmitMinimal
       matchedArriveRecords)
     startUdp run
 
@@ -1360,17 +1349,6 @@ theorem stack_reach_joined_of_link_open_api
     (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
-    (tickResidual : ∀ {s : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow}
-          {cs : Nat → List (TcpProtoSpec.HostForm.Inc TcpLayerTopInv.Msg)}
-          {l : List (TcpProtoSpec.HostCalls.CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
-          (now : U64) {i : Usize} {row : fictionet_layer_tcp.conn.Conn Bf Rn},
-          TcpLayerTopRowsInvPlus.TcpTopInvPlus tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey s l h →
-          TcpProtoSpec.HostForm.HostReads (TcpProtoSpec.HostCalls.tcpLocalConfigOf tcpCfg.receive_bytes) tcpKey 0
-            TcpProtoSpec.HostCalls.tcpEndpointConfig (TcpProtoSpec.HostCalls.toHostLog l) cs →
-          TcpLayerTopRowsInvPlus.RowsInvPlus tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey s cs l →
-          TcpLayerTopInv.SlotSome tcpMem s i row →
-          TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ cs i row
-            (TcpLayerTopTimersChosen.effNow s now))
     (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     (matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
@@ -1456,7 +1434,7 @@ theorem stack_reach_joined_of_link_open_api
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp
-      synRecvGoInputs dataQuietLeaf closeGoInputs peerFinLeaf tickResidual rowEmitMinimal
+      synRecvGoInputs dataQuietLeaf closeGoInputs peerFinLeaf rowEmitMinimal
       matchedArriveRecords)
     startUdp run
 

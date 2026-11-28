@@ -2396,12 +2396,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// A FIN at `at`, ahead of RCV.NXT and inside the window: kept when
-    /// held text ends at it, so it is taken once that text joins RCV.NXT
-    /// (RFC 9293 section 3.10.7.4, SHLD-31: "segments with higher beginning
-    /// sequence numbers SHOULD be held for later processing"). The earliest
-    /// retained FIN ends the stream and discards any later held runs. A FIN
-    /// at or past the right window edge is outside the window.
+    /// A FIN at `at`, ahead of RCV.NXT and inside the window: kept at the
+    /// first held run that reaches it, so it is taken once that text joins
+    /// RCV.NXT (RFC 9293 section 3.10.7.4, SHLD-31: "segments with higher
+    /// beginning sequence numbers SHOULD be held for later processing").
+    /// Octets past the peer's FIN cannot be stream data (RFC 9293 sections
+    /// 3.4 and 3.10.7.4), so that run is cut at the FIN and the held runs
+    /// after it are dropped; a run that starts at or after the FIN is
+    /// dropped with them, and then no run reaches the FIN and it is not
+    /// kept. The earliest retained FIN ends the stream. A FIN at or past the
+    /// right window edge is outside the window.
     #[cold]
     #[inline(never)]
     fn hold_fin(&mut self, at: u64) {
@@ -2410,12 +2414,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (at <= next) | (at >= self.incarnation.recv.edge) | ((next <= kept) & (kept <= at)) {
             return;
         }
-        let rows = self.early.rows.as_ref();
         let mut i = 0;
         while i < self.early.len {
-            if rows[i].end == at {
-                self.incarnation.recv_cold.early_fin = at;
-                self.early.len = i + 1;
+            let run = self.early.rows.as_ref()[i];
+            if run.end >= at {
+                if run.start < at {
+                    self.early.rows.as_mut()[i].end = at;
+                    self.incarnation.recv_cold.early_fin = at;
+                    self.early.len = i + 1;
+                } else {
+                    self.incarnation.recv_cold.early_fin = FAR;
+                    self.early.len = i;
+                    self.refresh_cold_mask();
+                }
                 return;
             }
             i += 1;

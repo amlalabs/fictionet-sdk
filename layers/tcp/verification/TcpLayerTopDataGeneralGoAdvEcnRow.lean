@@ -251,17 +251,17 @@ of the last reduction runs (`reduced_until` above SND.UNA, or no new data
 sent past it), the log has a last reduction at offset `off`; while SND.UNA is
 below `reduced_until`, either no new data went out since that reduction or
 the acknowledged stream offset plus the octets up to `reduced_until` is at
-most `off`; and while SND.MAX is at most `reduced_until`, no new data went
-out since it. (A FIN in the window counts in `reduced_until` but not in the
-data offsets, hence the first disjunct.) With these the window carries across
-an ACK that moves SND.UNA. -/
+most `off`; and while the end of sent data is at most `reduced_until`, no
+new data went out since it. A sent FIN can count in `reduced_until` while
+contributing no data, which accounts for the first disjunct. These facts
+carry the window across an ACK that moves SND.UNA. -/
 def ReductionWindow {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
+  (c.send.una.val < c.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
     ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
       (c.send.una.val < c.ecn.reduced_until.val →
         sentNew inc.agreed (entries inc.log) ≤ off ∨
         ackedStreamOffset inc.agreed inc.proto + (c.ecn.reduced_until.val - c.send.una.val) ≤ off) ∧
-      (c.send.max.val ≤ c.ecn.reduced_until.val → sentNew inc.agreed (entries inc.log) ≤ off)
+      ((TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val → sentNew inc.agreed (entries inc.log) ≤ off)
 
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -281,7 +281,7 @@ theorem adv_reduction_window_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hes0 : ∀ e ∈ es0, AdvQuiet e)
     (huna : c.send.una.val ≤ c'.send.una.val)
     (hspan : c'.send.una.val - c.send.una.val < 2147483648)
-    (hmax : c'.send.max = c.send.max)
+    (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin)
     (hcase : (red = false ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
         c'.ecn.reduced_until = c.ecn.reduced_until) ∨
       (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max ∧
@@ -318,11 +318,12 @@ theorem adv_reduction_window_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
       rw [TcpLayerTopDataRfc.proj_append, advQuiet_proj hes0,
         show proj (optCwnd false t0 : List (Entry Msg)) = [] from rfl, List.append_nil,
         List.append_nil]
-    rw [hlog, hpr, hs0, hc2, hmax]
-    rw [hc2, hmax] at hg
+    have dataEnd := TcpLayerTier1.eceDataEnd_congr hfin hmax
+    rw [hlog, hpr, hs0, hc2, dataEnd]
+    rw [hc2, dataEnd] at hg
     rcases hl0 with hkeep | hset
     · have hg0 : c.send.una.val < c.ecn.reduced_until.val ∨
-          c.send.max.val ≤ c.ecn.reduced_until.val :=
+          (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val :=
         hg.imp (fun h => Nat.lt_of_le_of_lt huna h) id
       obtain ⟨off, hlro, h1, h2⟩ := hE hg0
       refine ⟨off, by rw [hkeep]; exact hlro, fun hlt => ?_, h2⟩
@@ -394,7 +395,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     (hagr : c'.agreed = c.agreed)
     (huna : c.send.una.val ≤ c'.send.una.val)
     (hspan : c'.send.una.val - c.send.una.val < 2147483648)
-    (hmax : c'.send.max = c.send.max)
+    (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin)
     (hece : c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
@@ -410,7 +411,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       (entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd red t0))).rto ≤
         (c'.rtt.rto.val : Rat))
     (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
-      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
+      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
@@ -432,10 +433,11 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
   have hprojRs : proj (es0 ++ optCwnd red t0) = proj (optCwnd red t0 : List (Entry Msg)) := by
     rw [TcpLayerTopDataRfc.proj_append, advQuiet_proj hes0, List.nil_append]
   obtain ⟨o1, o2, o3, o4, o5, o6, o7, o9, hE, hru⟩ := hm.ecn_sync hft
-  have hRW := adv_reduction_window_row (t0 := t0) hU huna' hes0 huna hspan hmax hcase hE
+  have hRW := adv_reduction_window_row (t0 := t0) hU huna' hes0 huna hspan hmax hfin hcase hE
   unfold ReductionWindow at hRW
-  rw [hent, hproto, hagrI, hmax] at hRW
-  rw [hent, hproto, hagrI, hagr, hmax]
+  have dataEnd := TcpLayerTier1.eceDataEnd_congr hfin hmax
+  rw [hent, hproto, hagrI, dataEnd] at hRW
+  rw [hent, hproto, hagrI, hagr, hmax, dataEnd]
   have hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly (proj (es0 ++ optCwnd red t0)) :=
     TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hrsR
   -- the protocol observers
@@ -511,7 +513,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     · subst h0
       rw [hc2] at hg
       have hg0 : c.send.una.val < c.ecn.reduced_until.val ∨
-          c.send.max.val ≤ c.ecn.reduced_until.val :=
+          (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val :=
         hg.imp (fun h => Nat.lt_of_le_of_lt huna h) id
       obtain ⟨off, hlro, h1, h2⟩ := hE hg0
       rw [show entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd false t0) =
@@ -560,7 +562,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
         rw [hproj] at hmay
         have hon : c.agreed.ecn = .On := o2 hmay
         have hng : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
-            c.send.max.val ≤ c.ecn.reduced_until.val) := by
+            (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) := by
           intro g; rw [o7 g] at hred; cases hred
         obtain ⟨hcw0, hsm0⟩ := adv_ecn_prior_window hm hft before cv hcv
         have hfl : c.congestion.cwnd.val ≤ c.congestion.mss.val := by omega
@@ -700,7 +702,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
       (entries inc.log ++ Entry.received x m :: es0)).rto ≤ (c'.rtt.rto.val : Rat))
     (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
-      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
+      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
@@ -881,7 +883,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         rw [hproj] at hmay
         have hon : c.agreed.ecn = .On := o2 hmay
         have hng : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
-            c.send.max.val ≤ c.ecn.reduced_until.val) := by
+            (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) := by
           intro g; rw [o7 g] at hred; cases hred
         obtain ⟨hcw0, hsm0⟩ := adv_ecn_prior_window hm hft before cv hcv
         have hfl : c.congestion.cwnd.val ≤ c.congestion.mss.val := by omega

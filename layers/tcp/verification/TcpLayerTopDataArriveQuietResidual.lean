@@ -1784,6 +1784,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨e1ecn, e1cong, e1una, e1max, finKept, ecnKept, e1st, e1has, e1last, e1iss⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee : e = self1.agreed.ecn ∧ (b2 = true ↔ self1.agreed.ecn = .On) := by
     cases hk : self1.agreed.ecn <;> rw [hk] at he <;>
@@ -1803,10 +1804,10 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
     · cases hc' : c.agreed.ecn
       · simp [ecnOn, hc']
       · exfalso
-        have := hee2.mpr (by rw [hself1.2.2.2.2.1, hc'])
+        have := hee2.mpr (by rw [ecnKept, hc'])
         rw [hk] at this; cases this
     · have := hee2.mp hk
-      rw [hself1.2.2.2.2.1] at this
+      rw [ecnKept] at this
       simp [ecnOn, this]
   obtain ⟨self2, h2, hgo⟩ := bind_ok_inv hgo
   rw [hs1eta] at h2
@@ -1820,13 +1821,11 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
           (TcpLayerTier1.eceDataEnd self1.incarnation.send).val ≤ self1.incarnation.ecn.reduced_until.val := by
         change self1.send.una.val < self1.ecn.reduced_until.val ∨
           (TcpLayerTier1.eceDataEnd self1.send).val ≤ self1.ecn.reduced_until.val
-        rw [hself1.2.2.1, hself1.1,
-          TcpLayerTier1.eceDataEnd_congr hself1.2.2.2.2.1 hself1.2.2.2.1]
+        rw [e1una, e1ecn, TcpLayerTier1.eceDataEnd_congr finKept e1max]
         exact hg
       exact ((TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2).1 hg1).symm
     · exact ok_inj h2
   subst hs2eq
-  obtain ⟨e1ecn, e1cong, e1una, e1max, _, _, e1st, e1has, e1last, e1iss⟩ := hself1
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hnoadv : ((self1.send.una < c.send.una) && (c.send.una <= self1.send.max)) = false := by
     rw [e1una]; simp
@@ -1976,7 +1975,7 @@ theorem same_ack_no_eceCut_not_fast_quietReaction_nil {B E : Type}
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   have hc'cong : c'.congestion = c2.congestion := view.2.2.2.2.1
-  obtain ⟨-, -, -, -, -, -, r4, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, r4, -⟩ :=
     same_ack_ecn_row lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hak
   have hru : c'.ecn.reduced_until = c.ecn.reduced_until := (r4 hncut hquiet).2
@@ -2215,7 +2214,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     by_contra notPast
     have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
     rcases states same with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hret_no_cut⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hret_no_cut⟩ :=
     same_ack_ecn_row (x := x) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes hak

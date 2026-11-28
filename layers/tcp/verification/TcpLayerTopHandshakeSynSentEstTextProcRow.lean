@@ -347,8 +347,11 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     · split at finRun
       · obtain ⟨positionFin, _, finRun⟩ := TcpLayerArrive.bind_ok_inv finRun
         rcases TcpLayerTier1.hold_fin_cases iR iM eR eM body next positionFin finRun with
-          same | ⟨_, held, _, _⟩
+          same | ⟨_, _, held, _, _⟩ | ⟨_, _, -, held, _⟩
         · rw [same]; exact ⟨TextKeep.refl lwB _, bodyBound⟩
+        · rw [held]
+          exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _,
+            rfl, rfl⟩, bodyBound⟩
         · rw [held]
           exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _,
             rfl, rfl⟩, bodyBound⟩
