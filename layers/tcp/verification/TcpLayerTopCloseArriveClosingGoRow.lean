@@ -1,15 +1,16 @@
-import TcpLayerTopCloseArriveClosingGoTail
+import TcpLayerTopCloseArriveClosingGoTailAny
 import TcpLayerTopDataGeneralProcRow
 
 /-! # Row clauses of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRow`)
 
 RFC 9293 section 3.10.7.4. On a CLOSING or LAST-ACK row whose ACK check
 answered `Go` (the ACK left CLOSING or LAST-ACK in place, or acknowledged our
-FIN in CLOSING: "enter the TIME-WAIT state"), and an acceptable segment, the
+FIN in CLOSING: "enter the TIME-WAIT state"), and any segment the ACK check takes (acceptable,
+or outside the window with the zero-window allowance, with or without a FIN), the
 processed row `c'` is read from the ACK check
 (`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec`, any of
 the six open states) and the receive tail
-(`TcpLayerTopCloseArriveClosingGoTail.close_tail_keep`).
+(`TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any`).
 
 `close_go_row_clauses`: the clauses of `ProcRowOk` for `c'` that need neither
 the log nor the ACK check's timers, each stated as `ProcRowOk` states it:
@@ -60,15 +61,18 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
     (hack : seg.header.flags.ack = true)
-    (hverd : rxVerd c seg = .accept)
+    (hverd : rxVerd c seg = .accept ∨
+      (rxVerd c seg = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((seg.header.seq = rxRcvNxt c ∧
+            (seg.header.flags.ack = true ∨ seg.header.flags.urg = true)) ∨
+         (seg.header.seq = rxRcvNxt c + 1 ∧ seg.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c'))
-    (hnotw : seg.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+        ok (arrive.Reply.None, c')) :
     (c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait) ∧
     c'.owes = true ∧
     -- RowsInv, at the slot
@@ -140,9 +144,10 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       c'.timers.persist ≠ seq.FAR ∨
       seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
     (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
-  obtain ⟨-, hst2, -, hshape, -, -, -, -, -, -, -, hsound', -, -, howes', -, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep (bufLaw laws) (runsLaw laws) env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, hst2, k_st, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -, -, -, hsound', -, -,
+    howes'⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -185,7 +190,8 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       c'.send = c2.send ∧ c'.recv_buffer = c2.recv_buffer ∧ c'.retrans = c2.retrans ∧
       c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧
       c'.rtt_config = c2.rtt_config ∧ c'.recv = c2.recv ∧ c'.early = c2.early := by
-    rw [hshape]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    refine ⟨k_st, ?_⟩
+    rw [hshape]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hst' : c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait := by
     rw [k.1]; exact hst2
   have hnc' : c'.state ≠ .Closed := by
