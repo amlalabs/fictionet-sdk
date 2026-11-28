@@ -504,8 +504,9 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
-    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
+    (hiu : c.send.iss.val < c.send.una.val) {step : arrive.Step}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
     (hnf : c.congestion.recovery ≠ .Fast)
@@ -533,7 +534,6 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       change ¬ c.send.max.val < ack.val
       omega
     simp [below, above]
-  have notSynReceived : c.state ≠ .SynReceived := by rw [hest]; intro h; cases h
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩
     rw [same] at hiu
@@ -545,8 +545,12 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
-  rw [show c.incarnation.state = .Established from hest] at hgo
-  simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
+  obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo
+  have stateResult : (st, timeWait) = (c.incarnation.state, false) := by
+    cases read : c.incarnation.state <;> rw [read] at stateRun <;>
+      first | exact False.elim (notTimeWait read) | exact (ok_inj stateRun).symm
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj stateResult
+  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
   obtain ⟨⟨s1, b1⟩, hs1, hgo⟩ := bind_ok_inv hgo
   have hs1e : s1 = c.agreed.sack := by
     cases hk : c.agreed.sack <;> rw [hk] at hs1 <;> exact (Prod.mk.inj (ok_inj hs1)).1.symm
@@ -555,14 +559,13 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
   simp only [uncurry_apply_pair] at hgo
   have hself1 : self1.congestion = c.congestion ∧ ColdKeep c self1 ∧
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.settings = c.settings ∧
-      self1.state = .Established ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.ecn = c.ecn ∧
+      self1.state = c.state ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.ecn = c.ecn ∧
       (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
       obtain ⟨learned', sk, segments, mask, hrun, _, _, _, sound⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
-            incarnation.state := conn.State.Established,
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
             incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
           sack sack_len _ hsacked hlim
@@ -572,7 +575,7 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, sound.2⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2⟩
-  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Echo, s1Rx⟩ := hself1
+  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, _, s1Ecn, s1Echo, s1Rx⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hb2 : e = c.agreed.ecn ∧
       b2 = (match c.agreed.ecn with | .Off => false | .On => true) := by
@@ -610,7 +613,6 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     have k := LossKeep.cold_left s1Cold hk3
     rwa [s1Max] at k
   have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
-  have hst3 : self3.state = .Established := advanceFrame.2.1.trans s1State
   have entryMss : self3.congestion.mss.val ≤ 65535 := by
     rw [hc3, cc_step_mss hcg]
     exact s1Cong ▸ hmss
@@ -635,14 +637,8 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
         · exact keep (ok_inj entryRun).symm
       · exact keep (ok_inj entryRun).symm
     · exact keep (ok_inj entryRun).symm
-  have enteredState : entered.state = .Established := entry.1.trans hst3
   have hrest : CcKeep entered c2 ∧ c2.sacked = entered.sacked := by
     obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
-    have s4 : self4.state = .Established := by
-      split at h4
-      · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-        exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ h4).2.1.trans enteredState
-      · rw [← ok_inj h4]; exact enteredState
     have e4 : CcKeep entered self4 ∧ self4.sacked = entered.sacked := by
       split at h4
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
@@ -663,12 +659,9 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
         rw [hrun] at h6
         rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
       · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-    have s5 : self5.state = .Established := by
-      split at h5
-      · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h5).2.1.trans s4
-      · rw [← ok_inj h5]; exact s4
-    rw [after_ack_est hgo (by rw [e6.2.1]; exact s5)]
-    exact ⟨(e4.1.trans e5.1).trans e6.1, e6.2.2.trans (e5.2.trans e4.2)⟩
+    have final := after_ack_cc hgo
+    exact ⟨((e4.1.trans e5.1).trans e6.1).trans final.1,
+      final.2.trans (e6.2.2.trans (e5.2.trans e4.2))⟩
   refine ⟨bytes, cg, self3, entered, ?_, hc3, hk3c, he3.trans s1Echo,
     advanceFrame.2.2,
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
@@ -699,7 +692,8 @@ theorem adv_open_congestion_cc (lwE : PoolProofs.Lawful eR eM)
       c2.congestion = cg ∧ LossKeep c c2 ack c.send.max ∧ c2.ecn = c.ecn := by
   obtain ⟨bytes, cg, beforeEntry, afterEntry, openAck, beforeCong, beforeCold, beforeEcn, _, _, _, _,
     tail, same | ⟨_, entered⟩⟩ :=
-    adv_ack_congestion_cases_cc lwE hsacked hlim hmss hest hiu hgo hlift hadv hle hnf hnoece hcms
+    adv_ack_congestion_cases_cc lwE hsacked hlim hmss
+      (by rw [hest]; intro no; cases no) (by rw [hest]; intro no; cases no) hiu hgo hlift hadv hle hnf hnoece hcms
   · subst afterEntry
     exact ⟨bytes, cg, openAck, tail.1.trans beforeCong,
       LossKeep.cold_right beforeCold (ColdKeep.of_eq tail.2.1), tail.2.2.trans beforeEcn⟩
@@ -892,8 +886,9 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
-    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
+    (hiu : c.send.iss.val < c.send.una.val) {step : arrive.Step}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
     (hnf : c.congestion.recovery ≠ .Fast)
@@ -921,7 +916,6 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       change ¬ c.send.max.val < ack.val
       omega
     simp [below, above]
-  have notSynReceived : c.state ≠ .SynReceived := by rw [hest]; intro h; cases h
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩
     rw [same] at hiu
@@ -933,8 +927,12 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
-  rw [show c.incarnation.state = .Established from hest] at hgo
-  simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
+  obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := bind_ok_inv hgo
+  have stateResult : (st, timeWait) = (c.incarnation.state, false) := by
+    cases read : c.incarnation.state <;> rw [read] at stateRun <;>
+      first | exact False.elim (notTimeWait read) | exact (ok_inj stateRun).symm
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj stateResult
+  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
   obtain ⟨⟨s1, b1⟩, hs1, hgo⟩ := bind_ok_inv hgo
   have hs1e : s1 = c.agreed.sack := by
     cases hk : c.agreed.sack <;> rw [hk] at hs1 <;> exact (Prod.mk.inj (ok_inj hs1)).1.symm
@@ -943,14 +941,13 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   simp only [uncurry_apply_pair] at hgo
   have hself1 : self1.congestion = c.congestion ∧ ColdKeep c self1 ∧
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.settings = c.settings ∧
-      self1.state = .Established ∧ self1.agreed.ecn = c.agreed.ecn ∧
+      self1.state = c.state ∧ self1.agreed.ecn = c.agreed.ecn ∧
       self1.cc = c.cc := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
       obtain ⟨learned', sk, segments, mask, hrun, _, _, _, _⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
-            incarnation.state := conn.State.Established,
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
             incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
           sack sack_len _ hsacked hlim
@@ -996,7 +993,6 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     rwa [show self2.send.max = c.send.max from
       (congrArg conn.Sending.max send2).trans s1Max] at k
   have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
-  have hst3 : self3.state = .Established := advanceFrame.2.1.trans (state2.trans s1State)
   have entryMss : self3.congestion.mss.val ≤ 65535 := by
     rw [hc3]
     show self2.congestion.mss.val ≤ 65535
@@ -1023,14 +1019,8 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
         · exact keep (ok_inj entryRun).symm
       · exact keep (ok_inj entryRun).symm
     · exact keep (ok_inj entryRun).symm
-  have enteredState : entered.state = .Established := entry.1.trans hst3
   have hrest : CcKeep entered c2 ∧ c2.sacked = entered.sacked := by
     obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
-    have s4 : self4.state = .Established := by
-      split at h4
-      · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-        exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ h4).2.1.trans enteredState
-      · rw [← ok_inj h4]; exact enteredState
     have e4 : CcKeep entered self4 ∧ self4.sacked = entered.sacked := by
       split at h4
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
@@ -1051,12 +1041,9 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
         rw [hrun] at h6
         rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
       · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-    have s5 : self5.state = .Established := by
-      split at h5
-      · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h5).2.1.trans s4
-      · rw [← ok_inj h5]; exact s4
-    rw [after_ack_est hgo (by rw [e6.2.1]; exact s5)]
-    exact ⟨(e4.1.trans e5.1).trans e6.1, e6.2.2.trans (e5.2.trans e4.2)⟩
+    have final := after_ack_cc hgo
+    exact ⟨((e4.1.trans e5.1).trans e6.1).trans final.1,
+      final.2.trans (e6.2.2.trans (e5.2.trans e4.2))⟩
   refine ⟨self2.congestion, self3, entered, ?_, ?_, hc3, hk3c,
     advanceFrame.2.2,
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
@@ -1088,7 +1075,8 @@ theorem adv_ece_congestion (lwE : PoolProofs.Lawful eR eM)
       LossKeep c c2 ack c.send.max := by
   obtain ⟨ce, beforeEntry, afterEntry, frame, round, beforeCong, beforeCold, _, _, _, _, tail,
     same | ⟨_, entered⟩⟩ :=
-    adv_ack_congestion_cases_ece lwE hsacked hlim hwfc hest hiu hgo hlift hadv hle hnf hon hece
+    adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
+      (by rw [hest]; intro no; cases no) (by rw [hest]; intro no; cases no) hiu hgo hlift hadv hle hnf hon hece
   · subst afterEntry
     exact ⟨ce, frame, round, tail.1.trans beforeCong,
       LossKeep.cold_right beforeCold (ColdKeep.of_eq tail.2.1)⟩
