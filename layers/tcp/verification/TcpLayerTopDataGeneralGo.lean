@@ -1079,7 +1079,8 @@ theorem third_duplicate_ack_history (lwB : PoolProofs.Lawful iR iM)
     omega
   have hack_una := huna.trans env.snd_una.symm
   have hdup : isDuplicateAck inc.agreed inc.proto x = true := by
-    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss
+      (by unfold established at hest; exact ((Bool.and_eq_true _ _).mp hest).2) hsyn hfin]
     simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
     exact hne
   have hold_count : dupAcks inc.agreed (entries inc.log) = 2 := by
@@ -1301,7 +1302,8 @@ theorem third_duplicate_enters_fast (lwB : PoolProofs.Lawful iR iM)
     omega
   have hack_una := huna.trans env.snd_una.symm
   have hdup : isDuplicateAck inc.agreed inc.proto x = true := by
-    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss
+      (by unfold established at hest; exact ((Bool.and_eq_true _ _).mp hest).2) hsyn hfin]
     simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
     exact hne
   obtain ⟨_, _, _, _, hcount_sync, hrec, _⟩ := hm.cong_sync hft hest

@@ -2089,6 +2089,7 @@ theorem same_ack_isDuplicateAck (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     {rs : ReceiveState} {x : Rx}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hiu : c.send.iss.val < c.send.una.val)
     (hflight : c.send.una.val < c.send.max.val)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
@@ -2113,8 +2114,11 @@ theorem same_ack_isDuplicateAck (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     rw [he, UInt32.sub_self] at hdiff
     simp at hdiff
     omega
+  have hsa : (sndState inc.agreed inc.proto).synAcked = true := by
+    rw [(hm.snd_sync hft (Nat.lt_trans hiu hflight)).2.2.2.1]
+    exact decide_eq_true hiu
   have hack_una := huna.trans env.snd_una.symm
-  rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+  rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsa hsyn hfin]
   simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
   exact hne
 
@@ -2224,7 +2228,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           exact List.eq_nil_of_length_eq_zero h.symm
         have hwin : x.seg.header.window = UInt16.ofNat c.last_rx_ack_window.val := by
           rw [hseg.window, hA.2.2.2.2]
-        exact ⟨same_ack_isDuplicateAck lwB lwE env hm hft hA.2.2.1 hact hack hsyn hfin hempty hak
+        exact ⟨same_ack_isDuplicateAck lwB lwE env hm hft hiu hA.2.2.1 hact hack hsyn hfin hempty hak
           hA.2.2.2.1 hwin, hcf⟩
       · left
         rw [hnf hcf]; exact fcw
@@ -2408,7 +2412,10 @@ theorem same_ack_dup_iff (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   · intro hd
     have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
       rw [(hm.snd_sync hft (by have := env.una_le_max; omega)).1]; rfl
-    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin] at hd
+    have hsa : (sndState inc.agreed inc.proto).synAcked = true := by
+      rw [(hm.snd_sync hft (by have := env.una_le_max; omega)).2.2.2.1]
+      exact decide_eq_true hiu
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsa hsyn hfin] at hd
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hd
     obtain ⟨⟨⟨hne, hempty⟩, -⟩, hwin⟩ := hd
     have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
@@ -2445,7 +2452,7 @@ theorem same_ack_dup_iff (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       rw [ht] at h
       simp only [List.isEmpty_iff]
       exact List.eq_nil_of_length_eq_zero h.symm
-    exact same_ack_isDuplicateAck lwB lwE env hm hft hfl hact
+    exact same_ack_isDuplicateAck lwB lwE env hm hft hiu hfl hact
       hack hsyn hfin hempty hak hhas (by rw [hseg.window, hlast])
 
 
