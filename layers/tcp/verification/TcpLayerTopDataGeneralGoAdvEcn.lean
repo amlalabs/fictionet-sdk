@@ -61,11 +61,11 @@ theorem TailKeep.trans {x y z : conn.Conn B E} (h1 : TailKeep x y) (h2 : TailKee
 
 theorem TailKeep.refl (x : conn.Conn B E) : TailKeep x x := ⟨rfl, rfl, rfl⟩
 
-/-- A completed ACK that stays out of TIME-WAIT keeps the ECN, RTO and RTT
-readbacks of the ACK stage, including FIN-WAIT-1 advancing to FIN-WAIT-2. -/
-theorem after_ack_go_tk {x d : conn.Conn B E}
-    (run : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d))
-    (notTimeWait : d.state ≠ .TimeWait) : TailKeep x d := by
+/-- The ACK tail preserves ECN even when it enters TIME-WAIT. That
+transition may replace the retransmission timer. -/
+theorem after_ack_go_ecn {x d : conn.Conn B E}
+    (run : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
+    d.ecn = x.ecn ∧ (d.state ≠ .TimeWait → TailKeep x d) := by
   obtain ⟨step, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
   rw [run] at eqRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
@@ -74,19 +74,20 @@ theorem after_ack_go_tk {x d : conn.Conn B E}
     by_cases isFinWait : x.state = .FinWait1
     · obtain ⟨_, off, on⟩ := finWait isFinWait
       cases idle : x.incarnation.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl⟩
+      | Off => rw [off idle]; exact ⟨rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
       | On =>
         obtain ⟨idleAt, wake, rfl, _, _⟩ := on idle
-        exact ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
     · by_cases isClosing : x.state = .Closing
       · obtain ⟨_, timers, eq, _⟩ := closing isClosing
-        exact False.elim (notTimeWait (by rw [eq]))
+        rw [eq]
+        exact ⟨rfl, fun notTimeWait => (notTimeWait rfl).elim⟩
       · by_cases isLastAck : x.state = .LastAck
         · exact False.elim (by cases (lastAck isLastAck).1)
         · rw [(other isFinWait isClosing isLastAck).2]
-          exact .refl x
+          exact ⟨rfl, fun _ => TailKeep.refl x⟩
   · rw [(noFin acked).2]
-    exact .refl x
+    exact ⟨rfl, fun _ => TailKeep.refl x⟩
 
 theorem refresh_cold_mask_tk {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : TailKeep x d := by
@@ -514,16 +515,15 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (notTimeWait : c.state ≠ .TimeWait)
     (hiss_una : c.send.iss.val ≤ c.send.una.val)
     (hgo : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (.Go, c2))
-    (keptOpen : c2.state ≠ .TimeWait)
-    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
-    (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val) :
+    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val) :
     c2.ecn.ece_owed = c.ecn.ece_owed ∧
     (eceCut c seg → c2.ecn.cwr_owed = true ∧ c2.ecn.reduced_until = c.send.max) ∧
     (¬ eceCut c seg → c2.ecn.cwr_owed = c.ecn.cwr_owed ∧
       c2.ecn.reduced_until = c.ecn.reduced_until) ∧
     (c.ecn.timer_hold = true → c2.ecn.timer_hold = true) ∧
     (eceCut c seg → c.congestion.cwnd.val ≤ c.congestion.mss.val → c2.ecn.timer_hold = true) ∧
-    (c2.ecn.timer_hold = true →
+    (c2.state ≠ .TimeWait → c.now.val + c.rtt.rto.val < seq.FAR.val →
+      c2.ecn.timer_hold = true →
       (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c2.timers.retransmit.val) ∧
       (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val ≤
         c2.timers.retransmit.val ∧
@@ -703,7 +703,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         · rw [← ok_inj entryRun]; exact TailKeep.refl _
       · rw [← ok_inj entryRun]; exact TailKeep.refl _
     · rw [← ok_inj entryRun]; exact TailKeep.refl _
-  have hrest : TailKeep entered c2 := by
+  have hrest : c2.ecn = entered.ecn ∧ (c2.state ≠ .TimeWait → TailKeep entered c2) := by
     obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
     have e4 : TailKeep entered self4 := by
       split at h4
@@ -725,11 +725,11 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         rw [hrun] at h6
         rw [← ok_inj h6]; exact ⟨rfl, rfl, rfl⟩
       · rw [← ok_inj h6]; exact TailKeep.refl _
-    exact ((e4.trans e5).trans e6).trans (after_ack_go_tk hgo keptOpen)
-  obtain ⟨k1, k2, k3⟩ := e9.trans hrest
-  have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 self3 := by
-    unfold TcpLayerTopCloseSpec.connRtoU64; rw [k3]
-  refine ⟨?_, fun hc => ?_, fun hnc => ?_, fun h => ?_, fun hc hcw => ?_, fun h => ?_⟩
+    have early := (e4.trans e5).trans e6
+    have after := after_ack_go_ecn hgo
+    exact ⟨after.1.trans early.1, fun notTimeWait => early.trans (after.2 notTimeWait)⟩
+  have k1 := hrest.1.trans e9.1
+  refine ⟨?_, fun hc => ?_, fun hnc => ?_, fun h => ?_, fun hc hcw => ?_, fun notTimeWait hclock h => ?_⟩
   · rw [k1, d1, f10, e1ecn]
   · rw [k1, d1]; exact f14 hc
   · rw [k1, d1]
@@ -738,7 +738,11 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     exact ⟨rfl, rfl⟩
   · rw [k1, d1]; exact f11 (by rw [e1ecn]; exact h)
   · rw [k1, d1]; exact f16 hc hcw
-  · have hh2 : self2.ecn.timer_hold = true := by rw [← d1, ← k1]; exact h
+  · obtain ⟨_, k2, k3⟩ := e9.trans (hrest.2 notTimeWait)
+    have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 self3 := by
+      unfold TcpLayerTopCloseSpec.connRtoU64
+      rw [k3]
+    have hh2 : self2.ecn.timer_hold = true := by rw [← d1, ← k1]; exact h
     obtain ⟨m1, m2, m3⟩ := d3 hh2
     have hn2 : self2.now = c.now := f4.trans e1now
     rw [hn2] at m2 m3
@@ -810,8 +814,10 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
   rw [wrapper notInitial] at hgo
-  exact accept_ack_ecn_walk lwB lwE hcms hsend_buf hsacked hiss_lo hmlim hwfc hvalid hbound
-    hflight notTimeWait (Nat.le_of_lt hiu) hgo keptOpen hadv hle hclock
+  obtain ⟨echo, cut, quiet, holds, small, timer⟩ :=
+    accept_ack_ecn_walk lwB lwE hcms hsend_buf hsacked hiss_lo hmlim hwfc hvalid hbound
+      hflight notTimeWait (Nat.le_of_lt hiu) hgo hadv hle
+  exact ⟨echo, cut, quiet, holds, small, timer keptOpen hclock⟩
 
 #print axioms adv_ecn_walk
 
@@ -989,11 +995,11 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     intro h
     rw [tc3]; exact w4 h
   · -- the timer under the hold moved only later
-    intro h hnf
+    intro _ h hnf
     rw [sameTimer]
     exact (w6 (w4 h)).1 hnf
   · -- a held timer is set
-    intro h
+    intro _ h
     rw [tc3] at h
     rw [sameTimer]
     rcases (w6 h).2.2 with he | hne
@@ -1004,7 +1010,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       omega
     · exact hne
   · -- an ECN-Echo at one segment of window sets the hold and resets the timer
-    intro hece hon hng hcw
+    intro _ hece hon hng hcw
     have hh2 := w7 (hcut_of hece hon hng) hcw
     refine ⟨by rw [tc3]; exact hh2, ?_⟩
     have hr := (w6 hh2).2.1
