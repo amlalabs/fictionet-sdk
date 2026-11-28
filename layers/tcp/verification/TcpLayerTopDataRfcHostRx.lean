@@ -131,27 +131,35 @@ private theorem mem_of_mem_subLog_rx {n : Nat} {x : Tagged Message} {l : List (H
       simp only [subLog] at hx
       exact List.mem_cons_of_mem _ (ih hx)
 
-theorem tcbs_stateOf_append_last_snoc_sub (init : List (Inc Message)) (last : Inc Message)
+private theorem tcb_stateOf_last (init : List (Inc Message)) (last : Inc Message)
+    (aw : Option (Lookup.Awaits Address)) (hend : ended last.proto = false)
+    (hopen : phase last.agreed last.proto ≠ .start ∨
+      listens last.log = false ∧ activeOpen last.log = true) :
+    (stateOf (init ++ [last])
+      ((init.map fun c => c.own).flatten.length + last.own.length) aw).tcbs = [last.pair] := by
+  unfold stateOf
+  rw [current_append_last_at_end_rx]
+  change Lookup.Records.tcbs (if ended last.proto then { tcbs := [], listening := [] }
+    else if phase last.agreed last.proto == .start then
+      if listens last.log then _ else if activeOpen last.log then _ else _
+    else _) = [last.pair]
+  rcases hopen with hphase | ⟨hlisten, hactive⟩
+  · simp [hend, hphase]
+  · cases hp : phase last.agreed last.proto <;> simp [hend, hp, hlisten, hactive]
+
+private theorem tcbs_stateOf_append_last_snoc_sub_of_tcb
+    (init : List (Inc Message)) (last : Inc Message)
     (ev : Ev Message) (aw : Option (Lookup.Awaits Address))
-    (hend : ended last.proto = false) (hph : phase last.agreed last.proto ≠ .start) :
+    (hopen : (stateOf (init ++ [last])
+      ((init.map fun c => c.own).flatten.length + last.own.length) aw).tcbs = [last.pair]) :
     let n := (init.map fun c => c.own).flatten.length + last.own.length
     ∀ p, p ∈ (stateOf (init ++ [{ last with own := last.own ++ [ev] }]) (n + 1) aw).tcbs →
          p ∈ (stateOf (init ++ [last]) n aw).tcbs := by
   intro n p hp
-  have hcur1 := current_append_last_snoc_end init last ev
-  have hcur2 := current_append_last_at_end_rx init last
-  unfold stateOf at hp ⊢
-  rw [hcur1] at hp
-  rw [hcur2]
-  dsimp only at hp ⊢
-  have hbefore : ¬ (ended (proj (entries (last.carried ++ last.own))) = true) := by
-    change ended last.proto ≠ true; rw [hend]; decide
-  have hph_ne : ¬ (phase last.agreed (proj (entries (last.carried ++ last.own))) = .start) := hph
-  have hphs : (phase last.agreed (proj (entries (last.carried ++ last.own))) == .start) = false := by
-    cases hps : phase last.agreed (proj (entries (last.carried ++ last.own))) with
-    | start => exact absurd hps hph_ne
-    | synSent | synReceived | synchronized => rfl
-  simp only [hbefore, hphs, Bool.false_eq_true, ↓reduceIte]
+  unfold stateOf at hp
+  rw [current_append_last_snoc_end] at hp
+  dsimp only at hp
+  rw [hopen]
   split at hp
   · simp at hp
   · split at hp
@@ -161,6 +169,15 @@ theorem tcbs_stateOf_append_last_snoc_sub (init : List (Inc Message)) (last : In
         · exact hp
         · simp at hp
     · exact hp
+
+theorem tcbs_stateOf_append_last_snoc_sub (init : List (Inc Message)) (last : Inc Message)
+    (ev : Ev Message) (aw : Option (Lookup.Awaits Address))
+    (hend : ended last.proto = false) (hph : phase last.agreed last.proto ≠ .start) :
+    let n := (init.map fun c => c.own).flatten.length + last.own.length
+    ∀ p, p ∈ (stateOf (init ++ [{ last with own := last.own ++ [ev] }]) (n + 1) aw).tcbs →
+         p ∈ (stateOf (init ++ [last]) n aw).tcbs := by
+  exact tcbs_stateOf_append_last_snoc_sub_of_tcb init last ev aw
+    (tcb_stateOf_last init last aw hend (.inl hph))
 
 private theorem phase_snoc_received_ne_start (a : Agreed) (p : List Event) (x : Rx)
     (old : phase a p ≠ .start) : phase a (p ++ [.received x]) ≠ .start := by
@@ -185,7 +202,8 @@ private theorem phase_snoc_received_ne_start (a : Agreed) (p : List Event) (x : 
 
 private theorem listening_stateOf_append_last_received_empty
     (init : List (Inc Message)) (last : Inc Message) (x : Rx) (m : RecvMore)
-    (aw : Option (Lookup.Awaits Address)) (hph : phase last.agreed last.proto ≠ .start) :
+    (aw : Option (Lookup.Awaits Address))
+    (hopen : phase last.agreed last.proto ≠ .start ∨ listens last.log = false) :
     (stateOf (init ++ [{ last with own := last.own ++ [.entry (.received x m)] }])
       ((init.map fun c => c.own).flatten.length + last.own.length + 1) aw).listening = [] := by
   have currentEnd := current_append_last_snoc_end init last (.entry (.received x m))
@@ -193,17 +211,20 @@ private theorem listening_stateOf_append_last_received_empty
       last.proto ++ [.received x] := by
     rw [← List.append_assoc, entries_snoc_entry, proj_snoc_received]
     rfl
-  have notStart := phase_snoc_received_ne_start last.agreed last.proto x hph
   unfold stateOf
   rw [currentEnd]
   dsimp only
   rw [protocol]
-  have phaseFalse : (phase last.agreed (last.proto ++ [.received x]) == .start) = false := by
-    cases hp : phase last.agreed (last.proto ++ [.received x]) with
-    | start => exact absurd hp notStart
-    | synSent | synReceived | synchronized => rfl
-  simp only [phaseFalse, Bool.false_eq_true, ↓reduceIte]
-  split <;> rfl
+  rcases hopen with hph | hlisten
+  · have notStart := phase_snoc_received_ne_start last.agreed last.proto x hph
+    simp only [notStart, beq_iff_eq, ↓reduceIte]
+    split <;> rfl
+  · have hlisten' : listens (last.carried ++ (last.own ++ [.entry (.received x m)])) = false := by
+      rw [← List.append_assoc, listens, entries_snoc_entry]
+      change listens (last.carried ++ last.own) = false at hlisten
+      simpa [lastCall, List.reverse_append, List.filterMap_cons, listens] using hlisten
+    simp [hlisten']
+    repeat first | split | rfl
 
 /-! ## `RecReads` snoc preservation for `.entry (.received x m)` -/
 
@@ -311,7 +332,7 @@ theorem recReads_snoc_last_received {Secret : Type}
 
 /-! ## `HostReads` snoc preservation for `.conn nm ⟨some last.pair, none, .entry (.received x m)⟩` -/
 
-theorem hostReads_snoc_conn_received {Secret : Type}
+theorem hostReads_snoc_conn_received_of_tcb {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
@@ -320,7 +341,8 @@ theorem hostReads_snoc_conn_received {Secret : Type}
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
-    (hph : phase last.agreed last.proto ≠ .start)
+    (hopen : phase last.agreed last.proto ≠ .start ∨
+      listens last.log = false ∧ activeOpen last.log = true)
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ x.t)
     (hlast_ok : ({ last with own := last.own ++ [.entry (.received x m)] } : Inc Message).Ok
       cfgOf secret tolPpm cfg)
@@ -405,7 +427,8 @@ theorem hostReads_snoc_conn_received {Secret : Type}
       rw [subLog_append] at hp
       simp only [ev, subLog, ↓reduceIte, List.length_append, List.length_singleton, hsub_len] at hp
       rw [hsub_len]
-      exact tcbs_stateOf_append_last_snoc_sub init last e (awaitsAt n log) hend hph p hp
+      exact tcbs_stateOf_append_last_snoc_sub_of_tcb init last e (awaitsAt n log)
+        (tcb_stateOf_last init last _ hend hopen) p hp
     · simp only [cs', hn, ↓reduceIte] at hp
       rw [subLog_append] at hp
       have hne : nm ≠ n := Ne.symm hn
@@ -422,7 +445,8 @@ theorem hostReads_snoc_conn_received {Secret : Type}
       simp only [cs', ↓reduceIte] at haw
       rw [subLog_append] at haw
       simp only [ev, subLog, ↓reduceIte, List.length_append, List.length_singleton, hsub_len] at haw
-      rw [listening_stateOf_append_last_received_empty init last x m _ hph] at haw
+      rw [listening_stateOf_append_last_received_empty init last x m _
+        (hopen.imp_right And.left)] at haw
       cases haw
     · simp only [cs', hn, ↓reduceIte] at haw
       rw [subLog_append] at haw
@@ -508,15 +532,7 @@ theorem hostReads_snoc_conn_received {Secret : Type}
           rw [hrecAt_le log.length nm (Nat.le_refl _), List.take_length]
           unfold recordAt
           rw [hcs_nm, hsub_len]
-          unfold stateOf
-          rw [current_append_last_at_end_rx]
-          dsimp only
-          have hnot_end : ¬ (ended (proj (entries (last.carried ++ last.own))) = true) := by
-            change ended last.proto ≠ true; rw [hend]; decide
-          simp only [hnot_end, ↓reduceIte]
-          cases hps : phase last.agreed (proj (entries (last.carried ++ last.own))) with
-          | start => exact absurd hps hph
-          | synSent | synReceived | synchronized => simp
+          exact tcb_stateOf_last init last _ hend hopen
         refine ⟨.tcb last.pair, ?_, hholds_nm, fun _ h => by cases h⟩
         rw [hh, hpair]
         exact hdispatch
@@ -744,6 +760,33 @@ theorem hostReads_snoc_conn_received {Secret : Type}
     simp only [List.mem_singleton] at hb; subst hb
     simp only [ev, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at htb; subst htb
     exact htime a ha ta hta
+
+theorem hostReads_snoc_conn_received {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfg : EndpointConfig} {log : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)} {nm : Nat}
+    {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hmem : nm ∈ names log)
+    (hcs_nm : cs nm = init ++ [last])
+    (hend : ended last.proto = false)
+    (hph : phase last.agreed last.proto ≠ .start)
+    (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ x.t)
+    (hlast_ok : ({ last with own := last.own ++ [.entry (.received x m)] } : Inc Message).Ok
+      cfgOf secret tolPpm cfg)
+    (hfits : x.seg.header.dstPort = last.pair.localSocket.port ∧
+      x.seg.header.srcPort = last.pair.remoteSocket.port ∧
+      m.localAddress = last.pair.localSocket.address)
+    (hno_reopen_act : x.d.action ≠ .toListen ∧ x.d.action ≠ .reopen)
+    (hreopen : IncReopens cfgOf secret tolPpm
+      (init ++ [{ last with own := last.own ++ [.entry (.received x m)] }]))
+    (hdispatch : Lookup.Dispatch (held cs log) last.pair x.arrival (.tcb last.pair)) :
+    let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.received x m)⟩
+    let cs' : Nat → List (Inc Message) := fun n =>
+      if n = nm then init ++ [{ last with own := last.own ++ [.entry (.received x m)] }] else cs n
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+  exact hostReads_snoc_conn_received_of_tcb hreads hmem hcs_nm hend (.inl hph) htime
+    hlast_ok hfits hno_reopen_act hreopen hdispatch
 
 #print axioms recReads_snoc_last_received
 #print axioms hostReads_snoc_conn_received
