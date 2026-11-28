@@ -1126,6 +1126,7 @@ lean_lib TcpLayerTopTimersPrepareCompose
 
 @[default_target] lean_lib TcpLayerTopTimersRowUnsent
 @[default_target] lean_lib TcpLayerTopTimersTickResidual
+@[default_target] lean_lib TcpLayerTopTimersIdleRestart
 
 @[default_target] lean_lib TcpLayerTopDataCloseDueCompose
 
