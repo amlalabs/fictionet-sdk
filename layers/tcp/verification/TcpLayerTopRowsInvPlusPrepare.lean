@@ -2797,21 +2797,21 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed j r' inc t0 (hact_back j r' inc ha) ht0
         change r'.send.una.val < r'.send.max.val ∧
           (RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-            seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val)
+            RtoProgressClock r' s2.clock)
         rw [h2_clk, hs1_clk]
-        exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => by omega))⟩
+        exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
       zwp_armed := fun j r' inc bb ha hpw hlen => by
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r' inc bb (hact_back j r' inc ha) hpw hlen
         change (r'.send.una = r'.send.next →
             RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
               (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
-              seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val) ∧
+              RtoProgressClock r' s2.clock) ∧
           (r'.send.una.val < r'.send.next.val →
             RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-              seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val)
+              RtoProgressClock r' s2.clock)
         rw [h2_clk, hs1_clk]
-        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by omega))),
-               fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
+        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => hf.clock_mono hclk_le))),
+               fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
       fin_queued_progress := fun j r' inc ha hfin =>
         (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
@@ -3871,25 +3871,25 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed j r0 inc t0 ha0 ht0
         change r'.send.una.val < r'.send.max.val ∧
           (RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-            seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val)
+            RtoProgressClock r' s1.clock)
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => by omega))⟩
+        · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
         · exact ⟨by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hlt, Or.inl (hready_defer armed)⟩
       zwp_armed := fun j r' inc bb ha hpw hlen => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         change (r'.send.una = r'.send.next →
             RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
               (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
-              seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val) ∧
+              RtoProgressClock r' s1.clock) ∧
           (r'.send.una.val < r'.send.next.val →
             RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-              seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val)
+              RtoProgressClock r' s1.clock)
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r0 inc bb ha0 hpw hlen
-          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by omega))),
-                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
+          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => hf.clock_mono hclk_le))),
+                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
         · exact ⟨fun _ => Or.inl (hready_defer armed), fun _ => Or.inl (hready_defer armed)⟩
       fin_queued_progress := fun j r' inc ha hfin => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
