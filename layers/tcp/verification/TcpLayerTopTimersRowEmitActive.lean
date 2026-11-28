@@ -4992,7 +4992,10 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
     (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
     (hrst : tx.seg.header.flags.rst = false)
-    (hseat : TcpLayerTopRowReads.SeatReads row') :
+    (hseat : TcpLayerTopRowReads.SeatReads row')
+    (hcong_keep : row'.state = .SynReceived →
+      row'.congestion.mss = row.congestion.mss ∧
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5114,7 +5117,19 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         rw [hag2, hproto2] at hm
         exact absurd hm (TcpLayerTopRowSynUnacked.notMem_snoc_sent hrst
           (hrr0.synack_head (hfour_back four') (htw_back ntw')))
-      seat_reads := hseat }
+      seat_reads := hseat
+      syn_recv_fresh := fun hsr' => by
+        have hsr0 := hst_synRecv hsr'
+        obtain ⟨hmss, hprev⟩ := hcong_keep hsr'
+        have h0 := hrr0.syn_recv_fresh hsr0
+        refine ⟨?_, ?_, ?_⟩
+        · change row'.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
+          rw [hcore.agreed_eq]
+          exact hmss.trans h0.mss_eq
+        · change row'.incarnation.congestion.recovery ≠ .Fast
+          rw [hcur.recovery]
+          exact h0.not_fast
+        · rw [hprev]; exact h0.prev_loss_zero }
 
 end OwedCongSendRulesAndRowReads
 

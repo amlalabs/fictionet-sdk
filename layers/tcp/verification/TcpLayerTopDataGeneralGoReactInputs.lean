@@ -521,44 +521,55 @@ theorem not_established_of_initial_adv_ack
   rw [synAcked, initial]
   simp
 
+/-- An unestablished log with no pending endpoint obligations has no
+`lossDetected` entry. The first loss would require a congestion record in the
+old log. -/
+theorem noLoss_before_establishment
+    {lcfg : LocalConfig} {net : Network} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
+    (records : CongestionRecordsOk lcfg net a tr)
+    (unestablished : established a (proj tr) = false)
+    (pending : NoPendingEndpointObligations cfg a tr reopened) :
+    ∀ e ∈ tr, ∀ t y, e ≠ Entry.lossDetected t y := by
+  classical
+  intro e member t y equal
+  subst e
+  obtain ⟨j, atLoss⟩ := List.mem_iff_getElem?.mp member
+  have existsLoss : ∃ i : Nat, ∃ (time : Nat) (position : UInt32),
+      tr[i]? = some (Entry.lossDetected time position) := ⟨j, t, y, atLoss⟩
+  let i := Nat.find existsLoss
+  obtain ⟨time, position, firstLoss⟩ := Nat.find_spec existsLoss
+  have noEarlier : ∀ entry ∈ tr.take i, ∀ time position,
+      entry ≠ Entry.lossDetected time position := by
+    intro entry inPrefix time position equal
+    subst entry
+    obtain ⟨k, atIndex⟩ := List.mem_iff_getElem?.mp inPrefix
+    have earlier : k < i := by
+      have bound := (List.getElem?_eq_some_iff.mp atIndex).1
+      rw [List.length_take] at bound
+      omega
+    rw [List.getElem?_take_of_lt earlier] at atIndex
+    exact Nat.find_min existsLoss earlier ⟨time, position, atIndex⟩
+  have noEpisode : (lossEpisode a (tr.take i)).1 = none :=
+    lossEpisode_none_append a [] (tr.take i) rfl noEarlier
+  obtain ⟨k, _, _, _, _, atRecord, _⟩ :=
+    pending.2.2.2.2.2.2.1 i time position firstLoss noEpisode
+  have noRecord := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+    records unestablished (k + 1)
+  rw [List.take_add_one, atRecord] at noRecord
+  simp [congestionNow, List.reverse_append] at noRecord
+
 /-- An unestablished log with no pending endpoint obligations has no loss
-episode. The first loss would require a congestion record in the old log. -/
+episode (`noLoss_before_establishment`). -/
 theorem lossEpisode_none_before_establishment
     {lcfg : LocalConfig} {net : Network} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
     (records : CongestionRecordsOk lcfg net a tr)
     (unestablished : established a (proj tr) = false)
     (pending : NoPendingEndpointObligations cfg a tr reopened) :
-    (lossEpisode a tr).1 = none := by
-  classical
-  have noLoss : ∀ e ∈ tr, ∀ t y, e ≠ Entry.lossDetected t y := by
-    intro e member t y equal
-    subst e
-    obtain ⟨j, atLoss⟩ := List.mem_iff_getElem?.mp member
-    have existsLoss : ∃ i : Nat, ∃ (time : Nat) (position : UInt32),
-        tr[i]? = some (Entry.lossDetected time position) := ⟨j, t, y, atLoss⟩
-    let i := Nat.find existsLoss
-    obtain ⟨time, position, firstLoss⟩ := Nat.find_spec existsLoss
-    have noEarlier : ∀ entry ∈ tr.take i, ∀ time position,
-        entry ≠ Entry.lossDetected time position := by
-      intro entry inPrefix time position equal
-      subst entry
-      obtain ⟨k, atIndex⟩ := List.mem_iff_getElem?.mp inPrefix
-      have earlier : k < i := by
-        have bound := (List.getElem?_eq_some_iff.mp atIndex).1
-        rw [List.length_take] at bound
-        omega
-      rw [List.getElem?_take_of_lt earlier] at atIndex
-      exact Nat.find_min existsLoss earlier ⟨time, position, atIndex⟩
-    have noEpisode : (lossEpisode a (tr.take i)).1 = none :=
-      lossEpisode_none_append a [] (tr.take i) rfl noEarlier
-    obtain ⟨k, _, _, _, _, atRecord, _⟩ :=
-      pending.2.2.2.2.2.2.1 i time position firstLoss noEpisode
-    have noRecord := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-      records unestablished (k + 1)
-    rw [List.take_add_one, atRecord] at noRecord
-    simp [congestionNow, List.reverse_append] at noRecord
-  exact lossEpisode_none_append a [] tr rfl noLoss
+    (lossEpisode a tr).1 = none :=
+  lossEpisode_none_append a [] tr rfl
+    (noLoss_before_establishment records unestablished pending)
 
 /-- The ACK that first establishes the connection has no congestion growth
 to charge to preceding transmissions. Its initial congestion record and

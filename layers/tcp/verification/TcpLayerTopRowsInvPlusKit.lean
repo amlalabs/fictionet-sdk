@@ -127,10 +127,11 @@ structure SendColdKept {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   limited : row'.send_cold.limited_sent = row.send_cold.limited_sent
   path : row'.send_cold.path_mss = row.send_cold.path_mss
   crossing : row'.send_cold.crossing = row.send_cold.crossing
+  prev_loss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end
 
 theorem SendColdKept.of_eq {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (h : row'.send_cold = row.send_cold) : SendColdKept row row' :=
-  ⟨by rw [h], by rw [h], by rw [h]⟩
+  ⟨by rw [h], by rw [h], by rw [h], by rw [h]⟩
 
 /-- A quiet entry adds no arrival to the log. -/
 theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopRowRecovery.Quiet e) :
@@ -306,6 +307,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         exact synAckHead_append_quiet inc.agreed _ es quiet hd)
       (fun old => TcpLayerTopRowReads.shiftOff_of_agreed old state agreedRow)
       closingNoText synAckAck seat
+      (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
+        sendCold.prev_loss)
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)

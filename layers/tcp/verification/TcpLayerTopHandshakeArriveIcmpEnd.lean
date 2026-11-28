@@ -4694,6 +4694,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       incarnation.agreed := { row.agreed with send_mss := smss },
       incarnation.send_cold := { row.send_cold with path_mss := pmss },
       incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+    (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hag' : inc'.agreed = inc.agreed)
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
     (hpath' : TcpLayerTopRowPath.RowPathCong after inc') :
@@ -4987,6 +4988,12 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (fun hold => TcpLayerTopRowReads.seatReads_of_same hold (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]))
+      (fun hold => by
+        -- the path-MTU write lowers the send MSS and the congestion MSS together
+        subst ha_shape
+        intro st
+        have h := hold st
+        exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero⟩)
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
@@ -6375,6 +6382,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                             split <;> rfl
                           have finalRowShape :
                               ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool),
+                                (row.agreed.send_mss = row.congestion.mss → sendMss = congestionMss) ∧
                                 row1 = { row with
                                   owes := owes,
                                   incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -6382,14 +6390,14 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                   incarnation.congestion := { row.congestion with
                                     cwnd := congestionWindow, mss := congestionMss } } := by
                             obtain ⟨pathMss, sendMss, congestionMss, owes,
-                              _, _, _, _, _, _, _, _, _, shape⟩ := written
+                              _, _, _, _, _, _, mssEq, _, _, shape⟩ := written
                             split at capped
                             · obtain ⟨congestionWindow, _, changed⟩ := capped
-                              refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, ?_⟩
+                              refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, ?_⟩
                               rw [changed, shape]
-                            · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, ?_⟩
+                            · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq, ?_⟩
                               rw [capped, shape]
-                          obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, rowShape⟩ :=
+                          obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, rowShape⟩ :=
                             finalRowShape
                           have unchangedParts (part : TcpLayerTopFrame.Part)
                               (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
@@ -7200,7 +7208,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (incAfterReduction reported) :=
                               rowRecords_of_path_cut (t := t)
                                 (n := reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
-                                notedRecords rowShape rfl
+                                notedRecords rowShape mssEq rfl
                                 (by rw [incAfterReductionEntries, notedLog]; simp [reductionLog])
                                 (pathRowAfterReduction reported written (incAfterReduction reported) []
                                   (by rw [incAfterReductionEntries, List.append_nil]) (by simp))
