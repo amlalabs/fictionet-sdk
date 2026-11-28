@@ -1335,7 +1335,9 @@ theorem peerFin_bare_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
     (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    c5 sg bytes hst5_open hfin' hsyn' hurg' htext0 (by rw [hrecv5]; exact hpos)
+    c5 c5 sg bytes hst5_open hfin' hsyn'
+    (TcpLayerTopCloseArriveFinTake.urgStep_no_urg _ _ _ _ c5 sg hurg') rfl htext0
+    (by rw [hrecv5]; exact hpos)
   obtain ⟨c6', hfinRun, htailFin⟩ := TcpLayerTopCloseArriveFinTake.finTail_fin
     (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -4148,7 +4150,9 @@ private theorem peerFin_bare_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
     have hbare := TcpLayerTopCloseArriveFinTake.arrive_text_bare_fin
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c5 sg bytes hst5_open hfin' hsyn' hurg' htext0 (by rw [hr5]; exact hpos)
+      c5 c5 sg bytes hst5_open hfin' hsyn'
+      (TcpLayerTopCloseArriveFinTake.urgStep_no_urg _ _ _ _ c5 sg hurg') rfl htext0
+      (by rw [hr5]; exact hpos)
     obtain ⟨c6b, hfinRun, htailFin⟩ := TcpLayerTopCloseArriveFinTake.finTail_fin
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -4604,7 +4608,9 @@ private theorem peerFin_bare_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs :
   have hbare := TcpLayerTopCloseArriveFinTake.arrive_text_bare_fin
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    c5 sg bytes hst5_open hfin' hsyn' hurg' htext0 (by rw [hrecv5]; exact hpos)
+    c5 c5 sg bytes hst5_open hfin' hsyn'
+    (TcpLayerTopCloseArriveFinTake.urgStep_no_urg _ _ _ _ c5 sg hurg') rfl htext0
+    (by rw [hrecv5]; exact hpos)
   obtain ⟨c6b, hfinRun, htailFin⟩ := TcpLayerTopCloseArriveFinTake.finTail_fin
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
