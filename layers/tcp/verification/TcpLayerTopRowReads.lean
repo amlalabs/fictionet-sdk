@@ -117,6 +117,7 @@ structure SynSentFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   defers only with SND.MAX = SND.UNA, and `Conn::sent` clears it past SND.MAX). -/
   handoff_sent   : row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None
   not_fast       : row.congestion.recovery ≠ .Fast
+  unsent_ts_offer : row.send.max = row.send.iss → row.send_cold.active_ts_offer = .Current
 
 /-- A SYN-RECEIVED row that sent an initial SYN and whose crossing marker is no
 longer `Awaited` has counted the peer's crossing SYN,ACK (RFC 9293 section 3.5).
@@ -886,16 +887,19 @@ theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (recover : row.congestion.recover = row.send.iss → row'.congestion.recover = row'.send.iss)
     (handoff : (row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None) →
       row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None)
-    (notFast : row.congestion.recovery ≠ .Fast → row'.congestion.recovery ≠ .Fast) :
+    (notFast : row.congestion.recovery ≠ .Fast → row'.congestion.recovery ≠ .Fast)
+    (unsentTs : row.state = .SynSent →
+      (row.send.max = row.send.iss → row.send_cold.active_ts_offer = .Current) →
+      row'.send.max = row'.send.iss → row'.send_cold.active_ts_offer = .Current) :
     row'.state = .SynSent → SynSentFresh row' inc' := by
   intro st
-  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf⟩ := old (state ▸ st)
+  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut⟩ := old (state ▸ st)
   exact ⟨by rw [ack]; exact a, by rw [unack]; exact u, by rw [urgent]; exact g,
     by rw [next, edge, fin]; exact f, owed o, by rw [tsBytes]; exact tb,
     by rw [tsAt]; omega, by rw [prevLoss]; exact pl, by rw [ece]; exact ec,
     by rw [hold]; exact ho, by rw [fin]; exact ef, bytes bz, by rw [stamps]; exact so,
     by rw [probeSince]; exact pf, ourSyn os, by rw [agreedEcn]; exact ae, by rw [opened]; exact op,
-    recover ri, handoff hs, notFast nf⟩
+    recover ri, handoff hs, notFast nf, unsentTs (state ▸ st) ut⟩
 
 /-- A step that keeps `recover` and the ISS keeps `recover_iss`. -/
 theorem recoverIss_of_same {row row' : conn.Conn Bf Rn}

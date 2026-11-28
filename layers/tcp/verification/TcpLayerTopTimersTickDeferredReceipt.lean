@@ -4297,7 +4297,8 @@ private theorem deferred_backoff_rowRecords
             active := by rw [hwf.opened]; exact sf0.active
             recover_iss := by rw [hwf.congestion, hwf.send]; exact sf0.recover_iss
             handoff_sent := by rw [hwf.send, handoff]; exact sf0.handoff_sent
-            not_fast := by rw [hwf.congestion]; exact sf0.not_fast })
+            not_fast := by rw [hwf.congestion]; exact sf0.not_fast
+            unsent_ts_offer := by rw [hwf.send, hwf.send_cold]; exact sf0.unsent_ts_offer })
       (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr hwf.state
         probeSeen hwf.probe_answered
         (by simp [TcpLayerTopRowReads.effProbeAny, hag, hproto]))

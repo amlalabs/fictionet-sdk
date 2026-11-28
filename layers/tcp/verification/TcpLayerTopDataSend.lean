@@ -927,7 +927,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     (fun o => by rw [hproto']; exact TcpLayerTopRowReads.ourSynIss_of_send o (by rw [hrow'_eq]))
                     (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun h => by rw [hrow'_eq]; exact h) (fun h => by rw [hrow'_eq]; exact h)
-                    (fun h => by rw [hrow'_eq]; exact h))
+                    (fun h => by rw [hrow'_eq]; exact h)
+                    (fun _ h => by rw [hrow'_eq]; exact h))
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) rfl hlogE
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq]; exact h)
@@ -1533,7 +1534,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     (fun o => by rw [hproto']; exact TcpLayerTopRowReads.ourSynIss_of_send o (by rw [hrow'_eq]))
                     (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun h => by rw [hrow'_eq]; exact h) (fun h => by rw [hrow'_eq]; exact h)
-                    (fun h => by rw [hrow'_eq]; exact h))
+                    (fun h => by rw [hrow'_eq]; exact h)
+                    (fun _ h => by rw [hrow'_eq]; exact h))
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) rfl hlogE
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq]; exact h)

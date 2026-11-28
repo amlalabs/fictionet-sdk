@@ -697,7 +697,7 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
             rw [htxs, List.filter_append, List.foldl_append]
             have hns : tx.seg.isSyn = false := by simp [Segment.isSyn, hq.syn]
             simp [hns, hmax])
-        rfl rfl id id id st)
+        rfl rfl id id id (fun _ => id) st)
     (fun hold => TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl
       (by rw [hag, hproto]; exact effProbeAny_snoc_connRst inc.agreed inc.proto x tx hq))
     (fun _ => TcpLayerTopRowReads.crossingTaken_of_not_synRecv notSynRecv)
