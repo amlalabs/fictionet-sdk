@@ -1637,8 +1637,12 @@ theorem listener_without_offer_keeps_syn_with_send_room :
   exact (by decide +kernel : ¬ 12 + 20 ≤ synHdrSize
     (tsUsedWith (tsForNewAt (listenResetRecords false) (listenResetLog false) 1) listenResetDecoded)) hlimit
 
+private def activeResetPair : Lookup.Pair Address :=
+  ⟨⟨listenResetDst, listenResetDecoded.header.dstPort⟩,
+   ⟨listenResetSrc, listenResetDecoded.header.srcPort⟩⟩
+
 private def activeResetOpen : Tagged Unit :=
-  ⟨some testPair, some (.active testPair),
+  ⟨some activeResetPair, some (.active activeResetPair.localSocket.port activeResetPair.remoteSocket),
    .entry (.user 1 (.openActive (some listenResetDst) false none))⟩
 
 private def activeResetLog (offered : Bool) : List (HostEv Unit) :=
@@ -1647,7 +1651,7 @@ private def activeResetLog (offered : Bool) : List (HostEv Unit) :=
 private def activeResetRecords (offered : Bool) (nm : Nat) : List (Inc Unit) :=
   if nm = 1 then
     [{ start := .fresh, agreed := testAgreed, carried := [],
-       own := [activeResetOpen.ev, (listenResetSetting offered).ev], pair := testPair }]
+       own := [activeResetOpen.ev, (listenResetSetting offered).ev], pair := activeResetPair }]
   else []
 
 /-- An unsent active-OPEN SYN-SENT TCB whose Timestamps offer is enabled can
@@ -1658,7 +1662,7 @@ theorem active_start_offer_allows_deferring_syn_without_send_room :
       listenResetInput := by
   refine ⟨listenResetDecoded, 1,
     { start := .fresh, agreed := testAgreed, carried := [],
-      own := [activeResetOpen.ev, (listenResetSetting true).ev], pair := testPair },
+      own := [activeResetOpen.ev, (listenResetSetting true).ev], pair := activeResetPair },
     [activeResetOpen.ev, (listenResetSetting true).ev],
     rfl, ⟨listenResetNet, rfl, (Wire.received_accept_iff_decode _ _ _ _ listenResetDecode).2 rfl⟩,
     rfl, rfl, by decide +kernel, rfl, rfl, rfl, rfl, rfl, ⟨12, rfl, by decide +kernel⟩⟩
