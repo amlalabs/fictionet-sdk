@@ -1996,7 +1996,11 @@ private theorem agree_full_spec {B E : Type}
       conn.Scaling.casesOn (motive := fun _ => U8) c'.agreed.scaling 0#u8 receive_shift ∧
     c'.settings = c.settings ∧ c'.recv_buffer = c.recv_buffer ∧
     c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-    c'.recv_cold.early_fin = c.recv_cold.early_fin := by
+    c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    c'.agreed.sack =
+      (match (generalizing := false) sack_perm with
+       | .Yes => conn.Sack.On
+       | .No => conn.Sack.Off) := by
   unfold arrive.Conn.agree at h
   obtain ⟨ours, receiveMss, h⟩ := bind_ok_inv h
   have oursVal : ours.val = netMaxMss c.ends.network := by
@@ -2061,8 +2065,19 @@ private theorem agree_full_spec {B E : Type}
       refine ⟨hkarn, hurg, by simp [disabled, stampsOptLen], ?_, rfl, rfl⟩
       intro on
       cases on
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨sackOn, sackRead, h⟩ := bind_ok_inv h
+  obtain ⟨sackMode, sackSet, h⟩ := bind_ok_inv h
+  have sackFact : sackMode =
+      (match (generalizing := false) sack_perm with
+       | .Yes => conn.Sack.On
+       | .No => conn.Sack.Off) := by
+    cases sack_perm
+    · have e1 := ok_inj sackRead
+      subst e1
+      exact (ok_inj sackSet).symm
+    · have e1 := ok_inj sackRead
+      subst e1
+      exact (ok_inj sackSet).symm
   obtain ⟨sendMss, readMss, h⟩ := bind_ok_inv h
   rw [stampsFacts.2.2.2.2.1] at readMss
   have mssRead : arrive.Conn.send_mss_for bR bM eR eM c mss stamps.isSome = ok sendMss := by
@@ -2101,7 +2116,7 @@ private theorem agree_full_spec {B E : Type}
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, stampsFacts.1, stampsFacts.2.1, hrs_le.1, ?_,
     rawMss, stampsFacts.2.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2,
-    rfl, rfl, rfl, stampsFacts.2.2.2.2.2⟩
+    rfl, rfl, rfl, stampsFacts.2.2.2.2.2, sackFact⟩
   refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
     by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
 
@@ -2280,7 +2295,11 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
        | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
-       | .Off => 0)) ∧ c'.rtt.estimate = none ∧
+       | .Off => 0) ∧
+    c'.agreed.sack =
+      (match (generalizing := false) sack_perm with
+       | .Yes => conn.Sack.On
+       | .No => conn.Sack.Off)) ∧ c'.rtt.estimate = none ∧
     c'.settings = c.settings ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     c'.recv_cold.early_fin = seq.FAR ∧
     (c'.agreed.scaling = .Off → c'.agreed.send_shift.val = 0) ∧
@@ -2344,7 +2363,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   obtain ⟨s2_rcfg, s2_rtt, s2_snd, s2_rcv, s2_las, s2_kaf, s2_ret, s2_outs, s2_lh,
       s2_tm, s2_kaa, s2_uta, s2_kao, s2_prb, s2_op, s2_ro, s2_nag, s2_id, s2_ad, s2_kam, s2_utm,
       s2_tos, s2_hl, s2_ch, s2_cc, s2_ecn, s2_karn, s2_urg, s2_rs, s2_cgwf, s2_smss, s2_stamps,
-      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift, s2_settings, s2_buffer, s2_far, agreedMarker⟩ := hs2_facts
+      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift, s2_settings, s2_buffer, s2_far, agreedMarker,
+      s2_sack⟩ := hs2_facts
   -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
@@ -2361,6 +2381,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   have shiftBoundA : a.receive_shift.val ≤ 14 := by rw [ha_rs]; exact s2_rs
   have ha_st : a.stamps = s2.agreed.stamps := by dsimp only [a]; split <;> rfl
   have ha_sc : a.scaling = s2.agreed.scaling := by dsimp only [a]; split <;> rfl
+  have ha_sk : a.sack = s2.agreed.sack := by dsimp only [a]; split <;> rfl
   have receiveMss : a.receive_mss = s2.agreed.receive_mss := by
     dsimp only [a]
     split <;> rfl
@@ -2510,7 +2531,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       rw [ha_rs, ha_sc, s2_receive_shift, s2_buffer]
       dsimp only [s1_pre]
       cases scaling : s2.agreed.scaling <;>
-        simp [scaling, shiftValue, capacityEq, Slice.len_val]⟩, ?_⟩
+        simp [scaling, shiftValue, capacityEq, Slice.len_val],
+    by show a.sack = _; rw [ha_sk]; exact s2_sack⟩, ?_⟩
   have ha_ss : a.send_shift = s2.agreed.send_shift := by dsimp only [a]; split <;> rfl
   refine ⟨?_, s2_settings.trans s1_settings, s2_far.trans s1_far, agreedMarker.trans initialMarker,
     fun off => ?_, ?_⟩
@@ -2610,7 +2632,11 @@ theorem accept_syn_full_spec {B E : Type}
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
        | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
-       | .Off => 0) := by
+       | .Off => 0) ∧
+    c'.agreed.sack =
+      (match (generalizing := false) sack_perm with
+       | .Yes => conn.Sack.On
+       | .No => conn.Sack.Off) := by
   exact (accept_syn_with_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now hlis h).1
 
 /-- Accepting a SYN clears the probe mark and starts without a first handoff. -/

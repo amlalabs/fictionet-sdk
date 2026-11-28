@@ -136,7 +136,7 @@ theorem loss_detected_burst_ok {Secret : Type}
     (hend : ended (proj tr) = false)
     (hrst : awaitingRstClose (proj tr) = false)
     (hab : pendingAbort a (proj tr) = false)
-    (hla : lastAck a (proj tr) = false)
+    (hla : lastAck a (proj tr) = true → ourFinAcked a (proj tr) = false)
     (htw : timeWait a (proj tr) = false)
     -- `.lossDetected t y` evidence:
     (hloss_ok :
@@ -711,7 +711,10 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       rw [← htr4_eq] at htail4
       obtain ⟨hend1, hrst1, hab1, hla1, htw1, hwhy⟩ := hcwnd_ok hcw_b
       refine endpointTraceUntimed_snoc_cwndReduced htr4 htime4 (proj_time_le_of_all htime4)
-        (by rw [hproj4]; exact eventOk_cwndReduced_of_open hValid' hend1 hrst1 hab1 hla1 htw1)
+        (by
+          rw [hproj4]
+          exact eventOk_cwndReduced_of_open hValid' hend1 hrst1 hab1
+            (fun h => by rw [hla1] at h; cases h) htw1)
         htail4.1 htail4.2.1 htail4.2.2.1 htail4.2.2.2.1 htail4.2.2.2.2.1 htail4.2.2.2.2.2 ?_
       rcases hwhy with ⟨c, pc, hc_opt, hpc, hcw_lt, hndef⟩ | ⟨hece, hecn, hred⟩
       · have htr4_c : tr4 = tr3 ++ [Entry.congestion x.t c] := by simp [tr4, hc_opt]
