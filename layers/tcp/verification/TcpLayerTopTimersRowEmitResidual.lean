@@ -82,7 +82,7 @@ open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
 open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
-  sent_retransmit_armed sent_established_fin_frame)
+  sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
 open TcpLayerTopTimersSendEndpoint (SentEndpointObl endpointTraceUntimed_and_noPending_snoc_sent)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore
@@ -4659,7 +4659,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
       row'.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s''.clock.val + max 1000 row'.rtt.rto.val := by
     intro hocc
-    obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed _ _ _ _ s'.clock row row' s'.built ready.rto_ge
+    obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
       (fun _ hecn => ready.held_deadline hocc hecn) (Or.inl hocc) hsent
     rw [hclk]; exact harm
   refine
@@ -4709,7 +4709,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
         dsimp only [conn.Conn.send] at hlt_um ⊢
         rw [hcore.send_una_eq, hcur.max_val]
         exact lt_of_lt_of_le hlt_um (Nat.le_max_right _ _)
-      obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed _ _ _ _ s'.clock row row' s'.built ready.rto_ge
+      obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
         (fun _ _ => hret) (Or.inr (Or.inl hret)) hsent
       rw [hclk]
       exact Or.inr ⟨hlt_um', harm⟩
@@ -4825,7 +4825,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
         have hsq := ready.plan_facts.seq_le_max
         omega
       rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret0 | hsat0 | hready'
-      · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed _ _ _ _ s'.clock row row' s'.built ready.rto_ge
+      · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
           (fun _ _ => hret0) (Or.inr (Or.inl hret0)) hsent
         rw [hclk]
         rcases harm with h1 | h2
@@ -4860,7 +4860,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
           have hsq : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
           omega
         rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret0 | hsat0 | hready'
-        · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed _ _ _ _ s'.clock row row' s'.built ready.rto_ge
+        · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
             (fun _ _ => hret0) (Or.inr (Or.inl hret0)) hsent
           rw [hclk]
           rcases harm with h1 | h2
