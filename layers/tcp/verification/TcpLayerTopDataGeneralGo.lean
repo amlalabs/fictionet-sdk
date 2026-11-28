@@ -5337,6 +5337,21 @@ theorem rto_deadline_near_max {Bf Rn : Type} {row : conn.Conn Bf Rn}
     seq.FAR.val / 2 ≤ row.now.val :=
   rto_clock_near_max rtoBound ((rto_deadline_armed row).resolve_left (fun finite => finite saturated))
 
+theorem ack_rto_armed_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {oldClock newClock : U64} (armed : TcpLayerTopCloseArriveAckSpec.AckRtoArmed before after)
+    (prior : EcnHoldClock before oldClock)
+    (rtoBound : before.rtt.rto.val ≤ 60000)
+    (clockMono : oldClock.val ≤ newClock.val)
+    (beforeClock : before.now.val ≤ newClock.val) (afterClock : after.now.val ≤ newClock.val) :
+    after.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock after newClock := by
+  rcases armed with finite | allocated | ⟨held, source⟩
+  · exact Or.inl finite
+  · exact Or.inr (Or.inl (allocated.trans (Nat.add_le_add_right afterClock _)))
+  · refine Or.inr (Or.inr ⟨held, ?_⟩)
+    rcases source with ⟨oldHeld, oldFar⟩ | oldAllocation
+    · exact (prior oldHeld oldFar).trans clockMono
+    · exact (rto_deadline_near_max rtoBound oldAllocation).trans beforeClock
+
 #print axioms rto_deadline_armed
 
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify

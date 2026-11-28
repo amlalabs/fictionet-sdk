@@ -760,8 +760,7 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (outstanding : ack.val < c.send.max.val) :
-    c'.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val ∨ c'.ecn.timer_hold = true := by
+    TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c' := by
   obtain ⟨view, rtt, now, retransmit, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
@@ -786,6 +785,7 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
     (by rw [established]; intro h; cases h) (by rw [established]; intro h; cases h)
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
+  unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
   rw [rtt, now, retransmit, sameHold]
   exact actual
 
@@ -1599,8 +1599,7 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
     ∀ y, earliestOutstanding (procInc inc (Entry.received x m :: es)).agreed
       (procInc inc (Entry.received x m :: es)).proto = some y →
       c'.now = c.now ∧ c'.send.una.val < c'.send.max.val ∧
-        (c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c.now.val + max 1000 c'.rtt.rto.val ∨ c'.ecn.timer_hold = true) := by
+        TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c' := by
   obtain ⟨frame, _, finalNow, _, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
@@ -1635,7 +1634,6 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
   have clock : c'.now = c.now := finalNow.trans afterNow
   have armed := go_slice_advancing_retransmit_armed lwB lwE env hm hwf hruns hroom hle hedge
     hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes lifted advancing remaining
-  rw [clock] at armed
   refine ⟨clock, ?_, armed⟩
   rw [una, maxSeq]
   exact remaining

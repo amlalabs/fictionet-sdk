@@ -287,6 +287,11 @@ def abortResetOwed (ends : conn.Ends) (seqNo : U32) (tos : U8) (hop : Option U8)
 
 /-! ## Host-level invariants (`ClockInv` and `HostQueueInv`) -/
 
+/-- A saturated ECN pacing timer can only be retained near the clock limit. -/
+def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
+  row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
+    seq.FAR.val / 2 ≤ clock.val
+
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
@@ -303,6 +308,7 @@ structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
                       0 < n.val → s.turn.val < n.val
   deferred_clock  : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val
   row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
+  row_ecn_hold_clock : ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
@@ -1238,17 +1244,17 @@ theorem ecnDeadline_le_of_finite {required : Rat} {timer : U64}
     required ≤ (timer.val : Rat) :=
   cappedDeadline_le_of_lt (by exact_mod_cast finite) bound
 
-/-- A saturated ECN pacing timer can only be retained near the clock limit. -/
-def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
-  row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
-    seq.FAR.val / 2 ≤ clock.val
-
 theorem EcnHoldClock.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     {beforeClock afterClock : U64} (prior : EcnHoldClock before beforeClock)
     (hold : after.ecn.timer_hold = true → before.ecn.timer_hold = true)
     (timer : after.timers.retransmit = before.timers.retransmit)
     (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock after afterClock :=
   fun held far => (prior (hold held) (timer.symm.trans far)).trans clock
+
+theorem EcnHoldClock.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (prior : EcnHoldClock row beforeClock)
+    (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock row afterClock :=
+  prior.of_frame id rfl clock
 
 theorem rto_clock_near_max {clock rto : Nat} (rtoBound : rto ≤ 60000)
     (saturated : seq.FAR.val ≤ clock + max 1000 rto) : seq.FAR.val / 2 ≤ clock := by

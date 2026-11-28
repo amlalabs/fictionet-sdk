@@ -876,48 +876,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
 
 #print axioms same_ack_ecn_walk
 
-/-- `handle_ece` keeps `ece_owed` and never clears the timer hold; it sets the
-hold only on a cut at one segment (RFC 3168 section 6.1.2). -/
-theorem handle_ece_hold {x d : conn.Conn B E}
-    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
-    d.ecn.ece_owed = x.ecn.ece_owed ∧
-    (x.ecn.timer_hold = true → d.ecn.timer_hold = true) ∧
-    (d.ecn.timer_hold = true → x.ecn.timer_hold = true ∨
-      (¬ (x.send.una.val < x.ecn.reduced_until.val ∨ x.send.max.val ≤ x.ecn.reduced_until.val) ∧
-        x.congestion.cwnd.val ≤ x.congestion.mss.val)) := by
-  unfold arrive.Conn.handle_ece at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, id, fun h => Or.inl h⟩
-  rename_i hnoguard
-  have hnotg : ¬ (x.send.una.val < x.ecn.reduced_until.val ∨
-      x.send.max.val ≤ x.ecn.reduced_until.val) := by
-    intro hg; apply hnoguard
-    simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
-  obtain ⟨flight, -, h⟩ := bind_ok_inv h
-  split at h
-  · rename_i hle
-    have hlev : x.congestion.cwnd.val ≤ x.congestion.mss.val := hle
-    obtain ⟨rto, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨i1, cc1⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
-    have he : self1.ecn =
-        ({ x.ecn with cwr_owed := true, reduced_until := x.send.max, timer_hold := true } :
-          conn.EcnState) := by
-      split at hself1
-      · unfold conn.Conn.set_retransmit at hself1
-        obtain ⟨t, -, hself1⟩ := bind_ok_inv hself1
-        rw [← ok_inj hself1]
-      · rw [← ok_inj hself1]
-    rw [hm]
-    dsimp only
-    rw [he]
-    exact ⟨rfl, fun _ => rfl, fun _ => Or.inr ⟨hnotg, hlev⟩⟩
-  · obtain ⟨⟨ci, ci1, ci2, ci3, cr, ci4, ci5, cr1, cb_out⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
-    rw [hm]
-    exact ⟨rfl, id, fun h => Or.inl h⟩
+open TcpLayerTopCloseArriveAckSpec (handle_ece_hold EcnHoldSource)
 
 /-- An ECE receive creates a saturated pacing timer only from a bounded
 allocation, or retains an existing saturated hold. -/
@@ -928,30 +887,11 @@ theorem handle_ece_hold_clock {x d : conn.Conn B E}
     (prior : EcnHoldClock x beforeClock)
     (clockMono : beforeClock.val ≤ afterClock.val)
     (rowClock : x.now.val ≤ afterClock.val) : EcnHoldClock d afterClock := by
-  obtain ⟨cm, tm, cg, ecn, cb, chosen, _, _, _, _, _, _, _, timer, _, _, _, _, _⟩ :=
-    TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM x wellFormed
-  rw [run] at chosen
-  obtain rfl := ok_inj chosen
   intro held far
-  change tm.retransmit = seq.FAR at far
-  rcases timer with kept | allocated
-  · have oldFar := kept.symm.trans far
-    by_cases previous : x.ecn.timer_hold = true
-    · exact (prior previous oldFar).trans clockMono
-    · have off : x.ecn.timer_hold = false := Bool.eq_false_iff.mpr previous
-      rcases (handle_ece_hold run).2.2 held with already | ⟨outside, small⟩
-      · exact (previous already).elim
-      · obtain ⟨_, cut⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
-        have lower : x.ecn.reduced_until.val ≤ x.send.una.val := by omega
-        have upper : x.ecn.reduced_until.val < x.send.max.val := by omega
-        obtain ⟨_, rto, rtoRun, set, _⟩ := (cut lower upper).2.2.1 small
-        rw [TcpLayerTopCloseSpec.rto_ms_spec] at rtoRun
-        obtain rfl := ok_inj rtoRun
-        have deadline := (set (Or.inl ⟨oldFar, off⟩)).1
-        exact (TcpLayerTopDataGeneralGo.rto_deadline_near_max rtoBound
-          (deadline.symm.trans far)).trans rowClock
-  · exact (TcpLayerTopDataGeneralGo.rto_deadline_near_max rtoBound
-      (allocated.symm.trans far)).trans rowClock
+  rcases TcpLayerTopCloseArriveAckSpec.handle_ece_hold_source run wellFormed held far with
+    ⟨oldHeld, oldFar⟩ | allocated
+  · exact (prior oldHeld oldFar).trans clockMono
+  · exact (TcpLayerTopDataGeneralGo.rto_deadline_near_max rtoBound allocated).trans rowClock
 
 #print axioms handle_ece_hold
 
