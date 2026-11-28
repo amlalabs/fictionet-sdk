@@ -851,67 +851,23 @@ theorem hostLinkMtuZero_take_general {M Bf Rn Rw Ow : Type}
               obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs
               exact hostLinkMtuZero_owe_with_ts mem hz2 howe
           | some _ =>
-            obtain ⟨b2, _, h⟩ := bind_ok_inv h
-            cases b2 with
-            | true =>
-              simp only [↓reduceIte] at h
-              obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz2
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at h
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              apply ite_ok_fast h
-              · intro h
-                obtain ⟨b3, _, h⟩ := bind_ok_inv h
-                cases b3 with
-                | true =>
-                  simp only [↓reduceIte] at h
-                  obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz2
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte] at h
-                  obtain ⟨b4, _, h⟩ := bind_ok_inv h
-                  cases b4 with
-                  | true =>
-                    simp only [↓reduceIte] at h
-                    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz2
-                  | false =>
-                    simp only [Bool.false_eq_true, ↓reduceIte] at h
-                    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                    simp only [uncurry_apply_pair] at h
-                    obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-                    simp only [uncurry_apply_pair] at h
-                    exact hostLinkMtuZero_take_row_tail mem hz2 h
-              · intro h
-                obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                simp only [uncurry_apply_pair] at h
-                obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-                simp only [uncurry_apply_pair] at h
-                exact hostLinkMtuZero_take_row_tail mem hz2 h
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨b2, _, h⟩ := bind_ok_inv h
-          cases b2 with
-          | true =>
-            simp only [↓reduceIte] at h
-            obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz2
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             apply ite_ok_fast h
             · intro h
-              obtain ⟨b3, _, h⟩ := bind_ok_inv h
-              cases b3 with
-              | true =>
-                simp only [↓reduceIte] at h
-                obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz2
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte] at h
-                obtain ⟨b4, _, h⟩ := bind_ok_inv h
-                cases b4 with
-                | true =>
-                  simp only [↓reduceIte] at h
-                  obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz2
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte] at h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              apply ite_ok_fast h
+              · intro h
+                obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
+                subst hs
+                exact hz2
+              · intro h
+                obtain ⟨_, _, h⟩ := bind_ok_inv h
+                apply ite_ok_fast h
+                · intro h
+                  obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
+                  subst hs
+                  exact hz2
+                · intro h
                   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
                   simp only [uncurry_apply_pair] at h
                   obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
@@ -923,6 +879,36 @@ theorem hostLinkMtuZero_take_general {M Bf Rn Rw Ow : Type}
               obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
               simp only [uncurry_apply_pair] at h
               exact hostLinkMtuZero_take_row_tail mem hz2 h
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          apply ite_ok_fast h
+          · intro h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            apply ite_ok_fast h
+            · intro h
+              obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
+              subst hs
+              exact hz2
+            · intro h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              apply ite_ok_fast h
+              · intro h
+                obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
+                subst hs
+                exact hz2
+              · intro h
+                obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+                simp only [uncurry_apply_pair] at h
+                obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+                simp only [uncurry_apply_pair] at h
+                exact hostLinkMtuZero_take_row_tail mem hz2 h
+          · intro h
+            obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+            simp only [uncurry_apply_pair] at h
+            obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+            simp only [uncurry_apply_pair] at h
+            exact hostLinkMtuZero_take_row_tail mem hz2 h
 
 private theorem bind_ok_drop {α β : Type} {m : Result α} {f : α → Result β} {y : β}
     (h : (do let x ← m; f x) = ok y) : ∃ x, f x = ok y :=
