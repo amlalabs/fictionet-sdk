@@ -1440,7 +1440,7 @@ theorem adv_repair_quiet (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     rw [htail, List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep; exact hrep
   have hprem' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

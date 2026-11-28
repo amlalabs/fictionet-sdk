@@ -323,6 +323,9 @@ theorem rowReads_synRecv_nonProc
       synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
       shift_off := shiftOff_of_agreed old.shift_off rfl rfl
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
+      synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
+        rfl rfl hak_mono rfl
+      seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
       syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl }
 
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
@@ -645,6 +648,11 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         rw [hag2, hproto2]
         exact TcpLayerTopRowSynUnacked.head_snoc_sent h)
       id id
+      (fun h => synAckAck_of_step h rfl
+        (fun hm => by
+          rw [hag2, hproto2] at hm
+          exact TcpLayerTopRowSynUnacked.mem_snoc_sent hm) rfl rfl id rfl)
+      (fun h => seatReads_of_same h rfl rfl rfl rfl rfl rfl)
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
@@ -1851,7 +1859,8 @@ theorem synRecv_nonProcess_step_plus
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     TcpLayerTopDataArriveRfcCore.rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws)
-      hft hmatch0 hact hnc hq hflt_at hflt_row hrn hack_mono
+      hft hmatch0 hact hnc hq hflt_at hflt_row
+      hfw0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

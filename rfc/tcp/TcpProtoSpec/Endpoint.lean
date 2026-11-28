@@ -723,6 +723,9 @@ deriving DecidableEq, Repr
 * `lossDetected t y`: the sender detected the loss of the segment at
   position `y`, by any loss recovery algorithm (RFC 5681 §§3.2, 4.3).
 * `congestion t c`: the congestion state from here on (RFC 5681).
+* `idleRestart t c`: the congestion state from here on, set by the restart
+  after an idle period (RFC 5681 §4.1). It answers no ACK, timer expiry,
+  loss or ICMP error: only a `congestion` record does.
 * `icmp t e`: IP passed up an ICMP error for this connection (§3.9.2.2).
 * `memoryLost t`: the host lost knowledge of the sequence numbers it used
   (§3.4.3).
@@ -751,6 +754,7 @@ inductive Entry (Message : Type) where
   | interfaceMtus (t : Nat) (mtus : List Nat)
   | lossDetected (t : Nat) (lost : UInt32)
   | congestion (t : Nat) (c : CongestionVars)
+  | idleRestart (t : Nat) (c : CongestionVars)
   | icmp (t : Nat) (e : IcmpError Message)
   | memoryLost (t : Nat)
   | optionReset (t : Nat) (bytes : Bytes) (e : DecodeError)
@@ -765,7 +769,8 @@ def Entry.time : Entry Message → Nat
   | .sent x _ => x.t
   | .received x _ => x.t
   | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t | .lowerDeferred t _ _
-  | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .icmp t _ | .memoryLost t => t
+  | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .idleRestart t _ | .icmp t _
+  | .memoryLost t => t
   | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t
   | .ecnHoldReleased t => t
 
@@ -1411,17 +1416,19 @@ def returnRoutes (tr : List (Entry Message)) : List (List Nat) :=
       if x.d.action == .process && !x.seg.header.flags.rst then x.arrival.returnRoute else none
     | _ => none
 
-/-- The congestion state in force: the last record. -/
+/-- The congestion state in force: the last record, a restart after idle
+included. -/
 def congestionNow (tr : List (Entry Message)) : Option CongestionVars :=
   (tr.reverse.filterMap fun e => match e with
     | .congestion _ c => some c
+    | .idleRestart _ c => some c
     | _ => none).head?
 
 /-- An internal/report bookkeeping entry that may occur in the immediate
 reaction burst following an arrival, timer expiry, loss detection, or ICMP
 event before any new wire segment, timer, loss, or user call occurs. -/
 def Entry.isReaction {Message : Type} : Entry Message → Bool
-  | .rtt _ _ | .congestion _ _ | .report _ _ | .wire (.cwndReduced _) => true
+  | .rtt _ _ | .congestion _ _ | .idleRestart _ _ | .report _ _ | .wire (.cwndReduced _) => true
   | _ => false
 
 /-- Whether an entry is a `.congestion` record. -/
@@ -4656,7 +4663,9 @@ that keeps cwnd in whole segments and catches up later is never above
 these bounds. A congestion avoidance stage ends at a congestion event
 (§4.6: "CUBIC updates _W_max_ and reduces _cwnd_ and _ssthresh_"; §4.8 for
 a timeout), so a record that lowers cwnd, and a retransmission timeout with
-data outstanding, start both bounds again from zero. -/
+data outstanding, start both bounds again from zero. A restart after idle
+(RFC 5681 §4.1, `.idleRestart`) is no congestion event and leaves both
+bounds. -/
 def cubicCaBounds (a : Agreed) (tr : List (Entry Message)) : Nat × Nat :=
   (prefixes tr).foldl (fun b pe => match pe.2 with
     | .received x _ =>
@@ -4721,8 +4730,12 @@ one answers the record before it, and so only lowers cwnd and ssthresh.
   once, the value of ssthresh is held constant" (RFC 5681 §3.1); "upon a
   timeout ... cwnd MUST be set to no more than the loss window, LW, which equals 1
   full-sized segment" (RFC 5681 §3.1).
-* Anything else (an ECN-Echo, RFC 3168 §6.1.2; an idle restart, §4.1)
-  only lowers cwnd and ssthresh.
+* Anything else (an ECN-Echo, RFC 3168 §6.1.2) only lowers cwnd and
+  ssthresh.
+
+The restart after an idle period (§4.1) is not a congestion record: it is
+an `.idleRestart` entry, checked by `IdleRestartStepOk`, and answers no
+cause, so a cause before it still needs its own record.
 
 §3: "a TCP MUST NOT be more aggressive than the following algorithms allow
 (that is, MUST NOT send data when the value of cwnd computed by the
@@ -4917,6 +4930,20 @@ def smssCap (lcfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry 
   effSndMss (sendMssNow net.version a (proj tr)) (pathLimit (lcfg.pathVersion net.version) (proj tr))
     (fixedHeaderLen + (if tsOkNow a (proj tr) then 12 else 0)) (routeOptionFloor net tr)
 
+/-- RFC 5681 §4.1: "a TCP SHOULD set cwnd to no more than RW before
+beginning transmission if the TCP has not sent data in an interval
+exceeding the retransmission timeout"; "For the purposes of this standard,
+we define RW = min(IW,cwnd)." An `.idleRestart t c` record after the log
+`tr`: the last segment with data was sent more than the RTO before `t`
+(`IdleRestartOk`'s own test), `c.cwnd` is at most RW, and ssthresh and SMSS
+are kept. -/
+def IdleRestartStepOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) (t : Nat)
+    (c : CongestionVars) : Prop :=
+  ∃ pc, congestionNow tr = some pc ∧
+    c.cwnd ≤ min (initialWindow pc.smss) pc.cwnd ∧ c.ssthresh = pc.ssthresh ∧ c.smss = pc.smss ∧
+    ∀ t0, ((txs (proj tr)).filter (fun x => !x.seg.data.isEmpty)).getLast?.map (·.t) = some t0 →
+      (t0 : Rat) + (rtoAfter p a tr).rto < t
+
 /-- Every congestion record follows the rules, SMSS is no more than the
 largest segment the sender can transmit (`smssCap`: SendMSS and the current
 path limit, less the headers and options every segment carries, RFC 5681
@@ -4934,12 +4961,13 @@ So is a new SMSS after a path-MTU reduction that leaves the sender unable to
 transmit a segment of the recorded SMSS. RFC 1191 §6.4 describes
 updating values derived from the PMTU when the path MTU changes. RFC 5681
 §2 defines SMSS. -/
-def CongestionRecordsOk (lcfg : LocalConfig) (net : Network) (a : Agreed)
+def CongestionRecordsOk (lcfg : LocalConfig) (p : RtoProfile) (net : Network) (a : Agreed)
     (tr : List (Entry Message)) : Prop :=
   (∀ pe ∈ prefixes tr, match pe.2 with
     | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c ∧
         c.smss ≤ smssCap lcfg net a pe.1 ∧
         (∀ pc, congestionNow pe.1 = some pc → c.smss ≤ pc.smss ∨ pathConfirmedSinceRecord pe.1 = true)
+    | .idleRestart t c => IdleRestartStepOk p a pe.1 t c
     | _ => True) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
     established a (proj (tr.take i)) = true → (congestionNow (tr.take i)).isSome = true →
@@ -4984,13 +5012,17 @@ def CongestionRecordOk (lcfg : LocalConfig) (net : Network) (a : Agreed)
     (∀ pc, congestionNow tr = some pc → c.smss ≤ pc.smss ∨ pathConfirmedSinceRecord tr = true)
 
 /-- A non-send entry preserves the existing congestion obligations. A new
-congestion record must additionally satisfy the conditions at the old prefix. -/
+congestion record must additionally satisfy the conditions at the old prefix,
+and so must a restart after idle. -/
 theorem CongestionRecordsOk.snoc_nonSend
-    {lcfg : LocalConfig} {net : Network} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
-    (h : CongestionRecordsOk lcfg net a tr)
+    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message}
+    (h : CongestionRecordsOk lcfg p net a tr)
     (notSent : ∀ x m, e ≠ .sent x m)
-    (record : ∀ t c, e = .congestion t c → CongestionRecordOk lcfg net a tr c) :
-    CongestionRecordsOk lcfg net a (tr ++ [e]) := by
+    (record : ∀ t c, e = .congestion t c → CongestionRecordOk lcfg net a tr c)
+    (restart : ∀ t c, e = .idleRestart t c → IdleRestartStepOk p a tr t c := by
+      intro _ _ h; cases h) :
+    CongestionRecordsOk lcfg p net a (tr ++ [e]) := by
   have atOld {i : Nat} (hi : i < tr.length) :
       (tr ++ [e])[i]? = tr[i]? := List.getElem?_append_left hi
   have prefixOld {i : Nat} (hi : i ≤ tr.length) :
@@ -5003,7 +5035,8 @@ theorem CongestionRecordsOk.snoc_nonSend
     · simp only [List.mem_singleton] at new
       subst pe
       cases e <;> dsimp only
-      exact record _ _ rfl
+      · exact record _ _ rfl
+      · exact restart _ _ rfl
   · intro i t ti est cong out j x m ij sent stream payload
     obtain ⟨hj, sentOld⟩ := old_entry_of_snoc sent (notSent x m)
     have hi : i < tr.length := Nat.lt_trans ij hj
@@ -5033,14 +5066,17 @@ theorem CongestionRecordsOk.snoc_nonSend
       h.2.2.2 i t n feedback pc record cap j seg info ij sentOld stream payload
     exact ⟨k, t', c, ik, kj, by rw [atOld (Nat.lt_trans kj hj)]; exact old⟩
 
-/-- An entry without a send or a congestion record preserves the existing
-congestion observations and their ordering. -/
+/-- An entry without a send, a congestion record or a restart after idle
+preserves the existing congestion observations and their ordering. -/
 theorem CongestionRecordsOk.snoc_nonSend_nonRecord
-    {lcfg : LocalConfig} {net : Network} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
-    (h : CongestionRecordsOk lcfg net a tr)
-    (notSent : ∀ x m, e ≠ .sent x m) (notRecord : ∀ t c, e ≠ .congestion t c) :
-    CongestionRecordsOk lcfg net a (tr ++ [e]) :=
+    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message}
+    (h : CongestionRecordsOk lcfg p net a tr)
+    (notSent : ∀ x m, e ≠ .sent x m) (notRecord : ∀ t c, e ≠ .congestion t c)
+    (notRestart : ∀ t c, e ≠ .idleRestart t c := by intro _ _ h; cases h) :
+    CongestionRecordsOk lcfg p net a (tr ++ [e]) :=
   h.snoc_nonSend notSent (fun t c existsRecord => (notRecord t c existsRecord).elim)
+    (fun t c existsRestart => (notRestart t c existsRestart).elim)
 
 /-- The largest SMSS recorded in congestion entries with index in `(lo, hi]`. -/
 def maxSmssInRange (tr : List (Entry Message)) (lo hi : Nat) : Nat :=
@@ -5499,7 +5535,7 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
     cubicOn (tr.take k) = false →
     (∀ j, i < j → j < k → ∀ e, tr[j]? = some e →
       (match e with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ j →
            ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -5515,7 +5551,7 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
     let hi := reactionEnd tr j - 1
     (∀ k, i < k → k ≤ hi → ∀ e, tr[k]? = some e →
       (match e with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -7847,7 +7883,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
-  CongestionRecordsOk (cfgOf secret) net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
+  CongestionRecordsOk (cfgOf secret) cfg.rto net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
   CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧

@@ -70,7 +70,8 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
         stamps := c'.incarnation.agreed.stamps
         scaling := c'.incarnation.agreed.scaling
         ecn := c'.incarnation.agreed.ecn }
-      congestion := { c.incarnation.congestion with mss := c'.incarnation.congestion.mss }
+      congestion := { c.incarnation.congestion with
+        mss := c'.incarnation.congestion.mss, cwnd := c'.incarnation.congestion.cwnd }
       karn := { c.incarnation.karn with active := c'.incarnation.karn.active }
       ecn := { c.incarnation.ecn with ece_owed := c'.incarnation.ecn.ece_owed }
       recv_cold := { c.incarnation.recv_cold with
@@ -150,7 +151,7 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
   obtain ⟨e, sound⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ c' h
   generalize sg.stamps = stamps at hts ⊢
   -- The Timestamps part.
-  have hTs : cg = { c.incarnation.congestion with mss := cg.mss } ∧
+  have hTs : cg = { c.incarnation.congestion with mss := cg.mss, cwnd := cg.cwnd } ∧
       kr = { c.incarnation.karn with active := kr.active } ∧
       rc = { c.incarnation.recv_cold with ts_recent_at := rc.ts_recent_at } ∧
       (TsTurns c stamps → ∃ v e, stamps = some (v, e) ∧ s1 = .On ∧ i = v ∧
@@ -190,8 +191,13 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
           obtain ⟨v, ev⟩ := p
           obtain ⟨j2, hj2, hts⟩ := bind_ok_inv hts
           obtain ⟨j3, hj3, hts⟩ := bind_ok_inv hts
+          obtain ⟨cg2, hcg2, hts⟩ := bind_ok_inv hts
           have v2 := TcpLayerCongestion.sub0_val hj2
           have v3 := TcpLayerCongestion.sub0_val hj3
+          obtain ⟨cw2, hlow2, -⟩ :=
+            TcpLayerCongestion.lowered_before_data_spec c.incarnation.congestion j3
+          have hcg2_eq : cg2 = { c.incarnation.congestion with cwnd := cw2, mss := j3 } :=
+            ok_inj (hcg2.symm.trans hlow2)
           have e := (Prod.mk.inj (ok_inj hts))
           obtain ⟨e1, e2⟩ := e
           obtain ⟨e2, e3⟩ := Prod.mk.inj e2
@@ -199,6 +205,7 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
           obtain ⟨e4, e5⟩ := Prod.mk.inj e4
           obtain ⟨e5, e6⟩ := Prod.mk.inj e5
           subst e1 e2 e3 e4 e5 e6
+          rw [hcg2_eq]
           have h12 : arrive.TIMESTAMPS_LEN.val = 12 := by unfold arrive.TIMESTAMPS_LEN; rfl
           rw [h12] at v2 v3
           exact ⟨rfl, rfl, rfl, fun _ => ⟨v, ev, rfl, rfl, rfl, rfl, rfl, v2, v3⟩,

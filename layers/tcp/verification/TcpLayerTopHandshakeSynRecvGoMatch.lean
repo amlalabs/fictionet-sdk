@@ -2719,7 +2719,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     intro hact
     have e_karn : c'.karn = c2.karn := by rw [hc', shape6, hc5s]
     rw [e_karn] at hact
-    obtain ⟨act0, hlt, -⟩ := karnA hact
+    obtain ⟨act0, hlt, -⟩ := karnA.2.2 hact
     refine ⟨act0, ?_⟩
     rw [e_send, una2]
     simp only [show opened.send.una.val < ack0.val from advancing, ↓reduceIte]

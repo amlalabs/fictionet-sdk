@@ -2732,7 +2732,9 @@ private theorem deferred_row_arm_step_plus
     (harm : output.Conn.arm_deferred_first
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row s.built.plan (TcpLayerTopTimersChosen.effNow s now) = ok armed) :
+      row s.built.plan (TcpLayerTopTimersChosen.effNow s now) = ok armed)
+    (hseated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
+      row.send.max ≠ row.send.iss) :
     let nm := slotRecordId at_ row
     let syn := decide (row.send.una = row.send.iss)
     let ev_ld : CallsEv Msg := .host (.conn nm ⟨none, none, .entry (.lowerDeferred s.clock.val (UInt32.ofNat row.send.una.val) syn)⟩)
@@ -3066,6 +3068,10 @@ private theorem deferred_row_arm_step_plus
                   (by rw [hshape]) (by rw [hshape])
                 closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hst_arm rfl
+                  hproto (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                seat_reads := TcpLayerTopRowReads.seatReads_of_armed reads0.seat_reads hst_arm
+                  (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hseated
                 syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same reads0.syn_recv_fresh
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) }
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
@@ -3281,7 +3287,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (hslot : SlotSome mem s at_ row)
     (hlive : row.state ≠ .Closed)
     (preparedClock : (TcpLayerTopTimersChosen.effNow s now).val ≤ row.now.val)
-    (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = TcpLayerTopTimersChosen.effNow s now) :
+    (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = TcpLayerTopTimersChosen.effNow s now)
+    (hseated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
+      row.send.max ≠ row.send.iss) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopInvPlus mem laws config key s'' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
@@ -3299,7 +3307,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       row s.built.plan (TcpLayerTopTimersChosen.effNow s now)
     obtain ⟨hPlus_arm, hAt_ld, hOn_ld, heff_eq, hfh_arm, hnow_arm, hst_arm, hid_arm⟩ :=
       deferred_row_arm_step_plus now at_ row armed back H ⟨n, hn, hat_lt, hrow_at⟩ hmut
-        preparedClock hcan harm
+        preparedClock hcan harm hseated
     let nm := slotRecordId at_ row
     let syn := decide (row.send.una = row.send.iss)
     let ev_ld : CallsEv Msg := .host (.conn nm ⟨none, none, .entry (.lowerDeferred s.clock.val (UInt32.ofNat row.send.una.val) syn)⟩)
@@ -3472,9 +3480,9 @@ theorem timerRowDeferred_live_plus
       TcpTopInvPlus mem laws config key s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
-  obtain ⟨hdef_at, row, hslot, hlive, hclk_le⟩ :=
+  obtain ⟨hdef_at, row, hslot, hlive, hclk_le, hseat⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts rel prep selected
-  exact deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at
+  exact deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at hseat
 
 /-- Same-host-log lift for `Layer.deferred` when `s'.prepared` is `.Nothing` or `.Reset`
 (or an unarmed `.Row`), for any host-log-neutral suffix `es'`. -/
@@ -3903,6 +3911,12 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           (by rw [hpres.agreed]) (by rw [hpres.agreed])
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
           hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send_buffer])
+        synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hpres.state hagreed
+          hproto (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.ack_owed])
+          (by rw [hpres.send])
+        seat_reads := TcpLayerTopRowReads.seatReads_of_same reads0.seat_reads hpres.state
+          (by rw [hpres.send]) (by rw [hpres.send]) hstep.ecn_red (by rw [hpres.isn])
+          hkept.first_handoff
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same reads0.syn_recv_fresh
           hpres.state (by rw [hpres.congestion]) (by rw [hpres.agreed]) (by rw [hpres.congestion])
           (by rw [hsc]) }
@@ -6792,6 +6806,11 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         exact TcpLayerTopRowSynUnacked.head_nil _)
       shift_off := TcpLayerTopRowReads.shiftOff_of_synSent hrts_st
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by rw [hrts_st]; simp)
+      synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
+        rw [hrts_st]; rintro (e | e | e) <;> cases e)
+      seat_reads := TcpLayerTopRowReads.seatReads_of_zero (by
+        change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF])
+        (by change row'.retrans.first_handoff = .None; exact hr'_fh)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hrts_st]; simp) }
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])

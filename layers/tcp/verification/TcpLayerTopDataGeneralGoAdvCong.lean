@@ -620,14 +620,17 @@ theorem headEs_noCong {M : Type} (t : Nat) (optRtt optUrg : Option Nat) :
   cases optRtt <;> cases optUrg <;> rfl
 
 theorem congestionNow_append_noCong {M : Type} (tr es : List (Entry M))
-    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c) :
+    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c)
+    (hesr : ∀ e ∈ es, ∀ t c, e ≠ .idleRestart t c) :
     congestionNow (tr ++ es) = congestionNow tr := by
   induction es using List.reverseRecOn with
   | nil => simp
   | append_singleton es e ih =>
     rw [← List.append_assoc, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
-      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))]
+      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))
+      (hesr e (List.mem_append_right _ (List.mem_singleton_self e)))]
     exact ih (fun e' he' => hes e' (List.mem_append_left _ he'))
+      (fun e' he' => hesr e' (List.mem_append_left _ he'))
 
 theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore) (t : Nat)
     (optRtt optUrg : Option Nat) :
@@ -635,12 +638,19 @@ theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMo
   rw [show tr ++ Entry.received x m :: headEs t optRtt optUrg =
     (tr ++ [Entry.received x m]) ++ headEs t optRtt optUrg by simp,
     congestionNow_append_noCong, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong]
-  · intro t c h; cases h
-  · intro e he t' c h
-    subst h
-    have := headEs_noCong (M := M) t optRtt optUrg
-    rw [List.any_eq_false] at this
-    exact absurd rfl (this _ he)
+  all_goals first
+    | (intro t c h; cases h; done)
+    | (intro e he t' c h
+       subst h
+       have := headEs_noCong (M := M) t optRtt optUrg
+       rw [List.any_eq_false] at this
+       exact absurd rfl (this _ he))
+    | (intro e he t' c h
+       subst h
+       simp only [headEs, List.mem_append] at he
+       rcases he with he | he
+       · cases optRtt <;> simp [optEntry] at he
+       · cases optUrg <;> simp [optEntry] at he)
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -1175,7 +1185,7 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     rw [htail, List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep; exact hrep
   have hprem' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1529,9 +1539,9 @@ processed receive and its reaction owe nothing new
 (`ended_and_owed_snoc_process_open`), the run keeps `ack_owed`
 (`go_slice_arm`), and without text it keeps RCV.NXT (`go_slice_ecn_tail`).
 An ESTABLISHED row with SND.UNA past ISS owes no SYN-ACK (SND.NXT is at
-least SND.UNA, `hun_nx`). `hnxt` is the case with text, where RCV.NXT moves:
-with `owed_sync` comparing `n` with RCV.NXT as 32-bit serial numbers it does
-not follow (the 06:09 ruling moves the comparison to unbounded offsets). -/
+least SND.UNA, `hun_nx`). With text, RCV.NXT moves forward up to the offered
+edge, which the run keeps, so each owed ACK stays at or below it
+(`owedWindow_after_receive`). -/
 theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1557,10 +1567,7 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val) (hun_nx : c.send.una.val ≤ c.send.next.val)
-    (hact : x.d.action = .process) (haccept : x.d.verdict = .accept)
-    (hnxt : sg.text ≠ 0#usize → ∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
-      le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true) :
+    (hact : x.d.action = .process) (haccept : x.d.verdict = .accept) :
     Fld.owed_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t cv]))) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -1571,8 +1578,9 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       hact haccept hphase hm.not_ended
   obtain ⟨-, -, harm, -⟩ := TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
     hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  obtain ⟨-, -, hnext0⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
-    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+  obtain ⟨-, -, -, hmono, hcap, hedge'⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail
+    lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
+    hverd hbytes
   have hq3 : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t cv] : List (Entry Msg)),
       Quiet3 e := by
     intro e he
@@ -1590,11 +1598,10 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hagrI : (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
       [Entry.congestion t cv]))).agreed = inc.agreed := rfl
   rw [hagrI, TcpLayerTopDataGeneralGoAckObs.proto_procInc, hprojE, List.append_nil, howed] at hr
-  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, hle32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
+  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, -, hedge32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
   · refine Or.inl ⟨n, rfl, harm ha, ?_⟩
-    by_cases h0 : sg.text = 0#usize
-    · rw [hnext0 h0]; exact hle32
-    · exact hnxt h0 n hr hle32
+    rw [hedge']
+    exact TcpLayerTopInv.owedWindow_after_receive n hedge32 hmono hcap
   · exact Or.inr (Or.inl ⟨rfl, harm ha⟩)
   · exfalso
     have := congrArg UScalar.val hn
@@ -1623,7 +1630,7 @@ def RepairAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Message)) 
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
     (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1672,7 +1679,7 @@ def AdvReactionRest {Message : Type} (a : Agreed) (tr : List (Entry Message))
         lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd tr3 i ≤ k →
              ∀ pc', congestionNow (tr3.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

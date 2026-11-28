@@ -675,7 +675,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
   obtain ⟨d1, -, -⟩ := TcpLayerTopDataGeneralGoAdvEcn.advance_una_inner_hold lwB lwE h3 f8
     (by rw [f3, e1buf]; exact hsend_buf) (by rw [f2, f1]; exact e1runs)
     (by rw [f1, e1iss]; exact hiss_lo) (by rw [f1, e1iss]; omega)
-    (by rw [f1, e1iss, e1una]; exact hiu) (by rw [f1, e1una]; exact hadv)
+    (by rw [f1, e1iss, e1una]; exact Nat.le_of_lt hiu) (by rw [f1, e1una]; exact hadv)
     (by rw [f1, e1max]; exact hle) (by rw [f1, e1max]; omega) f9
     (by rw [f6, e1cfg]; exact hvalid) (by rw [f5, e1rtt]; exact hbound)
     (by omega)
@@ -1507,8 +1507,8 @@ private theorem adv_open_fields {P : Fld → Prop}
 without `eceCut`): wires `goStep_adv` with `open_go_rtt_bundle`, `open_go_records_bundle`,
 `est_adv_rto_hold`, `est_adv_karn_covered`, `advancing_ack_rto_sync`,
 `est_adv_cong_sync_any`, `adv_kept_fin_backed`, `adv_tail_fields`, `est_proc_alive_sync`,
-`adv_owed_sync`, and `adv_ecn_sync_slice_nocut`, leaving only `hreact` (`AdvReactionOk`),
-`hnxt` (serial `owed_sync` when `sg.text ≠ 0`), and `hclock` (clock RTO margins). -/
+`adv_owed_sync`, and `adv_ecn_sync_slice_nocut`, leaving only `hreact` (`AdvReactionOk`)
+and `hclock` (clock RTO margins). -/
 theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -1567,9 +1567,6 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false)
-    (hnxt : sg.text ≠ 0#usize → ∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
-      le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true)
     (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val ∧
       c.now.val + c'.rtt.rto.val < seq.FAR.val) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
@@ -1776,7 +1773,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv])
     (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hun_nx rfl hverd
-    hreact_es hnxt
+    hreact_es
   have halive := est_proc_alive_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -2222,9 +2219,6 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         fastRetransmitRecord inc.agreed (entries inc.log ++ [Entry.received x m]) = true →
         c.congestion.recovery = .Fast)
     (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
-    (hnxt : sg.text ≠ 0#usize → ∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
-      le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true)
     (hretrans :
       let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
@@ -2341,7 +2335,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun hest hrfin hnoKept hfin hverd hbytes hak rfl hverd
-      (quietReaction_quiet c c' _ _) hnxt
+      (quietReaction_quiet c c' _ _)
   have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     est_proc_alive_sync (l' := l') (x := x) (m := m) (es := rs) hR hRows hslot hcs_nm hmatch0
       hrec.2.1 env hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes rfl rfl rfl
@@ -2586,7 +2580,6 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun hest hrfin hnoKept hfin hverd hbytes hak rfl hverd (lossSuffix_quiet c c' _ _)
-      (fun h0 => absurd hthird.1 h0)
   have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     est_proc_alive_sync (l' := l') (x := x) (m := m) (es := rs) hR hRows hslot hcs_nm hmatch0
       hrec.2.1 env hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes rfl rfl rfl

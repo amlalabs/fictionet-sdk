@@ -1229,6 +1229,11 @@ theorem selected_crossing_row_reads {B E : Type}
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]
         exact conn.State.noConfusion)
+      synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
+      seat_reads := TcpLayerTopRowReads.seatReads_of_sent (by
+        intro he
+        have hv := congrArg UScalar.val he
+        omega)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
         ⟨opened.1, by rw [opened.2]; intro h; cases h,
           loss.2.2.2.2.2.2.trans fresh.prev_loss_zero⟩ }
