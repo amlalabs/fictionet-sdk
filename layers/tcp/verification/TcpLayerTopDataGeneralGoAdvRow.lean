@@ -498,10 +498,12 @@ theorem ts_sync_react {Bf Rn : Type}
   exact h
 
 /-- `urgent_sync` of the processed row of an advancing ACK, given the acknowledged stream
-offset of the old log (`hold_off`: SND.UNA - ISS - 1, our SYN acknowledged and our FIN, if
-sent, not). The run clears the urgent flag exactly when the ACK reaches SND.UP
-(`advance_una_cold`), and the acknowledged stream offset grows by the octets this ACK covers;
-the reaction entries are no `SEND` calls and only `cwndReduced` protocol events. -/
+offset of the old log (`hold_off`: SND.UNA - ISS - 1, 0 while SND.UNA = ISS, our FIN, if
+sent, not acknowledged). The run clears the urgent flag exactly when the ACK reaches SND.UP
+(`advance_una_cold`), and the acknowledged stream offset grows by the octets this ACK covers,
+less our SYN when this ACK is the first to cover it (`hsa`: our SYN acknowledged before, or
+SND.UNA = ISS and the log with the receive appended has it acknowledged); the reaction
+entries are no `SEND` calls and only `cwndReduced` protocol events. -/
 theorem advancing_ack_urgent_sync_of_offset {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -513,7 +515,9 @@ theorem advancing_ack_urgent_sync_of_offset {Bf Rn : Type}
     (hold_off : ackedStreamOffset inc.agreed inc.proto = c.send.una.val - (c.send.iss.val + 1))
     (huna_le : c.send.una.val ≤ c.send.max.val)
     (hdiff : c.send.max.val - c.send.una.val ≤ 1073741826)
-    (hsa : c.send.iss.val < c.send.una.val)
+    (hsa : c.send.iss.val < c.send.una.val ∨
+      (c.send.una = c.send.iss ∧
+        (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true))
     (hadv : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
     (hnew : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (hes : ∀ e ∈ es, ReactEntry e)
@@ -523,7 +527,11 @@ theorem advancing_ack_urgent_sync_of_offset {Bf Rn : Type}
       (if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false
        else c.send_cold.urgent_active)) :
     Fld.urgent_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hss := hm.snd_sync hft (Nat.lt_of_lt_of_le hsa huna_le)
+  have hile : c.send.iss.val ≤ c.send.una.val := by
+    rcases hsa with h | ⟨h, -⟩
+    · omega
+    · have := congrArg UScalar.val h; omega
+  have hss := hm.snd_sync hft (by omega)
   have hgap : ack.val - c.send.una.val < 2147483648 := by omega
   obtain ⟨hlt32, hdelta⟩ := ofNat32_lt_sub (u := c.send.una.val) (v := ack.val) hadv hgap
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
@@ -534,17 +542,28 @@ theorem advancing_ack_urgent_sync_of_offset {Bf Rn : Type}
         inc.agreed p t) _ _ hws
   have hrx := TcpLayerTopCloseArriveOpenFinRfc.ackedStreamOffset_snoc_received inc.agreed
     inc.proto x
-  simp only [hss.1, hss.2.1, hss.2.2.2.1, hnew, Option.isSome_some, hlt32, Bool.and_true,
-    ↓reduceIte, hdelta, decide_eq_true hsa, Bool.not_true, Bool.false_and] at hrx
-  simp only [Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] at hrx
+  -- The octets this ACK covers, less our SYN when it is the first ACK of it.
+  have hstep_off : ackedStreamOffset inc.agreed (inc.proto ++ [.received x]) =
+      ack.val - c.send.iss.val - 1 := by
+    rcases hsa with hsa | ⟨hui, hsa'⟩
+    · simp only [hss.1, hss.2.1, hss.2.2.2.1, hnew, Option.isSome_some, hlt32, Bool.and_true,
+        ↓reduceIte, hdelta, decide_eq_true hsa, Bool.not_true, Bool.false_and] at hrx
+      simp only [Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] at hrx
+      rw [hrx, hold_off]
+      omega
+    · have hiu : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
+      have hnsa : ¬ c.send.iss.val < c.send.una.val := by omega
+      simp only [hss.1, hss.2.1, hss.2.2.2.1, hnew, Option.isSome_some, hlt32, Bool.and_true,
+        ↓reduceIte, hdelta, decide_eq_false hnsa, hsa', Bool.not_false, Bool.true_and] at hrx
+      rw [hrx, hold_off]
+      omega
   have hproto : (procInc inc (Entry.received x m :: es)).proto =
       inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es
   have hnew_off : ackedStreamOffset (procInc inc (Entry.received x m :: es)).agreed
       (procInc inc (Entry.received x m :: es)).proto = ack.val - c.send.iss.val - 1 := by
     rw [hproto]
     change ackedStreamOffset inc.agreed _ = _
-    rw [hcw, hrx, hold_off]
-    omega
+    rw [hcw, hstep_off]
   have hurgE : urgentEndOffset (entries (procInc inc (Entry.received x m :: es)).log) =
       urgentEndOffset (entries inc.log) := by
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
@@ -629,7 +648,8 @@ theorem advancing_ack_urgent_sync {Bf Rn : Type}
     htr hm hft hfin hiss_le huna_le hdiff hmax_buf'
   have hts : textStart c = c.send.una.val := by unfold textStart; omega
   rw [hts] at hold_off
-  exact advancing_ack_urgent_sync_of_offset hm hft hold_off huna_le hdiff hsa hadv hack_le hnew
+  exact advancing_ack_urgent_sync_of_offset hm hft hold_off huna_le hdiff (Or.inl hsa) hadv hack_le
+    hnew
     hes k_iss k_urg k_uact
 
 
