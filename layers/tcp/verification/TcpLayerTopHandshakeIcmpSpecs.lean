@@ -1181,7 +1181,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
       · simp only [hfl, ↓reduceIte]
         exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hfl]⟩⟩
       · simp only [hfl, ↓reduceIte]
-        simpa [hn, pathMtuLower] using
+        simpa [hn, pathMtuLower, conn.Conn.send_cold, conn.Conn.agreed, conn.Conn.congestion] using
           finish 40#u64 0#u64 (by decide) (by decide) (floor6 mtu hfl) (by intro _; rw [hn]; rfl)
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V6 a b) .On hn hs
@@ -1190,7 +1190,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
       · simp only [hfl, ↓reduceIte]
         exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hfl]⟩⟩
       · simp only [hfl, ↓reduceIte]
-        simpa [arrive.TIMESTAMPS_LEN, hn, pathMtuLower] using
+        simpa [arrive.TIMESTAMPS_LEN, hn, pathMtuLower, conn.Conn.send_cold, conn.Conn.agreed, conn.Conn.congestion] using
           finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor6 mtu hfl) (by intro _; rw [hn]; rfl)
   | V4 a b =>
     cases hs : row.agreed.stamps with
@@ -1247,7 +1247,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         · simp only [hfl, ↓reduceIte]
           exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hm0, hfl]⟩⟩
         · simp only [hfl, ↓reduceIte]
-          simpa [hn, hm0, pathMtuLower] using
+          simpa [hn, hm0, pathMtuLower, conn.Conn.send_cold, conn.Conn.agreed, conn.Conn.congestion] using
             finish 20#u64 0#u64 (by decide) (by decide) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V4 a b) .On hn hs
@@ -1304,7 +1304,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         · simp only [hfl, ↓reduceIte]
           exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hm0, hfl]⟩⟩
         · simp only [hfl, ↓reduceIte]
-          simpa [arrive.TIMESTAMPS_LEN, hn, hm0, pathMtuLower] using
+          simpa [arrive.TIMESTAMPS_LEN, hn, hm0, pathMtuLower, conn.Conn.send_cold, conn.Conn.agreed, conn.Conn.congestion] using
             finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
 
 /-- A report below the family floor preserves the whole native row. -/
