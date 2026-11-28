@@ -588,8 +588,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff)
-    (hnoFast : row.congestion.recovery ≠ .Fast) :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
@@ -1094,11 +1093,6 @@ structure SynSentDuePlusInputs {M Bf Rn Rw Ow : Type}
     RowsInvPlus mem laws config key s cs l →
     SlotSome mem s slot row → row.state = .SynSent →
     TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now)
-  /-- Minimal `SynSentFresh.prev_loss_zero` guard across the first SYN RTO tick
-  (automatically discharged by `noFast_of_syn_resent` once `1 < ourSyns.length`). -/
-  noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
-    SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-    row.congestion.recovery ≠ .Fast
   /-- `Layer.prepare` totality for `0 < owed_len` on the ticked host `after`. -/
   prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
     TcpTopInvPlus mem laws config key after l' h →
