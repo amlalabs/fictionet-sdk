@@ -96,9 +96,10 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
   · constructor
     · intro j x m hj hsa hpass s hs
       simpa only [passiveSynOffer, tsOfferSetting] using h44.2.1.1 j x m hj hsa hpass s hs
-    · intro i x m hi htw
+    · intro i x m hi phaseOrTimeWait
+      have same := TcpLayerTopAgreedSameRttFns.same_take h i
       exact h44.2.1.2 i x m hi
-        (by rw [timeWait_agreed a a' (TcpLayerTopAgreedSameRttFns.same_take h i)]; exact htw)
+        (by rw [timeWait_agreed a a' same, phase_agreed a a' same]; exact phaseOrTimeWait)
   · have phases (i : Nat) : phase a (proj (tr.take i)) = phase a' (proj (tr.take i)) :=
       phase_agreed a a' (TcpLayerTopAgreedSameRttFns.same_take h i)
     simpa only [ChallengeThrottleOk, challengeAnswered, phases] using h44.2.2.1
