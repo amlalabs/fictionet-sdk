@@ -2248,6 +2248,7 @@ def eceGuardedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
 theorem handle_ece_guarded_wit :
     arrive.Conn.handle_ece asRef asMut asRefRuns asMutRuns eceGuardedRow = ok eceGuardedRow := by
   unfold arrive.Conn.handle_ece
+  simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
   simp [eceGuardedRow, row,
     show (100#u64 < 200#u64) from by decide]
 
@@ -2404,7 +2405,7 @@ theorem witness_arrive_open_with :
       rfl).1 (Or.inl (by decide))
     have hcw := congrArg (fun c => c.incarnation.congestion.cwnd) h
     simp [eceGuardedRow, testCubicCong] at hcw)
-  (pin := 17900032359487470668)
+  (pin := 14094357109684402574)
 
 #rfc_acceptance TcpLayerSackEcn.ecn_syn_flags_rfc
   (witness := by
