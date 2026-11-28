@@ -1405,7 +1405,7 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             rcases hdisj with h1 | h2 | h3
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
-            · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+            · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id hclk_le))
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1413,11 +1413,11 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; omega)))
+              · exact Or.inr (Or.inr (Or.inr (a3.of_frame (le_refl _) id hclk_le)))
             · rcases h2 hlt with a1 | a2 | a3
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+              · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id hclk_le))
           fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
           fin_queued_progress := fun i row inc ha hfq =>
             (hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hfq).imp id

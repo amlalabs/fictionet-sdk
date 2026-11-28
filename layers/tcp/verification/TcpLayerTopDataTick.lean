@@ -530,7 +530,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     · -- Back off the RTO and rearm enabled idle deadlines.
       rename_i hmu
       unfold output.Conn.backoff_waiting_first
-      rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok]
+      refine bind_ok_cont (TcpLayerTier1.waiting_first_ecn_read c) ?_
       obtain ⟨t_rtt, ht_rtt, ht_rtt_eq⟩ := ok_of_spec
         (RttProofs.tcp_expire_spec c.incarnation.rtt_config c.incarnation.rtt
           (decide (c.incarnation.send.una = c.incarnation.send.iss)) hrtt_cfg hrtt_b)

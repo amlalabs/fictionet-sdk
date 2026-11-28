@@ -1141,8 +1141,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
             rcases hrt with ⟨far, notHeld⟩ | later
             · rcases running with finite | held
               · exact (finite far).elim
-              · rw [held] at notHeld
-                cases notHeld
+              · exact (notHeld held).elim
             · exact Nat.le_of_lt later
         · refine ⟨c.incarnation.timers, ?_, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl,
             fun _ => Nat.le_refl _⟩
