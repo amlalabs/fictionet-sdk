@@ -114,7 +114,8 @@ theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Co
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
-    (hret : row.timers.retransmit.val ≤ now.val) :
+    (hret : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false ∧
     EcnPacingDeadline tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val := by
   have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
@@ -124,12 +125,12 @@ theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Co
     rw [heo]
     cases userTimeoutNow (entries inc.log) <;> simp
   · intro i r m' hget hact hece hmay hred c hc hcwnd hno
-    obtain ⟨_, _, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
+    obtain ⟨_, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
       hno).2
     have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
-      exact_mod_cast hret
-    exact le_trans h hr
+      exact_mod_cast hret.1
+    exact (ecnDeadline_le_of_finite hret.2 h).trans hr
 
 /-- A timed observation that leaves the projected send history and deferred
 handoff alone also leaves retry, RTT and SACK recovery accounting alone. -/
@@ -200,7 +201,8 @@ private theorem ecn_release_cond_of_no_r2 {l : List (CallsEv Msg)} {nm : Nat} {r
       ∀ r2, (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).2 = some r2 →
       r2ReachedAtTimeout inc.agreed (entries inc.log) y now.val r2 = true →
       probesAnswered inc.agreed inc.proto = true)
-    (hret : row.timers.retransmit.val ≤ now.val) :
+    (hret : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
   obtain ⟨userTimeout, ece⟩ := ecn_release_deadlines hrm hft hntw hiss huna hret
   refine ⟨userTimeout, noR2, ?_⟩
@@ -219,7 +221,8 @@ theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
-    (hret : row.timers.retransmit.val ≤ now.val) :
+    (hret : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
   apply ecn_release_cond_of_no_r2 hrm hft hntw hiss huna _ hret
   intro y hy
@@ -258,7 +261,8 @@ theorem ecn_deferred_backoff_cond {l : List (CallsEv Msg)} {nm : Nat} {row : con
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max)
     (beforeR2 : ¬ TcpLayerTopTimersTickRtoShape.RtoR2Hit row now)
-    (hret : row.timers.retransmit.val ≤ now.val) :
+    (hret : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
   apply ecn_release_cond_of_no_r2 hrm hft hntw hiss huna _ hret
   intro y selected r2 limit reached
@@ -309,7 +313,8 @@ theorem ecn_deferred_r2_close_cond {l : List (CallsEv Msg)} {nm : Nat} {row : co
         U8.max)
     (clockOrder : row.retrans.una_since.val ≤ now.val)
     (hit : TcpLayerTopTimersTickRtoShape.RtoR2Hit row now)
-    (due : row.timers.retransmit.val ≤ now.val) :
+    (due : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val) :
     TcpLayerTopTimersCloseRfc.TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log)
       now.val .r2Timeout := by
   obtain ⟨userTimeout, ece⟩ := ecn_release_deadlines matched four notTw issUna empty due
@@ -510,7 +515,8 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
-    (hret : row.timers.retransmit.val ≤ now.val)
+    (hret : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened)
     (ht : ∀ y ∈ entries inc.log, y.time ≤ now.val) :
@@ -536,7 +542,8 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
-    (hret : row.timers.retransmit.val ≤ now.val)
+    (hret : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
     (extendLast inc (.entry (.timerExpired now.val))).Ok cfgOf secret 0 tcpEndpointConfig ∧

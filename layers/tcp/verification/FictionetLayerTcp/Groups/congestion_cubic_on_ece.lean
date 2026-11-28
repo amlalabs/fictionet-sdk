@@ -99,7 +99,8 @@ def arrive.Conn.handle_ece
           }
       let «at» ← lift (core.num.U64.saturating_add self.now i)
       let self1 ←
-        if (self.incarnation.timers.retransmit = seq.FAR) || («at» >
+        if ((self.incarnation.timers.retransmit = seq.FAR) && (¬
+          self.incarnation.ecn.timer_hold)) || («at» >
           self.incarnation.timers.retransmit)
         then
           conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst

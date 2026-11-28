@@ -1954,7 +1954,8 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
         owed_cap_ok := hci1.owed_cap_ok, owed_len_le := hci1.owed_len_le,
         owed_start_lt := hci1.owed_start_lt, turn_bound := hci1.turn_bound,
         deferred_clock := fun _ => by change (TcpLayerTopTimersChosen.effNow s now).val ≤ s1.clock.val; rw [hs1_clk],
-        row_now_le := hci1.row_now_le },
+        row_now_le := hci1.row_now_le
+        row_ecn_hold_clock := hci1.row_ecn_hold_clock },
       { owed_match := hq1.owed_match,
         deferred_rows_sync := fun hex => by
           have h1 := hq1.deferred_rows_sync hex
@@ -2661,7 +2662,7 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
           rw [hca_eq, hmax_eq, hshape]
           exact h13
       ecn_sync := fun hft => by
-        obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, hold, delayed, win⟩ := hm.ecn_sync (hst ▸ hft)
+        obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, delayed, win⟩ := hm.ecn_sync (hst ▸ hft)
         rw [hproto, hent, hred, hshape]
         refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, fun hnt hheld => (hold (hst ▸ hnt) hheld hretx).elim,
           (fun hnt i x m hget hpr hece helig hred0 c hcn hcw hno => by
@@ -2806,7 +2807,7 @@ private theorem deferred_row_arm_step_plus
       have := congrArg (fun c : conn.Conn Bf Rn => c.retrans.first_handoff) (ok_inj h1)
       exact this.symm
     rw [heq, hfh] at hfh'; cases hfh'
-  rcases hfields with heq | ⟨_, _, deadline, wake, hshape, hdl_val, hwake_val⟩
+  rcases hfields with heq | ⟨_, hfar, deadline, wake, hshape, hdl_val, hwake_val⟩
   · exact absurd heq hnot_eq
   · have hfh_arm : armed.retrans.first_handoff = .Deferred := by rw [hshape]
     have hnow_arm : armed.now = row.now := by rw [hshape]
@@ -3220,7 +3221,13 @@ private theorem deferred_row_arm_step_plus
               have hmin : 1000 ≤ row.rtt.rto.val :=
                 (hold.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
               refine ⟨s.clock.val, by rw [hnow_arm, hnow_eq], ?_⟩
-              rw [hshape]; simp only [max_eq_right hmin, ← hdl_val]; exact Nat.le_refl _
+              rw [hshape]
+              simp only [max_eq_right hmin]
+              rw [hdl_val]
+              split
+              · rw [hfar]
+                exact min_le_right _ _
+              · exact le_rfl
             persist_floor := fun c0 ha hne => by
               obtain ⟨rfl, ha0⟩ := hact_back_slot c0 ha
               rw [hshape] at hne ⊢; exact hold.persist_floor inc ha0 hne
@@ -4749,10 +4756,10 @@ private theorem rmi_snoc_status_or_setting
           (fun e he s n => by rw [List.mem_singleton.mp he]; intro h; cases h)
           e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
       ecn_sync := fun hft => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync (hst ▸ hft)
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync (hst ▸ hft)
         rw [hproto, hent, hred, hpres.agreed, hstep.ecn_ece, hstep.ecn_cwr, hstep.ecn_red, hstep.ecn_th,
           hpres.send, hpres.timer_retx]
-        refine ⟨e1, e2, e3, e4, e5, e6, e7, fun hnt => e8 (hst ▸ hnt),
+        refine ⟨e1, e2, e3, e4, e5, e6, e7,
           (fun hnt idx x m hget hpr hece helig hred0 c hcn hcw hno => by
             have hilt : idx < (entries inc.log).length :=
               TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget (by simp)
@@ -6599,7 +6606,9 @@ private theorem call_open_passive_refused_port_in_use_plus
       owed_len_le := H.clock_inv.owed_len_le, owed_start_lt := H.clock_inv.owed_start_lt,
       turn_bound := H.clock_inv.turn_bound,
       deferred_clock := fun hne => Nat.le_trans (H.clock_inv.deferred_clock hne) hclk_le,
-      row_now_le := fun j r0 hs => Nat.le_trans (H.clock_inv.row_now_le j r0 hs) hclk_le }
+      row_now_le := fun j r0 hs => Nat.le_trans (H.clock_inv.row_now_le j r0 hs) hclk_le
+      row_ecn_hold_clock := fun j r0 hs =>
+        (H.clock_inv.row_ecn_hold_clock j r0 hs).clock_mono hclk_le }
   have hQueue' : HostQueueInv mem laws s1 (l ++ [ev]) :=
     { owed_match := by rw [howed_eq]; exact H.host_queue.owed_match,
       deferred_rows_sync := H.host_queue.deferred_rows_sync,

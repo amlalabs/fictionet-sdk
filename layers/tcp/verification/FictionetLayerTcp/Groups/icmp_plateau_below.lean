@@ -161,7 +161,7 @@ def icmp.Conn.path_mtu
               | conn.State.Closing => ok (conn.State.Closing, false)
               | conn.State.LastAck => ok (conn.State.LastAck, false)
               | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-            if b1
+            if b1 || (self.incarnation.send.una = self.incarnation.send.iss)
             then
               let c ←
                 congestion.Congestion.lowered_before_data
@@ -324,7 +324,7 @@ def icmp.Conn.path_mtu
                 | conn.State.Closing => ok (conn.State.Closing, false)
                 | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              if b1
+              if b1 || (self.incarnation.send.una = self.incarnation.send.iss)
               then
                 let c ←
                   congestion.Congestion.lowered_before_data
@@ -458,7 +458,7 @@ def icmp.Conn.path_mtu
               | conn.State.Closing => ok (conn.State.Closing, false)
               | conn.State.LastAck => ok (conn.State.LastAck, false)
               | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-            if b1
+            if b1 || (self.incarnation.send.una = self.incarnation.send.iss)
             then
               let c ←
                 congestion.Congestion.lowered_before_data
