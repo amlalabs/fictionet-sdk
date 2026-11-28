@@ -1002,14 +1002,15 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
     (hpath : 12 < row.send_cold.path_mss.val)
-    (guard : SynSentZeroBareGuard laws s row decoded) :
+    (guard : SynSentZeroBareGuard laws s row decoded)
+    (stampsOff : row.agreed.stamps = .Off) :
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
       syns, admitted, find, selected, rfl⟩
   have hobl : ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-    refine arrive_synSent_zeroMss_bare rel target state sent quiet hpath ?_
+    refine arrive_synSent_zeroMss_bare rel target state sent quiet hpath ?_ stampsOff
     intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
     have hdgEq : dg' = dg := by cases hb; rfl
     subst dg'
@@ -1045,7 +1046,7 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some slot) :=
     TcpLayerTopDataTake.find_for_congr mem s { start with clock := eff } net _ _
       startCount startRows _ find
-  obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
+  obtain ⟨_, readsW, rows, notBefore, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
     (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
@@ -1085,6 +1086,7 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
       (by rw [flags]; exact noRst) (by rw [flags]; exact synSet) zeroAt
       (by rw [owed]; exact geom.owed_cap_pos) (by rw [owed]; exact geom.owed_cap_ok)
       (by rw [owed, owedStart]; exact geom.owed_start_lt) (by rw [owed, owedLen]; exact room)
+      stampsOff
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, after) := by
     refine takes_arrive_of_take_with_ce mem s after now proto dg (r := .Row slot)
       addresses network datagram syns ceRead ?_ unicast
@@ -2413,6 +2415,7 @@ theorem arrive_synSent_process_taken_of_arms {M Bf Rn Rw Ow : Type}
     · exact arrive_synSent_zeroMss_bare_taken rel addresses network datagram decode unicast syns
         admitted find selected state sent quiet (inputs.pathRoom rel selected state)
         ⟨Bool.eq_false_iff.mpr hack, proc.2.1, proc.1, hv, hroom⟩
+        (TcpLayerTopHandshakeSynSentProcess.synSent_stamps_off H selected state)
   · by_cases hack : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · exact inputs.synAckEst proto dg src dst net bytes decoded sy slot row v H
         addresses network datagram decode unicast syns admitted find selected state sent quiet
@@ -2572,6 +2575,7 @@ theorem connected_synSent_of_process {M Bf Rn Rw Ow : Type}
   exact connected_synSent_of_remainder H.toRel prepare
     (TcpLayerTopHandshakeSynSentProcess.synSentRemainder_of H prepare unsent tickInputs
       prepareAfter afterTick pathRoom crossingOk facts react text)
+    (TcpLayerTopHandshakeSynSentProcess.synSent_stamps_off H)
 
 #print axioms arriveObl_of_takenArriveObl
 #print axioms take_general_syn_sent_unsent

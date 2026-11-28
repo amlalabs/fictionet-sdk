@@ -123,6 +123,77 @@ private theorem isReaction_ne_loss {e : Entry Message} (h : e.isReaction = true)
 
 /-! ## Theorem 1: `tr ++ [.received x m] ++ rs` (`.process` + reaction entries) -/
 
+/-- `PendingRttSamplesOk` after appending `[.received x m] ++ rs` (every entry
+in `rs` a reaction), given the RTT obligation of `x` itself (`hrtt_new`). -/
+private theorem pendingRtt_snoc_process_react
+    {a : Agreed} {tr : List (Entry Message)} {x : Rx} {m : RecvMore} {rs : List (Entry Message)}
+    (hreact : ∀ e ∈ rs, e.isReaction = true)
+    (h10 : PendingRttSamplesOk a tr)
+    (hrtt_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
+      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+        lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
+      RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
+      (∃ k t' r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t' r)) ∨
+      ∃ k' t' r, k' < rs.length ∧ rs[k']? = some (.rtt t' r)) :
+    PendingRttSamplesOk a (tr ++ (.received x m :: rs)) := by
+  have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
+  have hget_lt : ∀ {k}, k < tr.length → (tr ++ Entry.received x m :: rs)[k]? = tr[k]? :=
+    fun hk => List.getElem?_append_left hk
+  have htake_le : ∀ {k}, k ≤ tr.length → (tr ++ Entry.received x m :: rs).take k = tr.take k :=
+    fun hk => List.take_append_of_le_length hk
+  intro i j s n x' m' hij hi hj hss hso hocc sampling
+  by_cases hltj : j < tr.length
+  · have hlti : i < tr.length := by omega
+    rw [hget_lt hlti] at hi; rw [hget_lt hltj] at hj
+    rw [htake_le (Nat.le_of_lt hlti)] at hss
+    rw [htake_le (Nat.le_of_lt hltj)] at hso
+    rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
+    have oldSampling :=
+      (rttSamplingPossible_append a tr (Entry.received x m :: rs) i j hltj).mp sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
+    have hre_le := reactionEnd_le_length tr j hltj
+    exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
+      by rw [hget_lt (by omega)]; exact hk⟩
+  · have heqj : j = tr.length := by
+      by_contra hne
+      have hlen := (List.getElem?_eq_some_iff.mp hj).1; simp at hlen
+      rw [List.getElem?_append_right (by omega)] at hj
+      cases hd : j - tr.length with
+      | zero => omega
+      | succ m0 =>
+        rw [hd, List.getElem?_cons_succ] at hj
+        exact isReaction_ne_received (hreact _ (List.mem_of_getElem? hj)) x' m' rfl
+    subst heqj
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero] at hj
+    obtain ⟨rfl, rfl⟩ := Entry.received.inj (Option.some.inj hj)
+    rw [hget_lt hij] at hi
+    rw [htake_le (Nat.le_of_lt hij)] at hss
+    rw [htake_le (Nat.le_refl _), List.take_length] at hso
+    have htk1 : (tr ++ Entry.received x m :: rs).take (tr.length + 1) = tr ++ [.received x m] := by
+      rw [show tr ++ Entry.received x m :: rs = (tr ++ [.received x m]) ++ rs by simp]
+      rw [List.take_append_of_le_length (by simp)]
+      have hlen : (tr ++ [Entry.received x m]).length = tr.length + 1 := by simp
+      rw [← hlen, List.take_length]
+    rw [htake_le (Nat.le_refl _), List.take_length, htk1, proj_snoc_received] at hocc
+    have currentSampling : RttSamplingPossible a (tr ++ [Entry.received x m]) i tr.length := by
+      have hlen : tr.length < (tr ++ [Entry.received x m]).length := by
+        rw [List.length_append, List.length_singleton]; exact Nat.lt_succ_self _
+      have hiff : RttSamplingPossible a ((tr ++ [Entry.received x m]) ++ rs) i tr.length ↔
+          RttSamplingPossible a (tr ++ [Entry.received x m]) i tr.length :=
+        rttSamplingPossible_append a (tr ++ [Entry.received x m]) rs i tr.length hlen
+      have split : (tr ++ [Entry.received x m]) ++ rs = tr ++ Entry.received x m :: rs := by
+        rw [List.append_assoc, List.singleton_append]
+      rw [split] at hiff
+      exact hiff.mp sampling
+    rcases hrtt_new i s n hij hi hss hso hocc currentSampling with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
+    · refine ⟨k, hik, ?_, t', r, ?_⟩
+      · rw [reactionEnd_at_head_of_all_react hreact]; omega
+      · rw [hget_lt hklt]; exact hk
+    · refine ⟨tr.length + 1 + k', by omega, ?_, t', r, ?_⟩
+      · rw [reactionEnd_at_head_of_all_react hreact]; omega
+      · rw [getElem?_append_tail]; exact hk'
+
 set_option maxHeartbeats 400000 in
 /-- Restores all 12 conjuncts of `NoPendingEndpointObligations` after appending
 `[.received x m] ++ rs` (`x.d.action = .process`, every entry in `rs` has
@@ -262,51 +333,7 @@ theorem noPendingEndpointObligations_snoc_process_react
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_append_of_lt hlt hnr]; exact hkre,
       by rw [hget_lt (by omega)]; exact hk, hpc, ha, hb, hc, hd⟩
   · -- 10. RttPerRttOk
-    intro i j s n x' m' hij hi hj hss hso hocc sampling
-    by_cases hltj : j < tr.length
-    · have hlti : i < tr.length := by omega
-      rw [hget_lt hlti] at hi; rw [hget_lt hltj] at hj
-      rw [htake_le (Nat.le_of_lt hlti)] at hss
-      rw [htake_le (Nat.le_of_lt hltj)] at hso
-      rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
-      have oldSampling :=
-        (rttSamplingPossible_append a tr (Entry.received x m :: rs) i j hltj).mp sampling
-      obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
-      have hre_le := reactionEnd_le_length tr j hltj
-      exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
-        by rw [hget_lt (by omega)]; exact hk⟩
-    · have heqj : j = tr.length := by
-        by_contra hne
-        have hlen := (List.getElem?_eq_some_iff.mp hj).1; simp at hlen
-        rw [List.getElem?_append_right (by omega)] at hj
-        cases hd : j - tr.length with
-        | zero => omega
-        | succ m0 =>
-          rw [hd, List.getElem?_cons_succ] at hj
-          exact isReaction_ne_received (hreact _ (List.mem_of_getElem? hj)) x' m' rfl
-      subst heqj
-      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero] at hj
-      obtain ⟨rfl, rfl⟩ := Entry.received.inj (Option.some.inj hj)
-      rw [hget_lt hij] at hi
-      rw [htake_le (Nat.le_of_lt hij)] at hss
-      rw [htake_le (Nat.le_refl _), List.take_length] at hso
-      have htk1 : (tr ++ Entry.received x m :: rs).take (tr.length + 1) = tr ++ [.received x m] := by
-        rw [show tr ++ Entry.received x m :: rs = (tr ++ [.received x m]) ++ rs by simp]
-        rw [List.take_append_of_le_length (by simp)]
-        have hlen : (tr ++ [Entry.received x m]).length = tr.length + 1 := by simp
-        rw [← hlen, List.take_length]
-      rw [htake_le (Nat.le_refl _), List.take_length, htk1, proj_snoc_received] at hocc
-      have currentSampling : RttSamplingPossible a (tr ++ [.received x m]) i tr.length := by
-        have lifted : RttSamplingPossible a ((tr ++ [.received x m]) ++ rs) i tr.length := by
-          simpa only [List.append_assoc, List.singleton_append] using sampling
-        exact (rttSamplingPossible_append a (tr ++ [.received x m]) rs i tr.length (by simp)).mp lifted
-      rcases hrtt_new i s n hij hi hss hso hocc currentSampling with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
-      · refine ⟨k, hik, ?_, t', r, ?_⟩
-        · rw [reactionEnd_at_head_of_all_react hreact]; omega
-        · rw [hget_lt hklt]; exact hk
-      · refine ⟨tr.length + 1 + k', by omega, ?_, t', r, ?_⟩
-        · rw [reactionEnd_at_head_of_all_react hreact]; omega
-        · rw [getElem?_append_tail]; exact hk'
+    exact pendingRtt_snoc_process_react hreact h10 hrtt_new
   · -- 11. timerExpired userTimeout
     intro i t0 hi hexp
     have hlt := lt_tr_of_not_head_not_rs hi (by intro h; cases h)

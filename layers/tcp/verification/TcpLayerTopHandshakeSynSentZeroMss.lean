@@ -79,8 +79,8 @@ theorem reset_for_noAck_spec (sg : arrive.Seg)
 /-! ## The queued item for `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` -/
 
 /-- The item `owe_with_ts` queues for the reset of a segment without ACK
-matches the reset `rstTx` the record's log sends. -/
-theorem owedItem_rstTx_noAck {Bf Rn : Type}
+matches the reset `rstTx` the record's log sends, with the item's TSval `tv`. -/
+theorem owedItem_rstTx_noAck_ts {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -92,21 +92,23 @@ theorem owedItem_rstTx_noAck {Bf Rn : Type}
     (hnoack : x.seg.header.flags.ack = false)
     (hends : o.ends = row.ends) (htos : o.tos = row.tos &&& 252#u8)
     (hhop : o.hop_limit = row.hop_limit)
-    (hpres : o.ts_present = present) (hval : o.ts_val = 0#u32) (hecr : o.ts_ecr = ecr)
+    (hpres : o.ts_present = present) {tv : U32} (hval : o.ts_val = tv) (hecr : o.ts_ecr = ecr)
     (hseq : o.seq = 0#u32)
     (hak : x.seg.header.seq + UInt32.ofNat x.seg.segLen = UInt32.ofNat o.ack.val)
     (hfl : o.flags = (arrive.RST ||| arrive.ACK))
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
     (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
-      (rstTx net x.seg t (rstStamp present ecr) held) (rstMore inc x m)) := by
+      (rstTx net x.seg t (rstStamp present ecr) held (tsval := UInt32.ofNat tv.val))
+      (rstMore inc x m)) := by
   have hinfo := TcpLayerTopCloseHelpers.network_of_endsToPair (hm.pair_eq hft)
   have hnet_eq : net = (match row.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
       | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
     rw [hinfo.1] at hnet; exact Option.some.inj hnet.symm
-  have hf := rstTx_fields net x.seg t (rstStamp present ecr) held
+  have hf := rstTx_fields net x.seg t (rstStamp present ecr) held (tsval := UInt32.ofNat tv.val)
   have hn := rstTx_noAck_fields net x.seg t (rstStamp present ecr) held hnoack
+    (tsval := UInt32.ofNat tv.val)
   unfold OwedItemMatches
   rw [hends]
   dsimp only
@@ -137,9 +139,35 @@ theorem owedItem_rstTx_noAck {Bf Rn : Type}
   · rfl
   · show false = ((o.tos.val % 4 == 2) || (o.tos.val % 4 == 1))
     rw [htos, tos_mask_mod4]; rfl
-  · have he := rstTx_encodes net x.seg t (rstStamp present ecr) held
+  · have he := rstTx_encodes net x.seg t (rstStamp present ecr) held (tsval := UInt32.ofNat tv.val)
     rw [hnet_eq] at he ⊢
     exact he
+
+/-- `owedItem_rstTx_noAck_ts` for an item with TSval 0. -/
+theorem owedItem_rstTx_noAck {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {net : Network} (o : Owed) (x : Rx) (m : RecvMore) (t : Nat) (present : Bool) (ecr : U32)
+    (held : UInt32 → Bool)
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hnet : network inc.pair = some net)
+    (hnoack : x.seg.header.flags.ack = false)
+    (hends : o.ends = row.ends) (htos : o.tos = row.tos &&& 252#u8)
+    (hhop : o.hop_limit = row.hop_limit)
+    (hpres : o.ts_present = present) (hval : o.ts_val = 0#u32) (hecr : o.ts_ecr = ecr)
+    (hseq : o.seq = 0#u32)
+    (hak : x.seg.header.seq + UInt32.ofNat x.seg.segLen = UInt32.ofNat o.ack.val)
+    (hfl : o.flags = (arrive.RST ||| arrive.ACK))
+    (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
+    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
+    OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
+      (rstTx net x.seg t (rstStamp present ecr) held) (rstMore inc x m)) := by
+  have h := owedItem_rstTx_noAck_ts o x m t present ecr held hm hft hnet hnoack hends htos hhop hpres
+    hval hecr hseq hak hfl hdp hsp
+  rw [show (0#u32 : U32).val = 0 from rfl, show UInt32.ofNat 0 = (0 : UInt32) from rfl] at h
+  exact h
 
 /-! ## Facts the zero-MSS SYN-SENT branch reads -/
 
@@ -262,7 +290,8 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroBareGuard laws s row decoded) :
+      SynSentZeroBareGuard laws s row decoded)
+    (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -492,6 +521,7 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
       clockAtMax oldClock quietAtClock far unaLimit textBound noAck noRst synSet
       (zeroAt nativeClock true)
       geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
+      stampsOff
   have sameReply : reply' = reply := by
     have equal := TcpLayerArrive.ok_inj (replyRun.symm.trans resetRun)
     cases equal
@@ -580,7 +610,11 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
     matched.no_pending_obl phaseStarted flightBound matched.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
       netSwap, TcpSegmentRfc.netOf]) rfl
-    challenge receive rfl stampEcho notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+    challenge receive rfl stampEcho
+    (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
+      (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched)⟩)
+      (fun _ h => (h rfl).elim)
+    notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
   have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst_rstTx
     (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
     (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl pendingAtUna noPending
@@ -588,7 +622,11 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (more := rstMore inc x m) (item := item) (ow := true)
     baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
-    rfl stampEcho notCrossing clock.symm reading ports returnRoute dispatch challenge receive
+    rfl stampEcho
+    (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
+      (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched)⟩)
+      (fun _ h => (h rfl).elim)
+    notCrossing clock.symm reading ports returnRoute dispatch challenge receive
     (rstHeld_ok _ _) rfl ip (by rw [frame]; exact clockAtMax) (by rw [frame]) cap len room
     older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame]) (by rw [frame])
     (by rw [frame]; exact reports) (by rw [frame]; exact advice) (by rw [frame]) (by rw [frame])

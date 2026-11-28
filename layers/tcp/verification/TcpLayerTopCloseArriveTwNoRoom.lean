@@ -85,7 +85,7 @@ theorem connRst_hostReads_core {Secret : Type}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
-    {more : SendMore}
+    {more : SendMore} {tsval : UInt32}
     (hR : HostReads cfgOf secret tolPpm cfg L cs)
     (hnm : nm ∈ names L) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
@@ -117,6 +117,11 @@ theorem connRst_hostReads_core {Secret : Type}
     -- The arrival:
     (hact : x.d.action = .replyRst)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
+    (htsval : stamp.isSome = true →
+      tsval = (cfgOf secret).tsValue net x.seg.header.dstPort x.seg.header.srcPort t ∨
+        (tsval = 0 ∧ tsOkNow inc.agreed (inc.proto ++ [.received x]) = false))
+    (htsClock : stamp.isSome = true → tsval ≠ 0 →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent inc.proto) mslMs)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
@@ -133,7 +138,7 @@ theorem connRst_hostReads_core {Secret : Type}
           returnRoutes (entries inc.log ++ [.received x m]) ≠ [] →
           ∃ r ∈ returnRoutes (entries inc.log ++ [.received x m]), more.sourceRoute = some r) :
     let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
-    let tx := rstTx net x.seg t stamp hold
+    let tx := rstTx net x.seg t stamp hold (tsval := tsval)
     let inc2 : Inc Msg := extendLast inc1 (.entry (.sent tx more))
     HostReads cfgOf secret tolPpm cfg
       (L ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩,
@@ -173,14 +178,15 @@ theorem connRst_hostReads_core {Secret : Type}
     · exact hports_all pe hpe
     · simp only [List.filterMap_cons, List.filterMap_nil, List.mem_singleton] at hpe
       exact hpe
-  have hpl : rstLen stamp ≤ pathLimit ((cfgOf secret).pathVersion net.version) (inc.proto ++ [.received x]) :=
-    Nat.le_trans (rstLen_le stamp) (pathLimit_ge_of _ _ _ hpl0 (fun e he t0 n hn => by
+  have hpl : rstLen stamp (tsval := tsval) ≤
+      pathLimit ((cfgOf secret).pathVersion net.version) (inc.proto ++ [.received x]) :=
+    Nat.le_trans (rstLen_le stamp (tsval := tsval)) (pathLimit_ge_of _ _ _ hpl0 (fun e he t0 n hn => by
       rcases List.mem_append.mp he with he | he
       · exact hpath e he t0 n hn
       · simp only [List.mem_singleton] at he; subst he; rcases hn with h0 | h0 <;> cases h0))
   have hv2 : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed
       ((inc.proto ++ [.received x]) ++ [.sent tx]) :=
-    TcpLayerTopHandshakeSynRecvRstRfc.validTraceUntimed_snoc_rstTx cfgOf secret net tolPpm
+    TcpLayerTopHandshakeSynRecvRstRfc.validTraceUntimed_snoc_rstTxWithTimestamp cfgOf secret net tolPpm
       inc.agreed (inc.proto ++ [.received x]) x.seg t stamp hold (owedReplies inc.agreed inc.proto) []
       hv1
       (fun ev hev => by
@@ -190,7 +196,9 @@ theorem connRst_hostReads_core {Secret : Type}
       hend1 hnar1 (TcpLayerTopHandshakePreEstRxTrace.pendingAbort_snoc_rx inc.agreed inc.proto x)
       hnla hntw
       howed1 (fun hno e he => by rw [lastRxTsVals_snoc_received]; exact hstamp hno e he)
-      hhold hports_rst hpl
+      hhold hports_rst tsval hpl htsval
+      (fun present nonzero => by
+        rw [TcpLayerTopHandshakeConnRstLog.bytesSent_snoc_received]; exact htsClock present nonzero)
   -- Endpoint logs.
   have hent1 : entries inc1.log = entries inc.log ++ [.received x m] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
@@ -238,7 +246,8 @@ theorem connRst_hostReads_core {Secret : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, hR1ok, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     hLRok, -⟩ := id htr1
   have hobl := TcpLayerTopHandshakeSynRecvRstEndpoint.sentEndpointObl_rstTx net (cfgOf secret) cfg inc.agreed
-    (entries inc.log ++ [.received x m]) x.seg t stamp hold more hR1ok hLRok hmore_net hipf hlocAddr
+    (entries inc.log ++ [.received x m]) x.seg t stamp hold more (tsval := tsval) hR1ok hLRok hmore_net
+    hipf hlocAddr
   have hstep2 := TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent cfgOf
     secret net tolPpm cfg inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened tx more
     htr1 hnp1
@@ -259,7 +268,7 @@ theorem connRst_hostReads_core {Secret : Type}
     hobl
     (by
       intro synAck
-      have noSyn := (rstTx_flags net x.seg t stamp hold).2.1
+      have noSyn := (rstTx_flags net x.seg t stamp hold (tsval := tsval)).2.1
       simp [tx, Segment.isSynAck, noSyn] at synAck)
   -- The extended logs are correct for their pair.
   have hok1 : inc1.Ok cfgOf secret tolPpm cfg := by
@@ -305,10 +314,11 @@ theorem connRst_hostReads_core {Secret : Type}
     · simp only [List.mem_singleton] at h0; subst h0
       simp only [ev1, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
       rw [← hta, hxt]
-  have hquiet := TcpLayerTopHandshakeSynRecvRstObs.quietRst_rstTx net x.seg t stamp hold
+  have hquiet := TcpLayerTopHandshakeSynRecvRstObs.quietRst_rstTx net x.seg t stamp hold (tsval := tsval)
   have hend2 : ended inc2.proto = false := by
     rw [hproto2]
-    exact TcpLayerTopHandshakeSynRecvRstRfc.ended_snoc_rstTx net x.seg t stamp hold _ hend1 hnar1
+    exact TcpLayerTopHandshakeSynRecvRstRfc.ended_snoc_rstTx net x.seg t stamp hold (tsval := tsval) _ hend1
+      hnar1
   have hph1 : phase inc.agreed (inc.proto ++ [.received x]) ≠ .start := by
     rw [TcpLayerTopHandshakeSynSentDropSpec.phase_snoc_np hne]; exact hph
   have hph2 : phase inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) ≠ .start := by
@@ -319,8 +329,8 @@ theorem connRst_hostReads_core {Secret : Type}
       by simp [sentTag, Ev.openCall, OpensOk]⟩
     simp only [sentTag, Ev.ends, Option.some.injEq, Prod.mk.injEq] at h0
     obtain ⟨rfl, rfl, rfl⟩ := h0
-    exact ⟨by rw [(rstTx_fields net x.seg t stamp hold).1, hfits.1],
-      by rw [(rstTx_fields net x.seg t stamp hold).2.1, hfits.2.1], hmore_loc⟩
+    exact ⟨by rw [(rstTx_fields net x.seg t stamp hold (tsval := tsval)).1, hfits.1],
+      by rw [(rstTx_fields net x.seg t stamp hold (tsval := tsval)).2.1, hfits.2.1], hmore_loc⟩
   have htcb : ∀ p, p ∈ (stateOf (init ++ [extendLast inc1 (sentTag inc.pair tx more).ev])
         (total init + inc1.own.length + 1) (awaitsAt nm (L ++ [ev1]))).tcbs →
       p ∈ (stateOf (init ++ [inc1]) (total init + inc1.own.length) (awaitsAt nm (L ++ [ev1]))).tcbs := by
@@ -358,7 +368,7 @@ theorem connRst_hostReads_core {Secret : Type}
       (fun t0 h0 => by cases h0)
       (by
         show (sndState inc.agreed inc2.proto).iss = (sndState inc.agreed inc1.proto).iss
-        rw [hproto2, hproto1, TcpLayerTopHandshakeSynRecvRstRfc.sndState_snoc_rstTx])
+        rw [hproto2, hproto1, TcpLayerTopHandshakeSynRecvRstRfc.sndState_snoc_rstTx (tsval := tsval)])
       hok2
   have hR2 := hostReads_snoc hR1 hnm1 hcs1 (sentTag inc.pair tx more) hht1 rfl htag rfl rfl
     (fun _ _ => by simp [EvOk, sentTag])
@@ -1164,7 +1174,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
     {at_ : Usize} {row c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
-    {item : Owed}
+    {item : Owed} {tsval : UInt32}
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -1179,6 +1189,12 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
     -- The arrival:
     (hact : x.d.action = .replyRst)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
+    (htsval : stamp.isSome = true →
+      tsval = (tcpLocalConfigOf config.receive_bytes key).tsValue net x.seg.header.dstPort
+        x.seg.header.srcPort ((tcpHostForm config.receive_bytes key).clock l now) ∨
+        (tsval = 0 ∧ tsOkNow inc.agreed (inc.proto ++ [.received x]) = false))
+    (htsClock : stamp.isSome = true → tsval ≠ 0 →
+      TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0 (bytesSent inc.proto) mslMs)
     (hnc : crossingSynAck inc.proto x = false)
     (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
@@ -1224,7 +1240,8 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
       ((owedLaw laws).view s.owed).length]? = some item)
     (hitem : OwedItemMatches item (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
-      (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold) more))
+      (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold
+        (tsval := tsval)) more))
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
@@ -1234,19 +1251,20 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (hcn : c.now.val ≤ s'.clock.val)
     (anchor : twAnchor inc.agreed ((inc.proto ++ [.received x]) ++ [.sent (rstTx net x.seg
-      ((tcpHostForm config.receive_bytes key).clock l now) stamp hold)]) = twAnchor inc.agreed inc.proto)
+      ((tcpHostForm config.receive_bytes key).clock l now) stamp hold (tsval := tsval))]) =
+        twAnchor inc.agreed inc.proto)
     (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c))
     -- The state-specific match of the row against its log after the arrival and the reset:
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
-        inc.pair x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold)
-        more])
+        inc.pair x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold
+          (tsval := tsval)) more])
       (slotRecordId at_ row) c
       (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
-        stamp hold) more)) :
+        stamp hold (tsval := tsval)) more)) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
-    let tx := rstTx net x.seg t stamp hold
+    let tx := rstTx net x.seg t stamp hold (tsval := tsval)
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
@@ -1288,11 +1306,11 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
   have htime_L : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t :=
     fun e he te hte => Nat.le_trans (hclk.host_time_le e he te hte) hnow_le_t
   obtain ⟨hR'0, -, -, hproto2⟩ := connRst_hostReads_core
-    (stamp := stamp) (hold := hold) (more := more)
+    (stamp := stamp) (hold := hold) (more := more) (tsval := tsval)
     hR hmatch0.in_names hcs_nm hnet htime_L hxt' hmatch0.not_ended hnlaT hntwT hmatch0.no_abort_call
     hmatch0.no_pending_obl hph hflt hmatch0.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen])
-    hports_all hv1 htr1 hact hstamp hfits hdispatch hhold hmore_loc hipf
+    hports_all hv1 htr1 hact hstamp htsval htsClock hfits hdispatch hhold hmore_loc hipf
   set inc2 := rstInc inc x m tx more with hinc2_def
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := hproto2
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
@@ -1300,9 +1318,9 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       (toHostLog (l ++ [ev])) cs' := by
     rw [toHostLog_append, toHostLog_connRst]; exact hR'0
   -- The record's log after the step, read against the log before it.
-  have hquiet_tx := TcpLayerTopHandshakeSynRecvRstObs.quietRst_rstTx net x.seg t stamp hold
+  have hquiet_tx := TcpLayerTopHandshakeSynRecvRstObs.quietRst_rstTx net x.seg t stamp hold (tsval := tsval)
   obtain ⟨howed2, -, -, -, hsnd2⟩ := TcpLayerTopHandshakeSynRecvRstTrace.connRst_after_rstTx net inc.agreed
-    inc.proto x t stamp hold _ rfl hmatch0.no_owed_rst hact hmatch0.not_ended
+    inc.proto x t stamp hold _ rfl hmatch0.no_owed_rst hact hmatch0.not_ended (tsval := tsval)
   have hsnd1 := TcpLayerTopHandshakeSynSentDropSpec.sndState_snoc_np hne inc.agreed inc.proto
   have hsyns : crossingSyns inc2.proto = false →
       (∀ s1 ∈ ourSyns inc2.proto, ∀ s2 ∈ ourSyns inc2.proto,
@@ -1885,12 +1903,14 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeSpecs.owe_with_ts_spec (s := written) laws hClk.owed_cap_pos hClk.owed_cap_ok
       hClk.owed_start_lt lenLt row.ends (.ResetAck reply)
       ((restoredRow tentative live.incarnation mask).settings.tos &&& 252#u8)
-      (restoredRow tentative live.incarnation mask).settings.hop_limit present 0#u32 ecr
+      (restoredRow tentative live.incarnation mask).settings.hop_limit present
+      (TcpLayerTopCloseSpec.negotiatedResetTimestampValue (restoredRow tentative live.incarnation mask)) ecr
   obtain ⟨aLen, aOld, item, aNew, iEnds, iTos, iHop, iPres, iVal, iEcr, iSeq, iAck, iFlags⟩ :=
     aPush (by intro h0; cases h0)
   obtain ⟨after2, oweRun2, aFrame, -⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec mem laws written row.ends
     (.ResetAck reply) ((restoredRow tentative live.incarnation mask).settings.tos &&& 252#u8)
-    (restoredRow tentative live.incarnation mask).settings.hop_limit present 0#u32 ecr
+    (restoredRow tentative live.incarnation mask).settings.hop_limit present
+      (TcpLayerTopCloseSpec.negotiatedResetTimestampValue (restoredRow tentative live.incarnation mask)) ecr
     hClk.owed_cap_pos hClk.owed_cap_ok (Nat.le_of_lt lenLt) hClk.owed_start_lt
   rw [oweRun] at oweRun2
   obtain rfl := TcpLayerArrive.ok_inj oweRun2
@@ -1899,7 +1919,8 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     rw [run]
     show (Tcp.owe_with_ts mem written row.ends (.ResetAck reply)
         ((restoredRow tentative live.incarnation mask).settings.tos &&& 252#u8)
-        (restoredRow tentative live.incarnation mask).settings.hop_limit present 0#u32 ecr >>=
+        (restoredRow tentative live.incarnation mask).settings.hop_limit present
+      (TcpLayerTopCloseSpec.negotiatedResetTimestampValue (restoredRow tentative live.incarnation mask)) ecr >>=
           fun after => ok (Arrived.Row i, after)) = ok (Arrived.Row i, after)
     simp only [oweRun, bind_tc_ok]
   have harr : (tcpTakes mem).arrive s now b = ok (.Done, after) := by
@@ -1925,11 +1946,17 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
   let t : Nat := (tcpHostForm config.receive_bytes key).clock l now
   let hold := TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x])
   let stamp := TcpLayerTopHandshakeSynRecvArmRstItem.rstStamp present ecr
+  -- The reset's TSval: the restored row's timestamp clock with Timestamps in use, else 0.
+  let tvR : UInt32 :=
+    UInt32.ofNat (TcpLayerTopCloseSpec.negotiatedResetTimestampValue (restoredRow tentative live.incarnation mask)).val
+  have hneg : TcpLayerTopCloseSpec.resetTimestampValue (restoredRow tentative live.incarnation mask) =
+      TcpLayerTopCloseSpec.negotiatedResetTimestampValue (restoredRow tentative live.incarnation mask) := rfl
   let tx := TcpLayerTopHandshakeSynRecvRstRfc.rstTx (netSwap (TcpSegmentRfc.netOf net)) x.seg t stamp hold
+    (tsval := tvR)
   let more := TcpLayerTopHandshakeSynRecvArmRstItem.rstMore inc x m
   obtain ⟨howed2, -, -, hpabort2, -⟩ := TcpLayerTopHandshakeSynRecvRstTrace.connRst_after_rstTx
     (netSwap (TcpSegmentRfc.netOf net)) inc.agreed inc.proto x t stamp hold _ rfl hrmi.no_owed_rst
-    silent hrmi.not_ended
+    silent hrmi.not_ended (tsval := tvR)
   have marks : TcpLayerTopHandshakeSynRecvTake.StampMarks seg present ecr := by
     cases hs0 : seg.stamps with
     | none => exact Or.inl ⟨hs0, by simp [present, hs0], by simp [ecr, hs0]⟩
@@ -1964,13 +1991,19 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
   have hph : phase inc.agreed inc.proto ≠ .start := by rw [phase']; decide
   have ip := TcpLayerTopDataReclaim.abortRstMore_ipFields tcpEndpointConfig
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
+  have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok
+    (c := restoredRow tentative live.incarnation mask) (t := t)
+    hRows hslot hrmi h4t hnss hnet_pair hfits.1 hfits.2.1 (by rw [htw]; rfl)
+    (by rw [← pres.agreed]; rfl) (by rw [← pres.send_cold]; rfl) (by rw [cnow]; exact hnow1_clk)
+  rw [hneg] at htsv
   obtain ⟨-, -, hno0, -⟩ := connRst_hostReads_core
-    (stamp := stamp) (hold := hold) (more := more)
+    (stamp := stamp) (hold := hold) (more := more) (tsval := tvR)
     hR hrmi.in_names hcs_eq hnet_pair hostTimesT hxt' hrmi.not_ended hnlaT hntwT hrmi.no_abort_call
     hrmi.no_pending_obl hph hflt hrmi.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
       netSwap, TcpSegmentRfc.netOf])
-    hports hv1 htr1 silent hstamp hfits hdispatch
+    hports hv1 htr1 silent hstamp (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2)
+    hfits hdispatch
     (TcpLayerTopHandshakeSynRecvRstObs.rstHeld_ok _ _) rfl ip
   have hinc : TcpLayerTopHandshakeConnRstStep.rstInc inc x m tx more =
       TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m), .entry (.sent tx more)] := by
@@ -1982,7 +2015,7 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     rw [← hinc]; exact hno0
   -- The restored row against the log after the arrival and the reset.
   have htx : TxQuiet inc.agreed (inc.proto ++ [.received x]) tx :=
-    ⟨TcpLayerTopHandshakeSynRecvRstObs.quietRst_rstTx _ x.seg t stamp hold,
+    ⟨TcpLayerTopHandshakeSynRecvRstObs.quietRst_rstTx _ x.seg t stamp hold (tsval := tvR),
       TcpLayerTopHandshakeSynRecvRstMatch.rstHeld_covers _ _,
       TcpLayerTopHandshakeSynRecvRstRx.awaitingRstClose_snoc_replyRst_rx _ _ silent, hpabort2⟩
   have hev : ∀ h0 ∈ toHostLog [(CallsEv.connRstOwe t (slotRecordId i row) inc.pair x m tx more :
@@ -2037,7 +2070,7 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     apply UInt32.toNat_inj.mp
     simp only [UInt32.toNat_add, UInt32.toNat_ofNat']
     omega
-  have itemMatches := TcpLayerTopHandshakeSynSentZeroMss.owedItem_rstTx_noAck item x m t present ecr
+  have itemMatches := TcpLayerTopHandshakeSynSentZeroMss.owedItem_rstTx_noAck_ts item x m t present ecr
     hold hrmi h4t hnet_pair xNoAck (iEnds) (by rw [iTos, R.settings]) (by rw [iHop, R.settings])
     iPres iVal iEcr iSeq ackField iFlags hfits.1 hfits.2.1
   -- The step.
@@ -2052,7 +2085,9 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     · simp [hrep_sound_i hp]
   obtain ⟨related, atTime, onTime⟩ := noRoom_step_rel
     (s' := after) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more) (item := item)
-    hrel hR hRows hNb hDue hslot htw R hcs_eq hrmi hph hnet_pair silent hstamp noCross hxt'
+    (tsval := tvR)
+    hrel hR hRows hNb hDue hslot htw R hcs_eq hrmi hph hnet_pair silent hstamp
+    (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2) noCross hxt'
     reading hfits hdispatch hports hv1 htr1 hnlaT hntwT
     (TcpLayerTopHandshakeSynRecvRstObs.rstHeld_ok _ _) rfl ip
     (by rw [aFrame]; exact hnow1_eq) aStart aCap aLen lenLt aOld aNew itemMatches aKey aTurn
