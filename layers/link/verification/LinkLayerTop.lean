@@ -4225,28 +4225,59 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             obtain ⟨_, after, wrote, run⟩ := bind_pair_ok_elim run
             rw [← ok.injEq.mp run]
             exact solicitAtInv_of_rsFields (oweFields base after out _ wrote) solicit
-          obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-          obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-          obtain ⟨owed, -, hs⟩ := bind_ok_elim hs
-          by_cases full : st.owed_len = Slice.len owed
-          case' pos =>
-            rw [ite_eq_left full] at hs
-            obtain ⟨ready, base, replaced, hs⟩ := bind_pair_ok_elim hs
-            have baseInv := solicitAtInv_of_rsFields (replacedFields st base _ ready replaced) hso
-            by_cases admitted : ready = true
-            case' pos =>
-              rw [ite_eq_left admitted] at hs
-              obtain ⟨s1, applied, hs⟩ := bind_ok_elim hs
-              have hso1 : SolicitAtInv s1 := solicitAtInv_of_rsFields (apply6_now_rs applied).2 baseInv
-            case' neg =>
-              rw [ite_eq_right admitted] at hs
-              rw [← ok.injEq.mp hs]
-              exact baseInv
-          case' neg =>
-            rw [ite_eq_right full] at hs
+          have reclaimFields : ∀ (base after : ArrayLink) (t : U64) (ready : Bool),
+              discovery.Link.reclaim_unready_owed Mem base t = ok (ready, after) →
+              rsFields after.nd = rsFields base.nd := by
+            intro base after t ready run
+            unfold discovery.Link.reclaim_unready_owed at run
+            obtain ⟨_, -, run⟩ := bind_ok_elim run
+            dsimp only at run
+            split at run
+            · rw [ok.injEq, Prod.mk.injEq] at run; rw [← run.2]
+            · obtain ⟨_, -, run⟩ := bind_ok_elim run
+              split at run
+              · rw [ok.injEq, Prod.mk.injEq] at run; rw [← run.2]
+              · split at run
+                · obtain ⟨_, -, run⟩ := bind_ok_elim run
+                  split at run
+                  · rw [ok.injEq, Prod.mk.injEq] at run; rw [← run.2]
+                  · obtain ⟨_, popped, hpop, run⟩ := bind_pair_ok_elim run
+                    rw [ok.injEq, Prod.mk.injEq] at run; rw [← run.2]
+                    exact (pop_owed_now_rs hpop).2
+                · obtain ⟨_, popped, hpop, run⟩ := bind_pair_ok_elim run
+                  rw [ok.injEq, Prod.mk.injEq] at run; rw [← run.2]
+                  exact (pop_owed_now_rs hpop).2
+          obtain ⟨o_adm, base, hadm, hs⟩ := bind_pair_ok_elim hs
+          have baseInv : SolicitAtInv base := by
+            unfold discovery.Link.admit_solicited at hadm
+            obtain ⟨_, -, hadm⟩ := bind_ok_elim hadm
+            dsimp only at hadm
+            obtain ⟨st1, hst1, hadm⟩ := bind_ok_elim hadm
+            have hso1 : SolicitAtInv st1 := by
+              split at hst1
+              · exact (prune_owed_now_solicit hst1).2 hso
+              · rw [ok.injEq] at hst1; rw [← hst1]; exact hso
+            obtain ⟨_, -, hadm⟩ := bind_ok_elim hadm
+            obtain ⟨_, -, hadm⟩ := bind_ok_elim hadm
+            obtain ⟨owed1, -, hadm⟩ := bind_ok_elim hadm
+            by_cases hfull : st1.owed_len = owed1.len
+            · rw [ite_eq_left hfull] at hadm
+              obtain ⟨b_rep, st2, hrep, hadm⟩ := bind_pair_ok_elim hadm
+              have hso2 := solicitAtInv_of_rsFields (replacedFields st1 st2 _ b_rep hrep) hso1
+              split at hadm
+              · rw [ok.injEq, Prod.mk.injEq] at hadm; rw [← hadm.2]; exact hso2
+              · obtain ⟨b_rec, st3, hrec, hadm⟩ := bind_pair_ok_elim hadm
+                have hso3 := solicitAtInv_of_rsFields (reclaimFields st2 st3 t b_rec hrec) hso2
+                split at hadm <;> (rw [ok.injEq, Prod.mk.injEq] at hadm; rw [← hadm.2]; exact hso3)
+            · rw [ite_eq_right hfull, ok.injEq, Prod.mk.injEq] at hadm; rw [← hadm.2]; exact hso1
+          cases o_adm with
+          | none =>
+            rw [← ok.injEq.mp hs]
+            exact baseInv
+          | some p =>
+            rcases p with ⟨full, after1⟩
             obtain ⟨s1, applied, hs⟩ := bind_ok_elim hs
-            have hso1 : SolicitAtInv s1 := solicitAtInv_of_rsFields (apply6_now_rs applied).2 hso
-          all_goals
+            have hso1 : SolicitAtInv s1 := solicitAtInv_of_rsFields (apply6_now_rs applied).2 baseInv
             obtain ⟨reply, -, hs⟩ := bind_ok_elim hs
             obtain ⟨⟨chosen, _, _⟩, selected, hs⟩ := bind_ok_elim hs
             have chosenInv : SolicitAtInv chosen := by
@@ -4264,9 +4295,9 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
                 | none =>
                   obtain ⟨pruned, dropping, selected⟩ := bind_ok_elim selected
                   have keep : SolicitAtInv pruned := by
-                    first
-                    | exact (ok.injEq.mp dropping) ▸ hso1
-                    | exact solicitAtInv_of_rsFields (drop_oldest_unresolved_now_rs dropping).2 hso1
+                    split at dropping
+                    · exact (ok.injEq.mp dropping) ▸ hso1
+                    · exact solicitAtInv_of_rsFields (drop_oldest_unresolved_now_rs dropping).2 hso1
                   obtain ⟨resolved, resolving, selected⟩ := bind_ok_elim selected
                   rw [ok.injEq, Prod.mk.injEq] at selected
                   rw [← selected.1]
@@ -4523,13 +4554,38 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             obtain ⟨s2a, hs2a, haf⟩ := bind_ok_elim haf
             have hso2a : SolicitAtInv s2a := by
               split at hs2a
-              · exact (prune_owed_now_solicit hs2a).2 hso1
+              · obtain ⟨s_t, hs_t, hs2a⟩ := bind_ok_elim hs2a
+                have hsot : SolicitAtInv s_t := by
+                  split at hs_t
+                  · exact (timers_now_solicit hs_t).2 hso1
+                  · rw [ok.injEq] at hs_t; rw [← hs_t]; exact hso1
+                split at hs2a
+                · exact (prune_owed_now_solicit hs2a).2 hsot
+                · rw [ok.injEq] at hs2a; rw [← hs2a]; exact hsot
               · rw [ok.injEq] at hs2a; rw [← hs2a]; exact hso1
-            obtain ⟨_, -, haf⟩ := bind_ok_elim haf
-            dsimp only at haf
+            obtain ⟨b_rec, s2b, hrec, haf⟩ := bind_pair_ok_elim haf
+            have hso2b : SolicitAtInv s2b := by
+              unfold discovery.Link.reclaim_unready_owed at hrec
+              obtain ⟨_, -, hrec⟩ := bind_ok_elim hrec
+              dsimp only at hrec
+              split at hrec
+              · rw [ok.injEq, Prod.mk.injEq] at hrec; rw [← hrec.2]; exact hso2a
+              · obtain ⟨_, -, hrec⟩ := bind_ok_elim hrec
+                split at hrec
+                · rw [ok.injEq, Prod.mk.injEq] at hrec; rw [← hrec.2]; exact hso2a
+                · split at hrec
+                  · obtain ⟨_, -, hrec⟩ := bind_ok_elim hrec
+                    split at hrec
+                    · rw [ok.injEq, Prod.mk.injEq] at hrec; rw [← hrec.2]; exact hso2a
+                    · obtain ⟨_, popped, hpop, hrec⟩ := bind_pair_ok_elim hrec
+                      rw [ok.injEq, Prod.mk.injEq] at hrec; rw [← hrec.2]
+                      exact solicitAtInv_of_rsFields (pop_owed_now_rs hpop).2 hso2a
+                  · obtain ⟨_, popped, hpop, hrec⟩ := bind_pair_ok_elim hrec
+                    rw [ok.injEq, Prod.mk.injEq] at hrec; rw [← hrec.2]
+                    exact solicitAtInv_of_rsFields (pop_owed_now_rs hpop).2 hso2a
             split at haf
-            · rw [ok.injEq] at haf; rw [← haf]; exact hso2a
-            · exact solicitAtInv_of_rsFields (harp_rs s2a s2 _ _ haf) hso2a
+            · exact solicitAtInv_of_rsFields (harp_rs s2b s2 _ _ haf) hso2b
+            · rw [ok.injEq] at haf; rw [← haf]; exact hso2b
           · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
         | some inp =>
           dsimp only at h

@@ -63,7 +63,8 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
-    TcpTopRel mem laws config key s l h → TargetsRow mem s b at_ row hasFin →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
+    TargetsRow mem s b at_ row hasFin →
     row.state = .SynSent → row.send.iss.val < row.send.max.val →
     ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR) →

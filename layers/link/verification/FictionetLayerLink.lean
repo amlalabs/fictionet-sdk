@@ -97,7 +97,6 @@ public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
 public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.nd_dad_on_ns
 public import FictionetLayerLink.Groups.nd_Reply
-public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
@@ -106,8 +105,14 @@ public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 public import FictionetLayerLink.Groups.ndwire_option_octets
 public import FictionetLayerLink.Groups.Link_owe
-public import FictionetLayerLink.Groups.discovery_Link_replace_pending_reply
+public import FictionetLayerLink.Groups.nd_ns_learn
+public import FictionetLayerLink.Groups.discovery_Link_prune_owed_loop0
+public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
+public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
 public import FictionetLayerLink.Groups.when_elapsed
+public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
+public import FictionetLayerLink.Groups.discovery_Link_replace_pending_reply
 public import FictionetLayerLink.Groups.discovery_Link_sending6
 public import FictionetLayerLink.Groups.discovery_Link_confirm6
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_loop
@@ -117,13 +122,6 @@ public import FictionetLayerLink.Groups.nd_Nd_own_capacity
 public import FictionetLayerLink.Groups.nd_Nd_draw
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerLink.Groups.discovery_Link_report
-public import FictionetLayerLink.Groups.discovery_Link_prune_owed_loop0
-public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
-public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
-public import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
-public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
-public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
-public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.write_header
