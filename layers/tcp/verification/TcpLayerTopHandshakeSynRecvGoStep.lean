@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvProcGo
 import TcpLayerTopDataGeneralGoAdvReact
 import TcpLayerTopCloseArriveClosingGoStep
+import TcpLayerTopDataGeneralGoAckInputs
 
 /-! # The processed row of a SYN-RECEIVED arrival past the ACK check (`TcpLayerTopHandshakeSynRecvGoStep`)
 
@@ -25,11 +26,11 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
 * `SynRecvGoInputs`: what stays named for a segment without <SYN>, as for
   CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`)
   and ESTABLISHED (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): the queue
-  and RTT sample of the decision with their witnesses, the ACK deadlines of
-  the old log, the urgent report against
-  the log, the receive's own reactions with their RFC justifications and the
-  reactions after them, the processed row's host-step clauses, and its
-  `ProcRowOk`.
+  and RTT sample of the decision with their witnesses, the urgent report
+  against the log, the receive's own reactions with their RFC justifications
+  (no reaction after them: `rs = []`), the processed row's host-step clauses,
+  and its `ProcRowOk`. The ACK deadlines of the old log are
+  `TcpLayerTopDataGeneralGoAckInputs.old_ack_deadlines`.
 * `SynRecvGoStepSyn`: the case of a segment with <SYN> (an old SYN below
   RCV.NXT whose text is in the window, which RFC 9293 section 3.10.7.4 fourth
   check leaves to the ACK processing when it is not in the window), named.
@@ -388,13 +389,14 @@ def SynRecvGoInputs : Prop :=
     reply = .None →
     seg.header.flags.syn = false →
     ∃ (q : List UInt32) (samp : Option UInt32) (optRtt optUrg : Option Nat)
-      (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
+      (optCong : Option CongestionVars) (emitCwndRed : Bool),
       let c := ({ row with now := eff } : conn.Conn Bf Rn)
       let x := openRx c eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process
         (ceHonOf segIn.facts.ce c seg) q samp
-      let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
+      -- no reaction after the receive's own (`no_further_reactions`)
+      let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ []
       let rest : List (CallsEv Msg) :=
-        advRest (slotRecordId at_ row) x.t optRtt optUrg optCong emitCwndRed rs
+        advRest (slotRecordId at_ row) x.t optRtt optUrg optCong emitCwndRed []
       let inc' := procInc inc (Entry.received x segIn.ip :: es)
       let s' : Tcp M Bf Rn Rw Ow :=
         { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
@@ -407,15 +409,6 @@ def SynRecvGoInputs : Prop :=
         ∃ v ∈ seg.tsValues, rxTsVal c seg = some v.1 ∧
           sample = (tcpLocalConfigOf config.receive_bytes key).tsValue (netSwap (netOf net))
             seg.header.dstPort seg.header.srcPort eff.val - v.2) ∧
-      -- the ACK deadlines of the old log
-      ((tcpHostForm config.receive_bytes key).Recoverable l
-          ((tcpHostForm config.receive_bytes key).clock l now) →
-        ∀ idx r, inc.proto[idx]? = some (.received r) →
-          needsAck inc.agreed (inc.proto.take idx) r = true →
-          r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-          (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-            tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
-          AckDeferredBelow l (slotRecordId at_ row) r) ∧
       -- the urgent report against the log
       (∀ n, optUrg = some n →
         established inc.agreed (inc.proto ++ [.received x]) = true ∧
@@ -436,13 +429,9 @@ def SynRecvGoInputs : Prop :=
            | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                decide (v < uOff)) = true →
           ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
-      -- the receive's own reactions and the reactions after them
+      -- the receive's own reactions
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) (netSwap (netOf net)) inc.agreed
         (entries inc.log) x segIn.ip optRtt optUrg optCong emitCwndRed ∧
-      (∀ e ∈ rs, Reaction e ∧ e.time = eff.val) ∧
-      ReactionStep config.receive_bytes key (netSwap (netOf net)) inc.agreed inc.start.isReopened
-        (entries inc.log ++ Entry.received x segIn.ip :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        rs ∧
       -- the processed row's host-step clauses
       c'.generation = row.generation ∧ c'.ends = row.ends ∧
       c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.now = eff ∧
@@ -556,11 +545,17 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
     exact withSyn F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
       hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
   | false =>
-    obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs', hrq, hsamp, hfresh,
-      hurg_ok, hurg_new, hreact, hrs, hrstep, gen, ends', hnc', hnl', clk, defbit, adv, hnone,
+    obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, hrq, hsamp,
+      hurg_ok, hurg_new, hreact, gen, ends', hnc', hnl', clk, defbit, adv, hnone,
       hsome, hok⟩ :=
       inputs F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
         hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
+    -- No reaction after the receive's own (`no_further_reactions`).
+    have hrstep := fun tr => TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key
+      (netSwap (netOf net)) inc.agreed inc.start.isReopened tr
+    -- The ACK deadlines of the old log (`old_ack_deadlines`).
+    have hfresh := TcpLayerTopDataGeneralGoAckInputs.old_ack_deadlines (now := now) hRel hR hRows
+      hslot (by rw [hsr]; intro h0; cases h0) hcs_nm hm
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
     have hnss : row.state ≠ .SynSent := by rw [hsr]; intro h0; cases h0
     -- An ACK that first settles crossed SYNs agrees with the offers in the log
@@ -615,20 +610,20 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
         rw [hRel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [← F.clock_eq]; omega
     have hreads := go_reads_synRecv config.receive_bytes key (netSwap (netOf net))
-      (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := rs')
+      (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := [])
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
       hR hcs_nm env hm1 (hcompat _) hla hnetI hrecvx rfl hsyn
       (by constructor <;> intro impossible <;> cases impossible)
       hurg_ok hurg_new hports htimeH
       (hfits.2.2.trans (TcpLayerTopRecoverable.network_localAddress hnetI).symm) hretx hfits
-      hdispatch hreact hrs hrstep
+      hdispatch hreact (fun _ he => nomatch he) (hrstep _)
     -- `ProcOut` on the row after its clock step, which is the row's.
     have hout := procOut_of_adv (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
       (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed }))
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-      (rs := rs') hRel hR hRows hcs_nm hm1 F.clock_eq.symm rfl hsyn hfresh hrs hreads gen ends'
-      hnc' hnl' clk defbit adv hnone hsome hok
+      (rs := []) hRel hR hRows hcs_nm hm1 F.clock_eq.symm rfl hsyn hfresh (fun _ he => nomatch he)
+      hreads gen ends' hnc' hnl' clk defbit adv hnone hsome hok
     exact ⟨_, _, _, _, _, _,
       ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
         hout.carried, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
