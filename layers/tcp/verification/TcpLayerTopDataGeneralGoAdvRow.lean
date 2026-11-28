@@ -571,18 +571,18 @@ theorem advancing_ack_urgent_sync_of_offset {Bf Rn : Type}
       cases hua : c.send_cold.urgent_active
       · rw [hua] at hiff
         simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, false_iff, Nat.not_lt] at hiff ⊢
-        exact ⟨fun h => by cases h, by omega⟩
+        exact ⟨fun h => Bool.noConfusion h, by omega⟩
       · have hu' := hu hua
         simp only [Bool.true_and, hge, decide_true, ↓reduceIte, Bool.false_eq_true, false_iff,
           Nat.not_lt]
-        exact ⟨fun h => by cases h, by omega⟩
+        exact ⟨fun h => Bool.noConfusion h, by omega⟩
     · have hltv : ack.val < c.send_cold.urgent.val := by
         have : ¬ (c.send_cold.urgent.val ≤ ack.val) := hge
         omega
       cases hua : c.send_cold.urgent_active
       · rw [hua] at hiff
         simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, false_iff, Nat.not_lt] at hiff ⊢
-        exact ⟨fun h => by cases h, by omega⟩
+        exact ⟨fun h => Bool.noConfusion h, by omega⟩
       · have hu' := hu hua
         rw [hua] at hiff
         simp only [Bool.true_and, hge, decide_false, Bool.false_eq_true, ↓reduceIte, true_iff]

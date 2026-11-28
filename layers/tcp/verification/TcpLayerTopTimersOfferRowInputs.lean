@@ -182,27 +182,17 @@ theorem offerRow_seatClean_urgent_active_of_pos {inc : Inc Msg} {row : conn.Conn
 
 /-- Minimal row-invariant residual isolating ONLY the clauses of `OfferRowInputs`
 not already entailed by `RowsInv` + `NotBeforeInv` + `DueInv` (and `TcpTopRel`):
-1. `rto_gap`: the flight-timer bound when `row.owes = true` (where `DueInv.unacked_rto_armed`
-   weakens to `RowReadyOrDeferred`), or when `¬ HasFourTuple row.state`.
+1. `rto_gap`: the flight-timer bound on four-tuple rows when `row.owes = true`
+   (where `DueInv.unacked_rto_armed` weakens to `RowReadyOrDeferred`).
 2. `seat_reduced`: `row.ecn.reduced_until.val < seq.CYCLE.val` when seating a due initial ISN.
-3. `seat_urgent`: positivity of any active urgent end offset `off` (deriving
-   `urgent_active = true` via `offerRow_seatClean_urgent_active_of_pos` whenever
-   `ourSyns inc.proto = []`), `seq.LIMIT.val + off ≤ U64.max`, and the vacuous
-   off-trace case where `ourSyns inc.proto ≠ []`.
-4. `denied_syn_next`: `row.send.next ≠ row.send.iss` on `denied` outside SYN-SENT. -/
+3. `denied_syn_next`: `row.send.next ≠ row.send.iss` on `denied` outside SYN-SENT. -/
 structure OfferRowResidual {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : Prop where
-  rto_gap : (row.owes = true ∨ ¬ HasFourTuple row.state) →
+  rto_gap : HasFourTuple row.state → row.owes = true →
     row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
     row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val
   seat_reduced : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
     row.send.max = row.send.iss → row.ecn.reduced_until.val < seq.CYCLE.val
-  seat_urgent : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
-    row.send.max = row.send.iss →
-    ∀ (inc : Inc Msg) (off : Nat), urgentEndOffset (entries inc.log) = some off →
-      row.send_cold.urgent.val = row.send.iss.val + 1 + off →
-      0 < off ∧ seq.LIMIT.val + off ≤ U64.max ∧
-      (ourSyns inc.proto ≠ [] → ackedStreamOffset inc.agreed inc.proto < off)
   denied_syn_next : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     row.send.una.val < row.send.max.val →
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = .Yes) →
@@ -210,9 +200,24 @@ structure OfferRowResidual {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : 
     row.state ≠ .SynSent →
     row.send.next ≠ row.send.iss
 
+private theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {lwB : PoolProofs.Lawful bR bM} {row : conn.Conn Bf Rn}
+    (hRing : RingWf lwB row.send_buffer) :
+    row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val := by
+  have hle : row.send_buffer.len.val ≤ Usize.max / 2 := Nat.le_trans hRing.2.1 hRing.1
+  have husize : Usize.max ≤ U64.max := by
+    rw [Usize.max_def, U64.max_def]
+    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, U64.numBits, h]
+  have hu64 : U64.max = 2 ^ 64 - 1 := by
+    rw [U64.max_def]; simp [U64.numBits, UScalarTy.numBits]
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  omega
+
 /-- Assemble `OfferRowInputs row (effNow s now)` from `TcpTopRel`, `SlotSome`,
 and the minimal `OfferRowResidual`, discharging every provable obligation from
-`RowsInv`, `NotBeforeInv`, and `DueInv`. -/
+`RowsInv`, `NotBeforeInv`, and `DueInv` (including the send-buffer urgent offset
+bound via `RingWf` from `RowsInv.slot_wf`). -/
 theorem offerRowInputs_of_residual
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
@@ -221,24 +226,16 @@ theorem offerRowInputs_of_residual
     (residual : OfferRowResidual row (effNow s now)) :
     OfferRowInputs row (effNow s now) := by
   obtain ⟨_, _, rows, notBefore, due⟩ := rel.witness
+  have hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val :=
+    send_buf_len_le_u64_sub_limit (rows.slot_wf i row slot).1
   refine
-    { rto := fun hold unaLtMax => by
-        by_cases hcond : row.owes = true ∨ ¬ HasFourTuple row.state
-        · exact residual.rto_gap hcond hold unaLtMax
-        · have hnot : ¬ row.owes = true ∧ HasFourTuple row.state := by
-            exact ⟨fun ho => hcond (Or.inl ho),
-              by_contra fun hnf => hcond (Or.inr hnf)⟩
-          exact offerRow_rto_of_not_owes mem now rel rows notBefore due slot
-            hnot.2 (Bool.eq_false_iff.mpr hnot.1) hold unaLtMax
-      seatClean := fun hIsn hSt hMax => by
-        refine ⟨residual.seat_reduced hIsn hSt hMax, ?_⟩
-        intro inc off hUrg hVal hActive
-        obtain ⟨hPos, hLim, hExtra⟩ := residual.seat_urgent hIsn hSt hMax inc off hUrg hVal
-        have hUrgTrue : row.send_cold.urgent_active = true := by
-          by_cases hnil : ourSyns inc.proto = []
-          · exact offerRow_seatClean_urgent_active_of_pos hnil hPos hActive
-          · exact hActive.mpr (hExtra hnil)
-        exact ⟨hUrgTrue, hLim⟩
+    { rto := fun four hold unaLtMax => by
+        cases ho : row.owes
+        · exact offerRow_rto_of_not_owes mem now rel rows notBefore due slot
+            four ho hold unaLtMax
+        · exact residual.rto_gap four ho hold unaLtMax
+      seatClean := fun hIsn hSt hMax =>
+        ⟨residual.seat_reduced hIsn hSt hMax, fun _ => hBuf⟩
       deniedClean := residual.denied_syn_next }
 
 /-- Single-slot `Tcp.offer` discharge driven by `TickRecordInputs`,
