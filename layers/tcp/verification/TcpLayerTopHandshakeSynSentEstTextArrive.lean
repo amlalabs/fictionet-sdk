@@ -236,19 +236,19 @@ def SynAckTextProcRowOk : Prop :=
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       at_ after (synAckInc inc a' x m rtt cg none)
 
-private theorem wire_bit (f b : U8) (k : Nat) (hb : b.val = 2 ^ k) :
+theorem wire_bit (f b : U8) (k : Nat) (hb : b.val = 2 ^ k) :
     f.val.testBit k = ((f &&& b) != 0#u8) :=
   ok_inj ((TcpLayerArrive.has_bit f b k hb).symm.trans
     (TcpLayerTopCloseArriveSpec.arrive_has_spec f b))
 
 
-private theorem localAddress_of_network {p : Pair Address} {n : Network}
+theorem localAddress_of_network {p : Pair Address} {n : Network}
     (h : network p = some n) : p.localSocket.address = n.localAddress := by
   unfold network at h
   cases hla : p.localSocket.address <;> cases hra : p.remoteSocket.address <;>
     simp [hla, hra] at h <;> subst h <;> rfl
 
-private theorem peerSendMss_default {n : fictionet_proto_tcp.segment.Network}
+theorem peerSendMss_default {n : fictionet_proto_tcp.segment.Network}
     {r : fictionet_proto_tcp.segment.Network} (h : NetMatches n r) :
     TcpLayerTier1.peerSendMss r none =
       defaultSendMss (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf n)).version := by

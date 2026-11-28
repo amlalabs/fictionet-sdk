@@ -398,10 +398,11 @@ theorem note_urgent_rest (c c' : conn.Conn B E) (seg : arrive.Seg) (base : U64)
 
 /-- `arrive_text` on the ESTABLISHED row a `<SYN,ACK>` leaves (RCV.NXT =
 SEG.SEQ + 1, no held runs, no peer FIN, an empty receive buffer), for a
-segment with URG, text and no FIN: RCV.UP := max(RCV.UP, SEG.SEQ + SEG.UP), the user
-signaled when the urgent pointer is past what was consumed (RFC 9293 section
-3.10.7.4, sixth check), then the first min(text, RCV.WND) octets of the text
-appended as in `arrive_text_synAck_plain` (seventh check). -/
+segment with URG and no FIN, with text or none: RCV.UP := max(RCV.UP,
+SEG.SEQ + SEG.UP), the user signaled when the urgent pointer is past what was
+consumed (RFC 9293 section 3.10.7.4, sixth check), then the first
+min(text, RCV.WND) octets of the text appended as in `arrive_text_synAck_plain`
+(seventh check), and the urgent report queued when the user is signaled. -/
 theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E}
     {sg : arrive.Seg} {bytes : Slice U8}
     (hst : c.incarnation.state = .Established) (hearly : c.early.len = 0#usize)
@@ -414,7 +415,7 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
     (hroom : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
-    (hfit : sg.at.val + sg.text.val ≤ bytes.length) (htext : 0 < sg.text.val)
+    (hfit : sg.at.val + sg.text.val ≤ bytes.length)
     (h : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c') :
     let up : Nat := TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)
     c' = { c with
@@ -444,7 +445,16 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
     ((c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.timers.ack = c.timers.ack) ∨
       c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
     (c.ack_owed = true → c'.ack_owed = true) ∧
-    c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.persist = c.timers.persist := by
+    c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.persist = c.timers.persist ∧
+    ((decide (c.recv.next.val < up) &&
+        ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = true →
+      c'.reports =
+        { c.reports with
+          urgent := true, urgent_remaining := c'.reports.urgent_remaining, pending := true } ∧
+      c'.reports.urgent_remaining.val = max c.recv.urgent.val up - c.recv.next.val) ∧
+    ((decide (c.recv.next.val < up) &&
+        ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = false →
+      c'.reports = c.reports) := by
   intro up
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
@@ -475,7 +485,7 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
     rw [← hst]
   have hfin0' : (decide (¬ c.incarnation.recv.fin = true)) = true := by simp [hfin0]
   simp only [Bool.true_and, Bool.and_self, hfin0', eq_self_iff_true, ↓reduceIte, sameState] at h
-  obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, -, -⟩ :=
+  obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, hrepT, hrepF⟩ :=
     TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec bR bM eR eM c sg c.recv.next
       (by have := hwf.1; omega) hnext_lt
   obtain ⟨hts1, hef1⟩ := note_urgent_rest c c1 sg c.recv.next hc1
@@ -500,6 +510,19 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
         ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) ||
         c.recv_cold.urgent_signaled) := by
     rw [hsig1, hlen0v, hfin0]; rfl
+  -- The urgent report `note_urgent` queued, if any.
+  have hrep1 : (decide (c.recv.next.val < up) &&
+        ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = true →
+      c1.reports =
+        { c.reports with
+          urgent := true, urgent_remaining := c1.reports.urgent_remaining, pending := true } ∧
+      c1.reports.urgent_remaining.val = max c.recv.urgent.val up - c.recv.next.val := by
+    intro hn
+    obtain ⟨r1, r2⟩ := hrepT (by rw [hlen0v, hfin0]; exact hn)
+    exact ⟨r1, by rw [r2, hlen0v, hfin0]; rfl⟩
+  have hrep2 : (decide (c.recv.next.val < up) &&
+        ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = false →
+      c1.reports = c.reports := fun hn => hrepF (by rw [hlen0v, hfin0]; exact hn)
   by_cases htx : 0 < sg.text.val
   · have htx' : (sg.text > 0#usize) := htx
     simp only [htx', decide_true, ↓reduceIte] at h
@@ -521,7 +544,8 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
       simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         hlim3] at h
       obtain rfl := ok_inj h
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hwf3, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      have hrep3 : c3.reports = c1.reports := by rw [heq]
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hwf3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [heq, hc1eq]
       · rw [heq]; exact hurg1
       · rw [heq]; exact hcons1'
@@ -539,6 +563,8 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
       · intro ha; exact hao3 (by rw [e_ack]; exact ha)
       · rw [hrt3, e_timers]
       · rw [hper3, e_timers]
+      · intro hn; rw [hrep3]; exact hrep1 hn
+      · intro hn; rw [hrep3]; exact hrep2 hn
     · have hw' : ¬ (win > 0#u64) := by
         show ¬ ((0#u64).val < win.val); rw [hwinv]; exact hw
       simp only [hw', ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_and,
@@ -552,8 +578,24 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
         by rw [e_buf, hlen0v],
         by rw [e_buf]; exact hwf, by rw [e_buf], fun j hj => absurd hj (Nat.not_lt_zero _),
         Or.inl ⟨e_unack, by rw [e_timers]⟩, fun ha => by rw [e_ack]; exact ha,
-        by rw [e_timers], by rw [e_timers]⟩
-  · exact absurd htext htx
+        by rw [e_timers], by rw [e_timers], hrep1, hrep2⟩
+  · -- No text: only the urgent pointer and its signal move.
+    have htx' : ¬ (sg.text > 0#usize) := htx
+    have hcn : (c.incarnation.recv.next = c1.incarnation.recv.next) = True := eq_true e_next.symm
+    have hc1' : ({ c1 with incarnation.ack_owed := c1.incarnation.ack_owed } : conn.Conn B E) =
+        c1 := rfl
+    simp only [htx', decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hcn, bind_ok,
+      uncurry_apply_pair, hc1'] at h
+    have hlim1 : ¬ (c1.recv.next >= seq.LIMIT) := hnotLim _ (by rw [e_next]; exact hle)
+    simp only [hlim1, ↓reduceIte] at h
+    obtain rfl := ok_inj h
+    have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
+    rw [hk0]
+    refine ⟨by rw [hc1eq], hurg1, hcons1', hsig1', hts1, hef1, by rw [e_next, Nat.add_zero],
+      by rw [e_buf, hlen0v],
+      by rw [e_buf]; exact hwf, by rw [e_buf], fun j hj => absurd hj (Nat.not_lt_zero _),
+      Or.inl ⟨e_unack, by rw [e_timers]⟩, fun ha => by rw [e_ack]; exact ha,
+      by rw [e_timers], by rw [e_timers], hrep1, hrep2⟩
 
 /-- `arrive_fin` on an ESTABLISHED row with no peer FIN: CLOSE-WAIT, RCV.NXT
 past the FIN, the held runs cleared, an ACK owed (RFC 9293 section 3.10.7.4,
@@ -976,14 +1018,23 @@ theorem arrive_text_synAck_urg0 {c c' : conn.Conn B E}
         ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) ||
         c.recv_cold.urgent_signaled) ∧
     c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
-    c'.recv_cold.early_fin = c.recv_cold.early_fin := by
+    c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    ((decide (c.recv.next.val < up) &&
+        ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = true →
+      c'.reports =
+        { c.reports with
+          urgent := true, urgent_remaining := c'.reports.urgent_remaining, pending := true } ∧
+      c'.reports.urgent_remaining.val = max c.recv.urgent.val up - c.recv.next.val) ∧
+    ((decide (c.recv.next.val < up) &&
+        ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = false →
+      c'.reports = c.reports) := by
   intro up
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
   have hlen0v : c.recv_buffer.len.val = 0 := by rw [hbuf0]; rfl
-  obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, -, -⟩ :=
+  obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, hrepT, hrepF⟩ :=
     TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec bR bM eR eM c sg c.recv.next
       hcap hnext_lt
   obtain ⟨hts1, hef1⟩ := note_urgent_rest c c1 sg c.recv.next hc1
@@ -1030,9 +1081,14 @@ theorem arrive_text_synAck_urg0 {c c' : conn.Conn B E}
     omega
   simp only [hlim1, ↓reduceIte] at h
   obtain rfl := ok_inj h
-  refine ⟨by rw [hc1eq], hurg1, ?_, ?_, hts1, hef1⟩
+  refine ⟨by rw [hc1eq], hurg1, ?_, ?_, hts1, hef1, ?_, ?_⟩
   · rw [hcons1, hlen0v, hfin0]; rfl
   · rw [hsig1, hlen0v, hfin0]; rfl
+  · intro hn
+    obtain ⟨r1, r2⟩ := hrepT (by rw [hlen0v, hfin0]; exact hn)
+    exact ⟨r1, by rw [r2, hlen0v, hfin0]; rfl⟩
+  · intro hn
+    exact hrepF (by rw [hlen0v, hfin0]; exact hn)
 
 /-! ## The window the `<SYN,ACK>`'s text is taken into -/
 
