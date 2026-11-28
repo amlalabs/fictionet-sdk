@@ -592,7 +592,9 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         rw [stay.ece_off off]
         exact old.ecn_off_quiet (four_of_timeWait htw) off
       ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark hst_eq
-        (by rw [stay.agreed]) (fun hm => by rw [hproto]; exact hmay hm)
+        (by rw [stay.agreed])
+        (fun _ => ecnMayMarkReady_of_not_synRecv (by rw [htw]; exact conn.State.noConfusion))
+        (fun hm => by rw [hproto]; exact hmay hm)
       tw_no_handoff := twNoHandoff_of_same old.tw_no_handoff hst_eq
         (by rw [stay.retrans])
       challenge_sync := by
@@ -1281,7 +1283,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet hst_eq
         (by rw [R.agreed]) hece
       ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark hst_eq
-        (by rw [R.agreed]) hmay
+        (by rw [R.agreed])
+        (fun _ => ecnMayMarkReady_of_not_synRecv (by rw [htw]; exact conn.State.noConfusion)) hmay
       tw_no_handoff := twNoHandoff_of_same old.tw_no_handoff hst_eq hhandoff
       challenge_sync := fun four => by
         obtain ⟨hw, hc⟩ := hchal_base four
@@ -1790,7 +1793,7 @@ theorem rowReads_tw_reopen
     { ka_off_probes := kaOffProbes_of_zero facts.probes_unanswered
       tw_probes_zero := twProbesZero_of_not_tw (by rw [facts.state]; exact conn.State.noConfusion)
       ecn_off_quiet := ecnOffQuiet_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF])
-      ecn_may_mark := fun _ _ hon => hecn_mark hon
+      ecn_may_mark := fun _ _ _ hon => hecn_mark hon
       tw_no_handoff := twNoHandoff_of_not_tw (by rw [facts.state]; exact conn.State.noConfusion)
       challenge_sync := challengeSync_of_zero
         (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT])
@@ -2305,9 +2308,10 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
         rw [hagreed_ecn] at hoff
         rw [hece_off hoff]
         exact old.ecn_off_quiet h4t hoff
-      ecn_may_mark := fun _ _ hon => by
+      ecn_may_mark := fun _ _ _ hon => by
         rw [hagreed_ecn] at hon
-        exact hmay (old.ecn_may_mark h4t hnss hon)
+        exact hmay (old.ecn_may_mark h4t hnss
+          (ecnMayMarkReady_of_not_synRecv (by rw [hcl]; exact conn.State.noConfusion)) hon)
       tw_no_handoff := twNoHandoff_of_none hhandoff
       challenge_sync := by
         rcases hchal with hsame | hexact

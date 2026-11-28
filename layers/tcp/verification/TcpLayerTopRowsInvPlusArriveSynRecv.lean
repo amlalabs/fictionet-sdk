@@ -272,7 +272,7 @@ theorem rowReads_synRecv_nonProc
     { ka_off_probes := kaOffProbes_of_same old.ka_off_probes rfl rfl rfl
       tw_probes_zero := twProbesZero_of_same old.tw_probes_zero rfl rfl
       ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl hece
-      ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark rfl rfl (fun hm => by
+      ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
         rw [hproto]
         unfold ecnMayMark
         rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
@@ -582,7 +582,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           rw [occupies_quiet_false tx hq] at hyocc
           cases hyocc }
   have hreads2 : RowReads { row with now := eff, owes := ow } inc2 :=
-    hrec1.2.1.of_same rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl hag2 [.sent tx more] hent2
+    hrec1.2.1.of_same rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl hag2 [.sent tx more] hent2 id
       (fun hm_ecn => by
         rw [hproto2, (TcpLayerTopHandshakeSynRecvRstObs.ecn_observers_snoc_quiet
           inc1.agreed inc1.proto tx hq).2.1]

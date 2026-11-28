@@ -730,7 +730,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     { ka_off_probes := kaOffProbes_of_same old.ka_off_probes rfl rfl rfl
       tw_probes_zero := twProbesZero_of_not_tw hne_st.2.1
       ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl hece
-      ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark rfl rfl (fun hm => by
+      ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
         rw [hproto]
         unfold TcpProtoSpec.ecnMayMark at hm ⊢
         rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
@@ -2636,6 +2636,48 @@ def ListenSynAcceptPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
       OnTime (tcpHostForm config.receive_bytes key) l es
         ((tcpHostForm config.receive_bytes key).clock l now)
         ((tcpHostForm config.receive_bytes key).clock l now)
+
+/-- Turn the selected native listener acceptance into a carried arrival. -/
+theorem listenSynAcceptPlus_of_listener_readback
+    (listener : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {slot : Usize} {row : conn.Conn Bf Rn},
+      TcpTopInvPlus mem laws config key s l h → SlotSome mem s slot row → row.state = .Listen →
+      row.retrans.first_handoff = .None ∧ row.challenge.count = 0#u32 ∧
+        row.challenge.window_ms.val ≤ row.now.val) :
+    ListenSynAcceptPlus mem laws config key := by
+  intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
+    decode unicast syns admission find selected listens rst ack syn usable
+  obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
+  obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=
+    arrive_transport_listen_syn_decoded_with_records now proto dg H.toRel addresses network datagram
+      syns decode admission find selected listens unicast rst ack syn usable
+      (cs := cs) ⟨reads, rows.1, nb, due⟩
+  obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
+    installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, oldClock, acceptedClock⟩ :=
+    facts
+  obtain ⟨handoff, challCount, challWindow⟩ := listener H selected listens
+  have runFields := (accept_syn_with_estimator_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted sg ends eff listens run).1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    challenge, _, ece, _⟩ := runFields
+  obtain ⟨probe, handoffKept⟩ := accept_syn_probe_seen_clear
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted sg ends eff listens run
+  have marker : accepted.retrans.first_handoff = .None := handoffKept.trans handoff
+  have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
+    rw [challenge, acceptedClock]
+    exact Nat.le_trans challWindow oldClock
+  have challengeZero : accepted.challenge.count = 0#u32 := by rw [challenge]; exact challCount
+  have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
+    otherCS run marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
+  exact ⟨after, events, arrived,
+    ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', ⟨rows', records'⟩, nb', due'⟩,
+      rel.no_wire_close, rel.open_first⟩, atTime, onTime⟩
 
 /-- Second-lookup listener usable-MSS SYN accept arm over `TcpTopInvPlus`. -/
 theorem finish_open_due_listener_accept_plus
