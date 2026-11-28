@@ -2346,7 +2346,8 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) ∧
     (c.idle = .On →
       c'.probes_unanswered = 0#u8 ∧ c'.last_heard = c.now ∧ c'.keep_alive_from = c.now) ∧
-    c2.ack_owed = c.ack_owed := by
+    c2.ack_owed = c.ack_owed ∧
+    (c'.karn.active = true → c.karn.active = true ∧ c'.send.una.val < c.karn.seq.val) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -2421,6 +2422,16 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     ends2, -, sum2, len2, -, idle2, -, -, -, ad2, -, -, pu2, -, -, -, -, -, -, -, -, -, -, ch2, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterAck⟩ := core
   dsimp only at afterAck
+  -- The Karn marker after the ACK: active only if active before and not covered.
+  have karnA := TcpLayerTopCloseArriveAckSyncSpec.accept_ack_advancing_karn_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack0 inRange
+      (by rcases openedState with e | f
+          · exact Or.inl e
+          · exact Or.inr (Or.inl f))
+      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight run' advancing
   -- The ACK stage keeps `owes` (ESTABLISHED, or FIN-WAIT-1 moved to FIN-WAIT-2).
   have owes2 : c2.owes = c.owes := by
     rcases Bool.eq_false_or_eq_true (match opened.send.fin with
@@ -2594,7 +2605,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     by rw [e_send, mwA]; exact max_le maxWindow hprod,
     by rw [e_rcfg, rcfg2]; rfl, by rw [e_rtt]; exact rtt2,
     by unfold TxChecksumAndMtuOk; rw [e_ends, e_sum, e_len, ends2, sum2, len2]; exact txOk,
-    by rw [e_cong, e_cc]; exact cong2, ?_, ?_, ?_, ?_, ?_, ?_, ackOwed2⟩
+    by rw [e_cong, e_cc]; exact cong2, ?_, ?_, ?_, ?_, ?_, ?_, ackOwed2, ?_⟩
   · rw [hc']
     exact ⟨fun hcold => mask6.1 hcold, mask6.2⟩
   · have hmin : min c'.recv.edge.val (c'.recv.next.val +
@@ -2689,6 +2700,15 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     · exact k_c'.1.trans (k56.1.trans (k45.1.trans (k34.1.trans (by rw [e3]))))
     · exact k_c'.2.1.trans (k56.2.1.trans (k45.2.1.trans (k34.2.1.trans (by rw [e3]; exact now2))))
     · exact k_c'.2.2.trans (k56.2.2.trans (k45.2.2.trans (k34.2.2.trans (by rw [e3]; exact now2))))
+  · -- the Karn marker: the ACK stage's, kept by the receive tail
+    intro hact
+    have e_karn : c'.karn = c2.karn := by rw [hc', shape6, hc5s]
+    rw [e_karn] at hact
+    obtain ⟨act0, hlt, -⟩ := karnA hact
+    refine ⟨act0, ?_⟩
+    rw [e_send, una2]
+    simp only [show opened.send.una.val < ack0.val from advancing, ↓reduceIte]
+    exact hlt
 
 #print axioms synRecv_go_tail_rows
 
@@ -2744,7 +2764,7 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
     hnoKept hbytes hgo hrun
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    r_pa1, r_pa2, r_off, r_on, -⟩ :=
+    r_pa1, r_pa2, r_off, r_on, -, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
   have wf0 := wf
@@ -2883,7 +2903,7 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
     h5open noKept5 hfinF hU5 hc6 h6open
   -- What the run before the text keeps.
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    owed2⟩ :=
+    owed2, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
   obtain ⟨-, -, -, -, -, -, -, -, -, r_ad, -⟩ :=
@@ -3060,6 +3080,39 @@ theorem synRecv_go_last_send_rto {bR : core.convert.AsRef B (Slice U8)} {bM : co
     (by rw [sUna, sNxt, heq])] at hout
   exact absurd hout Bool.false_ne_true
 
+/-- **`karn_sync` of the processed SYN-RECEIVED row**: SND.UNA = SND.MAX after the ACK
+(`synRecv_go_una_max`), so the second clause has no octet to read, and the marker is off:
+one active after the ACK was active before and not covered (`hkarn`, from
+`TcpLayerTopCloseArriveAckSyncSpec.accept_ack_advancing_karn_spec` through
+`synRecv_go_tail_rows`), but the old row's marker ends at most at SND.MAX = ISS + 1
+(`RowMatchesInc.karn_sync`, `RowReads.synrecv_max`), which the ACK covers. -/
+theorem synRecv_go_karn_sync {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc inc' : Inc Msg}
+    {sg : arrive.Seg}
+    (k : SynRecvGoKeep c c' sg) (hui : c.send.una = c.send.iss)
+    (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hkarn : c'.karn.active = true → c.karn.active = true ∧ c'.send.una.val < c.karn.seq.val) :
+    Fld.karn_sync.holds lwB lwE l' nm' c' inc' := by
+  obtain ⟨heq, hu1, hmax1⟩ := synRecv_go_una_max k hui hsynmax
+  have hoff : c'.karn.active = false := by
+    cases h : c'.karn.active
+    · rfl
+    · obtain ⟨act0, hlt⟩ := hkarn h
+      obtain ⟨-, hle, -⟩ := (hm.karn_sync hft).1 act0
+      omega
+  have hmu := congrArg UScalar.val heq
+  dsimp only [Fld.holds]
+  intro _
+  refine ⟨fun h => ?_, fun _ _ => ?_⟩
+  · rw [hoff] at h; cases h
+  · intro i s n _ _ _ _ y hy1 hy2 _
+    omega
+
+#print axioms synRecv_go_karn_sync
+
 open TcpLayerTopDataGeneralGoAckObs (cwndOnly_proj proto_procInc) in
 /-- **`sent_before` of the processed SYN-RECEIVED row** against the record's new
 last log. After the ACK the text starts at ISS + 1 = SND.MAX
@@ -3151,7 +3204,6 @@ structure SynRecvGoOpenFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   owed_sync : Fld.owed_sync.holds lwB lwE l nm row inc
   no_pending_obl : Fld.no_pending_obl.holds lwB lwE l nm row inc
-  karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
   rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
   cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
   ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
@@ -3297,6 +3349,12 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
   have hurgent := synRecv_go_urgent_sync (l' := l ++ r) (nm' := nm) htr hm hft hfin0 hui hsmb
     env.send_span k hes hsnd hurg huact
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, r_karn⟩ :=
+    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+      hnoKept hbytes hgo hrun
+  have hkarn := synRecv_go_karn_sync (l' := l ++ r) (nm' := nm)
+    (inc' := procInc inc (.received x m :: es)) k hui hsynmax hm hft r_karn
   have halive := synRecv_go_alive_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hreads hui
     hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg
     hact hxt hes
@@ -3358,7 +3416,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | rto_sync => exact named.rto_sync
   | retrans_timer_ge_lastSend => exact synRecv_go_retrans_timer_ge_lastSend k hui hsynmax
   | last_send_rto => exact synRecv_go_last_send_rto k hui hsynmax hsnd
-  | karn_sync => exact named.karn_sync
+  | karn_sync => exact hkarn
   | sent_before => exact hsent
   | written_eq => exact hwritten
   | send_buf_bytes => exact hsendbuf
@@ -3702,7 +3760,7 @@ theorem synRecv_go_procRowOk
   have hfinOwes := synRecv_go_fin_owes state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin
     hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨r_cms, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, r_un, r_nm, -, -, -, -, -, -, r_owes,
-    r_ready, -, -, -, -, -⟩ :=
+    r_ready, -, -, -, -, -, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
   -- the delayed-ACK deadlines: the arrival's, carried over the reaction
