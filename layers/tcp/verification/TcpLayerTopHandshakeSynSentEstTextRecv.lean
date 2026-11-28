@@ -180,7 +180,7 @@ theorem receiveArrival_synText {a' : Agreed} {p : List Event} {x : Rx}
     simp
   unfold receiveArrival
   simp only [htaken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_none, hfin,
-    Bool.false_and, hpos, hest]
+    Bool.false_and, hpos, hest, Bool.true_or]
   rw [hqs, hnext, hdrop]
   simp
 
@@ -429,7 +429,7 @@ theorem receiveArrival_synText' {a' : Agreed} {p : List Event} {x : Rx}
     simp
   unfold receiveArrival
   simp only [htaken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_none, hoff,
-    Bool.false_and, hpos, hest]
+    Bool.false_and, hpos, hest, Bool.true_or]
   rw [hqs, hnext, hdrop]
   simp
 
@@ -762,7 +762,7 @@ theorem receiveArrival_synTextFin {a' : Agreed} {p : List Event} {x : Rx}
   rw [ofNat_toNat_succ_add, ofNat_toNat_succ_add, UInt32.ofNat_add, UInt32.ofNat_one] at hlt'
   unfold receiveArrival
   simp only [htaken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_none, hfin,
-    Bool.true_and, hpos, hest, hfp, hcont]
+    Bool.true_and, hpos, hest, Bool.true_or, hfp, hcont]
   rw [hqs, hnext, hdrop]
   simp [hlt, hlt']
 

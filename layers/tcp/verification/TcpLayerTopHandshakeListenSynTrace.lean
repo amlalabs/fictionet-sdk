@@ -1116,7 +1116,7 @@ theorem receiveState_listen_syn (a : Agreed) (rx : Rx)
   unfold receiveState withPrefix
   simp only [withPrefixAux, List.foldl_cons, List.foldl_nil, receiveStep, receiveArrival, htaken,
     Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_none, List.nil_append, hest,
-    Option.map_some, hq]
+    show (ourFinSeq ([] : List Event)).isSome = false from rfl, Bool.and_false, Bool.or_false, Option.map_some, hq]
   rw [hfin_done]
   simp
 
@@ -1134,7 +1134,7 @@ theorem needsAck_listen_syn (a : Agreed) (rx : Rx)
   have hrs : receiveState a [] = none := rfl
   rw [hrs]
   simp only [htaken, Bool.true_and, receiveArrival, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    Option.getD_none, List.nil_append, hest, Option.map_none, hlt_self]
+    Option.getD_none, List.nil_append, hest, show (ourFinSeq ([] : List Event)).isSome = false from rfl, Bool.and_false, Bool.or_false, Option.map_none, hlt_self]
 
 theorem validTraceUntimed_listen_syn
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
