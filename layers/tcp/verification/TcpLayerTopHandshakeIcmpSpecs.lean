@@ -912,7 +912,7 @@ theorem PathMtuWindow.cwnd_le {B E : Type} {row : conn.Conn B E} {mss cwnd : U64
   · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
     · rw [(w.1 lowering).1 one]; exact Nat.min_le_left _ _
     · rw [(w.1 lowering).2 (Nat.lt_of_not_le one)]; exact Nat.min_le_left _ _
-  · rw [w.2 lowering]
+  · exact Nat.le_of_eq (congrArg UScalar.val (w.2 lowering))
 
 /-- RFC 5681 section 3.1 across the pre-data path reduction of a SYN-RECEIVED
 row: the window stays within the initial window of the new SMSS, and at one
