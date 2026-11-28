@@ -1035,7 +1035,7 @@ impl Apps<'_> {
                     state,
                     TcpState::Listen | TcpState::SynSent | TcpState::SynReceived
                 );
-                let drained = side.tx >= side.want;
+                let drained = side.tx >= side.want || state == TcpState::Closed;
                 if (up && drained) || now >= self.scenario.finish_at + FINISH_US {
                     side.closed_in = Some(stack.tcp_state(socket));
                     stack.tcp_close(socket);
@@ -1138,6 +1138,7 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
     let id = (scenario.seed as u32) ^ (i as u32).wrapping_mul(0x9e37);
     let mut pieces = frames::cut(&datagram, plan.size);
     let mut alternative = None;
+    let mut overlap_at = None;
     if let Some((k, same)) = plan.overlap {
         // An extra fragment from the middle of piece `k` (in 8-octet
         // units) past its end into the next, or, for the last piece, from
@@ -1169,6 +1170,7 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
                 data,
                 more: end < total,
             });
+            overlap_at = Some(pieces.len() - 1);
         }
     }
     if plan.odd_middle && pieces.len() > 1 {
@@ -1189,6 +1191,16 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
                 order.swap(j, k);
             }
         }
+    }
+    // The overlapping fragment never arrives last: after the datagram is
+    // whole it would only begin another reassembly (RFC 5722 4 discards
+    // during reassembly).
+    if let Some(ov) = overlap_at
+        && order.last() == Some(&ov)
+        && order.len() > 1
+    {
+        let n = order.len();
+        order.swap(n - 1, n - 2);
     }
     if let Some(m) = plan.missing {
         let m = m.min(count - 1);
