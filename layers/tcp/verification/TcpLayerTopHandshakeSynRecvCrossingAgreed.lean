@@ -139,6 +139,7 @@ exactly when the offer `crossing_syn_ack` reads is on (the offer pinned when
 our SYN went out, `syn_offer_unsettled`). -/
 structure AwaitedLog {Bf Rn : Type} (row : conn.Conn Bf Rn) (p : List Event) : Prop where
   crossed : crossingSyns p = true
+  active : passiveOpen p = false
   proc_initial : ∀ r ∈ rxs p, r.d.action = .process → r.seg.isInitialSyn = true
   ours_first : ∀ s, (ourSyns p).head? = some s → s.isInitialSyn = true
   no_synack : (peerSyns p).any (·.isSynAck) = false
@@ -152,7 +153,7 @@ structure AwaitedLog {Bf Rn : Type} (row : conn.Conn Bf Rn) (p : List Event) : P
 /-- `AwaitedLog` does not read the row's clock. -/
 theorem AwaitedLog.now {Bf Rn : Type} {row : conn.Conn Bf Rn} {p : List Event} (h : AwaitedLog row p)
     (t : U64) : AwaitedLog { row with now := t } p :=
-  ⟨h.crossed, h.proc_initial, h.ours_first, h.no_synack, h.peer, h.ours, h.offer⟩
+  ⟨h.crossed, h.active, h.proc_initial, h.ours_first, h.no_synack, h.peer, h.ours, h.offer⟩
 
 /-- No processed ACK in a log whose processed arrivals are initial SYNs. -/
 theorem crossingAckSeen_false {p : List Event}
@@ -1218,17 +1219,11 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       unfold crossingSyns at hc
       rw [hnil] at hc
       cases hc
-  -- Not reopened from TIME-WAIT: our initial SYN is on the crossed log, so it
-  -- is no passive open (`SynRecvEnv.passive`).
   have hfromTw : row.reopen.from_tw = false := by
     cases hf : row.reopen.from_tw
     · rfl
     · have hp := env.passive.mpr (Or.inr hf)
-      have hc := aw.crossed
-      unfold crossingSyns at hc
-      unfold passiveOpen at hp
-      rw [Bool.and_eq_true] at hc
-      rw [hc.1] at hp
+      rw [aw.active] at hp
       cases hp
   have hreo : inc.start ≠ .reopened := by
     intro h0
