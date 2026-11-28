@@ -421,7 +421,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, by rw [hlog, List.append_assoc]⟩
-      resent_sync := old.resent_sync.received_same id rfl rfl rfl rfl rfl hag hlog
+      resent_sync := old.resent_sync.received_same id rfl rfl rfl rfl Iff.rfl hag hlog
         (fun _ => TcpLayerTopRowRecovery.timerResentPosition_snoc_sent_rst _ _ _ _ _ hq)
         (TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq) (fun _ => by rw [hsnd1]) hno_ack }
 

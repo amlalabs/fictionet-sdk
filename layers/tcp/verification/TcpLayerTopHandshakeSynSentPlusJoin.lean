@@ -2978,7 +2978,26 @@ private theorem crossing_recovery_unsent {B E : Type}
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [unaEq])
         (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-        (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss])) }
+        (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
+      resent_sync := by
+        have idle0 : row.send.max.val ≤ row.send.una.val := Nat.le_of_eq (by rw [maxIss, unaIss])
+        have resentEnd := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resent_end bR bM eR eM
+          row clock mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound
+          after run
+        have zero : row.send_cold.timer_resent_end.val = 0 := (old.resent_sync four).2.2.1 maxIss
+        refine TcpLayerTopRowRecovery.ResentSync.of_idle
+          (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
+          (by rw [resentEnd, zero]; exact Nat.zero_le _) (fun _ => by rw [resentEnd]; exact zero) ?_
+          (fun t => old.resent_sync.not_timeout four idle0
+            ((TcpLayerTopHandshakeSynSentCrossingCompose.crossing_recovery_timeout_iff bR bM eR eM
+              { row with now := clock } mss ws sack seg bytes shift shiftValue noAck noRst syn room
+              positive shiftBound after run).mp t))
+        show (timerResentPosition a
+          (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) 0).1 = false
+        rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,
+          TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+        simp only [TcpLayerTopHandshakeSynSentCrossingCompose.timerResentPosition_noProc a inc.agreed
+            _ noProc, old.resent_sync.bit_off four idle0, Bool.false_and] }
   · have d0 : row.retrans.first_handoff = .Deferred := by rw [← retrans]; exact held
     obtain ⟨o, ho, hseq, htime, hpos, hcount⟩ := oldHandoff.1 d0
     refine ⟨o, ?_, ?_, ?_, ?_, ?_⟩

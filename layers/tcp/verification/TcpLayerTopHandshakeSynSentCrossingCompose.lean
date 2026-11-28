@@ -1038,9 +1038,11 @@ private theorem crossing_read_frames {B E : Type}
 /-- **The crossing row's congestion state.** `agree` opens it with the send MSS and
 no recovery (`agree_full_spec`, RFC 5681 section 3.1), at most the initial
 window, and at one SMSS when the SYN-SENT row's SYN was resent (timeout
-recovery); `heard` keeps the state and the congestion state before it, and the
-crossing writes neither the congestion state nor the send MSS after it (only
-the ECN flag of the agreed options). -/
+recovery); a crossing SYN acknowledges nothing, so a timeout recovery of our
+SYN stays in force (`arrive_syn_sent`, native 3093ee9a67); `heard` keeps the
+state and the congestion state before it, and the crossing writes neither the
+congestion state nor the send MSS after it (only the ECN flag of the agreed
+options). -/
 theorem crossing_congestion_opened {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1055,7 +1057,9 @@ theorem crossing_congestion_opened {B E : Type}
     (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
       ok (.None, after)) :
-    after.congestion.mss = after.agreed.send_mss ∧ after.congestion.recovery = .None ∧
+    after.congestion.mss = after.agreed.send_mss ∧
+      after.congestion.recovery =
+        (match c.incarnation.congestion.recovery with | .Timeout => .Timeout | _ => .None) ∧
       after.congestion.cwnd.val ≤ initialWindow after.congestion.mss.val ∧
       (c.incarnation.state = .SynSent → c.incarnation.congestion.recovery = .Timeout →
         after.congestion.cwnd.val ≤ after.congestion.mss.val) := by
@@ -1089,6 +1093,84 @@ theorem crossing_congestion_opened {B E : Type}
   split <;> exact hmss
 
 #print axioms crossing_congestion_opened
+
+/-- With no segment processed, the timer-resent observer reads nothing the
+agreed options set. -/
+theorem timerResentPosition_noProc (a a' : Agreed) (tr : List (Entry Msg))
+    (h : NoProc (proj tr)) (y : UInt32) :
+    timerResentPosition a tr y = timerResentPosition a' tr y := by
+  unfold timerResentPosition
+  apply List.foldl_rel (r := Eq) rfl
+  intro pe hpe c c' hc
+  subst hc
+  obtain ⟨pre, e⟩ := pe
+  have hnp : NoProc (proj pre) := TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefixes h hpe
+  cases e <;> first
+    | rfl
+    | simp only [zeroWindowRegime,
+        TcpLayerTopHandshakeSynSentAgreedRttFns.earliestOutstanding_noProc a a' hnp,
+        TcpLayerTopHandshakeSynSentAgreedRttFns.adoptedZero_noProc a a' hnp,
+        TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a a' _ hnp,
+        TcpLayerTopHandshakeSynSentAgreedRttFns.retransmits_noProc a a' hnp,
+        TcpLayerTopHandshakeSynSentAgreedRttFns.acksNew_noProc a a' hnp,
+        TcpLayerTopHandshakeSynSentAgreedRttFns.sndState_snoc_noProc a a' hnp]
+
+/-- **The timer-resent record across a crossing `<SYN>`.** The log has processed
+no segment, so the new agreed options change no reading of it; the SYN carries
+no ACK, so it moves no outstanding position and keeps the timeout bit; the row
+keeps its send variables and frontier, and a timeout recovery of our SYN stays
+in force (`arrive_syn_sent`). -/
+theorem resentSync_crossing {B E : Type} {row after : conn.Conn B E} {inc : Inc Msg}
+    {a : Agreed} {x : Rx} {more : RecvMore}
+    (h : TcpLayerTopRowRecovery.ResentSync row inc) (four : HasFourTuple row.state)
+    (noProc : NoProc inc.proto)
+    (iss : after.send.iss = row.send.iss) (una : after.send.una = row.send.una)
+    (smax : after.send.max = row.send.max)
+    (resentEnd : after.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (recovery : after.congestion.recovery = .Timeout ↔ row.congestion.recovery = .Timeout)
+    (hout : ∀ y, outstanding (sndState a (inc.proto ++ [.received x])) y =
+      outstanding (sndState inc.agreed inc.proto) y)
+    (noAck : acksNew a inc.proto x = false) :
+    TcpLayerTopRowRecovery.ResentSync after (crossingInc inc a x more) := by
+  let prior : Inc Msg := { inc with agreed := a }
+  have hprior : TcpLayerTopRowRecovery.ResentSync row prior :=
+    h.of_same id rfl rfl rfl rfl rfl
+      (fun y => timerResentPosition_noProc a inc.agreed (entries inc.log) noProc y)
+      (fun y => by
+        show outstanding (sndState a inc.proto) y = _
+        rw [TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ noProc])
+  exact hprior.received_same (es := []) (fun _ => four) iss una smax resentEnd recovery rfl
+    (by rw [crossingInc_entries, List.append_nil]) (fun _ => by rw [List.append_nil])
+    (by rw [List.append_nil])
+    (fun y => by
+      show outstanding (sndState a (inc.proto ++ [.received x])) y =
+        outstanding (sndState a inc.proto) y
+      rw [hout, TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ noProc])
+    noAck
+
+/-- The recovery state across a crossing `<SYN>`: timeout recovery exactly when
+the SYN-SENT row was in it. -/
+theorem crossing_recovery_timeout_iff {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      ok (.None, after)) :
+    after.congestion.recovery = .Timeout ↔ c.congestion.recovery = .Timeout := by
+  rw [(crossing_congestion_opened bR bM eR eM c mss ws sack_perm seg bytes shift v noAck noRst
+    synSet room positive hshift after run).2.1]
+  show (match c.incarnation.congestion.recovery with
+    | .Timeout => (.Timeout : congestion.Recovery) | _ => .None) = .Timeout ↔
+      c.incarnation.congestion.recovery = .Timeout
+  cases c.incarnation.congestion.recovery <;> simp
 
 /-- Read all post-crossing fields from the selected bare SYN and its native row. -/
 theorem selected_crossing_row_reads {B E : Type}
@@ -1724,7 +1806,21 @@ theorem selected_crossing_recovery {B E : Type}
           rw [maximum, issAfter]; exact maxOne)
         (by
           show after.incarnation.send.iss.val ≤ after.incarnation.send.una.val
-          rw [una, issAfter]; exact Nat.le_of_eq (congrArg UScalar.val unaIss).symm) }
+          rw [una, issAfter]; exact Nat.le_of_eq (congrArg UScalar.val unaIss).symm)
+      resent_sync := resentSync_crossing old four noProc issAfter una maximum
+        (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resent_end bR bM eR eM row clock mss ws
+          sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound after run)
+        (crossing_recovery_timeout_iff bR bM eR eM { row with now := clock } mss ws sack seg bytes
+          shift shiftValue noAck noRst syn room positive shiftBound after run)
+        (fun y => by
+          rw [TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc (a' := a) send noProc
+            action ackOff initial] <;> rfl)
+        (by
+          unfold acksNew
+          rw [TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc (a' := a) send noProc
+              action ackOff initial,
+            TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ noProc,
+            TcpLayerTopHandshakePreEstRxTrace.lt32_self_false]) }
   · intro _ _
     have same := crossing_newreno_log (a := a) (more := more) send noProc action ackOff initial
     change newRenoRecoveryEnd a (entries result.log) = _ at same
