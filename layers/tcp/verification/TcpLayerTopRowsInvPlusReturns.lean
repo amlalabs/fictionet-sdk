@@ -669,6 +669,8 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         exact savedRec.shift_off off
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [htw1]; exact conn.State.noConfusion)
+      fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1
+        (by rw [htw1]; exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_tw htw1
       seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv

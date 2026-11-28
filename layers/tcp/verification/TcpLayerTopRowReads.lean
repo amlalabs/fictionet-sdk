@@ -83,6 +83,9 @@ that `RowMatchesInc` does not carry:
 * a SYN-RECEIVED row whose SYN or SYN,ACK was lost, or which is about to send
   its SYN,ACK again, has a window of one SMSS (`syn_recv_lost`, `SynRecvLost`,
   RFC 5681 section 3.1).
+* a FIN-WAIT-1 row whose SYN is unacknowledged keeps the four congestion facts
+  of SYN-RECEIVED and the one-SMSS window after a lost SYN (`fw1_syn_cong`,
+  `Fw1SynCong`).
 * outside an ECN timer hold, a four-tuple row with data outstanding
   (SND.UNA < SND.MAX) has its retransmission timer armed, or a clock so late
   that arming it saturates at FAR (`rto_armed`, `RtoArmed`): FAR is written to
@@ -310,6 +313,30 @@ def SynRecvLost {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
       (row.send.next = row.send.iss ∧ (ourSyns inc.proto).any (·.isSynAck) = true)) →
       row.congestion.cwnd.val ≤ row.congestion.mss.val)
 
+/-- The four congestion facts of a row whose SYN is unacknowledged, as
+`SynRecvCong` has them: SMSS is the send MSS, no fast recovery, no previous loss
+window and a window within the initial window (RFC 5681 section 3.1). -/
+structure SynUnackedCong {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
+  mss_eq : row.congestion.mss = row.agreed.send_mss
+  not_fast : row.congestion.recovery ≠ .Fast
+  prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
+  iw_cap : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val
+
+/-- A FIN-WAIT-1 row whose SYN is unacknowledged (SND.UNA = ISS, a CLOSE in
+SYN-RECEIVED) keeps the congestion state of SYN-RECEIVED (`SynUnackedCong`) and,
+when its log shows a lost SYN or SYN,ACK or it is about to send its SYN,ACK
+again, a window of one SMSS (RFC 5681 section 3.1, as `SynRecvLost`). CLOSE
+leaves the congestion state; a duplicate ACK needs SND.UNA > ISS (`arrive.rs`,
+RFC 5681 section 2), so fast recovery does not start and no previous loss window
+opens; the RTO sets one SMSS; a Packet Too Big lowers SMSS and the window
+together (`lowered_before_data` at SND.UNA = ISS, `icmp.rs`). -/
+def Fw1SynCong {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.state = .FinWait1 → row.send.una = row.send.iss →
+    SynUnackedCong row ∧
+    ((synLost inc.proto = true ∨
+      (row.send.next = row.send.iss ∧ (ourSyns inc.proto).any (·.isSynAck) = true)) →
+      row.congestion.cwnd.val ≤ row.congestion.mss.val)
+
 /-- A SYN-RECEIVED row must have used its local SYN sequence number before ECN marking. -/
 def EcnMayMarkReady {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.iss.val < row.send.max.val
@@ -405,6 +432,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   syn_recv_fresh : SynRecvFresh row
   rto_armed : RtoArmed row
   syn_recv_lost : SynRecvLost row inc
+  fw1_syn_cong : Fw1SynCong row inc
 
 section
 variable {Bf Rn : Type}
@@ -446,6 +474,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   syn_recv_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   rto_armed four := absurd four h
   syn_recv_lost st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  fw1_syn_cong st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1105,6 +1134,112 @@ theorem synLost_single (x : Rx) : synLost [.received x] = false := by
     decide (1 < ([x].filter fun r => r.d.action == .process && r.seg.isSynAck).length)) = false
   simp only [List.filter_nil, List.filter_cons, List.length_nil]
   split <;> split <;> simp
+
+/-! ## `fw1_syn_cong` -/
+
+theorem fw1SynCong_of_not_fw1 {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .FinWait1) : Fw1SynCong row inc := fun st => absurd st h
+
+theorem fw1SynCong_of_past {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.una ≠ row.send.iss) : Fw1SynCong row inc := fun _ hu => absurd hu h
+
+/-- A step that keeps the state, SND.UNA, ISS, SND.NXT, both MSS values, the
+recovery flag, the previous loss end and the window, and whose log shows a lost
+SYN or a SYN,ACK sent only when the old one did. -/
+theorem fw1SynCong_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : Fw1SynCong row inc) (state : row'.state = row.state)
+    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
+    (mss : row'.congestion.mss = row.congestion.mss)
+    (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
+    (next : row'.send.next = row.send.next)
+    (lost : synLost inc'.proto = synLost inc.proto)
+    (syns : (ourSyns inc'.proto).any (·.isSynAck) = (ourSyns inc.proto).any (·.isSynAck)) :
+    Fw1SynCong row' inc' := by
+  intro st hu
+  obtain ⟨h, hl⟩ := old (state ▸ st) (by rw [← una, ← iss]; exact hu)
+  refine ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
+    by rw [prevLoss]; exact h.prev_loss_zero, by rw [cwnd, mss]; exact h.iw_cap⟩, fun l => ?_⟩
+  rw [cwnd, mss]
+  rw [lost, syns, next, iss] at l
+  exact hl l
+
+/-- `fw1SynCong_of_same` for a step that keeps the congestion state and whose
+log keeps its SYNs and received segments. -/
+theorem fw1SynCong_of_kept {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : Fw1SynCong row inc) (state : row'.state = row.state)
+    (cong : row'.congestion = row.congestion)
+    (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
+    (next : row'.send.next = row.send.next)
+    (hours : ourSyns inc'.proto = ourSyns inc.proto) (hrx : rxs inc'.proto = rxs inc.proto) :
+    Fw1SynCong row' inc' :=
+  fw1SynCong_of_same old state una iss (by rw [cong]) sendMss (by rw [cong]) prevLoss
+    (by rw [cong]) next (synLost_congr hours hrx) (by rw [hours])
+
+/-- A step that keeps the state, SND.UNA, ISS, SMSS, the send MSS and the
+previous loss end, and leaves a window of at most one SMSS outside fast recovery
+(the RTO, `congestion.timeout`). -/
+theorem fw1SynCong_of_one {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : Fw1SynCong row inc) (state : row'.state = row.state)
+    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
+    (mss : row'.congestion.mss = row.congestion.mss)
+    (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (recovery : row'.congestion.recovery ≠ .Fast)
+    (le : row'.congestion.cwnd.val ≤ row'.congestion.mss.val) : Fw1SynCong row' inc' := by
+  intro st hu
+  obtain ⟨h, -⟩ := old (state ▸ st) (by rw [← una, ← iss]; exact hu)
+  exact ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, recovery, by rw [prevLoss]; exact h.prev_loss_zero,
+    Nat.le_trans le (le_initialWindow _)⟩, fun _ => le⟩
+
+/-- A step that keeps the state, SND.UNA, ISS, SND.NXT, SMSS, the send MSS, the
+recovery flag and the previous loss end, does not raise the window, and leaves
+it at most one SMSS when it was (the ECN-Echo cut of `handle_ece`, RFC 3168
+section 6.1.2), with the log's SYNs and received segments kept. -/
+theorem fw1SynCong_of_cut {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : Fw1SynCong row inc) (state : row'.state = row.state)
+    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
+    (mss : row'.congestion.mss = row.congestion.mss)
+    (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (next : row'.send.next = row.send.next)
+    (cwnd : row'.congestion.cwnd.val ≤ row.congestion.cwnd.val)
+    (small : row.congestion.cwnd.val ≤ row.congestion.mss.val →
+      row'.congestion.cwnd.val ≤ row'.congestion.mss.val)
+    (hours : ourSyns inc'.proto = ourSyns inc.proto) (hrx : rxs inc'.proto = rxs inc.proto) :
+    Fw1SynCong row' inc' := by
+  intro st hu
+  obtain ⟨h, hl⟩ := old (state ▸ st) (by rw [← una, ← iss]; exact hu)
+  refine ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
+    by rw [prevLoss]; exact h.prev_loss_zero, by rw [mss]; exact Nat.le_trans cwnd h.iw_cap⟩,
+    fun l => small (hl ?_)⟩
+  rw [synLost_congr hours hrx, hours, next, iss] at l
+  exact l
+
+/-- CLOSE in SYN-RECEIVED: the FIN-WAIT-1 row keeps the congestion state and the
+log's SYNs of the SYN-RECEIVED row, which reads `syn_recv_fresh` and
+`syn_recv_lost`. -/
+theorem fw1SynCong_of_synRecv {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (fresh : SynRecvFresh row) (lost : SynRecvLost row inc) (st0 : row.state = .SynReceived)
+    (cong : row'.congestion = row.congestion)
+    (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (next : row'.send.next = row.send.next) (iss : row'.send.iss = row.send.iss)
+    (hours : ourSyns inc'.proto = ourSyns inc.proto) (hrx : rxs inc'.proto = rxs inc.proto) :
+    Fw1SynCong row' inc' := by
+  intro _ _
+  have h := fresh st0
+  have hl := (lost st0).2
+  refine ⟨⟨by rw [cong, sendMss]; exact h.mss_eq, by rw [cong]; exact h.not_fast,
+    by rw [prevLoss]; exact h.prev_loss_zero, by rw [cong]; exact h.iw_cap⟩, fun l => ?_⟩
+  rw [cong]
+  rw [synLost_congr hours hrx, hours, next, iss] at l
+  exact hl l
 
 /-! ## `synrecv_max` -/
 
@@ -1877,7 +2012,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (seatReads : SeatReads row → SeatReads row')
     (synRecvFresh : SynRecvFresh row → SynRecvFresh row')
     (rtoArmed : RtoArmed row → RtoArmed row')
-    (synRecvLost : SynRecvLost row inc → SynRecvLost row' inc') :
+    (synRecvLost : SynRecvLost row inc → SynRecvLost row' inc')
+    (fw1SynCong : Fw1SynCong row inc → Fw1SynCong row' inc') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -1909,6 +2045,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   syn_recv_fresh := synRecvFresh old.syn_recv_fresh
   rto_armed := rtoArmed old.rto_armed
   syn_recv_lost := synRecvLost old.syn_recv_lost
+  fw1_syn_cong := fw1SynCong old.fw1_syn_cong
 
 end
 

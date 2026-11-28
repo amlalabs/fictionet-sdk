@@ -829,7 +829,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         -- window to one SMSS
         syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_le old.2.1.syn_recv_lost hstate hiss
           hsmax (by rw [hproto_cw, ourSyns_cw])
-          (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss) }
+          (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
+        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1
+          (by rw [hstSr]; exact conn.State.noConfusion) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -1326,6 +1328,8 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (by rw [hcong]) (congrArg (·.next) hsend) (congrArg (·.iss) hsend)
         (congrArg (·.max) hsend) (by rw [hproto])
         (by rw [hproto]))
+      (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1
+        (by rw [hstSr]; exact conn.State.noConfusion))
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)

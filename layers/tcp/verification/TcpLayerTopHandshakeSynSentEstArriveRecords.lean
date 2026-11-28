@@ -218,6 +218,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           exact rd.shift_off four notSS0 off
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
+        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
+          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
         synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
           rcases st' with e | e <;> rw [e] <;> rintro (h | h | h) <;> cases h)
         seat_reads := TcpLayerTopRowReads.seatReads_of_state ⟨notSS, notSR⟩

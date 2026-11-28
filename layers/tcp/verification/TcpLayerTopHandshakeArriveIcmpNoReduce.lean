@@ -1685,7 +1685,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old st => by
         have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
         have h0 := old st0
-        have cap := hwin.synRecv_cap hcmle st0 h0.iw_cap
+        have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
         subst hshape
         exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩)
       (fun old => TcpLayerTopRowReads.rtoArmed_of_same old (by rw [hshape]) (by rw [hshape])
@@ -1695,10 +1695,21 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         -- RFC 5681 section 3.1: `lowered_before_data` keeps a one-SMSS window at one SMSS
         have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
         have h0 := old st0
-        have cap := hwin.synRecv_cap hcmle st0 (reads.syn_recv_fresh st0).iw_cap
+        have cap := hwin.synRecv_cap hcmle (Or.inl st0) (reads.syn_recv_fresh st0).iw_cap
         rw [hproto]
         subst hshape
         exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩)
+      (fun old st hu => by
+        -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
+        -- window together (`icmp.rs` `path_mtu`)
+        have st0 : row.state = .FinWait1 := by rw [hshape] at st; exact st
+        have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
+        obtain ⟨h0, hl0⟩ := old st0 hu0
+        have cap := hwin.synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
+        rw [hproto]
+        subst hshape
+        exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
+          fun hl => cap.2 (hl0 hl)⟩)
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 

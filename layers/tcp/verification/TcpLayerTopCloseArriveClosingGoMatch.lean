@@ -884,39 +884,31 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 open TcpLayerAcceptable (lifted) in
-/-- **`snd_sync` of the processed CLOSING or LAST-ACK row whose ACK acknowledges
-our SYN** (SND.UNA = ISS < SEG.ACK; reachable by CLOSE in SYN-RECEIVED, then
-the peer's FIN in FIN-WAIT-1). The ACK stage takes the window from the segment
-(`arrive_ack_with_sync_total_detail_spec`, the SYN-acknowledging branch of
-`take_window`), and the log's send state does too (`snd_sync_syn_acked`). -/
-theorem close_go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+/-- **`snd_sync` of the processed row whose ACK acknowledges our SYN** (SND.UNA =
+ISS < SEG.ACK), for any row with a four-tuple whose receive keeps the ACK
+check's send state (`hsend`): CLOSING and LAST-ACK (`close_go_snd_sync_syn`),
+and the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left. The ACK stage takes the
+window from the segment (`arrive_ack_with_sync_total_detail_spec`, the
+SYN-acknowledging branch of `take_window`), and the log's send state does too
+(`snd_sync_syn_acked`). -/
+theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hui : c.send.una = c.send.iss) (hiss_max : c.send.iss.val < c.send.max.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
-    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept ∨
-      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
-        ((arv.segment.header.seq = rxRcvNxt c ∧
-            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
-         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hxa : x.arrival = arv) (hact : x.d.action = .process)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
+    (hsend : c'.send = c2.send)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hadv : c.send.una.val < c'.send.una.val) :
     Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
-  obtain ⟨hsend, -⟩ := TcpLayerTopCloseArriveClosingGoFields.close_go_send_any lwB lwE env hst hrfin
-    hseg hrst hsyn hack hverd hgo hrun
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una
@@ -989,6 +981,42 @@ theorem close_go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (by rw [hsend, h2una]; simp only [Nat.lt_of_lt_of_eq hadv' hackv.symm, ↓reduceIte]; exact hackv)
     (by rw [hsend]; exact h2mw)
     ⟨by rw [hsend]; exact hw, by rw [hsend, hwl1]; exact hpos32, by rw [hsend, hwl2, hackv]⟩
+
+#print axioms go_snd_sync_syn
+
+open TcpLayerAcceptable (lifted) in
+/-- **`snd_sync` of the processed CLOSING or LAST-ACK row whose ACK acknowledges
+our SYN** (SND.UNA = ISS < SEG.ACK; reachable by CLOSE in SYN-RECEIVED, then
+the peer's FIN in FIN-WAIT-1). The ACK stage takes the window from the segment
+(`arrive_ack_with_sync_total_detail_spec`, the SYN-acknowledging branch of
+`take_window`), and the log's send state does too (`snd_sync_syn_acked`). -/
+theorem close_go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hui : c.send.una = c.send.iss) (hiss_max : c.send.iss.val < c.send.max.val)
+    (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hverd : rxVerd c arv.segment = .accept)
+    (hxa : x.arrival = arv) (hact : x.d.action = .process)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hadv : c.send.una.val < c'.send.una.val) :
+    Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  obtain ⟨hsend, -⟩ := TcpLayerTopCloseArriveClosingGoFields.close_go_send lwB lwE env hst hrfin
+    hseg hrst hsyn hack hverd hgo hrun hnotw
+  exact go_snd_sync_syn lwB lwE env hm hft hui hiss_max hshift hseg hsyn hack hxa hact hgo hsend
+    hes hadv
 
 #print axioms close_go_snd_sync_syn
 
