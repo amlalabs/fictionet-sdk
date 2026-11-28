@@ -725,6 +725,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
         (by rw [hsmax, hiss]; exact old.2.1.synrecv_max hsr)
         (Nat.le_of_eq (by rw [hiss, huna, hunaEqIss])))
+      (fun r => TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched r (fun _ => hft) hft
+        (hpre.iss hft) houtstanding heo hiss huna hsmax hlossWin.1 hcong.2.2.2.1 hagreed hlog_cons
+        hquiet)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -1227,7 +1230,16 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
             (old.1.deferred_origin hft).syn_prefix_sync)
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-        (Nat.le_of_eq (by rw [hsend, hunaMax])) }
+        (Nat.le_of_eq (by rw [hsend, hunaMax]))
+      resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) (congrArg (·.iss) hsend)
+        (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsendCold]) (by rw [hcong])
+        (Nat.le_of_eq (by rw [hunaMax]))
+        (by
+          have hpre := runPre_of_slotInv hinv hft
+          rw [show proj (entries inc.log) = inc.proto from rfl,
+            TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched hft (hpre.iss hft) hpre.una
+              hpre.diff, ite_eq_right (by rw [hunaMax]; exact Nat.lt_irrefl _)])
+        hag hent (fun _ h => by cases h) }
   have hReads1 : RowReads row1 inc' :=
     old.2.1.of_same hstate hka_ms hprobes (congrArg (·.ecn) hagRow) hece
       (congrArg (·.first_handoff) hretrans) hnow_le hchal hag [.timerExpired clk.val] hent
