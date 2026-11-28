@@ -422,3 +422,99 @@ fn arp_reply_unblocks_deferred_icmp_error() {
         "nothing left to do at once"
     );
 }
+
+/// An Ethernet frame from `MAC_B` to `MAC_A`: an ICMP Echo Request from
+/// 10.0.0.2 to 10.0.0.1 with identifier 7 and sequence 1.
+fn echo_to_a() -> Vec<u8> {
+    let mut f = Vec::new();
+    f.extend_from_slice(&MAC_A);
+    f.extend_from_slice(&MAC_B);
+    f.extend_from_slice(&[0x08, 0x00]);
+    let mut ip = [
+        0x45, 0, 0, 28, 0, 0, 0x40, 0, 64, 1, 0, 0, 10, 0, 0, 2, 10, 0, 0, 1,
+    ];
+    let sum = checksum(&ip);
+    ip[10..12].copy_from_slice(&sum.to_be_bytes());
+    f.extend_from_slice(&ip);
+    let mut icmp = [8, 0, 0, 0, 0, 7, 0, 1];
+    let sum = checksum(&icmp);
+    icmp[2..4].copy_from_slice(&sum.to_be_bytes());
+    f.extend_from_slice(&icmp);
+    f.resize(60, 0);
+    f
+}
+
+/// The Internet checksum of `octets`.
+fn checksum(octets: &[u8]) -> u16 {
+    let mut sum = 0u32;
+    for pair in octets.chunks(2) {
+        sum += u32::from(u16::from_be_bytes([pair[0], pair[1]]));
+    }
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+/// An ICMP error waiting for ARP does not hold back the transports: a UDP
+/// datagram queued for another unresolved neighbour still asks ARP for it,
+/// and `poll_at` stays in the future.
+#[test]
+fn icmp_error_waiting_for_arp_lets_udp_send() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let mut sa = SocketSet::new(vec![]);
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 256]),
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 256]),
+    );
+    u.bind(40000).unwrap();
+    let hu = sa.add(u);
+    let t = Instant::from_millis(5);
+    da.rx.borrow_mut().push_back(udp_to_a(40200));
+    let _ = a.poll(t, &mut da, &mut sa);
+    assert_eq!(db.rx.borrow().len(), 1, "ARP request for 10.0.0.2");
+    sa.get_mut::<udp::Socket<'_>>(hu)
+        .send_slice(b"hello", (IpAddress::v4(10, 0, 0, 3), 9000))
+        .unwrap();
+    let _ = a.poll(t, &mut da, &mut sa);
+    assert_eq!(db.rx.borrow().len(), 2, "ARP request for 10.0.0.3");
+    assert_eq!(&db.rx.borrow()[1][38..42], &[10, 0, 0, 3]);
+    let at = a.poll_at(t, &sa);
+    assert!(
+        at.is_some_and(|w| w > t),
+        "poll_at must be in the future, got {at:?} at {t:?}"
+    );
+}
+
+/// An Echo Request arriving at the same instant while an ICMP error waits
+/// for ARP leaves `poll_at` in the future, and the ARP reply still lets the
+/// error out first.
+#[test]
+fn echo_request_while_icmp_error_waits_for_arp() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let mut sa = SocketSet::new(vec![]);
+    let t = Instant::from_millis(5);
+    da.rx.borrow_mut().push_back(udp_to_a(40200));
+    let _ = a.poll(t, &mut da, &mut sa);
+    assert_eq!(db.rx.borrow().len(), 1, "ARP request");
+    da.rx.borrow_mut().push_back(echo_to_a());
+    let _ = a.poll(t, &mut da, &mut sa);
+    assert_eq!(db.rx.borrow().len(), 1, "no frames while ARP pending");
+    let at = a.poll_at(t, &sa);
+    assert!(
+        at.is_some_and(|w| w > t),
+        "poll_at must be in the future, got {at:?} at {t:?}"
+    );
+    db.rx.borrow_mut().clear();
+    da.rx.borrow_mut().push_back(arp_reply_to_a());
+    let _ = a.poll(t, &mut da, &mut sa);
+    let sent = db.rx.borrow_mut().pop_front().expect("ICMP error sent");
+    assert_eq!(sent[14 + 9], 1, "ICMP");
+    assert_eq!(&sent[34..36], &[3, 3], "Destination Unreachable, port");
+    assert!(
+        a.poll_at(t, &sa).is_none_or(|w| w > t),
+        "nothing left to do at once"
+    );
+}
