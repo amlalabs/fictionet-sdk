@@ -381,7 +381,8 @@ def SynAckTextArriveOk : Prop :=
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
-    TcpTopRel mem laws config key s l h → TargetsRow mem s b at_ row hasFin →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
+    TargetsRow mem s b at_ row hasFin →
     row.state = .SynSent → row.send.iss.val < row.send.max.val →
     ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR) →
@@ -403,14 +404,41 @@ def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key s l h → SlotSome mem s slot row → row.state = .SynSent →
     12 < row.send_cold.path_mss.val
 
-/-- `SynSentStampsOff` from the SYN-SENT row facts: the row's `SynSentFacts` against its
-record's last log carry `agreed.stamps = Off`. -/
-theorem synSentStampsOff_of_facts (facts : SynSentFactsOk) : SynSentStampsOff := by
-  intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row rel reads rows slot state sent
+/-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
+has no Timestamps in use: its `SynSentFacts` against its record's last log, from
+the records of the witness, carry `agreed.stamps = Off`. -/
+theorem stampsOff_of_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {at_ : Usize} {row : conn.Conn Bf Rn} (facts : SynSentFactsOk)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
+    (sent : row.send.iss.val < row.send.max.val) :
+    row.agreed.stamps = .Off := by
+  obtain ⟨cs, reads, rows, _, _, records⟩ := H.witness_records
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
-  exact (facts rel reads rows slot state sent list matched).1.stamps_off
+  exact (facts H.toRel reads rows records slot state sent list matched).1.stamps_off
+
+/-- `SynSentStampsOff` from the records of every witness (`records`): a quiet SYN-SENT
+row's `SynSentFacts` against its record's last log carry `agreed.stamps = Off`. -/
+theorem synSentStampsOff_of_records {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize} (facts : SynSentFactsOk)
+    (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l →
+      TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
+    SynSentStampsOff mem laws config key := by
+  intro base l h cs at_ row rel reads rows slot state sent
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
+  obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
+  exact (facts rel reads rows (records rel reads rows) slot state sent list matched).1.stamps_off
 
 /-! ## The split -/
 
@@ -459,7 +487,7 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (rel : TcpTopRel mem laws config key s l h)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk)
@@ -483,6 +511,7 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
       row.timers.wake < seq.FAR))
     (process : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  have rel := H.toRel
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row
       ((decoded.fields.flags.val &&& arrive.FIN.val) != 0) :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
@@ -505,14 +534,14 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
           (pathRoom rel selected state)
           (controls (fun _ d => SynSentZeroBareGuard laws s row d)
             ⟨Bool.eq_false_iff.mpr ackSet, noRst, synSet, mssRead, room⟩)
-          (synSentStampsOff_of_facts facts)
+          (stampsOff_of_plus facts H selected state sent)
     · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length :=
         Nat.le_antisymm rel.clock_inv.owed_len_le (Nat.le_of_not_gt room)
       exact arrive_synSent_zeroMss_full rel prepare addresses network datagram decode unicast syns
         admitted find selected state sent quiet ⟨synSet, noRst, acceptable⟩ mssRead full
   · by_cases ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · by_cases bare : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → Textual sg = false
-      · exact arrive_synSent_synAck_bare rel target state sent quiet
+      · exact arrive_synSent_synAck_bare H target state sent quiet
           (controls (fun b d => SynSentSynAckBareGuard mem row d b)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩, bare⟩)
           facts react
@@ -525,10 +554,10 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
             obtain rfl := TcpLayerArrive.ok_inj (segRead.symm.trans segRead')
             exact plain
           · rfl
-        exact text rel target state sent quiet
+        exact text H target state sent quiet
           (controls (fun b d => SynSentSynAckTextGuard mem row d b)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩, textual⟩)
-    · exact arrive_synSent_crossing rel target state sent quiet
+    · exact arrive_synSent_crossing H target state sent quiet
         (controls (fun _ d => SynSentCrossingGuard mem row d)
           ⟨Bool.eq_false_iff.mpr ackSet, noRst, synSet, v, mssRead, zero⟩)
         crossingOk
@@ -552,7 +581,7 @@ theorem process_after_tick {M Bf Rn Rw Ow : Type}
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn)
-    (rel : TcpTopRel mem laws config key after l' h)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key after l' h)
     (clock : after.clock = effNow s now)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
@@ -573,20 +602,85 @@ theorem process_after_tick {M Bf Rn Rw Ow : Type}
   have clockEq : (tcpHostForm config.receive_bytes key).clock l' (effNow s now) =
       (effNow s now).val := by
     change max (effNow s now).val ((tcpHostForm config.receive_bytes key).latest l') = _
-    rw [← rel.clock_inv.clock_eq, clock, Nat.max_self]
-  exact arrive_synSent_process rel (prepareAfter rel) pathRoom crossingOk facts react text
+    rw [← H.toRel.clock_inv.clock_eq, clock, Nat.max_self]
+  exact arrive_synSent_process H (prepareAfter H.toRel) pathRoom crossingOk facts react text
     addresses network datagram decode unicast syns admitted find selected state sent
     (by rw [clockEq]; exact quiet) process
 
+/-- Named: the two post-tick continuations of `SynSentDueInputs`, in its
+plain-relation form. The leaves of the split read the row records, so
+`process_after_tick` needs `TcpTopInvPlus` of the ticked host; these two hold
+once `SynSentDueInputs` carries it (the ticked row's records step):
+`processOwedPos` is then `process_after_tick` and `processTakenEmptyQueue`
+`TcpLayerTopHandshakeSynSentCompose.takenEmpty_of_process`. -/
+structure SynSentAfterTickOk {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (h : List LayerEv) (now : U64) : Prop where
+  /-- Open `SynSentProcessGuard` arm on a ticked quiet `SYN-SENT` row when `0 < after.owed_len.val`. -/
+  processOwedPos : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn),
+    0 < after.owed_len.val →
+    TcpTopRel mem laws config key after l' h →
+    after.clock = effNow s now →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot) →
+    SlotSome mem after slot current →
+    current.state = .SynSent →
+    current.now = effNow s now →
+    current.send.iss.val < current.send.max.val →
+    ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
+    SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
+    ArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
+  /-- Open `SynSentProcessGuard` arm (taken) on a ticked quiet `SYN-SENT` row when `after.owed_len.val = 0`
+  (the reset ring is empty so no reset reply can block). -/
+  processTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn),
+    after.owed_len.val = 0 →
+    TcpTopRel mem laws config key after l' h →
+    after.clock = effNow s now →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot) →
+    SlotSome mem after slot current →
+    current.state = .SynSent →
+    current.now = effNow s now →
+    current.send.iss.val < current.send.max.val →
+    ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
+    SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
+    TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
+
 /-- `SynSentRemainder` (TcpLayerTopHandshakeSynSentFolded): the unsent arm
-(named), case e through `arrive_synSent_due` with its tick inputs, the owed
-continuation from `process_after_tick` and the empty-ring taken continuation
-(named), and the quiet split `arrive_synSent_process`. -/
+(named), case e through `arrive_synSent_due` with its tick inputs and the two
+post-tick continuations (`SynSentAfterTickOk`, named) and the ticked row's
+Timestamps off (`SynSentStampsOff`, named), and the quiet split
+`arrive_synSent_process` on the carried relation. -/
 theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (rel : TcpTopRel mem laws config key s l h)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -614,47 +708,18 @@ theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
     (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopRel mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
-    (takenEmpty : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
-      (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-      (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-      (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-      (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn),
-      after.owed_len.val = 0 →
-      TcpTopRel mem laws config key after l' h →
-      after.clock = effNow s now →
-      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-      network_of src dst = ok (some net) →
-      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
-        (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false →
-      syns_of dg = ok sy →
-      syn_ignored decoded.fields.flags sy net = ok false →
-      Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-        ok (some slot) →
-      SlotSome mem after slot current →
-      current.state = .SynSent →
-      current.now = effNow s now →
-      current.send.iss.val < current.send.max.val →
-      ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
-      SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
-      TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg)))
+    (afterTick : SynSentAfterTickOk mem laws config key s h now)
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
-    (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk) :
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk)
+    (stampsOff : SynSentStampsOff mem laws config key) :
     SynSentRemainder mem laws config key s l h now := by
   have inputs : SynSentDueInputs mem laws config key s l h now :=
     { tickInputs := tickInputs
       prepareAfter := prepareAfter
-      processOwedPos := fun proto dg src dst net bytes decoded sy slot current _ related clock
-          addresses network datagram decode unicast syns admitted find selected state _ sent quiet
-          process =>
-        process_after_tick prepareAfter pathRoom crossingOk facts react text proto dg src dst net
-          bytes decoded sy slot current related clock addresses network datagram decode unicast
-          syns admitted find selected state sent quiet process
-      processTakenEmptyQueue := takenEmpty
-      stampsOff := synSentStampsOff_of_facts facts }
-  have due := arrive_synSent_due rel prepare unsent inputs
+      processOwedPos := afterTick.processOwedPos
+      processTakenEmptyQueue := afterTick.processTakenEmptyQueue
+      stampsOff := stampsOff }
+  have due := arrive_synSent_due H.toRel prepare unsent inputs
   unfold SynSentRemainder
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns admitted find selected state remainder
@@ -668,12 +733,14 @@ theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
           row.timers.wake < seq.FAR
       · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
           unicast syns admitted find selected state timers
-      · exact arrive_synSent_process rel prepare pathRoom crossingOk facts react text addresses
+      · exact arrive_synSent_process H prepare pathRoom crossingOk facts react text addresses
           network datagram decode unicast syns admitted find selected state sent timers process
     · exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
         unicast syns admitted find selected state (Nat.le_of_not_gt sent)
 
 #print axioms send_mss_for_total
+#print axioms stampsOff_of_plus
+#print axioms synSentStampsOff_of_records
 #print axioms arrive_synSent_zeroMss_full
 #print axioms arrive_synSent_process
 #print axioms process_after_tick

@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynSentCrossingStep
 import TcpLayerTopHandshakeSynSentCrossingRecv
 import TcpLayerTopHandshakeSynSentSynTrace
+import TcpLayerTopDataPhaseSelectPlus
 import TcpLayerTopHandshakeHostReadsSwap
 import TcpLayerTopHandshakeSynSentZeroMss
 import TcpLayerTopHandshakeSynSentFolded
@@ -447,6 +448,7 @@ def CrossingRowOk : Prop :=
     RowsInv mem laws config key base cs l →
     NotBeforeInv mem laws base cs l →
     DueInv mem laws base cs l →
+    TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
@@ -582,7 +584,8 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
@@ -595,9 +598,10 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
       SynSentCrossingGuard mem row decoded)
     (rowOk : CrossingRowOk) :
     ArriveObl mem laws config key s l h now b := by
-  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
+  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
-    unicast synsRead _ baseObservation baseRel clock selected
+    unicast synsRead _ baseObservation baseH clock selected
+  have baseRel := baseH.toRel
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, network, data, decode, syns, ignore, find, slot, _⟩ := selected
   have sameDatagram : packet = dg := by
@@ -614,7 +618,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
   rw [synsRead] at syns
   obtain rfl := TcpLayerArrive.ok_inj syns
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨cs, reads, rows, notBefore, due⟩ := baseRel.witness
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := baseH.witness_records
   obtain ⟨inc, last, matched, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot fourTuple
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
@@ -870,7 +874,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
     matched.no_abort_call matched.no_pending_obl flightBound rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
     rfl ports dispatch challenge agreedOk receive
-  have rowClauses := rowOk (x := x) (m := m) baseRel reads rows notBefore due slot state sent list matched
+  have rowClauses := rowOk (x := x) (m := m) baseRel reads rows notBefore due records slot state sent list matched
     (by rw [clockAtMax]; exact Nat.le_max_right _ _) oldClock callTime.symm quietAtClock decode
     segment received header optionsRep rfl rfl ports arrival
     (controls hb addresses netRead datagram decode) reverseNetwork pairNetwork agreedOk receive count atRow other

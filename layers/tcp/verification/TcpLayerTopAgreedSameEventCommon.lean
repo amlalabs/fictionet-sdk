@@ -75,8 +75,9 @@ theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (_h : Same a a' p) :
     owedReplies a p = owedReplies a' p := by
   unfold owedReplies
   refine foldl_congr_mem _ (fun o pe _ => ?_) []
-  unfold owedStep demandedReply
-  simp only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a' pe.1]
+  unfold owedStep demandedReply settleOwed entersEstablished
+  simp only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a' pe.1,
+    TcpLayerTopDataAgreedIndep.established_agreed_indep a a']
 
 theorem pendingAbort_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     pendingAbort a p = pendingAbort a' p := by

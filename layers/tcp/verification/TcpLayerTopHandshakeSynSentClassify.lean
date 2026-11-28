@@ -89,7 +89,11 @@ theorem classify_synSent {Bf Rn : Type}
     (tcpLocalConfigOf rb key) inc.agreed inc.proto x hphase
     (TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp rb key _ _ _) hst hearly hfin0
     (by omega) (by omega) huna (by omega) hiss_w hnxt_w hseq hack hf htext hlt
-    len hoptions hseg hpath htimestamps h
+    len ⟨hoptions.mss, hoptions.ws, hoptions.ts, hoptions.sp, hoptions.len, hoptions.sack⟩
+    hseg hpath
+    (fun offered => htimestamps (by
+      rw [TcpLayerUser.syn_timestamp_offer_readback] at offered
+      exact TcpLayerArrive.ok_inj offered)) h
 
 #print axioms classify_synSent
 

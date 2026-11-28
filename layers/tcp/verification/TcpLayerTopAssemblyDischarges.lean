@@ -187,9 +187,9 @@ theorem listenerTimestamp_of_rowMatchesInc
 
 /-- Direct checked export of `TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of`
 (composes `SynAckTextArriveOk` from `textOut_arriveOk`, `finIn_arriveOk`, and the
-four remaining URG / zero-window-FIN leaves). -/
+four remaining URG / zero-window-FIN leaves), its row facts from the row records
+(`synSentFactsOk_of_records`). -/
 theorem synAckTextArriveOk_live
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (procRow : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk)
     (finZero : TcpLayerTopHandshakeSynSentEstTextCompose.SynAckLeafArriveOk
@@ -201,15 +201,18 @@ theorem synAckTextArriveOk_live
     (urgFin : TcpLayerTopHandshakeSynSentEstTextCompose.SynAckLeafArriveOk
       TcpLayerTopHandshakeSynSentEstTextCompose.urgFinLeaf) :
     TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
-  TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of facts react procRow
+  TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of
+    TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react procRow
     finZero urgText urgZero urgFin
 
 /-- Discharge the SYN-SENT continuation through the selected process and timer paths,
-wiring `TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of`  and
-`TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of`. -/
+wiring `TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of` and
+`TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of`, the SYN-SENT row
+facts (`SynSentFactsOk`, `CrossingSynSentExtra`) from the row records
+(`synSentFactsOk_of_records`, `crossingSynSentExtra_of_records`). -/
 theorem connected_synSent_live
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopRel mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
@@ -239,9 +242,9 @@ theorem connected_synSent_live
         SlotSome mem s slot row → row.state = .SynSent →
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
+    (afterTick : TcpLayerTopHandshakeSynSentProcess.SynSentAfterTickOk mem laws config key s h
+      now)
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (crossingExtra : TcpLayerTopHandshakeSynSentCrossingCompose.CrossingSynSentExtra)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (procRow : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk)
     (finZero : TcpLayerTopHandshakeSynSentEstTextCompose.SynAckLeafArriveOk
@@ -251,7 +254,8 @@ theorem connected_synSent_live
     (urgZero : TcpLayerTopHandshakeSynSentEstTextCompose.SynAckLeafArriveOk
       TcpLayerTopHandshakeSynSentEstTextCompose.urgZeroLeaf)
     (urgFin : TcpLayerTopHandshakeSynSentEstTextCompose.SynAckLeafArriveOk
-      TcpLayerTopHandshakeSynSentEstTextCompose.urgFinLeaf) :
+      TcpLayerTopHandshakeSynSentEstTextCompose.urgFinLeaf)
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -270,15 +274,16 @@ theorem connected_synSent_live
         decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
-  TcpLayerTopHandshakeSynSentCompose.connected_synSent_of_process now rel prepareTotal
+  TcpLayerTopHandshakeSynSentCompose.connected_synSent_of_process now H prepareTotal
     synSentUnsent
     (fun _ _ _ reads _ slotSome _ =>
-      timerTickRecordInputs now rel reads slotSome)
-    pathRoom
-    (TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of facts crossingExtra)
-    facts react
-    (TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of facts react procRow
-      finZero urgText urgZero urgFin)
+      timerTickRecordInputs now H.toRel reads slotSome)
+    afterTick pathRoom
+    (TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of
+      TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
+      TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records)
+    TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react
+    (synAckTextArriveOk_live react procRow finZero urgText urgZero urgFin) stampsOff
 
 /-- Direct checked export of `TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare`
 (`b006c59a42`: quiet sent `SYN-SENT` bare `<SYN,ACK>` arrival moving the row to
@@ -286,7 +291,8 @@ theorem connected_synSent_live
 theorem arrive_synSent_synAck_bare_live
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
@@ -297,11 +303,10 @@ theorem arrive_synSent_synAck_bare_live
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       TcpLayerTopHandshakeSynSentEstArrive.SynSentSynAckBareGuard mem row decoded bytes)
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
     ArriveObl mem laws config key s l h now b :=
-  TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare rel target state sent quiet
-    controls facts react
+  TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare H target state sent quiet
+    controls TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react
 
 /-- Direct checked export of `TcpLayerTopHandshakeSynSentEstReact.synSentFacts_of_rowsInvPlus`
 (`b8ae6aa185`: `SynSentFacts` and `RowSackCong` of a live `SYN-SENT` row from `RowsInvPlus`). -/

@@ -18,9 +18,10 @@ native run and the named inputs).
   `synAck_procRowOk` and `synAck_procOut` the row-level half,
   `rowRecords_synAck` the new row's records, and
   `arrive_process_step_records_of_out` the host step with its records step.
-* `arrive_synSent_synAck_bare_of` (`ArriveObl`, at the relation's witness)
-  and `arrive_synSent_synAck_bare_plus_of` (`ArriveOblPlus`, at every
-  witness of the carried relation) are that one path;
+* `arrive_synSent_synAck_bare_of` (`ArriveObl`) and
+  `arrive_synSent_synAck_bare_plus_of` (`ArriveOblPlus`), at the carried
+  relation's witness with its records (`arriveObl_of_records_at`,
+  `arriveOblPlus_of_records_at`), are that one path;
   `arrive_synSent_synAck_bare` names its inputs.
 -/
 
@@ -190,6 +191,44 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
 
 #print axioms rowRecords_of_text_taken
 
+/-- An arrival whose obligation holds at the carried relation's witness, with its
+records: its obligation. -/
+theorem arriveObl_of_records_at {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (step : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b) :
+    ArriveObl mem laws config key s l h now b := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  exact (step cs reads rows notBefore due records).toArriveObl
+
+#print axioms arriveObl_of_records_at
+
+/-- The same over the carried relation: every state the arrival relates is reached by
+a records step from the witness, whose records carry to it. -/
+theorem arriveOblPlus_of_records_at {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (step : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b) :
+    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key s l h now b := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  exact TcpLayerTopArriveOver.ArriveOblOver.mono
+    (fun _ _ _ hr => TcpLayerTopRowsInvPlus.TcpTopInvPlus.of_step hr.1 hr.2 records)
+    (step cs reads rows notBefore due records)
+
+#print axioms arriveOblPlus_of_records_at
+
 end TcpLayerTopHandshakeSynSentEstArriveRecords
 
 namespace TcpLayerTopHandshakeSynSentEstArrive
@@ -232,7 +271,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     (reads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l) cs)
     (rows0 : RowsInv mem laws config key s cs l) (notBefore0 : NotBeforeInv mem laws s cs l)
-    (due0 : DueInv mem laws s cs l)
+    (due0 : DueInv mem laws s cs l) (records0 : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
     (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
@@ -252,7 +291,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
   refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records rel reads0
     rows0 notBefore0 due0 target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
-    unicast synsRead _ baseObservation baseRel reads rows notBefore due _ clock selected
+    unicast synsRead _ baseObservation baseRel reads rows notBefore due carry clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
   have sameDatagram : packet = dg := by
@@ -440,7 +479,8 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
       shiftBound rttValid rttBounded (rows.slot_wf at_ row slot).1.2.1 bare
   have hwf := (rows.slot_wf at_ row slot).1
   -- The SYN-SENT row facts and log facts.
-  obtain ⟨fx, sackCong, rowR⟩ := facts baseRel reads rows slot state sent list matched
+  obtain ⟨fx, sackCong, rowR⟩ := facts baseRel reads rows (carry records0) slot state sent list
+    matched
   have fxc : SynSentFacts c inc :=
     { ack_far := fx.ack_far, unacked_zero := fx.unacked_zero, urgent_clear := fx.urgent_clear,
       no_owed := fx.no_owed, ts_bytes_small := fx.ts_bytes_small,
@@ -811,13 +851,14 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
 #print axioms arrive_synSent_synAck_bare_records_of
 
 /-- **The bare `<SYN,ACK>` arrival.** `arrive_synSent_synAck_bare_records_of` at the
-relation's witness. -/
+carried relation's witness. -/
 theorem arrive_synSent_synAck_bare_of {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
@@ -832,15 +873,16 @@ theorem arrive_synSent_synAck_bare_of {M Bf Rn Rw Ow : Type}
     (Rbump : ∀ {r : conn.Conn Bf Rn} {inc : Inc Msg} (t : U64), r.now.val ≤ t.val → R r inc →
       R { r with now := t } inc)
     (facts : SynSentFactsAt mem laws config key R) (react : SynAckBareReact mem laws config key R) :
-    ArriveObl mem laws config key s l h now b := by
-  obtain ⟨_, reads, rows, notBefore, due⟩ := rel.witness
-  exact (arrive_synSent_synAck_bare_records_of rel reads rows notBefore due target state sent quiet
-    controls R Rbump facts react).toArriveObl
+    ArriveObl mem laws config key s l h now b :=
+  TcpLayerTopHandshakeSynSentEstArriveRecords.arriveObl_of_records_at H
+    fun _ reads rows notBefore due records =>
+      arrive_synSent_synAck_bare_records_of H.toRel reads rows notBefore due records target state
+        sent quiet controls R Rbump facts react
 
 #print axioms arrive_synSent_synAck_bare_of
 
 /-- **The bare `<SYN,ACK>` arrival, carried.** `arrive_synSent_synAck_bare_records_of` at
-every witness of the carried relation. -/
+the carried relation's witness, its records step carrying the relation. -/
 theorem arrive_synSent_synAck_bare_plus_of {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -863,12 +905,25 @@ theorem arrive_synSent_synAck_bare_plus_of {M Bf Rn Rw Ow : Type}
       R { r with now := t } inc)
     (facts : SynSentFactsAt mem laws config key R) (react : SynAckBareReact mem laws config key R) :
     TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key s l h now b :=
-  TcpLayerTopRowsInvPlus.arriveOblPlus_of_records H (fun _ reads rows notBefore due =>
-    arrive_synSent_synAck_bare_records_of H.toRel reads rows notBefore due target state sent quiet
-      controls R Rbump facts react)
+  TcpLayerTopHandshakeSynSentEstArriveRecords.arriveOblPlus_of_records_at H
+    fun _ reads rows notBefore due records =>
+      arrive_synSent_synAck_bare_records_of H.toRel reads rows notBefore due records target state
+        sent quiet controls R Rbump facts react
 
 #print axioms arrive_synSent_synAck_bare_plus_of
 
+/-- The row facts of `SynSentFactsOk` with the row records of the witness, as
+`SynSentFactsAt` with the row records for `R`. -/
+theorem synSentFactsAt_of_ok {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize} (facts : SynSentFactsOk) :
+    SynSentFactsAt mem laws config key
+      (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc) :=
+  fun {_} {_} {_} {_} {at_} {row} {_} {inc} rel reads rows recs slot st sn list matched =>
+    have fs := facts rel reads rows recs slot st sn list matched
+    ⟨fs.1, fs.2, (recs at_ row slot).last inc (by rw [list]; simp)⟩
+
+#print axioms synSentFactsAt_of_ok
 
 /-- `arrive_synSent_synAck_bare_of` with the named inputs `SynSentFactsOk`
 and `SynAckReactOk`: the further row facts are the row records. -/
@@ -877,7 +932,8 @@ theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
@@ -890,11 +946,10 @@ theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
       SynSentSynAckBareGuard mem row decoded bytes)
     (facts : SynSentFactsOk) (react : SynAckReactOk) :
     ArriveObl mem laws config key s l h now b :=
-  arrive_synSent_synAck_bare_of rel target state sent quiet controls
+  arrive_synSent_synAck_bare_of H target state sent quiet controls
     (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
     (fun t hle hr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump t hle hr)
-    (fun rel' reads rows slot st sn list matched => facts rel' reads rows slot st sn list matched)
-    react
+    (synSentFactsAt_of_ok facts) react
 
 #print axioms arrive_synSent_synAck_bare
 

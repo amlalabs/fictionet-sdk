@@ -595,7 +595,7 @@ theorem owedReplies_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
   unfold owedReplies
   rw [withPrefix_snoc_tw, List.foldl_append, List.foldl_cons, List.foldl_nil]
   unfold TcpProtoSpec.owedStep demandedReply
-  cases ha : x.d.action <;> simp [ha, hph]
+  cases ha : x.d.action <;> simp [ha, hph, settleOwed_of_phase]
   cases x.d.verdict <;> simp
 
 theorem ended_snoc_tw_stay {p : List Event} {x : Rx}

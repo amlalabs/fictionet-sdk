@@ -335,9 +335,14 @@ theorem owedReplies_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
   unfold owedReplies
   refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
   obtain ⟨q, e⟩ := pe
-  have h1 := (noProc_mem_withPrefix h hm).1
-  unfold owedStep
-  simp only [demandedReply_noProc a a' h1]
+  obtain ⟨h1, h2⟩ := noProc_mem_withPrefix h hm
+  cases e with
+  | received x =>
+    have hx : x.d.action ≠ .process :=
+      h2 x (by simp [rxs, List.filterMap_append, Event.rx?])
+    unfold owedStep
+    simp only [demandedReply_noProc a a' h1, settleOwed_of_not_process _ hx]
+  | _ => rfl
 
 theorem seqInFlight_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) (e : IcmpError Message) :
     e.seqInFlight a p = e.seqInFlight a' p := by

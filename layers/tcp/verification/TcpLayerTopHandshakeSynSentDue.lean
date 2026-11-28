@@ -2316,7 +2316,7 @@ theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff) :
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
     TakenArriveObl mem laws config key s l h now b := by
   refine takenArrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -2829,7 +2829,7 @@ structure SynSentDueInputs {M Bf Rn Rw Ow : Type}
     SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
     TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
   /-- A sent `SYN-SENT` row has no Timestamps in use. -/
-  stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff
+  stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key
 
 /-- **Main theorem (sent `<SYN>`):** a decoded unicast transport segment
 arriving for a `SYN-SENT` row whose `<SYN>` has already been sent and whose

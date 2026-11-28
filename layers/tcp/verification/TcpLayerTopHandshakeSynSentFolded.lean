@@ -119,10 +119,9 @@ def SynSentQuietOutcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 /-- Named: a SYN-SENT row whose SYN was sent has no Timestamps in use (OPEN sets
 `agreed.stamps` off; only the SYN,ACK that agrees them takes the row out of SYN-SENT), so its
 reset carries TSval 0 (RFC 7323 section 3.2: no Timestamps before both SYNs carry them). -/
-def SynSentStampsOff : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
-    {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+def SynSentStampsOff {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
+  ∀ {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn},
     TcpTopRel mem laws config key base l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -149,7 +148,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
-    (stampsOff : SynSentStampsOff) :
+    (stampsOff : SynSentStampsOff mem laws config key) :
     ArriveObl mem laws config key s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -870,7 +869,7 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (remainder : SynSentRemainder mem laws config key s l h now)
-    (stampsOff : SynSentStampsOff) :
+    (stampsOff : SynSentStampsOff mem laws config key) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

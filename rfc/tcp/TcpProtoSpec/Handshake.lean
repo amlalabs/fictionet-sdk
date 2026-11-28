@@ -808,7 +808,7 @@ theorem active_established
           split at hm
           · cases hm
           · cases hd : demandedReply aA (pre ra n) y with
-            | none => rw [hd] at hm; exact ih o hm
+            | none => rw [hd] at hm; exact ih o (mem_settleOwed_rst hm)
             | some q =>
               rw [hd] at hm
               dsimp only at hm
@@ -817,7 +817,7 @@ theorem active_established
                 · simp only [List.mem_singleton] at hm; exact .inr hm.symm
                 · simp only [List.mem_append, List.mem_singleton] at hm
                   rcases hm with h1 | h2
-                  · exact .inl h1
+                  · exact .inl (mem_settleOwed_rst h1)
                   · exact .inr h2.symm
               rcases hmem_or with h1 | rfl
               · exact ih o h1
@@ -970,7 +970,12 @@ theorem active_established
       rcases owed_answered hvb htimeB hrepB 0 (j0 + 1) [] .synAck [] (Nat.le_refl _) (by simpa using howed) with
         h | ⟨h, _⟩
       · exact h
-      · cases h
+      · exfalso
+        rcases h with h | ⟨_, j, y, _, hj, hen⟩
+        · cases h
+        · have hack := entersEstablished_ack hen
+          rw [hno_ack_b j y hj] at hack
+          cases hack
     have hzsyn : z.seg.header.flags.syn = true := hzr.1
     -- The active side takes it strictly after its own `<SYN>`.
     obtain ⟨i1, y1, hi1, _, hy1seg, hlt_zy1⟩ := hba.fair k z hz

@@ -1208,6 +1208,9 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rw [hproto', h2_op, hr_opened]
         simp [passiveOpen, ourSyns, txs, Event.tx?]
       syn_recv_reopened := fun _ reopened => False.elim (hnot_reop reopened)
+      syn_recv_crossing_offer := fun _ _ hpo => by
+        rw [hproto'] at hpo
+        simp [passiveOpen, ourSyns, txs, Event.tx?] at hpo
       syn_recv_not_resumed := fun _ => by
         rcases hstart with fresh | listen
         · change inc.start.isResumed = false
@@ -3278,6 +3281,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       syn_recv_passive := ?_
       syn_recv_reopened := ?_
       syn_recv_not_resumed := ?_
+      syn_recv_crossing_offer := ?_
       syn_recv_listen_carried := ?_
       agreed_scaling_sync := ?_
       live_sync := ?_
