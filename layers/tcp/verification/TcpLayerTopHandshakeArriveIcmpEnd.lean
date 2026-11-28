@@ -4885,7 +4885,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             exact o0.syn_prefix_sync _ (List.prefix_refl _) o ho
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_same hrec0.una_since_far
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) }
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨[e], hent'⟩ }
   · -- 2. `RowReads after inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])

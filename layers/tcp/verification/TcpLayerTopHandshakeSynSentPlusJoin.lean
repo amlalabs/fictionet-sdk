@@ -2976,7 +2976,9 @@ private theorem crossing_recovery_unsent {B E : Type}
         old.karn_after state noProc oldOff keepMarker unaEq maxEq
       deferred_origin := fun _ => defOrig
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [unaEq])
-        (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept }
+        (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
+        (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss])) }
   · have d0 : row.retrans.first_handoff = .Deferred := by rw [← retrans]; exact held
     obtain ⟨o, ho, hseq, htime, hpos, hcount⟩ := oldHandoff.1 d0
     refine ⟨o, ?_, ?_, ?_, ?_, ?_⟩

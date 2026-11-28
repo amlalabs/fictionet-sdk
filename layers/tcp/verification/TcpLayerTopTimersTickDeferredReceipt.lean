@@ -4249,7 +4249,9 @@ private theorem deferred_backoff_rowRecords
               refine Or.inl ?_
               rw [hwf.send, probeSince]
               exact (hrec0.deferred_origin hft).probe hft huna hdef armed o ho }
-        una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since }
+        una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
+          (Nat.le_of_eq (by rw [hwf.send, huna])) }
   · -- `RowReads row1 inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 hwf.state hwf.keep_alive_ms
       hwf.probes_unanswered (congrArg (·.ecn) hwf.agreed) g_ecn_ece handoff hnow1 hwf.challenge
