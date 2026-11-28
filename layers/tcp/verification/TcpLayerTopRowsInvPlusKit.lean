@@ -95,7 +95,7 @@ theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopR
     rw [hp]
     exact TcpProtoSpec.Progress.rxs_quiet (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t) _
 
-theorem rowRecords_of_append {Bf Rn : Type}
+theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {es : List (Entry Msg)} (h : RowRecords lwE row inc)
@@ -126,8 +126,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (recvNext : row'.recv.next = row.recv.next) (recvEdge : row'.recv.edge = row.recv.edge)
     (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw)
-    (recvFin : row'.recv.fin = row.recv.fin) (ackTimer : row'.timers.ack = row.timers.ack)
-    (ackOwed : row.ack_owed = true → row'.ack_owed = true) :
+    (finAckOwed : TcpLayerTopRowReads.FinAckOwed row → TcpLayerTopRowReads.FinAckOwed row') :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -161,10 +160,49 @@ theorem rowRecords_of_append {Bf Rn : Type}
         (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1 recvIrs hrx,
           TcpLayerTopRowReads.ourSynIss_of_same syns.2 (by rw [send]) (by rw [send]) htx⟩))
       (fun old => TcpLayerTopRowReads.reopenedSettled_of_same old state fromTw sendCold.crossing)
-      (fun old => TcpLayerTopRowReads.finAckOwed_of_same old state recvFin ackTimer ackOwed)
+      finAckOwed
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)
+
+theorem rowRecords_of_append {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : RowRecords lwE row inc)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (congestion : row'.congestion = row.congestion) (retrans : row'.retrans = row.retrans)
+    (sendCold : SendColdKept row row') (agreedRow : row'.agreed = row.agreed)
+    (ends : row'.ends = row.ends) (ka : row'.keep_alive_ms = row.keep_alive_ms)
+    (probes : row'.probes_unanswered = row.probes_unanswered)
+    (ece : row'.ecn.ece_owed = row.ecn.ece_owed) (clock : row.now.val ≤ row'.now.val)
+    (challenge : row'.challenge = row.challenge)
+    (synSent : row'.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row' inc')
+    (probeSeen : row'.retrans.probe_seen = row.retrans.probe_seen)
+    (answered : row'.probe_answered = row.probe_answered)
+    (effProbes : TcpLayerTopRowReads.effProbeAny inc'.agreed inc'.proto =
+      TcpLayerTopRowReads.effProbeAny inc.agreed inc.proto)
+    (crossing : TcpLayerTopRowReads.CrossingTaken row inc → TcpLayerTopRowReads.CrossingTaken row' inc')
+    (awaited : TcpLayerTopRowReads.CrossingAwaited row inc →
+      TcpLayerTopRowReads.CrossingAwaited row' inc')
+    (karnBefore : TcpLayerTopRowRecovery.KarnBefore row inc →
+      TcpLayerTopRowRecovery.KarnBefore row' inc')
+    (rtoEst : TcpLayerTopRowRecovery.RtoEst row inc → TcpLayerTopRowRecovery.RtoEst row' inc')
+    (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
+    (board : TcpLayerSackInv.boardOf (lwE.view row'.sacked.rows) row'.sacked.len =
+      TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e)
+    (noPath : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n))
+    (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
+    (recvNext : row'.recv.next = row.recv.next) (recvEdge : row'.recv.edge = row.recv.edge)
+    (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw)
+    (recvFin : row'.recv.fin = row.recv.fin) (ackTimer : row'.timers.ack = row.timers.ack)
+    (ackOwed : row.ack_owed = true → row'.ack_owed = true) :
+    RowRecords lwE row' inc' :=
+  rowRecords_of_append_finAckOwed h state send congestion retrans sendCold agreedRow ends ka
+    probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnBefore
+    rtoEst lastSend board agreed log quiet noPath mono recvNext recvEdge recvIrs fromTw
+    (fun old => TcpLayerTopRowReads.finAckOwed_of_same old state recvFin ackTimer ackOwed)
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/
 theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
@@ -272,6 +310,7 @@ theorem recordsInv_of_closeStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
 end
 
 #print axioms rxs_snoc_quiet
+#print axioms rowRecords_of_append_finAckOwed
 #print axioms rowRecords_of_append
 #print axioms rowRecords_of_snoc_dataUser
 #print axioms savedEst_of_reopen
