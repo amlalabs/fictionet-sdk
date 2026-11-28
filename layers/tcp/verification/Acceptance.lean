@@ -183,7 +183,7 @@ def defKarn : conn.KarnRtt := { seq := 0#u64, sent_at := 0#u64, active := false 
 def defIcmpRep : conn.IcmpReport := { active := false, ipv6 := false, kind := 0#u8, code := 0#u8 }
 def defReports : conn.Reports :=
   { close := .None, urgent := false, urgent_remaining := 0#u64,
-    icmp := defIcmpRep, r1 := false, pending := false }
+    icmp := defIcmpRep, r1 := false, abandoned := 0#u64, pending := false }
 def defChallenge : conn.ChallengeLimit := { window_ms := 0#u64, count := 0#u32 }
 def defAgreed : conn.Agreed :=
   { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
