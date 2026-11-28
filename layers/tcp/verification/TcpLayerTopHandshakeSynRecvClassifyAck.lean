@@ -31,6 +31,17 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvClassifyEnv
 
+/-- A passive reset abandons queued SEND data before returning the row to LISTEN. -/
+def passiveResetRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
+  let initial := listenRow c rs
+  let queued := UScalar.cast .U64 c.send_buffer.len
+  let reported := if queued > 0#u64 then
+    { initial with reports := { initial.reports with
+        abandoned := core.num.U64.saturating_add initial.reports.abandoned queued
+        pending := true } }
+    else initial
+  { reported with incarnation.cold_mask := m, changed := true }
+
 /-- The row `reset` makes of an actively opened `SYN-RECEIVED` row
 (`reset_syn_recv_spec`): CLOSED, buffers flushed, a "connection refused" report. -/
 def refusedRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
@@ -184,7 +195,7 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
       arrive.Conn.restore_time_wait iR iM eR eM c = ok next) ∧
     (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) → c.incarnation.opened = .Passive →
       ∃ (m : U8) (rs : conn.ReopenState),
-        next = { listenRow c rs with incarnation.cold_mask := m, changed := true } ∧
+        next = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow c m rs ∧
         (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ rs.from_tw = false ∧ rs.saved = none) ∧
     (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) → c.incarnation.opened = .Active →
       ∃ (m : U8) (rs : conn.ReopenState),
@@ -205,18 +216,41 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
       fun _ _ => restored, fun impossible _ => absurd selected impossible, fun impossible _ => absurd selected impossible⟩
   · have selected : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) :=
       fun p => restore ((Bool.and_eq_true _ _).mpr p)
-    simp only [restore, ↓reduceIte, bind_ok] at h
+    simp only [restore, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
     cases opened : c.incarnation.opened with
     | Passive =>
       simp only [opened, bind_ok, uncurry_apply_pair, ↓reduceIte, opened_self c state .Passive opened] at h
       obtain ⟨rs, initial, _, listen, shape, deferred, _, fromTw, saved⟩ :=
         TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM c
+      let queued := UScalar.cast .U64 c.send_buffer.len
+      let reported := if queued > 0#u64 then
+        { initial with reports := { initial.reports with
+            abandoned := core.num.U64.saturating_add initial.reports.abandoned queued
+            pending := true } }
+        else initial
+      rw [listen] at h
+      simp only [bind_ok, lift] at h
+      have notice :
+          (if queued > 0#u64 then
+            ok { initial with reports := { initial.reports with
+              abandoned := core.num.U64.saturating_add initial.reports.abandoned queued
+              pending := true } }
+          else ok initial) = ok reported := by
+        unfold reported
+        split <;> rfl
+      rw [notice, bind_ok] at h
       obtain ⟨mask, refresh, md, hs⟩ :=
-        TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM initial
-      rw [listen, bind_ok, refresh, bind_ok] at h
+        TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM reported
+      rw [refresh, bind_ok] at h
       rw [← ok_inj h]
+      have keptMask : reported.incarnation.cold_mask = initial.incarnation.cold_mask := by
+        unfold reported
+        split <;> rfl
       exact ⟨hs, fun h₁ h₂ => absurd ⟨h₁,h₂⟩ selected,
-        fun _ _ => ⟨mask, rs, by rw [shape]; rfl, md.trans deferred, fromTw, saved⟩,
+        fun _ _ => ⟨mask, rs, by
+          unfold TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
+          dsimp only [reported]
+          rw [shape]; rfl, md.trans (by rw [keptMask]; exact deferred), fromTw, saved⟩,
         fun _ impossible => nomatch impossible⟩
     | Active =>
       simp only [opened, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
