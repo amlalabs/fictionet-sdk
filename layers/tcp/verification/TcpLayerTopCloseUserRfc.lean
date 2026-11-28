@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeReclaim
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` snoc lemmas for live `CLOSE` and `ABORT` (Phase 3)
 
@@ -83,8 +84,8 @@ theorem agreedOk_snoc_closeRequested (v : IpVersion) (r : Nat) (p : List Event) 
     unfold crossingSyns; rw [hoss, hrxs]
   have hws : windowScaleSeen (p ++ [Event.closeRequested t]) = windowScaleSeen p := by
     unfold windowScaleSeen; rw [hpss, hoss]
-  have hcas : crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p := by
-    unfold crossingAckSeen; rw [htxs, hrxs]
+  have hcas : crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
   have hcos : crossingOptionsSettled (p ++ [Event.closeRequested t]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hcas, hoss, hpss]
   unfold AgreedOk at h ⊢
@@ -444,23 +445,8 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
       unfold crossingSyns; rw [hoss, hrxs]
     have hws : windowScaleSeen (p ++ [Event.sent tx]) = windowScaleSeen p := by
       unfold windowScaleSeen; rw [hpss, hoss]
-    have hcas : crossingAckSeen (p ++ [Event.sent tx]) = crossingAckSeen p := by
-      unfold crossingAckSeen
-      have hfind : (txs (p ++ [Event.sent tx])).find? (·.seg.isInitialSyn) =
-          (txs p).find? (·.seg.isInitialSyn) := by
-        rw [htxs, List.find?_append]
-        have hnis : tx.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hsyn]
-        simp [hnis]
-      rw [hfind, hrxs]
-      cases (txs p).find? (·.seg.isInitialSyn) with
-      | none => rfl
-      | some ours =>
-        have hflt : (txs (p ++ [Event.sent tx])).filter
-            (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq) =
-            (txs p).filter (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq) := by
-          rw [htxs, List.filter_append]
-          simp [Segment.isSyn, hsyn]
-        simp only [hflt]
+    have hcas : crossingAckSeen (p ++ [Event.sent tx]) = crossingAckSeen p :=
+      TcpProtoSpec.Progress.crossingAckSeen_snoc_sent p tx (by simp [Segment.isInitialSyn, hsyn])
     have hcos : crossingOptionsSettled (p ++ [Event.sent tx]) = crossingOptionsSettled p := by
       unfold crossingOptionsSettled; rw [hcas, hoss, hpss]
     unfold AgreedOk at hAg ⊢
@@ -841,12 +827,12 @@ theorem endpoint_snoc_user_or_abort_close
           hEceTim.1 i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [rtoAtReaction_snoc_nonReaction cfg.rto a tr e hnr hilt]⟩
-      · have hklt := lt_of_getElem?_snoc_ne hk (hne_tim tk).symm
+      · have hklt := ecnHoldExpiry_snoc_lt hk (by rcases he_kind with rfl | rfl | rfl <;> rfl)
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
         rw [take_snoc_le tr e (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
         rw [rtoAtReaction_snoc_nonReaction cfg.rto a tr e hnr hilt]
         exact hEceTim.2 i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
@@ -1063,7 +1049,7 @@ theorem endpoint_snoc_user_or_abort_close
         rw [reactionEnd_snoc_nonReaction tr e hnr hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ j →
                  ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1095,7 +1081,7 @@ theorem endpoint_snoc_user_or_abort_close
         rw [range_filter_snoc (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

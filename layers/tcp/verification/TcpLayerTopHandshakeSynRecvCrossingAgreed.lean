@@ -5,6 +5,7 @@ import TcpLayerTopAgreedSameOk
 import TcpLayerTopAgreedSameEventTrace
 import TcpLayerTopDataGeneralGoAckInputs
 import TcpLayerTopDataGeneralGo
+import TcpProtoSpec.Progress
 
 /-! # The `Agreed` a crossing SYN,ACK completes (`TcpLayerTopHandshakeSynRecvCrossingAgreed`)
 
@@ -158,20 +159,11 @@ theorem AwaitedLog.now {Bf Rn : Type} {row : conn.Conn Bf Rn} {p : List Event} (
 /-- No processed ACK in a log whose processed arrivals are initial SYNs. -/
 theorem crossingAckSeen_false {p : List Event}
     (hproc : ∀ r ∈ rxs p, r.d.action = .process → r.seg.isInitialSyn = true) :
-    crossingAckSeen p = false := by
-  unfold crossingAckSeen
-  cases (txs p).find? (·.seg.isInitialSyn) with
-  | none => rfl
-  | some ours =>
-    simp only
-    rw [List.any_eq_false]
-    intro r hr hpr
-    simp only [Bool.and_eq_true, beq_iff_eq] at hpr
-    obtain ⟨⟨⟨hp, hack⟩, -⟩, -⟩ := hpr
+    crossingAckSeen p = false :=
+  TcpProtoSpec.Progress.crossingAckSeen_false_of p (fun r hr hp => by
     have hi := hproc r hr hp
     simp only [Segment.isInitialSyn, Bool.and_eq_true, Bool.not_eq_true'] at hi
-    rw [hi.2] at hack
-    cases hack
+    exact hi.2)
 
 /-- Both sides sent a SYN once the SYNs crossed. -/
 theorem handshakeSeen_of_crossingSyns {p : List Event} (h : crossingSyns p = true) :
@@ -409,6 +401,7 @@ theorem crossing_syn_ack_agreed (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn
           simp only [Bool.and_self, ↓reduceIte] at h6
           obtain ⟨j2, -, h6⟩ := bind_ok_inv h6
           obtain ⟨j3, -, h6⟩ := bind_ok_inv h6
+          obtain ⟨c2, -, h6⟩ := bind_ok_inv h6
           simp only [ok.injEq, Prod.mk.injEq] at h6
           obtain ⟨-, -, rfl, -⟩ := h6
           simp

@@ -83,7 +83,9 @@ theorem lastSend_append_react (p : RtoProfile) (a : Agreed) (tr es : List (Entry
       (by
         rcases he with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, z, rfl⟩
         · cases he'
-        all_goals trivial), ih hpre hpre']
+        all_goals trivial)
+      (by rcases he with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, z, rfl⟩ <;> trivial),
+      ih hpre hpre']
 
 /-- The time `lastSend` reports is the time of an entry of the log. -/
 theorem lastSend_time (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg)) (y : UInt32)
@@ -102,6 +104,10 @@ theorem lastSend_time (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg)) (y :
           else lastSend p a pre y
         | .rtt _ _ =>
           (lastSend p a pre y).map fun (t0, _) => (t0, (rtoAfter p a (pre ++ [e])).rto)
+        | .received _ _ =>
+          if synRtoReinit p a pre e then
+            (lastSend p a pre y).map fun (t0, _) => (t0, (rtoAfter p a (pre ++ [e])).rto)
+          else lastSend p a pre y
         | _ => lastSend p a pre y) := by
       conv_lhs => unfold lastSend
       rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -128,6 +134,18 @@ theorem lastSend_time (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg)) (y :
         simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, -⟩ := h
         exact older hp
+    case received x n =>
+      dsimp only at h
+      split at h
+      · cases hp : lastSend p a pre y with
+        | none => rw [hp] at h; cases h
+        | some v =>
+          obtain ⟨a0, b0⟩ := v
+          rw [hp] at h
+          simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          exact older hp
+      · exact older h
     all_goals exact older h
 
 #print axioms established_append_react
@@ -316,6 +334,7 @@ theorem advancing_ack_retrans_timer {B E : Type}
       (UInt32.ofNat row.send.una.val) =
       lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) :=
     TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ _ trivial
+      (synRtoReinit_false_of_established _ beforeEstablished)
   -- the send time is an old entry's, and the RTO is at most the row's
   obtain ⟨r1, old, bound⟩ : ∃ r1, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
       (UInt32.ofNat row.send.una.val) = some (t0, r1) ∧ r0 ≤ (row.rtt.rto.val : Rat) := by
@@ -420,6 +439,7 @@ theorem advancing_ack_last_send_rto {B E : Type}
   have recvKeep : lastSend tcpEndpointConfig.rto inc.agreed received y =
       lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y :=
     TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ _ trivial
+      (synRtoReinit_false_of_established _ beforeEstablished)
   cases optRtt with
   | none =>
     rw [show optEntry none (Entry.rtt (Message := Msg) t) = [] from rfl,

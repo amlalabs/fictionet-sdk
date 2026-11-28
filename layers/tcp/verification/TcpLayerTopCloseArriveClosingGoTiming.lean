@@ -451,7 +451,8 @@ theorem close_go_retrans_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         inc.agreed := rfl
     rw [hlog, hag, TcpLayerTopDataGeneralGoAdvRtt.lastSend_append_react _ _ _ _ _ hes2 hes2_rtt,
       TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt tcpEndpointConfig.rto inc.agreed
-        (entries inc.log) (Entry.received x m) _ trivial, k_una] at last
+        (entries inc.log) (Entry.received x m) _ trivial
+        (synRtoReinit_false_of_established _ hest_old), k_una] at last
     rw [k_una] at houts
     have hk_max := congrArg UScalar.val k.max
     have hout_old : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat c.send.una.val) =
@@ -860,10 +861,13 @@ theorem close_go_retrans_timer_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
-    (hstay : c'.send.una = c.send.una)
+    (hui : c.send.una = c.send.iss) (hstay : c'.send.una = c.send.una)
+    (hiss_max : c.send.iss.val < c.send.max.val)
     (hes2 : ∀ e ∈ es2, ReactEntry e) (hes2_rtt : ∀ e ∈ es2, e.isRtt = false)
     (w_rtt_stay : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       ¬ c.send.una.val < ack.val → optRtt = none)
+    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
+      (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))))
     (hrtimer_armed : c.timers.retransmit = seq.FAR → c.send.una.val < c.send.max.val →
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
@@ -892,9 +896,24 @@ theorem close_go_retrans_timer_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     rw [procInc_entries]; simp [optEntry]
   have hag : (procInc inc (.received x m :: (optEntry none (Entry.rtt t) ++ es2))).agreed =
       inc.agreed := rfl
+  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  have hsyn' := synAcked_false_of_stay hft' k.iss k.max hiss_max (by rw [hstay, hui, k.iss]) hsnd
+  have hunest : established inc.agreed (proj (entries inc.log ++ [Entry.received x m])) = false := by
+    have hproj : (procInc inc (.received x m :: (optEntry none (Entry.rtt t) ++ es2))).proto =
+        proj ((entries inc.log ++ [Entry.received x m]) ++ es2) := by
+      rw [← hlog]; rfl
+    rw [hproj, hag] at hsyn'
+    cases h : (sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m]))).synAcked
+    · unfold established; rw [h]; simp
+    · have h2 := TcpProtoSpec.SendStream.sndState_synAcked_append inc.agreed
+        (proj (entries inc.log ++ [Entry.received x m])) (proj es2) h
+      rw [← TcpProtoSpec.SendStream.proj_append] at h2
+      rw [h2] at hsyn'
+      cases hsyn'
   rw [hlog, hag, TcpLayerTopDataGeneralGoAdvRtt.lastSend_append_react _ _ _ _ _ hes2 hes2_rtt,
     TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt tcpEndpointConfig.rto inc.agreed
-      (entries inc.log) (Entry.received x m) _ trivial, hstay] at last
+      (entries inc.log) (Entry.received x m) _ trivial (synRtoReinit_false_of_unestablished hunest),
+    hstay] at last
   rw [hstay] at houts
   have hk_max := congrArg UScalar.val k.max
   have hrt' : c'.timers.retransmit = r.timers.retransmit := by

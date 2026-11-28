@@ -344,11 +344,12 @@ theorem ackedStreamOffset_snoc_cwndReduced (a : Agreed) (p : List Event) (t : Na
   simp [hlt]
 
 theorem congestionNow_snoc_nonCong {M : Type} (tr : List (Entry M)) (e : Entry M)
-    (hnc : ∀ t c, e ≠ .congestion t c) :
+    (hnc : ∀ t c, e ≠ .congestion t c)
+    (hnr : ∀ t c, e ≠ .idleRestart t c) :
     congestionNow (tr ++ [e]) = congestionNow tr := by
   unfold congestionNow
   rw [List.reverse_append]
-  cases e <;> first | exact absurd rfl (hnc _ _) | rfl
+  cases e <;> first | exact absurd rfl (hnc _ _) | exact absurd rfl (hnr _ _) | rfl
 
 theorem congestionNow_snoc_congestion {M : Type} (tr : List (Entry M))
     (t : Nat) (c : CongestionVars) :

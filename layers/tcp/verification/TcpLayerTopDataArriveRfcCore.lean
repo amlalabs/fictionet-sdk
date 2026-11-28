@@ -3,6 +3,7 @@ import TcpLayerTopDataReclaimCore
 import TcpLayerTopDataRfcHostRx
 import TcpLayerTopDataRfcReact
 import TcpLayerTopDataRfcLossHost
+import TcpProtoSpec.Progress
 
 /-! # Phase 2 arrival RFC-to-row core (`TcpLayerTopDataArriveRfcCore`)
 
@@ -477,8 +478,21 @@ theorem retrans_rto_snoc_nonProcess {Message : Type} (p : RtoProfile) (a : Agree
     rw [hest]
     cases established a (proj tr) <;> simp
   · intro y
+    have hest : established a (proj (tr ++ [Entry.received x m])) = established a (proj tr) := by
+      rw [proj_snoc_received]
+      unfold established
+      rw [sndState_snoc_nonProcess a (proj tr) x hne]
+      have hps : peerSyn (proj tr ++ [Event.received x]) = peerSyn (proj tr) := by
+        unfold peerSyn; rw [rxs_snoc_received, List.find?_append]
+        cases (rxs (proj tr)).find? (fun r => r.seg.isSyn && (r.d.action == .process)) <;> simp [h1]
+      rw [hps]
+    have hno : synRtoReinit p a tr (Entry.received x m) = false := by
+      unfold synRtoReinit; rw [hest]; cases established a (proj tr) <;> simp
     unfold lastSend
     rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    rw [hno]
+    all_goals rfl
 
 theorem ended_snoc_nonProcessReply (p : List Event) (x : Rx) (h : IsNonProcessReply x.d.action) :
     ended (p ++ [.received x]) = ended p := by
@@ -553,14 +567,8 @@ theorem peerSyns_snoc_nonProcess (p : List Event) (x : Rx)
     h1, hnc, Bool.or_self, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Option.or_none]
 
 theorem crossingAckSeen_snoc_nonProcess (p : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
-    crossingAckSeen (p ++ [.received x]) = crossingAckSeen p := by
-  unfold crossingAckSeen
-  rw [txs_snoc_received, rxs_snoc_received]
-  cases (txs p).find? (·.seg.isInitialSyn) with
-  | none => rfl
-  | some ours =>
-    have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
-    simp [List.any_append, h1]
+    crossingAckSeen (p ++ [.received x]) = crossingAckSeen p :=
+  TcpProtoSpec.Progress.crossingAckSeen_snoc_np p x hne
 
 theorem crossingSyns_snoc_nonProcess (p : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
     crossingSyns (p ++ [.received x]) = crossingSyns p := by
@@ -1109,6 +1117,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648)
     (hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826)
+    (hrwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hrn : row.state ≠ .SynSent → ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next)
     (hack_mono : row.ack_owed = true → row'.ack_owed = true)
     (hreply_ack : x.d.action = .replyAck → row'.ack_owed = true ∧ row.state ≠ .SynSent)
@@ -1497,7 +1506,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           · obtain ⟨ha', hne_ss0⟩ := hreply_ack hrep
             obtain ⟨rs, hrs, hnext, -⟩ := hm.rcv_sync hft hne_ss0
             have hrn_eq := hrn hne_ss0 rs hrs
-            exact Or.inl ⟨x.d.rcvNxt, rfl, ha', by rw [hrn_eq, hnext, hrecv]; simp [le32]⟩
+            exact Or.inl ⟨x.d.rcvNxt, rfl, ha', by rw [hrn_eq, hnext, hrecv]; simp [le32],
+              by rw [hrn_eq, hnext, hrecv]; exact TcpLayerTopInv.owedWindow_self _ _ hrwin⟩
         · rw [owedReplies_snoc_dropSilent _ _ _ hdrop] at hr
           rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, hle⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
           · exact Or.inl ⟨n, rfl, hack_mono ha, by rw [hrecv]; exact hle⟩
@@ -2183,6 +2193,8 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
     have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     exact ⟨hwf0.2.1, Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1, hwf0.2.2.2.2.2.1⟩
+  have hrwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824 :=
+    ((hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hrn : row.state ≠ .SynSent → ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro hne_ss rs hrs
     obtain ⟨net0, hnet0, _, _⟩ := (hR.1 nm hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
@@ -2209,7 +2221,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       split_ifs at haok; simp at haok
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
-      hflt_row hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
+      hflt_row hrwin hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
       hstate hends hbound hsend hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hagreed hnagle hretrans hut_ms hka_ms htos hhop
       hopened hreopen hcong hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hout_since
       hoffer_ts hecn_en hhas_rxw hlast_rxw hnow_ge hecn_cwr hecn_red hecn_hold hts_sync' hece_sync'

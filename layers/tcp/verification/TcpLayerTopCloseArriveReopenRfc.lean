@@ -3,6 +3,7 @@ import TcpLayerTopDataRfc
 import TcpSerialEquivalence
 import TcpLayerTopDataRfcRx
 import TcpLayerTopHandshakeUserTrace
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` endpoint lemmas for RFC 6191 §2 `TIME-WAIT` reopen (Phase 3)
 
@@ -691,12 +692,8 @@ private theorem agreedOk_snoc_reopen (v : IpVersion) (rShift : Nat) (p : List Ev
     simp [hreop, hreop_ne]
   have hws : windowScaleSeen (p ++ [.received x]) = windowScaleSeen p := by
     unfold windowScaleSeen; rw [hpss, hos]
-  have hcas : crossingAckSeen (p ++ [.received x]) = crossingAckSeen p := by
-    unfold crossingAckSeen
-    rw [txs_snoc_received, hrxs]
-    cases (txs p).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some _ => dsimp only; rw [List.any_append, List.any_cons, List.any_nil]; simp [hreop]
+  have hcas : crossingAckSeen (p ++ [.received x]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_np p x (by rw [hreop]; decide)
   have hco : crossingOptionsSettled (p ++ [.received x]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hcas, hpss, hos]
   unfold AgreedOk at hAg ⊢

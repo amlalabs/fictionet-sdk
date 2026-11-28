@@ -178,7 +178,7 @@ def Fld.rowReads : Fld → List Part
   | .cong_sync =>
     [.state, .congestion, .agreed, .ends, .sendUna, .sendMax, .sendColdLoss, .rxAckWindow]
   | .ecn_sync => [.state, .agreed, .ecnState, .sendUna, .sendMax, .timersRetransmit]
-  | .owed_sync => [.state, .ackOwed, .recvNext, .sendNext, .sendIss]
+  | .owed_sync => [.state, .ackOwed, .recvNext, .recvEdge, .sendNext, .sendIss]
   | .syn_unacked_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .syn_ack_peer_sync => [.state, .sendUna, .sendIss, .recvNext]
   | .ecn_setup_syn_ack => [.state, .agreed, .sendUna, .sendIss]

@@ -4191,36 +4191,4 @@ theorem arrive_transport_listen_syn_decoded_with_records
     inputAdmitted (broadcast.trans unicast) localUnicast read usableMss
     (fun r s' => finish s s' now r (broadcast.trans unicast)) pre
 
-/-- Lift the accepted listener branch from the actual datagram, decoder and row lookup. -/
-theorem arrive_transport_listen_syn_decoded
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    {src dst : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {at_ : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
-    (network : network_of src dst = ok (some net))
-    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (readSyns : syns_of dg = ok syns)
-    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (admitSyn : syn_ignored decoded.fields.flags syns net = ok false)
-    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some at_))
-    (selected : SlotSome mem s at_ row)
-    (listen : row.state = .Listen)
-    (unicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
-    (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
-    (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
-    (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
-    (usableMss : ListenSynMssUsable row decoded) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨cs, reads, rows, notBefore, due⟩ := rel.witness
-  exact (arrive_transport_listen_syn_decoded_with_records now proto dg rel addresses network datagram
-    readSyns decode admitSyn find selected listen unicast rst ack syn usableMss
-    (cs := cs) ⟨reads, rows, notBefore, due⟩).arriveObl
-
 end TcpLayerTopHandshakeArriveListenSyn

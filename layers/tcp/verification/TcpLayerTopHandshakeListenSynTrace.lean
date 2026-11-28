@@ -1678,7 +1678,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       · cases h; trivial
     -- 13. EceTimerOk
     · refine ⟨fun i x m _ _ _ _ _ _ _ _ j s n _ hj => absurd hj (hno_sent j s n),
-        fun i x m _ _ _ _ _ _ _ _ k t0 _ hk => absurd hk (hno_tmr k t0)⟩
+        fun _ _ _ _ _ _ _ _ _ _ _ k t0 _ hk => ?_⟩
+      obtain ⟨e, he, expiry⟩ := Option.bind_eq_some_iff.mp hk
+      rcases hget_tr' k e he with ⟨_, _, allowed⟩ | ⟨_, rfl⟩
+      · cases e <;> simp [Entry.ecnHoldExpiry?, ListenEntryOk, UserCall.isSetting] at expiry allowed
+      · cases expiry
     -- 14. EcnResponseOk
     · intro i x m pc _ _ _ _ _ _ _ j s n _ hj; exact absurd hj (hno_sent j s n)
     -- 15. CwndReducedOk

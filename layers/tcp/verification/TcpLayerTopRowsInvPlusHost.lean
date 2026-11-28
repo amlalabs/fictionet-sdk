@@ -2642,7 +2642,7 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
             rw [List.getElem?_append_left hilt] at hget
             rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at helig hred0 hcn
             have hno0 : ∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-                (match e' with | .timerExpired _ => False | _ => True) := by
+                (e'.ecnHoldExpiry? = none) := by
               intro j hij hjl e' hgj
               exact hno j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact hgj)
             exact (hold (hst ▸ hnt) (delayed (hst ▸ hnt) i x m hget hpr hece helig hred0 c hcn hcw hno0).1 hretx).elim),
@@ -4685,7 +4685,7 @@ private theorem rmi_snoc_status_or_setting
             rw [List.getElem?_append_left hilt] at hget
             rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at helig hred0 hcn
             have hno0 : ∀ j, idx < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-                (match e' with | .timerExpired _ => False | _ => True) := by
+                (e'.ecnHoldExpiry? = none) := by
               intro j hij hjl e' hgj
               exact hno j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact hgj)
             have hres := e9 (hst ▸ hnt) idx x m hget hpr hece helig hred0 c hcn hcw hno0

@@ -4,6 +4,7 @@ import TcpLayerTopDataProcTail
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeReclaim
 import TcpLayerTopTimersTickCloseR2Rfc
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` / `HostForm` multi-event tick-burst theorems (`TcpLayerTopDataTickBurst`)
 
@@ -48,9 +49,8 @@ private theorem peerSyns_snoc_cwndReduced (p : List Event) (t : Nat) :
         | _ => none) (withPrefix p) <;> simp
 
 private theorem crossingAckSeen_snoc_cwndReduced (p : List Event) (t : Nat) :
-    crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p := by
-  unfold crossingAckSeen
-  rw [txs_snoc_cwndReduced, rxs_snoc_cwndReduced]
+    crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p :=
+  TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
 
 theorem agreedOk_snoc_cwndReduced (v : IpVersion) (r : Nat) (p : List Event) (t : Nat) (a : Agreed)
     (h : AgreedOk v r p a) :
@@ -178,7 +178,7 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
         x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          (e'.ecnHoldExpiry? = none)) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
     (hno_r2 : ∀ y, earliestRtoPosition a tr = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
@@ -212,9 +212,10 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
     endpointTraceUntimed_snoc_timerOrAdvice (Or.inl ⟨t, rfl⟩) htr hnp
       (by simpa [Entry.time] using htime)
-      (fun t0 ht0 => by
-        obtain rfl := Entry.timerExpired.inj ht0
-        exact hEce_new)
+      (fun t0 ht0 i x m lt received processed ece mayMark _ c recorded oneSmss noExpiry => by
+        simp only [Entry.ecnHoldExpiry?, Option.some.injEq] at ht0
+        subst t0
+        exact hEce_new i x m lt received processed ece mayMark c recorded oneSmss noExpiry)
   have hproj1 : proj tr1 = proj tr := proj_snoc_none tr _ rfl
   have htime1 : ∀ x ∈ tr1, x.time ≤ t :=
     time_le_append_const htime (by simp [Entry.time])
@@ -437,8 +438,8 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
     | true =>
       have : r1Adv = [.negativeAdvice t] := by simp [r1Adv, ha_b]
       rw [this]
-      exact endpointTraceUntimed_snoc_timerOrAdvice (Or.inr ⟨t, rfl⟩) htr4 hnp4
-        (by simpa [Entry.time] using htime4) (fun _ h => by cases h)
+      exact endpointTraceUntimed_snoc_timerOrAdvice (Or.inr (Or.inl ⟨t, rfl⟩)) htr4 hnp4
+        (by simpa [Entry.time] using htime4) (fun _ h => by simp [Entry.ecnHoldExpiry?] at h)
   · apply hhrs_all
     intro e he
     simp only [List.mem_cons, List.mem_append] at he
@@ -480,7 +481,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
         x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          (e'.ecnHoldExpiry? = none)) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
     (hno_ut : userTimeoutExpiredAt a tr t = false)
     -- R2 justification on `tr`:
@@ -496,7 +497,10 @@ theorem tick_r2_close_burst_ok {Secret : Type}
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
     endpointTraceUntimed_snoc_timerOrAdvice (Or.inl ⟨t, rfl⟩) htr hnp
       (by simpa [Entry.time] using htime)
-      (fun t0 ht0 => by obtain rfl := Entry.timerExpired.inj ht0; exact hEce_new)
+      (fun t0 ht0 i x m lt received processed ece mayMark _ c recorded oneSmss noExpiry => by
+        simp only [Entry.ecnHoldExpiry?, Option.some.injEq] at ht0
+        subst t0
+        exact hEce_new i x m lt received processed ece mayMark c recorded oneSmss noExpiry)
   have hproj1 : proj tr1 = proj tr := proj_snoc_none tr _ rfl
   have htime1 : ∀ x ∈ tr1, x.time ≤ t := time_le_append_const htime (by simp [Entry.time])
   have hno_abort1 : tr1.any Entry.abortCall = false := by

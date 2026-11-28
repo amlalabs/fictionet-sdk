@@ -10,6 +10,7 @@ import TcpLayerTopHandshakeSynRecvRstObsEnd
 import TcpLayerTopHandshakeSynRecvRstTrace
 import TcpLayerTopTimersTickShared
 import TcpLayerTopTimersRowEmitActive
+import TcpProtoSpec.Progress
 
 /-! # `RowEmitResidual` Discharges (`TcpLayerTopTimersRowEmitResidual`)
 
@@ -5861,7 +5862,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hmay hnotred hc
     have hnotim0 : ∀ j, i < j → j < (entries inc.log).length →
         ∀ e', (entries inc.log)[j]? = some e' →
-          match e' with | .timerExpired _ => False | _ => True := by
+          e'.ecnHoldExpiry? = none := by
       intro j hij hjl e' he'
       exact hnotim j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact he')
     obtain ⟨hth0, hle0⟩ := c9 (hntw_imp hntw') i x m hi hproc hece hmay hnotred c hc hcwnd hnotim0
@@ -6570,14 +6571,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       have hcas : crossingAckSeen (inc.proto ++ [.sent tx]) = crossingAckSeen inc.proto := by
         have hnis : tx.seg.isInitialSyn = false := by
           unfold Segment.isInitialSyn; unfold Segment.isSyn at hsyn_f; simp [hsyn_f]
-        unfold crossingAckSeen
-        rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.rxs_snoc_sent,
-          List.find?_append]
-        cases hf : (txs inc.proto).find? (·.seg.isInitialSyn) with
-        | none => simp [hnis]
-        | some ours =>
-          simp only [Option.some_or, List.filter_append, List.filter_cons, List.filter_nil,
-            hsyn_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.append_nil]
+        exact TcpProtoSpec.Progress.crossingAckSeen_snoc_sent _ tx hnis
       rw [hcas, hos_eq, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent]
     rw [hcr_eq] at hcross'; rw [hcs_eq]; exact a6 hest hcross'
   case receive_mss_ok =>

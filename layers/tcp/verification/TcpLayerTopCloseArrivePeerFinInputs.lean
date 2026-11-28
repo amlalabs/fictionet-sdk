@@ -116,7 +116,7 @@ open TcpLayerTopCloseArrivePeerFin
    open_data_open_with_state open_data_ack_go_fields open_data_ack_always_go
    take_general_open_ticked take_general_open_ticked_closed arrivalClock_val
    fin_bit_u8_of_nat flags_fin_of_u8 peer_fin_returns peer_fin_acks_new
-   peer_fin_crossing_settlement_options peerFin_arrival_quiet peerFin_arrival)
+   peerFin_arrival_quiet peerFin_arrival)
 open TcpLayerTopCloseArrivePeerFinGoRow (peerFin_go_row_fields)
 open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
 open TcpLayerTopCloseArriveFinLog (FinInOrder bare_fin_in_order)
@@ -211,7 +211,7 @@ theorem peerFin_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   · have hfw1 : c.state = .FinWait1 := by
       by_contra hnfw1
       exact peerFin_una_ne_iss_of_not_finWait1 hRows hslot hst hnfw1 hu
-    exact peer_fin_crossing_settlement_options hRows hslot hst hmatch0 offers
+    exact TcpLayerTopCloseArriveClosingGoStep.crossing_settlement_options hRows hslot hft hnss hmatch0 offers
       (hsendShiftOff hfw1 hu) hcross hunset
   · have hiu : c.send.iss.val < c.send.una.val := by
       have hle := env.iss_le_una
@@ -1983,7 +1983,8 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
     (hready : established inc.agreed
       (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true)
     (hkept : c2.congestion.recovery = c.congestion.recovery)
-    (hsent : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
+    (roundRead : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
+      (c.agreed.sack = .On → sackAgreed inc.proto = true ∨ c.send.una = c.send.max))
     (reduced : Bool)
     (hlatch :
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
@@ -2015,6 +2016,19 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
     have h1 := TcpLayerArrive.has_fin sg.flags
     rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
+  obtain ⟨_, _, _, _, _, _, _, readRound⟩ :=
+    TcpLayerTopDataGeneralGoReactCong.same_ack_congestion (runsLaw laws) env.sacked hlim env.cong
+      env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
+      (hest.imp id Or.inl) hgo hlift
+  have roundSent : c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
+      (c'.send_cold.ep_seg_sent = 0#u64 ∧
+        (sackAgreed inc.proto = true ∨ c.send.una = c.send.max)) := by
+    rw [htk.send_cold]
+    rcases roundRead with same | sackRead
+    · exact Or.inl same
+    · rcases readRound hfin_u8 hkept with same | ⟨reset, sack⟩
+      · exact Or.inl same
+      · exact Or.inr ⟨reset, sackRead sack⟩
   have hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
       c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
       c.last_rx_ack_window = sg.window) := by
@@ -2071,7 +2085,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
     (by rw [htk.congestion, heq_c2]; exact frecov)
     (by rw [hdup_f, htk.congestion, heq_c2]; exact congrArg UScalar.val fdup)
     (by rw [htk.congestion, hre_eq]; exact hround')
-    ⟨k1, k2, by rw [htk.send_cold]; exact hsent, k3, k4, k5⟩
+    ⟨k1, k2, k3, k4, k5⟩ roundSent
     (by rw [htk.has_rx_ack_window, has2]) ?_ ?_ hlatch ?_
     (by rcases hest with h | h <;> rw [h] <;> intro h' <;> cases h')
   · rw [htk.last_rx_ack_window, last2]

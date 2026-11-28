@@ -7827,3 +7827,280 @@ fn empty_flight_ends_the_previous_loss_window() {
     assert_eq!(row.incarnation.send.una, sent);
     assert_eq!(row.incarnation.send_cold.prev_loss_end, 0);
 }
+
+/// The congestion state of a SYN-RECEIVED row before the ACK of its SYN,ACK
+/// (`SynRecvFresh` in the TCP proofs): SMSS the effective send MSS, no fast
+/// recovery, no duplicate ACK counted and no previous loss window.
+fn assert_syn_recv_fresh(row: &Conn<Vec<u8>, Vec<Run>>) {
+    assert_eq!(row.incarnation.state, State::SynReceived);
+    assert_eq!(
+        row.incarnation.congestion.mss,
+        row.incarnation.agreed.send_mss
+    );
+    assert_ne!(
+        row.incarnation.congestion.recovery,
+        fictionet_layer_tcp::Recovery::Fast
+    );
+    assert_eq!(row.incarnation.congestion.duplicate_acks, 0);
+    assert_eq!(row.incarnation.send_cold.prev_loss_end, 0);
+}
+
+fn poison_congestion(row: &mut Conn<Vec<u8>, Vec<Run>>) {
+    row.incarnation.congestion.mss = 1;
+    row.incarnation.congestion.recovery = fictionet_layer_tcp::Recovery::Fast;
+    row.incarnation.congestion.duplicate_acks = 3;
+    row.incarnation.send_cold.prev_loss_end = CYCLE + 9;
+}
+
+/// A SYN in LISTEN (`accept_syn`) and a fresh SYN in TIME-WAIT
+/// (`reopen_from_time_wait`) open the congestion state afresh, whatever the
+/// row held before, and an RTO of the SYN,ACK keeps it fresh.
+#[test]
+fn passive_and_reopened_syn_received_rows_start_fresh_congestion() {
+    let mut a = make_host(1, RESETS, 11);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    a.listen(0, 8080, Bound::Any).expect("listen");
+    poison_congestion(&mut a.rows[0]);
+    let syn = build_seg(&peer_net, 22223, 8080, 5000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        a.take(&peer_net, &syn, Syns::Taken, 100),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_syn_recv_fresh(&a.rows[0]);
+    let mut buf = [0u8; 256];
+    let (len, net) = a.pull(&mut buf, 100).expect("SYN,ACK");
+    let syn_ack = segment::decode(&net, &buf[..len]).expect("decode SYN,ACK");
+    assert_eq!(syn_ack.fields.flags & (SYN | ACK), SYN | ACK);
+    assert_syn_recv_fresh(&a.rows[0]);
+    // The SYN,ACK times out and goes again.
+    let (len, net) = a.pull(&mut buf, 100 + 3000).expect("SYN,ACK again");
+    let again = segment::decode(&net, &buf[..len]).expect("decode SYN,ACK again");
+    assert_eq!(again.fields.flags & (SYN | ACK), SYN | ACK);
+    assert_eq!(
+        a.rows[0].incarnation.congestion.recovery,
+        fictionet_layer_tcp::Recovery::Timeout
+    );
+    assert_syn_recv_fresh(&a.rows[0]);
+
+    // TIME-WAIT reopen.
+    a.rows[0].incarnation.state = State::TimeWait;
+    a.rows[0].incarnation.timers.time_wait = 4000 + 2 * MSL_MS;
+    a.rows[0].incarnation.timers.settle();
+    poison_congestion(&mut a.rows[0]);
+    let syn2 = build_seg(&peer_net, 22223, 8080, 9000, 0, SYN, 4096, &[]);
+    let _ = a.take(&peer_net, &syn2, Syns::Taken, 4000);
+    assert!(a.rows[0].reopen.from_tw);
+    assert_syn_recv_fresh(&a.rows[0]);
+}
+
+/// A crossing SYN leaves the SYN,ACK owed (ACK owed); a bare ACK of our SYN
+/// before that SYN,ACK goes establishes the connection and leaves the ACK of
+/// the peer's SYN owed.
+#[test]
+fn crossing_syn_then_bare_ack_keeps_the_ack_owed() {
+    let mut host = make_host(1, RESETS, 12);
+    let network = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let peer_network = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    host.connect(
+        0,
+        Ends {
+            network,
+            local_port: 19027,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("open active connection");
+    let mut buffer = [0; 256];
+    let (len, net) = host.pull(&mut buffer, 100).expect("send initial SYN");
+    let local_syn = segment::decode(&net, &buffer[..len]).expect("decode local SYN");
+    assert_eq!(local_syn.fields.flags & (SYN | ACK), SYN);
+    let peer_isn = 7000;
+    let peer_syn = build_seg(&peer_network, 80, 19027, peer_isn, 0, SYN, 4096, &[]);
+    let _ = host.take(&peer_network, &peer_syn, Syns::Taken, 110);
+    assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
+    assert!(host.rows[0].incarnation.ack_owed);
+    let bare_ack = build_seg(
+        &peer_network,
+        80,
+        19027,
+        peer_isn + 1,
+        local_syn.fields.sequence.wrapping_add(1),
+        ACK,
+        4096,
+        &[],
+    );
+    let _ = host.take(&peer_network, &bare_ack, Syns::Taken, 115);
+    assert_eq!(host.rows[0].incarnation.state, State::Established);
+    assert!(host.rows[0].incarnation.ack_owed);
+    let (len, net) = host.pull(&mut buffer, 115).expect("the owed ACK");
+    let reply = segment::decode(&net, &buffer[..len]).expect("decode the owed ACK");
+    assert_eq!(reply.fields.flags & (SYN | ACK), ACK);
+    assert_eq!(reply.fields.acknowledgment, peer_isn + 1);
+}
+
+/// RFC 5681 section 3.1's initial window for an SMSS of `mss`.
+fn rfc5681_initial_window(mss: u64) -> u64 {
+    if mss > 2190 {
+        2 * mss
+    } else if mss > 1095 {
+        3 * mss
+    } else {
+        4 * mss
+    }
+}
+
+/// A SYN with an MSS option of 1460 from the peer's port 22223.
+fn syn_with_mss(net: &Network, src_port: u16, dst_port: u16, seq: u32) -> Vec<u8> {
+    let out = Outgoing {
+        source_port: src_port,
+        destination_port: dst_port,
+        sequence: seq,
+        acknowledgment: 0,
+        flags: SYN,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            mss: Some(1460),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(net, &out, 0, 0).expect("header fits");
+    let mut buf = vec![0u8; hlen];
+    assert!(segment::write(net, &out, &[], hlen, &mut buf));
+    buf
+}
+
+/// RFC 5681 section 3.1: a Fragmentation Needed in SYN-RECEIVED lowers SMSS
+/// before any data is sent, and cwnd stays within the initial window of the
+/// new SMSS (3 * 1240 = 3720, not the 4380 of SMSS 1460), and at one SMSS
+/// after the SYN,ACK was lost.
+#[test]
+fn syn_received_path_mtu_keeps_cwnd_within_the_initial_window() {
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let frag_needed = fictionet_interface_datagrams::IcmpMessage {
+        kind: 3,
+        code: 4,
+        rest: [0, 0, 0x05, 0x00],
+    };
+    for lost in [false, true] {
+        let mut a = make_host(1, RESETS, 11);
+        a.listen(0, 8080, Bound::Any).expect("listen");
+        let syn = syn_with_mss(&peer_net, 22223, 8080, 5000);
+        let _ = a.take(&peer_net, &syn, Syns::Taken, 100);
+        let mut buf = [0u8; 256];
+        let (len, net) = a.pull(&mut buf, 100).expect("SYN,ACK");
+        let syn_ack = segment::decode(&net, &buf[..len]).expect("decode SYN,ACK");
+        assert_eq!(a.rows[0].incarnation.congestion.cwnd, 4380);
+        let mut now = 100;
+        if lost {
+            now = 3100;
+            let _ = a.pull(&mut buf, now).expect("SYN,ACK again");
+            assert_eq!(a.rows[0].incarnation.congestion.cwnd, 1460);
+        }
+        let _ = a.rows[0].icmp_error(frag_needed, false, syn_ack.fields.sequence);
+        let row = &a.rows[0];
+        assert_eq!(row.incarnation.state, State::SynReceived);
+        assert_eq!(row.incarnation.congestion.mss, 1240);
+        let bound = if lost {
+            1240
+        } else {
+            rfc5681_initial_window(1240)
+        };
+        assert_eq!(row.incarnation.congestion.cwnd, bound);
+        let ack = build_seg(
+            &peer_net,
+            22223,
+            8080,
+            5001,
+            syn_ack.fields.sequence.wrapping_add(1),
+            ACK,
+            4096,
+            &[],
+        );
+        let _ = a.take(&peer_net, &ack, Syns::Taken, now + 5);
+        assert_eq!(a.rows[0].incarnation.state, State::Established);
+        assert_eq!(a.rows[0].incarnation.congestion.cwnd, bound);
+    }
+}
+
+/// RFC 5681 section 3.1: a crossed SYN,ACK that agrees Timestamps in
+/// SYN-RECEIVED lowers SMSS by the option's 12 octets before any data is
+/// sent, and cwnd stays within the initial window of the new SMSS
+/// (3 * 1448 = 4344, not 4380).
+#[test]
+fn crossed_timestamps_keep_cwnd_within_the_initial_window() {
+    let mut host = make_host(1, RESETS, 195);
+    let network = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    host.connect(
+        0,
+        Ends {
+            network,
+            local_port: 19026,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("open active connection");
+    host.rows[0].set_timestamps(true);
+    let mut buffer = [0; 256];
+    let (len, net) = host.pull(&mut buffer, 100).expect("initial SYN");
+    let local_syn = segment::decode(&net, &buffer[..len]).expect("decode local SYN");
+    let offered = local_syn.options.timestamps.expect("timestamp offer");
+    let _ = host.take(
+        &peer_net,
+        &syn_with_mss(&peer_net, 80, 19026, 7000),
+        Syns::Taken,
+        110,
+    );
+    assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(host.rows[0].incarnation.congestion.cwnd, 4380);
+    let _ = host.pull(&mut buffer, 110).expect("crossing SYN,ACK");
+    let crossed = Outgoing {
+        source_port: 80,
+        destination_port: 19026,
+        sequence: 7000,
+        acknowledgment: local_syn.fields.sequence.wrapping_add(1),
+        flags: SYN | ACK,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            mss: Some(1460),
+            timestamps: Some(Timestamps {
+                value: 20,
+                echo: offered.value,
+            }),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(&peer_net, &crossed, 0, 0).expect("header fits");
+    let mut seg = vec![0u8; hlen];
+    assert!(segment::write(&peer_net, &crossed, &[], hlen, &mut seg));
+    let _ = host.take(&peer_net, &seg, Syns::Taken, 120);
+    let row = &host.rows[0];
+    assert_eq!(row.incarnation.state, State::SynReceived);
+    assert_eq!(row.incarnation.congestion.mss, 1448);
+    assert_eq!(
+        row.incarnation.congestion.cwnd,
+        rfc5681_initial_window(1448)
+    );
+}

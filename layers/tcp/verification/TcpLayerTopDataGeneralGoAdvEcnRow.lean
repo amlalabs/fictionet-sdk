@@ -346,6 +346,23 @@ theorem adv_reduction_window_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
 
 #print axioms adv_reduction_window_row
 
+/-- A previous congestion record gives the row's window and MSS. With an
+unestablished log there is no previous record to match. -/
+theorem adv_ecn_prior_window {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (before : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none) :
+    ∀ cv, congestionNow (entries inc.log) = some cv →
+      cv.cwnd = c.congestion.cwnd.val ∧ cv.smss = c.congestion.mss.val := by
+  intro cv observed
+  rcases before with established | absent
+  · obtain ⟨⟨old, read, cwnd, _, smss⟩, _⟩ := matched.cong_sync four established
+    rw [read] at observed
+    obtain rfl := Option.some.inj observed
+    exact ⟨cwnd, smss⟩
+  · rw [absent] at observed
+    cases observed
+
 /-- `RowMatchesInc.ecn_sync` of the processed row after an ACK that moves
 SND.UNA, for the record's new log `inc.log ++ .received x m :: (es0 ++
 optCwnd red t0)`: `es0` the receive's RTT sample, urgent report and congestion
@@ -366,15 +383,15 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
-    (hest : c.state = .Established)
-    (hestL : established inc.agreed inc.proto = true)
+    (hntw : c.state ≠ .TimeWait)
+    (before : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none)
     (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       UInt32.ofNat c'.send.una.val)
     (hxt : x.t = c.now.val)
     (hes0 : ∀ e ∈ es0, AdvQuiet e)
-    (hagr : c'.agreed = c.agreed) (hst : c'.state = .Established)
+    (hagr : c'.agreed = c.agreed)
     (huna : c.send.una.val ≤ c'.send.una.val)
     (hspan : c'.send.una.val - c.send.una.val < 2147483648)
     (hmax : c'.send.max = c.send.max)
@@ -387,13 +404,13 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max ∧
         congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: es0) = true))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
-    (hmono : c.ecn.timer_hold = true → c.timers.retransmit ≠ seq.FAR →
+    (hmono : c'.state ≠ .TimeWait → c.ecn.timer_hold = true → c.timers.retransmit ≠ seq.FAR →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val)
-    (h8 : c'.ecn.timer_hold = true → c'.timers.retransmit ≠ seq.FAR)
+    (h8 : c'.state ≠ .TimeWait → c'.ecn.timer_hold = true → c'.timers.retransmit ≠ seq.FAR)
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
       (entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd red t0))).rto ≤
         (c'.rtt.rto.val : Rat))
-    (hfloor : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+    (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
@@ -418,8 +435,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
   have hRW := adv_reduction_window_row (t0 := t0) hU huna' hes0 huna hspan hmax hcase hE
   unfold ReductionWindow at hRW
   rw [hent, hproto, hagrI, hmax] at hRW
-  rw [hent, hproto, hagrI, hagr, hmax, hst]
-  have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
+  rw [hent, hproto, hagrI, hagr, hmax]
   have hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly (proj (es0 ++ optCwnd red t0)) :=
     TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hrsR
   -- the protocol observers
@@ -463,7 +479,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       rw [hprojRs, show proj (optCwnd true t0 : List (Entry Msg)) = [.cwndReduced t0] from rfl,
         TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
   refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_, ?_,
-    fun _ hh => h8 hh, ?_, ?_, ?_⟩
+    h8, ?_, ?_, ?_⟩
   · -- ECN-Echo owed (RFC 3168 section 6.1.3)
     rw [eEce, hece, hact]
     by_cases hce : x.d.ceHonored = true
@@ -513,7 +529,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       exact TcpLayerTopDataGeneralGoSameAckFields.reducedThisWindow_snoc_cut _ _ _
         (Or.inl ⟨⟨t0, rfl⟩, hsig⟩)
   · -- the RFC 3168 hold at one segment of window
-    intro _ i y my hi hpr hecey hmay hred cv hcv hcw hnote
+    intro notTimeWait i y my hi hpr hecey hmay hred cv hcv hcw hnote
     by_cases hlt : i < (entries inc.log).length
     · have hi' : (entries inc.log)[i]? = some (.received y my) := by
         rw [List.getElem?_append_left hlt] at hi; exact hi
@@ -527,7 +543,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
           (by rw [List.length_append]; exact Nat.lt_of_lt_of_le hjlt (Nat.le_add_right _ _)) e'
           (by rw [List.getElem?_append_left hjlt]; exact hj))
       refine ⟨hhold h1, le_trans h2 ?_⟩
-      exact_mod_cast hmono h1 (o8 hntw h1)
+      exact_mod_cast hmono notTimeWait h1 (o8 hntw h1)
     · have hge : (entries inc.log).length ≤ i := Nat.le_of_not_lt hlt
       rcases Nat.eq_or_lt_of_le hge with heq | hgt
       · subst heq
@@ -543,12 +559,9 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
         have hng : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
             c.send.max.val ≤ c.ecn.reduced_until.val) := by
           intro g; rw [o7 g] at hred; cases hred
-        obtain ⟨⟨cv0, hcv0, hcw0, -, hsm0⟩, -⟩ := hm.cong_sync hft hestL
-        rw [hcv] at hcv0
-        injection hcv0 with hcv0
-        subst hcv0
+        obtain ⟨hcw0, hsm0⟩ := adv_ecn_prior_window hm hft before cv hcv
         have hfl : c.congestion.cwnd.val ≤ c.congestion.mss.val := by omega
-        obtain ⟨hh, hr⟩ := hfloor hecey hon hng hfl
+        obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng hfl
         refine ⟨hh, ?_⟩
         rw [rtoAtReaction_head_react _ _ _ _ _ hrsI, hxt]
         linarith
