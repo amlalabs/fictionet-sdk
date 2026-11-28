@@ -4216,6 +4216,39 @@ private theorem emptyOptionNotSome {α : Type} {value : α}
     (impossible : (none : Option α) = some value) : False := by
   cases impossible
 
+private theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (old : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (p : U8) (error : fictionet_interface_datagrams.Errored (Slice U8))
+    (recordId time limit : Nat) (pair : Lookup.Pair Address) (current : Option CongestionVars) :
+    let tags : List (Tagged Msg) :=
+      [⟨some pair, none, .entry (.icmp time (tcpErroredOf error))⟩,
+        ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
+        (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
+    let batch : List (CallsEv Msg) := .clockTick time :: tags.map (fun tag => .host (.conn recordId tag))
+    (tcpHostForm receiveBytes key).Allowed (l ++ batch) →
+      Kept (tcpHostForm receiveBytes key) tcpReading (l ++ batch) (h ++ [.below (.Upward (.Error p error))]) := by
+  intro tags batch allowed
+  refine ⟨allowed, ?_, ?_, ?_, ?_⟩
+  · rw [List.flatMap_append, old.below, tookBelow_append, List.nil_append]
+    cases current <;> simp [batch, tags, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below,
+      Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading]
+  · rw [List.flatMap_append, old.above, tookAbove_append, List.nil_append]
+    cases current <;> simp [batch, tags, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above,
+      Tagged.above, TcpProtoSpec.Ev.above, tookAbove]
+  · change List.Forall₂ tcpReading.up (ups (h ++ [.below (.Upward (.Error p error))]))
+      ((l ++ batch).flatMap CallsEv.up)
+    rw [ups_append, List.flatMap_append]
+    exact forall₂_append old.up (by
+      cases current <;> simp [batch, tags, ups, Calls.Ev.asUp, CallsEv.up, HostEv.up, Tagged.up,
+        TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen])
+  · change List.Forall₂ tcpReading.down (downs (h ++ [.below (.Upward (.Error p error))]))
+      ((l ++ batch).flatMap CallsEv.down)
+    rw [downs_append, List.flatMap_append]
+    exact forall₂_append old.down (by
+      cases current <;> simp [batch, tags, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down,
+        Tagged.down, TcpProtoSpec.Ev.down])
+
 set_option maxHeartbeats 600000 in
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -6418,32 +6451,18 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           have postKept : Kept (tcpHostForm config.receive_bytes key) tcpReading
                               (l ++ reductionTailCalls reported current)
                               (h ++ [.below (.Upward (.Error p e))]) := by
-                            refine ⟨⟨⟨csNext, nextReads⟩,
+                            apply kept_after_path_reduction hRel.kept p e (slotRecordId at_ row) t
+                              (reported.val - TcpLayerTopRowPathNative.rowIpHeader row) incPath.pair current
+                            change (tcpHostForm config.receive_bytes key).Allowed
+                              (l ++ reductionTailCalls reported current)
+                            refine ⟨⟨csNext, nextReads⟩,
                               by rw [owedLog]; exact hRel.kept.allowed.2.1,
                               by rw [reportLog]; exact hRel.kept.allowed.2.2.1,
                               postClock.non_decreasing,
                               unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
-                                (by cases current <;> simp [reductionTailCalls, reductionTailBatch, reductionTailTags, congestionTail]),
-                              hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
-                            · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
-                              cases current <;> simp [congestionTail, tcpHostForm, HostCalls.form, reductionTailCalls, reductionTailBatch, reductionTailTags,
-                                CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below,
-                                hostBelowToCalls, tookBelow, tcpReading]
-                            · rw [List.flatMap_append, hRel.kept.above, tookAbove_append, List.nil_append]
-                              cases current <;> simp [congestionTail, tcpHostForm, HostCalls.form, reductionTailCalls, reductionTailBatch, reductionTailTags,
-                                CallsEv.above, HostEv.above, Tagged.above, TcpProtoSpec.Ev.above, tookAbove]
-                            · change List.Forall₂ tcpReading.up (ups (h ++ [.below (.Upward (.Error p e))]))
-                                ((l ++ reductionTailCalls reported current).flatMap CallsEv.up)
-                              rw [ups_append, List.flatMap_append]
-                              exact forall₂_append hRel.kept.up (by
-                                cases current <;> simp [congestionTail, reductionTailCalls, reductionTailBatch, reductionTailTags, ups, Calls.Ev.asUp,
-                                  CallsEv.up, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen])
-                            · change List.Forall₂ tcpReading.down (downs (h ++ [.below (.Upward (.Error p e))]))
-                                ((l ++ reductionTailCalls reported current).flatMap CallsEv.down)
-                              rw [downs_append, List.flatMap_append]
-                              exact forall₂_append hRel.kept.down (by
-                                cases current <;> simp [congestionTail, reductionTailCalls, reductionTailBatch, reductionTailTags, downs, Calls.Ev.asDown,
-                                  CallsEv.down, HostEv.down, Tagged.down, TcpProtoSpec.Ev.down])
+                                (by cases current <;> simp [reductionTailCalls, reductionTailBatch,
+                                  reductionTailTags, congestionTail]),
+                              hostChallengeThrottleOk_without_host_limit rfl⟩
                           have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
                           have beforeChecks : TcpLayerTopFrameHostDue.ChangedNotBefore mem laws
                               final csNext ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
