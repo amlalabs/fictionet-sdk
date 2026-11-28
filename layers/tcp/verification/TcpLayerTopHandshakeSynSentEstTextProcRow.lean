@@ -399,28 +399,6 @@ end Idle
 
 /-! ## The per-slot clauses of the new row -/
 
-/-- RFC 6298 section 2.4 with RTO.min = 1 s and RTO.max = 60 s: a sample keeps
-the timeout in range. -/
-private theorem rto_after_observe (before after : fictionet_core.rtt.Tcp)
-    (cfg : fictionet_core.rtt.TcpConfig) (valid : (RttProofs.config cfg).Valid)
-    (sample : RttSpec.Tcp.Sample)
-    (config : cfg =
-      { granularity := 1#u64, initial_rto := 1000#u64,
-        minimum := 1000#u64, maximum := some 60000#u64 })
-    (floor : 1000 ≤ before.rto.val) (cap : before.rto.val ≤ 60000)
-    (run : RttProofs.tcp after = RttSpec.FiniteTcp.observe
-      ⟨RttProofs.config cfg, valid⟩ (RttProofs.tcp before) sample) :
-    1000 ≤ after.rto.val ∧ after.rto.val ≤ 60000 := by
-  have timeout := congrArg (fun state : RttSpec.FiniteTcp.State => state.rto) run
-  by_cases eligible : sample.Eligible
-  · simp only [RttSpec.FiniteTcp.observe, eligible, ↓reduceIte, RttSpec.FiniteTcp.measure,
-      RttSpec.Precision.timeout, config, RttProofs.config] at timeout
-    change after.rto.val = min (2^64) (min 60000 (max 1000 _)) at timeout
-    omega
-  · simp only [RttSpec.FiniteTcp.observe, eligible, ↓reduceIte] at timeout
-    change after.rto.val = before.rto.val at timeout
-    omega
-
 /-- `ProcRowOk` of the row `after` that a `<SYN,ACK>` with an acceptable ACK
 and URG, text or FIN leaves on the SYN-SENT row `row` of slot `at_` (the run
 of `arrive_syn_sent` on the row at the arrival's clock), for the record
@@ -683,7 +661,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       cases hs : row.incarnation.rtt.short_syn_timeout <;> simp [hs] at hr <;> omega
     rcases hobs with ⟨-, he⟩ | ⟨r, obs, valid, -, -, -, hrun'⟩
     · rw [he]; exact hd
-    · exact rto_after_observe dataRtt after.rtt row.incarnation.rtt_config valid obs hcfg hd.1
+    · exact TcpLayerTopHandshakeSynSentEstProcRow.observed_rto_range dataRtt after.rtt row.incarnation.rtt_config valid obs hcfg hd.1
         hd.2 hrun'
   ------------------------------------------------------------------
   -- The idle timers of the row before the text (`heard`, `arm_idle`).
