@@ -1410,9 +1410,9 @@ theorem retransmit_timeout_clears_sack_rfc
       obtain ⟨⟨e1, b4⟩, hecn, hcong⟩ := bind_ok_inv hcong
       rw [hecn_on] at hecn
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn)
-      obtain ⟨⟨b5, i3⟩, hcw, hcong⟩ := bind_ok_inv hcong
+      obtain ⟨b5, hcw, hcong⟩ := bind_ok_inv hcong
       simp only [↓reduceIte] at hcw
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcw)
+      obtain rfl := ok_inj hcw
       obtain ⟨_, -, hcong⟩ := bind_ok_inv hcong
       obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
       have hpair := ok_inj hcong
