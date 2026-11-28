@@ -1326,7 +1326,10 @@ theorem adv_cubic_record {B E : Type}
     (hcap : c.congestion.mss.val ≤ smssCap lcfg net inc.agreed
       (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
     (hcw_bound : c.congestion.cwnd.val < nw.cwnd.val →
-      nw.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∧
+      (nw.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
+        (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
+          nw.cwnd.val ≤ (cubicCaBounds inc.agreed
+            (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)).2)) ∧
       (c.congestion.ssthresh.val < c.congestion.cwnd.val →
         nw.cwnd.val ≤ (cubicCaBounds inc.agreed
           (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)).1)) :
@@ -1357,11 +1360,14 @@ theorem adv_cubic_record {B E : Type}
       hnew hep hrec ?_ ?_ ?_
     · show nw.ssthresh.val ≤ pc.ssthresh
       rw [hpss, hss]
-    · show nw.cwnd.val ≤ pc.cwnd + nw.mss.val
-      rw [hpcw, hms]
+    · show nw.cwnd.val ≤ pc.cwnd + nw.mss.val ∨ (cubicOn (entries inc.log) = true ∧
+        pc.ssthresh < pc.cwnd ∧ nw.cwnd.val ≤ (cubicCaBounds inc.agreed tr3).2)
+      rw [hpcw, hms, hpss]
       by_cases hlt : c.congestion.cwnd.val < nw.cwnd.val
-      · exact (hcw_bound hlt).1
-      · omega
+      · rcases (hcw_bound hlt).1 with hle | ⟨hss_lt, hle⟩
+        · exact Or.inl hle
+        · exact Or.inr ⟨hcub, hss_lt, hle⟩
+      · exact Or.inl (by omega)
     · intro _ hss_lt
       show nw.cwnd.val ≤ (cubicCaBounds inc.agreed tr3).1
       by_cases hlt : c.congestion.cwnd.val < nw.cwnd.val
@@ -1441,7 +1447,13 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
     (hncut : ¬ eceCut c sg)
     (hcw_bound : ∀ q (optUrg : Option Nat),
       c.congestion.cwnd.val < c'.congestion.cwnd.val →
-      c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∧
+      (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
+        (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
+          c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+            (entries inc.log ++
+              Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q
+                (sampOf c sg.stamps ack tv)) m ::
+              headEs c.now.val (rttOf c sg.stamps ack tv) optUrg)).2)) ∧
       (c.congestion.ssthresh.val < c.congestion.cwnd.val →
         c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
           (entries inc.log ++
@@ -1650,7 +1662,7 @@ theorem est_adv_cubic_reaction_ok_of_slow_start_or_no_grow
       hgo hrun hest hrfin hgeometry hfin hverd hbytes hlift hadv htv)
   rcases hcw with hle | ⟨hss_le, hgrow⟩
   · omega
-  · exact ⟨hgrow, fun hss_lt => by omega⟩
+  · exact ⟨Or.inl hgrow, fun hss_lt => by omega⟩
 
 /-- **Unified `AdvReactionOk` producer for either controller (Reno unconditionally, CUBIC under
 no growth or slow start)** outside fast recovery. -/

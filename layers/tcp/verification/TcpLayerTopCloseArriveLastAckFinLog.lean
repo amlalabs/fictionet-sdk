@@ -1641,7 +1641,11 @@ theorem witnessOptCong_ok {B E : Type}
     have hnew' : acksNew inc.agreed (proj (entries inc.log)) x = true := hnew
     refine ⟨Or.inl (Nat.zero_le _), ?_⟩
     simp only [hnc, Bool.false_eq_true, ↓reduceIte, hnew']
-    split_ifs <;> first | exact Nat.zero_le _ | exact ⟨Nat.zero_le _, Nat.zero_le _⟩
+    split_ifs <;>
+      first
+      | exact Nat.zero_le _
+      | exact ⟨Nat.zero_le _, Nat.zero_le _⟩
+      | exact ⟨Or.inl (Nat.zero_le _), Nat.zero_le _⟩
   · intro i j s n x0 m0 hij hj hgi hgj hre hss hy
     have hjL : j = (entries inc.log).length := by
       rcases Nat.lt_trichotomy j (entries inc.log).length with h | h | h
