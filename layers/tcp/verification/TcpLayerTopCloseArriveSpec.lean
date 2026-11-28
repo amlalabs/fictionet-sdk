@@ -1240,9 +1240,12 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair] at run
+        obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        simp only [uncurry_apply_pair] at run
         obtain ⟨agreed, agreeRun, run⟩ := TcpLayerArrive.bind_ok_inv run
-        simp only [TcpLayerArrive.crossing_recovery_readback, bind_ok] at run
+        obtain ⟨agreed', agreeRun', run⟩ := TcpLayerArrive.bind_ok_inv run
+        have hfin' : agreed'.incarnation.recv_cold.early_fin = agreed.incarnation.recv_cold.early_fin := by
+          split at agreeRun' <;> rw [← TcpLayerArrive.ok_inj agreeRun']
         obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
@@ -1257,7 +1260,8 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
         obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2
         obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ masked maskRun
         obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ prepared prepareRun
-        change agreed.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin
+        change agreed'.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin
+        rw [hfin']
         have retained : agreed.incarnation.recv_cold.early_fin = heard.incarnation.recv_cold.early_fin :=
           (reopen_agree_settings iR iM eR eM _ agreed mss scale seg.stamps sack shift agreeRun).2
         exact retained.trans (TcpLayerArrive.heard_ef iR iM eR eM { c with owes := true } heard c.now heardRun)
