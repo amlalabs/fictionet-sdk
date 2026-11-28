@@ -1095,7 +1095,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           apply bind_ok_congr (a := (sc1, sc2))
           · exact hsc_eq
           try simp only [uncurry_apply_pair]
-          apply bind_ok_congr (a := (c.incarnation.agreed, cg1, cwr1, red1,
+          apply bind_ok_congr (a := (c.incarnation.agreed, cg1, cwr1,
             { c.incarnation.cc with cubic := cb1 }, c.settings))
           · simp only [huna', not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
               ↓reduceIte]
