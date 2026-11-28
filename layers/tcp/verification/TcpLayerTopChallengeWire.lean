@@ -58,11 +58,10 @@ an open `challengeCountOk`, `challenge`, `hchallenge`, `twChallenge`, or
    `TcpLayerTopHandshakeSynRecvConnected`, `TcpLayerTopHandshakeSynRecvDue`):**
    - `synRecv_hchallenge_of_rowReads`, `synRecv_hchallenge_of_rowsInvPlus`,
      `synRecv_hnc_of_rowReads`, `synRecv_hnc_of_rowsInvPlus`.
-   - `synRecv_dispatch_of_rowReads`, `synRecv_dispatch_of_rowsInvPlus`,
+   - `synRecv_dispatch_of_rowsInvPlus`,
      `synRecv_dispatch_of_tcpTopInvPlus` (unconditionally discharging both
      `hchallenge` and `hnc` from `TcpTopInvPlus`).
-   - `connected_synRecv_of_routes_of_rowReads`,
-     `connected_synRecv_of_routes_of_tcpTopInvPlus` (unconditionally discharging
+   - `connected_synRecv_of_routes_of_tcpTopInvPlus` (unconditionally discharging
      both `hchallenge` and `hnc` from `TcpTopInvPlus`).
    - `synRecvDue_twChallenge_of_rowReads`,
      `synRecvDue_twChallenge_of_challengeCountFour`,
@@ -1491,7 +1490,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
       ⟨classified, -⟩ | crossing
     · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
         rw [hseg_hdr]
-      exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
+      exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
         hsr (((hRowsPlus.2 at_ row hslot).last inc hgl).2.1.synrecv_max hsr)
         hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
         hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg hopen hce' hgen
@@ -1639,54 +1638,6 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
     inputBytes sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses
     datagram ceRead ceEq below inputLocal returnRoute prepare sent (hco slot row selected state)
     hproc
-
-/-- **`connected_synRecv_of_routes` with `hchallenge` and `hnc` discharged from
-`RowReadsFour`.** -/
-theorem connected_synRecv_of_routes_of_rowReads
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (rel : TcpTopRel mem laws config key s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (unsent : SynRecvRoute mem laws config key s l h now
-      (fun row => row.send.max.val ≤ row.send.iss.val))
-    (due : SynRecvRoute mem laws config key s l h now
-      (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
-    (awaited : SynRecvRoute mem laws config key s l h now
-      (fun row => row.incarnation.send_cold.crossing = .Awaited))
-    (hco : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
-      ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      (cs (slotRecordId at_ row)).getLast? = some inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : SynRecvProcArm)
-    (reads : RowReadsFour laws) :
-    ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-      (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-      (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-      (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-      network_of src dst = ok (some net) →
-      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
-      syns_of dg = ok sy →
-      syn_ignored decoded.fields.flags sy net = ok false →
-      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
-      SlotSome mem s slot row → row.state = .SynReceived →
-      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
-  TcpLayerTopHandshakeSynRecvConnected.connected_synRecv_of_routes rel prepare unsent due awaited
-    (fun slot row selected state => by
-      obtain ⟨_, _, rows, _, _⟩ := rel.witness
-      have four : HasFourTuple row.state := by rw [state]; trivial
-      obtain ⟨inc, _, matched, _⟩ :=
-        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selected four
-      exact (reads l (slotRecordId slot row) row inc four matched).synrecv_max state)
-    hco
-    (fun _ _ _ hsr hawaited => synRecv_hnc_of_rowReads hsr hawaited reads)
-    hproc
-    (fun _ _ _ hsr => synRecv_hchallenge_of_rowReads hsr reads)
 
 /-- Discharge `SynRecvDueInputs.twChallenge` from `ChallengeCountFour`. -/
 theorem synRecvDue_twChallenge_of_challengeCountFour
@@ -1928,7 +1879,6 @@ end SynRecvDischarges
 #print axioms synRecv_dispatch_of_rowsInvPlus
 #print axioms synRecv_dispatch_of_tcpTopInvPlus
 #print axioms connected_synRecv_of_routes_of_tcpTopInvPlus
-#print axioms connected_synRecv_of_routes_of_rowReads
 #print axioms synRecvDue_twChallenge_of_challengeCountFour
 #print axioms synRecvDue_twChallenge_of_rowReads
 #print axioms synRecvDue_twChallenge_of_recordsInv
