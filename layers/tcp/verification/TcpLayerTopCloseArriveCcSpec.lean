@@ -624,6 +624,147 @@ theorem init_recovery_budget_total_spec {B E : Type}
         simp only [h, Bool.false_eq_true, ↓reduceIte, bind_ok]
   simp only [bind_ok, uncurry_apply_pair, lift, hi, hdf, hest, hi1, hbud]
 
+/-- The SYN octet `init_recovery_budget` leaves out of the flight (`syn_len`: SND.UNA is
+ISS with something outstanding). -/
+def recoverySynLen {B E : Type} (c : conn.Conn B E) (una next : U64) : Nat :=
+  if una.val = c.incarnation.send.iss.val ∧ una.val < next.val then 1 else 0
+
+/-- The FIN octet `init_recovery_budget` leaves out of the flight (`fin_len`: a sent FIN
+inside `[una, next)`). -/
+def recoveryFinLen {B E : Type} (c : conn.Conn B E) (una next : U64) : Nat :=
+  match c.incarnation.send.fin with
+  | .Sent p => if una.val ≤ p.val ∧ p.val < next.val then 1 else 0
+  | _ => 0
+
+theorem recoverySynLen_congr {B E : Type} {c d : conn.Conn B E}
+    (h : d.incarnation.send.iss = c.incarnation.send.iss) (una next : U64) :
+    recoverySynLen d una next = recoverySynLen c una next := by
+  unfold recoverySynLen; rw [h]
+
+theorem recoveryFinLen_congr {B E : Type} {c d : conn.Conn B E}
+    (h : d.incarnation.send.fin = c.incarnation.send.fin) (una next : U64) :
+    recoveryFinLen d una next = recoveryFinLen c una next := by
+  unfold recoveryFinLen; rw [h]
+
+/-- **The episode budget's value** (`init_recovery_budget`, RFC 5681 section 4.3): above one
+segment it is at most half the data flight (`flight` without the SYN and FIN octets) in
+`largest_flight_segment` units, rounded up, and `largest_flight_segment` is positive. -/
+theorem init_recovery_budget_value_spec {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (flight una next : U64) :
+    ∃ (bud : U64), arrive.Conn.init_recovery_budget iR iM eR eM c flight una next =
+      ok { c with incarnation.send_cold := { c.incarnation.send_cold with ep_seg_budget := bud,
+        ep_seg_sent := 0#u64, ep_partial := .NotYet } } ∧
+      (1 < bud.val → 0 < c.incarnation.send_cold.largest_flight_segment.val ∧
+        bud.val ≤ max (((flight.val - (recoverySynLen c una next + recoveryFinLen c una next) +
+          c.incarnation.send_cold.largest_flight_segment.val - 1) /
+            c.incarnation.send_cold.largest_flight_segment.val) / 2) 1) := by
+  unfold arrive.Conn.init_recovery_budget
+  let fl : U64 := match c.incarnation.send.fin with
+    | conn.Fin.Sent at' => if (at' >= una) && (at' < next) then 1#u64 else 0#u64
+    | _ => 0#u64
+  have hfl_le : fl.val ≤ 1 := by
+    dsimp only [fl]
+    cases c.incarnation.send.fin with
+    | None | Queued => dsimp; decide
+    | Sent at' => by_cases h : (at' >= una) && (at' < next) <;> simp only [h, Bool.false_eq_true, ↓reduceIte] <;> decide
+  have hfl_val : fl.val = recoveryFinLen c una next := by
+    dsimp only [fl, recoveryFinLen]
+    cases c.incarnation.send.fin with
+    | None => rfl
+    | Queued => rfl
+    | Sent at' =>
+      show (if (at' >= una) && (at' < next) then 1#u64 else 0#u64).val =
+        (if una.val ≤ at'.val ∧ at'.val < next.val then 1 else 0)
+      by_cases h : ((at' >= una) && (at' < next)) = true
+      · have hv : una.val ≤ at'.val ∧ at'.val < next.val := by
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+          exact ⟨h.1, h.2⟩
+        rw [if_pos h, if_pos hv]
+        all_goals rfl
+      · have hv : ¬ (una.val ≤ at'.val ∧ at'.val < next.val) := by
+          intro hv
+          apply h
+          simp only [Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨hv.1, hv.2⟩
+        rw [if_neg h, if_neg hv]
+        all_goals rfl
+  have hsyn_le : (UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))).val ≤ 1 := by
+    cases ((una = c.incarnation.send.iss) && (next > una)) <;> decide
+  have hsyn_val : (UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))).val =
+      recoverySynLen c una next := by
+    unfold recoverySynLen
+    cases hb : ((una = c.incarnation.send.iss) && (next > una))
+    · have hv : ¬ (una.val = c.incarnation.send.iss.val ∧ una.val < next.val) := by
+        intro hv
+        have hb' : ((una = c.incarnation.send.iss) && (next > una)) = true := by
+          simp only [Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨UScalar.eq_of_val_eq hv.1, hv.2⟩
+        rw [hb] at hb'
+        cases hb'
+      rw [if_neg hv]
+      all_goals decide
+    · have hv : una.val = c.incarnation.send.iss.val ∧ una.val < next.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
+        exact ⟨congrArg UScalar.val hb.1, hb.2⟩
+      rw [if_pos hv]
+      all_goals decide
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec
+    (UScalar.add_spec (x := UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))) (y := fl) (by
+      rw [u64_max_eq]; omega))
+  obtain ⟨df, hdf, hdfv⟩ := seq_sub0_spec flight i
+  have hest : ∃ est : U64,
+      (if c.incarnation.send_cold.largest_flight_segment > 0#u64 then do
+         let i1 ← c.incarnation.send_cold.largest_flight_segment - 1#u64
+         core.num.U64.saturating_add df i1 / c.incarnation.send_cold.largest_flight_segment
+       else ok 0#u64) = ok est ∧
+      (est.val = 0 ∨ (0 < c.incarnation.send_cold.largest_flight_segment.val ∧
+        est.val ≤ (df.val + c.incarnation.send_cold.largest_flight_segment.val - 1) /
+          c.incarnation.send_cold.largest_flight_segment.val)) := by
+    by_cases hpos : c.incarnation.send_cold.largest_flight_segment > 0#u64
+    · have hpv : 0 < c.incarnation.send_cold.largest_flight_segment.val := hpos
+      have h1v : (1#u64).val = 1 := rfl
+      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.sub_spec
+        (x := c.incarnation.send_cold.largest_flight_segment) (y := 1#u64) (by rw [h1v]; omega))
+      obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := core.num.U64.saturating_add df i1)
+        (y := c.incarnation.send_cold.largest_flight_segment) (by omega)
+      refine ⟨q, by simp only [hpos, ↓reduceIte, hi1, bind_ok, lift, hq], Or.inr ⟨hpv, ?_⟩⟩
+      rw [hqv]
+      apply Nat.div_le_div_right
+      rw [core.num.U64.saturating_add_val_eq]
+      have hsub := hi1v.1
+      rw [h1v] at hsub
+      omega
+    · exact ⟨0#u64, by simp [hpos], Or.inl rfl⟩
+  obtain ⟨est, hest, hestv⟩ := hest
+  obtain ⟨i1, hi1, hi1v⟩ := UScalar.div_spec (x := est) (y := 2#u64) (by decide)
+  obtain ⟨bud, hbud, hbudv⟩ := seq_max64_total i1 1#u64
+  refine ⟨bud, ?_, ?_⟩
+  · refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.send.fin, fl))).trans ?_
+    · dsimp only [fl]
+      cases c.incarnation.send.fin with
+      | None | Queued => rfl
+      | Sent at' =>
+        by_cases h : (at' >= una) && (at' < next) <;>
+          simp only [h, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    simp only [bind_ok, uncurry_apply_pair, lift, hi, hdf, hest, hi1, hbud]
+  · intro hgt
+    have h2v : (2#u64).val = 2 := rfl
+    have h1v : (1#u64).val = 1 := rfl
+    have hb : bud.val = max (est.val / 2) 1 := by rw [hbudv, hi1v, h2v, h1v]
+    rw [hb] at hgt
+    rw [hb]
+    rcases hestv with h0 | ⟨hpv, hle⟩
+    · rw [h0] at hgt
+      simp at hgt
+    · refine ⟨hpv, ?_⟩
+      have hdfv' : df.val = flight.val - (recoverySynLen c una next + recoveryFinLen c una next) := by
+        rw [hdfv, hiv, hsyn_val, hfl_val]
+      rw [hdfv'] at hle
+      exact max_le_max (Nat.div_le_div_right hle) (Nat.le_refl 1)
+
+#print axioms TcpLayerTopCloseArriveCcSpec.init_recovery_budget_value_spec
 #print axioms TcpLayerTopCloseArriveCcSpec.new_ack_total_spec
 #print axioms TcpLayerTopCloseArriveCcSpec.cubic_new_ack_total_spec
 #print axioms TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec
