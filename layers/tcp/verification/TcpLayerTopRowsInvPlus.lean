@@ -44,17 +44,62 @@ def RowRecords {Bf Rn : Type}
   RowRecovery row inc ∧ TcpLayerTopRowReads.RowReads row inc ∧
     TcpLayerTopRowPath.RowPathCong row inc ∧ TcpLayerTopRowSack.RowSackCong lwE row inc
 
+/-- The pre-reopen `RowRecords` clauses of a saved `TIME-WAIT` incarnation `sv`
+against `prev.log.dropLast` (the clauses not already recorded in `SavedTw` or
+`SavedEst`, which supply `sv.state = .TimeWait`, `sv.send.una = sv.send.max`,
+`sv.karn.active = false`, and `RtoEst`). -/
+structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat) : Prop where
+  probes_zero : sv.probes_unanswered = 0#u8
+  no_handoff : sv.retrans.first_handoff = .None
+  deferred_none : deferredRtoOrigin prev.agreed (entries prev.log.dropLast) = none
+  ecn_off_quiet : sv.agreed.ecn = .Off → sv.ecn.ece_owed = false
+  ecn_may_mark : sv.agreed.ecn = .On →
+    TcpProtoSpec.ecnMayMark (proj (entries prev.log.dropLast)) = true
+  challenge_window : sv.challenge.window_ms.val ≤ nowVal
+  challenge_count : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+    sv.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+      (tcpLocalConfigOf rb k) prev.agreed (entries prev.log.dropLast) sv.challenge.window_ms.val
+  probe_seen : sv.retrans.probe_seen = true ↔
+    ((withPrefix (proj (entries prev.log.dropLast))).any fun pe => match pe.2 with
+      | .sent x => isEffProbe prev.agreed pe.1 x.seg | _ => false) = true
+  probe_answered : sv.probe_answered = conn.Answered.Yes → sv.retrans.probe_seen = true
+  newreno_sync : sv.send.iss.val < sv.send.max.val →
+    (∀ e, newRenoRecoveryEnd prev.agreed (entries prev.log.dropLast) = some e →
+      e = UInt32.ofNat (sv.congestion.recover.val + 1) ∧
+      sv.send.una.val ≤ sv.congestion.recover.val + 1 ∧
+      sv.congestion.recover.val + 1 ≤ sv.send.max.val) ∧
+    (newRenoRecoveryEnd prev.agreed (entries prev.log.dropLast) = none →
+      sv.congestion.recover.val + 1 < sv.send.una.val)
+  limited_sync : established prev.agreed (proj (entries prev.log.dropLast)) = true →
+    (lossEpisode prev.agreed (entries prev.log.dropLast)).1 = none →
+    dupAcks prev.agreed (entries prev.log.dropLast) < 3 →
+    limitedSent prev.agreed (entries prev.log.dropLast) ≤ sv.send_cold.limited_sent.val
+  rto_sync : sv.send.iss.val < sv.send.max.val →
+    ∀ rp, rtoRecoveryPoint prev.agreed (entries prev.log.dropLast) = some rp →
+      rp = UInt32.ofNat (sv.congestion.recover.val + 1) ∧
+      sv.send.una.val ≤ sv.congestion.recover.val ∧
+      sv.congestion.recover.val + 1 ≤ sv.send.max.val
+  last_send_sync : ∀ t0,
+    TcpLayerTopRowRecovery.lastTextSendAt (entries prev.log.dropLast) = some t0 →
+    t0 ≤ sv.last_send.val
+
+theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
+    (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=
+  { h with challenge_window := Nat.le_trans h.challenge_window hle }
+
 /-- The TIME-WAIT incarnation a reopened SYN-RECEIVED row saved
 (`RowsInv.reopen_saved_sync`): its RTT estimator contains the spec's estimate
 after the TIME-WAIT log `prev` the reopen left behind, without that log's last
-entry (the reopening SYN), as `ReopenBody` reads `prev` (RFC 6298 section 2).
+entry (the reopening SYN), as `ReopenBody` reads `prev` (RFC 6298 section 2),
+and its pre-reopen `RowRecords` clauses hold (`SavedTwRecords`).
 `L` is the row's record. The restored TIME-WAIT row carries this estimator
 (`rtoEst_of_saved`). -/
 def SavedEst {Bf Rn : Type} (row : conn.Conn Bf Rn) (L : List (Inc Msg)) : Prop :=
   row.state = .SynReceived → row.reopen.from_tw = true →
     ∀ sv pre prev inc, row.reopen.saved = some sv → L = pre ++ [prev, inc] →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp sv.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate
+        (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate ∧
+      SavedTwRecords sv prev row.now.val
 
 /-- The records of `row` against its record `L`: the row records against the
 last log of `L`, if any (`last`), and the saved TIME-WAIT estimator against
@@ -320,14 +365,16 @@ theorem SavedEst.of_not_from_tw {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
 
 /-- The step keeps what `SavedEst` reads of the row: a SYN-RECEIVED row reopened
 from TIME-WAIT after the step was one before it, with the same saved
-incarnation. -/
+incarnation and a non-decreasing row clock. -/
 def ReopenKept {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop :=
   row'.state = .SynReceived → row'.reopen.from_tw = true →
-    row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row'.reopen.saved = row.reopen.saved
+    row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row'.reopen.saved = row.reopen.saved ∧
+      row.now.val ≤ row'.now.val
 
 theorem ReopenKept.of_same {row row' : conn.Conn Bf Rn}
-    (state : row'.state = row.state) (reopen : row'.reopen = row.reopen) : ReopenKept row row' :=
-  fun st ftw => ⟨state ▸ st, reopen ▸ ftw, by rw [reopen]⟩
+    (state : row'.state = row.state) (reopen : row'.reopen = row.reopen)
+    (now : row.now.val ≤ row'.now.val := by exact Nat.le_refl _) : ReopenKept row row' :=
+  fun st ftw => ⟨state ▸ st, reopen ▸ ftw, by rw [reopen], now⟩
 
 theorem ReopenKept.of_not_synReceived {row row' : conn.Conn Bf Rn}
     (h : row'.state ≠ .SynReceived) : ReopenKept row row' :=
@@ -339,19 +386,21 @@ theorem SavedEst.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {i
     (h : SavedEst row (init ++ [inc])) (kept : ReopenKept row row') :
     SavedEst row' (init ++ [inc']) := by
   intro st ftw sv pre prev inc0 hsv hL
-  obtain ⟨st0, ftw0, hs⟩ := kept st ftw
+  obtain ⟨st0, ftw0, hs, hnow⟩ := kept st ftw
   have hL' : init ++ [inc'] = (pre ++ [prev]) ++ [inc0] := by rw [hL]; simp
   have hinit : init = pre ++ [prev] := (List.append_inj' hL' rfl).1
   subst hinit
-  exact h st0 ftw0 sv pre prev inc (by rw [← hs]; exact hsv) (by simp)
+  have h0 := h st0 ftw0 sv pre prev inc (by rw [← hs]; exact hsv) (by simp)
+  exact ⟨h0.1, h0.2.mono hnow⟩
 
 /-- The saved estimator over a step that keeps the record and what
 `SavedEst` reads of the row. -/
 theorem SavedEst.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : SavedEst row L) (kept : ReopenKept row row') : SavedEst row' L := by
   intro st ftw sv pre prev inc0 hsv hL
-  obtain ⟨st0, ftw0, hs⟩ := kept st ftw
-  exact h st0 ftw0 sv pre prev inc0 (by rw [← hs]; exact hsv) hL
+  obtain ⟨st0, ftw0, hs, hnow⟩ := kept st ftw
+  have h0 := h st0 ftw0 sv pre prev inc0 (by rw [← hs]; exact hsv) hL
+  exact ⟨h0.1, h0.2.mono hnow⟩
 
 /-- The estimate a saved incarnation carries, read from `SavedEst`. -/
 theorem SavedEst.estimate {row : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {prev inc : Inc Msg}
@@ -360,7 +409,15 @@ theorem SavedEst.estimate {row : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {prev
     (hL : L = pre ++ [prev, inc]) :
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp sv.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate :=
-  h st ftw sv pre prev inc hsv hL
+  (h st ftw sv pre prev inc hsv hL).1
+
+/-- The pre-reopen `SavedTwRecords` a saved incarnation carries, read from `SavedEst`. -/
+theorem SavedEst.twRecords {row : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {prev inc : Inc Msg}
+    {sv : conn.Incarnation} (h : SavedEst row L) (st : row.state = .SynReceived)
+    (ftw : row.reopen.from_tw = true) (hsv : row.reopen.saved = some sv)
+    (hL : L = pre ++ [prev, inc]) :
+    SavedTwRecords sv prev row.now.val :=
+  (h st ftw sv pre prev inc hsv hL).2
 
 theorem LastRecords.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : ¬ HasFourTuple row.state) : LastRecords lwE row L :=

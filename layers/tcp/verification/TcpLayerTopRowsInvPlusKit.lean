@@ -32,17 +32,18 @@ its incarnation; its record gains the new log after the TIME-WAIT log
 last entry reads as the TIME-WAIT row's last log, so its `RtoEst` is the
 saved clause. -/
 
-/-- **The saved estimator at the reopen.** -/
+/-- **The saved estimator and pre-reopen `TIME-WAIT` records at the reopen.** -/
 theorem savedEst_of_reopen {row tw : conn.Conn Bf Rn} {L : List (Inc Msg)} {twInc : Inc Msg}
     (hrto : TcpLayerTopRowRecovery.RtoEst tw twInc) (four : HasFourTuple tw.state)
     (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt)
     (hprev : ∀ pre prev inc, L = pre ++ [prev, inc] →
-      prev.agreed = twInc.agreed ∧ entries prev.log.dropLast = entries twInc.log) :
+      prev.agreed = twInc.agreed ∧ entries prev.log.dropLast = entries twInc.log)
+    (htwRec : ∀ pre prev inc, L = pre ++ [prev, inc] → ∀ sv, row.reopen.saved = some sv →
+      SavedTwRecords sv prev row.now.val) :
     SavedEst row L := by
   intro _ _ sv pre prev inc hs hL
   obtain ⟨ha, he⟩ := hprev pre prev inc hL
-  rw [hsv sv hs, ha, he]
-  exact hrto four
+  exact ⟨by rw [hsv sv hs, ha, he]; exact hrto four, htwRec pre prev inc hL sv hs⟩
 
 /-- The TIME-WAIT log with one more event, without it, is the TIME-WAIT log. -/
 theorem extendLast_log_dropLast (c : Inc Msg) (e : Ev Msg) :
@@ -50,17 +51,67 @@ theorem extendLast_log_dropLast (c : Inc Msg) (e : Ev Msg) :
   show (c.carried ++ (c.own ++ [e])).dropLast = c.carried ++ c.own
   rw [← List.append_assoc]; simp
 
+/-- Every field of `SavedTwRecords` holds at `TIME-WAIT` reopen (`prev = extendLast twInc e`,
+`sv = tw.incarnation`, `tw.now.val ≤ nowVal`) directly from the `TIME-WAIT` row's `RowRecords`. -/
+theorem savedTwRecords_of_reopen {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    {tw : conn.Conn Bf Rn} {twInc : Inc Msg} {e : Ev Msg} {nowVal : Nat}
+    (old : RowRecords lwE tw twInc)
+    (htw : tw.state = .TimeWait)
+    (hunaMax : tw.send.una = tw.send.max)
+    (hnow : tw.now.val ≤ nowVal) :
+    SavedTwRecords tw.incarnation (TcpLayerTopRecoverable.extendLast twInc e) nowVal := by
+  have four : HasFourTuple tw.state := by rw [htw]; trivial
+  have hdrop : (TcpLayerTopRecoverable.extendLast twInc e).log.dropLast = twInc.log :=
+    extendLast_log_dropLast twInc e
+  have hag : (TcpLayerTopRecoverable.extendLast twInc e).agreed = twInc.agreed := rfl
+  have hno_hf : tw.retrans.first_handoff = .None := old.2.1.tw_no_handoff htw
+  refine
+    { probes_zero := old.2.1.tw_probes_zero htw
+      no_handoff := hno_hf
+      deferred_none := by rw [hag, hdrop]; exact (old.1.handoff_sync four hunaMax).2 hno_hf
+      ecn_off_quiet := old.2.1.ecn_off_quiet four
+      ecn_may_mark := by
+        rw [hdrop]
+        exact old.2.1.ecn_may_mark four (by rw [htw]; exact conn.State.noConfusion)
+      challenge_window := Nat.le_trans (old.2.1.challenge_sync four).1 hnow
+      challenge_count := fun rb k => by
+        rw [hag, hdrop]; exact (old.2.1.challenge_sync four).2 rb k
+      probe_seen := by
+        change tw.retrans.probe_seen = true ↔
+          ((withPrefix (proj (entries (TcpLayerTopRecoverable.extendLast twInc e).log.dropLast))).any
+            fun pe => match pe.2 with
+              | .sent x => isEffProbe (TcpLayerTopRecoverable.extendLast twInc e).agreed pe.1 x.seg
+              | _ => false) = true
+        rw [hag, hdrop]; exact (old.2.1.probe_sync four).1
+      probe_answered := (old.2.1.probe_sync four).2
+      newreno_sync := fun hlt => by rw [hag, hdrop]; exact old.1.newreno_sync four hlt
+      limited_sync := fun hest hloss hdup => by
+        rw [hag, hdrop] at hest hloss hdup ⊢
+        exact old.1.limited_sync four hest hloss hdup
+      rto_sync := fun hlt rp hrp => by
+        rw [hag, hdrop] at hrp; exact old.1.rto_sync four hlt rp hrp
+      last_send_sync := fun t0 ht0 => by
+        rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0 }
+
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
 theorem savedEst_of_reopen_extendLast {row tw : conn.Conn Bf Rn} {pre : List (Inc Msg)}
     {twInc inc' : Inc Msg} {e : Ev Msg}
     (hrto : TcpLayerTopRowRecovery.RtoEst tw twInc) (four : HasFourTuple tw.state)
-    (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt) :
+    (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt)
+    (htwRec : ∀ sv, row.reopen.saved = some sv →
+      SavedTwRecords sv (TcpLayerTopRecoverable.extendLast twInc e) row.now.val) :
     SavedEst row (pre ++ [TcpLayerTopRecoverable.extendLast twInc e, inc']) := by
-  refine savedEst_of_reopen hrto four hsv (fun pre0 prev inc0 hL => ?_)
-  obtain ⟨-, h2⟩ := List.append_inj' hL rfl
-  obtain rfl := (List.cons.inj h2).1
-  exact ⟨rfl, by rw [extendLast_log_dropLast]⟩
+  refine savedEst_of_reopen hrto four hsv (fun pre0 prev inc0 hL => ?_) (fun pre0 prev inc0 hL sv hs => ?_)
+  · obtain ⟨-, h2⟩ := List.append_inj' hL rfl
+    obtain rfl := (List.cons.inj h2).1
+    exact ⟨rfl, by rw [extendLast_log_dropLast]⟩
+  · obtain ⟨-, h2⟩ := List.append_inj' hL rfl
+    obtain rfl := (List.cons.inj h2).1
+    exact htwRec sv hs
 
 /-! ## The row records over a step that keeps the fields they read
 
@@ -350,7 +401,7 @@ theorem lastRecords_of_bump {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)} (x : U64)
     (hx : row.now.val ≤ x.val) (h : LastRecords lwE row L) :
     LastRecords lwE { row with now := x } L :=
-  h.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ r => rowRecords_of_bump x hx r)
+  h.of_kept (ReopenKept.of_same rfl rfl hx) (fun _ _ r => rowRecords_of_bump x hx r)
 
 /-- **The records over a step that moves only clocks** (`TcpLayerTopCloseFrame.Step`):
 every row of the new host is a row of the old one with a later clock, under the same logs. -/
