@@ -105,60 +105,7 @@ theorem LossFrame.trans {x y z : conn.Conn B E} (h1 : LossFrame x y) (h2 : LossF
   ⟨h2.1.trans h1.1, ColdKeep.trans h1.2.1 h2.2.1, h2.2.2.1.trans h1.2.2.1,
     h2.2.2.2.trans h1.2.2.2⟩
 
-/-- The recovery round's send count across an ACK step: kept, or the round
-ended there (`ep_round_check` sets it to zero; RFC 5681 section 4.3). -/
-def RoundKeep (c d : conn.Conn B E) : Prop :=
-  d.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨ d.send_cold.ep_seg_sent = 0#u64
-
-theorem RoundKeep.of_eq {c d : conn.Conn B E}
-    (h : d.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent) : RoundKeep c d := Or.inl h
-
-theorem RoundKeep.trans {c d e : conn.Conn B E} (h1 : RoundKeep c d) (h2 : RoundKeep d e) :
-    RoundKeep c e := by
-  rcases h2 with h2 | h2
-  · show _ ∨ _
-    rw [h2]; exact h1
-  · exact Or.inr h2
-
-/-- `ep_round_check` keeps the round's send count or ends the round. -/
-theorem ep_round_check_round {x d : conn.Conn B E} {covered : Bool}
-    (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) : RoundKeep x d := by
-  unfold arrive.Conn.ep_round_check at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  cases hrepair : x.incarnation.congestion.repair <;> rw [hrepair, bind_ok] at h <;>
-    simp only [lift, bind_ok, uncurry_apply_pair] at h <;>
-    (obtain ⟨_, _, h⟩ := bind_ok_inv h) <;> split at h <;> rw [← ok_inj h]
-  · exact Or.inr rfl
-  · exact Or.inl rfl
-  · exact Or.inr rfl
-  · exact Or.inl rfl
-
-/-- `ep_round_ack` keeps the round's send count or ends the round. -/
-theorem ep_round_ack_round {x d : conn.Conn B E} {ack : U64}
-    (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) : RoundKeep x d := by
-  unfold arrive.Conn.ep_round_ack at h
-  exact ep_round_check_round h
-
-/-- The SACK blocks keep the round's send count or end the round. -/
-theorem ingest_sack_blocks_round {x d : conn.Conn B E}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {insp l : Bool}
-    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack sack_len insp = ok (l, d)) :
-    RoundKeep x d := by
-  unfold arrive.Conn.ingest_sack_blocks at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s1, r1, cv, lr⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨rc, b⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, hs1, h⟩ := bind_ok_inv h
-  obtain ⟨self2, hs2, h⟩ := bind_ok_inv h
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM self1 _ hs2
-  split at hs1
-  · have h1 := ep_round_check_round hs1
-    exact h1
-  · rw [← ok_inj hs1]; exact Or.inl rfl
+open TcpLayerTopDataGeneralGoReactCong (RoundKeep ep_round_ack_round ingest_sack_blocks_round)
 
 theorem PartialAck.lf_right {c d e : conn.Conn B E} (h : PartialAck c d) (k : LossFrame d e) :
     PartialAck c e := by
