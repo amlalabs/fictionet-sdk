@@ -3261,6 +3261,109 @@ theorem zeroWindowRegime_of_row_snd_sync {B E : Type}
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
     exact ⟨fun hv => UScalar.eq_of_val_eq hv, fun hv => congrArg UScalar.val hv⟩
 
+/-- **No probe clock before our SYN is acknowledged.** `zeroWindowRegime`
+needs `synAcked` (Endpoint.lean, `zeroWindowRegime`), which only grows
+(`sndState_synAcked_append`), so no prefix of a log whose SYN is still
+unacknowledged is in the zero-window regime: the probe count never starts and
+no deferred origin carries a probe clock. -/
+theorem probeClock_none_of_synUnacked (a : Agreed) (y : UInt32) (tr : List (Entry Msg))
+    (hsa : (sndState a (proj tr)).synAcked = false) :
+    (probeTransmissions a tr y).2 = none ∧
+      ∀ o, deferredRtoOrigin a tr = some o → o.probe = none := by
+  induction tr using List.reverseRecOn with
+  | nil =>
+    refine ⟨rfl, fun o h => ?_⟩
+    have h0 : deferredRtoOrigin a ([] : List (Entry Msg)) = none := rfl
+    rw [h0] at h
+    cases h
+  | append_singleton init e ih =>
+    have hproj : proj (init ++ [e]) = proj init ++ proj [e] := List.filterMap_append
+    have hsa0 : (sndState a (proj init)).synAcked = false := by
+      cases h : (sndState a (proj init)).synAcked with
+      | false => rfl
+      | true =>
+        have ht := TcpProtoSpec.SendStream.sndState_synAcked_append a (proj init) (proj [e]) h
+        rw [← hproj, hsa] at ht
+        cases ht
+    obtain ⟨ihp, ihd⟩ := ih hsa0
+    have hz0 : zeroWindowRegime a (proj init) = false := by
+      unfold zeroWindowRegime; rw [hsa0]; rfl
+    have hz1 : zeroWindowRegime a (proj (init ++ [e])) = false := by
+      unfold zeroWindowRegime; rw [hsa]; rfl
+    -- one step of the probe count: kept or reset
+    have kp : (probeTransmissions a (init ++ [e]) y).2 = none ∨
+        probeTransmissions a (init ++ [e]) y = probeTransmissions a init y := by
+      unfold probeTransmissions
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      generalize List.foldl _ (0, none) (prefixes init) = prev
+      cases e with
+      | sent x m =>
+        dsimp only
+        rw [hz0]
+        exact Or.inr (by simp)
+      | received r m =>
+        dsimp only
+        split
+        · exact Or.inl rfl
+        · exact Or.inr rfl
+      | _ =>
+        dsimp only
+        split
+        · exact Or.inr rfl
+        · exact Or.inl rfl
+    -- one step of the deferred origin: kept, cleared, or a new origin without a probe clock
+    have kd : deferredRtoOrigin a (init ++ [e]) = deferredRtoOrigin a init ∨
+        deferredRtoOrigin a (init ++ [e]) = none ∨
+        ∃ t s syn, deferredRtoOrigin a (init ++ [e]) = some ⟨t, s, syn, none⟩ := by
+      unfold deferredRtoOrigin
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      generalize List.foldl _ none (prefixes init) = prev
+      cases e with
+      | lowerDeferred t s syn =>
+        dsimp only
+        rw [hz0]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        split
+        · exact Or.inr (Or.inr ⟨t, s, syn, rfl⟩)
+        · exact Or.inl rfl
+      | wire w =>
+        cases w with
+        | closed t c => exact Or.inr (Or.inl rfl)
+        | _ => exact Or.inl rfl
+      | received r m =>
+        dsimp only
+        rw [hz0, hz1]
+        split
+        · exact Or.inr (Or.inl rfl)
+        · split
+          · rename_i hzn
+            simp at hzn
+          · exact Or.inl rfl
+      | _ => exact Or.inl rfl
+    refine ⟨?_, fun o ho => ?_⟩
+    · rcases kp with h | h
+      · exact h
+      · rw [h]; exact ihp
+    · rcases kd with h | h | ⟨t, s, syn, h⟩
+      · rw [h] at ho; exact ihd o ho
+      · rw [h] at ho; cases ho
+      · rw [h] at ho
+        cases ho
+        rfl
+
+/-- `probeClock_none_of_synUnacked` for the probe clock itself. -/
+theorem rtoProbeSince_none_of_synUnacked (a : Agreed) (y : UInt32) (tr : List (Entry Msg))
+    (hsa : (sndState a (proj tr)).synAcked = false) :
+    rtoProbeSince a tr y = none := by
+  obtain ⟨hp, hd⟩ := probeClock_none_of_synUnacked a y tr hsa
+  unfold rtoProbeSince
+  dsimp only
+  cases ho : deferredRtoOrigin a tr with
+  | none => simp [hp]
+  | some o =>
+    have hnone := hd o ho
+    by_cases hq : (o.seq == y) = true <;> simp [Option.filter, hq, hnone, hp]
+
 /-- **`Fld.retrans_sync` of the processed row after an ACK that does not move
 SND.UNA**, on any state with a four-tuple other than TIME-WAIT, our SYN
 acknowledged (ISS < SND.UNA): the record's new last log is the old one with the
@@ -5346,6 +5449,8 @@ end Producers
 #print axioms same_ack_no_eceCut_not_fast_quietReaction_nil
 #print axioms est_same_ack_quiet_step_and_latch_of_no_eceCut
 #print axioms same_ack_ecn_sync_slice_cut
+#print axioms probeClock_none_of_synUnacked
+#print axioms rtoProbeSince_none_of_synUnacked
 #print axioms same_ack_ecn_sync_quiet_no_eceCut
 #print axioms est_same_ack_quiet_no_eceCut_procOut
 #print axioms same_ack_rtimer_armed_of_clock
