@@ -38,7 +38,7 @@ theorem firstReport_none_iff (r : conn.Conn Bf Rn) :
     firstReport r.reports = none ↔ rowPendingReports r = [] := by
   unfold firstReport rowPendingReports
   cases r.reports.close <;> cases r.reports.urgent <;> cases r.reports.icmp.active <;>
-    cases r.reports.r1 <;> simp
+    cases r.reports.r1 <;> by_cases ha : 0 < r.reports.abandoned.val <;> simp [ha]
 
 theorem take_report_pending
     (iR : core.convert.AsRef Bf (Slice U8)) (iM : core.convert.AsMut Bf (Slice U8))
@@ -63,7 +63,8 @@ theorem take_report_pending
       cases hu : c.reports.urgent <;>
       cases hi : c.reports.icmp.active <;>
       cases hr : c.reports.r1 <;>
-      simp [hpend, hc, hu, hi, hr, conn.IcmpReport.NONE, tcp_report_of,
+      by_cases ha : 0 < c.reports.abandoned.val <;>
+      simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, tcp_report_of,
         rowPendingReports, tcpReportOf] <;>
       (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf])
   obtain ⟨o, rs', htr', hprop⟩ := haux
@@ -79,9 +80,10 @@ theorem rowPendingReports_sameSlot_eq (r : conn.Conn Bf Rn) {a b : Report}
   unfold rowPendingReports at ha hb
   cases hc : r.reports.close <;> cases hu : r.reports.urgent <;>
     cases hi : r.reports.icmp.active <;> cases hr : r.reports.r1 <;>
-    simp [hc, hu, hi, hr] at ha hb <;>
-    rcases ha with rfl | rfl | rfl | rfl <;>
-    rcases hb with rfl | rfl | rfl | rfl <;>
+    by_cases hab : 0 < r.reports.abandoned.val <;>
+    simp [hc, hu, hi, hr, hab] at ha hb <;>
+    rcases ha with rfl | rfl | rfl | rfl | rfl <;>
+    rcases hb with rfl | rfl | rfl | rfl | rfl <;>
     simp [sameReportSlot] at hs ⊢
 
 end RowReports
