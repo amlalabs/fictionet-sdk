@@ -45,6 +45,25 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveCommon
 
+/-- A TIME-WAIT arrival consumed by the native host, with its event batch. -/
+def TimeWaitTaken {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (b : Bl) : Prop :=
+  let form := tcpHostForm config.receive_bytes key
+  ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
+    TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
+    form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
+
+theorem TimeWaitTaken.toArriveObl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} (taken : TimeWaitTaken mem laws config key s l h now b) :
+    ArriveObl mem laws config key s l h now b := by
+  obtain ⟨final, es, run, related, atTime, onTime⟩ := taken
+  exact ⟨.Done, final, run, trivial,
+    Or.inl ⟨es, related, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
 /-- The decoded transport destination passed the native group filter. -/
 def DestinationUnicast (b : Bl) : Prop :=
   ∀ proto dg src dst net, b = .Upward (.Transport proto dg) →
