@@ -526,7 +526,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       (peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true ∧
       (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
   | .syn_recv_crossing_offer => row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
-    passiveOpen inc.proto = false →
+    (ourSyns inc.proto).any (·.isInitialSyn) = true →
     (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
