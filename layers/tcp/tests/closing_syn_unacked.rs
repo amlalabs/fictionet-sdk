@@ -449,6 +449,8 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
     let _ = drain(&mut b, 10);
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     let stall = b.rows[0].incarnation.retrans.una_since;
+    // Give the inactive probe clock a value to verify the ACK clears only that clock.
+    b.rows[0].incarnation.retrans.probe_since = 7;
 
     // The peer's FIN at ACK = ISS, window 0: CLOSING, SND.UNA = ISS.
     let _ = b.take(
@@ -465,6 +467,7 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
     assert_eq!(b.rows[0].incarnation.send.window, 0);
     assert_ne!(b.rows[0].incarnation.cold_mask & COLD_TX, 0);
     assert_eq!(b.rows[0].incarnation.retrans.una_since, stall);
+    assert_eq!(b.rows[0].incarnation.retrans.probe_since, u64::MAX);
     let _ = drain(&mut b, 20);
 
     // The same ACK again, window 0: the stall clock does not move.
