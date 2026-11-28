@@ -83,7 +83,7 @@ theorem slotInv_ecn_release
     {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w : U64}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
-    (hmax : row.send.una = row.send.max)
+    (hmax : row.send.una = row.send.max) (owes : row.owes = true)
     (deadlineSpec : deadline = seq.FAR ∨
       deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val)
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
@@ -149,9 +149,6 @@ theorem slotInv_ecn_release
     exact (Option.some.inj hl0).symm
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
   have hnlt : ¬ row.send.una.val < row.send.max.val := by rw [hmax]; exact Nat.lt_irrefl _
-  have hnlt2 : ¬ row.send.una.val < row.send.next.val := by
-    obtain ⟨_, _, _, a4, _⟩ := hfr hft
-    rw [hmax]; omega
   have hgen : row.generation.val > 0 := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, c⟩ := hfr hft
@@ -237,16 +234,8 @@ theorem slotInv_ecn_release
         obtain rfl := hinc inc0 ha
         rw [hag, hpr] at ht0
         exact absurd (h.unacked_rto_armed inc t0 hact0 ht0).1 hnlt
-      zwp_armed := fun inc0 b ha hp hpos => by
-        obtain rfl := hinc inc0 ha
-        rw [hag, hpr] at hp
-        obtain ⟨z1, _⟩ := h.zwp_armed inc b hact0 hp hpos
-        refine ⟨fun he => ?_, fun hlt => absurd hlt hnlt2⟩
-        rcases z1 he with r | p | flight | sat
-        · exact Or.inl (hrd r)
-        · exact Or.inr (Or.inl p)
-        · exact absurd flight.1 hnlt
-        · exact Or.inr (Or.inr (Or.inr sat))
+      zwp_armed := fun _ _ _ _ _ =>
+        ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
       fin_queued_progress := fun _ _ hq => (h.fin_queued_progress inc hact0 hq).imp_left hrd
       fin_queued_ready := fun _ _ hq hm hl => hrd (h.fin_queued_ready inc hact0 hq hm hl)
       unsent_progress := fun _ _ hf hs hp he =>

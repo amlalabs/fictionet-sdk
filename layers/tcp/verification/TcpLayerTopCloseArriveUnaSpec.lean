@@ -1669,7 +1669,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
                 Nat.le_of_not_gt hc2
               simpa only [at_, rtoEq] using bound
             dsimp only [at_] at hc2
-            exact ⟨{ base with changed := true }, by simp only [noRearm, Bool.and_false, Bool.false_or, decide_eq_true_eq, hc2, ↓reduceIte] <;> rfl,
+            exact ⟨{ base with changed := true }, by simp only [noRearm, Bool.and_false, Bool.false_or, decide_eq_true_eq, hc2, ↓reduceIte]; rfl,
               self1.incarnation.timers, base.incarnation.retrans, self1.incarnation.outstanding_since,
               (by simp only [tailCold, hge, ↓reduceIte]; rfl), rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ _ => Or.inl ⟨rfl, deadlineLe⟩,
                 Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inr (Or.inl deadlineLe), fun p => (noPartial p).elim⟩⟩
