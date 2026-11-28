@@ -1643,7 +1643,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (l' := l') (es := es) (rest := rest)
     hR hRows hNB hDue (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
     hslot hcs_nm hmatch0 env hrecv hdec hsg hbts hrep hdisc hce hrst hsyn hack
-    hgo hrun hest hrfin hnoKept hfin hverd hurg hlift hadv hce_back samp hsamp m hx
+    hgo hrun hest hrfin hnoKept hfin hverd hlift hadv hce_back samp hsamp m hx
     (adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx) rfl rfl
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
     w_rto_hold w_karn_covered optRtt _ hes_split
@@ -2212,7 +2212,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
       env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded nativeFlight
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (selectedHold.symm.trans selectedAck))
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (selectedAck.symm.trans selectedHold))
   have finalRto : TcpLayerTopCloseSpec.connRtoU64 final = TcpLayerTopCloseSpec.connRtoU64 afterAck := by
     unfold TcpLayerTopCloseSpec.connRtoU64
     rw [rtt]
