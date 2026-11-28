@@ -650,7 +650,7 @@ theorem rowMatchesInc_noRoom
               k - (entries inc.log).length := by simp; omega
           rw [List.getElem?_eq_none hlen]
       refine ⟨e1, e2, e3, e4, e5, fun hpos => ⟨(e6 hpos).1, ?_⟩,
-        fun _ _ _ _ _ _ _ ⟨y, low, high, _⟩ _ => ?_⟩
+        fun _ _ _ _ _ _ _ _ ⟨y, low, high, _⟩ _ => ?_⟩
       · rw [List.append_assoc]; exact (e6 hpos).2.append_quiet hq
       rw [hunamax] at low
       exact (Nat.not_lt.mpr low high).elim
