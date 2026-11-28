@@ -5714,16 +5714,6 @@ def removeAnsweredRst (s : Segment) : List Reply → Option (List Reply)
     else (removeAnsweredRst s rest).map (.rst orig :: ·)
   | r :: rest => (removeAnsweredRst s rest).map (r :: ·)
 
-/- RFC 9293 §3.10.7.4 (Fifth, check the ACK field, SYN-RECEIVED STATE), verbatim:
-
-  -  If SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED state
-     and continue processing with the variables below set to:
-
-        SND.WND <- SEG.WND
-        SND.WL1 <- SEG.SEQ
-        SND.WL2 <- SEG.ACK
--/
-
 /-- The arrival `x`, processed after the log `p`, takes the connection out
 of SYN-RECEIVED into ESTABLISHED: the log is in SYN-RECEIVED and is
 established once `x` is on it, so `x` acknowledged our SYN (§3.10.7.4 fifth
