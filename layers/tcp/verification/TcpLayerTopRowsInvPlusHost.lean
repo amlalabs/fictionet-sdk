@@ -2451,7 +2451,7 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
     {row armed : conn.Conn Bf Rn} {inc : Inc Msg} {deadline wake : U64}
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (huna : row.send.una = row.send.max)
-    (hretx : row.timers.retransmit = seq.FAR)
+    (heldDeadline : row.ecn.timer_hold = true → deadline = row.timers.retransmit)
     (hnotTw : row.state ≠ .TimeWait)
     (hnotLis : row.state ≠ .Listen)
     (hshape : armed = { row with
@@ -2464,7 +2464,6 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
           if row.incarnation.send.window = 0#u64 then tU else row.incarnation.retrans.probe_since
           else row.incarnation.retrans.probe_since }
       incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } })
-    (hhold_dl : row.ecn.timer_hold = true → deadline.val = row.timers.retransmit.val)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.lowerDeferred tU.val (UInt32.ofNat row.send.una.val) (decide (row.send.una = row.send.iss))])
       inc.start.isReopened) :
@@ -2665,7 +2664,7 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
           rw [hca_eq, hmax_eq, hshape]
           exact h13
       ecn_sync := fun hft => by
-        obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, delayed, win⟩ := hm.ecn_sync (hst ▸ hft)
+        obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, delayed, win, bound⟩ := hm.ecn_sync (hst ▸ hft)
         rw [hproto, hent, hred, hshape]
         refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced,
           (fun hnt i x m hget hpr hece helig hred0 c hcn hcw hno => by
@@ -2677,10 +2676,13 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
                 (e'.ecnHoldExpiry? = none) := by
               intro j hij hjl e' hgj
               exact hno j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact hgj)
-            obtain ⟨hheld, hge⟩ := delayed (hst ▸ hnt) i x m hget hpr hece helig hred0 c hcn hcw hno0
+            have prior := delayed (hst ▸ hnt) i x m hget hpr hece helig hred0 c hcn hcw hno0
+            refine ⟨prior.1, ?_⟩
             rw [TcpLayerTopHandshakeReclaim.rtoAtReaction_snoc_nonReaction _ _ _ _ rfl hilt]
-            exact ⟨hheld, by change _ ≤ (deadline.val : Rat); rw [hhold_dl hheld]; exact hge⟩),
-          TcpLayerTopInv.reductionWindow_keep win
+            change _ ≤ (deadline.val : Rat)
+            rw [heldDeadline prior.1]
+            exact prior.2),
+          TcpLayerTopInv.reductionWindow_keep ⟨win, bound⟩
             (by unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl)
             hsn rfl rfl rfl rfl⟩
       urgent_sync := fun hft => by rw [hent, hurg, hproto, hshape]; exact hm.urgent_sync (hst ▸ hft)
@@ -2814,7 +2816,18 @@ private theorem deferred_row_arm_step_plus
     rw [heq, hfh] at hfh'; cases hfh'
   rcases hfields with heq | ⟨_, hfar, deadline, wake, hshape, hdl_val, hwake_val⟩
   · exact absurd heq hnot_eq
-  · have hfh_arm : armed.retrans.first_handoff = .Deferred := by rw [hshape]
+  · have heldDeadline (held : row.ecn.timer_hold = true) : deadline = row.timers.retransmit := by
+      apply UScalar.eq_of_val_eq
+      simpa only [held, ↓reduceIte] using hdl_val
+    let armRto := if row.ecn.timer_hold then seq.FAR.val else row.rtt.rto.val
+    have armDeadline : deadline.val = min (s.clock.val + armRto) seq.FAR.val := by
+      unfold armRto
+      rw [hdl_val]
+      split
+      · rw [hretx]
+        omega
+      · rfl
+    have hfh_arm : armed.retrans.first_handoff = .Deferred := by rw [hshape]
     have hnow_arm : armed.now = row.now := by rw [hshape]
     have hst_arm : armed.state = row.state := by rw [hshape]
     have hgen_arm : armed.generation = row.generation := by rw [hshape]
@@ -2998,8 +3011,7 @@ private theorem deferred_row_arm_step_plus
               simpa using huniq (by simpa using hp'))
             (fun _ _ _ _ _ h0 => by cases h0)
         have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev_ld]) nm armed inc' :=
-          rmi_snoc_lowerDeferred hrm huna hretx hnotTw hnotLis hshape
-            (fun h => by rw [hdl_val, if_pos h]) hno'
+          rmi_snoc_lowerDeferred hrm huna heldDeadline hnotTw hnotLis hshape hno'
         have hrec_armed : RowRecords (runsLaw laws) armed inc' := by
           obtain ⟨rec0, reads0, path0, sack0⟩ := hrowRec
           refine ⟨?_, ?_, ?_, ?_⟩
@@ -3029,17 +3041,9 @@ private theorem deferred_row_arm_step_plus
                 have issUna : row.send.iss.val ≤ row.send.una.val :=
                   (hold.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
                 TcpLayerTopRowRecovery.DeferredOriginRowInv.lowerDeferred (row := row)
-                  (rto := if row.incarnation.ecn.timer_hold = true then seq.FAR.val else row.incarnation.rtt.rto.val)
-                  old.syn_prefix_sync
+                  (rto := armRto) old.syn_prefix_sync
                   ⟨hlive, hnotLis, hnotTw⟩ hst_arm (by rw [hshape]) huna hfh_arm
-                  (by rw [hshape])
-                  (by
-                    rw [hshape]
-                    change deadline.val = _
-                    rw [hdl_val]
-                    split_ifs
-                    · rw [hretx]; omega
-                    · rfl)
+                  (by rw [hshape]) (by rw [hshape]; exact armDeadline)
                   hnoFlight hnoDef rfl hent
                   (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss hrm hft issUna
                     huna htrace)
@@ -3050,10 +3054,8 @@ private theorem deferred_row_arm_step_plus
                 rw [hshape] at hs ⊢
                 dsimp only at hs ⊢
                 apply UScalar.eq_of_val_eq
-                rw [hdl_val]
-                split_ifs
-                · exact congrArg UScalar.val hretx
-                · rw [hs]; omega)
+                rw [armDeadline, hs]
+                omega)
               (by rw [hshape])
           · refine
               { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same reads0.ka_off_probes
@@ -3172,9 +3174,13 @@ private theorem deferred_row_arm_step_plus
         have hslotInv_arm : TcpLayerTopTimersTickSlot.SlotInv laws config key cs' (l ++ [ev_ld])
             s_arm.clock s_arm.reports_owed s_arm.advice_owed at_ armed :=
           { row_now_le := by rw [hnow_arm]; exact hold.row_now_le
-            row_ecn_hold_clock := fun hft' hntw' hheld' _ =>
-              hold.row_ecn_hold_clock (hst_arm ▸ hft') (hst_arm ▸ hntw')
-                (by rw [hshape] at hheld'; exact hheld') hretx
+            row_ecn_hold_clock := by
+              intro four live held far
+              rw [hshape] at held far
+              change row.ecn.timer_hold = true at held
+              change deadline = seq.FAR at far
+              exact hold.row_ecn_hold_clock (hst_arm ▸ four) (hst_arm ▸ live) held
+                ((heldDeadline held).symm.trans far)
             reports_owed_sound := by rw [hshape]; exact hold.reports_owed_sound
             advice_owed_sound := by rw [hshape]; exact hold.advice_owed_sound
             cold_mask_sound := by
