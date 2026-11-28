@@ -1207,3 +1207,6 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 
 @[default_target]
 lean_lib TcpLayerTopRecordsPreservedNonArrive
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvGoCong
