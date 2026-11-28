@@ -305,3 +305,35 @@ fn full_close_breaks_only_in_fin_wait_2() {
             .all(|b| b.1 == 'A' && b.2 == State::FinWait2)
     );
 }
+
+/// ROW-LEVEL GAP, host bounded by the layer below: the ACK of the peer's FIN
+/// is owed (`arrive_fin`, arrive.rs:2448, no delayed-ACK timer) and the layer
+/// below answers `Later` for it (`deferred_chosen`, lib.rs:1681-1688: no
+/// deadline is armed for a pure ACK by `arm_deferred_first`, output.rs:1560-1568,
+/// and `owes` is cleared). The row waits with no deadline of its own;
+/// `Tcp::earliest_deferred` (lib.rs:1815) answers `FAR - 1`, so the bound is
+/// the layer below's own wake. Moving the clock clears the deferral
+/// (`clear_deferred`) and the ACK goes.
+#[test]
+fn deferred_owed_ack_has_no_deadline_of_its_own() {
+    let mut w = World::connected();
+    w.b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 2000];
+    let now = w.now;
+    let (n, _) = w.b.pull(&mut out, now).expect("B's FIN");
+    let _ = w.a.take_with_ce(&BA, &out[..n], Syns::Taken, false, now);
+    assert_eq!(w.a.rows[0].incarnation.state, State::CloseWait);
+    assert!(w.a.rows[0].incarnation.ack_owed);
+    assert!(w.a.choose(now).is_some());
+    w.a.deferred_chosen(now);
+    let a = &w.a.rows[0];
+    assert!(waiting(a));
+    assert_eq!(a.incarnation.timers.wake, FAR);
+    assert!(!a.owes);
+    assert!(!bounded(a), "the row-level clause fails");
+    assert_eq!(w.a.earliest(), FAR - 1);
+    let (_, _) =
+        w.a.pull(&mut out, now + 1)
+            .expect("the ACK goes once time moves");
+    assert!(!w.a.rows[0].incarnation.ack_owed);
+}
