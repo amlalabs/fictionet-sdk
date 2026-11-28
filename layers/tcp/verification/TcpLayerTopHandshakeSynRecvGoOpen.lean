@@ -635,8 +635,9 @@ theorem synRecv_go_ecn_sync
       TcpLayerTopDataGeneralGo.connRtoU64_val_far]
     by_cases fits : c'.rtt.rto.val ≤ seq.FAR.val
     · rw [Nat.min_eq_left fits]
-    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits))]
-      omega
+    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),
+        Nat.min_eq_right (Nat.le_add_left _ _), Nat.min_eq_right
+          (Nat.le_trans (Nat.le_of_lt (Nat.lt_of_not_ge fits)) (Nat.le_add_left _ _))]
   have hcut_of : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
       eceCut c sg := by
