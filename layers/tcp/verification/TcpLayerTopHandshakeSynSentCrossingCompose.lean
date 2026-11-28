@@ -949,7 +949,7 @@ theorem selected_crossing_awaited_reads {B E : Type}
 
 #print axioms selected_crossing_awaited_reads
 
-private theorem effProbeAny_crossing (a : Agreed) {p : List Event} {x : Rx}
+theorem effProbeAny_crossing (a : Agreed) {p : List Event} {x : Rx}
     (hnp : NoProc p) :
     TcpLayerTopRowReads.effProbeAny a p = false ∧
       TcpLayerTopRowReads.effProbeAny a (p ++ [.received x]) = false := by
@@ -1523,7 +1523,7 @@ theorem crossing_karn_before {B E : Type} {row after : conn.Conn B E} {inc : Inc
 
 /-- The crossing SYN adds no send, so the transmitted positions after Karn's
 active marker keep their order under any agreement fixed by the peer's SYN. -/
-private theorem crossing_karn_after {B E : Type} {row after : conn.Conn B E} {inc : Inc Msg}
+theorem crossing_karn_after {B E : Type} {row after : conn.Conn B E} {inc : Inc Msg}
     {a : Agreed} {x : Rx} {more : RecvMore}
     (old : TcpLayerTopRowRecovery.KarnAfter row inc)
     (state : row.state = .SynSent) (noProc : NoProc inc.proto)
