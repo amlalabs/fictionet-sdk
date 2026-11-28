@@ -2130,29 +2130,23 @@ def WithDeferredOriginInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
 
 /-- Initial host state returned by `Tcp.new` satisfies `DeferredOriginInv`. -/
 theorem deferredOriginInv_new {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (hBuf : Machines.Storage.SliceLawful
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    (_hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
+    (_hRuns : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
+    (_hRows : Machines.Storage.RowsLawful
       mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (hOwed : Machines.Storage.SliceLawful
+    (_hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (arenas : memory.Arenas M Bf Rn Rw Ow) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀)) :
+    (_start : Tcp.new mem config arenas key = ok (some s₀)) :
     DeferredOriginInv mem s₀ (fun _ => []) := by
-  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  have rows0 := (tcp_new_inv hBuf hRuns hRows hOwed config arenas key s₀ start).2.2.1
-  intro i row slot inc hlast
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := rows0.slot_wf i row slot
-  by_cases h4 : HasFourTuple row.state
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, inc0, hnone, _⟩ := hft h4
-    rw [hlast] at hnone; cases hnone
-  · simp at hlast
+  intro _ _ _ _ hlast
+  cases hlast
 
 /-- `Layer.unblocked` clears only `deferred_mask`, `deferred_at`, and `COLD_DEFERRED`,
 preserving `DeferredOriginInv` across all slots unconditionally. -/
@@ -2164,11 +2158,24 @@ theorem deferredOriginInv_unblocked {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopRel mem laws config key s' l h ∧
       DeferredOriginInv mem s' cs := by
-  obtain ⟨s', hu, hrel', hslot_eq, _⟩ := TcpLayerTopTimersDeferred.clear_deferred_spec hrel
-  refine ⟨s', hu, hrel', fun i row' slot' inc hlast => ?_⟩
-  rcases hslot_eq i row' slot' with ⟨row, slot, rfl⟩ | ⟨row, slot, hrow'_eq⟩
-  · exact hinv i row slot inc hlast
-  · have hi := hinv i row slot inc (by simpa only [slotRecordId, hrow'_eq] using hlast)
+  rw [TcpLayerTopTimersDeferred.unblocked_spec]
+  split
+  · obtain ⟨_, _, rows, _, _⟩ := hrel.witness
+    obtain ⟨count, counted, _⟩ := rows.count_ok
+    obtain ⟨t', native, _, hslot_eq⟩ := TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s
+      (fun _ => ⟨count, counted⟩)
+    obtain ⟨s', cleared, hrel'⟩ := TcpLayerTopTimersDeferred.clear_deferred_keeps hrel
+    obtain rfl := ok_inj (cleared.symm.trans native)
+    refine ⟨_, native, hrel', fun i row' slot' inc hlast => ?_⟩
+    obtain ⟨row, slot, rfl⟩ := (hslot_eq i row').mp slot'
+    obtain ⟨_, _, hrow'_eq⟩ := TcpLayerTopTimersDeferred.walkRow_eq
+      ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row
+    have hrecord : slotRecordId i
+        (TcpLayerTopTimersDeferred.walkRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row) =
+        slotRecordId i row := by
+      unfold slotRecordId
+      rw [hrow'_eq]
+    have hi := hinv i row slot inc (hrecord ▸ hlast)
     refine
       { unheld_deferred := fun h1 h2 h3 h4 h5 h6 => by
           rw [hrow'_eq] at h1 h2 h3 h4 h5 h6 ⊢
@@ -2186,6 +2193,7 @@ theorem deferredOriginInv_unblocked {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         idle_probe_sync := fun h4 huna hdef o ho => by
           rw [hrow'_eq] at h4 huna hdef ⊢
           exact hi.idle_probe_sync h4 huna hdef o ho }
+  · exact ⟨s, rfl, hrel, hinv⟩
 
 /-- Transport `DeferredOriginInv` across two host states sharing `cs` and slot fields. -/
 theorem deferredOriginInv_of_same_host {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -2259,8 +2267,10 @@ end CorePureDefs
 
 section PureProtocolAndRowHelpers
 
+variable {Bf Rn : Type}
+
 private theorem deferredRtoOrigin_snoc_closed (a : Agreed) (tr : List (Entry Msg))
-    (t : Nat) (c : CloseReason) :
+    (t : Nat) (c : CloseCause) :
     deferredRtoOrigin a (tr ++ [.wire (.closed t c)]) = none := by
   unfold deferredRtoOrigin
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -2271,78 +2281,61 @@ private theorem lt32_ne {s t : UInt32} (h : lt32 s t = true) : s ≠ t := by
   rw [← TcpProtoSpec.SerialEquivalence.lt32_eq] at h
   simp [TcpProtoSpec.Before.lt32] at h
 
-private theorem lt32_not_le32 {s t : UInt32} (h : lt32 s t = true) : le32 t s = false := by
-  rw [← TcpProtoSpec.SerialEquivalence.lt32_eq] at h
-  rw [← TcpProtoSpec.SerialEquivalence.le32_eq]
-  simp only [TcpProtoSpec.Before.le32, TcpProtoSpec.Before.lt32, Bool.or_eq_false_iff,
-    beq_iff_eq, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
-  have hne : t ≠ s := fun heq => by subst heq; simp at h
-  refine ⟨hne, ?_⟩
-  have hsub1 : (t - s).toNat < 2 ^ 31 := h.2
-  have hpos1 : 0 < (t - s).toNat := h.1
-  have hsum : (t - s).toNat + (s - t).toNat = 2 ^ 32 := by
-    have ht := t.toNat_lt
-    have hs := s.toNat_lt
-    have h1 := UInt32.toNat_sub t s
-    have h2 := UInt32.toNat_sub s t
-    have hne_n : s.toNat ≠ t.toNat := fun heq => hne (UInt32.toNat_inj.mp heq).symm
-    split_ifs at h1 h2 <;> omega
-  intro hlt
-  omega
-
 private theorem sndStep_received_synAcked_unchanged_of_earliest_same
     (a : Agreed) (tr : List (Entry Msg)) (rx : Rx) (rm : RecvMore) :
     let q := proj tr
     let qAfter := proj (tr ++ [.received rx rm])
     (earliestOutstanding a q).isSome = false ∨ earliestOutstanding a qAfter = earliestOutstanding a q →
     (sndState a qAfter).synAcked = (sndState a q).synAcked := by
-  intro q qAfter hor
-  have hproj : proj (tr ++ [.received rx rm]) = q ++ [.received rx] := by
-    simp [q, proj, Entry.event?]
-  dsimp only [qAfter]
-  rw [hproj, TcpProtoSpec.ZeroWindow.sndState_append]
-  set st := sndState a q
-  unfold sndStep
   dsimp only
-  split_ifs with hproc hsyn
-  · dsimp only
-    have hna : !(lt32 st.una rx.seg.header.ack && le32 rx.seg.header.ack st.nxt) = true := by
-      by_contra hcon
-      have hadv : lt32 st.una rx.seg.header.ack = true ∧ le32 rx.seg.header.ack st.nxt = true := by
-        simpa [Bool.and_eq_true] using Bool.not_not.mp hcon
-      have hiss : st.iss.isSome = true := by
-        simp only [Bool.and_eq_true] at hproc; exact hproc.2
-      have hne_nxt : st.una ≠ st.nxt := by
-        intro heq
-        rw [heq] at hadv
-        have hf := lt32_not_le32 hadv.1
-        rw [hadv.2] at hf; cases hf
-      have heo_before : earliestOutstanding a q = some st.una := by
+  intro stable
+  have projection : proj (tr ++ [.received rx rm]) = proj tr ++ [.received rx] := by
+    rw [TcpLayerTopDataRfc.proj_append]
+    rfl
+  rw [projection] at stable ⊢
+  let st := sndState a (proj tr)
+  let ack := rx.seg.header.ack
+  by_cases gate : (rx.d.action == .process && rx.seg.header.flags.ack && st.iss.isSome) = true
+  · have active : (rx.d.action = .process ∧ rx.seg.header.flags.ack = true) ∧ st.iss.isSome = true := by
+      simpa only [Bool.and_eq_true, beq_iff_eq] using gate
+    have stateAfter := TcpLayerTopCloseArriveOpenFinRfc.sndState_snoc_received_process_ack
+      a (proj tr) rx active.1.1 active.1.2 active.2
+    by_cases advances : (lt32 st.una ack && le32 ack st.nxt) = true
+    · exfalso
+      obtain ⟨ahead, bounded⟩ := Bool.and_eq_true_iff.mp advances
+      have outstanding : st.una ≠ st.nxt := by
+        intro equal
+        have behind := TcpProtoSpec.SendStream.lt32_of_le32 bounded
+        rw [← equal, ahead] at behind
+        cases behind
+      have before : earliestOutstanding a (proj tr) = some st.una := by
         unfold earliestOutstanding
-        change (if st.iss.isSome && st.una != st.nxt then some st.una else none) = some st.una
-        simp [hiss, hne_nxt]
-      rcases hor with hnone | heq_eo
-      · rw [heo_before] at hnone; cases hnone
-      · rw [hproj, TcpProtoSpec.ZeroWindow.sndState_append] at heq_eo
-        have heo_after : earliestOutstanding a (q ++ [.received rx]) =
-            if rx.seg.header.ack != st.nxt then some rx.seg.header.ack else none := by
-          unfold earliestOutstanding sndStep
-          dsimp only
-          change (let st1 := _; if st1.iss.isSome && st1.una != st1.nxt then some st1.una else none) = _
-          simp only [hproc, ↓reduceIte, hadv.1, hadv.2, Bool.and_self, hiss, Bool.true_and]
-          rfl
-        rw [heo_before] at heq_eo
-        dsimp only [q] at heo_after
-        rw [heo_after] at heq_eo
-        split_ifs at heq_eo with hne_ak
-        · have heq_u := Option.some.inj heq_eo
-          exact absurd heq_u.symm (lt32_ne hadv.1)
-        · cases heq_eo
-    have hadv_f : (lt32 st.una rx.seg.header.ack && le32 rx.seg.header.ack st.nxt) = false := by
-      cases hc : (lt32 st.una rx.seg.header.ack && le32 rx.seg.header.ack st.nxt) <;> simp_all
-    simp [hadv_f]
-  · rfl
-  · rfl
+        change (if st.iss.isSome && st.una != st.nxt then some st.una else none) = _
+        simp [active.2, outstanding]
+      rcases stable with none | same
+      · rw [before] at none
+        cases none
+      · have after : earliestOutstanding a (proj tr ++ [.received rx]) =
+            (if ack != st.nxt then some ack else none) := by
+          unfold earliestOutstanding
+          rw [stateAfter]
+          change (if st.iss.isSome && (if lt32 st.una ack && le32 ack st.nxt then ack else st.una) != st.nxt
+            then some (if lt32 st.una ack && le32 ack st.nxt then ack else st.una) else none) = _
+          simp only [active.2, advances, Bool.true_and, ↓reduceIte]
+        rw [before, after] at same
+        split at same
+        · exact lt32_ne ahead (Option.some.inj same).symm
+        · cases same
+    · have stopped : (lt32 st.una ack && le32 ack st.nxt) = false := Bool.eq_false_of_not_eq_true advances
+      rw [stateAfter]
+      change (st.synAcked || (st.iss == some st.una && (lt32 st.una ack && le32 ack st.nxt))) = st.synAcked
+      simp [stopped]
+  · rw [TcpProtoSpec.ZeroWindow.sndState_append]
+    change (sndStep a st (proj tr, .received rx)).synAcked = st.synAcked
+    unfold sndStep
+    dsimp only
+    rw [ite_eq_right gate]
+    split <;> rfl
 
 private theorem deferredRtoOrigin_snoc_received_eq (a : Agreed) (tr : List (Entry Msg))
     (rx : Rx) (rm : RecvMore) :
@@ -2369,27 +2362,28 @@ private theorem syn_prefix_sync_snoc_received (a : Agreed) (tr : List (Entry Msg
   rcases prefix_snoc_iff hpre with hp | rfl
   · exact hsync pre hp o ho
   · rw [deferredRtoOrigin_snoc_received_eq] at ho
-    split_ifs at ho with h1 h2 h3
+    split at ho
     · cases ho
-    · cases ho
-    · have hnone : (earliestOutstanding a (proj tr)).isSome = false := by
-        cases hc : (earliestOutstanding a (proj tr)).isSome <;> simp_all
-      have hs := sndStep_received_synAcked_unchanged_of_earliest_same a tr rx rm (Or.inl hnone)
-      obtain ⟨o0, ho0, hoeq⟩ := Option.map_eq_some_iff.mp ho
-      subst o
-      simpa [hs] using hsync tr (List.prefix_refl _) o0 ho0
-    · have hsame : (earliestOutstanding a (proj tr)).isSome = false ∨
+    · rename_i unchanged
+      have stays : (earliestOutstanding a (proj tr)).isSome = false ∨
           earliestOutstanding a (proj (tr ++ [.received rx rm])) = earliestOutstanding a (proj tr) := by
-        by_cases hbf : (earliestOutstanding a (proj tr)).isSome = true
-        · right
-          simp only [hbf, Bool.true_and, bne_eq_false_iff_eq, Bool.not_eq_true] at h1
-          exact h1
-        · left; cases hc : (earliestOutstanding a (proj tr)).isSome <;> simp_all
-      have hs := sndStep_received_synAcked_unchanged_of_earliest_same a tr rx rm hsame
-      simpa [hs] using hsync tr (List.prefix_refl _) o ho
+        cases live : (earliestOutstanding a (proj tr)).isSome with
+        | false => exact Or.inl rfl
+        | true =>
+          right
+          simpa only [live, Bool.true_and, bne_eq_false_iff_eq, Bool.not_eq_true] using unchanged
+      have old := sndStep_received_synAcked_unchanged_of_earliest_same a tr rx rm stays
+      split at ho
+      · split at ho
+        · cases ho
+        · obtain ⟨origin, observed, rfl⟩ := Option.map_eq_some_iff.mp ho
+          rw [old]
+          exact hsync tr (List.prefix_refl _) origin observed
+      · rw [old]
+        exact hsync tr (List.prefix_refl _) o ho
 
 private theorem syn_prefix_sync_snoc_closed (a : Agreed) (tr : List (Entry Msg))
-    (t : Nat) (c : CloseReason)
+    (t : Nat) (c : CloseCause)
     (hsync : ∀ pre, pre <+: tr → ∀ o, deferredRtoOrigin a pre = some o →
       o.syn = !(sndState a (proj pre)).synAcked) :
     ∀ pre, pre <+: tr ++ [.wire (.closed t c)] → ∀ o, deferredRtoOrigin a pre = some o →
@@ -2400,10 +2394,10 @@ private theorem syn_prefix_sync_snoc_closed (a : Agreed) (tr : List (Entry Msg))
   · rw [deferredRtoOrigin_snoc_closed] at ho; cases ho
 
 private theorem deferredRtoOrigin_snoc_closed_none (a : Agreed) (tr : List (Entry Msg))
-    (t : Nat) (c : CloseReason) (pre : List (Entry Msg))
+    (t : Nat) (c : CloseCause) (pre : List (Entry Msg))
     (hpre : pre <+: tr ++ [.wire (.closed t c)]) :
     ∀ o, deferredRtoOrigin a pre = some o →
-      (∃ hp : pre <+: tr, True) := by
+      (∃ _hp : pre <+: tr, True) := by
   intro o ho
   rcases prefix_snoc_iff hpre with hp | rfl
   · exact ⟨hp, trivial⟩
@@ -2434,6 +2428,11 @@ private theorem deferredOriginRowInv_of_fields {row row' : conn.Conn Bf Rn}
     rw [hag, hlog, nonTimerProtoMut_append_deferredOrigin inc.agreed es (entries inc.log) hes] at ho
     rw [hst] at h4; rw [hsend] at huna ⊢; rw [hfh] at hdef; rw [hprobe]
     exact hinv.idle_probe_sync h4 huna hdef o ho
+
+private theorem deferredRtoOrigin_none_of_clean (a : Agreed) (tr : List (Entry Msg))
+    (clean : ∀ e ∈ tr, NonTimerProtoMut e) : deferredRtoOrigin a tr = none := by
+  have kept := nonTimerProtoMut_append_deferredOrigin a tr [] clean
+  simpa [deferredRtoOrigin, prefixes, prefixesAux] using kept
 
 private theorem deferredOriginRowInv_fresh_open {row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     (hclean : ∀ e ∈ entries inc'.log, NonTimerProtoMut e)
@@ -2491,7 +2490,7 @@ private theorem syn_prefix_sync_append_general (a : Agreed) (es base : List (Ent
 
 private theorem deferredOriginRowInv_timeWait_enter {row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     (hst : row'.state = .TimeWait)
-    (hret : row'.timers.retransmit = seq.FAR)
+    (_hret : row'.timers.retransmit = seq.FAR)
     (hfh : row'.retrans.first_handoff = .None)
     (hsync : ∀ pre, pre <+: entries inc'.log → ∀ o, deferredRtoOrigin inc'.agreed pre = some o →
       o.syn = !(sndState inc'.agreed (proj pre)).synAcked) :
@@ -2506,6 +2505,8 @@ private theorem deferredOriginRowInv_timeWait_enter {row' : conn.Conn Bf Rn} {in
 end PureProtocolAndRowHelpers
 
 section HostCallsAndPullPreservation
+
+variable {Bf Rn : Type}
 
 /-- **Phase 4 / Host (`Tcp.pull_report`):** preserves `DeferredOriginRowInv`. -/
 theorem deferredOriginRowInv_pull_report {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
