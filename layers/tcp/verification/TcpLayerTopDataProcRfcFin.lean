@@ -78,8 +78,7 @@ theorem receiveQueueOk_open_fin_offered (a : Agreed) (p : List Event) (r : Rx)
   have hsl : r.seg.segLen = r.seg.data.length + 1 := by simp [Segment.segLen, hnosyn, hfin]
   have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
     ofNat32_lifted_eq nxt r.seg.header.seq hnxt_ge
-  generalize lifted nxt r.seg.header.seq.toNat = pos at hadd hpos_mod hfin_lo hfin_hi hnxt'_lt
-    hcov hstop hq
+  generalize lifted nxt r.seg.header.seq.toNat = pos at hadd hpos_mod hfin_lo hfin_hi hnxt'_lt hcov hstop hq
   have hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) =
       UInt32.ofNat (pos + r.seg.data.length) := by
     rw [hsl, Nat.add_sub_cancel, ← hpos_mod, ofNat32_add_eq]
