@@ -1641,7 +1641,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
 
 /-! ## Master `TcpTopRel` + `At` + `OnTime` step for non-process open-row arrivals -/
 
-private theorem incReopens_snoc_last_nonProcess {Secret : Type}
+theorem incReopens_snoc_last_nonProcess {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {init : List (Inc Msg)} {last : Inc Msg} {x : Rx} {m : RecvMore}
     (hreop : IncReopens cfgOf secret tolPpm (init ++ [last]))
