@@ -151,9 +151,6 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
-    (hsndStay : c.send.una = c.send.iss → c'.send.una = c.send.una →
-      Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
-        (procInc inc (Entry.received x m :: es)))
     (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es))) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
@@ -174,7 +171,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
   have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
-    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hnotw hes hclk hr_names hreads hsndStay
+    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hnotw hes hclk hr_names hreads
     { no_pending_obl := rest.no_pending_obl
       ts_sync := rest.ts_sync
       cong_sync := rest.cong_sync
