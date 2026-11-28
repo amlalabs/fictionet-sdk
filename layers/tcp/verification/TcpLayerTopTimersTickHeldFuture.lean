@@ -518,7 +518,9 @@ theorem rowRecords_of_held_future
       (ack = ready.ack_owed ∧ ackAt = ready.timers.ack))
     (hrow1 : row1 = { ready with
       incarnation.ack_owed := ack,
-      incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } }) :
+      incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } })
+    (hdef : row.retrans.first_handoff = .Deferred)
+    (hret : row.timers.retransmit ≠ seq.FAR) :
     RowRecords lwE row1 inc ∧ ReopenKept row row1 := by
   obtain ⟨f1, _, f3, _, _, _, f7, _, _, f10, f11, f12, f13, f14, _, f16, _, _, f19, f20, _⟩ :=
     idleKept_fields hk
@@ -628,6 +630,17 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have horigin (old : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc) :
+      TcpLayerTopRowRecovery.DeferredOriginRowInv row1 inc :=
+    { unheld_deferred := fun _ _ _ _ _ _ => by rw [hretrans]; exact hdef
+      flight_no_handoff := fun hfl => by
+        rw [hsend] at hfl; rw [hretrans]; exact old.flight_no_handoff hfl
+      non_live_no_handoff := fun hnl => by
+        rw [hstate] at hnl; rw [hretrans]; exact old.non_live_no_handoff hnl
+      syn_prefix_sync := old.syn_prefix_sync
+      idle_probe_sync := fun h4 huna hd o ho => by
+        rw [hstate] at h4; rw [hsend] at huna ⊢; rw [hretrans] at hd ⊢
+        exact Or.inl (old.probe h4 huna hd hret o ho) }
   have hrec' : RowRecords lwE row1 inc :=
     rowRecords_of_append_finAckOwed (es := []) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
@@ -652,6 +665,7 @@ theorem rowRecords_of_held_future
       (congrArg conn.SendCold.ts_bytes_at hsendCold)
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old hstate (by rw [hsend])
         (by rw [hsend]) (by rw [hbuf]))
+      horigin
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords
@@ -938,7 +952,11 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           rw [hrow1, hr2eq]; exact m9)
         hrowClock)
       (fun inc _ hrec0 =>
-        (rowRecords_of_held_future hrec0 hnow_le hk_row hr2eq (tick_ack_cases hack_s) hrow1).1)
+        (rowRecords_of_held_future hrec0 hnow_le hk_row hr2eq (tick_ack_cases hack_s) hrow1
+          held.2 (fun hfar => by
+            have hlt := held.1.2.2.2.1.2
+            rw [hfar] at hlt
+            exact Nat.lt_irrefl _ hlt)).1)
   exact ⟨hRel', hRows', hNb', hDue', hrec_step, ⟨pre0, inc0, hcs0⟩, g2, g3, g1⟩
 
 /-- The `heldFuture` arrival tick step with exact slot write-back, frame, and `RecordsInv`. -/
