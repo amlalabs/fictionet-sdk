@@ -431,7 +431,8 @@ def CloseGoStep : Prop :=
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInvPlus mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l → NotBeforeInv mem laws s cs l →
+    DueInv mem laws s cs l →
     SlotSome mem s at_ c →
     (c.state = .Closing ∨ c.state = .LastAck) →
     cs (slotRecordId at_ c) = init ++ [inc] →
