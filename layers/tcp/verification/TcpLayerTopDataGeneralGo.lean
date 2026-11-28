@@ -1551,7 +1551,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
   have hflight : c.send.una.val < c.send.max.val := by
     have h := hdup
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    have hlt : before.send.una.val < before.send.max.val := h.2
+    have hlt : before.send.una.val < before.send.max.val := h.1.2
     simpa only [hbefore_una, hbefore_max] using hlt
   obtain ⟨hol, hthree, hnor, hpnone, hflightLog, hprev⟩ :=
     third_duplicate_ack_loss_trigger lwB lwE (m := m) (optUrg := optUrg) env hm hft hest

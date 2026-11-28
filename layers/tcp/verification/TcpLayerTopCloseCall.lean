@@ -1003,11 +1003,16 @@ private theorem rowRecords_snoc_close
         rw [List.mem_singleton] at he
         subst he
         exact ⟨nofun, nofun⟩)
-  · exact sack.of_append (fun _ => four0) (by rw [sacked]) log
+  · exact sack.of_append (fun _ => four0) (by rw [sacked]) agreed log
       (fun e he _ => by
         rw [List.mem_singleton] at he
         subst he
         exact nofun)
+      (fun e he _ _ => by
+        rw [List.mem_singleton] at he
+        subst he
+        exact nofun)
+      una (by rw [smax]) (by rw [sacked])
 
 end
 
@@ -1905,7 +1910,15 @@ private theorem call_close_sync
     row_now_le := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq']; exact hXle
-      · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle }
+      · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
+    row_ecn_hold_clock := fun j r' hsl => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · intro _ _ hh hfar
+        rw [hr1_eq'] at hh hfar
+        have hntw0 : r.state ≠ .TimeWait := by
+          rcases hsync_st with hst | hst | hst <;> simp [hst]
+        exact (hc.row_ecn_hold_clock nm.row r hslI hft_r0 hntw0 hh hfar).trans hle
+      · exact (hc.row_ecn_hold_clock j r' hsl0).clock_mono hle }
   have hq' : HostQueueInv mem laws s' (l ++ es) := {
     owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
       fun n en hm0 => by
@@ -2313,7 +2326,7 @@ private theorem call_close_sync
             rcases hdisj with h | h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+            · exact Or.inr (Or.inr (h.clock_mono hle))
         zwp_armed := fun j r' c b0 hact hpw hlen0 => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · exact ⟨fun _ => Or.inl (Or.inl (by rw [hr1_eq'])), fun _ => Or.inl (Or.inl (by rw [hr1_eq']))⟩
@@ -2323,11 +2336,11 @@ private theorem call_close_sync
               · exact Or.inl h0
               · exact Or.inr (Or.inl h0)
               · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
+              · exact Or.inr (Or.inr (Or.inr (h0.clock_mono hle)))
             · rcases h2 h with h0 | h0 | h0
               · exact Or.inl h0
               · exact Or.inr (Or.inl h0)
-              · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+              · exact Or.inr (Or.inr (h0.clock_mono hle))
         fin_queued_ready := fun j r' c hact h1 h2 h3 => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · exact Or.inl (by rw [hr1_eq'])
@@ -3060,7 +3073,11 @@ theorem call_close_records
             row_now_le := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hXle
-              · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle }
+              · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
+            row_ecn_hold_clock := fun j r' hsl => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact EcnHoldClock.of_closed hst1
+              · exact (hc.row_ecn_hold_clock j r' hsl0).clock_mono hle }
           have hq' : HostQueueInv mem laws s' (l ++ es) := {
             owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
               fun n en hm0 => by
@@ -3317,7 +3334,7 @@ theorem call_close_records
                   rcases hdisj with h | h | h
                   · exact Or.inl h
                   · exact Or.inr (Or.inl h)
-                  · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+                  · exact Or.inr (Or.inr (h.clock_mono hle))
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩
@@ -3325,11 +3342,11 @@ theorem call_close_records
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
                     · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-                    · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
+                    · exact Or.inr (Or.inr (Or.inr (h0.clock_mono hle)))
                   · rcases h2 h with h0 | h0 | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
-                    · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+                    · exact Or.inr (Or.inr (h0.clock_mono hle))
                 fin_queued_progress := fun j r' c hact hfq => by
                   rcases hdue.fin_queued_progress j r' c (hactBack j r' c hact).2 hfq with h | h | h | h
                   · exact Or.inl h
@@ -3621,7 +3638,11 @@ theorem call_close_records
             row_now_le := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hXle
-              · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle }
+              · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
+            row_ecn_hold_clock := fun j r' hsl => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact EcnHoldClock.of_closed hst1
+              · exact (hc.row_ecn_hold_clock j r' hsl0).clock_mono hle }
           have hq' : HostQueueInv mem laws s' (l ++ es) := {
             owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
               fun n en hm0 => by
@@ -3875,7 +3896,7 @@ theorem call_close_records
                   rcases hdisj with h | h | h
                   · exact Or.inl h
                   · exact Or.inr (Or.inl h)
-                  · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+                  · exact Or.inr (Or.inr (h.clock_mono hle))
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩
@@ -3883,11 +3904,11 @@ theorem call_close_records
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
                     · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-                    · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
+                    · exact Or.inr (Or.inr (Or.inr (h0.clock_mono hle)))
                   · rcases h2 h with h0 | h0 | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
-                    · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+                    · exact Or.inr (Or.inr (h0.clock_mono hle))
                 fin_queued_progress := fun j r' c hact hfq => by
                   rcases hdue.fin_queued_progress j r' c (hactBack j r' c hact).2 hfq with h | h | h | h
                   · exact Or.inl h
