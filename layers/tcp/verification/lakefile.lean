@@ -102,6 +102,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlusAccept
 -- SynSentFresh across the segment a SYN-SENT row sends (its SYN, first or again).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSynEmit
+-- SynSentFresh across the retransmission timeout of a SYN-SENT row.
+@[default_target] lean_lib TcpLayerTopRowsInvPlusSynRto
 -- The carried untaken and backpressure arrivals (dispatch, LISTEN, SYN-SENT and SYN-RECEIVED folds).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusFolds
 @[default_target] lean_lib TcpLayerTopRowsInvPlusProc
@@ -111,10 +113,14 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlusTimers
 -- RowsInvPlus over the R2 return to TIME-WAIT, its ECN release and the reincarnating slot frame.
 @[default_target] lean_lib TcpLayerTopRowsInvPlusReturns
+-- RowsInvPlus over the 9 non-data host & lifecycle transitions (unblocked, release, refused, pull, deferred, status, set, open_passive, open_active).
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHost
 @[default_target] lean_lib TcpLayerTopChallengeCount
 @[default_target] lean_lib TcpLayerTopRowReads
 -- Producers and frames for the awaited crossing row reads.
 @[default_target] lean_lib TcpLayerTopRowReadsAwaited
+-- Producers and frames for the SYN-RECEIVED SND.MAX <= ISS + 1 row read.
+@[default_target] lean_lib TcpLayerTopRowReadsSynRecvMax
 
 -- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
 @[default_target] lean_lib TcpLayerTopStart
@@ -282,6 +288,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoFields
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoMatch
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRest
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoReplies
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTiming
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -1168,5 +1176,18 @@ lean_lib TcpLayerTopTimersOfferRowResidual
 @[default_target]
 lean_lib TcpLayerTopHandshakeSynSentDuePlus
 
+-- The SYN-SENT arrival over the carried relation, the due tick's continuations the split's own.
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynSentPlusJoin
+
 @[default_target]
 lean_lib TcpLayerTopAssemblyPhase4Join
+
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInputs
+
+@[default_target]
+lean_lib TcpLayerTopTimersRowUnsentCond
+
+@[default_target]
+lean_lib TcpLayerTopAssemblyRecordsJoin

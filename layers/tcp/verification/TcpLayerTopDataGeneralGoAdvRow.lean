@@ -497,30 +497,22 @@ theorem ts_sync_react {Bf Rn : Type}
   simp only [hbs]
   exact h
 
-/-- `urgent_sync` of the processed row of an advancing ACK. The run clears the urgent flag
-exactly when the ACK reaches SND.UP (`advance_una_cold`), and the acknowledged stream offset,
-SND.UNA - ISS - 1 before (`TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin`), grows by the
-octets this ACK covers; the reaction entries are no `SEND` calls and only `cwndReduced`
-protocol events. -/
-theorem advancing_ack_urgent_sync {Bf Rn : Type}
+/-- `urgent_sync` of the processed row of an advancing ACK, given the acknowledged stream
+offset of the old log (`hold_off`: SND.UNA - ISS - 1, our SYN acknowledged and our FIN, if
+sent, not). The run clears the urgent flag exactly when the ACK reaches SND.UP
+(`advance_una_cold`), and the acknowledged stream offset grows by the octets this ACK covers;
+the reaction entries are no `SEND` calls and only `cwndReduced` protocol events. -/
+theorem advancing_ack_urgent_sync_of_offset {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
-    {net : Network} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {ack : U64}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {ack : U64}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hft : HasFourTuple c.state)
-    (hfin : c.send.fin = .None ∨ c.send.fin = .Queued)
-    (hiss_le : c.send.iss.val ≤ c.send.una.val)
+    (hold_off : ackedStreamOffset inc.agreed inc.proto = c.send.una.val - (c.send.iss.val + 1))
     (huna_le : c.send.una.val ≤ c.send.max.val)
     (hdiff : c.send.max.val - c.send.una.val ≤ 1073741826)
-    (hmax_buf : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
-      match c.send.fin with
-      | conn.Fin.Sent at' => if c.send.una.val ≤ at'.val then 1 else 0
-      | _ => 0)
     (hsa : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
     (hnew : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
@@ -531,12 +523,6 @@ theorem advancing_ack_urgent_sync {Bf Rn : Type}
       (if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false
        else c.send_cold.urgent_active)) :
     Fld.urgent_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hmax_buf' : c.send.max.val ≤ textStart c + c.send_buffer.len.val := by
-    rcases hfin with hf | hf <;> rw [hf] at hmax_buf <;> simpa using hmax_buf
-  have hold_off := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE
-    htr hm hft hfin hiss_le huna_le hdiff hmax_buf'
-  have hts : textStart c = c.send.una.val := by unfold textStart; omega
-  rw [hts] at hold_off
   have hss := hm.snd_sync hft (Nat.lt_of_lt_of_le hsa huna_le)
   have hgap : ack.val - c.send.una.val < 2147483648 := by omega
   obtain ⟨hlt32, hdelta⟩ := ofNat32_lt_sub (u := c.send.una.val) (v := ack.val) hadv hgap
@@ -601,6 +587,49 @@ theorem advancing_ack_urgent_sync {Bf Rn : Type}
         simp only [Bool.true_and, hge, decide_false, Bool.false_eq_true, ↓reduceIte, true_iff]
           at hiff ⊢
         omega
+
+/-- `urgent_sync` of the processed row of an advancing ACK. The run clears the urgent flag
+exactly when the ACK reaches SND.UP (`advance_una_cold`), and the acknowledged stream offset,
+SND.UNA - ISS - 1 before (`TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin`), grows by the
+octets this ACK covers; the reaction entries are no `SEND` calls and only `cwndReduced`
+protocol events. -/
+theorem advancing_ack_urgent_sync {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {net : Network} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {ack : U64}
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+      inc.agreed (entries inc.log) inc.start.isReopened)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state)
+    (hfin : c.send.fin = .None ∨ c.send.fin = .Queued)
+    (hiss_le : c.send.iss.val ≤ c.send.una.val)
+    (huna_le : c.send.una.val ≤ c.send.max.val)
+    (hdiff : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
+      match c.send.fin with
+      | conn.Fin.Sent at' => if c.send.una.val ≤ at'.val then 1 else 0
+      | _ => 0)
+    (hsa : c.send.iss.val < c.send.una.val)
+    (hadv : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
+    (hnew : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (k_iss : c'.send.iss = c.send.iss)
+    (k_urg : c'.send_cold.urgent = c.send_cold.urgent)
+    (k_uact : c'.send_cold.urgent_active =
+      (if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false
+       else c.send_cold.urgent_active)) :
+    Fld.urgent_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+  have hmax_buf' : c.send.max.val ≤ textStart c + c.send_buffer.len.val := by
+    rcases hfin with hf | hf <;> rw [hf] at hmax_buf <;> simpa using hmax_buf
+  have hold_off := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE
+    htr hm hft hfin hiss_le huna_le hdiff hmax_buf'
+  have hts : textStart c = c.send.una.val := by unfold textStart; omega
+  rw [hts] at hold_off
+  exact advancing_ack_urgent_sync_of_offset hm hft hold_off huna_le hdiff hsa hadv hack_le hnew
+    hes k_iss k_urg k_uact
 
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in

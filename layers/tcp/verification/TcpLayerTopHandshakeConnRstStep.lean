@@ -468,8 +468,11 @@ theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have noWireClose : NoWireClose (toHostLog [ev]) :=
     NoWireClose.call (by intro _ _ _ equal; simp [ev] at equal)
+  have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
+    NoActiveOpen.call (by intro _ _ _ _ _ _ equal; simp [ev] at equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose⟩, hat', hot'⟩
+    hrel.no_wire_close.appendCalls noWireClose,
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 /-- A SYN-SENT or SYN-RECEIVED row's bad ACK and its queued reset, as a
 `TcpTopRel` step. -/
