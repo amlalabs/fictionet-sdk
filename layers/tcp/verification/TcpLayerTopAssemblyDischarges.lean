@@ -32,10 +32,10 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
 `WithHostLinkMtuZero (TcpTopInvPlus mem laws config key)` with zero parallel copies:
 
 1. **Shared helpers:**
-   - `listenerTimestamp_of_rowMatchesInc`, `twRowFacts_of_tcpTopInvPlus`,
-     `closeGoStep_of_inputs_live`, and `tickRecordSoundResidual_of_plus`.
+   - `listenerTimestamp_of_rowMatchesInc`, `twRowFacts_of_tcpTopInvPlus`, and
+     `closeGoStep_of_inputs_live`.
 2. **Phase 1 (`TcpLayerTopHandshakeArrivalRoute` + `SynSentPlusJoin` + `SynRecvDuePlus`):**
-   - Eliminates `prepareTotal`, `rowReads`, `savedTwRecords`, `icmpArrive`,
+   - Eliminates `prepareTotal`, `rowReads`, `savedTwRecords`, `synSentFirstNoFast`, `icmpArrive`,
      `handshakeTransport`, `facts`, `crossingExtra`, `react`, `generalKeepsAwaited`,
      `crossingInputs`, `synRecvUnsentFresh`, and `synRecvDueTwStay`, and carries
      `TcpTopInvPlus` across both due `SYN-SENT` and due `SYN-RECEIVED` ticks.
@@ -164,13 +164,6 @@ theorem closeGoStep_of_inputs_live :
       TcpLayerTopCloseArriveClosingGo.CloseGoStep :=
   TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs
 
-/-- Derive `TickRecordSoundResidual` directly from `TickRecordPlusResidual`. -/
-theorem tickRecordSoundResidual_of_plus
-    {cs : Nat → List (Inc Msg)} {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
-    (res : TickRecordPlusResidual (mem := mem) laws cs i r clk) :
-    TcpLayerTopTimersTickResidual.TickRecordSoundResidual (mem := mem) laws cs i r clk :=
-  res.toTickRecordCoreResidual
-
 end SharedHelpers
 
 /-! ## Phase 1 `TcpTopInvPlus` Composition (`SynSentPlusJoin` & `SynRecvDuePlus`) -/
@@ -184,22 +177,17 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus`,
 `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`, and
 `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk` with `synSentFactsOk_of_records`
-(eliminating `facts`, `crossingExtra`, `react`, `synw`, `procRow`, and `urgProcRow`). -/
+(eliminating `synSentFirstNoFast`, `facts`, `crossingExtra`, `react`, `synw`, `procRow`, and
+`urgProcRow`). -/
 theorem connected_synSent_plus_joined
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (tickSound : ∀ {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn},
+    (tickCore : ∀ {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn},
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row (effNow s now))
-    (synSentFirstNoFast : ∀ {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn)
-      (inc : Inc Msg),
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -224,16 +212,13 @@ theorem connected_synSent_plus_joined
   TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unsent
     (fun _ _ _ hR hRowsPlus hslot _ =>
       TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now H.toRel hR hRowsPlus
-        hslot (tickSound hslot))
-    (fun slot row hslot hss hsent => by
+        hslot (tickCore hslot))
+    (fun slot row hslot hss _ => by
       obtain ⟨cs, _, hRowsPlus, _, _⟩ := H.witness
       have hfour : HasFourTuple row.state := by rw [hss]; trivial
       obtain ⟨inc, hlast, _, _⟩ :=
         TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows hslot hfour
-      by_cases hgt : 1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length
-      · exact TcpLayerTopHandshakeSynSentDuePlus.noFast_of_syn_resent
-          (hRowsPlus.recovery hslot hlast) hss hgt
-      · exact synSentFirstNoFast slot row inc hslot hss hsent hlast (Nat.le_of_not_gt hgt))
+      exact (((hRowsPlus.2 slot row hslot).last inc hlast).2.1.syn_sent hss).not_fast)
     pathRoom
     TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
     (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
@@ -254,9 +239,9 @@ theorem connected_synRecv_crossing_plus_joined
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (tickSound : ∀ {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn},
+    (tickCore : ∀ {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn},
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row (effNow s now))
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (synRecvUnsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h
       now (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
@@ -319,7 +304,7 @@ theorem connected_synRecv_crossing_plus_joined
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep synRecvUnsentDue
       { tickInputs := fun _ _ _ hR hRowsPlus hslot _ _ =>
           TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel hR hRowsPlus
-            hslot (tickSound hslot)
+            hslot (tickCore hslot)
         savedTwRecords := fun cs slot row sv pre prev inc hR hRowsPlus hslot hsr hftw hsav hcs =>
           TcpLayerTopHandshakeSynRecvDuePlus.savedTwRecords_of_rowsInvPlus cs slot row sv pre prev
             inc hR hRowsPlus hslot hsr hftw hsav hcs
@@ -412,19 +397,12 @@ theorem arrive_phase_one_plus
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (tickSound : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    (tickCore : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key s l h →
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row (effNow s now))
-    (synSentFirstNoFast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      TcpTopInvPlus mem laws config key s l h →
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (synSentUnsent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -512,12 +490,10 @@ theorem arrive_phase_one_plus
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotalPlus now H))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
-      (connected_synSent_plus_joined now H prepareTotalPlus (fun slot => tickSound now H slot)
-        (fun slot row inc hslot hss hsent hlast hle =>
-          synSentFirstNoFast slot row inc H hslot hss hsent hlast hle)
+      (connected_synSent_plus_joined now H prepareTotalPlus (fun slot => tickCore now H slot)
         (synSentUnsent now H) pathRoom)
       (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
-        (fun slot => tickSound now H slot)
+        (fun slot => tickCore now H slot)
         (synRecvUnsentDue now H)
         (fun H' target htw hne hnoRoom => synRecvDueTwNoRoom now H H' target htw hne hnoRoom)
         (fun hempty H' target htw hdue hret hut =>
@@ -1368,12 +1344,12 @@ theorem closeInputs_plus_of_duePlus
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinLeaf : PeerFinGoLeafResidual)
-    (tickSound : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    (tickCore : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key s l h →
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row (effNow s now))
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (noUnansweredEce : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
       {inc : Inc Msg} (now : U64),
@@ -1440,7 +1416,7 @@ theorem closeInputs_plus_of_duePlus
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
           exact hs
         exact closing_due_arrive_plus hprep closeGoInputs b hRelPlus sel (.inl hcl)
-          (fun _ _ _ => tickSound now hRelPlus hslot)
+          (fun _ _ _ => tickCore now hRelPlus hslot)
           (fun _ reads rowsP _ hlast hheld hndue =>
             noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
           (fun _ => deferredPlus)
@@ -1452,14 +1428,14 @@ theorem closeInputs_plus_of_duePlus
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
           exact hs
         exact lastAck_due_arrive_plus hprep closeGoInputs b hRelPlus sel hla
-          (fun _ _ _ => tickSound now hRelPlus hslot)
+          (fun _ _ _ => tickCore now hRelPlus hslot)
       peer_fin := fun i row sel hopen => by
         have hslot : SlotSome mem s i row := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
           exact hs
         exact peerFin_arrival_plus_of_residuals hprep (peerFinGoInputsResidual_of_leaf peerFinLeaf)
           peerFinDeferredControl b hRelPlus sel hopen
-          (fun _ _ _ => tickSound now hRelPlus hslot)
+          (fun _ _ _ => tickCore now hRelPlus hslot)
           (fun _ reads rowsP _ hlast hheld hndue =>
             noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
           (fun _ => deferredPlus) }
@@ -1925,9 +1901,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 proves `∃ Rel, Rel s₀ [] [] ∧ MeetsRfc ... Rel` directly over
 `WithHostLinkMtuZero (TcpTopInvPlus mem laws config key)` by composing all four landed
 Phase-1/2/3/4 `TcpTopInvPlus` producers together with `ArriveMatchedRecords`:
-- **Phase 1:** `arrive_phase_one_plus` (`prepareTotal`, `rowReads`, `savedTwRecords`, `icmpArrive`,
-  `handshakeTransport`, `facts`, `crossingExtra`, `react`, `generalKeepsAwaited`, `crossingInputs`,
-  `synRecvUnsentFresh`, and `synRecvDueTwStay` deleted);
+- **Phase 1:** `arrive_phase_one_plus` (`prepareTotal`, `rowReads`, `savedTwRecords`,
+  `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`, `crossingExtra`, `react`,
+  `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`, and `synRecvDueTwStay` deleted);
 - **Phase 2:** `dataArrive_plus_of_due_and_leaf` (`dataQuietGoInputs` reduced to
   `DataQuietGoLeafResidual`);
 - **Phase 3:** `closeInputs_plus_of_duePlus` (`prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`,
@@ -1957,16 +1933,9 @@ theorem tcp_meets_rfc_discharged
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` leaves; `prepareTotal`, `rowReads`, `savedTwRecords`,
-    -- `icmpArrive`, `handshakeTransport`, `facts`, `crossingExtra`, `react`,
+    -- `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`, `crossingExtra`, `react`,
     -- `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`, and `synRecvDueTwStay`
     -- deleted):
-    (synSentFirstNoFast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (synSentUnsent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -2181,18 +2150,18 @@ theorem tcp_meets_rfc_discharged
     intro s l h now H
     obtain ⟨o, s', _, run, _⟩ := hp4Hz.prepare_step now H
     exact ⟨o, s', run⟩
-  have htickSound : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  have htickCore : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key s l h →
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row (effNow s now) := by
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now) := by
     intro _ _ _ _ now _ _ H slot
-    exact tickRecordSoundResidual_of_plus (tickResidual now H slot)
+    exact (tickResidual now H slot).toTickRecordCoreResidual
   have hPhase1 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=
-    arrive_phase_one_plus hprepTotalPlus htickSound synSentFirstNoFast
+    arrive_phase_one_plus hprepTotalPlus htickCore
       synSentUnsent pathRoom synRecvUnsentDue synRecvDueTwNoRoom
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       synRecvGoInputs
@@ -2203,7 +2172,7 @@ theorem tcp_meets_rfc_discharged
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b :=
     closeInputs_plus_of_duePlus hprepTotalPlus closeGoInputs peerFinLeaf
-      htickSound noUnansweredEce (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
+      htickCore noUnansweredEce (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
       closingDueDeferredControl peerFinDeferredControl
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
     config arenas key s₀ start
@@ -2215,7 +2184,6 @@ end CanonicalTopTheorem
 #print axioms listenerTimestamp_of_rowMatchesInc
 #print axioms twRowFacts_of_tcpTopInvPlus
 #print axioms closeGoStep_of_inputs_live
-#print axioms tickRecordSoundResidual_of_plus
 #print axioms connected_synSent_plus_joined
 #print axioms connected_synRecv_crossing_plus_joined
 #print axioms arrive_phase_one_plus
