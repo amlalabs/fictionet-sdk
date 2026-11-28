@@ -721,7 +721,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -800,6 +800,10 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       (txs_snoc_closeRequested _ _) hlog, fun off => ?_⟩
     rw [agreedRow] at off ⊢
     exact hsh off
+  · intro st
+    exact TcpLayerTopRowReads.awaitedQuiet_of_same old.awaited_quiet
+      (st.trans (sr' st).symm) marker (by rw [hproto, passiveOpen_snoc_closeRequested])
+      (congrArg (·.ece_owed) ecn) (by rw [hproto, ectEver_snoc_closeRequested]) st
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
