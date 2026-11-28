@@ -1906,10 +1906,13 @@ private theorem accept_ack_sync_detail_spec
         by_cases isWait : r.state = .FinWait1
         · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
           cases idle : r.idle with
-          | Off => exact congrArg (fun y : conn.Conn B E => y.karn) (idleOff idle)
+          | Off =>
+            have e := congrArg (fun y : conn.Conn B E => y.karn) (idleOff idle)
+            exact e
           | On =>
             obtain ⟨_, _, same, _, _⟩ := idleOn idle
-            exact congrArg (fun y : conn.Conn B E => y.karn) same
+            have e := congrArg (fun y : conn.Conn B E => y.karn) same
+            exact e
         · obtain ⟨_, same⟩ := other isWait (fun state => hnc (h6_st.symm.trans state))
             (fun state => hnl (h6_st.symm.trans state))
           rw [same]
