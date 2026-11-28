@@ -678,6 +678,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextCompose
 -- SYN-SENT: the SYN,ACK arrival with URG (the urgent report), by leaf.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextUrg
+-- SYN-SENT: the per-slot clauses (ProcRowOk) of the row a SYN,ACK with URG, text or FIN leaves.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextProcRow
 -- SYN-SENT: the SYN,ACK arrival's SYN-SENT row facts from the row records.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstReact
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
@@ -1159,3 +1161,6 @@ lean_lib TcpLayerTopHandshakeArriveIcmpNoReduce
 
 @[default_target]
 lean_lib TcpLayerTopTimersTickHeldFuture
+
+@[default_target]
+lean_lib TcpLayerTopTimersOfferRowResidual

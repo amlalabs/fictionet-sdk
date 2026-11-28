@@ -123,6 +123,7 @@ def SynRecvCrossingArm : Prop :=
     ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
     SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
     SegRel sg seg →
+    TcpSegmentRfc.Rep decoded.options seg.options →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
@@ -284,8 +285,9 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
         { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
     obtain ⟨hseq, hack, hflags, hwin, _, _, htext, hstamp⟩ := F.sg_fields
+    have hrep := (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
     have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes seg
-      (netOf net) hrec_raw hseg_hdr (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
+      (netOf net) hrec_raw hseg_hdr hrep
       hseq hack hflags hwin htext hstamp F.text_limit
     have hrecvR : Received (netSwap (netOf net)) segIn.bytes
         (.accept (arrOf srcA dstA segIn seg).arrival.segment) := by
@@ -360,7 +362,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       · -- Marked: `crossing_syn_ack` takes the SYN,ACK's options.
         exact hcrossing pending F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq
           (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-          wr hrw hU env hseg hopen hce' hgen crossing hfin (hchallenge inc hm)
+          wr hrw hU env hseg hrep hopen hce' hgen crossing hfin (hchallenge inc hm)
     · obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
         TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
