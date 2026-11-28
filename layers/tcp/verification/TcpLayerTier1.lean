@@ -423,6 +423,132 @@ theorem hold_fin_returns {B E : Type}
     rw [run, bind_ok]
     exact ⟨_, rfl, rfl⟩
 
+/-- The stored-FIN scan read exactly: it stops at the first active run that
+ends at the FIN, or reaches the table's length when none does. -/
+private theorem hold_fin_scan_exact (kept at_ : U64) (len : Usize) (rows : Slice assemble.Run)
+    (fits : len.val ≤ rows.length) :
+    ∀ (fuel : Nat) (i : Usize), len.val - i.val ≤ fuel →
+      (∀ k (h : k < rows.length), k < i.val → (rows.val[k]'h).end ≠ at_) →
+      ∃ result, arrive.Conn.hold_fin_loop kept len at_ rows i = ok result ∧
+        ((result = (kept, len) ∧
+            ∀ k (h : k < rows.length), k < len.val → (rows.val[k]'h).end ≠ at_) ∨
+          ∃ n index : Usize, result = (at_, n) ∧ index.val < len.val ∧ n.val = index.val + 1 ∧
+            (∀ h : index.val < rows.length, (rows.val[index.val]'h).end = at_) ∧
+            ∀ k (h : k < rows.length), k < index.val → (rows.val[k]'h).end ≠ at_) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro i left before
+    have done : ¬ i < len := fun h => by
+      have below : i.val < len.val := h
+      omega
+    unfold arrive.Conn.hold_fin_loop
+    simp only [done, ↓reduceIte]
+    exact ⟨_, rfl, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
+  | succ fuel ih =>
+    intro i left before
+    unfold arrive.Conn.hold_fin_loop
+    by_cases live : i < len
+    · have below : i.val < len.val := live
+      simp only [live, ↓reduceIte]
+      obtain ⟨r, run, selected⟩ := ok_of_spec
+        (Slice.index_usize_spec rows i (by omega))
+      rw [run, bind_ok]
+      have bound := len.hBounds
+      obtain ⟨j, step, index⟩ := ok_of_spec
+        (UScalar.add_spec (x := i) (y := 1#usize) (by
+          rw [UScalar.max_def]
+          have one : (1#usize : Usize).val = 1 := rfl
+          omega))
+      have one : (1#usize : Usize).val = 1 := rfl
+      by_cases endAt : r.end = at_
+      · simp only [endAt, ↓reduceIte]
+        rw [step, bind_ok]
+        exact ⟨_, rfl, Or.inr ⟨j, i, rfl, below, by omega,
+          fun h => by rw [← endAt, selected], before⟩⟩
+      · simp only [endAt, ↓reduceIte]
+        rw [step, bind_ok]
+        apply ih j (by omega)
+        intro k h hk
+        by_cases earlier : k < i.val
+        · exact before k h earlier
+        · have same : k = i.val := by omega
+          subst same
+          intro hend
+          apply endAt
+          rw [selected]
+          exact hend
+    · simp only [live, ↓reduceIte]
+      have done : ¬ i.val < len.val := live
+      exact ⟨_, rfl, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
+
+/-- **`hold_fin` read exactly.** A FIN at `at_` is kept (its place recorded,
+the run table cut after the first active run ending at it) exactly when it
+lies above RCV.NXT and below the window's edge, no kept FIN lies at or
+before it, and an active run ends at it; otherwise the row is unchanged. -/
+theorem hold_fin_exact {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (at_ : U64)
+    (fits : c.early.len.val ≤ (lwE.view c.early.rows).length) :
+    ∃ final, arrive.Conn.hold_fin iR iM eR eM c at_ = ok final ∧
+      ((final = c ∧
+          (at_.val ≤ c.incarnation.recv.next.val ∨ c.incarnation.recv.edge.val ≤ at_.val ∨
+            (c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val ∧
+              c.incarnation.recv_cold.early_fin.val ≤ at_.val) ∨
+            ∀ k (h : k < (lwE.view c.early.rows).length), k < c.early.len.val →
+              ((lwE.view c.early.rows).val[k]'h).end ≠ at_)) ∨
+        ∃ n index : Usize,
+          final = { c with incarnation.recv_cold.early_fin := at_, early.len := n } ∧
+          c.incarnation.recv.next.val < at_.val ∧ at_.val < c.incarnation.recv.edge.val ∧
+          ¬ (c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val ∧
+              c.incarnation.recv_cold.early_fin.val ≤ at_.val) ∧
+          index.val < c.early.len.val ∧ n.val = index.val + 1 ∧
+          (∀ h : index.val < (lwE.view c.early.rows).length,
+            ((lwE.view c.early.rows).val[index.val]'h).end = at_) ∧
+          ∀ k (h : k < (lwE.view c.early.rows).length), k < index.val →
+            ((lwE.view c.early.rows).val[k]'h).end ≠ at_) := by
+  obtain ⟨final, run, _⟩ := hold_fin_returns iR iM lwE c at_ fits
+  refine ⟨final, run, ?_⟩
+  unfold arrive.Conn.hold_fin at run
+  split at run
+  · rename_i cond
+    obtain rfl := ok_inj run
+    left
+    refine ⟨rfl, ?_⟩
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at cond
+    rcases cond with (low | high) | ⟨above, below⟩
+    · exact Or.inl low
+    · exact Or.inr (Or.inl high)
+    · exact Or.inr (Or.inr (Or.inl ⟨above, below⟩))
+  · rename_i cond
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, not_or] at cond
+    obtain ⟨⟨low, high⟩, notKept⟩ := cond
+    have low' : c.incarnation.recv.next.val < at_.val := by
+      have : ¬ at_.val ≤ c.incarnation.recv.next.val := low
+      omega
+    have high' : at_.val < c.incarnation.recv.edge.val := by
+      have : ¬ c.incarnation.recv.edge.val ≤ at_.val := high
+      omega
+    have notKept' : ¬ (c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val ∧
+        c.incarnation.recv_cold.early_fin.val ≤ at_.val) := fun ⟨a, b⟩ => notKept ⟨a, b⟩
+    rw [lwE.as_ref, bind_ok] at run
+    obtain ⟨result, scan, run⟩ := bind_ok_inv run
+    obtain ⟨result', scan', cases⟩ := hold_fin_scan_exact c.incarnation.recv_cold.early_fin at_
+      c.early.len (lwE.view c.early.rows) fits c.early.len.val 0#usize (Nat.sub_le _ _)
+      (fun k _ hk => by have zero : (0#usize : Usize).val = 0 := rfl; omega)
+    rw [scan'] at scan
+    obtain rfl := ok_inj scan
+    rcases cases with ⟨same, absent⟩ | ⟨n, index, same, below, succ, endAt, before⟩
+    · rw [same] at run
+      left
+      exact ⟨(ok_inj run).symm, Or.inr (Or.inr (Or.inr absent))⟩
+    · rw [same] at run
+      right
+      exact ⟨n, index, (ok_inj run).symm, low', high', notKept', below, succ, endAt, before⟩
+
+#print axioms hold_fin_exact
+
 /-- A successful cold-mask refresh changes only its summary byte. -/
 theorem refresh_cold_mask_result {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
