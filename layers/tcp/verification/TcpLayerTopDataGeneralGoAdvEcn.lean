@@ -842,7 +842,8 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       obtain ⟨cm, _, _, mask, wrapper⟩ := initial ⟨same, hadv⟩ wnd pos position scaled
       let prepared : conn.Conn B E := { c with
         incarnation.cold_mask := cm,
-        incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack,
+        incarnation.send := { c.send with
+          window := wnd, wl1 := pos, wl2 := ack,
           max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }
       rw [wrapper] at hgo
       exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hsacked hiss_lo hmlim hwfc

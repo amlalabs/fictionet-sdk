@@ -1255,8 +1255,11 @@ theorem selected_crossing_row_reads {B E : Type}
         have hv := congrArg UScalar.val he
         omega)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
-        ⟨opened.1, by rw [opened.2.1]; intro h; cases h,
-          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1, earlyFar⟩
+        { mss_eq := opened.1
+          not_fast := by rw [opened.2.1]; intro h; cases h
+          prev_loss_zero := loss.2.2.2.2.2.2.trans fresh.prev_loss_zero
+          iw_cap := opened.2.2.1
+          early_far := earlyFar }
       syn_recv_lost := fun _ => by
         -- RFC 5681 section 3.1: the crossing row has sent no SYN,ACK yet, and a lost SYN is
         -- our initial SYN resent, after which `agree` opens at one SMSS
@@ -1268,7 +1271,7 @@ theorem selected_crossing_row_reads {B E : Type}
           simp only [Segment.isInitialSyn, Bool.and_eq_true, Bool.not_eq_eq_eq_not,
             Bool.not_true] at hi
           simp only [Segment.isSynAck, hi.2, Bool.and_false, Bool.false_eq_true] at h
-        refine ⟨fun ha => by rw [noSynAck] at ha; cases ha, fun hl => ?_⟩
+        refine ⟨fun ha => (by rw [noSynAck] at ha; cases ha), fun hl => ?_⟩
         rw [noSynAck] at hl
         have hl' : synLost (crossingInc inc a x more).proto = true := by
           rcases hl with h | ⟨_, h⟩
