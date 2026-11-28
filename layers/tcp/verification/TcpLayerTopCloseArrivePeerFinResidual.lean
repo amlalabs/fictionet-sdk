@@ -3397,6 +3397,7 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat c'.send.una.val ∧
     c.send.una.val ≤ c'.send.una.val ∧ c'.send.una.val - c.send.una.val < 2147483648 ∧
     c'.send.max = c.send.max ∧
+    c'.send.fin = c.send.fin ∧
     c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed) ∧
@@ -3408,7 +3409,8 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     (c'.state ≠ .TimeWait → c.ecn.timer_hold = true →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
     (c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
-      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
+      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
+        (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
@@ -3444,8 +3446,22 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     by_contra hn
     have h1 := (outside (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2, -⟩ := inside range
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    a_fa⟩ := inside range
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
+  -- The ACK check keeps the FIN state outside LAST-ACK.
+  have fin2 : c2.send.fin = c.send.fin := by
+    obtain ⟨hF, hT⟩ := a_fa
+    refine TcpLayerTopDataGeneralGoAdvCong.bool_cases' (fun h => (hF h).2.2.2.2.2.1) (fun h => ?_)
+    have hT' := hT h
+    by_cases h1 : c.state = .FinWait1
+    · exact (hT'.1 h1).2.2.2.2.2.2.1
+    · have h2 : c.state ≠ .Closing := by
+        rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
+      have h3 : c.state ≠ .LastAck := by
+        rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
+      exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.2.1
   obtain ⟨w1, w2, w3, w4, w7, w6⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
       env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
@@ -3454,7 +3470,8 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     unfold TcpLayerTopCloseSpec.connRtoU64; rw [hrtt]
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hcut_of : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
-      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
+      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
+        (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
       TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg := by
     intro hece hon hng
     refine ⟨?_, hng⟩
@@ -3463,7 +3480,7 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     simp [hece]
   refine ⟨hestL, by rw [hagr, agr2], by rw [hsend, una2']; exact huna',
     by rw [hsend, una2']; exact Nat.le_of_lt hadv,
-    by rw [hsend, una2']; have := env.flight_le; omega, by rw [hsend, max2], ?_,
+    by rw [hsend, una2']; have := env.flight_le; omega, by rw [hsend, max2], by rw [hsend, fin2], ?_,
     fun hc => ⟨by rw [tc1]; exact (w3 hc).1, by rw [tc2]; exact (w3 hc).2⟩,
     fun hc => ⟨by rw [tc1]; exact (w2 hc).1, by rw [tc2]; exact (w2 hc).2⟩, ?_, ?_, ?_⟩
   · -- ECN-Echo owed (RFC 3168 section 6.1.3)
@@ -3542,7 +3559,7 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
-  obtain ⟨hestL, hagr', huna'', huna, hspan, hmax, hece, hnocut, hcut, hhold, hmono, hfloor⟩ :=
+  obtain ⟨hestL, hagr', huna'', huna, hspan, hmax, hfin, hece, hnocut, hcut, hhold, hmono, hfloor⟩ :=
     peerFin_adv_ecn_steps env hm hst hseg hgo hc2tw hagr hsend hrtt hecn' hrt' hbefore hcex hlift hadv
       huna' hclock
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
@@ -3554,7 +3571,7 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       (TcpLayerTopDataGeneralGoAdvEcnRow.headEs_advQuiet t optRtt optUrg cv) hc (hmay hc)
   refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_ecn_sync_row hm hft hntw hestL hact hsyn
     env.snd_una huna'' hxt (TcpLayerTopDataGeneralGoAdvEcnRow.headEs_advQuiet t optRtt optUrg cv)
-    hagr' huna hspan hmax hece hoff ?_ hhold hmono hrto' hfloor
+    hagr' huna hspan hmax hfin hece hoff ?_ hhold hmono hrto' hfloor
   by_cases hc : TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg
   · exact Or.inr ⟨decide_eq_true hc, (hcut hc).1, (hcut hc).2, hsig hc⟩
   · exact Or.inl ⟨decide_eq_false hc, (hnocut hc).1, (hnocut hc).2⟩
@@ -3604,7 +3621,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
-  obtain ⟨hestL, hagr', -, -, -, hmax, hece, hnocut, hcut, hhold, hmono, hfloor⟩ :=
+  obtain ⟨hestL, hagr', -, -, -, hmax, hfin, hece, hnocut, hcut, hhold, hmono, hfloor⟩ :=
     peerFin_adv_ecn_steps env hm hst hseg hgo hc2tw hagr hsend hrtt hecn' hrt'
       (hbefore.imp id And.left) hcex hlift hadv huna' hclock
   have hes0 : ∀ e ∈ (TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg : List (Entry Msg)),
@@ -3646,7 +3663,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     simp
   rw [hsplit, hrto0] at hrto'
   refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_entry_ecn_sync_row hm hft hntw hestL hact
-    hsyn hxt hes0 hagr' hmax hece hoff ?_ hhold hmono hrto' hfloor
+    hsyn hxt hes0 hagr' hmax hfin hece hoff ?_ hhold hmono hrto' hfloor
   by_cases hc : TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg
   · exact Or.inr ⟨decide_eq_true hc, (hcut hc).1, (hcut hc).2⟩
   · exact Or.inl ⟨decide_eq_false hc, (hnocut hc).1, (hnocut hc).2⟩

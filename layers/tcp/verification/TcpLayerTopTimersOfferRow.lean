@@ -1563,13 +1563,25 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
   case ecn_sync =>
     intro hft
     obtain ⟨e1, e2, e3, e4, e5, e6, _, e9, _⟩ := hm.ecn_sync hft
+    -- No FIN is sent before the handshake: the data end is the seated SND.MAX.
+    have hde : (TcpLayerTier1.eceDataEnd { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start }).val = start.val := by
+      rw [TcpLayerTier1.eceDataEnd_of_not_sent (send := { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start }) hFinNotSent]
+      all_goals rfl
     refine ⟨e1, e2, e3, e4, e5, e6, ?_, e9, ?_, ?_⟩
     · intro hbad
-      change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
+      change start.val < row.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start }).val ≤
+          row.ecn.reduced_until.val at hbad
+      rw [hde] at hbad
       omega
     · intro hbad
       exfalso
-      change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
+      change start.val < row.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start }).val ≤
+          row.ecn.reduced_until.val at hbad
+      rw [hde] at hbad
       omega
     · change row.ecn.reduced_until.val ≤ start.val
       omega
