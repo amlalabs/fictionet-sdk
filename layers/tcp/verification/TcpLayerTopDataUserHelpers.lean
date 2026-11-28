@@ -361,6 +361,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hsettings : row'.settings = row.settings) (hecn : row'.ecn = row.ecn)
     (hkarn : row'.karn = row.karn) (htim : row'.timers = row.timers)
     (huna : row'.send.una = row.send.una) (hmax : row'.send.max = row.send.max)
+    (hfin : row'.send.fin = row.send.fin)
     (hnag : row'.nagle = row.nagle) (_hret : row'.retrans = row.retrans)
     (hut : row'.user_timeout_ms = row.user_timeout_ms) (hka : row'.keep_alive_ms = row.keep_alive_ms)
     (_hrep : row'.reports = row.reports) (htos : row'.tos = row.tos)
@@ -453,7 +454,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       (row'.ecn.cwr_owed = true → ectEver last'.proto = true →
         cwrPending last'.agreed last'.proto = true) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
-          row'.send.max.val ≤ row'.ecn.reduced_until.val) →
+          (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
         reducedThisWindow last'.agreed tr' = true) ∧
       (row'.state ≠ .TimeWait →
         ∀ i x m, tr'[i]? = some (.received x m) → x.d.action = .process →
@@ -466,13 +467,13 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto last'.agreed tr' i)
             (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat)) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
-          row'.send.max.val ≤ row'.ecn.reduced_until.val) →
+          (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
         ∃ off, lastReductionOffset last'.agreed tr' = some off ∧
           (row'.send.una.val < row'.ecn.reduced_until.val →
             sentNew last'.agreed tr' ≤ off ∨
             ackedStreamOffset last'.agreed last'.proto +
               (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
-          (row'.send.max.val ≤ row'.ecn.reduced_until.val →
+          ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val →
             sentNew last'.agreed tr' ≤ off)) ∧
       row'.ecn.reduced_until.val ≤ row'.send.max.val) ∧
     (HasFourTuple row'.state →
@@ -644,10 +645,11 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
   · intro hft
     have hft0 : HasFourTuple row.state := hst ▸ hft
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync hft0
-    rw [hproto', htr', show last'.agreed = last.agreed from rfl, hst, hag, hecn, huna, hmax, htim]
+    rw [hproto', htr', show last'.agreed = last.agreed from rfl, hst, hag, hecn,
+      TcpLayerTier1.eceDataEnd_congr hfin hmax, huna, hmax, htim]
     refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, ?_,
       TcpLayerTopInv.reductionWindow_keep e10 (lastReductionOffset_snoc_dataUser _ tr he)
-        (sentNew_snoc_dataUser _ tr he) rfl rfl rfl rfl⟩
+        (sentNew_snoc_dataUser _ tr he) rfl rfl rfl rfl rfl⟩
     intro hntw i x m hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < tr.length := by
       by_contra hge

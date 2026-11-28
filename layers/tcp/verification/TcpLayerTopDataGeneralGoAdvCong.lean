@@ -1294,7 +1294,8 @@ state, SND.UNA does not go back and SND.MAX is kept. The record's new log is
 the receive, its RTT sample and urgent report, and a congestion record. Three
 premises are facts of a row with ECN off that `RowMatchesInc` does not state:
 no ECN-Echo owed (`hoff`), no RFC 3168 hold timer (`hhold0`), and no
-reduction window running (`hru`; `reduced_until` only moves when ECN is on). -/
+reduction window running (`hru`, on the data end `TcpLayerTier1.eceDataEnd`;
+`reduced_until` only moves when ECN is on). -/
 theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {cv : CongestionVars}
@@ -1304,9 +1305,10 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (hecn : c.agreed.ecn = .Off) (hoff : c.ecn.ece_owed = false)
     (hhold0 : c.ecn.timer_hold = false)
     (hru : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
-      c.send.max.val ≤ c.ecn.reduced_until.val))
+      (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val))
     (hagr : c'.agreed = c.agreed) (hecnK : c'.ecn = c.ecn) (hst : c'.state = .Established)
-    (huna : c.send.una.val ≤ c'.send.una.val) (hmax : c'.send.max = c.send.max) :
+    (huna : c.send.una.val ≤ c'.send.una.val) (hmax : c'.send.max = c.send.max)
+    (hfin : c'.send.fin = c.send.fin) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t cv]))) := by
   dsimp only [Fld.holds]
@@ -1354,7 +1356,7 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     exact o6 hc hev
   · intro hg
     exfalso; apply hru
-    rw [hmax] at hg
+    rw [TcpLayerTier1.eceDataEnd_congr hfin hmax] at hg
     rcases hg with h | h
     · left; omega
     · right; exact h
@@ -1383,7 +1385,7 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         rcases hq3 _ (List.mem_of_getElem? hi) with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
   · refine ⟨fun hg => ?_, by rw [hmax]; exact o11⟩
     exfalso; apply hru
-    rw [hmax] at hg
+    rw [TcpLayerTier1.eceDataEnd_congr hfin hmax] at hg
     rcases hg with h | h
     · left; omega
     · right; exact h
@@ -1451,19 +1453,19 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     (quiet : c2.congestion.recovery ≠ .Fast)
     (hoff : c.ecn.ece_owed = false) (hhold0 : c.ecn.timer_hold = false)
     (hru : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
-      c.send.max.val ≤ c.ecn.reduced_until.val)) :
+      (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val)) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t cv]))) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨-, vsend, -, -, -, -, -, -, -, -, -, -, -, vst, -⟩ := view
   obtain ⟨tagr, tecn, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -1494,6 +1496,13 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     have hne3 : c.state ≠ .LastAck := by rw [hest]; intro hh; cases hh
     exact bool_cases' (fun h => (hF h).2.1.trans hest)
       (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.1.trans hest)
+  have fin2 : c2.send.fin = c.send.fin := by
+    obtain ⟨hF, hT⟩ := a_fa
+    have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh
+    have hne2 : c.state ≠ .Closing := by rw [hest]; intro hh; cases hh
+    have hne3 : c.state ≠ .LastAck := by rw [hest]; intro hh; cases hh
+    exact bool_cases' (fun h => (hF h).2.2.2.2.2.1)
+      (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.1)
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   obtain ⟨-, -, -, -, -, hecn2⟩ := adv_open_congestion (iR := iR) (iM := iM) lwE env.sacked
     hlim env.cong.1 hest hiu hgo hlift hadv range.2 hreno hnf hecn hprev quiet
@@ -1510,7 +1519,7 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     rfl
   exact adv_ecn_sync_open hm hft hest hsyn (by rw [hcex, hoffc, Bool.and_false]) hecn hoff
     hhold0 hru (by rw [tagr, agr2]) hecnK (by rw [vst, hst2])
-    (by rw [vsend, una2']; exact Nat.le_of_lt hadv) (by rw [vsend, max2])
+    (by rw [vsend, una2']; exact Nat.le_of_lt hadv) (by rw [vsend, max2]) (by rw [vsend, fin2])
 
 #print axioms adv_ecn_sync_slice
 
@@ -1576,8 +1585,8 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       hact haccept hphase hm.not_ended
   obtain ⟨-, -, harm, -⟩ := TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
     hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  obtain ⟨-, -, -, hmono, hcap, hedge'⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail
-    lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
+  obtain ⟨-, -, -, ⟨hmono, hcap, hedge'⟩, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail
+    lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin
     hverd hbytes
   have hq3 : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t cv] : List (Entry Msg)),
       Quiet3 e := by

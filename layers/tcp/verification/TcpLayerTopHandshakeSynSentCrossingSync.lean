@@ -321,7 +321,8 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
     (_hth : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hecnA : row.agreed.ecn = .On → row'.agreed.ecn = .On)
     (hecnS : row.ecn.enabled = .On → x.seg.isEcnSetupSyn = true → row'.agreed.ecn = .On)
-    (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max) :
+    (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
+    (hfin : row'.send.fin = row.send.fin) :
     Fld.ecn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnp' : NoProc (proj (entries inc.log)) := hnp
@@ -407,7 +408,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
     rw [hcwr]
     rw [hcwr'] at hco
     exact o6 hco he
-  · rw [huna, hmx, hru] at hr
+  · rw [huna, TcpLayerTier1.eceDataEnd_congr hfin hmx, hru] at hr
     rw [hred]
     exact o7 hr
   · intro i x0 m0 hi hp0 _ hmay _ _ _ _ _
@@ -429,7 +430,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
     -- reduction, sends nothing and acknowledges nothing
     refine TcpLayerTopInv.reductionWindow_keep o10 ?_ ?_
       (TcpLayerTopHandshakeSynSentCrossingFields.crossing_hoff hs hnp hact hackf hinit)
-      (by rw [huna]) (by rw [hmx]) (by rw [hru])
+      (by rw [huna]) (by rw [hmx]) (by rw [hru]) (TcpLayerTier1.eceDataEnd_val_congr hfin hmx)
     · rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
           (fun _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
           (fun _ _ h => by cases h),

@@ -1641,13 +1641,20 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     rw [hecn] at h2
     exact o6 h2 he
   · have hu : row.incarnation.send.una = ack := by simp [h.send]
-    have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
+    have hde : TcpLayerTier1.eceDataEnd row.incarnation.send =
+        TcpLayerTier1.eceDataEnd c.incarnation.send :=
+      TcpLayerTier1.eceDataEnd_congr (by simp [h.send]) (by simp [h.send])
     have hr' : row.incarnation.send.una.val < row.incarnation.ecn.reduced_until.val ∨
-        row.incarnation.send.max.val ≤ row.incarnation.ecn.reduced_until.val := hr
-    rw [hu, hmx, hecn] at hr'
+        (TcpLayerTier1.eceDataEnd row.incarnation.send).val ≤ row.incarnation.ecn.reduced_until.val := hr
+    rw [hu, hde, hecn] at hr'
     have hmax' : c.incarnation.send.max.val = c.incarnation.send.iss.val + 1 := hmax
     have hack' : ack.val = c.incarnation.send.iss.val + 1 := hack
-    have hru : c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by omega
+    have hle := TcpLayerTier1.eceDataEnd_le_max c.incarnation.send
+    have hru : (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤
+        c.incarnation.ecn.reduced_until.val := by
+      rcases hr' with h1 | h1
+      · omega
+      · exact h1
     rw [hred]
     exact o7 (Or.inr hru)
   · intro i x0 m0 hi hp _ _ _ cc hcc _ _
@@ -1670,13 +1677,20 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
         cases hre
   · -- the reduction window's offsets: the `<SYN,ACK>` records no reduction and sends nothing
     have hu : row.incarnation.send.una = ack := by simp [h.send]
-    have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
+    have hde : TcpLayerTier1.eceDataEnd row.incarnation.send =
+        TcpLayerTier1.eceDataEnd c.incarnation.send :=
+      TcpLayerTier1.eceDataEnd_congr (by simp [h.send]) (by simp [h.send])
     have hr' : row.incarnation.send.una.val < row.incarnation.ecn.reduced_until.val ∨
-        row.incarnation.send.max.val ≤ row.incarnation.ecn.reduced_until.val := hr
-    rw [hu, hmx, hecn] at hr'
+        (TcpLayerTier1.eceDataEnd row.incarnation.send).val ≤ row.incarnation.ecn.reduced_until.val := hr
+    rw [hu, hde, hecn] at hr'
     have hmax' : c.incarnation.send.max.val = c.incarnation.send.iss.val + 1 := hmax
     have hack' : ack.val = c.incarnation.send.iss.val + 1 := hack
-    have hru : c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by omega
+    have hle := TcpLayerTier1.eceDataEnd_le_max c.incarnation.send
+    have hru : (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤
+        c.incarnation.ecn.reduced_until.val := by
+      rcases hr' with h1 | h1
+      · omega
+      · exact h1
     obtain ⟨off, hl, -, h3⟩ := o10 (Or.inr hru)
     have hlro : lastReductionOffset a'
         (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) = some off := by
