@@ -697,6 +697,36 @@ theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn B
     rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe, retransmit]
     exact h.idle_probe_sync h4 huna hdef o ho
 
+/-- The deferred first-handoff record of a row with data outstanding and no
+hand-off pending. -/
+theorem DeferredOriginRowInv.of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (flight : row.send.una.val < row.send.max.val)
+    (handoff : row.retrans.first_handoff = .None)
+    (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
+    DeferredOriginRowInv row inc where
+  unheld_deferred := fun _ _ _ idle _ _ => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
+  due_clean_fh := fun _ => handoff
+  flight_no_handoff := fun _ => handoff
+  non_live_no_handoff := fun _ => handoff
+  syn_prefix_sync := sync
+  idle_probe_sync := fun _ idle => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
+
+/-- The deferred first-handoff record of a row with no hand-off pending and no
+retransmission timer armed. -/
+theorem DeferredOriginRowInv.of_disarmed {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (handoff : row.retrans.first_handoff = .None)
+    (disarmed : row.timers.retransmit = seq.FAR)
+    (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
+    DeferredOriginRowInv row inc where
+  unheld_deferred := fun _ _ _ _ armed _ => absurd disarmed armed
+  due_clean_fh := fun _ => handoff
+  flight_no_handoff := fun _ => handoff
+  non_live_no_handoff := fun _ => handoff
+  syn_prefix_sync := sync
+  idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
+
 /-- The deferred first-handoff record of a row with no hand-off pending, no
 armed retransmission timer and no deferred origin in any prefix of its log. -/
 theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}

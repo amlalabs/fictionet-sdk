@@ -95,7 +95,8 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       rto_sync := fun hlt rp hrp => by
         rw [hag, hdrop] at hrp; exact old.1.rto_sync four hlt rp hrp
       last_send_sync := fun t0 ht0 => by
-        rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0 }
+        rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0
+      syn_prefix := by rw [hag, hdrop]; exact old.1.deferred_origin.syn_prefix_sync }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
