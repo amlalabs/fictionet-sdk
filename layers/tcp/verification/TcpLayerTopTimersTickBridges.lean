@@ -1794,6 +1794,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         dsimp only [inc', extendLast] at hlc ⊢
         simpa [hlc, haw] using hrm.syn_recv_listen_carried hsr hp hftw
       agreed_scaling_sync := fun hft hns => by rw [hproto']; exact hrm.agreed_scaling_sync hft hns
+      agreed_sack_sync := fun hft hns htw => by rw [hproto']; exact hrm.agreed_sack_sync hft hns htw
       live_sync := fun hft => ⟨by rw [hlive']; exact (hrm.live_sync hft).1,
         fun hs => by rw [hlist']; exact (hrm.live_sync hft).2 hs⟩
       state_sync := fun hft => by rw [hproto']; exact hrm.state_sync hft

@@ -584,6 +584,7 @@ structure SynRecvGoLogFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
   live_sync : Fld.live_sync.holds lwB lwE l nm row inc
   state_sync : Fld.state_sync.holds lwB lwE l nm row inc
   agreed_scaling_sync : Fld.agreed_scaling_sync.holds lwB lwE l nm row inc
+  agreed_sack_sync : Fld.agreed_sack_sync.holds lwB lwE l nm row inc
   agreed_sync : Fld.agreed_sync.holds lwB lwE l nm row inc
   rx_ack_window_sync : Fld.rx_ack_window_sync.holds lwB lwE l nm row inc
   fin_in_closing : Fld.fin_in_closing.holds lwB lwE l nm row inc
@@ -722,6 +723,12 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       settings_sync := g_settings, path_room := ?_, our_syns_ws := ?_, not_ended := ?_,
       not_awaiting_rst := ?_, not_pending_abort := ?_, no_owed_rst := ?_, listening_eq := ?_,
       phase_eq := ?_, live_sync := ?_, state_sync := ?_, agreed_scaling_sync := ?_,
+      agreed_sack_sync := fun _ _ _ => by
+        rw [k.agreed, hproto,
+          TcpLayerTopDataGeneralGoAdvRow.cwnd_list TcpProtoSpec.peerSyn
+            (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
+          TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hps, hours]
+        exact hm.agreed_sack_sync hft hnss (by rw [hst]; intro h; cases h),
       agreed_sync := ?_, rx_ack_window_sync := ?_, fin_in_closing := ?_,
       listen_sync := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       syn_sent_syns := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
@@ -3613,6 +3620,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | syn_recv_not_resumed => exact logf.syn_recv_not_resumed
   | syn_recv_listen_carried => exact logf.syn_recv_listen_carried
   | agreed_scaling_sync => exact logf.agreed_scaling_sync
+  | agreed_sack_sync => exact logf.agreed_sack_sync
   | live_sync => exact logf.live_sync
   | state_sync => exact logf.state_sync
   | fin_called_iff => exact logf.fin_called_iff
