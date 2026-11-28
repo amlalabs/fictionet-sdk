@@ -1,0 +1,154 @@
+//! Deliver reassembled IPv4 datagrams independently of the link MTU.
+
+mod support;
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+use fictionet_net::iface::{Config, Interface, SocketSet};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::socket::udp;
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
+
+type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
+
+struct Rx(Vec<u8>);
+struct Tx(Shared);
+
+impl RxToken for Rx {
+    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+        f(&self.0)
+    }
+}
+
+impl TxToken for Tx {
+    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+        let mut packet = vec![0; len];
+        let r = f(&mut packet);
+        self.0.borrow_mut().push_back(packet);
+        r
+    }
+}
+
+/// A bare-IP device (no link header) with MTU `mtu`.
+struct Bare {
+    rx: Shared,
+    tx: Shared,
+    mtu: usize,
+}
+
+impl Device for Bare {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx;
+    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+        let p = self.rx.borrow_mut().pop_front()?;
+        Some((Rx(p), Tx(self.tx.clone())))
+    }
+    fn transmit(&mut self, _: Instant) -> Option<Tx> {
+        Some(Tx(self.tx.clone()))
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ip;
+        caps.max_transmission_unit = self.mtu;
+        caps
+    }
+}
+
+fn ones(octets: &[u8]) -> u16 {
+    let mut sum: u32 = 0;
+    for pair in octets.chunks(2) {
+        sum += u32::from(u16::from_be_bytes([pair[0], *pair.get(1).unwrap_or(&0)]));
+    }
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+/// An IPv4 fragment from 10.0.0.2 to 10.0.0.1: UDP octets `data` at octet
+/// `offset` of the whole datagram's data.
+fn fragment(offset: usize, more: bool, data: &[u8]) -> Vec<u8> {
+    let mut p = vec![0u8; 20 + data.len()];
+    p[0] = 0x45;
+    p[2..4].copy_from_slice(&((20 + data.len()) as u16).to_be_bytes());
+    p[4..6].copy_from_slice(&2932u16.to_be_bytes());
+    let flags = (offset / 8) as u16 | if more { 0x2000 } else { 0 };
+    p[6..8].copy_from_slice(&flags.to_be_bytes());
+    p[8] = 64;
+    p[9] = 17;
+    p[12..16].copy_from_slice(&[10, 0, 0, 2]);
+    p[16..20].copy_from_slice(&[10, 0, 0, 1]);
+    let sum = ones(&p[..20]);
+    p[10..12].copy_from_slice(&sum.to_be_bytes());
+    p[20..].copy_from_slice(data);
+    p
+}
+
+/// A `payload`-octet UDP datagram (checksum zero, RFC 768: none) to port
+/// 5001 of a host on a bare-IP device of MTU `mtu`, in 64-octet fragments
+/// delivered in reverse order.
+fn reassembled_on(mtu: usize, payload: usize) -> bool {
+    let rx: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let tx: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let mut device = Bare {
+        rx: rx.clone(),
+        tx,
+        mtu,
+    };
+    let mut config = Config::new(HardwareAddress::Ip);
+    support::seed_sources(&mut config, 3);
+    let mut iface = Interface::new(config, &mut device, Instant::from_millis(0));
+    iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)).unwrap());
+    let meta = || vec![udp::PacketMetadata::EMPTY; 8];
+    let buffer = || udp::PacketBuffer::new(meta(), vec![0; 8192]);
+    let mut socket = udp::Socket::new(buffer(), buffer());
+    socket.bind(5001).unwrap();
+    let mut set = SocketSet::new(vec![]);
+    let handle = set.add(socket);
+    let mut udp = vec![0x13, 0x89, 0x13, 0x89];
+    udp.extend_from_slice(&((8 + payload) as u16).to_be_bytes());
+    udp.extend_from_slice(&[0, 0]);
+    udp.extend((0..payload).map(|i| i as u8));
+    let total = udp.len();
+    let mut offset = total.div_ceil(64) * 64;
+    while offset > 0 {
+        offset -= 64;
+        let end = (offset + 64).min(total);
+        rx.borrow_mut()
+            .push_back(fragment(offset, end < total, &udp[offset..end]));
+    }
+    let _ = iface.poll(Instant::from_millis(10), &mut device, &mut set);
+    let _ = iface.poll(Instant::from_millis(11), &mut device, &mut set);
+    set.get_mut::<udp::Socket<'_>>(handle)
+        .recv()
+        .is_ok_and(|(d, _)| d.len() == payload)
+}
+
+/// The control: a datagram that fits the device MTU whole is delivered.
+#[test]
+fn a_reassembled_datagram_within_the_device_mtu_is_delivered() {
+    assert!(reassembled_on(1500, 1400));
+    assert!(reassembled_on(576, 548));
+}
+
+/// A datagram just over a small device MTU is delivered.
+#[test]
+fn a_reassembled_datagram_longer_than_a_576_octet_device_mtu_is_delivered() {
+    assert!(
+        reassembled_on(576, 556),
+        "the 584-octet datagram is delivered"
+    );
+}
+
+/// The stack's reassembly room, 1504 data octets (`REASSEMBLY_DATA`), on a
+/// 1500-octet device: 1496 octets of UDP data, 1524 octets whole.
+#[test]
+fn a_reassembled_datagram_of_1524_octets_is_delivered_on_a_1500_octet_device() {
+    assert!(
+        reassembled_on(1500, 1496),
+        "the 1524-octet datagram is delivered"
+    );
+}

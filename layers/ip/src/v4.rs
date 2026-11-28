@@ -979,10 +979,6 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
     ip.reasm.assemble(at);
     let slot = ip.reasm.slot(at);
     let unit = ip.reasm.unit_mut(at);
-    if unit.len() > ip.host.config.mtu {
-        ip.reasm.free(at);
-        return Arrival::Done;
-    }
     let ecn = ecn_of(slot.ecn, unit[1]);
     if !ipv4::rejoin(unit, slot.head, ecn) {
         ip.reasm.free(at);
