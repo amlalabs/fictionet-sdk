@@ -189,8 +189,6 @@ theorem _root_.TcpLayerTopRowRecovery.DeferredOriginRowInv.snoc_received {Bf Rn 
     rw [handoff]; rw [state] at h1 h2 h3; rw [send] at h4; rw [retransmit] at h5
     rw [hold] at h6
     exact h.unheld_deferred h1 h2 h3 h4 h5 h6
-  due_clean_fh := fun hdue => by
-    rw [isn] at hdue; rw [handoff]; exact h.due_clean_fh hdue
   flight_no_handoff := fun hfl => by
     rw [send] at hfl; rw [handoff]; exact h.flight_no_handoff hfl
   non_live_no_handoff := fun hnl => by
@@ -240,7 +238,6 @@ theorem _root_.TcpLayerTopRowRecovery.DeferredOriginRowInv.of_timeWait {Bf Rn : 
       o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
     DeferredOriginRowInv row inc where
   unheld_deferred := fun _ _ htw _ _ _ => absurd hst htw
-  due_clean_fh := fun _ => hfh
   flight_no_handoff := fun _ => hfh
   non_live_no_handoff := fun _ => hfh
   syn_prefix_sync := hsync

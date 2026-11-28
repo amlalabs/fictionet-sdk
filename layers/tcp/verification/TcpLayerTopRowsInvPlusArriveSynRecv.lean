@@ -237,7 +237,6 @@ theorem rowRecovery_synRecv_nonProc
         (fun _ _ h => by cases h)
       deferred_origin :=
         { unheld_deferred := old.deferred_origin.unheld_deferred
-          due_clean_fh := old.deferred_origin.due_clean_fh
           flight_no_handoff := old.deferred_origin.flight_no_handoff
           non_live_no_handoff := old.deferred_origin.non_live_no_handoff
           syn_prefix_sync := by
@@ -599,7 +598,6 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           cases hyocc
       deferred_origin :=
         { unheld_deferred := hrec1.1.deferred_origin.unheld_deferred
-          due_clean_fh := hrec1.1.deferred_origin.due_clean_fh
           flight_no_handoff := hrec1.1.deferred_origin.flight_no_handoff
           non_live_no_handoff := hrec1.1.deferred_origin.non_live_no_handoff
           syn_prefix_sync := by

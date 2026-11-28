@@ -90,9 +90,8 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 * `unheld_deferred`: with nothing outstanding and no ECN hold, an armed
   retransmission timer of a live row (not CLOSED, LISTEN or TIME-WAIT) belongs
   to a first segment still held by the layer below (`FirstHandoff.Deferred`).
-* `due_clean_fh`, `flight_no_handoff`, `non_live_no_handoff`: no hand-off is
-  pending before the ISS is seated, with data outstanding, or in a CLOSED,
-  LISTEN or TIME-WAIT row.
+* `flight_no_handoff`, `non_live_no_handoff`: no hand-off is pending with data
+  outstanding, or in a CLOSED, LISTEN or TIME-WAIT row.
 * `syn_prefix_sync`: the deferred origin after every prefix of the log is a
   SYN origin exactly while our SYN is unacknowledged after that prefix.
 * `idle_probe_sync`: while a hand-off waits, the deferred origin's probe clock
@@ -105,8 +104,6 @@ structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc
     row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .TimeWait →
     row.send.una = row.send.max → row.timers.retransmit ≠ seq.FAR →
     row.ecn.timer_hold = false → row.retrans.first_handoff = .Deferred
-  due_clean_fh :
-    row.isn = .Due → row.retrans.first_handoff = .None
   flight_no_handoff :
     row.send.una.val < row.send.max.val → row.retrans.first_handoff = .None
   non_live_no_handoff :
@@ -682,8 +679,6 @@ theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn B
     rw [handoff]; rw [state] at h1 h2 h3; rw [send] at h4; rw [retransmit] at h5
     rw [hold] at h6
     exact h.unheld_deferred h1 h2 h3 h4 h5 h6
-  due_clean_fh := fun hdue => by
-    rw [isn] at hdue; rw [handoff]; exact h.due_clean_fh hdue
   flight_no_handoff := fun hfl => by
     rw [send] at hfl; rw [handoff]; exact h.flight_no_handoff hfl
   non_live_no_handoff := fun hnl => by
@@ -706,7 +701,6 @@ theorem DeferredOriginRowInv.of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {i
       o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
     DeferredOriginRowInv row inc where
   unheld_deferred := fun _ _ _ idle _ _ => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
-  due_clean_fh := fun _ => handoff
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
   syn_prefix_sync := sync
@@ -721,7 +715,6 @@ theorem DeferredOriginRowInv.of_disarmed {Bf Rn : Type} {row : conn.Conn Bf Rn} 
       o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
     DeferredOriginRowInv row inc where
   unheld_deferred := fun _ _ _ _ armed _ => absurd disarmed armed
-  due_clean_fh := fun _ => handoff
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
   syn_prefix_sync := sync
@@ -744,7 +737,6 @@ theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     · exact absurd h h1
     · exact absurd h h2
     · exact absurd h h3
-  due_clean_fh := fun _ => handoff
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
   syn_prefix_sync := fun pre hpre o ho => by rw [noOrigin pre hpre] at ho; cases ho

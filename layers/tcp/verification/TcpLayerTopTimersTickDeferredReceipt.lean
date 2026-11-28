@@ -4286,8 +4286,6 @@ private theorem deferred_backoff_rowRecords
           omega
         deferred_origin :=
           { unheld_deferred := fun _ _ _ _ _ _ => by rw [handoff, hdef]
-            due_clean_fh := fun hdue => by
-              rw [isn] at hdue; rw [handoff]; exact hrec0.deferred_origin.due_clean_fh hdue
             flight_no_handoff := fun hfl => by
               rw [hwf.send] at hfl; exact absurd hfl hnot_lt
             non_live_no_handoff := fun hnl => by

@@ -638,7 +638,6 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       deferred_origin := fun f =>
         have od := old.deferred_origin f
         { unheld_deferred := od.unheld_deferred
-          due_clean_fh := od.due_clean_fh
           flight_no_handoff := od.flight_no_handoff
           non_live_no_handoff := od.non_live_no_handoff
           syn_prefix_sync := by

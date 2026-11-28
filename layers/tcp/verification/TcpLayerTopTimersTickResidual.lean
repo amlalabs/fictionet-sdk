@@ -571,7 +571,6 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
         hrec.1.rto_sync, hrec.1.handoff_sync, hrec.1.syn_resent_timeout,
         hrec.1.karn_before, hrec.1.rto_est_sync, hrec.1.last_send_sync, hrec.1.karn_after,
         { unheld_deferred := hrec.1.deferred_origin.unheld_deferred
-          due_clean_fh := hrec.1.deferred_origin.due_clean_fh
           flight_no_handoff := hrec.1.deferred_origin.flight_no_handoff
           non_live_no_handoff := hrec.1.deferred_origin.non_live_no_handoff
           syn_prefix_sync := hrec.1.deferred_origin.syn_prefix_sync
