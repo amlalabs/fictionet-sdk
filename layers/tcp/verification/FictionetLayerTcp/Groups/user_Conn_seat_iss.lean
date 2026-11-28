@@ -61,6 +61,8 @@ def user.Conn.seat_iss
                       max := start,
                       wl2 := start
                   },
+                congestion :=
+                  { self.incarnation.congestion with recover := start },
                 isn := conn.Isn.Seated,
                 send_cold := { self.incarnation.send_cold with urgent := i3 }
             }
@@ -84,6 +86,8 @@ def user.Conn.seat_iss
                       max := start,
                       wl2 := start
                   },
+                congestion :=
+                  { self.incarnation.congestion with recover := start },
                 isn := conn.Isn.Seated
             }
       }
