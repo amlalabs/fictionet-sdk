@@ -1775,11 +1775,11 @@ backing run produces a processed host receive with the exact pending row. -/
 theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {now : U64} {at_ : Usize} {original c final : conn.Conn Bf Rn}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c afterAck final : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {before : ReceiveState}
-    {net : Network} {wireNet : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
+    {net : Network} {sacks : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {bytes : Slice U8} {bts : Bytes} {arv : Arrival} {m : RecvMore} {ce : Bool}
-    {sg : arrive.Seg} {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends}
+    {sg : arrive.Seg}
     {reply : arrive.Reply} {ack position textPosition : U64}
     (relation : TcpTopRel mem laws config key s l h)
     (hostReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -1799,14 +1799,12 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
-    (ready : TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (selected : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst original now = ok c)
-    (endpoints : ends_of wireNet sourcePort destPort = ok ends)
-    (run : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sacks sackLen ce = ok (reply, final))
+    (selectedAck : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst original key decoded sg bytes wireNet
-      sourcePort destPort ce now = ok (reply, final))
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sacks sackLen = ok (.Go, afterAck))
     (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
     (kept : TcpLayerArrive.KeptFin c) (freshFin : c.recv.fin = false)
@@ -2001,13 +1999,13 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨readNet, read, _, history⟩ := (hostReads.1 (slotRecordId at_ c) rowMatch.in_names).2.2.2.2.2.2.2.2 inc member
   rw [route] at read
   obtain rfl := Option.some.inj read
-  obtain ⟨sacks, sackLen, marked, afterAck, selected, selectedAck, una, quiet, finalState, _, _,
+  obtain ⟨una, quiet, finalState,
     pending, marker, short, backed, reports, native, ackOwed, owes, mask, counted, bytesRead,
     receive, _, _, _, _, needs, processed⟩ :=
     TcpLayerTopDataGeneralGoTextOpen.advancing_ack_receives_pending_fin
       (bufLaw laws) (runsLaw laws) config.receive_bytes key net env rowMatch history.2.2.2.2.1
       establishedRow establishedHistory segment octets noRst noSyn noFin noUrg hasAck verdict stamp
-      checks ready endpoints run liftAck advancing sent slotWf.1 slotWf.2.2.2.2.2.2.2.1 room kept
+      checks selected selectedAck liftAck advancing sent slotWf.1 slotWf.2.2.2.2.2.2.2.1 room kept
       (by omega) freshFin liftedStart textStart inOrder newText fit gap wire dispatched ceForward ceBack
       sample sampleOk
   have reacts : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
@@ -2026,7 +2024,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (bufLaw laws) (runsLaw laws) kept short room bytesRead
   have selectedOpen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sacks sackLen marked = ok (.None, final) := by
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sacks sackLen ce = ok (.None, final) := by
     rw [← quiet]
     exact selected
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
