@@ -1032,7 +1032,7 @@ theorem validTraceUntimed_snoc_nonProcess_open {Secret : Type}
   exact validTraceUntimed_snoc_received hvalid hports
     (fun cap hc => by rw [hcap_none] at hc; cases hc) htime hev
 
-theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
+theorem endpointTraceUntimed_snoc_nonProcess {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
@@ -1041,7 +1041,6 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     (hend : ended (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
-    (hph : phase a (proj tr) ≠ .start)
     (htime : ∀ y ∈ tr, y.time ≤ x.t)
     (hValid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x]))
     (hlocal : m.localAddress = net.localAddress)
@@ -1058,9 +1057,31 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     exact outstanding_lt32_una_false _ y hflt hout hlt
   exact endpointTraceUntimed_snoc_received htr hnp
     (fun ht => by rw [hntw] at ht; cases ht) hchallenge hend htime hValid' hlocal hretRoute hno_abort
-    (fun hp _ => absurd hp hph)
+    (fun _ hp => absurd hp hne)
     (fun _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
+
+theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hend : ended (proj tr) = false)
+    (hntw : timeWait a (proj tr) = false)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
+    (_hph : phase a (proj tr) ≠ .start)
+    (htime : ∀ y ∈ tr, y.time ≤ x.t)
+    (hValid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x]))
+    (hlocal : m.localAddress = net.localAddress)
+    (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hno_abort : tr.any Entry.abortCall = false)
+    (hne : x.d.action ≠ .process)
+    (hflt : (sndState a (proj tr)).iss.isSome = true →
+      ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened := by
+  exact endpointTraceUntimed_snoc_nonProcess htr hnp hend hntw hchallenge htime hValid'
+    hlocal hretRoute hno_abort hne hflt
 
 /-! ## `RowMatchesInc` preservation for non-process open-row arrivals -/
 
