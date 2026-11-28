@@ -651,7 +651,7 @@ theorem rowRecords_of_held_future
       (congrArg conn.SendCold.ts_bytes_at hsendCold)
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old hstate (by rw [hsend])
         (by rw [hsend]) (by rw [hbuf]))
-  exact ⟨hrec', ReopenKept.of_same hstate hreopen⟩
+  exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords
 
@@ -775,7 +775,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   obtain ⟨hft, rowI, r2, deadline, a', at', pt', wt', hk, hdeadline, hr2,
     hack_s, hpers, hwt, hrow1⟩ :=
     tick_ecn_deferred_not_due_step bR bM eR eM hslot0 hnow.symm held.1 held.2 notDue hrun
-  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, _, _, _, _, _, _, _, _, _, f20, _⟩ :=
+  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, _, _, _, f14, _, _, _, _, _, f20, _⟩ :=
     idleKept_fields hk
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { rowI with
@@ -920,6 +920,11 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   subst cs'
   simp only [List.append_nil] at hRel' hRows' hNb' hDue'
   have hk_row : IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now := hk
+  have hrowClock : row.now.val ≤ row1.now.val := by
+    rw [hrow1, hr2eq]
+    change row.now.val ≤ rowI.now.val
+    rw [f14]
+    exact hnow_le
   have hrec_step : RecordsInv laws s cs →
       RecordsInv laws (raiseFlags row1 { s with rows := back (some row1) }) cs := by
     intro holdRec
@@ -929,7 +934,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (ReopenKept.of_same g1
         (by
           obtain ⟨_, _, _, _, _, _, _, _, m9, _⟩ := TcpLayerTopTimersTickRtoShape.idleKept_more hk
-          rw [hrow1, hr2eq]; exact m9))
+          rw [hrow1, hr2eq]; exact m9)
+        hrowClock)
       (fun inc _ hrec0 =>
         (rowRecords_of_held_future hrec0 hnow_le hk_row hr2eq (tick_ack_cases hack_s) hrow1).1)
   exact ⟨hRel', hRows', hNb', hDue', hrec_step, ⟨pre0, inc0, hcs0⟩, g2, g3, g1⟩
