@@ -698,7 +698,8 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.user t .close])
     (finNone : row.send.fin = conn.Fin.None)
-    (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment) :
+    (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
   obtain ⟨four0, _, _, ss', _, _⟩ := finQueued_facts sync state
   have four : HasFourTuple row'.state → HasFourTuple row.state := fun _ => four0
@@ -708,7 +709,11 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     TcpLayerTopRowRecovery.flightCover_of h.flight_cover four iss (Nat.le_of_eq (by rw [una]))
       (Nat.le_of_eq (by rw [smax])) (fun p hp => by rw [finNone] at hp; cases hp)
-      (Nat.le_of_eq (by rw [largest])) agreed ⟨_, log⟩⟩
+      (Nat.le_of_eq (by rw [largest])) agreed ⟨_, log⟩,
+    h.resent_sync.of_same four iss una smax resentEnd (by rw [congestion]) (fun y => by
+      rw [agreed, log, TcpLayerTopRowRecovery.timerResentPosition_snoc_other _ _ _ _
+        (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+        (fun _ _ h => by cases h)])⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
@@ -969,6 +974,7 @@ private theorem rowRecords_snoc_close
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
       (by rw [sendCold]) agreedRow karn rtt lastSend window retransmit (by rw [ecn]) agreed log finNone (by rw [sendCold])
+      (by rw [sendCold])
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt])
