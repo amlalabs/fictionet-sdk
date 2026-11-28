@@ -4999,7 +4999,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         intro st
         have h := hold st
         have cap := (hwin st).synRecv_cap hcmle st h.iw_cap
-        exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero, cap.1⟩)
+        exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero, cap.1, h.early_far⟩)
       (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])))

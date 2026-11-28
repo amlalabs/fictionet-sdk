@@ -1169,6 +1169,39 @@ theorem phase_eq_after_emit {Bf Rn : Type}
     rw [hst', hrs]
     cases tx.seg.header.flags.fin <;> rfl
 
+/-- The SYN bit of a plan's SYN/FIN mask is bit 1 of its flags. -/
+theorem synMask_testBit (f : U8) :
+    (((f &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = f.val.testBit 1 := by
+  have h1 : ((f &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN).val =
+      if f.val.testBit 1 then 2 else 0 := by
+    rw [UScalar.val_and, UScalar.val_and, UScalar.val_or]
+    have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
+    have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+    rw [hs, hf]
+    have : f.val &&& 3 &&& 2 = f.val &&& 2 := by
+      apply Nat.eq_of_testBit_eq; intro k
+      simp only [Nat.testBit_and]
+      have h2 : (2 : Nat).testBit k = decide (k = 1) := by
+        cases k with
+        | zero => rfl
+        | succ k => cases k with
+          | zero => rfl
+          | succ k =>
+            have hlt : 2 < 2 ^ (k + 2) := by
+              have := Nat.pow_le_pow_right (by decide : 0 < 2) (show 2 ≤ k + 2 by omega)
+              omega
+            rw [Nat.testBit_lt_two_pow hlt]; simp
+      have h3 : (3 : Nat).testBit 1 = true := rfl
+      rw [h2]; cases h : decide (k = 1) with
+      | false => simp [h]
+      | true => have hk : k = 1 := of_decide_eq_true h; subst hk; simp [h3]
+    rw [show (2 : Nat) ||| 1 = 3 from rfl, this]
+    have h2p : (2 : Nat) = 2 ^ 1 := rfl
+    rw [h2p, Nat.and_two_pow]; cases f.val.testBit 1 <;> simp
+  cases hb : f.val.testBit 1 with
+  | true => rw [hb] at h1; simp only [↓reduceIte] at h1; apply bne_iff_ne.mpr; intro hc; rw [hc] at h1; cases h1
+  | false => rw [hb] at h1; simp only [Bool.false_eq_true, ↓reduceIte] at h1; apply bne_eq_false_iff_eq.mpr; exact UScalar.eq_of_val_eq h1
+
 /-- **`RowMatchesInc.snd_sync` discharge** across `Layer.emit`:
 handles both subsequent sends (`row.send.iss.val < row.send.max.val`, unconditional) and the
 first SYN / SYN-ACK (`row.send.max.val = row.send.iss.val`, requiring `row.send.max_window = 0#u64`
@@ -1236,36 +1269,8 @@ theorem snd_sync_after_emit {Bf Rn : Type}
       · rw [h'] at e1; cases e1
       · rw [h'] at e1; cases e1
       · rw [h'] at e1; cases e1
-  have hsyn_b : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = pl.flags.val.testBit 1 := by
-    have h1 : ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN).val =
-        if pl.flags.val.testBit 1 then 2 else 0 := by
-      rw [UScalar.val_and, UScalar.val_and, UScalar.val_or]
-      have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-      have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
-      rw [hs, hf]
-      have : pl.flags.val &&& 3 &&& 2 = pl.flags.val &&& 2 := by
-        apply Nat.eq_of_testBit_eq; intro k
-        simp only [Nat.testBit_and]
-        have h2 : (2 : Nat).testBit k = decide (k = 1) := by
-          cases k with
-          | zero => rfl
-          | succ k => cases k with
-            | zero => rfl
-            | succ k =>
-              have hlt : 2 < 2 ^ (k + 2) := by
-                have := Nat.pow_le_pow_right (by decide : 0 < 2) (show 2 ≤ k + 2 by omega)
-                omega
-              rw [Nat.testBit_lt_two_pow hlt]; simp
-        have h3 : (3 : Nat).testBit 1 = true := rfl
-        rw [h2]; cases h : decide (k = 1) with
-        | false => simp [h]
-        | true => have hk : k = 1 := of_decide_eq_true h; subst hk; simp [h3]
-      rw [show (2 : Nat) ||| 1 = 3 from rfl, this]
-      have h2p : (2 : Nat) = 2 ^ 1 := rfl
-      rw [h2p, Nat.and_two_pow]; cases pl.flags.val.testBit 1 <;> simp
-    cases hb : pl.flags.val.testBit 1 with
-    | true => rw [hb] at h1; simp only [↓reduceIte] at h1; apply bne_iff_ne.mpr; intro hc; rw [hc] at h1; cases h1
-    | false => rw [hb] at h1; simp only [Bool.false_eq_true, ↓reduceIte] at h1; apply bne_eq_false_iff_eq.mpr; exact UScalar.eq_of_val_eq h1
+  have hsyn_b : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = pl.flags.val.testBit 1 :=
+    synMask_testBit pl.flags
   have hfin_b : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = pl.flags.val.testBit 0 := by
     have h1 : ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN).val =
         if pl.flags.val.testBit 0 then 1 else 0 := by
@@ -5013,13 +5018,20 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         row'.congestion.cwnd = row.congestion.cwnd)
     (hrto : TcpLayerTopRowReads.RtoArmed row')
-    -- `plan_syn_received`: a SYN,ACK goes only at SND.NXT = ISS, and moves SND.NXT and
-    -- SND.MAX past the ISS; any other segment of a SYN-RECEIVED row keeps both
-    (hsyn_next : row.state = .SynReceived → tx.seg.isSyn = true → row.send.next = row.send.iss)
-    (hsyn_after : row'.state = .SynReceived → tx.seg.isSyn = true →
-      row'.send.iss.val < row'.send.max.val ∧ row'.send.next ≠ row'.send.iss)
-    (hnosyn_keep : row'.state = .SynReceived → tx.seg.isSyn = false →
-      row'.send.next = row.send.next ∧ row'.send.max = row.send.max) :
+    -- the segment's SYN bit is the plan's (`outgoing_wire_facts`)
+    (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
+    -- `plan_syn_received` (`TcpLayerTopRowReadsSynRecvMax.plan_synRecv_shape`): no text, and
+    -- the SYN,ACK goes at ISS, only at SND.NXT = ISS, without FIN
+    (hplan_sr : row.state = .SynReceived → pl.text = 0#u64 ∧
+      ((((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
+        pl.seq = row.incarnation.send.iss ∧ row.incarnation.send.next = row.incarnation.send.iss ∧
+        (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false))
+    -- SEG.SEQ <= SND.MAX (`PlanFacts.seq_le_max`)
+    (hseq_le : pl.seq.val ≤ row.incarnation.send.max.val)
+    -- a FIN sent from SYN-RECEIVED moves the row to FIN-WAIT-1
+    -- (`TcpLayerTopTimersBurstSent.sent_fin_leaves_synReceived`)
+    (hleaves : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+      row'.state ≠ .SynReceived) :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5033,6 +5045,60 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     · rw [e] at h; cases h
     · rw [e] at h; cases h
     · rw [e] at h; cases h
+  -- `plan_syn_received` on the cursor: a SYN,ACK goes only at SND.NXT = ISS and moves
+  -- SND.NXT and SND.MAX past the ISS; any other segment of a SYN-RECEIVED row keeps both
+  have hsynm : tx.seg.isSyn =
+      (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) :=
+    hsyn_bit.trans (synMask_testBit pl.flags).symm
+  have hz : (0#u64 : U64).val = 0 := rfl
+  have hsyn_next : row.state = .SynReceived → tx.seg.isSyn = true →
+      row.send.next = row.send.iss := fun hsr hs =>
+    ((hplan_sr hsr).2 (hsynm.symm.trans hs)).2.1
+  have hsyn_after : row'.state = .SynReceived → tx.seg.isSyn = true →
+      row'.send.iss.val < row'.send.max.val ∧ row'.send.next ≠ row'.send.iss := by
+    intro hsr' hs
+    have hm := hsynm.symm.trans hs
+    obtain ⟨htext, hshape⟩ := hplan_sr (hst_synRecv hsr')
+    obtain ⟨hseq, -, hfin0⟩ := hshape hm
+    have hend := hcur.end_val
+    simp only [hfin0, Bool.false_eq_true, ↓reduceIte, htext] at hend
+    rw [ite_eq_left hm] at hend
+    have hseqv := congrArg UScalar.val hseq
+    have hne : end1 ≠ pl.seq := by
+      intro e
+      have := congrArg UScalar.val e
+      omega
+    constructor
+    · show row'.incarnation.send.iss.val < row'.incarnation.send.max.val
+      rw [hcur.max_val, hcore.send_iss_eq]
+      omega
+    · intro heq
+      have hv : row'.incarnation.send.next.val = row'.incarnation.send.iss.val :=
+        congrArg UScalar.val heq
+      have hn := hcur.next_val
+      rw [if_neg hne] at hn
+      rw [hcore.send_iss_eq] at hv
+      omega
+  have hnosyn_keep : row'.state = .SynReceived → tx.seg.isSyn = false →
+      row'.send.next = row.send.next ∧ row'.send.max = row.send.max := by
+    intro hsr' hs
+    have hm := hsynm.symm.trans hs
+    have htext := (hplan_sr (hst_synRecv hsr')).1
+    have hfin0 : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
+      cases hf : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8)
+      · rfl
+      · exact absurd hsr' (hleaves hf)
+    have hend := hcur.end_val
+    simp only [hfin0, hm, Bool.false_eq_true, ↓reduceIte, htext] at hend
+    have heq : end1 = pl.seq := UScalar.eq_of_val_eq (by omega)
+    constructor
+    · apply UScalar.eq_of_val_eq
+      show row'.incarnation.send.next.val = row.incarnation.send.next.val
+      rw [hcur.next_val, if_pos heq]
+    · apply UScalar.eq_of_val_eq
+      show row'.incarnation.send.max.val = row.incarnation.send.max.val
+      rw [hcur.max_val]
+      omega
   have hpo_eq_sr : passiveOpen (inc.proto ++ [.sent tx]) = passiveOpen inc.proto := by
     unfold passiveOpen
     rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
@@ -5146,7 +5212,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         have hsr0 := hst_synRecv hsr'
         obtain ⟨hmss, hprev, hcw⟩ := hcong_keep hsr'
         have h0 := hrr0.syn_recv_fresh hsr0
-        refine ⟨?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_⟩
         · change row'.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
           rw [hcore.agreed_eq]
           exact hmss.trans h0.mss_eq
@@ -5155,6 +5221,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           exact h0.not_fast
         · rw [hprev]; exact h0.prev_loss_zero
         · rw [hcw, hmss]; exact h0.iw_cap
+        · rw [show row'.recv_cold = row.recv_cold from hcore.recv_cold_eq]; exact h0.early_far
       rto_armed := hrto
       syn_recv_lost := fun hsr' => by
         -- RFC 5681 section 3.1: a second SYN,ACK goes only after the RTO pulled SND.NXT

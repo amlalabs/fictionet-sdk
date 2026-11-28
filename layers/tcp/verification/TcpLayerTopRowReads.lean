@@ -78,7 +78,8 @@ that `RowMatchesInc` does not carry:
   pending below (`seat_reads`, `SeatReads`): seating its ISS reads both.
 * a SYN-RECEIVED row has the congestion state it entered with (`syn_recv_fresh`,
   `SynRecvCong`): the congestion SMSS is the send MSS, no fast recovery, no
-  previous loss window, and a window within the initial window.
+  previous loss window, a window within the initial window, and no FIN kept
+  ahead of RCV.NXT (`early_fin` is FAR).
 * a SYN-RECEIVED row whose SYN or SYN,ACK was lost, or which is about to send
   its SYN,ACK again, has a window of one SMSS (`syn_recv_lost`, `SynRecvLost`,
   RFC 5681 section 3.1).
@@ -281,6 +282,12 @@ structure SynRecvCong {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   most the initial window of its SMSS (`agree`, `accept_syn`); an RTO sets
   one SMSS and `lowered_before_data` keeps the cap when SMSS falls. -/
   iw_cap : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val
+  /-- No FIN is kept ahead of RCV.NXT: only `hold_fin` (`arrive_text`, after
+  the ACK of the SYN,ACK has moved the row out of SYN-RECEIVED) writes
+  `early_fin` other than FAR. `accept_syn` and `agree` leave it FAR (a
+  LISTEN <SYN,FIN> keeps no FIN: `accept_syn` ignores it), the TIME-WAIT
+  reopen clears `recv_cold`, and the crossing SYN keeps SYN-SENT's FAR. -/
+  early_far : row.recv_cold.early_fin = seq.FAR
 
 /-- `SynRecvCong` of every SYN-RECEIVED row. -/
 def SynRecvFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
@@ -915,30 +922,33 @@ theorem synRecvFresh_of_not_synRecv {row : conn.Conn Bf Rn} (h : row.state ≠ .
 theorem synRecvFresh_of_cong {row : conn.Conn Bf Rn} (h : SynRecvCong row) :
     SynRecvFresh row := fun _ => h
 
-/-- A step that keeps the state, both MSS values, the recovery flag and the
-previous loss end keeps `syn_recv_fresh`. -/
+/-- A step that keeps the state, both MSS values, the recovery flag, the
+previous loss end, the window and the kept FIN keeps `syn_recv_fresh`. -/
 theorem synRecvFresh_of_same {row row' : conn.Conn Bf Rn} (old : SynRecvFresh row)
     (state : row'.state = row.state)
     (mss : row'.congestion.mss = row.congestion.mss)
     (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
-    (cwnd : row'.congestion.cwnd = row.congestion.cwnd) :
+    (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
+    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin) :
     SynRecvFresh row' := by
   intro st
   have h := old (state ▸ st)
   exact ⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
-    by rw [prevLoss]; exact h.prev_loss_zero, by rw [cwnd, mss]; exact h.iw_cap⟩
+    by rw [prevLoss]; exact h.prev_loss_zero, by rw [cwnd, mss]; exact h.iw_cap,
+    by rw [earlyFin]; exact h.early_far⟩
 
-/-- A step that keeps the state, the congestion state, the agreed options and
-the previous loss end keeps `syn_recv_fresh`. -/
+/-- A step that keeps the state, the congestion state, the agreed options, the
+previous loss end and the kept FIN keeps `syn_recv_fresh`. -/
 theorem synRecvFresh_of_kept {row row' : conn.Conn Bf Rn} (old : SynRecvFresh row)
     (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
     (agreed : row'.agreed = row.agreed)
-    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin) :
     SynRecvFresh row' :=
   synRecvFresh_of_same old state (by rw [cong]) (by rw [agreed]) (by rw [cong]) prevLoss
-    (by rw [cong])
+    (by rw [cong]) earlyFin
 
 /-- One SMSS is within the initial window of that SMSS (RFC 5681 section 3.1:
 IW is at least two segments). -/
