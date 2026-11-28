@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArrivePeerFinInputs
+import TcpLayerTopCloseArriveLastSend
 import TcpLayerTopCloseArriveClosingGoRest
 import TcpLayerTopCloseArriveClosingGoTimers
 import TcpLayerTopDataGeneralGoProcAlive
