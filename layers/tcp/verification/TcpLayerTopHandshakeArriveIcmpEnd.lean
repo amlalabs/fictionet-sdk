@@ -3307,7 +3307,7 @@ private theorem selected_too_big_native_effect {B E : Type}
     after.send = row.send ∧ after.soft_error = row.soft_error ∧
     after.agreed = reduced.agreed ∧ after.send_cold = reduced.send_cold ∧
     after.congestion.mss = reduced.congestion.mss ∧ (row.owes = true → after.owes = true) ∧
-    after.congestion.cwnd.val ≤ row.congestion.cwnd.val ∧
+    (row.state ≠ .SynReceived → after.congestion.cwnd.val ≤ row.congestion.cwnd.val) ∧
     after.congestion.ssthresh = row.congestion.ssthresh ∧
     after.congestion.mss.val ≤ row.congestion.mss.val := by
   obtain ⟨computed, run, observed⟩ := path_mtu_exact_spec bR bM eR eM row mtu total ihl
@@ -3316,14 +3316,18 @@ private theorem selected_too_big_native_effect {B E : Type}
   have stable : reduced.reports = row.reports ∧ reduced.state = row.state ∧
       reduced.ends = row.ends ∧ reduced.send = row.send ∧ reduced.soft_error = row.soft_error ∧
       (row.owes = true → reduced.owes = true) ∧
-      reduced.congestion.cwnd = row.congestion.cwnd ∧
+      (row.state ≠ .SynReceived → reduced.congestion.cwnd = row.congestion.cwnd) ∧
       reduced.congestion.ssthresh = row.congestion.ssthresh ∧
       reduced.congestion.mss.val ≤ row.congestion.mss.val := by
     rcases observed with rfl | ⟨_, _, write⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, id, rfl, rfl, Nat.le_refl _⟩
-    · obtain ⟨_, _, _, _, _, _, _, _, mssBound, _, _, keepOwed, shape⟩ := write
-      rw [shape]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, keepOwed, rfl, rfl, mssBound⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, id, fun _ => rfl, rfl, Nat.le_refl _⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, mssBound, _, _, keepOwed, window, shape⟩ := write
+      have same (notSyn : row.state ≠ .SynReceived) :
+          reduced.congestion.cwnd = row.congestion.cwnd := by
+        simpa [PathMtuWindow, notSyn] using window
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, same, ?_, ?_⟩ <;> rw [shape]
+      · exact keepOwed
+      · exact mssBound
   obtain ⟨reports, state, ends, send, soft, owes, window, threshold, mssBound⟩ := stable
   refine ⟨observed, ?_⟩
   split at capped
@@ -3331,7 +3335,7 @@ private theorem selected_too_big_native_effect {B E : Type}
     obtain ⟨cwnd, scaled, rfl⟩ := capped
     have smaller : reduced.congestion.mss.val < row.congestion.mss.val := adjusted.1
     have positive : 0 < row.congestion.mss.val := Nat.zero_lt_of_lt smaller
-    have shrunk : cwnd.val ≤ row.congestion.cwnd.val := by
+    have shrunk (notSyn : row.state ≠ .SynReceived) : cwnd.val ≤ row.congestion.cwnd.val := by
       calc
         cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val /
             row.congestion.mss.val := scaled
@@ -3339,70 +3343,11 @@ private theorem selected_too_big_native_effect {B E : Type}
             row.congestion.mss.val :=
           Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.le_of_lt smaller))
         _ = row.congestion.cwnd.val := by
-          rw [Nat.mul_comm, Nat.mul_div_cancel_left _ positive, window]
+          rw [Nat.mul_comm, Nat.mul_div_cancel_left _ positive, window notSyn]
     exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes, shrunk, threshold, mssBound⟩
   · subst after
     exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
-      by rw [window], threshold, mssBound⟩
-
-private theorem pre_established_path_reduction_una {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
-    (four : HasFourTuple row.state)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (issUna : row.send.iss.val ≤ row.send.una.val)
-    (sent : row.send.iss.val < row.send.max.val)
-    (preEstablished : established inc.agreed inc.proto ≠ true) :
-    row.send.una = row.send.iss := by
-  apply UScalar.eq_of_val_eq
-  by_contra unequal
-  have advanced : row.send.iss.val < row.send.una.val := by omega
-  have notOpening : ¬ (row.state = .SynSent ∨ row.state = .SynReceived) := by
-    intro opening
-    have same := (rows.syn_una_iss_sync i row slot four).1 opening
-    rw [same] at advanced
-    exact Nat.lt_irrefl _ advanced
-  have synchronized : rowPhase row = .synchronized := by
-    cases state : row.state <;>
-      simp [rowPhase, state, HasFourTuple] at four notOpening ⊢
-  have peer := TcpLayerTopDataGeneralEnv.peerSyn_of_sync inc.agreed inc.proto
-    (matched.phase_eq.trans synchronized)
-  have synAcked := (matched.snd_sync four sent).2.2.2.1
-  exact preEstablished (by simp [established, peer, synAcked, advanced])
-
-private theorem path_reduction_keeps_window_before_established {B E : Type}
-    {row reduced after : conn.Conn B E} {room ip options : Nat}
-    (written : PathMtuWrite row reduced room ip options)
-    (capped : if reduced.congestion.mss < row.congestion.mss ∧
-        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
-        ∃ cwnd : U64,
-          cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-            after = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
-        else after = reduced)
-    (una : row.send.una = row.send.iss)
-    (sent : row.send.iss.val < row.send.max.val) :
-    after = reduced ∧ after.congestion.cwnd = row.congestion.cwnd := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, shape⟩ := written
-  have send : reduced.send = row.send := by rw [shape]
-  have notAdvanced : reduced.send.una ≠ core.num.U64.saturating_add reduced.send.iss 1#u64 := by
-    rw [send, una]
-    intro advanced
-    have value := congrArg UScalar.val advanced
-    have maximum := TcpLayerTopTimersTickRow.u64_val_le_far row.send.max
-    rw [TcpLayerTopTimersTickRow.seq_FAR_val] at maximum
-    have sameMax : UScalar.max UScalarTy.U64 = U64.max := by
-      simp [U64.max, UScalar.max, U64.numBits, UScalarTy.numBits]
-    rw [core.num.U64.saturating_add_val_eq, show (1#u64 : U64).val = 1 from rfl] at value
-    rw [sameMax] at value
-    omega
-  rw [ite_eq_right (fun h => notAdvanced h.2)] at capped
-  exact ⟨capped, by rw [capped, shape]⟩
-
-#print axioms pre_established_path_reduction_una
-#print axioms path_reduction_keeps_window_before_established
+      (fun notSyn => Nat.le_of_eq (congrArg UScalar.val (window notSyn))), threshold, mssBound⟩
 
 private theorem path_reduction_no_congestion_before_established {M Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
@@ -5788,6 +5733,15 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                             (by simpa only [ipv4, zero] using hreading) ipv4 hproto6 flight originalComplete
                             (legacyQuote ipv4).1 matchedPath.not_ended matchedPath.not_awaiting_rst
                             matchedPath.not_pending_abort lastAckLive timeWaitLive
+                        have notSynRecv (establishedRow : established incPath.agreed incPath.proto = true) :
+                            row.state ≠ .SynReceived := by
+                          intro synRecv
+                          have unacked := (pathRows.1.syn_una_iss_sync at_ row selectedPath hft).1
+                            (Or.inr synRecv)
+                          have acked := (matchedPath.snd_sync hft sent).2.2.2.1
+                          unfold established at establishedRow
+                          rw [acked, unacked] at establishedRow
+                          simp at establishedRow
                         have congestionAfterReduction (reported : U32)
                             (written : PathMtuWrite row reduced reported.val
                               (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row))
@@ -5822,7 +5776,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                             (entries incPath.log) t
                             (reported.val - TcpLayerTopRowPathNative.rowIpHeader row) (tcpErroredOf e)
                             previous current seen
-                            (by simpa only [current, oldWindow] using window)
+                            (by simpa only [current, oldWindow] using window (notSynRecv establishedRow))
                             (by simpa only [current, oldThreshold, threshold] using
                               Nat.le_refl row.congestion.ssthresh.val)
                             (by simpa only [current, sameMss] using cap)
@@ -5961,7 +5915,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               0 tcpEndpointConfig incPath.agreed (entries incPath.log)
                               incPath.start.isReopened t (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
                               (tcpErroredOf e) previous current seen
-                              (by simpa only [cwnd, oldWindow] using window)
+                              (by simpa only [cwnd, oldWindow] using window (notSynRecv establishedRow))
                               traceTime conformance pathTrace pathPending⟩
                         let congestionTail (current : Option CongestionVars) : List (Entry Msg) :=
                           current.toList.map (Entry.congestion t)
@@ -6219,7 +6173,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                             mem.coreconvertAsRefSelf_RunsSliceRunInst
                             mem.coreconvertAsMutSelf_RunsSliceRunInst
                             mtu qtl qihl path (pathCong.path_floor hft livePath)
-                          obtain ⟨pathMss, _, _, _, writtenMss, _, _, _, _, _, _, _, shape⟩ := written
+                          obtain ⟨pathMss, _, _, _, writtenMss, _, _, _, _, _, _, _, _, shape⟩ := written
                           have readMss : reduced.send_cold.path_mss = pathMss := by rw [shape]
                           rw [readMss, writtenMss] at floor
                           let room := reported.val - TcpLayerTopRowPathNative.rowIpHeader row
@@ -6291,12 +6245,9 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               (∀ record, current = some record →
                                 record.cwnd = row1.congestion.cwnd.val ∧
                                 record.ssthresh = row1.congestion.ssthresh.val ∧
-                                record.smss = row1.congestion.mss.val) ∧
-                              (current = none → row1 = reduced ∧
-                                row1.congestion.cwnd = row.congestion.cwnd) := by
+                                record.smss = row1.congestion.mss.val) := by
                           obtain ⟨reported, written, pathTrace, pathPending⟩ := reducingTrace cut
-                          obtain ⟨current, nextTrace, nextPending, observed, establishedTail, nativeRecord,
-                              notScaled⟩ :
+                          obtain ⟨current, nextTrace, nextPending, observed, establishedTail, nativeRecord⟩ :
                               ∃ current : Option CongestionVars,
                                 EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
                                   tcpEndpointConfig incPath.agreed
@@ -6308,14 +6259,12 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (∀ record, current = some record →
                                   record.cwnd = row1.congestion.cwnd.val ∧
                                   record.ssthresh = row1.congestion.ssthresh.val ∧
-                                  record.smss = row1.congestion.mss.val) ∧
-                                (current = none → row1 = reduced ∧
-                                  row1.congestion.cwnd = row.congestion.cwnd) := by
+                                  record.smss = row1.congestion.mss.val) := by
                             by_cases connected : established incPath.agreed incPath.proto = true
                             · obtain ⟨current, cwnd, ssthresh, smss, nextTrace, nextPending⟩ :=
                                 traceAfterReduction reported written connected pathTrace pathPending
                               refine ⟨some current, nextTrace, nextPending, ?_, by simp [connected],
-                                ?_, by intro impossible; cases impossible⟩
+                                ?_⟩
                               · exact TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion _ _ _
                               · intro other eq
                                 obtain rfl := Option.some.inj eq
@@ -6323,12 +6272,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                             · have noCongestion := path_reduction_no_congestion_before_established
                                 (t := t) (limit := reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
                                 (ie := tcpErroredOf e) trace connected
-                              have openingUna := pre_established_path_reduction_una
-                                pathRows.1 selectedPath hft matchedPath hf_i.2.1 sent connected
-                              have preserved := path_reduction_keeps_window_before_established
-                                written capped openingUna sent
-                              refine ⟨none, ?_, ?_, ?_, by simp [connected],
-                                ⟨?_, fun _ => preserved⟩⟩
+                              refine ⟨none, ?_, ?_, ?_, by simp [connected], ?_⟩
                               · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil] using pathTrace
                               · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil] using pathPending
                               · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil,
@@ -6359,7 +6303,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                           refine ⟨reported, current, init, selected, written, ?_,
                             reductionTailCallsTime reported current, nextOk, ?_,
                             reductionTailPathRoom reported current written, ?_, ?_, establishedTail,
-                            nativeRecord, notScaled⟩
+                            nativeRecord⟩
                           · rw [reductionTailCallsLog]
                             exact reductionHostReads reported current init selected pathTrace nextOk
                           · apply pathRowAfterReduction reported written _ (congestionTail current)
@@ -6382,7 +6326,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                         by_cases cut : min reduced.send_cold.path_mss.val pathCap <
                             min row.send_cold.path_mss.val pathCap
                         · obtain ⟨reported, current, init, selected, written, nextReads, atCalls, nextOk,
-                              nextPath, nextRoom, nextPending, _, establishedTail, nativeRecord, _⟩ :=
+                              nextPath, nextRoom, nextPending, _, establishedTail, nativeRecord⟩ :=
                             reducedRecordTail cut
                           let sClock := if now > s.clock then { s with clock := now } else s
                           let next := incAfterReductionTail reported current
@@ -6402,12 +6346,12 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                   incarnation.congestion := { row.congestion with
                                     cwnd := congestionWindow, mss := congestionMss } } := by
                             obtain ⟨pathMss, sendMss, congestionMss, owes,
-                              _, _, _, _, _, _, _, _, shape⟩ := written
+                              _, _, _, _, _, _, _, _, _, shape⟩ := written
                             split at capped
                             · obtain ⟨congestionWindow, _, changed⟩ := capped
                               refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, ?_⟩
                               rw [changed, shape]
-                            · refine ⟨pathMss, sendMss, congestionMss, row.congestion.cwnd, owes, ?_⟩
+                            · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, ?_⟩
                               rw [capped, shape]
                           obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, rowShape⟩ :=
                             finalRowShape
@@ -6600,7 +6544,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                             obtain ⟨oldMss, rcvShift, sndShift, stamps, paws, settled⟩ :=
                               matchedPath.agreed_sync four notSynSent
                             obtain ⟨_, _, _, _, _, _, nativeAgreement, _⟩ := nativeEffect
-                            obtain ⟨_, _, _, _, _, _, _, smaller, _, _, _, _, shape⟩ := written
+                            obtain ⟨_, _, _, _, _, _, _, smaller, _, _, _, _, _, shape⟩ := written
                             have sendBound : row1.agreed.send_mss.val ≤ row.agreed.send_mss.val := by
                               rw [nativeAgreement, shape]
                               exact smaller
@@ -6972,7 +6916,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               (slotRecordId at_ row) row1 next := by
                             obtain ⟨_, _, _, _, _, _, agreed, _, segmentRead, _, window, _, segment⟩ :=
                               nativeEffect
-                            obtain ⟨_, _, _, _, _, _, _, _, _, fitsReduced, _, _, reducedShape⟩ :=
+                            obtain ⟨_, _, _, _, _, _, _, _, _, fitsReduced, _, _, _, reducedShape⟩ :=
                               written
                             have fits : row.agreed.send_mss.val ≤ row.congestion.mss.val →
                                 row1.agreed.send_mss.val ≤ row1.congestion.mss.val := by
@@ -7001,7 +6945,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (slotRecordId at_ row) row1 next :=
                               path_reduction_cong_sync (bufLaw laws) (runsLaw laws)
                                 matchedPath rowShape recordLog agreementRead
-                                (nativeRecord record selectedRecord) window segment fits
+                                (nativeRecord record selectedRecord) (window (notSynRecv establishedOld)) segment fits
                             exact keeps four establishedNow
                           have ecnKept : TcpLayerTopFrame.Fld.ecn_sync.holds
                               (bufLaw laws) (runsLaw laws)
