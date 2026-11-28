@@ -97,7 +97,12 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       last_send_sync := fun t0 ht0 => by
         rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0
       syn_prefix := by rw [hag, hdrop]; exact (old.1.deferred_origin four).syn_prefix_sync
-      shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion) }
+      shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion)
+      resent :=
+        have idle : tw.send.max.val ≤ tw.send.una.val := Nat.le_of_eq (congrArg UScalar.val hunaMax.symm)
+        ⟨(old.1.resent_sync four).2.1, (old.1.resent_sync four).2.2.1,
+          by rw [hag, hdrop]; exact old.1.resent_sync.bit_off four idle,
+          old.1.resent_sync.not_timeout four idle⟩ }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
