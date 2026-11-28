@@ -4080,7 +4080,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       ackedStreamOffset inc.agreed inc.proto + (row.ecn.reduced_until.val - row.send.una.val) ≤
         sentNew inc.agreed (entries inc.log))
     (hecn_setup_ecn : tx.seg.isEcnSetup = true →
-      ((peerSyns inc.proto).any (·.isEcnSetup) = true ∨ !(peerSyns inc.proto).any (·.isNonEcnSetup) = true) →
+      ((peerSyns inc.proto).any (·.isEcnSetup) = true ∨
+        (!(peerSyns inc.proto).any (·.isNonEcnSetup) = true ∧ (peerSyn inc.proto).isSome = true)) →
       row.agreed.ecn = .On)
     (hcwr_step :
       let clearCwr : Bool :=
@@ -4207,7 +4208,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       Bool.or_false]
     rintro ⟨hsetup | htx_setup, hpeer⟩ hpeer_seen
     · exact hreq0 (by unfold ecnRequired; simp [hsetup, hpeer]) hpeer_seen
-    · exact hecn_setup_ecn htx_setup (Or.inr (by simp [hpeer]))
+    · exact hecn_setup_ecn htx_setup (Or.inr ⟨by simp [hpeer], hpeer_seen⟩)
   have h4 : eceOn (inc.proto ++ [.sent tx]) = true ↔ row.ecn.ece_owed = true := by
     rw [TcpLayerTopTimersSendRfc.eceOn_snoc_sent]; exact hece0
   have h5 : cwrPending inc.agreed (inc.proto ++ [.sent tx]) = true → row'.ecn.cwr_owed = true := by
