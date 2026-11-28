@@ -259,10 +259,16 @@ private theorem reset_syn_received_total (c : conn.Conn B E)
     | Passive =>
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, rebind_opened c state .Passive opened]
       obtain ⟨_, heard, _, run, _⟩ := TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM c
-      obtain ⟨mask, finish, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM heard
-      refine ⟨{ heard with incarnation.cold_mask := mask, changed := true }, ?_⟩
-      rw [run, bind_ok, finish]
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+      have refreshed (x : conn.Conn B E) (g : conn.Conn B E → conn.Conn B E) :
+          ∃ row, (do let y ← conn.Conn.refresh_cold_mask bR bM eR eM x; ok (g y)) = ok row := by
+        obtain ⟨mask, finish, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM x
+        exact ⟨_, by rw [finish, bind_ok]⟩
+      simp only [run, lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
+      by_cases queued : UScalar.cast .U64 c.send_buffer.len > 0#u64
+      · simp only [queued, ↓reduceIte, bind_ok]
+        exact refreshed _ _
+      · simp only [queued, ↓reduceIte, bind_ok]
+        exact refreshed _ _
     | Active =>
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
       let reported := { c with reports := { c.reports with close := conn.CloseReport.Refused, pending := true } }

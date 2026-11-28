@@ -40,6 +40,46 @@ theorem firstReport_none_iff (r : conn.Conn Bf Rn) :
   cases r.reports.close <;> cases r.reports.urgent <;> cases r.reports.icmp.active <;>
     cases r.reports.r1 <;> by_cases ha : 0 < r.reports.abandoned.val <;> simp [ha]
 
+private theorem take_report_pending_aux
+    (iR : core.convert.AsRef Bf (Slice U8)) (iM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    (c : conn.Conn Bf Rn) (hpend : c.reports.pending = true)
+    (ha : 0 < c.reports.abandoned.val) :
+    ∃ o rs', conn.Conn.take_report iR iM eR eM c = ok (o, { c with reports := rs' }) ∧
+      ∀ rep' tr'', o = some rep' → tcp_report_of rep' = ok tr'' →
+        ({ c with reports := rs' } : conn.Conn Bf Rn).settings.reports = c.settings.reports ∧
+        rowPendingReports c = tcpReportOf tr'' :: rowPendingReports { c with reports := rs' } ∧
+        tcpReportOf tr'' ∉ rowPendingReports { c with reports := rs' } ∧
+        (rs'.pending = true ↔ rowPendingReports { c with reports := rs' } ≠ []) := by
+  unfold conn.Conn.take_report conn.Conn.refresh_has_report
+  cases hc : c.reports.close <;>
+    cases hu : c.reports.urgent <;>
+    cases hi : c.reports.icmp.active <;>
+    cases hr : c.reports.r1 <;>
+    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, tcp_report_of,
+      rowPendingReports, tcpReportOf] <;>
+    (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf, ha])
+
+private theorem take_report_pending_aux_zero
+    (iR : core.convert.AsRef Bf (Slice U8)) (iM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    (c : conn.Conn Bf Rn) (hpend : c.reports.pending = true)
+    (ha : ¬ 0 < c.reports.abandoned.val) :
+    ∃ o rs', conn.Conn.take_report iR iM eR eM c = ok (o, { c with reports := rs' }) ∧
+      ∀ rep' tr'', o = some rep' → tcp_report_of rep' = ok tr'' →
+        ({ c with reports := rs' } : conn.Conn Bf Rn).settings.reports = c.settings.reports ∧
+        rowPendingReports c = tcpReportOf tr'' :: rowPendingReports { c with reports := rs' } ∧
+        tcpReportOf tr'' ∉ rowPendingReports { c with reports := rs' } ∧
+        (rs'.pending = true ↔ rowPendingReports { c with reports := rs' } ≠ []) := by
+  unfold conn.Conn.take_report conn.Conn.refresh_has_report
+  cases hc : c.reports.close <;>
+    cases hu : c.reports.urgent <;>
+    cases hi : c.reports.icmp.active <;>
+    cases hr : c.reports.r1 <;>
+    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, tcp_report_of,
+      rowPendingReports, tcpReportOf] <;>
+    (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf])
+
 theorem take_report_pending
     (iR : core.convert.AsRef Bf (Slice U8)) (iM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -58,15 +98,9 @@ theorem take_report_pending
         rowPendingReports c = tcpReportOf tr'' :: rowPendingReports { c with reports := rs' } ∧
         tcpReportOf tr'' ∉ rowPendingReports { c with reports := rs' } ∧
         (rs'.pending = true ↔ rowPendingReports { c with reports := rs' } ≠ []) := by
-    unfold conn.Conn.take_report conn.Conn.refresh_has_report
-    cases hc : c.reports.close <;>
-      cases hu : c.reports.urgent <;>
-      cases hi : c.reports.icmp.active <;>
-      cases hr : c.reports.r1 <;>
-      by_cases ha : 0 < c.reports.abandoned.val <;>
-      simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, tcp_report_of,
-        rowPendingReports, tcpReportOf] <;>
-      (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf])
+    by_cases ha : 0 < c.reports.abandoned.val
+    · exact take_report_pending_aux iR iM eR eM c hpend ha
+    · exact take_report_pending_aux_zero iR iM eR eM c hpend ha
   obtain ⟨o, rs', htr', hprop⟩ := haux
   rw [htake] at htr'
   obtain ⟨ho, hceq⟩ := Prod.mk.inj (Result.ok_injective htr')
