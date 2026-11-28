@@ -136,7 +136,6 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
     cases hRecovery : heardRow.incarnation.congestion.recovery <;>
       simpa [hRecovery] using nativeRecovery.symm
   subst recovery
-  dsimp only at h
   obtain ⟨agreedRow, hagree, h⟩ := bind_ok_inv h
   simp only [accepts, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true,
     ↓reduceIte, bind_ok] at h
@@ -719,7 +718,6 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
     (v := (heardRow.incarnation.congestion.recovery,
       decide (heardRow.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
   · cases heardRow.incarnation.congestion.recovery <;> rfl
-  dsimp only
   refine (bind_eq_of_ok hagree).trans ?_
   simp only [accepts, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true,
     ↓reduceIte, bind_ok]
