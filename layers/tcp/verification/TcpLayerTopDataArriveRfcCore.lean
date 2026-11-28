@@ -2122,7 +2122,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       row_ecn_hold_clock := fun i r0 hs' => by
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst hi_eq; subst hr_eq
-          exact (hclk.row_ecn_hold_clock at_ row hslot).of_frame hstate
+          exact (hclk.row_ecn_hold_clock i row hslot).of_frame hstate
             (fun h => hecn_hold.symm.trans h) (congrArg conn.Timers.retransmit htimers)
             (by rw [hs'_clk]; omega)
         · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
