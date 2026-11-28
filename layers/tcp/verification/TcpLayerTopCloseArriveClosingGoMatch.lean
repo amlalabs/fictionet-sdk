@@ -318,7 +318,9 @@ structure CloseGoLogFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
 
 /-- **The log-observer fields of the processed CLOSING or LAST-ACK row**
 (`CloseGoLogFields`), CLOSING -> TIME-WAIT included, against the record's new
-last log, for any call log `l'` that extends `l`. -/
+last log, for any call log `l'` that extends `l`. Any segment the ACK check takes: an
+acceptable one owes nothing new, one outside the window with the zero-window allowance owes an
+ACK (`ended_and_owed_snoc_process_outside`), never a reset. -/
 theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l r : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -330,15 +332,19 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
-    (hxa : x.arrival = arv) (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
+    (hxa : x.arrival = arv) (hact : x.d.action = .process)
+    (hacc : x.d.verdict = rxVerd c arv.segment)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e) :
     CloseGoLogFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
-  have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  have k := close_go_keep_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hft' : HasFourTuple c'.state := by
     rcases k.state with h | h | h <;> rw [h] <;> trivial
@@ -362,9 +368,24 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hph1 := phase_snoc_synchronized inc.agreed inc.proto x hno_syn hphase
   obtain ⟨-, hpeer_syns, hcrossing, hours, -, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
-  obtain ⟨hended, hawaiting, -, howed⟩ :=
-    TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
-      hact hacc hphase hm.not_ended
+  -- an acceptable segment owes nothing new; one outside the window owes an ACK, not a reset
+  have hlogEnd : ended (inc.proto ++ [.received x]) = false ∧
+      awaitingRstClose (inc.proto ++ [.received x]) = false ∧
+      ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc.agreed
+        (inc.proto ++ [.received x]) := by
+    rcases hverd with hv | ⟨hv, -⟩
+    · obtain ⟨h1, h2, -, h4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open
+        inc.agreed inc.proto x hact (hacc.trans hv) hphase hm.not_ended
+      refine ⟨h1, h2, fun o => ?_⟩
+      rw [h4]
+      exact hm.no_owed_rst o
+    · obtain ⟨h1, h2, -, h4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside
+        inc.agreed inc.proto x hact (hacc.trans hv) hphase hm.not_ended
+      refine ⟨h1, h2, fun o ho => ?_⟩
+      rw [h4, List.mem_append] at ho
+      rcases ho with ho | ho
+      · exact hm.no_owed_rst o ho
+      · simp at ho
   obtain ⟨-, -, o_fin, o_bytes, -⟩ :=
     TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
   obtain ⟨-, -, -, -, -, -, -, -, o_pss, -, -, -, -⟩ :=
@@ -430,18 +451,18 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     exact hm.our_syns_ws
   · change ended (procInc inc (Entry.received x m :: es)).proto = false
     rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ hws]
-    exact hended
+    exact hlogEnd.1
   · change awaitingRstClose (procInc inc (Entry.received x m :: es)).proto = false
     rw [hproto, TcpLayerTopDataGeneralGoAdvRow.awaitingRstClose_cwnd _ _ hws]
-    exact hawaiting
+    exact hlogEnd.2.1
   · change pendingAbort (procInc inc (Entry.received x m :: es)).agreed
       (procInc inc (Entry.received x m :: es)).proto = false
     rw [hproto, hagreed]
     exact TcpLayerTopDataGeneralGoAdvRow.pendingAbort_rx_cwnd _ _ _ _ hws
   · change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies
       (procInc inc (Entry.received x m :: es)).agreed (procInc inc (Entry.received x m :: es)).proto
-    rw [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed]
-    exact hm.no_owed_rst
+    rw [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws]
+    exact hlogEnd.2.2
   · change listening (entries (procInc inc (Entry.received x m :: es)).log) =
       (match c'.state with | .Listen => true | _ => false)
     have hl1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
@@ -1163,7 +1184,8 @@ the reaction). The arrival owes no acknowledgment (`needsAck_after_fin`); an
 older segment keeps its cover: an ACK owed stays owed, the deferred bit and the
 delayed-ACK timer stay as they were while the row stays in CLOSING or LAST-ACK
 (`arrive_ack_with_stage_detail_spec`). Entering TIME-WAIT stops the delayed-ACK
-timer, so there `hcover` says a segment covered only by it has its ACK owed. -/
+timer, so there `hcover` says a segment covered only by it has its ACK owed. Any segment the ACK
+check takes: an acceptable one, or one with the zero-window allowance, with or without a FIN. -/
 theorem close_go_ack_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l0 l' : List (CallsEv Msg)} {nm nm0 : Nat} {clock clock' : Nat}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -1176,11 +1198,14 @@ theorem close_go_ack_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hsub : ∀ e ∈ l0, e ∈ l') (hclk : clock ≤ clock')
     (hold : AckArmed c inc.agreed inc.proto l0 nm0 clock)
     (hcover : c'.state = .TimeWait → ∀ idx rx, inc.proto[idx]? = some (.received rx) →
@@ -1189,15 +1214,16 @@ theorem close_go_ack_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
         TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx tx = false) →
       c.ack_owed = true) :
     AckArmed c' inc.agreed (inc.proto ++ [.received x]) l' nm0 clock' := by
-  have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  have k := close_go_keep_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨-, hst2, -, -, -, -, -, hta, -, -, -, -, hdef, howed, hfinowes, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, hst2, -, -, -, -, -, -, -, -, -, -, -, -, -, htm, -, -, -, -, -, -, hdef, howed,
+    hfinowes⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
   obtain ⟨hsend, hstate, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoFields.close_go_send lwB lwE env hst hrfin hseg hrst hsyn hack
-      hverd hgo hrun hnotw
+    TcpLayerTopCloseArriveClosingGoFields.close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn
+      hack hverd hgo hrun
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -1277,7 +1303,12 @@ theorem close_go_ack_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
         d.imp (TcpLayerTopDataKept.ackDeferredBelow_mono hsub) (fun h => Nat.le_trans h hclk)⟩)
     · by_cases htw : c'.state = .TimeWait
       · exact Or.inl ⟨howed (c2_owed.1.trans (hcover htw idx rx hidx hneed hnoack0)), howes'⟩
-      · refine Or.inr (Or.inr ⟨?_, ?_⟩)
+      · -- off TIME-WAIT the receive tail keeps the delayed-ACK timer
+        have hta : c'.timers.ack = c2.timers.ack := by
+          rcases htm with ⟨-, h, -⟩ | ⟨htw2, -⟩
+          · exact h
+          · exact absurd (hstate.trans htw2) htw
+        refine Or.inr (Or.inr ⟨?_, ?_⟩)
         · rw [hta, c2_owed.2 htw]; exact ne
         · rw [hta, c2_owed.2 htw]; exact lt
   · exfalso
