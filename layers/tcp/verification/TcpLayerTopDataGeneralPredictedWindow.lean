@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralPredictedSpec
 import TcpLayerTopCloseArriveAckOfSynSpec
+import TcpLayerTopCloseArriveSyncSpec
 
 /-! # `take_window` on the header-predicted segments
 
@@ -89,7 +90,7 @@ theorem zwp_acked_again (x y : conn.Conn B E)
     rw [hm] at h
     rw [← ok_inj h]
     unfold alive.Conn.zwp_acked
-    rw [if_pos (show x.send.una ≤ x.send.iss from unacked)]
+    rw [ite_eq_left (show x.send.una ≤ x.send.iss from unacked)]
     exact TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM inactive m hm
   · rename_i unacked
     obtain ⟨a, ha, h⟩ := bind_ok_inv h
@@ -107,7 +108,7 @@ theorem zwp_acked_again (x y : conn.Conn B E)
     subst hy
     have hagain := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM _ m hm
     unfold alive.Conn.zwp_acked
-    rw [if_neg (show ¬ x.send.una ≤ x.send.iss from unacked)]
+    rw [ite_eq_right (show ¬ x.send.una ≤ x.send.iss from unacked)]
     dsimp only
     have ha' : (if x.retrans.probe_seen then ok conn.Answered.Yes else ok a : Result conn.Answered) =
         ok a := by
