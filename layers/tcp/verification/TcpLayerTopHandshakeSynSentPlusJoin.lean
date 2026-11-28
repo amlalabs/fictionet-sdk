@@ -163,14 +163,57 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
     fun {after _} hPlus hpos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         (effNow s now) hPlus.toRel hpos (prepareTotal (effNow s now) hPlus)
-  exact connected_synSent_of_remainder_stamps H.toRel prepare
-    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs pathRoom react text)
-    (fun slot row hslot hss _ => by
-      obtain ⟨cs, _, hRowsPlus, _, _⟩ := H.witness
-      have four : HasFourTuple row.state := by rw [hss]; trivial
-      obtain ⟨inc, hlast, _, _⟩ :=
-        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows hslot four
-      exact ((hRowsPlus.reads hslot hlast).syn_sent hss).stamps_off)
+  have stampsOff (slot : Usize) (row : conn.Conn Bf Rn)
+      (selected : SlotSome mem s slot row) (state : row.state = .SynSent) :
+      row.agreed.stamps = .Off := by
+    obtain ⟨_, _, rows, _, _⟩ := H.witness
+    have four : HasFourTuple row.state := by rw [state]; trivial
+    obtain ⟨_, last, _, _⟩ :=
+      TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows.rows selected four
+    exact ((rows.reads selected last).syn_sent state).stamps_off
+  refine connected_synSent_of_remainder_stamps H.toRel prepare
+    (synSentRemainder_plus H prepare prepareAfter ?_ tickInputs pathRoom react text)
+    (fun slot row selected state _ => stampsOff slot row selected state)
+  intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
+    syns admitted find selected state notSent
+  by_cases quietAck : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR) ∧
+      ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
+      ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
+  · obtain ⟨quiet, noRst, ackSet⟩ := quietAck
+    by_cases full : s.owed_len.val = ((owedLaw laws).view s.owed).length
+    · have owe := prepare (by rw [full]; exact H.toRel.clock_inv.owed_cap_pos)
+      exact TcpLayerTopHandshakeSynSentCompose.synSent_unsent_quiet_ack_arriveObl H.toRel owe full
+        addresses network datagram decode unicast syns admitted find selected state notSent quiet noRst ackSet
+    · let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
+      have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
+        ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
+          syns, admitted, find, selected, rfl⟩
+      have room := lt_of_le_of_ne H.toRel.clock_inv.owed_len_le full
+      have guard : SynSentReplyResetGuard row decoded.fields.flags decoded.fields.acknowledgment := by
+        refine ⟨ackSet, noRst, ?_⟩
+        intro ack _
+        apply Bool.or_eq_true_iff.mpr
+        by_cases below : ack.val ≤ row.send.iss.val
+        · exact Or.inl (decide_eq_true below)
+        · exact Or.inr (decide_eq_true (show row.send.max.val < ack.val by omega))
+      refine arrive_synSent_quiet_nonProcess_of_stampsOff (outcome := .replyRst) H.toRel target
+        state (.inr rfl) quiet ?_ (stampsOff slot row selected state)
+      intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
+      have sameDatagram : dg' = dg := by cases transport; rfl
+      subst dg'
+      rw [addresses] at addresses'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj addresses')
+      rw [network] at network'
+      obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj network')
+      rw [datagram] at datagram'
+      obtain rfl := TcpLayerArrive.ok_inj datagram'
+      rw [decode] at decode'
+      have sameDecode : decoded = decoded' := by cases TcpLayerArrive.ok_inj decode'; rfl
+      subst decoded'
+      exact ⟨guard, room⟩
+  · exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram
+      decode unicast syns admitted find selected state notSent
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 
