@@ -1382,7 +1382,7 @@ theorem retransmit_timeout_clears_sack_rfc
           rw [waiting]
           exact ⟨congrArg UScalar.val, UScalar.eq_of_val_eq⟩
         by_cases hmi : c.incarnation.send.una.val = c.incarnation.send.iss.val <;>
-          simp [hmi, heq, waiting] at hes ⊢ <;> exact (ok_inj hes).symm
+          simp [hmi, heq, waiting] at hes ⊢ <;> exact hes.symm
       subst hes_eq
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h

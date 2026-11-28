@@ -683,7 +683,8 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           simp only [uncurry_apply_pair] at h
           obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
           obtain ⟨s1', hs1', h⟩ := bind_ok_inv h
-          simp [hrange] at hs1'
+          rw [hrange] at hs1'
+          simp at hs1'
           subst hs1'
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
