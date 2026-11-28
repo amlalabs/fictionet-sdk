@@ -1256,11 +1256,11 @@ private theorem waiting_rowMatchesInc
         rw [this] at hi; exact List.mem_of_getElem? hi
       rw [hwb] at hmem'
       rcases mem_backoff hmem' with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
-    exfalso
-    exact hnoTe (entries inc.log).length hilt
+    have hne := hnoTe (entries inc.log).length hilt
       (by rw [List.length_append, hwb_def, rtoBackoffEntries_eq]; simp)
       (.timerExpired now.val)
       (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb_def, rtoBackoffEntries_eq]; rfl)
+    simp [Entry.ecnHoldExpiry?] at hne
   case owed_sync =>
     simp only [Fld.holds, hwf.state, hwf.send, hwf.recv]
     intro four r0 hr0
@@ -1334,7 +1334,7 @@ private theorem rowRecords_open_deferred_backoff
     (hprobe_seen1 : row1.retrans.probe_seen = row.retrans.probe_seen)
     (hlast_send1 : row1.incarnation.last_send = row.incarnation.last_send)
     (hprobe_since1 : row1.retrans.probe_since = row.retrans.probe_since)
-    (hisn1 : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR) :
+    (_hisn1 : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR) :
     let entriesB := waitingBackoffEntries row now
     let inc' := Inc.appendOwn inc (entriesB.map Ev.entry)
     RowRecords (runsLaw laws) row1 inc' := by
@@ -3032,7 +3032,7 @@ theorem open_data_due_tick_plus
             · -- `heldFuture` (`closed = false`)
               let es := [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row)
                 (endsToPair row.ends) (.ecnHoldReleased clocked.clock.val)]
-              obtain ⟨keptRel, hatEv, _, hotEv, cs', reads', rows', nb', due', _, recStep, _, _, hstEq⟩ :=
+              obtain ⟨keptRel, hatEv, _, hotEv, ⟨cs', reads', rows', nb', due', _, recStep⟩, _, _, hstEq⟩ :=
                 tick_row_held_future_rel_with_last steppedRel steppedReads steppedRows steppedNB steppedDue
                   rfl steppedSlot hmut hheld hdead hntw hrun_bumped
               have hnoLis : backToListen row.state row1.state = false := by
