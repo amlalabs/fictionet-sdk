@@ -1159,3 +1159,6 @@ lean_lib TcpLayerTopHandshakeArriveIcmpNoReduce
 
 @[default_target]
 lean_lib TcpLayerTopTimersTickHeldFuture
+
+@[default_target]
+lean_lib TcpLayerTopTimersOfferRowResidual
