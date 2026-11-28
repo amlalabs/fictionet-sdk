@@ -5,6 +5,7 @@ import TcpLayerTopHandshakeSynSentOwed
 import TcpLayerTopHandshakeReclaim
 import TcpProtoSpec.SendStream
 import RfcFormTcpUniq
+import TcpProtoSpec.Progress
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: the row still matches its log after a drop
 
@@ -301,10 +302,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         rw [hproto, crossingSyns_snoc_np hne] at hcr
         rw [hproto, ourSyns_snoc_rx]; exact hm.our_syns_ws hcr
       crossing_offers := fun h he hcr hst => by
-        have hcas : crossingAckSeen (inc.proto ++ [.received x]) = crossingAckSeen inc.proto := by
-          unfold crossingAckSeen
-          simp only [txs_snoc_rx, rxs_snoc_rx, List.any_append, List.any_cons, List.any_nil,
-            beq_process_false hne, Bool.false_and, Bool.or_false]
+        have hcas : crossingAckSeen (inc.proto ++ [.received x]) = crossingAckSeen inc.proto :=
+          TcpProtoSpec.Progress.crossingAckSeen_snoc_np _ x hne
         rw [hproto, established_snoc_np hne] at he
         rw [hproto, crossingSyns_snoc_np hne] at hcr
         rw [hproto] at hst
@@ -408,7 +407,10 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         rw [hent, rtoAfter_snoc_rx_not_est _ _ _ _ _ hnest']
         exact hm.rto_sync h
       retrans_timer_ge_lastSend := fun h hr hlt t0 r0 hls => by
-        rw [hent, lastSend_snoc_rx] at hls
+        rw [hent, lastSend_snoc_rx (hno := synRtoReinit_false_of_unestablished (by
+          rw [TcpProtoSpec.SendStream.proj_append]
+          show established inc.agreed (inc.proto ++ [.received x]) = false
+          rw [established_snoc_np hne]; exact hest))] at hls
         exact hm.retrans_timer_ge_lastSend h hr hlt t0 r0 hls
       last_send_rto := fun _ he => by
         rw [hproto, established_snoc_np hne, hest] at he; exact absurd he (by decide)

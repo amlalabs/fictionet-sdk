@@ -1,5 +1,6 @@
 import TcpLayerTopDataKept
 import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.Progress
 
 /-! # Frozen protocol-level reclaim/abort reset & close lemmas (`TcpLayerTopDataReclaimCore`)
 
@@ -190,12 +191,8 @@ theorem validTraceUntimed_snoc_abortRst {Secret : Type}
   have hpsyn : peerSyn (p ++ [.sent tx]) = peerSyn p := by simp [peerSyn, hrxs]
   have hpsyns : peerSyns (p ++ [.sent tx]) = peerSyns p := by
     unfold peerSyns; rw [hrxs, withPrefix_append, List.findSome?_append]; simp
-  have hcross : crossingAckSeen (p ++ [.sent tx]) = crossingAckSeen p := by
-    unfold crossingAckSeen; rw [htxs, hrxs, List.find?_append]
-    simp only [List.find?_cons, hini, List.find?_nil]
-    cases (txs p).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some ours => simp [List.filter_append, hsyn]
+  have hcross : crossingAckSeen (p ++ [.sent tx]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_sent p tx hini
   have hag : AgreedOk net.version (cfgOf secret).rcvShiftWanted (p ++ [.sent tx]) a := by
     have hag0 := agreedOk_of_validUntimed hv
     unfold AgreedOk handshakeSeen crossingSyns windowScaleSeen crossingOptionsSettled at hag0 ⊢

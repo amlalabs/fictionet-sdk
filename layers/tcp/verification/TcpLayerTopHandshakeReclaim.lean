@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeUserTrace
 import TcpProtoSpec.WireRoundTrip
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` reclaim-close & finishing lemmas
 
@@ -188,8 +189,8 @@ theorem agreedOk_snoc_closed (v : IpVersion) (r : Nat) (p : List Event) (t : Nat
     unfold crossingSyns; rw [hoss, hrxs]
   have hws : windowScaleSeen (p ++ [.closed t c]) = windowScaleSeen p := by
     unfold windowScaleSeen; rw [hpss, hoss]
-  have hcas : crossingAckSeen (p ++ [.closed t c]) = crossingAckSeen p := by
-    unfold crossingAckSeen; rw [htxs, hrxs]
+  have hcas : crossingAckSeen (p ++ [.closed t c]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
   have hcos : crossingOptionsSettled (p ++ [.closed t c]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hcas, hoss, hpss]
   unfold AgreedOk at h ⊢

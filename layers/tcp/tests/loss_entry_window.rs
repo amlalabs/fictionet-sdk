@@ -13,7 +13,7 @@
 
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery,
-    Run, Sack, State, Syns, Tcp, layout, runs_for, wire,
+    Run, Sack, State, Syns, Tcp, layout, lift_seq, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
 
@@ -222,6 +222,76 @@ impl Link {
         self.now += self.step;
         self.a.take(&BA, &self.out[..n], Syns::Taken, self.now);
     }
+}
+
+/// The flight coverage behind the RFC 5681 section 4.3 budget: "the
+/// number of segments transmitted in each RTT MUST be no more than half
+/// the number of outstanding segments when the loss was detected." Every
+/// outstanding data octet lies in a sent segment no longer than
+/// `largest_flight_segment`, inside its first that many octets, so the
+/// budget the third duplicate ACK sets from the flight is at most half
+/// the distinct outstanding segment starts, also with segments of mixed
+/// sizes.
+#[test]
+fn recovery_budget_is_at_most_half_the_outstanding_segment_starts() {
+    let mut l = Link::open(Algorithm::Reno, false);
+    let mss = l.mss();
+    l.grow(10);
+    l.a.rows[0].set_nagle(false);
+    let sizes = [mss, 100, mss, 7, 300, mss, 1, 1, mss / 2, 2];
+    // Every text segment A sends: its first octet (lifted) and its length.
+    let mut sends: Vec<(u64, u64)> = Vec::new();
+    for &size in &sizes {
+        let data = vec![0x5a; size as usize];
+        assert_eq!(l.a.rows[0].send(&data).unwrap(), data.len());
+        while let Some((n, _)) = l.a.pull(&mut l.out, l.now) {
+            let p = &l.out[..n];
+            let text = text_of(p) as u64;
+            if text > 0 {
+                let seq = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
+                sends.push((lift_seq(l.a.rows[0].incarnation.send.una, seq), text));
+            }
+        }
+    }
+    let una = l.una();
+    let max = l.a.rows[0].incarnation.send.max;
+    assert_eq!(max - una, sizes.iter().sum::<u64>());
+    let largest = l.a.rows[0].incarnation.send_cold.largest_flight_segment;
+    assert_eq!(largest, mss);
+    // The coverage: each outstanding data octet in a send at most
+    // `largest` long, within its first `largest` octets.
+    for k in una..max {
+        assert!(
+            sends
+                .iter()
+                .any(|&(at, text)| at <= k && k < at + text && text <= largest),
+            "octet {k} is in no send at most {largest} long"
+        );
+    }
+    // Three duplicate ACKs, SACKing the segments after the first.
+    let first = una + sizes[0];
+    for k in 1..=3 {
+        let right = first + sizes[1..=k].iter().sum::<u64>();
+        l.ack(una, &[(first, right)], false);
+    }
+    let row = &l.a.rows[0].incarnation;
+    assert_eq!(row.congestion.recovery, Recovery::Fast);
+    let mut starts: Vec<u64> = sends
+        .iter()
+        .filter(|&&(at, text)| at + text > una && at < max)
+        .map(|&(at, _)| at)
+        .collect();
+    starts.sort_unstable();
+    starts.dedup();
+    assert_eq!(starts.len(), sizes.len());
+    let budget = row.send_cold.ep_seg_budget;
+    assert!(
+        budget <= (starts.len() as u64 / 2).max(1),
+        "budget {budget} above half of {} outstanding segments",
+        starts.len()
+    );
+    let data_flight = max - una;
+    assert_eq!(budget, (data_flight.div_ceil(largest) / 2).max(1));
 }
 
 /// A fast recovery that ended exactly at its recovery point leaves

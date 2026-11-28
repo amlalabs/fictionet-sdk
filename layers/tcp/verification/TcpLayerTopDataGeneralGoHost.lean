@@ -2698,7 +2698,8 @@ theorem same_ack_last_send_rto {Bf Rn : Type}
   dsimp only [TcpLayerTopFrame.Fld.holds]
   intro _ _ y t0 r0 hout hls
   rw [hentries, hagreed, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt
-    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial] at hls
+    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial
+    (synRtoReinit_false_of_established _ hest)] at hls
   rw [hentries, hagreed, TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ hest
     trivial]
   rw [hproto, hagreed] at hout

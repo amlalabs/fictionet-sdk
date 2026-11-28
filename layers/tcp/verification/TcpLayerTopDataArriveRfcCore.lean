@@ -3,6 +3,7 @@ import TcpLayerTopDataReclaimCore
 import TcpLayerTopDataRfcHostRx
 import TcpLayerTopDataRfcReact
 import TcpLayerTopDataRfcLossHost
+import TcpProtoSpec.Progress
 
 /-! # Phase 2 arrival RFC-to-row core (`TcpLayerTopDataArriveRfcCore`)
 
@@ -477,8 +478,21 @@ theorem retrans_rto_snoc_nonProcess {Message : Type} (p : RtoProfile) (a : Agree
     rw [hest]
     cases established a (proj tr) <;> simp
   · intro y
+    have hest : established a (proj (tr ++ [Entry.received x m])) = established a (proj tr) := by
+      rw [proj_snoc_received]
+      unfold established
+      rw [sndState_snoc_nonProcess a (proj tr) x hne]
+      have hps : peerSyn (proj tr ++ [Event.received x]) = peerSyn (proj tr) := by
+        unfold peerSyn; rw [rxs_snoc_received, List.find?_append]
+        cases (rxs (proj tr)).find? (fun r => r.seg.isSyn && (r.d.action == .process)) <;> simp [h1]
+      rw [hps]
+    have hno : synRtoReinit p a tr (Entry.received x m) = false := by
+      unfold synRtoReinit; rw [hest]; cases established a (proj tr) <;> simp
     unfold lastSend
     rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    rw [hno]
+    all_goals rfl
 
 theorem ended_snoc_nonProcessReply (p : List Event) (x : Rx) (h : IsNonProcessReply x.d.action) :
     ended (p ++ [.received x]) = ended p := by
@@ -553,14 +567,8 @@ theorem peerSyns_snoc_nonProcess (p : List Event) (x : Rx)
     h1, hnc, Bool.or_self, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Option.or_none]
 
 theorem crossingAckSeen_snoc_nonProcess (p : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
-    crossingAckSeen (p ++ [.received x]) = crossingAckSeen p := by
-  unfold crossingAckSeen
-  rw [txs_snoc_received, rxs_snoc_received]
-  cases (txs p).find? (·.seg.isInitialSyn) with
-  | none => rfl
-  | some ours =>
-    have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
-    simp [List.any_append, h1]
+    crossingAckSeen (p ++ [.received x]) = crossingAckSeen p :=
+  TcpProtoSpec.Progress.crossingAckSeen_snoc_np p x hne
 
 theorem crossingSyns_snoc_nonProcess (p : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
     crossingSyns (p ++ [.received x]) = crossingSyns p := by
