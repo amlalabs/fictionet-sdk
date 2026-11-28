@@ -1348,8 +1348,8 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
-    hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hnotw hes hnxt hq hle hiss_max
-    hsmb hfinpos hfin_flight hkao hshift named
+    hrfin hseg hrst hsyn hack (Or.inl hverd) hxa hact (hacc.trans hverd.symm) hgo hrun hes hnxt hq
+    hle hiss_max hsmb hfinpos hfin_flight hkao hshift named
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
   have hncl' : c'.state ≠ .Closed := by
     rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
@@ -1359,7 +1359,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     r_ocr, r_aos, r_zwp, r_fqp, r_fqr, r_up, r_prt⟩ :=
     TcpLayerTopCloseArriveClosingGoRow.close_go_row_clauses
       (inc' := procInc inc (Entry.received x m :: es)) (s' := s') hRows hNB hslot hmatch0 env hst
-      hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+      hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun
   obtain ⟨g_sr, g_sc, g_kc, g_ad, g_ch, g_un, g_nm, g_mw, g_rv, g_rb, g_tx, g_cw, g_sb⟩ :=
     close_go_slot_rows hRows hslot env hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun
   -- the ACK deadlines
@@ -1367,7 +1367,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hold : AckArmed c inc.agreed inc.proto l (slotRecordId at_ c) s.clock.val :=
     fun idx rx h1 h2 h3 => hDue.ack_deadline_armed at_ c inc idx rx hactive h1 h2 h3
   have harm := close_go_ack_armed_owed (x := x) (l' := l) (clock' := s'.clock.val)
-    (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+    (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun
     (fun _ h => h) hclk hold (close_finAck_of_reads hreads hst hrfin)
   have hp0 : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
     rw [proto_procInc]; simp [proj]
