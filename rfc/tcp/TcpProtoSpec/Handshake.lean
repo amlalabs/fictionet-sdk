@@ -899,7 +899,11 @@ theorem active_established
             · cases hrm : removeAnsweredRst x.seg (owedReplies aA (pre ra n)) with
               | some o' => rw [hrm] at hm; exact hsub _ _ hrm _ hm
               | none => rw [hrm] at hm; exact hpop _ _ hm
-            · exact hpop _ _ hm
+            · cases hq : owedReplies aA (pre ra n) with
+              | nil => simp [hq] at hm
+              | cons hd rest =>
+                rw [hq] at hm
+                exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hm)
           exact ih o hmem_pre
         | closed _ _ => rw [hr] at hm; simp [owedStep] at hm
         | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
@@ -968,11 +972,13 @@ theorem active_established
     -- The passive side sends the `<SYN,ACK>` it owes.
     obtain ⟨k, z, _, hz, hzr⟩ : ∃ k z, j0 + 1 ≤ k ∧ rb k = .sent z ∧ ReplyOk aB (pre rb k) z.seg .synAck := by
       rcases owed_answered hvb htimeB hrepB 0 (j0 + 1) [] .synAck [] (Nat.le_refl _) (by simpa using howed) with
-        h | ⟨h, _⟩
+        h | ⟨q0, hs, k, z, q', hk, hz, hr, hcov⟩
       · exact h
-      · exfalso
-        rcases h with h | ⟨_, j, y, _, hj, hen⟩
-        · cases h
+      · rcases hs with rfl | ⟨_, _, j, y, _, hj, hen⟩
+        · rcases hcov with rfl | hc
+          · exact ⟨k, z, hk, hz, hr⟩
+          · have h := coalesces_isAck hc
+            cases h
         · have hack := entersEstablished_ack hen
           rw [hno_ack_b j y hj] at hack
           cases hack
