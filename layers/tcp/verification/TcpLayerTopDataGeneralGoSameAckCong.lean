@@ -626,6 +626,7 @@ theorem same_ack_cong_sync_quiet
           TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
       · rw [TcpLayerTopDataProcBurst.optCwnd_true,
           TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+            (fun _ _ h => by cases h)
             (fun _ _ h => by cases h),
           TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
   · rw [hagreed, hmss]; exact o2
@@ -737,6 +738,7 @@ theorem same_ack_cong_sync_quiet
       have hnow1 : congestionNow ((entries inc.log ++ Entry.received x m :: rs).take
           ((entries inc.log).length + 1)) = some pc := by
         rw [htake1, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+          (fun _ _ h => by cases h)
           (fun _ _ h => by cases h)]
         exact hpc
       have hround' : c'.congestion.round_end.val = c.congestion.round_end.val ∨
@@ -1442,6 +1444,7 @@ theorem same_ack_cong_sync_third
         TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
     · rw [TcpLayerTopDataProcBurst.optCwnd_true,
         TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+          (fun _ _ h => by cases h)
           (fun _ _ h => by cases h),
         TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
   have hrxs : (rxs (inc.proto ++ [.received x] ++ proj q)).filter

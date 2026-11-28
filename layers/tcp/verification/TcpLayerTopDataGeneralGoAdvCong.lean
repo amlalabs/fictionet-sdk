@@ -590,14 +590,17 @@ theorem headEs_noCong {M : Type} (t : Nat) (optRtt optUrg : Option Nat) :
   cases optRtt <;> cases optUrg <;> rfl
 
 theorem congestionNow_append_noCong {M : Type} (tr es : List (Entry M))
-    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c) :
+    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c)
+    (hesr : ∀ e ∈ es, ∀ t c, e ≠ .idleRestart t c) :
     congestionNow (tr ++ es) = congestionNow tr := by
   induction es using List.reverseRecOn with
   | nil => simp
   | append_singleton es e ih =>
     rw [← List.append_assoc, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
-      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))]
+      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))
+      (hesr e (List.mem_append_right _ (List.mem_singleton_self e)))]
     exact ih (fun e' he' => hes e' (List.mem_append_left _ he'))
+      (fun e' he' => hesr e' (List.mem_append_left _ he'))
 
 theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore) (t : Nat)
     (optRtt optUrg : Option Nat) :
@@ -605,12 +608,19 @@ theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMo
   rw [show tr ++ Entry.received x m :: headEs t optRtt optUrg =
     (tr ++ [Entry.received x m]) ++ headEs t optRtt optUrg by simp,
     congestionNow_append_noCong, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong]
-  · intro t c h; cases h
-  · intro e he t' c h
-    subst h
-    have := headEs_noCong (M := M) t optRtt optUrg
-    rw [List.any_eq_false] at this
-    exact absurd rfl (this _ he)
+  all_goals first
+    | (intro t c h; cases h)
+    | (intro e he t' c h
+       subst h
+       have := headEs_noCong (M := M) t optRtt optUrg
+       rw [List.any_eq_false] at this
+       exact absurd rfl (this _ he))
+    | (intro e he t' c h
+       subst h
+       simp only [headEs, List.mem_append] at he
+       rcases he with he | he
+       · cases optRtt <;> simp [optEntry] at he
+       · cases optUrg <;> simp [optEntry] at he)
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
