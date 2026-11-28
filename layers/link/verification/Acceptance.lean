@@ -135,7 +135,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, MIN_FRAME, zero] at etherType)
-  (pin := 691725683074896235)
+  (pin := 6876681552993444045)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where
@@ -287,7 +287,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 11407289592034297792)
+  (pin := 12282682399425605642)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc
