@@ -5853,6 +5853,21 @@ theorem mem_settleOwed_rst {a : Agreed} {p : List Event} {x : Rx} {l : List Repl
 @[simp] theorem settleOwed_nil (a : Agreed) (p : List Event) (x : Rx) : settleOwed a p x [] = [] :=
   settleOwed_of_no_synAck a p x (by simp)
 
+/-- A segment answering the first reply can also answer a later one.
+An ordinary ACK continues to aggregate the queued ACKs. A SYN-ACK answering
+an owed SYN-ACK also covers ordinary ACKs through its acknowledgment
+number. The ACK completing an active open keeps its own sequence rule. -/
+def Reply.coalesces (head : Reply) (s : Segment) (queued : Reply) : Bool :=
+  match head with
+  | .ack _ | .ackData => queued.isAck
+  | .synAck =>
+    match queued with
+    | .ack n =>
+      s.header.flags.syn && s.header.flags.ack && !s.header.flags.rst &&
+        !s.header.flags.fin && le32 n s.header.ack
+    | _ => false
+  | .rst _ => false
+
 /-- One entry's effect on the owed replies. A sent RST matching any owed
 `.rst orig` via `RstFormOk` answers and removes that `.rst orig` while keeping
 the order of remaining owed replies; otherwise a sent segment discharges the
@@ -5886,7 +5901,7 @@ def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Rep
     else
       match o with
       | [] => []
-      | r :: rest => if r.isAck then rest.filter (fun q => !q.isAck) else rest
+      | r :: rest => rest.filter (fun q => !(r.coalesces x.seg q))
   | .closed _ _ => []
   | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _
   | .closeRequested _ => o
@@ -8056,6 +8071,25 @@ private def exCrossSynThenAck : List Event :=
 -- Without the crossing ACK's establishment (an ACK below ISS+1), the <SYN,ACK> stays owed.
 #guard owedReplies exAgreed ((exCrossSynThenAck.take 2) ++
   [.received (exRx (exSegment 2001 1000 16) 2001)]) == [.synAck]
+
+-- A duplicate crossing SYN adds an ordinary ACK behind the owed SYN-ACK.
+private def exCrossSynRepeated : List Event :=
+  (exCrossSynThenAck.take 2) ++ [.received
+    { exRx (exSegment 2000 0 2) 2001 with
+      d := { (exRx (exSegment 2000 0 2) 2001).d with action := .replyAck } }]
+
+#guard owedReplies exAgreed exCrossSynRepeated == [.synAck, .ack 2001]
+#guard owedReplies exAgreed (exCrossSynRepeated ++
+  [.sent (exTx (exSegment 1000 2001 18))]) == []
+
+-- A SYN-ACK leaves a later ACK beyond its coverage, the reset and the
+-- active open completion ACK in their original order.
+#guard owedStep exAgreed
+  [.synAck, .ack 2002, .rst (exSegment 2000 0 2), .ack 2000, .ackData]
+  ([], .sent (exTx (exSegment 1000 2001 18))) ==
+    [.ack 2002, .rst (exSegment 2000 0 2), .ackData]
+#guard owedStep exAgreed [.synAck, .ack 2001]
+  ([], .sent (exTx (exSegment 1000 2001 2))) == [.ack 2001]
 
 private def exFlight : List Event := exOpen ++ [.sent (exTx (exSegment 1001 2001 16 [1, 2, 3, 4]))]
 private def exPartialAck : List Event :=
