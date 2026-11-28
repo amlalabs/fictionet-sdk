@@ -2649,7 +2649,10 @@ impl<'a> SocketSet<'a> {
             return false;
         }
         let mut any = false;
-        for slot in slice.iter_mut().take(end) {
+        let Some(slots) = slice.get_mut(..end) else {
+            return false;
+        };
+        for slot in slots {
             if let Some(Socket::Tcp(s)) = &mut slot.socket
                 && s.conn.changed
             {

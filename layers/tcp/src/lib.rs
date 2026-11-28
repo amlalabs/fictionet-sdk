@@ -1461,16 +1461,20 @@ impl<M: Memory> Tcp<M> {
             }
         }
         let count = self.rows.count();
-        let mut at = if self.turn < count { self.turn } else { 0 };
-        let mut seen = 0;
-        while seen < count {
-            if let Some(len) = self.offer(at, now) {
-                return Some(len);
-            }
-            seen += 1;
-            at += 1;
-            if at == count {
-                at = 0;
+        if count > 0 {
+            let start = if self.turn < count { self.turn } else { 0 };
+            let mut at = start;
+            loop {
+                if let Some(len) = self.offer(at, now) {
+                    return Some(len);
+                }
+                at += 1;
+                if at == count {
+                    at = 0;
+                }
+                if at == start {
+                    break;
+                }
             }
         }
         self.prepared = Prepared::Nothing;
