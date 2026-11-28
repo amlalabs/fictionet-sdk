@@ -3666,6 +3666,77 @@ theorem deferredOriginRowInv_arrive_icmp
         · exact Or.inr (Or.inr ⟨t, c, hc⟩))
       pre hpre o ho
 
+private theorem startSending_handoff_kept
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row row' : conn.Conn Bf Rn}
+    (run : user.Conn.start_sending bR bM eR eM row = ok row') :
+    row'.retrans.first_handoff = row.retrans.first_handoff := by
+  unfold user.Conn.start_sending at run
+  obtain ⟨_, _, seat, _, _⟩ :=
+    TcpLayerTopHandshakeConnSpecs.seat_iss_spec bR bM eR eM row 0#u32
+  rw [seat, bind_ok] at run
+  simp only [lift, bind_ok] at run
+  iterate 9 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
+  rw [TcpLayerTopHandshakeConnOps.settle_idle_spec, bind_ok] at run
+  unfold alive.Conn.start_idle at run
+  obtain ⟨_, _, _, _, arm, _⟩ :=
+    TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM _
+  rw [arm, bind_ok] at run
+  obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+  rw [mask] at run
+  cases ok_inj run
+  rfl
+
+private theorem agree_handoff_kept
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {stamps : Option (U32 × U32)} {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
+    (run : arrive.Conn.agree bR bM eR eM row mss ws stamps sack shift = ok row') :
+    row'.retrans.first_handoff = row.retrans.first_handoff := by
+  unfold arrive.Conn.agree at run
+  obtain ⟨_, -, run⟩ := bind_ok_inv run
+  obtain ⟨⟨_, _, _⟩, -, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨_, -, run⟩ := bind_ok_inv run
+  obtain ⟨⟨_, _, _, _, _⟩, -, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  iterate 5 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
+  obtain ⟨⟨_, _⟩, -, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  iterate 3 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
+  obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+  rw [mask] at run
+  cases ok_inj run
+  rfl
+
+/-- Accepting the SYN keeps the first handoff marker from the selected old row. -/
+theorem accept_syn_handoff_kept
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (run : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok row') :
+    row'.retrans.first_handoff = row.retrans.first_handoff := by
+  unfold user.Conn.accept_syn at run
+  simp only [lift, bind_ok] at run
+  iterate 4 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
+  obtain ⟨_, started, run⟩ := bind_ok_inv run
+  have firstKept := startSending_handoff_kept started
+  iterate 4 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
+  obtain ⟨_, negotiated, run⟩ := bind_ok_inv run
+  have agreedKept := agree_handoff_kept negotiated
+  iterate 4 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
+  obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+  rw [mask, bind_ok] at run
+  obtain ⟨_, window, run⟩ := bind_ok_inv run
+  unfold arrive.Conn.offer_syn_window at window
+  iterate 3 (obtain ⟨_, -, window⟩ := bind_ok_inv window)
+  cases ok_inj window
+  cases ok_inj run
+  exact agreedKept.trans firstKept
+
 /-- **Modifying arrive (`LISTEN` / `TIME-WAIT` -> `accept_syn`):** any newly accepted `SynReceived`
 child row produced by `accept_syn` (`isn = .Due`, `una = max`, `timers.retransmit = seq.FAR`,
 `first_handoff = .None`, clean child log with no `.lowerDeferred`) satisfies `DeferredOriginRowInv`. -/
@@ -3674,27 +3745,28 @@ theorem deferredOriginRowInv_accept_syn
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM}
     {row row' : conn.Conn Bf Rn} {ends : conn.Ends} {mss : Option U16} {ws : Option U8}
-    {stamps : Option (U32 × U32)} {sack : fictionet_proto_tcp.segment.Permitted}
-    {irs : U64} {shift : U8} {ce : Bool} {inc' : Inc Msg}
-    (hshift : shift.val ≤ 14)
-    (hacc : arrive.Conn.accept_syn bR bM eR eM row ends mss ws stamps sack irs shift ce = ok row')
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {now : U64}
+    {inc inc' : Inc Msg}
+    (hinv : DeferredOriginRowInv row inc)
+    (hbefore : row.state = .Listen ∨ row.state = .TimeWait)
+    (hacc : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok row')
     (hclean : ∀ e ∈ entries inc'.log, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) :
     DeferredOriginRowInv row' inc' := by
-  obtain ⟨r0, hsp, hst', _, _, _, _, _, _, hisn', _, _, huna', _, hmax', _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfh', _, _, _, _, _, _, _, hret', _⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec bR bM eR eM lwB row ends mss ws stamps sack irs shift ce hshift
-  obtain rfl := ok_inj (hsp.symm.trans hacc)
-  have hret_far : r0.timers.retransmit = seq.FAR := by
-    show r0.incarnation.timers.retransmit = seq.FAR
-    rw [hret']; rfl
-  have hfh_none : r0.retrans.first_handoff = .None := hfh'
+  obtain ⟨actual, facts, _⟩ :=
+    TcpLayerTopHandshakeConnOps.accept_syn_full_spec bR bM eR eM lwB row mss ws sack seg ends now
+  have hret : actual.timers.retransmit = seq.FAR := by tauto
+  have same : actual = row' := ok_inj (facts.1.symm.trans hacc)
+  subst actual
+  have hfh_none := (accept_syn_handoff_kept hacc).trans
+    (hinv.non_live_no_handoff (Or.inr hbefore))
   have hsync_none : ∀ pre, pre <+: entries inc'.log → ∀ o, deferredRtoOrigin inc'.agreed pre = some o →
       o.syn = !(sndState inc'.agreed (proj pre)).synAcked := by
     have hnone_all : ∀ xs : List (Entry Msg),
         (∀ e ∈ xs, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
         deferredRtoOrigin inc'.agreed xs = none := by
-      intro xs hxs
-      refine List.reverseRecOn xs rfl (fun pre0 e0 ih => ?_)
+      intro xs
+      refine List.reverseRecOn xs (fun _ => rfl) ?_
+      intro pre0 e0 ih hxs
       have hpre0 := ih (fun x hx => hxs x (List.mem_append_left _ hx))
       rcases hxs e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
       · rw [nonTimerProtoMut_append_deferredOrigin inc'.agreed [e0] pre0
@@ -3706,7 +3778,7 @@ theorem deferredOriginRowInv_accept_syn
     rw [hnone_all pre (fun e he => hclean e (hpre.subset he))] at ho
     cases ho
   exact
-    { unheld_deferred := fun _ _ _ _ hf _ => absurd hret_far hf
+    { unheld_deferred := fun _ _ _ _ hf _ => absurd hret hf
       due_clean_fh := fun _ => hfh_none
       flight_no_handoff := fun _ => hfh_none
       non_live_no_handoff := fun _ => hfh_none
