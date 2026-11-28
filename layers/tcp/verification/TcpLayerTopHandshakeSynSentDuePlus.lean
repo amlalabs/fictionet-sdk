@@ -1186,27 +1186,6 @@ structure SynSentDuePlusInputs {M Bf Rn Rw Ow : Type}
     SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
     TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
 
-/-- Construct `SynSentDuePlusInputs.tickInputs` from
-`TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual` via
-`TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus`. -/
-theorem synSentTickInputs_of_residual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (rel : TcpTopRel mem laws config key s l h)
-    (residual : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s slot row → row.state = .SynSent →
-      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs slot row (effNow s now)) :
-    ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s slot row → row.state = .SynSent →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now) :=
-  fun cs slot row hR hRowsPlus hslot hss =>
-    TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
-      rel hR hRowsPlus hslot (residual cs slot row hR hRowsPlus hslot hss)
 
 /-- **Main theorem (sent `<SYN>`, carried `TcpTopInvPlus`):** a decoded unicast
 transport segment arriving for a `SYN-SENT` row whose `<SYN>` has already been
@@ -1583,7 +1562,6 @@ theorem synSentRemainder_of_plus {M Bf Rn Rw Ow : Type}
 #print axioms lastRecords_synSent_calm_tick
 #print axioms rowRecords_synSent_rto_backoff
 #print axioms synSent_due_tick_plus
-#print axioms synSentTickInputs_of_residual
 #print axioms arrive_synSent_due_sent_plus
 #print axioms synSent_due_arrive_plus
 #print axioms synSentRemainder_of_plus
