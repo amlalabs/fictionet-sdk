@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import Pool
+import RttProofs
 import TcpLayerUser
 import TcpProtoSpec
 import TcpSegmentRfc
@@ -39,6 +40,55 @@ open fictionet_layer_tcp
 set_option autoImplicit false
 
 namespace TcpLayerTier1
+
+/-- The end of transmitted data excludes a sent FIN's sequence number. -/
+def eceDataEnd (send : conn.Sending) : U64 :=
+  match send.fin with
+  | .Sent _ => core.num.U64.saturating_sub send.max 1#u64
+  | _ => send.max
+
+theorem eceDataEnd_read (send : conn.Sending) :
+    conn.Sending.data_end send = ok (eceDataEnd send) := by
+  unfold conn.Sending.data_end eceDataEnd
+  cases send.fin <;> simp [bind_ok]
+
+theorem eceDataEnd_congr {a b : conn.Sending} (hf : a.fin = b.fin) (hm : a.max = b.max) :
+    eceDataEnd a = eceDataEnd b := by
+  simp only [eceDataEnd, hf, hm]
+
+theorem eceDataEnd_le_max (send : conn.Sending) : (eceDataEnd send).val ≤ send.max.val := by
+  unfold eceDataEnd
+  cases send.fin with
+  | None | Queued => exact Nat.le_refl _
+  | Sent => rw [RttProofs.saturating_sub_u64_val]; exact Nat.sub_le _ _
+
+theorem eceDataEnd_val_congr {a b : conn.Sending} (hf : a.fin = b.fin) (hm : a.max = b.max) :
+    (eceDataEnd a).val = (eceDataEnd b).val := by
+  rw [eceDataEnd_congr hf hm]
+
+/-- With no FIN sent the data end is SND.MAX. -/
+theorem eceDataEnd_of_not_sent {send : conn.Sending} (h : ∀ x, send.fin ≠ conn.Fin.Sent x) :
+    eceDataEnd send = send.max := by
+  unfold eceDataEnd
+  cases hf : send.fin with
+  | None | Queued => rfl
+  | Sent x => exact absurd hf (h x)
+
+theorem eceDataEnd_of_fin_none {send : conn.Sending} (h : send.fin = conn.Fin.None) :
+    eceDataEnd send = send.max :=
+  eceDataEnd_of_not_sent (fun x hx => by rw [h] at hx; cases hx)
+
+theorem eceDataEnd_of_fin_queued {send : conn.Sending} (h : send.fin = conn.Fin.Queued) :
+    eceDataEnd send = send.max :=
+  eceDataEnd_of_not_sent (fun x hx => by rw [h] at hx; cases hx)
+
+/-- With a FIN sent the data end is one below SND.MAX. -/
+theorem eceDataEnd_val_of_sent {send : conn.Sending} {x : U64} (h : send.fin = conn.Fin.Sent x) :
+    (eceDataEnd send).val = send.max.val - 1 := by
+  unfold eceDataEnd
+  simp only [h]
+  rw [RttProofs.saturating_sub_u64_val]
+  all_goals rfl
 
 /-- A deferred retry covers the transmitted end once the SYN has gone. -/
 theorem waiting_first_ecn_read {B E : Type} (row : conn.Conn B E) :

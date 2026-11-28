@@ -337,7 +337,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (row.ecn.cwr_owed = true → ectEver inc.proto = true →
       cwrPending inc.agreed inc.proto = true) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
-        row.send.max.val ≤ row.ecn.reduced_until.val) →
+        (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log) = true) ∧
     (row.state ≠ .TimeWait →
       let tr := entries inc.log
@@ -351,13 +351,13 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
           (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat)) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
-        row.send.max.val ≤ row.ecn.reduced_until.val) →
+        (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
         (row.send.una.val < row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off ∨
           ackedStreamOffset inc.agreed inc.proto +
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
-        (row.send.max.val ≤ row.ecn.reduced_until.val →
+        ((TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off)) ∧
     row.ecn.reduced_until.val ≤ row.send.max.val
   | .owed_sync => HasFourTuple row.state →

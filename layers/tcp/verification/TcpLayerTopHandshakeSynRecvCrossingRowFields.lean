@@ -567,7 +567,7 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lw
       exact h'
   rw [hect, hece, hcwr, hred]
   refine ⟨h1to4.1, h1to4.2.1, h1to4.2.2.1, h1to4.2.2.2, e5, e6, e7, ?_,
-    reductionWindow_keep reduction offset sent acked rfl rfl rfl⟩
+    reductionWindow_keep reduction offset sent acked rfl rfl rfl rfl⟩
   intro hntw i x0 m0 hi hpr hec hmay0 hred0 c hc hcw hnote
   have hlti : i < (entries inc.log).length := by
     by_contra hge
