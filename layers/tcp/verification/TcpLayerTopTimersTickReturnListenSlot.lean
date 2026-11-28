@@ -91,6 +91,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     rw [hreset]; exact h0.live_no_reset hlive
   refine
     { row_now_le := hnow
+      row_ecn_hold_clock := fun four => (hnft four).elim
       reports_owed_sound := hro
       advice_owed_sound := hao
       cold_mask_sound := hcold

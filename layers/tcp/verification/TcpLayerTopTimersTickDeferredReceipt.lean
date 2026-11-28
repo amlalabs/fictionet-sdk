@@ -4919,6 +4919,7 @@ private theorem deferred_backoff_branch
         · simp only [h1, ↓reduceIte]; exact congrArg (·.close) rr.reports
       refine {
         row_now_le := by rw [hwf.now, hnow]
+        row_ecn_hold_clock := fun _ _ hold _ => by rw [hwf.ecn] at hold; cases hold
         reports_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
         advice_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
         cold_mask_sound := hcold1

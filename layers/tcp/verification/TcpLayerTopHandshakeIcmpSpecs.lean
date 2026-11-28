@@ -932,7 +932,7 @@ theorem PathMtuWindow.synRecv_cap {B E : Type} {row : conn.Conn B E} {mss cwnd :
     · omega
     · split <;> omega
   by_cases hlt : mss.val < row.congestion.mss.val
-  · have w1 := w.1 ⟨Or.inl hsr, hlt⟩
+  · have w1 := w.1 ⟨hsr, hlt⟩
     by_cases hc : row.congestion.cwnd.val ≤ row.congestion.mss.val
     · have e := w1.1 hc
       have hm : min row.congestion.cwnd.val mss.val ≤ mss.val := Nat.min_le_right _ _
@@ -1331,7 +1331,9 @@ private theorem path_mtu_exact_with_floor {B E : Type}
             · simp only [hrm, ↓reduceIte]
               have hgt : (20#u64 : U64).val + 20 + arrive.TIMESTAMPS_LEN.val < (core.convert.num.FromU64U32.from rep).val := by
                 have : ¬ (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm
-                simp only [arrive.TIMESTAMPS_LEN] at hi2v ⊢; scalar_tac
+                have h20 : (20#u64 : U64).val = 20 := rfl
+                simp only [arrive.TIMESTAMPS_LEN] at hi2v ⊢
+                omega
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) hgt
               rw [roomRead] at hpost
               have headerSum : i1 = 40#u64 := by apply UScalar.eq_of_val_eq; scalar_tac

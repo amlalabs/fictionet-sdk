@@ -80,6 +80,7 @@ theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   exact
     { h with
       row_now_le := Nat.le_trans h.row_now_le hclk
+      row_ecn_hold_clock := h.row_ecn_hold_clock.clock_mono hclk
       persist_at_una := fun inc active => (h.persist_at_una inc active).clock_mono hclk
       active_open_syn_due := fun inc active ss nx =>
         (h.active_open_syn_due inc active ss nx).imp_right fun ⟨flight, armed⟩ =>
@@ -200,7 +201,8 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
         rw [hup.count] at hn; rw [hup.turn]; exact hci.turn_bound n hn hpos
       deferred_clock := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
-      row_now_le := fun j r hs => (hall j r hs).row_now_le }
+      row_now_le := fun j r hs => (hall j r hs).row_now_le
+      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock }
   have hQ' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, h1, h2, h3, h4, h5⟩ := hq.owed_match
