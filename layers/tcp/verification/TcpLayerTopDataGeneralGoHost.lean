@@ -809,7 +809,7 @@ theorem go_slice_hold_source {B E : Type}
     TcpLayerTopCloseArriveAckSpec.AckHoldSource c c' := by
   obtain ⟨view, rtt, now, retransmit, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
