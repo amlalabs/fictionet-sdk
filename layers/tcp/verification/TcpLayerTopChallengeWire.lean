@@ -183,7 +183,7 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
     RowReads { row with now := now' } inc :=
   reads.of_same rfl rfl rfl rfl rfl rfl hle rfl rfl [] (List.append_nil _).symm id
     (fun old st => TcpLayerTopRowReads.synSent_of_same old rfl rfl rfl rfl rfl rfl rfl id
-      rfl rfl hle rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl st)
+      rfl rfl hle rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id st)
     id id id id id id id id
     (fun old => TcpLayerTopRowReads.awaitedFresh_of_same old rfl rfl rfl rfl rfl rfl rfl rfl rfl hle rfl
       (fun _ => rfl) rfl rfl)

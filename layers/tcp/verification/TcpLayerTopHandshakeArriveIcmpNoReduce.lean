@@ -1603,6 +1603,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]) (by rw [hag, hlog, rtoAfter_snoc_icmp]))
       (fun old => TcpLayerTopRowRecovery.lastSendLe_of_same old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hlog]; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ quiet))
+      (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (by rw [hshape]; exact id)
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog
+        (fun _ _ => nofun))
   · exact reads.of_same (row' := row') (inc' := inc') (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       hag [.icmp t ie] hlog (by rw [hproto]; exact id)
@@ -1613,7 +1616,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]) (by rw [hshape])
         (fun ourSyn => TcpLayerTopRowReads.ourSynIss_of_same ourSyn
           (by rw [hshape]) (by rw [hshape]) htx)
-        (by rw [hshape]) (by rw [hshape]) st)
+        (by rw [hshape]) (by rw [hshape])
+        (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) st)
       (fun hold => TcpLayerTopRowReads.probeSync_of_same hold (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by unfold TcpLayerTopRowReads.effProbeAny; rw [hag, hproto]))
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old (by rw [hshape]) (by rw [hshape])

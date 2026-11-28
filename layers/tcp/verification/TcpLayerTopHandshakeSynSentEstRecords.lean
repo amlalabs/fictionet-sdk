@@ -1,0 +1,537 @@
+import TcpLayerTopHandshakeSynSentEstArrive
+import TcpLayerTopHandshakeSynSentAgreedCongFns
+import TcpLayerTopHandshakeSynSentAgreedUserTimers
+
+/-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the new row's records
+
+RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a bare `<SYN,ACK>` that
+acknowledges our SYN moves the row to ESTABLISHED with SND.UNA = SND.MAX =
+ISS + 1. `rowRecords_synAck` gives the row records
+(`TcpLayerTopRowsInvPlus.RowRecords`) of the ESTABLISHED row the native run
+leaves (`SynAckRowFacts`) against the record's new last log
+(`synAckInc inc a' x m rtt cg none`: the old log, the processed `<SYN,ACK>`
+and its reactions, read under the `Agreed` it fixes), from the SYN-SENT row's
+records against the old log.
+
+The SYN-SENT log has no processed arrival (`NoProc`), so the loss-recovery
+functions read it the same under any `Agreed` (`newRenoRecoveryEnd_eqA` and
+the `TcpLayerTopHandshakeSynSentAgreedCongFns` lemmas). With nothing
+outstanding after the ACK, the retransmission origin, Karn's marker range and
+the post-RTO RecoveryPoint (cleared by the ACK, RFC 6675 section 5.1) are
+empty. NewReno's recovery end (RFC 6582 section 3.2) is ISS + 1 before and
+after the ACK, and the native `recover` is ISS before (`SynSentFresh.recover_iss`)
+and after (`congestion.opened`). The deferred first-segment origin is cleared by
+the ACK, and the native hand-off marker is off (`SynSentFresh.handoff_sent`). The ACK
+resets the Limited Transmit count (RFC 5681 section 3.2). The RTT estimator
+contains the spec's estimate after the arrival (`rtoEst`, from
+`TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync`).
+
+The row reads: keep-alive probes, ECE, the challenge window (no challenge ACK
+before the handshake, RFC 5961 section 7), the probe marks (no effective
+probe before the peer's window is known) and the delayed ACK carry over; ECN
+agreed on the `<SYN,ACK>` means both ECN-setup SYNs are in the log and none
+that is not (RFC 3168 section 6.1.1). The path facts carry over, with the new
+SMSS the effective send MSS (RFC 9293 section 3.7.1) plus the Timestamps
+option within the path MSS. The SACK scoreboard is the old one.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopFrame
+open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
+open TcpLayerTopHandshakeSynSentEstKept (synAckInc)
+open TcpLayerTopHandshakeSynSentEstFacts (SynAckRowFacts stampedBy)
+open TcpLayerTopHandshakeSynSentEstFields (SynSentSnd)
+open TcpLayerTopRowRecovery (RowRecovery Quiet)
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynSentEstRecords
+
+/-! ## The SYN-SENT log under another `Agreed` -/
+
+/-- NewReno's recovery end of a log with no processed arrival does not read the
+agreed values. -/
+theorem newRenoRecoveryEnd_eqA (a a' : Agreed) {tr : List (Entry Msg)} (h : NoProc (proj tr)) :
+    newRenoRecoveryEnd a tr = newRenoRecoveryEnd a' tr := by
+  unfold newRenoRecoveryEnd
+  apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
+  intro acc pe hpe
+  have hq := TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefixes h hpe
+  simp only [TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a a' _ hq,
+    TcpLayerTopHandshakeSynSentAgreedCongFns.earliestOutstanding_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedCongFns.acksNew_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedCongFns.isDuplicateAck_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedCongFns.lossEpisode_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedCongFns.dupAcks_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedCongFns.sndState_snoc_eqA a a' hq]
+
+/-- No challenge ACK is answered before the handshake (RFC 5961 section 7: the
+challenge ACK is sent in SYN-RECEIVED and the synchronized states). -/
+theorem challengeAnswered_noProc (lcfg : LocalConfig) (a : Agreed) {p : List Event}
+    (h : NoProc p) : ∀ y, challengeAnswered lcfg a p y = false := by
+  intro y
+  unfold challengeAnswered
+  rw [TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_noProc a h]
+  split <;> simp
+
+theorem challengeCountSince_noProc (lcfg : LocalConfig) (a : Agreed) {tr : List (Entry Msg)}
+    (h : NoProc (proj tr)) (start : Nat) :
+    TcpLayerTopDataRfcRx.challengeCountSince lcfg a tr start = 0 := by
+  unfold TcpLayerTopDataRfcRx.challengeCountSince
+  rw [List.filter_eq_nil_iff.mpr ?none]
+  · rfl
+  case none =>
+    intro j _
+    have hq := TcpLayerTopHandshakeSynSentAgreedCongFns.np_take h j
+    cases hj : tr[j]? with
+    | none => simp
+    | some e =>
+      cases e <;> simp [challengeAnswered_noProc lcfg a hq]
+
+/-- No effective zero-window probe is sent before the peer's window is known. -/
+theorem effProbeAny_noProc (a : Agreed) {p : List Event} (h : NoProc p) :
+    TcpLayerTopRowReads.effProbeAny a p = false := by
+  unfold TcpLayerTopRowReads.effProbeAny
+  apply Bool.eq_false_iff.mpr
+  intro hb
+  obtain ⟨⟨q, e⟩, hpe, hx⟩ := List.any_eq_true.mp hb
+  have hq : NoProc q :=
+    TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_fst_of_mem_withPrefix h hpe
+  cases e with
+  | sent s =>
+    simp [isEffProbe, adoptedZero, effectiveWindow,
+      (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a q hq).1] at hx
+  | _ => simp at hx
+
+theorem effProbeAny_snoc_rx (a : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
+    TcpLayerTopRowReads.effProbeAny a (p ++ [.received x]) = false := by
+  have h0 := effProbeAny_noProc a h
+  unfold TcpLayerTopRowReads.effProbeAny at h0 ⊢
+  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.any_append, h0]
+  simp
+
+/-! ## The new log -/
+
+theorem estTail_quiet (t : Nat) (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat) :
+    ∀ e ∈ TcpLayerTopHandshakeEstRxTrace.estTail Msg t rtt cg urg, Quiet e := by
+  intro e he
+  have hq : ∀ e' : Entry Msg, (e' = Entry.congestion t cg ∨ (∃ r, e' = Entry.rtt t r) ∨
+      ∃ n, e' = Entry.report t (.urgent n)) → Quiet e' := by
+    rintro e' (rfl | ⟨r, rfl⟩ | ⟨n, rfl⟩) <;>
+      exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
+  apply hq
+  cases rtt <;> cases urg <;>
+    simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.nil_append, List.cons_append,
+      List.append_nil, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+  · exact Or.inl he
+  · rcases he with he | he
+    · exact Or.inl he
+    · exact Or.inr (Or.inr ⟨_, he⟩)
+  · rcases he with he | he
+    · exact Or.inr (Or.inl ⟨_, he⟩)
+    · exact Or.inl he
+  · rcases he with he | he | he
+    · exact Or.inr (Or.inl ⟨_, he⟩)
+    · exact Or.inl he
+    · exact Or.inr (Or.inr ⟨_, he⟩)
+
+theorem synAck_entries (inc : Inc Msg) (a' : Agreed) (x : Rx) (m : RecvMore) (rtt : Option Nat)
+    (cg : CongestionVars) (urg : Option Nat) :
+    entries (synAckInc inc a' x m rtt cg urg).log =
+      (entries inc.log ++ [.received x m]) ++
+        TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg := by
+  rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+    TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
+  simp
+
+theorem ne_succ (n : Nat) : UInt32.ofNat n ≠ UInt32.ofNat n + 1 := by
+  intro heq
+  have h0 := congrArg UInt32.toNat heq
+  simp only [UInt32.toNat_add, UInt32.toNat_ofNat', UInt32.toNat_one] at h0
+  omega
+
+/-! ## The ECN agreement -/
+
+section
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+
+/-- ECN agreed on the `<SYN,ACK>` (RFC 3168 section 6.1.1): every SYN of ours
+was an ECN-setup SYN (`syn_sent_syns`, the native ECN offer on), and the
+`<SYN,ACK>` is an ECN-setup SYN-ACK, so the log allows ECT marking. -/
+theorem synAck_ecnMayMark {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {x : Rx}
+    {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
+    {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hecnOff : c.agreed.ecn = .Off)
+    (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact row)
+    (hon : row.agreed.ecn = .On) (hnp : NoProc inc.proto)
+    (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true)
+    (hflags : x.seg.isEcnSetupSynAck =
+      (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8)))
+    (oursNe : ourSyns inc.proto ≠ []) :
+    ecnMayMark (inc.proto ++ [.received x]) = true := by
+  have hsyns := rowMatchesInc_field hm .syn_sent_syns
+  simp only [Fld.holds] at hsyns
+  have hcond : c.ecn.enabled = .On ∧
+      (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8)) = true := by
+    have h1 : row.incarnation.agreed.ecn = .On := hon
+    have h0 : c.incarnation.agreed.ecn = .Off := hecnOff
+    rw [h.agreed] at h1
+    unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed at h1
+    cases he : c.incarnation.ecn.enabled <;>
+      cases hf : (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8)) <;>
+      simp [he, hf, h0] at h1 ⊢
+  have hxa : x.seg.isEcnSetupSynAck = true := by rw [hflags]; exact hcond.2
+  have hxe : x.seg.isEcnSetup = true := by simp [Segment.isEcnSetup, hxa]
+  obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ oursNe
+  have hs' := hs
+  unfold ourSyns at hs'
+  obtain ⟨hsm, -⟩ := List.mem_filter.mp hs'
+  obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hsm
+  have h1 : (txs inc.proto).any (·.seg.isEcnSetup) = true := by
+    apply List.any_eq_true.mpr
+    refine ⟨t, ht, ?_⟩
+    have he := (hsyns hst t.seg hs).2.2.1
+    rw [hcond.1] at he
+    exact he
+  have h2 : (txs inc.proto).any (·.seg.isNonEcnSetup) = false := by
+    apply Bool.eq_false_iff.mpr
+    intro hb
+    obtain ⟨t', ht', hne⟩ := List.any_eq_true.mp hb
+    cases hsy : t'.seg.isSyn with
+    | false => simp [Segment.isNonEcnSetup, hsy] at hne
+    | true =>
+      have hmem : t'.seg ∈ ourSyns inc.proto := by
+        unfold ourSyns
+        exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨t', ht', rfl⟩, hsy⟩
+      have hn := (hsyns hst t'.seg hmem).2.2.2.1
+      rw [hcond.1] at hn
+      rw [hn] at hne
+      simp at hne
+  unfold ecnMayMark
+  rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
+    TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
+  simp [h1, h2, hxe]
+
+/-! ## The row records -/
+
+/-- **The records of the ESTABLISHED row a bare `<SYN,ACK>` leaves.** From the
+SYN-SENT row's records against the old log (`old`), its match, the native run
+(`SynAckRowFacts`), the decision (a processed SYN with an acceptable ACK,
+`acksNew`) and the RTT estimator's containment after the arrival (`rtoEst`).
+The SYN-SENT row's `SynSentFresh` gives the native `recover` at the ISS
+(`recover_iss`, RFC 6582 section 3.2) and no first segment held below once our
+SYN is out (`handoff_sent`). -/
+theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
+    {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {after : conn.Conn Bf Rn}
+    (old : TcpLayerTopRowsInvPlus.RowRecords lwE c inc)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hs : SynSentSnd c inc) (hmax : c.send.max.val = c.send.iss.val + 1)
+    (huna : c.send.una = c.send.iss) (hnp : NoProc inc.proto)
+    (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact after)
+    (hack : ack.val = c.send.iss.val + 1) (hsmss : smss.val ≤ 1460)
+    (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
+    (hsyn : x.seg.isSyn = true) (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
+    (hacks : acksNew a' inc.proto x = true)
+    (hflags : x.seg.isEcnSetupSynAck =
+      (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8)))
+    (oursNe : ourSyns inc.proto ≠ [])
+    (hfinR : after.recv.fin = false)
+    (rtoEst : RttSpec.Precision.ContainsEstimate (RttProofs.tcp after.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto a' (entries (synAckInc inc a' x m rtt cg urg).log)).estimate) :
+    TcpLayerTopRowsInvPlus.RowRecords lwE after (synAckInc inc a' x m rtt cg urg) := by
+  obtain ⟨oldRec, oldReads, oldPath, oldSack⟩ := old
+  have fourC : HasFourTuple c.state := by rw [hst]; trivial
+  have ntwC : c.state ≠ .TimeWait := by rw [hst]; intro e; cases e
+  have sentC : c.send.iss.val < c.send.max.val := by omega
+  have fresh := oldReads.syn_sent hst
+  have recoverIss : c.congestion.recover = c.send.iss := fresh.recover_iss
+  have handoffNone : c.retrans.first_handoff = .None := fresh.handoff_sent sentC
+  have hstA : after.state = .Established := h.state
+  have hnpE : NoProc (proj (entries inc.log)) := hnp
+  -- the send variables of the new row
+  have hsendA : after.send = { c.send with
+      una := ack,
+      next := (if c.send.next < ack then ack else c.send.next),
+      window := core.convert.num.FromU64U16.from seg.window,
+      wl1 := irs, wl2 := ack,
+      max_window := core.convert.num.FromU64U16.from seg.window } := h.send
+  have hunaA : after.send.una = ack := by rw [hsendA]
+  have hmaxA : after.send.max = c.send.max := by rw [hsendA]
+  have hissA : after.send.iss = c.send.iss := by rw [hsendA]
+  have heqA : after.send.una.val = after.send.max.val := by rw [hunaA, hmaxA]; omega
+  -- the congestion state `opened` gives (RFC 5681 section 3.1, RFC 6582 section 3.2)
+  obtain ⟨c0, hc0, hc0m, -, -, hc0r, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
+    c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) (by omega)
+  obtain rfl := TcpLayerArrive.ok_inj (h.opened.symm.trans hc0)
+  have hcgA : after.congestion.mss = smss ∧ after.congestion.recover = c.send.iss := by
+    show after.incarnation.congestion.mss = smss ∧
+      after.incarnation.congestion.recover = c.incarnation.send.iss
+    rw [h.congestion]
+    split <;> exact ⟨hc0m, hc0r⟩
+  -- the log after the arrival
+  have hE' := synAck_entries inc a' x m rtt cg urg
+  have tailQ := estTail_quiet x.t rtt cg urg
+  have hsnd := TcpLayerTopHandshakeSynSentEstFields.sndState_synAckInc (a' := a') (m := m)
+    (rtt := rtt) (cg := cg) (urg := urg) hs hnp hact hackf hack hackw
+  rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto] at hsnd
+  have hunaS : (sndState a' (proj (entries inc.log) ++ [.received x])).una =
+      UInt32.ofNat (c.send.iss.val + 1) := by
+    show (sndState a' (inc.proto ++ [.received x])).una = _
+    rw [hsnd, hack]
+  have hnxtS : (sndState a' (proj (entries inc.log) ++ [.received x])).nxt =
+      UInt32.ofNat (c.send.iss.val + 1) := by
+    show (sndState a' (inc.proto ++ [.received x])).nxt = _
+    rw [hsnd]
+    show (sndState inc.agreed inc.proto).nxt = _
+    rw [hs.nxt, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ]
+  have hacksE : acksNew a' (proj (entries inc.log)) x = true := hacks
+  -- RowRecovery
+  have recovery : RowRecovery after (synAckInc inc a' x m rtt cg urg) := by
+    -- NewReno's recovery end is ISS + 1 before and after the ACK
+    have hendOld : newRenoRecoveryEnd inc.agreed (entries inc.log) =
+        some (UInt32.ofNat (c.send.iss.val + 1)) := by
+      obtain ⟨hsome, hnone⟩ := oldRec.newreno_sync fourC sentC
+      have hrv : c.congestion.recover.val = c.send.iss.val := by rw [recoverIss]
+      cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+      | none =>
+        have := hnone he
+        rw [huna] at this
+        omega
+      | some e =>
+        obtain ⟨he', -, -⟩ := hsome e he
+        rw [he', hrv]
+    have hendA : newRenoRecoveryEnd a' (entries inc.log) =
+        some (UInt32.ofNat (c.send.iss.val + 1)) := by
+      rw [← newRenoRecoveryEnd_eqA inc.agreed a' hnpE]
+      exact hendOld
+    have hendNew : newRenoRecoveryEnd a' (entries (synAckInc inc a' x m rtt cg urg).log) =
+        some (UInt32.ofNat (c.send.iss.val + 1)) := by
+      rw [hE', TcpLayerTopRowRecovery.append_quiet_of_snoc _
+          (TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_quiet a') _ _ tailQ,
+        TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_received,
+        ite_eq_left_of_eq_true _ _ (eq_true hacksE), hendA]
+      dsimp only
+      rw [hunaS, TcpLayerTopHandshakePreEstRxTrace.lt32_self_false]
+      simp
+    refine
+      { newreno_sync := ?_, limited_sync := ?_, retrans_origin_sync := ?_, rto_sync := ?_,
+        handoff_sync := ?_, syn_resent_timeout := ?_, karn_before := ?_, rto_est_sync := ?_,
+        last_send_sync := ?_, karn_after := ?_ }
+    · intro _ _
+      refine ⟨fun e he => ?_, fun he => ?_⟩
+      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hendNew] at he
+        cases he
+        rw [hcgA.2, hunaA, hmaxA]
+        exact ⟨rfl, by omega, by omega⟩
+      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hendNew] at he
+        cases he
+    · intro _ _ _ _
+      show limitedSent a' (entries (synAckInc inc a' x m rtt cg urg).log) ≤ _
+      rw [hE', TcpLayerTopRowRecovery.append_quiet_of_snoc _
+          (TcpLayerTopRowRecovery.limitedSent_snoc_quiet a') _ _ tailQ]
+      unfold limitedSent
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      simp [hacksE]
+    · intro _ hlt
+      omega
+    · intro _ _ rp hrp
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+        TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+        TcpLayerTopHandshakeSynSentEstFields.rtoRecoveryPoint_synAck hs hnp hact hackf hack hackw
+          hacks (TcpLayerTopHandshakeSynSentEstPreLog.synSent_rtoRecoveryPoint oldRec hst sentC
+            (by omega) huna)] at hrp
+      cases hrp
+    · intro _ _
+      have hfh : after.retrans.first_handoff = c.retrans.first_handoff := by
+        show after.incarnation.retrans.first_handoff = _
+        rw [h.retrans]
+      refine ⟨fun hd => ?_, fun _ => ?_⟩
+      · rw [hfh, handoffNone] at hd
+        cases hd
+      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
+          TcpLayerTopRowRecovery.append_quiet_of_snoc _
+            (TcpLayerTopRowRecovery.deferredRtoOrigin_snoc_quiet a') _ _ tailQ]
+        have hbefore : earliestOutstanding a' (proj (entries inc.log)) =
+            some (UInt32.ofNat c.send.iss.val) := by
+          have hsI : (sndState inc.agreed (proj (entries inc.log))).iss =
+              some (UInt32.ofNat c.send.iss.val) := hs.iss
+          have hsU : (sndState inc.agreed (proj (entries inc.log))).una =
+              UInt32.ofNat c.send.iss.val := hs.una
+          have hsN : (sndState inc.agreed (proj (entries inc.log))).nxt =
+              UInt32.ofNat c.send.iss.val + 1 := hs.nxt
+          unfold earliestOutstanding
+          dsimp only
+          rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnpE,
+            hsI, hsU, hsN]
+          simp [ne_succ]
+        have hafter : earliestOutstanding a' (proj (entries inc.log) ++ [.received x]) = none := by
+          unfold earliestOutstanding
+          dsimp only
+          rw [hunaS, hnxtS]
+          simp
+        unfold deferredRtoOrigin
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        dsimp only
+        rw [TcpLayerTopRowRecovery.proj_snoc_received, hbefore, hafter]
+        simp
+    · intro st
+      rw [hstA] at st
+      cases st
+    · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
+      exfalso
+      omega
+    · intro _
+      exact rtoEst
+    · refine TcpLayerTopRowRecovery.lastSendLe_of oldRec.last_send_sync (fun _ => fourC)
+        (by rw [show after.incarnation.last_send = c.incarnation.last_send from h.last_send])
+        (fun t0 ht => Or.inl ?_)
+      rw [hE', TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ tailQ] at ht
+      unfold TcpLayerTopRowRecovery.lastTextSendAt at ht ⊢
+      rw [TcpLayerTopRowRecovery.proj_snoc_received, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
+        at ht
+      exact ht
+    · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
+      exfalso
+      omega
+  -- RowReads
+  have reads : TcpLayerTopRowReads.RowReads after (synAckInc inc a' x m rtt cg urg) := by
+    have notSR : after.state ≠ .SynReceived := by rw [hstA]; intro e; cases e
+    refine
+      { ka_off_probes := ?_, tw_probes_zero := ?_, ecn_off_quiet := ?_, ecn_may_mark := ?_,
+        tw_no_handoff := ?_, challenge_sync := ?_, syn_sent := ?_, probe_sync := ?_,
+        crossing_taken := fun st => absurd st notSR,
+        crossing_awaited := fun st => absurd st notSR,
+        unsent_wnd := fun st => absurd st notSR,
+        unsent_crossing := fun st => absurd st notSR,
+        awaited_syns := fun st => absurd st notSR,
+        reopened_settled := fun st => absurd st notSR,
+        fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_not_fin hfinR,
+        awaited_fresh := fun st => absurd st notSR,
+        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR }
+    · intro _ hka
+      have hka' : c.keep_alive_ms = seq.FAR := by
+        have hset : after.settings = c.settings := h.settings
+        show c.settings.keep_alive_ms = _
+        rw [← hset]
+        exact hka
+      have h0 := oldReads.ka_off_probes fourC hka'
+      cases hi : c.incarnation.idle with
+      | Off =>
+        show after.incarnation.probes_unanswered = 0#u8
+        rw [(h.idle_off hi).2.1]
+        exact h0
+      | On => exact (h.idle_on hi).2.1
+    · intro st
+      rw [hstA] at st
+      cases st
+    · intro _ _
+      show after.incarnation.ecn.ece_owed = false
+      rw [h.ecn]
+      exact fresh.ece_clear
+    · intro _ _ hon
+      show ecnMayMark (synAckInc inc a' x m rtt cg urg).proto = true
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
+      exact synAck_ecnMayMark hm hst fresh.ecn_off h hon hnp hact hsyn hflags oursNe
+    · intro st
+      rw [hstA] at st
+      cases st
+    · intro _
+      have hch : after.challenge = c.challenge := h.challenge
+      obtain ⟨hw, hcount⟩ := oldReads.challenge_sync fourC
+      refine ⟨?_, fun rb key => ?_⟩
+      · rw [hch, show after.now = c.now from h.now]
+        exact hw
+      · have hc0 := hcount rb key
+        rw [challengeCountSince_noProc _ _ hnpE] at hc0
+        rw [hch]
+        omega
+    · intro st
+      rw [hstA] at st
+      cases st
+    · intro _
+      have hps : after.retrans.probe_seen = c.retrans.probe_seen := by
+        show after.incarnation.retrans.probe_seen = _
+        rw [h.retrans]
+      have hpa : after.probe_answered = c.probe_answered := h.probe_answered
+      obtain ⟨hiff, hans⟩ := oldReads.probe_sync fourC
+      have hold0 := effProbeAny_noProc inc.agreed hnp
+      have hnew0 := effProbeAny_snoc_rx a' hnp x
+      unfold TcpLayerTopRowReads.effProbeAny at hold0 hnew0
+      rw [hold0] at hiff
+      refine ⟨?_, fun hy => ?_⟩
+      · rw [hps, TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
+          TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hnew0]
+        exact hiff
+      · rw [hps]
+        exact hans (hpa ▸ hy)
+  -- RowPathCong
+  have hsc : after.send_cold = c.send_cold := h.send_cold
+  have path : TcpLayerTopRowPath.RowPathCong after (synAckInc inc a' x m rtt cg urg) := by
+    refine ⟨fun _ _ rb key => ?_, fun _ _ _ => ?_, fun _ _ => ?_⟩
+    · have hv : TcpLayerTopRowPath.rowIpVersion after = TcpLayerTopRowPath.rowIpVersion c := by
+        unfold TcpLayerTopRowPath.rowIpVersion
+        rw [show after.ends = c.ends from h.ends]
+      have hp : ∀ v, TcpLayerTopRowPath.cfgPath rb key v (synAckInc inc a' x m rtt cg urg).proto =
+          TcpLayerTopRowPath.cfgPath rb key v inc.proto := by
+        intro v
+        unfold TcpLayerTopRowPath.cfgPath
+        rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
+        refine TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ (fun e he t n => ?_)
+        rw [List.mem_singleton] at he
+        subst he
+        exact ⟨nofun, nofun⟩
+      rw [hsc, hv, hp]
+      exact oldPath.path_sync fourC ntwC rb key
+    · have hfloor : 12 < c.incarnation.send_cold.path_mss.val := oldPath.path_floor fourC ntwC
+      have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss seg.stamps.isSome smss h.send_mss
+      have hstamps : after.incarnation.agreed.stamps = (if stampedBy c seg then .On else .Off) := by
+        rw [h.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps]
+      have hcm : after.incarnation.congestion.mss = smss := hcgA.1
+      have hsc' : after.incarnation.send_cold = c.incarnation.send_cold := h.send_cold
+      show after.incarnation.congestion.mss.val +
+          (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0) ≤
+        after.incarnation.send_cold.path_mss.val
+      rw [hstamps, hcm, hsc']
+      have hle := Nat.min_le_right
+        (min (TcpLayerTier1.peerSendMss c.incarnation.ends.network mss)
+          (TcpLayerTier1.ownMss c.incarnation.ends.network)) c.incarnation.send_cold.path_mss.val
+      unfold stampedBy
+      cases hsb : (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;>
+        simp only [hsb, Bool.false_eq_true, ↓reduceIte] at hval ⊢ <;> omega
+    · rw [hsc]
+      exact oldPath.path_floor fourC ntwC
+  -- RowSackCong
+  have sackA : TcpLayerTopRowSack.RowSackCong lwE after (synAckInc inc a' x m rtt cg urg) :=
+    oldSack.of_append (fun _ => fourC) (by rw [show after.sacked = c.sacked from h.sacked])
+      (TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries)
+      (fun e he t => by
+        rw [TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons, List.mem_cons] at he
+        rcases he with rfl | he
+        · intro h0; cases h0
+        · exact (tailQ e he).2.1 t)
+  exact ⟨recovery, reads, path, sackA⟩
+
+end
+
+end TcpLayerTopHandshakeSynSentEstRecords
+
+#print axioms TcpLayerTopHandshakeSynSentEstRecords.newRenoRecoveryEnd_eqA
+#print axioms TcpLayerTopHandshakeSynSentEstRecords.challengeCountSince_noProc
+#print axioms TcpLayerTopHandshakeSynSentEstRecords.effProbeAny_noProc
+#print axioms TcpLayerTopHandshakeSynSentEstRecords.synAck_ecnMayMark
+#print axioms TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck

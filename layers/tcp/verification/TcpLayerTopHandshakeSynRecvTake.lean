@@ -1,3 +1,4 @@
+import TcpLayerTopCloseSpec
 import TcpLayerTopAssembly
 import TcpLayerTopHandshakeSpecs
 
@@ -242,7 +243,7 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
             ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
           Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
-            ends r1 tos hop present 0#u32 ecr = ok s4 →
+            ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
   have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨option, back', read, write⟩ := laws.rows.1 s2.rows at_
@@ -320,7 +321,7 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
                first
                | exact absurd hs hc'.1
                | exact absurd hs hc'.2
-               | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos,
+               | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos, TcpLayerTopCloseSpec.reset_tsval_spec,
                    Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false])
         all_goals
           by_cases relisten : row2.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen <;>
@@ -355,13 +356,13 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
           | Reset q =>
             refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
             cases hpend : row'.reports.pending <;>
-              simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
+              simp only [hpend, Bool.true_or, Bool.false_or, TcpLayerTopCloseSpec.resetTimestampValue, hs] at howe <;>
               simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
               erw [howe, bind_ok]
           | ResetAck q =>
             refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
             cases hpend : row'.reports.pending <;>
-              simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
+              simp only [hpend, Bool.true_or, Bool.false_or, TcpLayerTopCloseSpec.resetTimestampValue, hs] at howe <;>
               simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
               erw [howe, bind_ok]
 
@@ -410,7 +411,7 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
             ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
           Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
-            ends r1 tos hop present 0#u32 ecr = ok s4 →
+            ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) :=
   take_general_after_tick_row_spec mem laws s net bytes sy ce now now1 decoded sg
     at_ at_ { s with clock := now1 } s2 false row2 back ends wr present ecr hclk hdec hseg
