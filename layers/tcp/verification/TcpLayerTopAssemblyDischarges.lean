@@ -1992,11 +1992,15 @@ theorem tcp_meets_rfc_discharged
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
       TickRecordPlusResidual (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row (effNow s now))
-    (tickDeferredUnheld : SelectedTickReceiptPlus (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩
-      config key TcpLayerTopTimersTickRtoOk.TickDeferredDue)
-    (tickDeferredHeldExpiry : SelectedTickReceiptPlus (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩
-      config key (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
-        TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now))
+    (deferredOrigin : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+      {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg},
+      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l →
+      NotBeforeInv mem ⟨hBuf, hRuns, hRows, hOwed⟩ s cs l →
+      DueInv mem ⟨hBuf, hRuns, hRows, hOwed⟩ s cs l →
+      SlotSome mem s i row → (cs (slotRecordId i row)).getLast? = some inc →
+      TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts row inc)
     (noUnansweredEce : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
       {inc : Inc Msg} (now : U64),
@@ -2064,10 +2068,22 @@ theorem tcp_meets_rfc_discharged
       unfold effNow; simp
     exact noUnansweredEce s.clock rel reads rowsP slot hlast
       (by simpa only [heff] using hheld) (by simpa only [heff] using hndue)
+  obtain ⟨unheld, heldExpiry⟩ :=
+    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native
+      (laws := laws) (config := config) (key := key)
+      (by
+        intro s cs l h rel reads rows nb due i row selected inc last
+        exact ⟨rows.recovery selected last, deferredOrigin rel reads rows nb due selected last⟩)
+      (by
+        intro s after cs l h slot row rel reads rows nb due selected
+        have invariant : TcpTopInvPlus mem laws config key s l h :=
+          ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows, nb, due⟩,
+            rel.no_wire_close, rel.open_first⟩
+        exact (tickResidual (cs := cs) s.clock invariant selected).return_tw_records)
   have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key :=
-    { unheld := tickDeferredUnheld
+    { unheld := unheld.toSelectedTickReceiptPlus
       heldFuture := heldFuturePlus_of_noUnansweredEce hNoUnansClk
-      heldExpiry := tickDeferredHeldExpiry }
+      heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
   have hp4Hz : Phase4TimersPlusHz mem laws config key :=
     phaseFourTimersPlusHz_of_minimal
       (by intro _ _ _ _ now _ _ H _ _ slot; exact tickResidual now H slot)
