@@ -577,6 +577,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   tw_retransmit_clear := h.tw_retransmit_clear
   settings_reads := h.settings_reads
   crossing_offers := h.crossing_offers
+  syn_recv_crossing_offer := h.syn_recv_crossing_offer
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
@@ -668,6 +669,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   tw_retransmit_clear := h.tw_retransmit_clear
   settings_reads := h.settings_reads
   crossing_offers := h.crossing_offers
+  syn_recv_crossing_offer := h.syn_recv_crossing_offer
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend

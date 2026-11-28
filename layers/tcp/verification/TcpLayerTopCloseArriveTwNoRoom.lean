@@ -749,6 +749,7 @@ theorem restore_same {B E : Type}
     exact ⟨by rw [eSendCold], by rw [eSendCold], by rw [eSendCold], by rw [eSendCold],
       by rw [eSendCold], by rw [eSendCold], by rw [eSendCold]⟩
   case sendColdUrgent => exact ⟨by rw [eSendCold], by rw [eSendCold]⟩
+  case crossing => show c.send_cold.crossing = row.send_cold.crossing; rw [eSendCold]
   case rxAckWindow => exact ⟨pres.has_rx_ack_window, pres.last_rx_ack_window⟩
   case tsRecent => exact pres.ts_recent
   case lastAckSent => exact pres.last_ack_sent

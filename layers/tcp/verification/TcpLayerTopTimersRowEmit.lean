@@ -1403,16 +1403,18 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
       (c.incarnation.state = .SynReceived ∧ c1.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .Established ∧ c1.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .CloseWait ∧ c1.incarnation.state = .LastAck)
+  send_cold_crossing_eq :
+    c1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing
 
 theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩
 
 local macro "sent_core_rfl" : tactic =>
   `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩)
+     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩)
 
 theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
@@ -1461,6 +1463,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     h2.send_cold_active_ts_offer_eq.trans h1.send_cold_active_ts_offer_eq
   deferred_bit_eq := h2.deferred_bit_eq.trans h1.deferred_bit_eq
   neg_advice_eq := h2.neg_advice_eq.trans h1.neg_advice_eq
+  send_cold_crossing_eq := h2.send_cold_crossing_eq.trans h1.send_cold_crossing_eq
   state_step := by
     rcases h1.state_step with e1 | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩
     · rcases h2.state_step with e2 | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩
@@ -1548,6 +1551,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | reportsEnabled => exact congrArg conn.Settings.reports h.settings_eq
   | tos => exact congrArg conn.Settings.tos h.settings_eq
   | hopLimit => exact congrArg conn.Settings.hop_limit h.settings_eq
+  | crossing => exact h.send_cold_crossing_eq
   | idle => exact h.idle_eq
   | lastHeard => exact h.last_heard_eq
   | rtt => exact h.rtt_eq
@@ -1572,11 +1576,12 @@ private theorem sent_cold_core {B E : Type}
       sc.urgent = r.incarnation.send_cold.urgent →
       sc.urgent_active = r.incarnation.send_cold.urgent_active →
       sc.active_ts_offer = r.incarnation.send_cold.active_ts_offer →
+      sc.crossing = r.incarnation.send_cold.crossing →
       TcpLayerTopTimersEmitSent.sentColdTail bR bM eR eM
         { r with incarnation := { r.incarnation with send_cold := sc } } pl pm ex now = ok out →
       (out.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) →
       SentCorePreserved r out := by
-    intro sc out hurg hurga hato ht _
+    intro sc out hurg hurga hato hcro ht _
     unfold TcpLayerTopTimersEmitSent.sentColdTail at ht
     obtain ⟨s1, hs1, ht⟩ := bind_ok_inv ht
     have hs1_p : SentCorePreserved r s1 := by
@@ -1585,7 +1590,8 @@ private theorem sent_cold_core {B E : Type}
         { SentCorePreserved.refl r with
           send_cold_urgent_eq := hurg,
           send_cold_urgent_active_eq := hurga,
-          send_cold_active_ts_offer_eq := hato }
+          send_cold_active_ts_offer_eq := hato,
+          send_cold_crossing_eq := hcro }
       split at hs1
       · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at hs1
         obtain rfl := ok_inj hs1
@@ -1622,18 +1628,19 @@ private theorem sent_cold_core {B E : Type}
     obtain ⟨sc0, hsc0, ht⟩ := bind_ok_inv ht
     have hsc0_u : sc0.urgent = s2.incarnation.send_cold.urgent ∧
         sc0.urgent_active = s2.incarnation.send_cold.urgent_active ∧
-        sc0.active_ts_offer = s2.incarnation.send_cold.active_ts_offer := by
+        sc0.active_ts_offer = s2.incarnation.send_cold.active_ts_offer ∧
+        sc0.crossing = s2.incarnation.send_cold.crossing := by
       split at hsc0
       · obtain ⟨_, _, hsc0⟩ := bind_ok_inv hsc0; obtain ⟨_, _, hsc0⟩ := bind_ok_inv hsc0
-        obtain rfl := ok_inj hsc0; exact ⟨rfl, rfl, rfl⟩
-      · obtain rfl := ok_inj hsc0; exact ⟨rfl, rfl, rfl⟩
+        obtain rfl := ok_inj hsc0; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain rfl := ok_inj hsc0; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨sc1, hsc1, ht⟩ := bind_ok_inv ht
     have hsc1_u : sc1.urgent = sc0.urgent ∧ sc1.urgent_active = sc0.urgent_active ∧
-        sc1.active_ts_offer = sc0.active_ts_offer := by
+        sc1.active_ts_offer = sc0.active_ts_offer ∧ sc1.crossing = sc0.crossing := by
       split at hsc1
-      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl⟩
-      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl⟩
+      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨i4, _, ht⟩ := bind_ok_inv ht
     obtain ⟨⟨st_s, _⟩, hst_s, ht⟩ := bind_ok_inv ht; simp only [uncurry_apply_pair] at ht
@@ -1643,7 +1650,8 @@ private theorem sent_cold_core {B E : Type}
     have finish (sc_f : conn.SendCold)
         (hu1 : sc_f.urgent = sc1.urgent)
         (hu2 : sc_f.urgent_active = sc1.urgent_active)
-        (hu3 : sc_f.active_ts_offer = sc1.active_ts_offer) :
+        (hu3 : sc_f.active_ts_offer = sc1.active_ts_offer)
+        (hu4 : sc_f.crossing = sc1.crossing) :
         SentCorePreserved r
           { s2 with incarnation := { s2.incarnation with
               agreed := { s2.incarnation.agreed with stamps := st_s },
@@ -1658,12 +1666,13 @@ private theorem sent_cold_core {B E : Type}
       exact hs2_p.trans { SentCorePreserved.refl s2 with
         send_cold_urgent_eq := hu1.trans (hsc1_u.1.trans hsc0_u.1),
         send_cold_urgent_active_eq := hu2.trans (hsc1_u.2.1.trans hsc0_u.2.1),
-        send_cold_active_ts_offer_eq := hu3.trans (hsc1_u.2.2.trans hsc0_u.2.2) }
+        send_cold_active_ts_offer_eq := hu3.trans (hsc1_u.2.2.1.trans hsc0_u.2.2.1),
+        send_cold_crossing_eq := hu4.trans (hsc1_u.2.2.2.trans hsc0_u.2.2.2) }
     split at ht
     · split at ht
-      · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl
-      · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl
-    · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl
+      · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
+      · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
+    · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
   have hrun := hr'
   rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at hrun
   dsimp only at hrun
@@ -1673,8 +1682,8 @@ private theorem sent_cold_core {B E : Type}
   · split at hrun
     · obtain rfl := ok_inj hrun
       sent_core_rfl
-    · exact htail sc_cnt r' rfl rfl rfl hrun hdef
-  · exact htail sc_lim r' rfl rfl rfl hrun hdef
+    · exact htail sc_cnt r' rfl rfl rfl rfl hrun hdef
+  · exact htail sc_lim r' rfl rfl rfl rfl hrun hdef
 
 private theorem exists_bind_step {α B E : Type} {c : conn.Conn B E}
     {m m' : Result α} {v : α} {k : α → Result (conn.Conn B E)}
