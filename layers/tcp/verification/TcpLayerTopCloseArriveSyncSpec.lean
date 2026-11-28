@@ -265,6 +265,29 @@ theorem native_challenge_arrival_ok {M : Type} {lcfg : LocalConfig} {cfg : Endpo
   · exact Or.inl (limit.symm.trans zero)
   · exact Or.inr ⟨by rw [clock, ← interval]; exact live, by rwa [← limit], count⟩
 
+/-- The fixed-window challenge write (`owe_challenge_ack_window_spec`'s window start and
+count) preserves the count bound when its admission is recorded in the receive history. -/
+theorem challenge_window_count_of_write {M : Type} {lcfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry M)} {x : Rx} {m : RecvMore} {c : conn.Conn B E} {ch : conn.ChallengeLimit}
+    (clock : x.t = c.now.val)
+    (window : c.incarnation.challenge.window_ms.val ≤ c.now.val)
+    (count : c.incarnation.challenge.count.val ≤
+      TcpLayerTopDataRfcRx.challengeCountSince lcfg a tr c.incarnation.challenge.window_ms.val)
+    (started : ch.window_ms = challengeWindowStart c)
+    (used : ch.count.val = challengeWindowUsed c + (if challengeAckAvailable c = true then 1 else 0))
+    (recorded : challengeAckAvailable c = true → challengeAnswered lcfg a (proj tr) x = true) :
+    ch.window_ms.val ≤ c.now.val ∧
+      ch.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince lcfg a (tr ++ [.received x m])
+        ch.window_ms.val := by
+  have start : (challengeWindowStart c).val ≤ c.now.val := challengeWindowStart_le_now c window
+  rw [started, used]
+  refine ⟨start, TcpLayerTopDataRfcRx.challengeCountSince_received_bound x m
+    (challengeAckAvailable c) ?_ (fun yes => ⟨recorded yes, by rwa [clock]⟩)⟩
+  unfold challengeWindowStart challengeWindowUsed
+  cases restarted : challengeWindowRestart c
+  · simpa [restarted] using count
+  · simp [restarted]
+
 /-- The exact native challenge write preserves the count bound when its
 admission is recorded in the receive history. -/
 theorem native_challenge_window_count_after {M : Type} {lcfg : LocalConfig} {a : Agreed}
@@ -283,16 +306,10 @@ theorem native_challenge_window_count_after {M : Type} {lcfg : LocalConfig} {a :
     owe_challenge_ack_window_spec iR iM eR eM c
   rw [run] at read
   obtain rfl := Result.ok_injective read
-  have start : (challengeWindowStart c).val ≤ c.now.val := challengeWindowStart_le_now c window
   rw [frame]
   change challenge.window_ms.val ≤ c.now.val ∧ challenge.count.val ≤ _
-  rw [started, used, admission]
-  refine ⟨start, TcpLayerTopDataRfcRx.challengeCountSince_received_bound x m
-    (challengeAckAvailable c) ?_ (fun yes => ⟨recorded yes, by rwa [clock]⟩)⟩
-  unfold challengeWindowStart challengeWindowUsed
-  cases restarted : challengeWindowRestart c
-  · simpa [restarted] using count
-  · simp [restarted]
+  exact challenge_window_count_of_write clock window count started
+    (by rw [used, admission]) recorded
 
 /-- Total spec for `arrive.Conn.paws_rejects_fields`. -/
 theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
