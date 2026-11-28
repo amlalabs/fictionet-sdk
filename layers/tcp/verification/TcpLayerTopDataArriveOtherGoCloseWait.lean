@@ -22,8 +22,11 @@ peer's FIN is taken, so `rxUrgentOffset` gives none, `hurg_new` is vacuous),
 the reports are kept (`closeWait_go_ready`), and no out-of-order position is
 queued past the receive state's. The named obligations of the step are those
 of `other_go_procOut_of_procRowOk` and `close_go_procRowOk_reads`: the
-receive's reactions (`AdvReactionOk`, `ReactionStep`), the processed row's
-`CloseGoRestFields` and its `EcnHoldClock`.
+receive's reactions (`AdvReactionOk`, `ReactionStep`) and the processed row's
+`CloseGoRestFields`. Its `EcnHoldClock` is
+`TcpLayerTopCloseArriveClosingGoTiming.close_go_ecn_hold_clock`, its
+`no_pending_obl` `TcpLayerTopCloseArriveClosingGoReplies.close_go_no_pending_obl`
+(the host reads the new log, `RecvOk` by `recvOk_go`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -125,8 +128,7 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         emitCwndRed rs
       CloseGoRestFields (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c) c'
-        (procInc inc (Entry.received x m :: es)))
-    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
+        (procInc inc (Entry.received x m :: es))) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) rs0.queued samp
@@ -177,6 +179,14 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         (TcpLayerTopCloseArriveClosingGoRest.close_go_old_rto hR hRows hDue hslot hcs_nm hmatch0
           env hst3)
         (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) o_rhi hs_le hnow' hlt
+  -- the processed row's ECN hold against the new clock
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
+      hst3 hrfin hseg hrst hsyn hack hverd hgo hrun hs_le
+  have hecn_hold_clock : EcnHoldClock c' s'.clock :=
+    TcpLayerTopCloseArriveClosingGoTiming.close_go_ecn_hold_clock (bufLaw laws) (runsLaw laws) env
+      hst3 hrfin hseg hrst hsyn hack hverd hgo hrun (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
+      o_rhi t_rhi hs_le hnow'
   -- the reaction's entries and the call log after `l`
   have hes : ∀ e ∈ es, ReactEntry e := TcpLayerTopCloseArrivePeerFinResidual.burstEs_react hrs
   have hrest_log : toHostLog rest =
@@ -192,12 +202,6 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     · exact hn
     · rw [hrest_log] at hn
       exact TcpLayerTopDataGeneralGoAdvRow.names_react _ es _ hn
-  -- `ProcRowOk` of the processed row
-  have hok : ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
-      at_ c' (procInc inc (Entry.received x m :: es)) :=
-    TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads hR hRows hNB hDue hslot hcs_nm
-      hmatch0 env hst3 hrfin hseg hrst hsyn hack hverd rfl rfl rfl rfl rfl rfl hgo hrun hes hs_le
-      hr_names hcw_rto hrec.2.1 hfields hecn_hold_clock
   -- no out-of-order position is queued past the receive state's
   have hrq : ReceiveQueueOk inc.agreed inc.proto x := by
     cases htk : x.taken
@@ -210,6 +214,26 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       rw [harr]
       intro y hy
       exact hy
+  -- the host reads the record's new log with no endpoint obligation pending
+  obtain ⟨hsamp, -⟩ := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config)
+    (key := key) hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
+  have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
+    TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
+      hrecv rfl hdisc hv2 hrst hsyn hack ce hce (fun h0 _ => hce_back h0)
+      (fun required => (hmatch0.ecn_sync hft).2.2.1 required env.peer_syn)
+      rs0.queued samp (hact _ _ _) hrq
+      (fun sample hs => hsamp bts (ce && ecnOn c) rs0.queued sample hs)
+  have hnpo := TcpLayerTopCloseArriveClosingGoReplies.close_go_no_pending_obl (m := m) hrel hR
+    hRows hslot hst3 hrfin hcs_nm hmatch0 env hnow hnet hloc hdst hsrc
+    (by rw [hrr]; intro h0; cases h0) hsyn hingress (ce && ecnOn c) rs0.queued samp hrecvx
+    hrec.2.1.shift_off optRtt optCong emitCwndRed hreact rs hrs hstep
+    (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c) c'
+  -- `ProcRowOk` of the processed row
+  have hok : ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+      at_ c' (procInc inc (Entry.received x m :: es)) :=
+    TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads hR hRows hNB hDue hslot hcs_nm
+      hmatch0 env hst3 hrfin hseg hrst hsyn hack hverd rfl rfl rfl rfl rfl rfl hgo hrun hes hs_le
+      hr_names hcw_rto hrec.2.1 hnpo hfields hecn_hold_clock
   have hpeer : (peerFinSeq inc.agreed inc.proto).isSome = true := hpf.trans hrfin
   exact TcpLayerTopDataArriveQuietResidual.other_go_procOut_of_procRowOk rs0.queued none optCong
     emitCwndRed rs hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
