@@ -631,15 +631,7 @@ def arrive.Conn.arrive_open_with
         arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self1 seg decoded.options.window_scale
-      if self2.incarnation.agreed.send_mss = 0#u64
-      then
-        let self3 ←
-          arrive.Conn.reset coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self2
-        let reply1 ← arrive.reset_for seg
-        ok (reply1, self3)
-      else ok (reply, self2)
+      ok (reply, self2)
     else ok (reply, self1)
   | some fresh =>
     if fresh
