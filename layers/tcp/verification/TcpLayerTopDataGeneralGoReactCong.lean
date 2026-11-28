@@ -2635,8 +2635,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     rw [TcpLayerTopCloseArriveOpenFinRfc.ourFinSeq_snoc_received_open, hunaAfter, env.snd_una]
   have hofa : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = false := by
     rw [hofaEq, (hm.state_sync hft).2.2.2]
-    rcases env.state with h | h | h | h | h | h <;> rw [h] at hnotFw2 ⊢ <;>
-      first | rfl | exact absurd rfl hnotFw2
+    rcases env.state with h | h | h | h | h | h <;> rw [h] at hnotFw2 ⊢
   have hla : lastAck inc.agreed (inc.proto ++ [.received x]) = true →
       ourFinAcked inc.agreed (inc.proto ++ [.received x]) = false := fun _ => hofa
   have htw : timeWait inc.agreed (inc.proto ++ [.received x]) = false := by
