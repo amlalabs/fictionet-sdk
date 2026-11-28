@@ -1609,10 +1609,8 @@ theorem deferredOriginFacts_of_inv
   TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus rel rowsPlus slot last
     (deferredOriginResidual_of_inv rel reads rowsPlus hclk hinv slot last)
 
-/-- **Sound `TickRecordSoundResidual` discharge** from `DeferredTimerInv`: discharges all
-five sound clauses (`resent_range`, `non_zwp_una_since_ne_far`, `deferred_probe_sync`, and
-both halves of `deferred_syn_sync`) while explicitly isolating the three obstructed leaves
-(`zwpFinite`, `r2Guarded`, `r2Logs`). -/
+/-- The carried invariant supplies the current timer record clauses for ordinary
+backoff and guarded in-flight reset. -/
 theorem tickRecordSoundResidual_of_inv
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1621,16 +1619,11 @@ theorem tickRecordSoundResidual_of_inv
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (hclk : s.clock.val < seq.FAR.val)
     (hinv : DeferredTimerInv mem s cs)
-    (slot : SlotSome mem s i r)
-    (zwpFinite : TickRtoBackoff r (effNow s now) → rtoZwp r = true → r.retrans.probe_since ≠ seq.FAR)
-    (r2Guarded : RtoR2Hit r (effNow s now) → HasFourTuple r.state ∧ r.send.una.val < r.send.max.val)
-    (r2Logs : RtoR2Hit r (effNow s now) →
-      ∀ l', TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l' i r (effNow s now)) :
+    (slot : SlotSome mem s i r) :
     TickRecordSoundResidual laws cs i r (effNow s now) where
   resent_range := fun branch _ inc hcs =>
     (hinv i r slot inc (by simp [hcs])).resent_range
       (TcpLayerTopTimersTickRecordInputs.hasFourTuple_of_wake_lt_far rowsPlus.rows slot branch.2.1.2)
-  zwp_probe_since_ne_far := zwpFinite
   non_zwp_una_since_ne_far := fun branch hzwp => by
     have hlt := backoff_since_lt_far_of_not_zwp rel rowsPlus.rows slot now branch hclk hzwp
     have hs : TcpLayerTopTimersTickRtoCond.rtoSince r = r.retrans.una_since := by
@@ -1638,10 +1631,13 @@ theorem tickRecordSoundResidual_of_inv
     intro heq
     rw [hs, heq] at hlt
     exact Nat.lt_irrefl _ hlt
-  deferred_probe_sync := fun branch _ inc hcs hzwp =>
-    (hinv i r slot inc (by simp [hcs])).flight_probe_sync
-      (TcpLayerTopTimersTickRecordInputs.hasFourTuple_of_wake_lt_far rowsPlus.rows slot branch.2.1.2)
-      branch.2.2.2.2.1 hzwp
+  deferred_probe_sync := fun branch _ inc hcs hzwp => by
+    have rowInv := hinv i r slot inc (by simp [hcs])
+    rcases branch with backoff | ⟨four, flight, _⟩
+    · exact rowInv.flight_probe_sync
+        (TcpLayerTopTimersTickRecordInputs.hasFourTuple_of_wake_lt_far rowsPlus.rows slot backoff.2.1.2)
+        backoff.2.2.2.2.1 hzwp
+    · exact rowInv.flight_probe_sync four flight hzwp
   deferred_syn_sync := fun branch _ inc hcs => by
     have hlast : (cs (slotRecordId i r)).getLast? = some inc := by simp [hcs]
     have four := TcpLayerTopTimersTickRecordInputs.hasFourTuple_of_wake_lt_far
@@ -1671,8 +1667,6 @@ theorem tickRecordSoundResidual_of_inv
       have hf_pre := synAcked_prefix_false inc.agreed hpre hf_end
       rw [hi.syn_prefix_sync pre hpre origin horig, hf_pre]
       rfl
-  r2_guarded := r2Guarded
-  r2_all_logs := r2Logs
 
 /-- **Zero-edit `MeetsRfc` pairing combinator (`meetsRfc_pair_deferredTimerInv`)**: pairs any
 candidate relation `Rel` with `DeferredTimerInvWitness` from `Tcp.new` across every
