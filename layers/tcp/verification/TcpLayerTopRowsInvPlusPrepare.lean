@@ -9001,7 +9001,8 @@ private theorem offer_tail_single_pass_plus
                       exact TcpLayerTopTimersTickFrame.slotInv_host
                         (TcpLayerTopTimersOfferRow.slotInv_denied_no_ack mem nextReads invEq noReset four hUnaLtMax
                           hNoAckOwed whenReached whenNotReached hRmiNoAck2
-                          inputs.rto (fun _ last => (nextRows.reads nextSlot last).synack_ack))
+                          inputs.rto (fun _ last syn => ((nextRows.reads nextSlot last).syn_sent syn).hold_clear)
+                          (fun _ last => (nextRows.reads nextSlot last).synack_ack))
                         rfl hro hao)
                 obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
                   H_den nextRows.2 nextSlot update rfl
