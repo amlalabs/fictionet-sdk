@@ -133,7 +133,8 @@ private theorem ka_match_eq {B E : Type} (c : conn.Conn B E) (k : conn.KeepAlive
 acceptable segment or one with the zero-window allowance (RFC 9293 §3.10.7.4, first check:
 "special allowance should be made to accept valid ACKs"), unless the text closed the row, no
 reply and the final row is the text stage's row but for the ACK owed (an unacceptable segment
-owes an ACK) and `owes`. -/
+owes an ACK) and `owes`; an ACK owed on the text stage's row, or an unacceptable segment, leaves
+the ACK owed and `owes` raised. -/
 theorem aogw_go_tail_shape {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -164,7 +165,7 @@ theorem aogw_go_tail_shape {B E : Type}
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       (c6.state ≠ .Closed → reply = .None ∧
         c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } ∧
-        (c6.incarnation.ack_owed = true →
+        (c6.incarnation.ack_owed = true ∨ isAcc = false →
           c'.incarnation.ack_owed = true ∧ c'.owes = true)) := by
   have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
   unfold arrive.Conn.arrive_open_general_with at h
@@ -265,24 +266,26 @@ theorem aogw_go_tail_shape {B E : Type}
     exact (ok_inj hc5).symm
   · -- `self7`: an unacceptable segment owes an ACK; the row is otherwise kept.
     have k7 : ∃ ao : Bool, c7 = { c6 with incarnation.ack_owed := ao } ∧
-        (c6.incarnation.ack_owed = true → ao = true) := by
-      cases hA : isAcc
+        (c6.incarnation.ack_owed = true ∨ isAcc = false → ao = true) := by
+      rcases Bool.eq_false_or_eq_true isAcc with hA | hA
+      · rw [ite_t hA] at hc7
+        obtain rfl := ok_inj hc7
+        refine ⟨c6.incarnation.ack_owed, rfl, fun h => ?_⟩
+        rcases h with h | h
+        · exact h
+        · rw [hA] at h; cases h
       · rw [ite_f hA] at hc7
         obtain ⟨⟨s1, b10⟩, hs1, hc7⟩ := bind_ok_inv hc7
         obtain ⟨rfl, hb10⟩ := state_match_eq c6 s1 b10 hs1
         try simp only [uncurry_apply_pair] at hc7
         obtain ⟨b11, hb11, hc7⟩ := bind_ok_inv hc7
         obtain rfl := ok_inj hc7
-        refine ⟨b11, rfl, fun hao => ?_⟩
-        -- `b11` is the kept `ack_owed` on a CLOSED row and `true` otherwise.
+        refine ⟨b11, rfl, fun _ => ?_⟩
+        -- `b11` is `true` on a row the text stage left open (an unacceptable segment owes an ACK).
         cases b10
         · rw [ite_f rfl] at hb11
           exact (ok_inj hb11).symm
-        · rw [ite_t rfl] at hb11
-          exact (ok_inj hb11).symm.trans hao
-      · rw [ite_t hA] at hc7
-        obtain rfl := ok_inj hc7
-        exact ⟨c6.incarnation.ack_owed, rfl, fun h => h⟩
+        · exact absurd (hb10.mp rfl) hncl6
     obtain ⟨ao, hk7, hao7⟩ := k7
     obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv hrest
     try simp only [uncurry_apply_pair] at h
