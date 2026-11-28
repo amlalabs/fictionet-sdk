@@ -4373,7 +4373,7 @@ private theorem owedStep_sent_no_rst (a : Agreed) (o : List Reply) (p : List Eve
     TcpProtoSpec.owedStep a o (p, .sent tx) =
       match o with
       | [] => []
-      | r :: rest => if r.isAck then rest.filter (fun q => !q.isAck) else rest := by
+      | r :: rest => rest.filter (fun q => !r.coalesces tx.seg q) := by
   unfold TcpProtoSpec.owedStep; dsimp only; rw [hno_rst]; rfl
 
 /-- **`RowMatchesInc.owed_sync` discharge** across a non-RST `Layer.emit`:
@@ -4416,9 +4416,7 @@ theorem owed_sync_after_emit {Bf Rn : Type}
     | rst o =>
       exact absurd (ho ▸ hr0 ▸ List.mem_cons_self) (hnrst0 o)
     | ack n0 =>
-      rw [hr0] at hr
-      have hact : (Reply.ack n0).isAck = true := rfl
-      rw [hact] at hr; simp only [↓reduceIte] at hr
+      simp only [hr0, Reply.coalesces] at hr
       obtain ⟨hmem, hnotAck⟩ := List.mem_filter.mp hr
       have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hmem)
       rcases hr_old with ⟨n, rfl, _, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
@@ -4426,9 +4424,7 @@ theorem owed_sync_after_emit {Bf Rn : Type}
       · exact Bool.noConfusion hnotAck
       · exact Or.inr (Or.inr ⟨rfl, hno_synAck_after_ack r0 rest (ho.trans (by rw [hr0])) (by rw [hr0]; rfl) .synAck hmem rfl⟩)
     | ackData =>
-      rw [hr0] at hr
-      have hact : Reply.ackData.isAck = true := rfl
-      rw [hact] at hr; simp only [↓reduceIte] at hr
+      simp only [hr0, Reply.coalesces] at hr
       obtain ⟨hmem, hnotAck⟩ := List.mem_filter.mp hr
       have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hmem)
       rcases hr_old with ⟨n, rfl, _, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
@@ -4436,9 +4432,7 @@ theorem owed_sync_after_emit {Bf Rn : Type}
       · exact Bool.noConfusion hnotAck
       · exact Or.inr (Or.inr ⟨rfl, hno_synAck_after_ack r0 rest (ho.trans (by rw [hr0])) (by rw [hr0]; rfl) .synAck hmem rfl⟩)
     | synAck =>
-      rw [hr0] at hr
-      have hact : Reply.synAck.isAck = false := rfl
-      rw [hact] at hr; simp only [Bool.false_eq_true, ↓reduceIte] at hr
+      obtain ⟨hr, _⟩ := List.mem_filter.mp hr
       obtain ⟨hsyn_ok, hack_ok⟩ := hno_ack_after_synAck rest (ho.trans (by rw [hr0]))
       have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hr)
       rcases hr_old with ⟨n, rfl, _, hle⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
@@ -4454,11 +4448,9 @@ theorem owed_sync_after_emit {Bf Rn : Type}
           exact Bool.noConfusion hbad
       · exact Or.inr (Or.inr ⟨rfl, hsyn_ok .synAck hr rfl⟩)
 
-/-- **Formal obstruction witness for unconditional `owed_sync` after `SYN-ACK` send:**
-in `TcpProtoSpec.owedStep`, `Reply.synAck.isAck = false`, so sending a non-RST segment
-(`SYN-ACK`, which carries `ACK = 1` and clears `row'.ack_owed := false`) on a queue
-`[.synAck, .ackData]` leaves `[.ackData]` in `owedReplies`, violating `RowMatchesInc.owed_sync`
-unless the queue invariant excludes `.ack`/`.ackData` behind `.synAck`. -/
+/-- A SYN-ACK can cover ordinary ACKs. The ACK completing an active open
+has its own sequence rule, so a queue `[.synAck, .ackData]` still retains
+`.ackData` after the SYN-ACK is sent. -/
 theorem owed_sync_synAck_then_ack_obstruction (a : Agreed) (p : List Event) (tx : Tx)
     (hno_rst : tx.seg.header.flags.rst = false) :
     TcpProtoSpec.owedStep a [.synAck, .ackData] (p, .sent tx) = [.ackData] := by
