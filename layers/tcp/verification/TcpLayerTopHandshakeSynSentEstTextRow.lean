@@ -995,6 +995,225 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
+/-- The parts a `<SYN,ACK>` with URG and a FIN in the window writes:
+`finChanged` and the urgent pointer with its signal. -/
+def finUrgChanged : List Part := finChanged ++ [.recvUrgent, .recvColdUrgent]
+
+theorem finUrgChanged_sub : ∀ p ∈ finUrgChanged,
+    p ∈ TcpLayerTopHandshakeSynSentEstStep.synAckTextChanged := by decide
+
+/-- `synAck_fin_rowMatchesInc` for a `<SYN,ACK>` with URG as well: `mid` may
+also have moved RCV.UP, its signal and consumed mark, the reports and the cold
+mask (RFC 9293 section 3.10.7.4, sixth check); none of them is read in
+CLOSE-WAIT once the FIN is taken. -/
+theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l es : List (CallsEv Msg)} {nm : Nat} {c offered mid : conn.Conn Bf Rn} {inc : Inc Msg}
+    {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
+    {urg : Option Nat}
+    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss edge : U64}
+    {cgN : congestion.Congestion} {rttN : fictionet_core.rtt.Tcp} {kact : Bool}
+    {bytes : Slice U8} {d : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hst : c.state = .SynSent)
+    (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
+    (huna0 : c.send.una = c.send.iss)
+    (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cgN rttN kact
+      offered)
+    (good : ((ack <= c.incarnation.send.iss) || (ack > c.incarnation.send.max)) = false)
+    (hrecv : offered.incarnation.recv = { c.incarnation.recv with
+      next := nxt, edge := edge, irs := irs, urgent := nxt })
+    (hnxt : nxt.val = irs.val + 1)
+    -- the text stage
+    (hM : mid = { offered with
+      changed := true
+      incarnation.ack_owed := true
+      incarnation.timers := mid.timers
+      incarnation.cold_mask := mid.cold_mask
+      incarnation.recv := { offered.recv with
+        next := mid.recv.next, unacknowledged := mid.recv.unacknowledged, fin := true,
+        urgent := mid.recv.urgent }
+      incarnation.recv_cold := mid.recv_cold
+      incarnation.keep_alive_at := mid.keep_alive_at
+      incarnation.user_timeout_at := mid.user_timeout_at
+      recv_buffer := mid.recv_buffer
+      reports := mid.reports
+      early := { offered.early with len := 0#usize, dropped := 0#u64 } })
+    (hrt : mid.timers.retransmit = offered.timers.retransmit)
+    (hts : mid.recv_cold.ts_recent_at = offered.recv_cold.ts_recent_at)
+    (hef : mid.recv_cold.early_fin = offered.recv_cold.early_fin)
+    (hnext' : mid.recv.next.val = nxt.val + d + 1)
+    (hlen' : mid.recv_buffer.len.val = d)
+    (hbytes' : ∀ j, j < d →
+      ringByteAt lwB mid.recv_buffer j = UInt8.ofNat (bytes.val.getD (seg.at.val + j) 0#u8).val)
+    (hunack' : mid.recv.unacknowledged.val ≤ 1)
+    (hackt' : mid.timers.ack = seq.FAR ∨ 0 < mid.recv.unacknowledged.val)
+    -- the log before the `<SYN,ACK>`
+    (hnp : NoProc inc.proto)
+    (hph : phase inc.agreed inc.proto = .synSent)
+    (hfin0 : ourFinSeq inc.proto = none)
+    (hrs : receivedStream (entries inc.log) = [])
+    (hsa0 : sentAcks inc.agreed inc.proto = [])
+    (hac : activeClose a' (inc.proto ++ [.received x]) = false)
+    -- the processed `<SYN,ACK>`
+    (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
+    (hsyn : x.seg.header.flags.syn = true) (hfinx : x.seg.header.flags.fin = true)
+    (htaken : x.taken = true) (hq : x.d.queued = [])
+    (hdd : x.seg.data.length = d) (hlenx : x.seg.segLen = d + 2)
+    (hpos : receivePositions a' inc.proto x = synTextPositions x.seg.header.seq (d + 1))
+    (hd : d + 1 < 2147483648)
+    (hdata : ∀ j, j < d →
+      x.seg.data.getD j 0 = UInt8.ofNat (bytes.val.getD (seg.at.val + j) 0#u8).val)
+    (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
+    (hseqw : x.seg.header.seq = UInt32.ofNat irs.val)
+    (hw : peerWindow x.seg 0 = (core.convert.num.FromU64U16.from seg.window).val)
+    (hwin : UInt16.ofNat seg.window.val = x.seg.header.window)
+    (hv : ValidTraceUntimed cfgOf secret net 0 a' (inc.proto ++ [.received x]))
+    (hest : established a' (inc.proto ++ [.received x]) = true)
+    (hnoOwed : owedReplies inc.agreed inc.proto = [])
+    -- the nine fields of `synAckNine`, of the row before the text
+    (hnine : ∀ f ∈ synAckNine,
+      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
+    RowMatchesInc lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
+      (synAckInc inc a' x m rtt cg urg) := by
+  have hmidSt : mid.state = .Established := by rw [hM]; exact h.state
+  have hsame : ∀ p, p ∉ finUrgChanged → p.Same offered mid := by
+    intro p hp
+    cases p <;> first
+      | exact absurd (by decide) hp
+      | exact hrt
+      | exact hts
+      | exact hef
+      | (rw [hM]; simp [Part.Same, hrt, TcpLayerUser.connSynTimestampOffer])
+  have frs : ∀ f : Fld, f ∈ swapFields → (∀ p ∈ f.rowReads, p ∉ finUrgChanged) →
+      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg) →
+      f.holds lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
+        (synAckInc inc a' x m rtt cg urg) :=
+    fun f hfs hdj hf => fld_closeWait_of_est f hfs hmidSt
+      (Fld.row_frame f (fun p hp => hsame p (hdj p hp)) hf)
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  have hgood := good
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
+  have hmaxEq : c.send.max.val = c.send.iss.val + 1 := by omega
+  have hackv : ack.val = c.send.iss.val + 1 := by
+    have h1 : c.send.iss.val < ack.val := Nat.lt_of_not_le hgood.1
+    have h2 : ack.val ≤ c.send.max.val := Nat.le_of_not_lt hgood.2
+    omega
+  have hs : SynSentSnd c inc := synSentSnd_of_match hm hst hsent hmax1 huna0
+  have hmw : c.send.max_window.val = 0 := by
+    rw [← hs.maxWnd]; exact maxWnd_noProc _ _ hnp
+  have hsend := h.send
+  have huna : offered.send.una = ack := by
+    show offered.incarnation.send.una = ack; rw [hsend]
+  have hmx : offered.send.max = c.send.max := by
+    show offered.incarnation.send.max = c.incarnation.send.max; rw [hsend]
+  have hiss : offered.send.iss = c.send.iss := by
+    show offered.incarnation.send.iss = c.incarnation.send.iss; rw [hsend]
+  have hfinr : offered.send.fin = c.send.fin := by
+    show offered.incarnation.send.fin = c.incarnation.send.fin; rw [hsend]
+  have hunamax : offered.send.una = offered.send.max := by
+    rw [huna, hmx]
+    apply UScalar.eq_of_val_eq
+    rw [hackv, hmaxEq]
+  have hst' : ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).state =
+      .Established ∨
+      ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).state = .CloseWait :=
+    Or.inr rfl
+  have hlisten : listens inc.log = false := (hm.live_sync hft).2 hst
+  have hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una + 1 := by
+    rw [hackw, hs.una, hackv, ofNat_succ]
+  have hoff := TcpLayerTopHandshakeSynSentEstKept.ackedStreamOffset_synAck (a' := a') hnp hact hackf
+    (by rw [hs.iss, hs.una]) hs.synAcked (by rw [hs.nxt, hs.una]) hak
+  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (nm := nm) (l := l)
+    (es := es) (m := m) (rtt := rtt) (cg := cg) (urg := urg) hnp hact hlisten hfin0
+    (Or.inr hac) hoff
+  have hirsM : mid.recv.irs = irs := by
+    have : mid.incarnation.recv.irs = offered.incarnation.recv.irs := by rw [hM]
+    show mid.incarnation.recv.irs = irs; rw [this, hrecv]
+  have hfinM : mid.recv.fin = true := by
+    show mid.incarnation.recv.fin = true; rw [hM]
+  have hearlyM : mid.early.len = 0#usize := by rw [hM]
+  have hnextM : mid.recv.next.val = mid.recv.irs.val + 1 + (d + 1) := by
+    rw [hirsM, hnext', hnxt]; omega
+  have hnextLe : offered.recv.next.val ≤ mid.recv.next.val := by
+    rw [hnext']
+    show offered.incarnation.recv.next.val ≤ _
+    rw [hrecv]; dsimp only; omega
+  have hrow : ∀ p, p ∉ TcpLayerTopHandshakeSynSentEstStep.synAckTextChanged →
+      p.Same c { mid with incarnation.state := .CloseWait } := by
+    intro p hp
+    have h1 := TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h p hp
+    have h2 := hsame p (fun hmem => hp (finUrgChanged_sub p hmem))
+    have hne : p ≠ .state := fun he => hp (by rw [he]; decide)
+    have h3 : p.Same mid { mid with incarnation.state := .CloseWait } := by
+      cases p <;> first
+        | exact absurd rfl hne
+        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
+    exact Part.same_trans p (Part.same_trans p h1 h2) h3
+  have hackA : ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).send.iss.val <
+      ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).send.una.val ∧
+      ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).send.una.val ≤
+      ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).send.max.val := by
+    have := TcpLayerTopHandshakeSynSentEstMatch.synAck_acked h good
+    have hsendM : mid.incarnation.send = offered.incarnation.send := by rw [hM]
+    show mid.incarnation.send.iss.val < mid.incarnation.send.una.val ∧
+      mid.incarnation.send.una.val ≤ mid.incarnation.send.max.val
+    rw [hsendM]; exact this
+  refine TcpLayerTopHandshakeSynSentEstStep.synAck_rowMatchesInc hm hst hst' hrow ⟨rfl, rfl⟩ hkept
+    hackA ?_
+  intro f hf
+  rw [TcpLayerTopHandshakeSynSentEstStep.synAckNeeds_bare] at hf
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl
+  · exact synAck_no_owed_rst hm hnp hact
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact synAck_phase_eq hst' hest
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact synAck_live_sync hm hst hst' hact hest
+  · exact frs _ (by decide) (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
+      (by rw [hmw]; exact Nat.zero_le _) hsend)
+  · exact synAck_textFin_rcv_sync hnp htaken hfinx hlenx hpos hd hest hq hsa0
+      (by show x.seg.header.seq = UInt32.ofNat mid.recv.irs.val; rw [hirsM]; exact hseqw)
+      hnextM hfinM
+  · exact frs _ (by decide) (by decide) (synAck_rx_ack_window_sync hact hackf h.has_rx_ack_window
+      (by show UInt16.ofNat offered.incarnation.last_rx_ack_window.val = _
+          rw [h.last_rx_ack_window]; exact hwin))
+  · exact synAck_fin_rx_urgent_sync hfinM
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact ts_sync_closeWait (fun p hp hne => hsame p (by
+        revert hp hne
+        cases p <;> decide)) hnextLe hmidSt (hnine _ (by simp [synAckNine]))
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact synAck_owed_sync hnp hact hph hnoOwed hackf (by show mid.incarnation.ack_owed = true; rw [hM])
+  · exact frs _ (by decide) (by decide) (synAck_receive_mss_ok h)
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact synAck_text_ack_allowance_sync hunack'
+  · exact synAck_text_ack_timer_unacked hackt'
+  · exact frs _ (by decide) (by decide) (synAck_retrans_sync hunamax)
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact frs _ (by decide) (by decide) (synAck_retrans_timer_ge_lastSend hunamax)
+  · exact synAck_last_send_rto hs hnp hact hackf hackv hackw
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact frs _ (by decide) (by decide) (synAck_sent_before hs hnp hact hackf hmaxEq hackv hackw hv huna
+      hmx hiss)
+  · exact frs _ (by decide) (by decide) (synAck_written_eq hm hst hnp huna0 hackv huna hmx hiss
+      h.send_buffer)
+  · exact frs _ (by decide) (by decide) (synAck_send_buf_bytes hm hst hfin0 huna0 hackv huna hiss
+      hfinr h.send_buffer)
+  · exact synAck_textFin_recv_buf_bytes hnp htaken hsyn hfinx hdd hlenx hpos hd hest hrs hdata
+      hlen' hbytes' hfinM hnextM
+  · exact synAck_recv_early_bytes hearlyM
+  · exact synAck_early_above_next hearlyM
+  · exact synAck_kept_fin_backed (keptPeerFin_of_fin hfinM)
+  · exact synAck_fin_rx_urgent_floor hfinM
+  · exact synAck_crossing_offers hest
+
+
 /-- The match of the CLOSE-WAIT row `after` that `arrive_text` and
 `arrive_fin` leave for a `<SYN,ACK>` with `d` octets of text, FIN, no URG, the
 text and FIN in the window (RFC 9293 section 3.10.7.4, eighth check: "advance
@@ -1068,139 +1287,10 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
     RowMatchesInc lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
       (synAckInc inc a' x m rtt cg urg) := by
-  have hmidSt : mid.state = .Established := by rw [hM]; exact h.state
-  have hsame : ∀ p, p ∉ finChanged → p.Same offered mid := by
-    intro p hp
-    cases p <;> first
-      | exact absurd (by decide) hp
-      | exact hrt
-      | (rw [hM]; simp [Part.Same, hrt, TcpLayerUser.connSynTimestampOffer])
-  have frs : ∀ f : Fld, f ∈ swapFields → (∀ p ∈ f.rowReads, p ∉ finChanged) →
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg) →
-      f.holds lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
-        (synAckInc inc a' x m rtt cg urg) :=
-    fun f hfs hdj hf => fld_closeWait_of_est f hfs hmidSt
-      (Fld.row_frame f (fun p hp => hsame p (hdj p hp)) hf)
-  have hft : HasFourTuple c.state := by rw [hst]; trivial
-  have hgood := good
-  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
-  have hmaxEq : c.send.max.val = c.send.iss.val + 1 := by omega
-  have hackv : ack.val = c.send.iss.val + 1 := by
-    have h1 : c.send.iss.val < ack.val := Nat.lt_of_not_le hgood.1
-    have h2 : ack.val ≤ c.send.max.val := Nat.le_of_not_lt hgood.2
-    omega
-  have hs : SynSentSnd c inc := synSentSnd_of_match hm hst hsent hmax1 huna0
-  have hmw : c.send.max_window.val = 0 := by
-    rw [← hs.maxWnd]; exact maxWnd_noProc _ _ hnp
-  have hsend := h.send
-  have huna : offered.send.una = ack := by
-    show offered.incarnation.send.una = ack; rw [hsend]
-  have hmx : offered.send.max = c.send.max := by
-    show offered.incarnation.send.max = c.incarnation.send.max; rw [hsend]
-  have hiss : offered.send.iss = c.send.iss := by
-    show offered.incarnation.send.iss = c.incarnation.send.iss; rw [hsend]
-  have hfinr : offered.send.fin = c.send.fin := by
-    show offered.incarnation.send.fin = c.incarnation.send.fin; rw [hsend]
-  have hunamax : offered.send.una = offered.send.max := by
-    rw [huna, hmx]
-    apply UScalar.eq_of_val_eq
-    rw [hackv, hmaxEq]
-  have hst' : ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).state =
-      .Established ∨
-      ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).state = .CloseWait :=
-    Or.inr rfl
-  have hlisten : listens inc.log = false := (hm.live_sync hft).2 hst
-  have hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una + 1 := by
-    rw [hackw, hs.una, hackv, ofNat_succ]
-  have hoff := TcpLayerTopHandshakeSynSentEstKept.ackedStreamOffset_synAck (a' := a') hnp hact hackf
-    (by rw [hs.iss, hs.una]) hs.synAcked (by rw [hs.nxt, hs.una]) hak
-  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (nm := nm) (l := l)
-    (es := es) (m := m) (rtt := rtt) (cg := cg) (urg := urg) hnp hact hlisten hfin0
-    (Or.inr hac) hoff
-  have hirsM : mid.recv.irs = irs := by
-    have : mid.incarnation.recv.irs = offered.incarnation.recv.irs := by rw [hM]
-    show mid.incarnation.recv.irs = irs; rw [this, hrecv]
-  have hfinM : mid.recv.fin = true := by
-    show mid.incarnation.recv.fin = true; rw [hM]
-  have hearlyM : mid.early.len = 0#usize := by rw [hM]
-  have hnextM : mid.recv.next.val = mid.recv.irs.val + 1 + (d + 1) := by
-    rw [hirsM, hnext', hnxt]; omega
-  have hnextLe : offered.recv.next.val ≤ mid.recv.next.val := by
-    rw [hnext']
-    show offered.incarnation.recv.next.val ≤ _
-    rw [hrecv]; dsimp only; omega
-  have hrow : ∀ p, p ∉ TcpLayerTopHandshakeSynSentEstStep.synAckTextChanged →
-      p.Same c { mid with incarnation.state := .CloseWait } := by
-    intro p hp
-    have h1 := TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h p hp
-    have h2 := hsame p (fun hmem => hp (finChanged_sub p hmem))
-    have hne : p ≠ .state := fun he => hp (by rw [he]; decide)
-    have h3 : p.Same mid { mid with incarnation.state := .CloseWait } := by
-      cases p <;> first
-        | exact absurd rfl hne
-        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
-    exact Part.same_trans p (Part.same_trans p h1 h2) h3
-  have hackA : ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).send.iss.val <
-      ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).send.una.val ∧
-      ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).send.una.val ≤
-      ({ mid with incarnation.state := .CloseWait } : conn.Conn Bf Rn).send.max.val := by
-    have := TcpLayerTopHandshakeSynSentEstMatch.synAck_acked h good
-    have hsendM : mid.incarnation.send = offered.incarnation.send := by rw [hM]
-    show mid.incarnation.send.iss.val < mid.incarnation.send.una.val ∧
-      mid.incarnation.send.una.val ≤ mid.incarnation.send.max.val
-    rw [hsendM]; exact this
-  refine TcpLayerTopHandshakeSynSentEstStep.synAck_rowMatchesInc hm hst hst' hrow ⟨rfl, rfl⟩ hkept
-    hackA ?_
-  intro f hf
-  rw [TcpLayerTopHandshakeSynSentEstStep.synAckNeeds_bare] at hf
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
-  · exact synAck_no_owed_rst hm hnp hact
-  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact synAck_phase_eq hst' hest
-  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact synAck_live_sync hm hst hst' hact hest
-  · exact frs _ (by decide) (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
-      (by rw [hmw]; exact Nat.zero_le _) hsend)
-  · exact synAck_textFin_rcv_sync hnp htaken hfinx hlenx hpos hd hest hq hsa0
-      (by show x.seg.header.seq = UInt32.ofNat mid.recv.irs.val; rw [hirsM]; exact hseqw)
-      hnextM hfinM
-  · exact frs _ (by decide) (by decide) (synAck_rx_ack_window_sync hact hackf h.has_rx_ack_window
-      (by show UInt16.ofNat offered.incarnation.last_rx_ack_window.val = _
-          rw [h.last_rx_ack_window]; exact hwin))
-  · exact synAck_fin_rx_urgent_sync hfinM
-  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact ts_sync_closeWait (fun p hp hne => hsame p (by
-        revert hp hne
-        cases p <;> decide)) hnextLe hmidSt (hnine _ (by simp [synAckNine]))
-  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact synAck_owed_sync hnp hact hph hnoOwed hackf (by show mid.incarnation.ack_owed = true; rw [hM])
-  · exact frs _ (by decide) (by decide) (synAck_receive_mss_ok h)
-  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact synAck_text_ack_allowance_sync hunack'
-  · exact synAck_text_ack_timer_unacked hackt'
-  · exact frs _ (by decide) (by decide) (synAck_retrans_sync hunamax)
-  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact frs _ (by decide) (by decide) (synAck_retrans_timer_ge_lastSend hunamax)
-  · exact synAck_last_send_rto hs hnp hact hackf hackv hackw
-  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact frs _ (by decide) (by decide) (synAck_sent_before hs hnp hact hackf hmaxEq hackv hackw hv huna
-      hmx hiss)
-  · exact frs _ (by decide) (by decide) (synAck_written_eq hm hst hnp huna0 hackv huna hmx hiss
-      h.send_buffer)
-  · exact frs _ (by decide) (by decide) (synAck_send_buf_bytes hm hst hfin0 huna0 hackv huna hiss
-      hfinr h.send_buffer)
-  · exact synAck_textFin_recv_buf_bytes hnp htaken hsyn hfinx hdd hlenx hpos hd hest hrs hdata
-      hlen' hbytes' hfinM hnextM
-  · exact synAck_recv_early_bytes hearlyM
-  · exact synAck_early_above_next hearlyM
-  · exact synAck_kept_fin_backed (keptPeerFin_of_fin hfinM)
-  · exact synAck_fin_rx_urgent_floor hfinM
-  · exact synAck_crossing_offers hest
-
+  exact synAck_finUrg_rowMatchesInc hm hst hsent hmax1 huna0 h good hrecv hnxt
+    (by rw [hM]) hrt (by rw [hM]) (by rw [hM]) hnext' hlen' hbytes' hunack' hackt' hnp hph hfin0
+    hrs hsa0 hac hact hackf hsyn hfinx htaken hq hdd hlenx hpos hd hdata hackw hseqw hw hwin hv
+    hest hnoOwed hnine
 end
 
 
@@ -1467,5 +1557,6 @@ end TcpLayerTopHandshakeSynSentEstTextRow
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_textOff_recv_buf_bytes'
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.fld_closeWait_of_est
+#print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_finUrg_rowMatchesInc
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_plainOff_rowMatchesInc
