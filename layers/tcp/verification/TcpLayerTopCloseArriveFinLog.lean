@@ -185,7 +185,8 @@ theorem receiveArrival_fin {a : Agreed} {p : List Event} {x : Rx} {old : Receive
   have hd : d < 2147483648 := by have := h.dist; omega
   unfold receiveArrival
   simp only [h.taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-    h.not_done, h.at_fin, h.fin_bit, h.fin_added, h.fin_none, Bool.and_self, h.ready]
+    h.not_done, h.at_fin, h.fin_bit, h.fin_added, h.fin_none, Bool.and_self, h.ready,
+    Bool.true_or]
   set f := old.next + UInt32.ofNat d with hf
   set qs := (old.queued ++ receivePositions a p x).filter
     (fun y => le32 old.next y && le32 y f) with hqs
