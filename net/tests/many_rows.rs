@@ -324,3 +324,35 @@ fn time_wait_ends_among_many_connections() {
         time_wait(n, k);
     }
 }
+
+/// Among 70 connections, a poll in which nothing arrives and nothing is
+/// sent still reports a socket change when a row changed (here the last
+/// row's and a middle row's TIME-WAIT running out), and the poll after it
+/// reports none: every row's mark is read and cleared.
+#[test]
+fn a_poll_reports_a_change_in_any_row_once() {
+    use fictionet_net::iface::PollResult;
+    let n = 70;
+    let mut w = World::new(n);
+    for k in [n - 1, 33] {
+        let (s, c) = (w.servers[k], w.clients[k]);
+        w.sb.get_mut::<tcp::Socket<'_>>(s).close();
+        w.now += 1;
+        w.settle();
+        w.sa.get_mut::<tcp::Socket<'_>>(c).close();
+        w.now += 1;
+        w.settle();
+        assert_eq!(w.sb.get::<tcp::Socket<'_>>(s).state(), tcp::State::TimeWait);
+        w.now += 300_000;
+        let now = Instant::from_millis(w.now);
+        let sent = *w.db.sent.borrow();
+        assert_eq!(
+            w.b.poll(now, &mut w.db, &mut w.sb),
+            PollResult::SocketStateChanged,
+            "server {k} left TIME-WAIT"
+        );
+        assert_eq!(*w.db.sent.borrow(), sent, "nothing was sent");
+        assert_eq!(w.sb.get::<tcp::Socket<'_>>(s).state(), tcp::State::Closed);
+        assert_eq!(w.b.poll(now, &mut w.db, &mut w.sb), PollResult::None);
+    }
+}
