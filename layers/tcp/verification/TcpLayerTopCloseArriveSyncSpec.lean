@@ -607,17 +607,18 @@ theorem arrive_open_syn_runs_challenge (c : conn.Conn B E) (seg : arrive.Seg)
     arrive.Conn.arrive_open_syn iR iM eR eM c seg = (do
       let after ← conn.Conn.owe_challenge_ack iR iM eR eM c
       ok (if after.incarnation.ack_owed then { after with owes := true } else after)) := by
-  have unmarked := TcpLayerArrive.crossing_challenged_inactive iR iM eR eM c seg (.inl hns)
+  obtain ⟨c1, howe, sent, ch, hc1, -⟩ := owe_challenge_ack_spec iR iM eR eM c
+  have inact := TcpLayerArrive.crossing_arrived_inactive iR iM eR eM c1 seg
+    (.inl (by rw [hc1]; exact hns))
   unfold arrive.Conn.arrive_open_syn
   cases state : c.incarnation.state
   case SynReceived => exact (hns state).elim
   all_goals
     have frame : {c with incarnation.state := c.incarnation.state} = c := rfl
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    rw [← state, frame, unmarked, bind_ok]
-    congr 1
-    funext after
-    cases after.incarnation.ack_owed <;> rfl
+    rw [← state, frame, howe, bind_ok, bind_ok]
+    cases c1.incarnation.ack_owed <;>
+      simp [TcpLayerArrive.has_ack, inact]
 
 /-- Total spec for 2H `arrive.Conn.arrive_reset` in any non-`SynReceived` state. -/
 theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
