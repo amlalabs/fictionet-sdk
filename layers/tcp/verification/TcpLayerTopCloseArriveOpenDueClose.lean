@@ -237,7 +237,7 @@ theorem open_due_controlOnly {M Bf Rn Rw Ow : Type}
       change earliestOutstanding inc.agreed (proj (entries inc.log)) =
         if row.send.una.val < row.send.max.val then some (UInt32.ofNat row.send.una.val) else none at heo
       rw [ite_eq_left hlt] at heo
-      exact Or.inr (Or.inr (Or.inl (by rw [heo]; rfl)))
+      exact Or.inr (Or.inr (Or.inl (by unfold earliestRtoPosition; rw [heo]; rfl)))
     · have hut_some : (userTimeoutNow (entries inc.log)).isSome = true := by
         rw [matched.settings_sync.2.2.2.1, ite_eq_right hut]
         rfl
