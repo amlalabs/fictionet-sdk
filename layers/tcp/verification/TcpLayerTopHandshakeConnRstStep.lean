@@ -338,7 +338,12 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
       row_now_le := fun i r0 hs0 => by
         rcases slot_after H i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; exact hn'
-        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega) }
+        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega)
+      row_ecn_hold_clock := fun i r0 hs0 => by
+        rcases slot_after H i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+        · subst i; subst r0
+          exact (hclk.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl (by rw [hs'_clk]; omega)
+        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
   -- `HostQueueInv`.
   obtain ⟨ost, host, host_len, host_get, host_nd, host_ab1, host_ab2⟩ := hq_inv.owed_match
   have howed' := owedState_snoc_connRst host t nm inc.pair x m tx more

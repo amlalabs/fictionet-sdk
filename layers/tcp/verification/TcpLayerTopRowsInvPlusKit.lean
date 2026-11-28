@@ -334,7 +334,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         (by unfold ourSyns; rw [htx]) hrx)
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
-  · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)
+  · exact sack.of_append (fun four => state ▸ four) board agreed log (fun e he => (quiet e he).2.1)
 
 theorem rowRecords_of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
