@@ -43,8 +43,8 @@ Named arguments, each with the module that produces it:
   `arrive_phase_one_transport_decoded`, which import the ICMP module above and
   still take `recover` (a `Recoverable` premise for every related state),
   `prepare`, `listenerTimestamp` and the SYN-SENT and SYN-RECEIVED
-  continuations (`TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch` still
-  has open premises; SYN-SENT has only drop and reset steps).
+  continuations (`TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing`
+  still has open premises; SYN-SENT has only drop and reset steps).
 * `openActive`, `openPassive`: Producers
   `TcpLayerTopHandshakeOpen.call_open_active_impl` and
   `call_open_passive_impl`, which still take `hrec`, the same `Recoverable`

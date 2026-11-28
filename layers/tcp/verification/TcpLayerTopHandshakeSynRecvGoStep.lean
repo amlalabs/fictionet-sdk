@@ -325,7 +325,7 @@ def SynRecvGoInputs : Prop :=
       eff s0 s2 back2 sg ends →
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l →
     NotBeforeInv mem laws s cs l →
     DueInv mem laws s cs l →
     SlotSome mem s at_ row →
@@ -473,7 +473,7 @@ def SynRecvGoStepSyn : Prop :=
       eff s0 s2 back2 sg ends →
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l →
     NotBeforeInv mem laws s cs l →
     DueInv mem laws s cs l →
     SlotSome mem s at_ row →
@@ -548,17 +548,18 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
   unfold SynRecvGoStep
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
-    F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
+    F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
     wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply
+  have hRows := hRowsPlus.rows
   cases hsyn : seg.header.flags.syn with
   | true =>
-    exact withSyn F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
+    exact withSyn F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
       hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
   | false =>
     obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs', hrq, hsamp, hfresh, hsettled,
       hurg_ok, hurg_new, hreact, hrs, hrstep, gen, ends', hnc', hnl', clk, defbit, adv, hnone,
       hsome, hok⟩ :=
-      inputs F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
+      inputs F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
         hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
     have hn : row.now.val ≤ eff.val := by
