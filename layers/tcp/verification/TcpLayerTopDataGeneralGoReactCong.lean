@@ -1293,8 +1293,9 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   -- the TIME-WAIT match: not TIME-WAIT
-  rcases (hest : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait2 ∨
-      c.incarnation.state = .CloseWait) with h | h | h <;> rw [h] at hgo <;>
+  have hest2 : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait2 ∨
+      c.incarnation.state = .CloseWait := hest
+  rcases hest2 with h | h | h <;> rw [h] at hgo <;>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo <;>
     rw [← h] at hgo
   obtain ⟨⟨s1, b1⟩, hs1, hgo⟩ := bind_ok_inv hgo
