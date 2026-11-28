@@ -66,7 +66,6 @@ theorem insertSackInterval_cover (p : Nat) :
       ivCover (insertSackInterval iv l) p ↔ (iv.1 ≤ p ∧ p < iv.2) ∨ ivCover l p
   | [], iv => by
     rw [show insertSackInterval iv [] = [iv] from rfl, ivCover_cons]
-    exact or_congr_right ⟨fun h => absurd h (ivCover_nil p), fun h => absurd h (ivCover_nil p)⟩
   | h :: t, iv => by
     rw [insertSackInterval]
     split
@@ -114,19 +113,7 @@ theorem mergeSackIntervals_cover (ivs : List (Nat × Nat)) (p : Nat) :
 theorem three_le_length_of_mem {α : Type} {l : List α} {a b c : α}
     (ha : a ∈ l) (hb : b ∈ l) (hc : c ∈ l) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
     3 ≤ l.length := by
-  have hnd : [a, b, c].Nodup := by
-    refine List.nodup_cons.mpr ⟨?_, List.nodup_cons.mpr ⟨?_, List.nodup_cons.mpr
-      ⟨fun h => by cases h, List.nodup_nil⟩⟩⟩
-    · intro h
-      rcases List.mem_cons.mp h with h | h
-      · exact hab h
-      rcases List.mem_cons.mp h with h | h
-      · exact hac h
-      · cases h
-    · intro h
-      rcases List.mem_cons.mp h with h | h
-      · exact hbc h
-      · cases h
+  have hnd : [a, b, c].Nodup := by simp [List.nodup_cons, hab, hac, hbc]
   have hsub : [a, b, c] ⊆ l := by
     intro x hx
     rcases List.mem_cons.mp hx with rfl | hx
@@ -275,7 +262,6 @@ theorem seqOff_eq (U : Nat) (v : UInt32) :
     seqOff U v = (4294967296 - U % 4294967296 + v.toNat) % 4294967296 := by
   unfold seqOff
   rw [UInt32.toNat_sub, TcpLayerArrive.ofNat32]
-  simp only [Nat.reducePow]
 
 /-- The offset of `UInt32.ofNat M` from `U ≤ M` is `M - U` within a cycle. -/
 theorem seqOff_ofNat {U M : Nat} (h : U ≤ M) (hd : M - U < 4294967296) :
@@ -446,7 +432,7 @@ theorem sndState_una_snoc_rx_of_not (a : Agreed) (p : List Event) (x : Rx)
     apply hp
     simp only [Bool.and_eq_true] at h ⊢
     exact h.1
-  rw [if_neg hc]
+  rw [ite_eq_right hc]
   split <;> rfl
 
 /-- An arrival leaves SND.NXT. -/
@@ -474,7 +460,7 @@ theorem sackedBlocks_ack_to_max {Message : Type} (a : Agreed) (tr : List (Entry 
   unfold sackHistStep
   dsimp only
   by_cases hp : (x.d.action == .process && x.seg.header.flags.ack) = true
-  · rw [if_pos hp]
+  · rw [ite_eq_left hp]
     apply List.filter_eq_nil_iff.mpr
     intro b hb
     rw [hu']
@@ -560,7 +546,7 @@ theorem lost_of_history {U M Dr mss : Nat} {b : Board} {H : List SackBlock}
           le32 blk.right (UInt32.ofNat M) then
         some ((blk.left - UInt32.ofNat U).toNat, (blk.right - UInt32.ofNat U).toNat)
       else none) = some (seqOff U blk.left, seqOff U blk.right)
-    exact if_pos hf
+    exact ite_eq_left hf
   -- an octet of a run above SND.UNA is in a merged interval
   have cov : ∀ r ∈ b, U < r.1 → ∀ x, r.1 ≤ x → x < r.2 →
       ivCover (mergeSackIntervals blocks) (x - U) := by
