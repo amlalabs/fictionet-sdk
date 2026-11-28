@@ -48,10 +48,18 @@ segment this end sent is its clock at the send plus the row's offset, read
 through `ack_timestamp_elapsed`) is ruled out and none is owed. `synAck_rtt`
 takes both branches.
 
+<<<<<<< HEAD
 `synAck_bare_react` (and `synAckReactOk`, the named `SynAckReactOk`): the
 reactions of a `<SYN,ACK>`, bare or with text, with the SYN-SENT row facts
 read off the row records (`RowRecords`: Timestamps off from `SynSentFresh`,
 the learned path from `RowPathCong`).
+=======
+`synAck_bare_react` (and `synAckReactOk`, the named `SynAckReactOk`) and
+`arrive_synSent_synAck_bare_records`: the reactions of a `<SYN,ACK>`, bare or
+with text, and the bare arrival, with the SYN-SENT row facts read off the row
+records (`RowRecords`: Timestamps off from `SynSentFresh`, the learned path
+from `RowPathCong`).
+>>>>>>> 09d19984df
 -/
 
 open Aeneas Aeneas.Std Result
@@ -107,7 +115,10 @@ theorem synSentFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
 /-- `SynSentFactsOk` holds: the named row facts at the witness are its row
 records' (`synSentFacts_of_rowsInvPlus`). -/
 theorem synSentFactsOk_of_records : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk :=
-  fun _ _ rows records slot state _ list _ => synSentFacts_of_rowsInvPlus ⟨rows, records⟩ slot state list
+  fun _ _ _ records slot state _ list _ =>
+    have rr := (records _ _ slot).last _ (by rw [list]; simp)
+    let supplied := synSentFacts_of_records rr state
+    ⟨supplied.1, supplied.2, rr⟩
 
 /-- The SMSS of the ESTABLISHED row a bare `<SYN,ACK>` leaves is within the
 spec's cap after the arrival and its RTT entry (RFC 5681 section 2). -/
@@ -826,7 +837,11 @@ section BareRecords
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
 open TcpLayerTopHandshakeSynSentEstArrive (synAckSample SynAckBareReact)
+<<<<<<< HEAD
 open TcpLayerTopRowsInvPlus (RowRecords)
+=======
+open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+>>>>>>> 09d19984df
 
 /-- **The echo of a bare `<SYN,ACK>` the RTT rules count as recent**
 (`TsEchoRecent`, RFC 7323 sections 4.1 and 5.4): the TSecr of its first
@@ -924,14 +939,43 @@ theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
 theorem synAckReactOk : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk :=
   synAck_bare_react
 
+<<<<<<< HEAD
 end BareRecords
 
 #print axioms synSentFactsOk_of_records
+=======
+/-- **The bare `<SYN,ACK>` arrival from the row records.**
+`TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare_of` with the
+SYN-SENT row facts and the reactions read off the carried row records. -/
+theorem arrive_synSent_synAck_bare_records {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (target : TcpLayerTopAssembly.TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      TcpLayerTopHandshakeSynSentEstArrive.SynSentSynAckBareGuard mem row decoded bytes) :
+    TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
+  TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare H target state sent quiet
+    controls synSentFactsOk_of_records synAckReactOk
+
+end BareRecords
+>>>>>>> 09d19984df
 
 end TcpLayerTopHandshakeSynSentEstReact
 
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synSentFacts_of_records
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synSentFacts_of_rowsInvPlus
+#print axioms TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_smss_le_cap
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_sample_off
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_una_any
@@ -944,3 +988,7 @@ end TcpLayerTopHandshakeSynSentEstReact
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_echo
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_bare_react
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
+<<<<<<< HEAD
+=======
+#print axioms TcpLayerTopHandshakeSynSentEstReact.arrive_synSent_synAck_bare_records
+>>>>>>> 09d19984df
