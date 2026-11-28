@@ -2664,9 +2664,10 @@ theorem listenSynAcceptPlus :
     decoded.options.sack_permitted sg ends eff listens run
   have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
     rw [challenge]
-    exact Nat.zero_le _
-  have challengeZero : accepted.challenge.count = 0#u32 :=
-    congrArg conn.ChallengeLimit.count challenge
+    simp [conn.ChallengeLimit.DEFAULT]
+  have challengeZero : accepted.challenge.count = 0#u32 := by
+    rw [challenge]
+    rfl
   have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
     otherCS run marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
   exact ⟨after, events, arrived,
