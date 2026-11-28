@@ -2684,14 +2684,18 @@ def RttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 -/
 
 /-- With Timestamps, the arrival at `j` echoes in a TSecr the TSval of a
-segment this end sent less than 2^31 ms before it (RFC 7323 §4.1: "These
-TSval values are echoed in TSecr values in the reverse direction."; §5.2
+non-<RST> segment this end sent less than 2^31 ms before it (RFC 7323 §4.1:
+"These TSval values are echoed in TSecr values in the reverse direction."; §5.2
 orders timestamp values within 2^31). Only then does its TSecr give a valid
-measurement. RFC 7323 defines one Timestamps option per segment; of a
-segment carrying more, the first is read, on both sides. -/
+measurement. TSecr echoes TS.Recent (§3.2), and a received <RST>'s Timestamps
+option "MUST NOT be used to update connection state information" (§5.2), so the
+TSval of a reset this end sent is never echoed. RFC 7323 defines one Timestamps
+option per segment; of a segment carrying more, the first is read, on both
+sides. -/
 def TsEchoRecent (tr : List (Entry Message)) (j : Nat) : Prop :=
   ∃ x m, tr[j]? = some (.received x m) ∧ ∃ q, x.seg.tsValues.head? = some q ∧
-    ∃ k s n, k < j ∧ tr[k]? = some (.sent s n) ∧ s.t ≤ x.t ∧ x.t - s.t < 2147483648 ∧
+    ∃ k s n, k < j ∧ tr[k]? = some (.sent s n) ∧ s.seg.header.flags.rst = false ∧
+      s.t ≤ x.t ∧ x.t - s.t < 2147483648 ∧
       ∃ v, s.seg.tsValues.head? = some v ∧ v.1 = q.2
 
 /-- Karn permits an RTT sample when the ACK covers only singly sent data, no
