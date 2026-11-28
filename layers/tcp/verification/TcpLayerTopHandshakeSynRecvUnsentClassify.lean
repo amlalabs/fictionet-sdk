@@ -90,7 +90,7 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
         rs'.from_tw = false ∧ rs'.saved = none ∧
         (arv.segment.header.flags.rst = false → c' = listenRow c rs') ∧
         (arv.segment.header.flags.rst = true →
-          ∃ m : U8, c' = { listenRow c rs' with incarnation.cold_mask := m, changed := true } ∧
+          ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow c m rs' ∧
             (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
   /-- The same on a row reopened from TIME-WAIT: back to the saved TIME-WAIT. -/
   | toListenRestore
