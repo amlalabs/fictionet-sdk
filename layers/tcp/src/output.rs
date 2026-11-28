@@ -1310,6 +1310,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// IP refused a segment of this row after `sent` took it as gone. After
+    /// a retransmission timeout the rest of the flight goes again from
+    /// SND.UNA at the next expiry (RFC 6298 section 5.4 retransmits "the
+    /// earliest segment that has not been acknowledged"), not past the
+    /// refused range: the timer's retransmissions stay one run from
+    /// SND.UNA, which `timer_resent_end` ends, as RFC 5681 section 3.1 reads
+    /// them for the octet at SND.UNA at the next expiry.
+    #[cold]
+    #[inline(never)]
+    pub const fn refused_after_sent(&mut self) {
+        if matches!(
+            self.incarnation.congestion.recovery,
+            congestion::Recovery::Timeout
+        ) {
+            self.incarnation.send.next = self.incarnation.send.max;
+        }
+    }
+
     /// The state after the built segment went at `now`: the window it
     /// offered is the one offered from now on.
     #[allow(
