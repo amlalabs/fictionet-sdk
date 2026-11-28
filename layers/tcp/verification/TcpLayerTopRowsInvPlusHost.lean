@@ -3814,6 +3814,8 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun hf => hpres.state ▸ hf)
         (by rw [hpres.agreed]) hstep.karn_eq (by rw [hpres.send]) (by rw [hpres.send])
         hagreed hlog (fun _ _ => nofun))
+      (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun hf => hpres.state ▸ hf)
+        hpres.send (by rw [hsc]) hagreed ⟨_, hlog⟩)
   · refine
       { ka_off_probes := fun hft hka => by
           rcases hkept.ka_off_probes hka with hka0 | h0
@@ -6728,7 +6730,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         simp [RttProofs.tcp, emptyEst, RttSpec.Precision.ContainsEstimate]
       last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_none (by
         unfold TcpLayerTopRowRecovery.lastTextSendAt; rw [hent]; rfl)
-      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hr'_karn }
+      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hr'_karn
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by
+        change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max])) }
   have hreads : TcpLayerTopRowReads.RowReads row_ts inc :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hr'_prb

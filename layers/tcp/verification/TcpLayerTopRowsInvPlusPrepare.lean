@@ -2980,7 +2980,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         karn_after := by
           unfold KarnAfter
           rw [hstate, hag, hkarn, hsend]
-          exact hrec0.karn_after }
+          exact hrec0.karn_after
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover hft.mp hsend
+          (by rw [hscold]) rfl ⟨[], (List.append_nil _).symm⟩ }
   · refine
       { ka_off_probes := fun hf hk => by
           rw [hpu]; rw [hkams] at hk; exact hrd0.ka_off_probes (hft.mp hf) hk
@@ -5208,7 +5210,9 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
               (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
               (congrArg (·.una) g_send) (congrArg (·.max) g_send)
-              hinc'_ag hinc'_ent (fun _ _ h => by cases h) }
+              hinc'_ag hinc'_ent (fun _ _ h => by cases h)
+            flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
+              (fun hf => g_st ▸ hf) g_send (by rw [g_sc]) hinc'_ag ⟨_, hinc'_ent⟩ }
       · -- `RowReads row1 inc'`
         exact RowReads.of_same hrd0 g_st g_ka g_pu (congrArg (·.ecn) g_ag) g_ecn_ece
           (congrArg (·.first_handoff) g_ret) (by rw [g_now]; exact hnow_le) g_chal
@@ -5402,7 +5406,8 @@ private theorem tick_rto_extra_preserved
     row.send_cold.path_mss = r.send_cold.path_mss ∧
     row.send_cold.crossing = r.send_cold.crossing ∧
     row.retrans.probe_seen = r.retrans.probe_seen ∧
-    row.retrans.first_handoff = r.retrans.first_handoff := by
+    row.retrans.first_handoff = r.retrans.first_handoff ∧
+    row.send_cold.largest_flight_segment = r.send_cold.largest_flight_segment := by
   have hI_extra : rowI.send = r.send ∧ rowI.congestion = r.congestion ∧
       rowI.rtt_config = r.rtt_config ∧ rowI.rtt = r.rtt ∧
       rowI.incarnation.last_send = r.incarnation.last_send ∧
@@ -5442,22 +5447,25 @@ private theorem tick_rto_extra_preserved
       rtoOut.send_cold.path_mss = rowI.send_cold.path_mss ∧
       rtoOut.send_cold.crossing = rowI.send_cold.crossing ∧
       rtoOut.retrans.probe_seen = rowI.retrans.probe_seen ∧
-      rtoOut.retrans.first_handoff = rowI.retrans.first_handoff := by
+      rtoOut.retrans.first_handoff = rowI.retrans.first_handoff ∧
+      rtoOut.send_cold.largest_flight_segment = rowI.send_cold.largest_flight_segment := by
     rw [hrto_shape]
     by_cases hr1 : r1Cond
     · have ht : r1Cond = True := eq_true hr1
       dsimp only [r1Cond] at ht
       simp only [ht, ↓reduceIte]
-      exact ⟨trivial, trivial, trivial, trivial, trivial⟩
+      exact ⟨trivial, trivial, trivial, trivial, trivial, trivial⟩
     · have hf : r1Cond = False := eq_false hr1
       dsimp only [r1Cond] at hf
       simp only [hf, ↓reduceIte]
-      exact ⟨trivial, trivial, trivial, trivial, trivial⟩
+      exact ⟨trivial, trivial, trivial, trivial, trivial, trivial⟩
   exact ⟨by rw [hrow_eq, hr2_rto]; exact hrto_fields.1.trans hI_extra.2.2.2.2.1,
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.1.trans (congrArg (·.path_mss) hI_extra.2.2.2.2.2.1),
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.1.trans (congrArg (·.crossing) hI_extra.2.2.2.2.2.1),
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.1.trans (congrArg (·.probe_seen) hI_extra.2.2.2.2.2.2),
-    by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.trans (congrArg (·.first_handoff) hI_extra.2.2.2.2.2.2)⟩
+    by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.1.trans (congrArg (·.first_handoff) hI_extra.2.2.2.2.2.2),
+    by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.2.trans
+      (congrArg (·.largest_flight_segment) hI_extra.2.2.2.2.2.1)⟩
 
 /-- `RowsInvPlus` upgrade of `TickBackoffOut`. -/
 def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -5688,7 +5696,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (fun _ found _ _ sameEv => by
         obtain ⟨x, _, rfl⟩ := List.mem_map.1 found
         cases x <;> simp [TcpLayerTopTimersTickCloseLog.closeEv] at sameEv)).2.2
-  obtain ⟨hrow_ls, hrow_pmss, hrow_cross, hrow_pseen, hrow_fh⟩ :=
+  obtain ⟨hrow_ls, hrow_pmss, hrow_cross, hrow_pseen, hrow_fh, hrow_lfs⟩ :=
     tick_rto_extra_preserved hk hrto_run hrow_eq branch.2.2.2.2.1 flight cwWf.1
       slot.rtt_min_floor.2 cfgValid rttBounded rtoLo rtoHi branch.2.2.2.2.2
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
@@ -5831,7 +5839,11 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw] at ht0
             rw [hrow_ls]
             exact hrec0.last_send_sync four t0 ht0
-          karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive (by rw [karn]) }
+          karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive (by rw [karn])
+          flight_cover := TcpLayerTopRowRecovery.flightCover_of hrec0.flight_cover (fun _ => four)
+            hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
+            (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
+            (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩ }
     · -- 2. `RowReads row after`
       have hnow_le : r.now.val ≤ row.now.val := by
         rw [fields.clock_eq]; exact slot.row_now_le
@@ -6815,7 +6827,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           unfold KarnAfter
           rw [hSeatNowEq]; dsimp only
           intro _ _ _ j sk nk hj ht time once marker i seg more hji hs stream onceSend y hy₁ hy₂
-          omega }
+          omega
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
+          (Nat.le_of_eq (by rw [hSeatNowEq])) }
   · refine
       { ka_off_probes := fun _ hk => by
           rw [hSeatNowEq] at hk ⊢; exact hrd0.ka_off_probes four0 hk
@@ -7125,6 +7139,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         rw [hent, List.take_append_of_le_length (Nat.le_of_lt hi), hag] at stream
         exact old four off active j sk nk hj ht time (hso_sub j hj sk once) marker
           i seg more hji hs stream (hso_sub i hi seg onceSend) y hy₁ hy₂ occupied)
+      (fun fc => TcpLayerTopRowRecovery.flightCover_of_same fc (by rw [hrest_eq]; exact id)
+        (by rw [hrest_eq]) (by rw [hrest_eq]) hag ⟨es, hent⟩)
   · exact RowReads.of_same hrd0 (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) hag es hent
@@ -10639,7 +10655,9 @@ theorem path_mtu_resized_rowRecords
           (by unfold TcpLayerTopRowRecovery.lastTextSendAt; change ((txs inc'.proto).filter _).getLast?.map _ = _; rw [htxs_eq]; rfl)
         karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun) }
+          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨_, hent'⟩ }
   · -- 2. `RowReads after inc'`
     exact RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])

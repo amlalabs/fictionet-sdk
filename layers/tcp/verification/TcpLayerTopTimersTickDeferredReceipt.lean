@@ -4262,7 +4262,9 @@ private theorem deferred_backoff_rowRecords
           rw [hwf.karn] at active
           obtain ⟨lo, hi, _⟩ := (hm.karn_sync hft).1 active
           have := congrArg UScalar.val huna
-          omega }
+          omega
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
+          (Nat.le_of_eq (by rw [hwf.send, huna])) }
   · -- `RowReads row1 inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 hwf.state hwf.keep_alive_ms
       hwf.probes_unanswered (congrArg (·.ecn) hwf.agreed) g_ecn_ece handoff hnow1 hwf.challenge
