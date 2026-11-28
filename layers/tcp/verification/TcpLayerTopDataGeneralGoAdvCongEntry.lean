@@ -493,9 +493,10 @@ theorem adv_cong_sync_entry
     · rcases List.mem_cons.mp he with he | he
       · rw [hldd] at he
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, he⟩)))
-      · rcases hqC e he with ⟨_, _, h⟩ | ⟨_, h⟩
+      · rcases hqC e he with ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩
         · exact Or.inr (Or.inr (Or.inl ⟨_, _, h⟩))
         · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, h⟩)))
+        · exact Or.inr (Or.inl ⟨_, _, h⟩)
   have hproto : (procInc inc (rx :: (hs ++ ld :: q))).proto =
       inc.proto ++ [.received x] ++ proj (hs ++ ld :: q) :=
     TcpLayerTopDataGeneralGoAckObs.proto_procInc _ _ _ _
