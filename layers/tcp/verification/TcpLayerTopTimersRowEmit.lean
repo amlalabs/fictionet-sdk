@@ -11,6 +11,7 @@ import TcpLayerTopTimersRtoRfc
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickReads
 import TcpLayerTopTimersTickFrameLog
+import RfcFormTcpHeldReadings
 
 /-! # Phase 4 (`TcpLayerTopTimersRowEmit`): `Layer.emit` when `prepare` selects `.Row`
 
@@ -3102,6 +3103,106 @@ private theorem activeOpen_of_open_not_listens_local (l : List (Ev Msg))
       simp only [List.any_append, List.any_cons, List.any_nil, Entry.openCall, Bool.or_false] at hany
       exact ih hany hnl
 
+private theorem not_reopened_of_early_phase {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {zs : List (Inc Message)} {k : Nat} {inc : Inc Message}
+    (reads : RecReads cfgOf secret tolPpm cfg log zs) (atInc : zs[k]? = some inc)
+    (early : phase inc.agreed inc.proto = .start ∨ phase inc.agreed inc.proto = .synSent) :
+    inc.start.isReopened = false := by
+  have noPeer : peerSyn inc.proto = none := by
+    cases peer : peerSyn inc.proto with
+    | none => rfl
+    | some y =>
+      have phaseAfter : phase inc.agreed inc.proto = .synReceived ∨
+          phase inc.agreed inc.proto = .synchronized := by
+        unfold phase
+        simp only [peer, Option.isSome_some, Bool.true_and, ↓reduceIte]
+        split <;> simp
+      rcases phaseAfter with ha | ha <;> rw [ha] at early <;> simp at early
+  cases hs : inc.start with
+  | reopened =>
+    exfalso
+    cases k with
+    | zero => rw [(Uniq.first_of_recReads reads atInc).1] at hs; cases hs
+    | succ j =>
+      have inside := (List.getElem?_eq_some_iff.mp atInc).1
+      have atPrev : zs[j]? = some zs[j] := List.getElem?_eq_getElem (by omega)
+      obtain ⟨_, ⟨_, _, carried⟩, _, _⟩ :=
+        Uniq.follows_at none zs j zs[j] inc reads.2.1 atPrev atInc
+      rw [hs] at carried
+      obtain ⟨_, y, m, _, action, carried⟩ := carried
+      have proto : inc.proto = [.received y] ++ proj (entries inc.own) := by
+        change proj (entries (inc.carried ++ inc.own)) = _
+        rw [carried, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
+      obtain ⟨net, _, _, trace⟩ := reads.2.2.2.2.2.2.2.2 inc (List.mem_of_getElem? atInc)
+      have valid : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto :=
+        trace.2.2.2.2.1
+      rw [proto] at valid
+      have event := valid.2.2.2.2.2.2.2.2.2.2 ([], .received y)
+        (Uniq.mem_withPrefix_split [] _ _)
+      have recv : RecvOk net (cfgOf secret) inc.agreed [] y := event.2.2.2.2.2.2
+      have ok := recv.2.2.2.2.2.2.2.1
+      split at ok
+      · rw [action] at ok; cases ok
+      · have syn : y.seg.isSyn = true := by
+          unfold ActionOk at ok
+          have start : phase inc.agreed [] = .start := rfl
+          rw [start] at ok
+          cases hs0 : y.seg.header.flags.syn
+          · cases ha0 : y.seg.header.flags.ack <;> cases hr0 : y.seg.header.flags.rst <;>
+              simp [hs0, ha0, hr0, action] at ok
+          · exact hs0
+        have peer : (peerSyn inc.proto).isSome = true := by
+          rw [proto]
+          apply Uniq.peerSyn_isSome_mono
+          simp [peerSyn, rxs, Event.rx?, syn, action]
+        rw [noPeer] at peer
+        cases peer
+  | resumed b =>
+    obtain ⟨_, _, p, _, _, _, _, proto, _, peer, _⟩ := Uniq.resumed_shape reads atInc hs
+    have found := Uniq.peerSyn_isSome_mono p (Uniq.pevs inc) peer
+    rw [← proto, noPeer] at found
+    cases found
+  | _ => rfl
+
+
+/-- An emitted initial SYN belongs to the active OPEN of the selected row. -/
+theorem openedActively_of_initial_send {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {log : List (Tagged Msg)} {zs : List (Inc Msg)} {k : Nat} {net : Network} {tx : Tx} {more : SendMore}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (live : HasFourTuple row.state)
+    (reads : RecReads cfgOf secret tolPpm tcpEndpointConfig log zs) (atInc : zs[k]? = some inc)
+    (valid : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (proj (entries inc.log ++ [.sent tx more])))
+    (initial : tx.seg.isInitialSyn = true) :
+    openedActively (entries inc.log) = true := by
+  have validSent : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (inc.proto ++ [.sent tx]) := by
+    rwa [Uniq.proj_append, show proj [Entry.sent tx more] = [.sent tx] from rfl] at valid
+  have send : SendOk net (cfgOf secret) inc.agreed inc.proto tx :=
+    (validSent.2.2.2.2.2.2.2.2.2.2 (inc.proto, .sent tx) (Uniq.mem_withPrefix_split _ _ [])).2.2.2.2.2.2
+  have flags : tx.seg.header.flags.syn = true ∧ tx.seg.header.flags.ack = false := by
+    simpa [Segment.isInitialSyn] using initial
+  have early := send.2.1.2.2.2.2.1 flags.1 flags.2
+  have state : row.state = .SynSent := by
+    rw [matched.phase_eq] at early
+    cases hs : row.state with
+    | SynSent => rfl
+    | Closed => simp [HasFourTuple, hs] at live
+    | Listen => simp [HasFourTuple, hs] at live
+    | _ => simp [rowPhase, hs] at early
+  have notReopened := not_reopened_of_early_phase reads atInc early
+  have openCall : (entries inc.log).any Entry.openCall = true := by
+    have alive := (matched.live_sync live).1
+    simp only [connectionLive, notReopened, Bool.false_and, Bool.or_false, Bool.and_eq_true] at alive
+    exact alive.1
+  exact activeOpen_of_open_not_listens_local inc.log openCall ((matched.live_sync live).2 state)
+
+
+#print axioms openedActively_of_initial_send
+
 private theorem mem_stateOf_tcbs_eq_pair (init : List (Inc Msg)) (d : Inc Msg)
     (aw : Option (Lookup.Awaits Address)) {p : Lookup.Pair Address}
     (hp : p ∈ (stateOf (init ++ [d]) (TcpLayerTopRecoverable.total init + d.own.length) aw).tcbs) :
@@ -3242,7 +3343,7 @@ structure RowEmitInputs {M Bf Rn Rw Ow : Type}
           (proj (entries inc.log ++ [Entry.sent tx more])) ∧
         SentEndpointObl net (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
           inc.agreed (entries inc.log) tx more ∧
-        (tx.seg.isSynAck = true → passiveOpen inc.proto = true →
+        (tx.seg.isSynAck = true → !(ourSyns inc.proto).any (·.isInitialSyn) = true →
           ∀ syn, peerInitialSyn inc.proto = some syn →
             (!tx.seg.tsValues.isEmpty) =
               (match (txs inc.proto).find? (fun u => u.seg.isSynAck) with
@@ -3388,6 +3489,11 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
     inc.agreed (entries inc.log) inc.start.isReopened tx more htr0 hrm0.no_pending_obl hent_time
     (fun hr => by rw [hno_rst] at hr; cases hr) hrm0.not_ended hrm0.no_abort_call
     hvu_sent hsent_obl hsyn_ack_ts
+    (by
+      have read := hR.1 nm hrm0.in_names
+      rw [hcs_nm] at read
+      exact openedActively_of_initial_send hrm0 ready0.live read
+        (show (init ++ [inc])[init.length]? = some inc by simp) hvu_sent)
   have ht_sent : ∀ y ∈ entries inc.log ++ [Entry.sent tx more], y.time ≤ t := by
     intro y hy
     rcases List.mem_append.mp hy with hy0 | hy1
