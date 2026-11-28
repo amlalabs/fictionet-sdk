@@ -1230,6 +1230,7 @@ lean_lib TcpLayerTopHandshakeSynRecvGoCong
 @[default_target]
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 lean_lib TcpLayerTopDataArriveDuePlus
 <<<<<<< HEAD
 =======
@@ -1249,3 +1250,6 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynSent
 =======
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 >>>>>>> rebuild/agy-tcp-rowsplus-arrive-synrecv
+=======
+lean_lib TcpLayerTopTimersTickDeferredPlus
+>>>>>>> rebuild/claude-tcp-16-tick-deferred-plus
