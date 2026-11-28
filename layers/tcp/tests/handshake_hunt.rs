@@ -1516,3 +1516,37 @@ fn passive_syn_received_returns_to_listen_on_an_old_syn_with_text() {
     assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 }
+
+/// RFC 9293 section 3.10.7.4, fourth check, SYN-RECEIVED: "If the
+/// connection was initiated with a passive OPEN, then return this connection
+/// to the LISTEN state and return." A bare SYN inside the receive window
+/// (not the first SYN again) sends the row back to LISTEN and is not taken
+/// as a new connection attempt: nothing is sent in reply, and the ACK that
+/// completes the first handshake finds a listener, which resets it
+/// (section 3.10.7.2, an ACK in LISTEN).
+#[test]
+fn passive_syn_received_in_window_syn_returns_to_listen_without_reply() {
+    let mut b = passive_b();
+    let irs = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let got = drain(&mut b, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    let iss = got[0].0.fields.sequence;
+    let forged = from_a(irs.wrapping_add(1000), 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 1);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    let after = drain(&mut b, 1);
+    assert!(
+        after.is_empty(),
+        "the SYN that sent the row back to LISTEN is not answered: {:?}",
+        after
+            .iter()
+            .map(|(d, _)| (d.fields.flags, d.fields.sequence, d.fields.acknowledgment))
+            .collect::<Vec<_>>()
+    );
+    let ack = from_a(irs.wrapping_add(1), iss.wrapping_add(1), F_ACK, Summary::absent());
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+}
