@@ -1488,7 +1488,7 @@ theorem ResentSync.received_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
-    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (recovery : row'.congestion.recovery = .Timeout ↔ row.congestion.recovery = .Timeout)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es)
     (tailPositions : ∀ y, timerResentPosition inc.agreed ((entries inc.log ++ [.received x m]) ++ es) y =
@@ -1525,8 +1525,8 @@ theorem ResentSync.received_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     exact range pos start finish live
   · rw [resentEnd, smax]; exact bound
   · rw [resentEnd, smax, iss]; exact unsent
-  · rw [hpos, recovery]; exact bit
-  · rw [recovery, una, smax]; exact flight
+  · rw [hpos]; exact bit.trans recovery.symm
+  · intro t; rw [una, smax]; exact flight (recovery.mp t)
 
 
 /-- An entry an arrival's reaction appends after the received segment: a

@@ -248,7 +248,7 @@ theorem rowRecovery_synRecv_nonProc
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
-      resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl rfl hag
+      resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl Iff.rfl hag
         (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
         (fun _ => by rw [hsnd]) hno_ack }
 
