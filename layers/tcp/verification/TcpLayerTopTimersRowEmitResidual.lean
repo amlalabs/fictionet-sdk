@@ -6244,9 +6244,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case crossing_offers => exact htr_res.crossing_offers
   case syn_recv_crossing_offer =>
     change row'.state = .SynReceived → row'.send_cold.crossing ≠ .Settled →
-      passiveOpen inc2.proto = false →
+      (ourSyns inc2.proto).any (·.isInitialSyn) = true →
       (ourSyns inc2.proto).any (fun s => !s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row'
-    intro hsr' hcr' hpass'
+    intro hsr' hcr' initial'
     have hsr := (hsr_imp hsr').1
     have hcr : row.send_cold.crossing ≠ .Settled := fun h =>
       hcr' (hcore.send_cold_crossing_eq.trans h)
@@ -6257,9 +6257,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
     cases hsyn : tx.seg.isSyn with
     | false =>
-      have hp : passiveOpen inc.proto = false := by
-        simpa [hproto', passiveOpen, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn] using hpass'
-      simpa [hsyn, hoff] using hrm0.syn_recv_crossing_offer hsr hcr hp
+      have initial : (ourSyns inc.proto).any (·.isInitialSyn) = true := by
+        simpa [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn] using initial'
+      simpa [hsyn, hoff] using hrm0.syn_recv_crossing_offer hsr hcr initial
     | true =>
       have hbit : s'.built.plan.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
       have hack : tx.seg.header.flags.ack = true :=
@@ -6267,9 +6267,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       have hflag : tx.seg.header.flags.syn = true := hsyn
       have hsa : tx.seg.isSynAck = true := by simp [Segment.isSynAck, hflag, hack]
       have hni : tx.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hack]
-      have hp : passiveOpen inc.proto = false := by
-        simpa [hproto', passiveOpen, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn, hni] using hpass'
-      have hold := hrm0.syn_recv_crossing_offer hsr hcr hp
+      have initial : (ourSyns inc.proto).any (·.isInitialSyn) = true := by
+        simpa [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn, hni] using initial'
+      have hold := hrm0.syn_recv_crossing_offer hsr hcr initial
       have hwire : (!tx.seg.tsValues.isEmpty) = false ∨ TcpLayerUser.connSynTimestampOffer row = true := by
         cases hpin : TcpLayerUser.connSynTimestampOffer row
         · left
@@ -6279,7 +6279,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
           have hpeer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hphase
           have hne : ourSyns inc.proto ≠ [] := by
             intro hn
-            simp [passiveOpen, hn] at hp
+            simp [hn] at initial
           have hseen : handshakeSeen inc.proto = true := by
             simp [handshakeSeen, hpeer, hne]
           have hlog_ne : inc.proto ≠ [] := by
@@ -6371,16 +6371,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     rw [hproto', hcore.opened_eq, hre]
     have hpo : passiveOpen (inc.proto ++ [.sent tx]) = passiveOpen inc.proto := by
       unfold passiveOpen
-      rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
-      cases hsyn : tx.seg.isSyn
-      · simp [hsyn]
-      · have his : tx.seg.isInitialSyn = false := by
-          unfold Segment.isInitialSyn
-          have hb1 : s'.built.plan.flags.val.testBit 1 = true := by
-            unfold Segment.isSyn at hsyn; rw [hsyn_bit] at hsyn; exact hsyn
-          have hack_t : tx.seg.header.flags.ack = true := hack_iff.mpr (hff.syn_recv_syn_has_ack hsr hb1)
-          simp [hack_t]
-        simp [hsyn, his]
+      rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
     rw [hpo]; exact hrm0.syn_recv_passive hsr
   case syn_recv_reopened =>
     intro hsr' hreo
