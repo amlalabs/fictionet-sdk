@@ -2,6 +2,7 @@ import TcpLayerTopPhases
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusArrive
 import TcpLayerTopHandshakeOpen
+import TcpLayerTopHandshakeArriveIcmpEnd
 import TcpLayerTopHandshakeArriveListenSyn
 import TcpLayerTopHandshakeSynSentFolded
 import TcpLayerTopHandshakeSynSentDue
