@@ -24,7 +24,6 @@ import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopTimersEmitSent
 import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopTimersFinished
-import TcpLayerTopAssemblyPhase4Join
 import TcpLayerTopPhases
 
 /-! # Phase 4: `RowsInvPlus` & `TcpTopInvPlus` Preservation (`TcpLayerTopRowsInvPlusPrepare`)
@@ -10746,10 +10745,10 @@ theorem phaseFourTimersPlus_of_plus_inputs
 
 /-! ### Live Phase-4 Producer Bridges (`IdleRestart`, `HeldFuture`, `OfferRowGap`, & `MeetsRfc`) -/
 
-/-- Build `IdleRestartReceiptPlus` directly from `TcpLayerTopAssemblyPhase4Join.IdleRestartPlusResidual`
+/-- Build `IdleRestartReceiptPlus` directly from `TcpLayerTopTimersIdleRestart.IdleRestartPlusResidual`
 via `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
 theorem idleRestartReceiptPlus_of_residual
-    (idleResidual : TcpLayerTopAssemblyPhase4Join.IdleRestartPlusResidual mem laws config key) :
+    (idleResidual : TcpLayerTopTimersIdleRestart.IdleRestartPlusResidual mem laws config key) :
     IdleRestartReceiptPlus mem laws config key := by
   intro s cs l h i row restarted back plan now hRel hR hPlus hnb hdue hslot hmut hclk _ _ _
     hplan hpos hrun
@@ -10823,185 +10822,6 @@ theorem offerRowPlusResidual_of_gap
   toOfferRowResidual := TcpLayerTopTimersOfferRowResidual.offerRowResidual_of_gap mem hrows hslot hgap
   seat_no_handoff := hseat_no_handoff
 
-/-- Strictly reduced `RecordsPreserved` bundle omitting all five Phase-4 obligations
-(`prepare`, `emit`, `unsent`, `deferred`, `unblocked`), which `Phase4TimersPlus`
-discharges directly over `TcpTopInvPlus`! -/
-structure NonPhase4RecordsPreserved (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  arrive : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {b : Bl} {a},
-    (∀ p pn, b ≠ .ProbeDue p pn) →
-    TcpTopInvPlus mem laws config key s l h →
-    (tcpTakes mem).arrive s now b = ok (a, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
-  release : ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
-    {now : U64} {k?},
-    TcpTopInvPlus mem laws config key s' l' h' →
-    (tcpTakes mem).HoldsInst.release s' now k? = ok s'' →
-    TcpTopRel mem laws config key s'' (l' ++ es') h'' →
-    TcpTopInvPlus mem laws config key s'' (l' ++ es') h''
-  refused : ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
-    {now : U64} {why},
-    TcpTopInvPlus mem laws config key s' l' h' →
-    (tcpTakes mem).refused s' now why = ok s'' →
-    TcpTopRel mem laws config key s'' (l' ++ es') h'' →
-    TcpTopInvPlus mem laws config key s'' (l' ++ es') h''
-  call_open_active : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8),
-    TcpTopInvPlus mem laws config key s l h →
-    CallOblPlus mem laws config key s l h now (.OpenActive row la lp ra rp, data, out)
-  call_open_passive : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (row : Usize) (lp : U16) (bound : fictionet_interface_streams.tcp.TcpBound)
-    (data out : Slice U8),
-    TcpTopInvPlus mem laws config key s l h →
-    CallOblPlus mem laws config key s l h now (.OpenPassive row lp bound, data, out)
-  call_status : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8),
-    TcpTopInvPlus mem laws config key s l h →
-    CallOblPlus mem laws config key s l h now (.Status nm, data, out)
-  call_set : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-    (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8),
-    TcpTopInvPlus mem laws config key s l h →
-    CallOblPlus mem laws config key s l h now (.Set nm setting, data, out)
-  pull : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {p},
-    TcpTopInvPlus mem laws config key s l h →
-    (tcpTakes mem).pull s now = ok (p, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
-
-/-- End-to-end `MeetsRfc` composition on `TcpTopInvPlus` powered directly by `Phase4TimersPlus`
-(eliminating `RecordsPreserved.prepare`, `emit`, `unsent`, `deferred`, and `unblocked`, as well as
-any post-hoc `plusRecords : TcpTopRel → RowsInvPlus` assumption on Phase 4!). -/
-theorem tcp_meets_rfc_plus_of_phase4_plus
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀))
-    (icmpArrive : TcpLayerTopPhases.IcmpArrive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (handshakeTransport : TcpLayerTopPhases.HandshakeTransport mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (openActive : TcpLayerTopPhases.OpenActive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (openPassive : TcpLayerTopPhases.OpenPassive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (dataArrivePlus : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem
-      ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (closeInputsPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl),
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      TcpLayerTopAssembly.IsPhase3Arrival mem s b →
-      TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now b)
-    (p4 : Phase4TimersPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (records : NonPhase4RecordsPreserved mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
-    ∃ Rel,
-      Rel s₀ [] [] ∧
-      MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-          mem)
-        ({ call := fun s now q => do
-             let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
-             ok ((ans, out'), s')
-           admits := fun _ _ => True } :
-          Api (Tcp M Bf Rn Rw Ow)
-            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-            (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
-        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
-        TcpProtoSpec.HostCalls.tcpReading
-        TcpProtoSpec.maxIpPayload
-        TcpProtoSpec.HostCalls.tcpBack
-        (fun _ _ => True)
-        Rel := by
-  classical
-  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  let p1 := TcpLayerTopPhases.phase_one_handshake icmpArrive handshakeTransport openActive openPassive
-  refine ⟨TcpTopInvPlus mem laws config key,
-    tcp_new_inv_plus hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
-  refine
-    { kept := fun hRel => hRel.toRel.kept
-      arrive := fun {s l h} now b hRel => by
-        cases b with
-        | ProbeDue p pn =>
-          obtain ⟨a, s', ha, hh, ⟨es, hr, hat, hon, hhe, hrf⟩ | h2⟩ :=
-            TcpLayerTopRowsInvPlusArrive.arrive_probe_due_plus now p pn hRel
-          · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-          · exact ⟨a, s', ha, hh, Or.inr h2⟩
-        | Upward u =>
-          have hnotProbe : ∀ p pn, (fictionet_interface_datagrams.Up.Upward u : Bl) ≠ .ProbeDue p pn :=
-            fun _ _ h0 => by cases h0
-          have hObl : TcpLayerTopAssembly.ArriveObl mem laws config key s l h now (.Upward u) := by
-            by_cases h2 : TcpLayerTopAssembly.IsPhase2Arrival mem s (.Upward u)
-            · exact dataArrivePlus now (.Upward u) hRel h2
-            · by_cases h3 : TcpLayerTopAssembly.IsPhase3Arrival mem s (.Upward u)
-              · exact TcpLayerTopCloseArrivalRoute.arrive_phase_three now (.Upward u) hRel.toRel h3
-                  (closeInputsPlus now (.Upward u) hRel h3)
-              · exact p1.arrive_handshake now (.Upward u) hRel.toRel ⟨h2, h3⟩
-          obtain ⟨a, s', ha, hh, hdisj⟩ := hObl
-          rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
-          · let hRel' := records.arrive hnotProbe hRel ha hr
-            refine ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hRel', hat, hon, ?_, ?_⟩⟩
-            · intro hheld
-              obtain ⟨hdrop, hheldPart⟩ := hhe hheld
-              obtain ⟨s1, es1, hrel1, hr1, hat1, hon1⟩ := hdrop
-              refine ⟨⟨s1, es1, hrel1, records.release hRel' hrel1 hr1, hat1, hon1⟩, ?_⟩
-              obtain ⟨o, hheldEq, hheldCases⟩ := hheldPart
-              refine ⟨o, hheldEq, fun x hx => ?_⟩
-              obtain ⟨⟨s2, es2, hrel2, hr2, hat2, hon2⟩, hback⟩ := hheldCases x hx
-              refine ⟨⟨s2, es2, hrel2, records.release hRel' hrel2 hr2, hat2, hon2⟩, ?_⟩
-              intro why hwhy
-              obtain ⟨k, hkr, s3, es3, hrel3, hr3, hat3, hon3⟩ := hback why hwhy
-              exact ⟨k, hkr, s3, es3, hrel3, records.release hRel' hrel3 hr3, hat3, hon3⟩
-            · intro x hup why hwhy
-              obtain ⟨s'', es', href, hr'', hat', hon'⟩ := hrf x hup why hwhy
-              exact ⟨s'', es', href, records.refused hRel' href hr'', hat', hon'⟩
-          · rcases h2 with ⟨ha', howes, hctrl, es, hr, hat, hon⟩
-            exact ⟨a, s', ha, hh, Or.inr ⟨ha', howes, hctrl, es,
-              records.arrive hnotProbe hRel ha hr, hat, hon⟩⟩
-      call := fun {s l h} now q _ hRel => by
-        rcases q with ⟨c, data, out⟩
-        cases c with
-        | OpenActive row la lp ra rp =>
-          exact records.call_open_active now row la lp ra rp data out hRel
-        | OpenPassive row lp bound =>
-          exact records.call_open_passive now row lp bound data out hRel
-        | Send nm urgent =>
-          exact TcpLayerTopDataSend.call_send_plus now nm urgent data out hRel
-        | Receive nm =>
-          exact TcpLayerTopDataRecv.call_receive_plus now nm data out hRel
-        | Close nm =>
-          exact TcpLayerTopCloseCall.call_close_plus now nm data out hRel
-        | Abort nm =>
-          exact TcpLayerTopCloseAbort.call_abort_plus now nm data out hRel
-        | Status nm =>
-          exact records.call_status now nm data out hRel
-        | Set nm setting =>
-          exact records.call_set now nm setting data out hRel
-      pull := fun now hRel => by
-        obtain ⟨p, s', es, hpull, hr, hat, hon, hrf⟩ :=
-          TcpLayerTopClosePullStep.pull_step now hRel.toRel
-        let hRel' := records.pull hRel hpull hr
-        refine ⟨p, s', es, hpull, hRel', hat, hon, ?_⟩
-        intro x hp why hwhy
-        obtain ⟨s'', es', href, hr'', hat', hon'⟩ := hrf x hp why hwhy
-        exact ⟨s'', es', href, records.refused hRel' href hr'', hat', hon'⟩
-      header := fun rq _ => nomatch rq
-      want := fun _ rq _ => nomatch rq
-      prepare := p4.prepare_step
-      unblocked := p4.unblocked_step
-      wake := p4.wake_step
-      progress := p4.progress_step }
-
 end PrepareStepPlusAndPhase4TimersPlus
 
 #print axioms step_clock_plus
@@ -11046,6 +10866,5 @@ end PrepareStepPlusAndPhase4TimersPlus
 #print axioms idleRestartReceiptPlus_of_residual
 #print axioms heldFuturePlus_of_noUnansweredEce
 #print axioms offerRowPlusResidual_of_gap
-#print axioms tcp_meets_rfc_plus_of_phase4_plus
 
 end TcpLayerTopRowsInvPlusPrepare
