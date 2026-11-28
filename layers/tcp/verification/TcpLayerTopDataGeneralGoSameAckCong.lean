@@ -918,18 +918,19 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
     (hfloor : seq.CYCLE.val ≤ c.send.una.val) (hceil : c.send.max.val ≤ seq.LIMIT.val)
     (hest : c.state = .Established ∨ c.state = .FinWait2 ∨ c.state = .CloseWait)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una seg.ack = ok c.send.una)
+    {a : U64} (hlift : seq.lift_seq c.send.una seg.ack = ok a)
+    (hle : a.val ≤ c.send.una.val)
     (hkept : c2.congestion.recovery = c.congestion.recovery) :
     ∃ cg : congestion.Congestion,
       TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion cg ∧
       (cg.round_end = c.congestion.round_end ∨ cg.round_end = c.send.max) ∧
-      ((seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
+      (a = c.send.una → (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
           c.last_rx_ack_window = seg.window) →
         ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una → DupQuiet cg c2.congestion) ∧
-      (¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
+      ((a = c.send.una → ¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
-          c.last_rx_ack_window = seg.window) →
+          c.last_rx_ack_window = seg.window)) →
         c2.congestion = { cg with cwnd := c2.congestion.cwnd } ∧
           c2.congestion.cwnd.val ≤ cg.cwnd.val) ∧
       (¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
@@ -939,14 +940,14 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
         TcpLayerTopDataGeneralGoReactCong.ColdFrame c c2) := by
   obtain ⟨cg, c3, hframe, hround, hdupq, hnodup, hentry, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE hsacked hlim hwf hcms hfloor hceil
-      hest hgo hlift
+      hest hgo hlift hle
   have hquiet : c2.congestion = c3 ∧
       (¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
         c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
         c.last_rx_ack_window = seg.window ∧
         TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) →
         TcpLayerTopDataGeneralGoReactCong.ColdFrame c c2) := by
-    rcases hentry with h | ⟨r3, ⟨-, -, -, pcong, -⟩, entered⟩
+    rcases hentry with h | ⟨r3, haeq, ⟨-, -, -, pcong, -⟩, entered⟩
     · exact h
     · exfalso
       obtain ⟨enone, -, -, -, efast, -⟩ := entered
@@ -958,13 +959,13 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
           c.last_rx_ack_window = seg.window
       · have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una :=
           fun g => g.1 hcg
-        have e := congrArg congestion.Congestion.recovery (hdupq hd hng).1
+        have e := congrArg congestion.Congestion.recovery (hdupq haeq hd hng).1
         rw [enone, hcg] at e; cases e
-      · have e := congrArg congestion.Congestion.recovery (hnodup hd).1
+      · have e := congrArg congestion.Congestion.recovery (hnodup (fun _ => hd)).1
         rw [enone, hcg] at e; cases e
   obtain ⟨same, hcold⟩ := hquiet
-  refine ⟨cg, hframe, hround, fun hd hg => ?_, fun hd => ?_, hcold⟩
-  · rw [same]; exact hdupq hd hg
+  refine ⟨cg, hframe, hround, fun ha hd hg => ?_, fun hd => ?_, hcold⟩
+  · rw [same]; exact hdupq ha hd hg
   · rw [same]; exact hnodup hd
 
 /-- `round_end` and the cold send fields through the ACK check on the same-ACK
@@ -980,7 +981,8 @@ theorem same_ack_round_cold (lwE : PoolProofs.Lawful eR eM)
     (hfloor : seq.CYCLE.val ≤ c.send.una.val) (hceil : c.send.max.val ≤ seq.LIMIT.val)
     (hest : c.state = .Established ∨ c.state = .FinWait2 ∨ c.state = .CloseWait)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una seg.ack = ok c.send.una)
+    {a : U64} (hlift : seq.lift_seq c.send.una seg.ack = ok a)
+    (hle : a.val ≤ c.send.una.val)
     (hkept : c2.congestion.recovery = c.congestion.recovery) :
     ∃ cg : congestion.Congestion,
       TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion cg ∧
@@ -994,18 +996,20 @@ theorem same_ack_round_cold (lwE : PoolProofs.Lawful eR eM)
           c.send.una.val < c.send.max.val) →
         c2.congestion.round_end = cg.round_end ∧ ColdKeep c c2) := by
   obtain ⟨cg, hframe, hround, hdupq, hnodup, hcold⟩ :=
-    same_ack_quiet_cong lwE hsacked hlim hwf hcms hfloor hceil hest hgo hlift hkept
+    same_ack_quiet_cong lwE hsacked hlim hwf hcms hfloor hceil hest hgo hlift hle hkept
   have keep (A : Prop) (hA : A → ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una)
       (hdA : (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
         c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
         c.last_rx_ack_window = seg.window) → A) :
       c2.congestion.round_end = cg.round_end ∧ ColdKeep c c2 := by
     refine ⟨?_, ?_⟩
-    · by_cases hd : seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
-          c.last_rx_ack_window = seg.window
-      · rw [(hdupq hd (hA (hdA hd))).1]
-      · rw [(hnodup hd).1]
+    · by_cases ha : a = c.send.una
+      · by_cases hd : seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
+            c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
+            c.last_rx_ack_window = seg.window
+        · rw [(hdupq ha hd (hA (hdA hd))).1]
+        · rw [(hnodup (fun _ => hd)).1]
+      · rw [(hnodup (fun h => absurd h ha)).1]
     · obtain ⟨k1, k2, k3, k4, k5, k6⟩ := hcold (fun h => hA (hdA ⟨h.1, h.2.1, h.2.2.1,
         h.2.2.2.1, h.2.2.2.2.1⟩) h.2.2.2.2.2)
       exact ⟨k3, k4, k5, k6, k1, k2⟩
@@ -1131,11 +1135,13 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
   -- the congestion state
   obtain ⟨cg, hframe, -, hdupq, hnodup, -⟩ :=
     same_ack_quiet_cong lwE env.sacked hlim env.cong env.cold
-      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo lifted hkept
+      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo lifted
+      le_rfl hkept
   obtain ⟨fmss, frec, frecov, fdup, fcw, fss⟩ := hframe
   obtain ⟨cg', hframe', hround', hq1, hq2⟩ :=
     same_ack_round_cold lwE env.sacked hlim env.cong env.cold
-      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo lifted hkept
+      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo lifted
+      le_rfl hkept
   obtain ⟨fmss', frec', frecov', fdup', -, -⟩ := hframe'
   have hiff := TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hfin hak
   have hrow : c2.congestion.mss = c.congestion.mss ∧
@@ -1155,14 +1161,14 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
         · rw [← frecov]; exact g1
         · rw [← fdup]; exact g2
         · rw [← frec]; exact g3
-      obtain ⟨heq, hd, -, -⟩ := hdupq hA hng
+      obtain ⟨heq, hd, -, -⟩ := hdupq rfl hA hng
       rw [ite_eq_left_of_eq_true _ _ (eq_true (hiff.mpr hA))]
       refine ⟨?_, ?_, ?_, ?_⟩
       · rw [heq, fmss]
       · rw [heq, frec]
       · rw [heq, frecov]
       · rw [hd, fdup]
-    · have heq := (hnodup hA).1
+    · have heq := (hnodup (fun _ => hA)).1
       rw [ite_eq_right_of_eq_false _ _ (eq_false (fun h => hA (hiff.mp h)))]
       refine ⟨?_, ?_, ?_, ?_⟩
       · rw [heq, fmss]
@@ -1223,12 +1229,12 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
         · rw [← frecov]; exact g1
         · rw [← fdup]; exact g2
         · rw [← frec]; exact g3
-      obtain ⟨heq, -, -, hnf⟩ := hdupq hA hng
+      obtain ⟨heq, -, -, hnf⟩ := hdupq rfl hA hng
       have hcg : cg.recovery ≠ .Fast := by rw [frecov]; exact hF
       refine ⟨by rw [hnf hcg]; exact fcw, ?_⟩
       rw [heq]
       exact fss
-    · obtain ⟨heq, hle⟩ := hnodup hA
+    · obtain ⟨heq, hle⟩ := hnodup (fun _ => hA)
       refine ⟨hle.trans fcw, ?_⟩
       rw [heq]; exact fss
 
