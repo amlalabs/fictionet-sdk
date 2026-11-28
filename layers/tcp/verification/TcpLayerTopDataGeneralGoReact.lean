@@ -909,6 +909,47 @@ private theorem peerFinSeq_snoc_received_at_gap (a : Agreed) (p : List Event) (x
       rw [same, ahead]
     simp [receiveStep, arrival]
 
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveUnaSpec in
+/-- The row `before` the SACK and ECE steps prepare passes the duplicate
+test's `DuplicateFirstGuard` exactly when the old row does: those steps keep
+the window heard (`prepared_window`), SND.UNA, the recovery state, the
+recovery point and the duplicate count (`EceAckFrame`). On any state. -/
+theorem dupGuard_prepared_iff (lwE : PoolProofs.Lawful eR eM)
+    {c before : conn.Conn B E} {mw : U64} {seg : arrive.Seg} {inspect : Bool}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
+    (hprep : (do
+        let initial := { c with incarnation.send := { c.send with max_window := mw } }
+        let (prepared, _) ← if (sack_len > 0#u8) &&
+            (match c.agreed.sack with | .Off => false | .On => true) then
+          do
+            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len inspect
+            ok (next, found)
+          else ok (initial, false)
+        if (match c.agreed.ecn with | .Off => false | .On => true) &&
+            ((seg.flags &&& arrive.ECE) != 0#u8) then
+          arrive.Conn.handle_ece iR iM eR eM prepared
+          else ok prepared) = ok before)
+    (hbu : before.send.una = c.send.una)
+    (hframe : EceAckFrame c.congestion before.congestion) :
+    DuplicateFirstGuard before seg.window ↔ DuplicateFirstGuard c seg.window := by
+  obtain ⟨hw1, hw2⟩ := prepared_window lwE hsacked hlim hmss hprep
+  obtain ⟨-, hrecover, hrecovery, hcount, -, -⟩ := hframe
+  constructor
+  · rintro ⟨g1, g2, g3, g4, g5⟩
+    refine ⟨hw1.symm.trans g1, hw2.symm.trans g2, ?_, ?_, ?_⟩
+    · rw [← hrecovery]; exact g3
+    · rw [← hcount]; exact g4
+    · rw [← hrecover, ← hbu]; exact g5
+  · rintro ⟨g1, g2, g3, g4, g5⟩
+    refine ⟨hw1.trans g1, hw2.trans g2, ?_, ?_, ?_⟩
+    · rw [hrecovery]; exact g3
+    · rw [hcount]; exact g4
+    · rw [hrecover, hbu]; exact g5
+
+#print axioms dupGuard_prepared_iff
+
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec
   TcpLayerTopCloseArriveUnaSpec in
 /-- The duplicate decision of the ACK check on the same-ACK slice, read from
@@ -938,20 +979,8 @@ theorem same_ack_decision (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   obtain ⟨mw, before, -, hprep, hbu, hbm, hbk, hba, hbs, hframe, hout⟩ :=
     TcpLayerTopDataGeneralGo.go_slice_duplicate_ack_outcome lwB lwE env hest hgo lifted
       (Nat.le_refl _)
-  obtain ⟨hw1, hw2⟩ := prepared_window lwE env.sacked hlim env.cong.1 hprep
-  refine ⟨before, hbu, hbm, hbk, hba, hbs, hframe, ?_, hout⟩
-  obtain ⟨-, hrecover, hrecovery, hcount, -, -⟩ := hframe
-  constructor
-  · rintro ⟨g1, g2, g3, g4, g5⟩
-    refine ⟨hw1.symm.trans g1, hw2.symm.trans g2, ?_, ?_, ?_⟩
-    · rw [← hrecovery]; exact g3
-    · rw [← hcount]; exact g4
-    · rw [← hrecover, ← hbu]; exact g5
-  · rintro ⟨g1, g2, g3, g4, g5⟩
-    refine ⟨hw1.trans g1, hw2.trans g2, ?_, ?_, ?_⟩
-    · rw [hrecovery]; exact g3
-    · rw [hcount]; exact g4
-    · rw [hrecover, hbu]; exact g5
+  exact ⟨before, hbu, hbm, hbk, hba, hbs, hframe,
+    dupGuard_prepared_iff lwE env.sacked hlim env.cong.1 hprep hbu hframe, hout⟩
 
 /-- The duplicate test of `arrive_ack_with` on the slice: SEG.ACK is SND.UNA,
 the segment has no text and no FIN, and data is in flight. -/

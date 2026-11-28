@@ -826,9 +826,13 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 /-- Once `Fld.snd_sync` holds on `procInc inc [Entry.received x m]` for a non-`TimeWait`
 row whose SYN is acknowledged (`ISS < SND.UNA ≤ SND.MAX`), `adoptedZero` on
 `inc.proto ++ [.received x]` agrees with `c'.send.window = 0#u64`. -/
-theorem adoptedZero_of_snd_sync {c' : conn.Conn Bf Rn} {l1 : List (CallsEv Msg)} {nm' : Nat}
+theorem adoptedZero_of_snd_sync {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c' : conn.Conn B E} {l1 : List (CallsEv Msg)} {nm' : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l1 nm' c'
+    (hsnd1 : Fld.snd_sync.holds lwB lwE l1 nm' c'
       (procInc inc [Entry.received x m]))
     (hft' : HasFourTuple c'.state) (hnot_tw : c'.state ≠ .TimeWait)
     (hiu' : c'.send.iss.val < c'.send.una.val)
