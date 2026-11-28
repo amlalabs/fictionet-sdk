@@ -284,7 +284,7 @@ theorem adv_reduction_window_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin)
     (hcase : (red = false ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
         c'.ecn.reduced_until = c.ecn.reduced_until) ∨
-      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max ∧
+      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send ∧
         congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: es0) = true))
     (hE : ReductionWindow c inc) :
     ReductionWindow c' (procInc inc (Entry.received x m :: (es0 ++ optCwnd red t0))) := by
@@ -402,7 +402,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hcase : (red = false ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
         c'.ecn.reduced_until = c.ecn.reduced_until) ∨
-      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max ∧
+      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send ∧
         congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: es0) = true))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
     (hmono : c'.state ≠ .TimeWait → c.ecn.timer_hold = true →
@@ -581,7 +581,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
   · -- `reduced_until` stays at most SND.MAX
     rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2, -⟩
     · rw [hc2]; exact hru
-    · exact Nat.le_of_eq (congrArg UScalar.val hc2)
+    · rw [hc2]; exact TcpLayerTier1.eceDataEnd_le_max c.send
 
 #print axioms adv_ecn_sync_row
 
@@ -695,7 +695,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hcase : (red = false ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
         c'.ecn.reduced_until = c.ecn.reduced_until) ∨
-      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max))
+      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
     (hmono : c'.state ≠ .TimeWait → c.ecn.timer_hold = true →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val)
@@ -905,7 +905,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   · -- `reduced_until` stays at most SND.MAX
     rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2⟩
     · rw [hc2]; exact hru
-    · exact Nat.le_of_eq (congrArg UScalar.val hc2)
+    · rw [hc2]; exact TcpLayerTier1.eceDataEnd_le_max c.send
 
 #print axioms adv_entry_ecn_sync_row
 

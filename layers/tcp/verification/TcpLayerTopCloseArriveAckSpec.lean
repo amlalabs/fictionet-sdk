@@ -1110,7 +1110,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
     simp only [hfl, bind_ok]
     by_cases hle : c.incarnation.congestion.cwnd <= c.incarnation.congestion.mss
     · simp only [hle, ↓reduceIte]
-      set ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max, timer_hold := true }
+      set ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send, timer_hold := true }
       set c_ecn : conn.Conn B E := { c with incarnation.ecn := ecn1 }
       have hrto := TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM c_ecn
       simp only [hrto, bind_ok, lift]
@@ -1240,7 +1240,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       let cg1 : congestion.Congestion :=
         { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
           recovery := r, round_end := i4, recover := i5, repair := r1 }
-      let ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max }
+      let ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send }
       let s2 : conn.Conn B E := { c with incarnation.congestion := cg1, incarnation.ecn := ecn1, incarnation.cc := { c.incarnation.cc with cubic := cb } }
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
       refine ⟨cm, c.incarnation.timers, cg1, ecn1, cb, ?_,
@@ -1317,7 +1317,7 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     obtain ⟨⟨i1, cc1⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
     obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
     have he : self1.ecn =
-        ({ x.ecn with cwr_owed := true, reduced_until := x.send.max, timer_hold := true } :
+        ({ x.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true } :
           conn.EcnState) := by
       split at hself1
       · unfold conn.Conn.set_retransmit at hself1
