@@ -3675,7 +3675,8 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     unfold demandedReply; rw [hact]
   have howed : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto := by
     rw [hag, hproto, TcpLayerTopHandshakePreEstRxTrace.owedReplies_snoc_rx]
-    simp [TcpProtoSpec.owedStep, hact, hd]
+    have hnot : x.d.action ≠ .process := by rw [hact]; decide
+    simp [TcpProtoSpec.owedStep, hact, hd, settleOwed_of_not_process _ hnot]
   have notSynRecv : ({ row with now := eff, owes := ow } : conn.Conn Bf Rn).state ≠ .SynReceived := by
     change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion
   exact old.of_same rfl rfl rfl rfl rfl rfl hle rfl hag [.received x m] hlog
