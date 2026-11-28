@@ -301,7 +301,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
           (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
       rw [hgo] at hrun5
       obtain ⟨-, hc5⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun5)
-      obtain ⟨x, valid, cfg, began, obs⟩ := syn heq advancing
+      obtain ⟨x, valid, cfg, began, obs, -⟩ := syn heq advancing
       obtain ⟨lo, hi⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began rtoLo rtoHi
       rw [hc5]
       exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg) (row := c5) obs
