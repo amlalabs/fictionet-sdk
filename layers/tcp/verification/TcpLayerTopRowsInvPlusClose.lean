@@ -571,7 +571,10 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
           exact absurd hflt (Nat.lt_irrefl _)
         · rw [stay.retrans, oldHandoff htw] at hd; cases hd
       flight_cover := flightCover_of_idle
-        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max])) }
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      resent_sync := old.resent_sync.received_idle (fun _ => h4t) stay.send_iss stay.send_una
+        stay.send_max (by rw [stay.send_cold]) (by rw [stay.congestion])
+        (Nat.le_of_eq (by rw [huna_max])) hag (by rw [hent]) (fun _ h => by cases h) hno_ack }
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
@@ -1249,6 +1252,15 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+        (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.1)
+        (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.2.1)
+        (by
+          rw [hag, hent12, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]
+          dsimp only
+          rw [timerResentPosition_snoc_received_bit _ _ _ _ _ hno_ack]
+          exact old.resent_sync.bit_off h4t (Nat.le_of_eq (by rw [huna_max])))
+        (by rw [R.congestion]; exact old.resent_sync.not_timeout h4t (Nat.le_of_eq (by rw [huna_max])))
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) R.rtt
         (by rw [hag, rstInc_entries, rtoAfter_estimate_append _ _ _ _
               (fun e he => by
@@ -1768,6 +1780,10 @@ theorem rowRecovery_tw_reopen
         | (rw [facts.timers]; done)
         | (rw [facts.timers]; rfl)
         | simp [facts.timers, conn.Timers.NONE]))
+    (ResentSync.of_fresh (by rw [facts.send_max, facts.send_una])
+      (by simp [facts.send_cold, conn.SendCold.EMPTY])
+      (by rw [hent]; exact timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
+      (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
 
 /-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window. It has not
 sent its SYN,ACK (SND.MAX = ISS), so `ecn_may_mark` does not apply yet. -/
@@ -2076,7 +2092,9 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hlast_send : row.incarnation.last_send.val ≤ c'.incarnation.last_send.val)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
-    (hreact : ∀ e ∈ es, Reaction e) :
+    (hreact : ∀ e ∈ es, Reaction e)
+    (hresentEnd : c'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (hrecovery : c'.congestion.recovery ≠ .Timeout) :
     RowRecovery c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hlog' : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
@@ -2216,6 +2234,15 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
+      resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
+        (by rw [hresentEnd, hsmax]; exact (old.resent_sync h4t).2.1)
+        (by rw [hresentEnd, hsmax, hiss]; exact (old.resent_sync h4t).2.2.1)
+        (by
+          rw [hag, hlog']
+          refine timerResentPosition_bit_append_reaction _ _ _ _ hreact ?_
+          rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+          simp [hack_new])
+        hrecovery
       rto_est_sync := hrtoEst
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by
@@ -2390,10 +2417,13 @@ theorem rowRecords_closing_to_timeWait
     (heff_probes : effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
-    (hreact : ∀ e ∈ es, Reaction e) :
+    (hreact : ∀ e ∈ es, Reaction e)
+    (hresentEnd : c'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (hrecovery : c'.congestion.recovery ≠ .Timeout) :
     RowRecords lwE c' inc' :=
   ⟨rowRecovery_closing_to_timeWait old.1 hcl htw hiss hsmax huna_max' hadv hflight
-      hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact,
+      hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact
+      hresentEnd hrecovery,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
       (huna_max'.trans hsmax.symm),
