@@ -238,18 +238,6 @@ theorem connected_synRecv_crossing_plus_joined
     (synRecvUnsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h
       now (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueTwTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
-      {slot : Usize} {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-      (after.owed_len.val = 0 ∨
-        ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = true) →
-      TcpTopInvPlus mem laws config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      TcpLayerTopCloseSpec.isTimeWaitDue current (effNow s now) = false →
-      current.incarnation.timers.retransmit = seq.FAR →
-      current.user_timeout_at = seq.FAR →
-      TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h (effNow s now) b)
     (synRecvDueAwaitedTaken : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopInvPlus mem laws config key after l' h →
       after.clock = effNow s now →
@@ -295,7 +283,6 @@ theorem connected_synRecv_crossing_plus_joined
           TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
             (effNow s now) H_after.toRel pos (prepareTotalPlus (effNow s now) H_after)
         twOrdinary := TcpLayerTopHandshakeSynRecvDuePlus.twOrdinary_of_twChallenge
-        twTakenEmptyQueue := synRecvDueTwTakenEmptyQueue
         awaitedTaken := synRecvDueAwaitedTaken
         hprocTaken := TcpLayerTopHandshakeSynRecvDuePlus.synRecvProcArmTakenPlus_of_go hgo }
   have hunsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
@@ -414,20 +401,6 @@ theorem arrive_phase_one_plus
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
         (fun row => row.send.max.val ≤ row.send.iss.val ∧
           (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueTwTakenEmptyQueue : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) {slot : Usize} {current : conn.Conn Bf Rn}
-      {hasFin : Bool} {b : Bl},
-      TcpTopInvPlus mem laws config key s l h →
-      (after.owed_len.val = 0 ∨
-        ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = true) →
-      TcpTopInvPlus mem laws config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      TcpLayerTopCloseSpec.isTimeWaitDue current (effNow s now) = false →
-      current.incarnation.timers.retransmit = seq.FAR →
-      current.user_timeout_at = seq.FAR →
-      TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h (effNow s now) b)
     (synRecvDueAwaitedTaken : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
       {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem laws config key s l h →
@@ -468,8 +441,6 @@ theorem arrive_phase_one_plus
       (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
         (fun slot => tickCore now H slot)
         (synRecvUnsentDue now H)
-        (fun hempty H' target htw hdue hret hut =>
-          synRecvDueTwTakenEmptyQueue now H hempty H' target htw hdue hret hut)
         (fun H' hclk => synRecvDueAwaitedTaken now H H' hclk)
         synRecvGoInputs)
 
@@ -1951,21 +1922,6 @@ theorem tcp_meets_rfc_discharged
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
         s l h now (fun row => row.send.max.val ≤ row.send.iss.val ∧
           (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueTwTakenEmptyQueue : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) {slot : Usize} {current : conn.Conn Bf Rn}
-      {hasFin : Bool} {b : Bl},
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      (after.owed_len.val = 0 ∨
-        ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = true) →
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      TcpLayerTopCloseSpec.isTimeWaitDue current (effNow s now) = false →
-      current.incarnation.timers.retransmit = seq.FAR →
-      current.user_timeout_at = seq.FAR →
-      TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
-        after l' h (effNow s now) b)
     (synRecvDueAwaitedTaken : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
       {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -2138,7 +2094,7 @@ theorem tcp_meets_rfc_discharged
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=
     arrive_phase_one_plus hprepTotalPlus htickCore
       synSentUnsent synRecvUnsentDue
-      synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
+      synRecvDueAwaitedTaken
       synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
     dataArrive_plus_of_due_and_leaf dataDuePlus dataQuietLeaf
