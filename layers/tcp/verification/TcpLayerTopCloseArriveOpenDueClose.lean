@@ -228,7 +228,7 @@ theorem open_due_controlOnly {M Bf Rn Rw Ow : Type}
           (phase inc.agreed (proj (entries inc.log)) = .start ∧ activeOpen inc.log = true)) ∧
         (parseHeader input.bytes).flags.ack = true) ∨
        timeWait inc.agreed (proj (entries inc.log)) = true ∨
-       (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true ∨
+       (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
        ((userTimeoutNow (entries inc.log)).isSome = true ∧
         (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true)) := by
     rcases guard with hlt | ⟨hut, hka⟩
