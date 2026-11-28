@@ -5296,25 +5296,8 @@ end SliceArmHost
 section SliceRow
 
 theorem connRtoU64_val_far {Bf Rn : Type} (c : conn.Conn Bf Rn) :
-    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
-  unfold TcpLayerTopCloseSpec.connRtoU64
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
-  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
-  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
-  · have hgtv : seq.FAR.val < c.rtt.rto.val := by
-      have : (UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val := hgt
-      omega
-    simp only [hgt, ↓reduceIte]; omega
-  · have hlev : c.rtt.rto.val ≤ seq.FAR.val := by
-      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt
-      omega
-    simp only [hgt, ↓reduceIte]
-    rw [UScalar.cast_val_eq]
-    have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by simp [UScalarTy.numBits]
-    rw [h64, Nat.mod_eq_of_lt (by omega)]
-    omega
+    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val :=
+  TcpLayerTopCloseArriveSpec.connRtoU64_val_far c
 
 /-- The retransmission deadline now + RTO, saturating at `seq.FAR`, that
 `handle_ece` arms (RFC 3168 section 6.1.2, cwnd at one segment) is finite,
@@ -5352,6 +5335,21 @@ theorem ack_rto_armed_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     rcases source with ⟨oldHeld, oldFar⟩ | oldAllocation
     · exact (prior four live oldHeld oldFar).trans clockMono
     · exact (rto_deadline_near_max rtoBound oldAllocation).trans beforeClock
+
+theorem ack_hold_source_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {oldClock newClock : U64} (source : TcpLayerTopCloseArriveAckSpec.AckHoldSource before after)
+    (prior : EcnHoldClock before oldClock)
+    (four : HasFourTuple before.state) (live : before.state ≠ .TimeWait)
+    (beforeRto : before.rtt.rto.val ≤ 60000) (afterRto : after.rtt.rto.val ≤ 60000)
+    (clockMono : oldClock.val ≤ newClock.val)
+    (beforeClock : before.now.val ≤ newClock.val) (afterClock : after.now.val ≤ newClock.val) :
+    EcnHoldClock after newClock := by
+  intro _ _ held far
+  rcases source held far with original | allocated
+  · rcases original with ⟨oldHeld, oldFar⟩ | oldAllocation
+    · exact (prior four live oldHeld oldFar).trans clockMono
+    · exact (rto_deadline_near_max beforeRto oldAllocation).trans beforeClock
+  · exact (rto_clock_near_max afterRto allocated).trans afterClock
 
 #print axioms rto_deadline_armed
 

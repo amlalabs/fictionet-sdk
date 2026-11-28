@@ -1367,6 +1367,11 @@ theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
         exact Or.inr (deadline.symm.trans far)
   · exact Or.inr (allocated.symm.trans far)
 
+/-- The source of a saturated pacing deadline after processing an ACK. -/
+def AckHoldSource {B E : Type} (before after : conn.Conn B E) : Prop :=
+  after.ecn.timer_hold = true → after.timers.retransmit = seq.FAR →
+    EcnHoldSource before ∨ seq.FAR.val ≤ after.now.val + max 1000 after.rtt.rto.val
+
 /-- A partial ACK leaves a finite timer, a saturated allocation after RTT
 sampling, or a held timer whose saturated deadline originated before sampling. -/
 def AckRtoArmed {B E : Type} (before after : conn.Conn B E) : Prop :=
