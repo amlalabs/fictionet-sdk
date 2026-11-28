@@ -2578,7 +2578,7 @@ theorem deferredOriginRowInv_host_send
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lw : PoolProofs.Lawful bR bM}
     {row row' : conn.Conn Bf Rn} {now' : U64} {data : Slice U8} {urgent : Bool}
-    {res : Result.Result Unit user.CallError} {inc : Inc Msg} {t : Nat} {uc : UserCall}
+    {res : core.result.Result Unit user.CallError} {inc : Inc Msg} {t : Nat} {uc : UserCall}
     (hinv : DeferredOriginRowInv row inc)
     (hwf : RingWf lw row.send_buffer)
     (hsend : user.Conn.send_data bR bM eR eM { row with now := now' } data urgent = ok (res, row')) :
@@ -2593,13 +2593,13 @@ theorem deferredOriginRowInv_host_send
   | Ok u =>
     cases u
     obtain ⟨_, _, hrow'_eq, _⟩ := hok rfl
-    have hst : row0.state = row.state := by rw [hrow'_eq]; rfl
-    have hisn : row0.isn = row.isn := by rw [hrow'_eq]; rfl
-    have hsnd : row0.send = row.send := by rw [hrow'_eq]; rfl
-    have hret : row0.timers.retransmit = row.timers.retransmit := by rw [hrow'_eq]; rfl
-    have hhold : row0.ecn.timer_hold = row.ecn.timer_hold := by rw [hrow'_eq]; rfl
-    have hfh : row0.retrans.first_handoff = row.retrans.first_handoff := by rw [hrow'_eq]; rfl
-    have hprobe : row0.retrans.probe_since = row.retrans.probe_since := by rw [hrow'_eq]; rfl
+    have hst : row0.state = row.state := by rw [hrow'_eq]
+    have hisn : row0.isn = row.isn := by rw [hrow'_eq]
+    have hsnd : row0.send = row.send := by rw [hrow'_eq]
+    have hret : row0.timers.retransmit = row.timers.retransmit := by rw [hrow'_eq]
+    have hhold : row0.ecn.timer_hold = row.ecn.timer_hold := by rw [hrow'_eq]
+    have hfh : row0.retrans.first_handoff = row.retrans.first_handoff := by rw [hrow'_eq]
+    have hprobe : row0.retrans.probe_since = row.retrans.probe_since := by rw [hrow'_eq]
     exact deferredOriginRowInv_host_status_or_set hinv hst hisn hsnd hret hhold hfh hprobe
 
 /-- **Host call (`Tcp.host_receive` / `user.Conn.consume`):** preserves `DeferredOriginRowInv`
@@ -2620,13 +2620,13 @@ theorem deferredOriginRowInv_host_receive
   obtain ⟨row0, hspec, hrow'_eq, _⟩ :=
     TcpLayerTopDataUser.user_consume_spec eR eM lw { row with now := now' } count hwf hw hsh
   obtain rfl := ok_inj (hspec.symm.trans hcons)
-  have hst : row0.state = row.state := by rw [hrow'_eq]; rfl
-  have hisn : row0.isn = row.isn := by rw [hrow'_eq]; rfl
-  have hsnd : row0.send = row.send := by rw [hrow'_eq]; rfl
-  have hret : row0.timers.retransmit = row.timers.retransmit := by rw [hrow'_eq]; rfl
-  have hhold : row0.ecn.timer_hold = row.ecn.timer_hold := by rw [hrow'_eq]; rfl
-  have hfh : row0.retrans.first_handoff = row.retrans.first_handoff := by rw [hrow'_eq]; rfl
-  have hprobe : row0.retrans.probe_since = row.retrans.probe_since := by rw [hrow'_eq]; rfl
+  have hst : row0.state = row.state := by rw [hrow'_eq]
+  have hisn : row0.isn = row.isn := by rw [hrow'_eq]
+  have hsnd : row0.send = row.send := by rw [hrow'_eq]
+  have hret : row0.timers.retransmit = row.timers.retransmit := by rw [hrow'_eq]
+  have hhold : row0.ecn.timer_hold = row.ecn.timer_hold := by rw [hrow'_eq]
+  have hfh : row0.retrans.first_handoff = row.retrans.first_handoff := by rw [hrow'_eq]
+  have hprobe : row0.retrans.probe_since = row.retrans.probe_since := by rw [hrow'_eq]
   exact deferredOriginRowInv_host_status_or_set hinv hst hisn hsnd hret hhold hfh hprobe
 
 /-- **Host call (`Tcp.host_close` / `user.Conn.close`):** preserves `DeferredOriginRowInv` across
