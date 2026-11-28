@@ -187,8 +187,9 @@ private theorem after_ack_karn (c : conn.Conn B E)
 source test and the fresh congestion guard are both needed to start a loss. -/
 def AckDuplicateOutcome (before after : conn.Conn B E) (seg : arrive.Seg)
     (ack : U64) (ece : Bool) : Prop :=
-  let duplicate := (((ack = before.send.una) && (seg.text = 0#usize)) &&
-    (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)
+  let duplicate := ((((ack = before.send.una) && (seg.text = 0#usize)) &&
+    (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)
   after.karn.seq = before.karn.seq ∧ after.karn.sent_at = before.karn.sent_at ∧
   ((duplicate ≠ true ∨ ¬ DuplicateFirstGuard before seg.window) →
     after.karn.active = before.karn.active) ∧
@@ -371,7 +372,8 @@ private theorem ack_stage_spec
       arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on
      else do
       let b5 ← arrive.has seg.flags arrive.FIN
-      if (((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b5)) && (self2.send.max > self2.send.una) then
+      if ((((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b5)) &&
+          (self2.send.max > self2.send.una)) && (self2.send.una > self2.send.iss) then
         arrive.Conn.duplicate iR iM eR eM self2 seg.window ece_on newSack
       else ok self2) = ok self3 ∧
     ColdMaskSound self3 ∧
@@ -492,10 +494,13 @@ private theorem ack_stage_spec
       simp only [self2, self1, c0, Bool.and_eq_false_iff, decide_eq_false_iff_not]
       exact Or.inl hadv
     simp only [hcond, Bool.false_eq_true, ↓reduceIte, arrive_has_spec, bind_ok]
-    by_cases hdup : (((ack = self2.send.una) && (seg.text = 0#usize)) &&
-        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)
+    by_cases hdup : ((((ack = self2.send.una) && (seg.text = 0#usize)) &&
+        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
+        (self2.send.una > self2.send.iss)
     · have hlt_m : self2.send.una.val < self2.send.max.val := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hdup; exact hdup.2
+        have guard := hdup
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at guard
+        exact guard.1.2
       obtain ⟨cm3, rs3, cg3, ka3, ecn3, sc3, cb3, hdup_run, hwf3, hdef3, hcms3,
         he3_1, he3_2, _, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap⟩ :=
         duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window ece_on newSack hcms2 hsk1_inv
@@ -1292,8 +1297,9 @@ private theorem accept_ack_stage_core
     let self6 : conn.Conn B E := { self5 with incarnation.timers := tm6, incarnation.keep_alive_at := ka6, incarnation.user_timeout_at := ut6 }
     have recvStorage : self6.recv_buffer = c.recv_buffer ∧ self6.early = c.early := by
       exact TcpLayerArrive.una_step_receive_storage iR iM eR eM self2 seg ack _
-        (fun fin => (((ack = self2.send.una) && (seg.text = 0#usize)) && !fin) &&
-          (self2.send.max > self2.send.una)) ece_on learned acked hs3_ok
+        (fun fin => ((((ack = self2.send.una) && (seg.text = 0#usize)) && !fin) &&
+          (self2.send.max > self2.send.una)) && (self2.send.una > self2.send.iss))
+        ece_on learned acked hs3_ok
     -- Step 7: after_ack
     obtain ⟨step, c', haa, hna, hfa⟩ := after_ack_spec iR iM eR eM self6
     have hrun_all : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') := by
