@@ -204,7 +204,7 @@ theorem newData_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (s : S
 
 theorem isProbe_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (s : Segment) :
     isProbe a p s = isProbe a' p s := by
-  unfold isProbe; simp only [peerAckWindow_agreed a a' h]
+  unfold isProbe effectiveWindow; rw [sndState_agreed_same a a' p h]
 
 theorem cwrPending_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     cwrPending a p = cwrPending a' p := by
