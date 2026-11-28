@@ -190,7 +190,10 @@ sample against it (RFC 6298 section 2, with `begin_data`'s estimator when
 there is no sample), the endpoint rules' RTT inputs
 (`endpointTraceUntimed_and_noPending_est_rx`: the sample is the time since a
 segment sent once that the ACK covers, or a Timestamps echo; with no sample
-no such segment), and the SMSS cap of the burst's congestion values. -/
+no such segment unless Karn's algorithm or a stale echo rules a sample out,
+`RttSamplingPossible`), and the SMSS cap of the burst's congestion values.
+Timestamps are read over the log through the `<SYN,ACK>`, which agrees
+them (RFC 7323 section 3.2). -/
 def SynAckReactOk : Prop :=
   ∀ {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -231,13 +234,14 @@ def SynAckReactOk : Prop :=
             (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
               lt32 y (sndState a' (proj tr ++ [.received x])).una = true) ∧
             r = x.t - s.t ∧ sentOnce a' tr i s) ∨
-         (tsOkNow a' (proj tr) = true ∧
+         (tsOkNow a' (proj tr ++ [.received x]) = true ∧
           ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧
             r = ticks.toNat))) ∧
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
+          RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
             lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
       after.congestion.mss.val ≤ smssCap (cfgOf secret) net a'

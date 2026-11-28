@@ -2658,11 +2658,14 @@ A measurement R occurs in the immediate reaction burst after an arriving ACK
 of new data (at most once per arriving ACK), and is either:
 - Without Timestamps (Karn): `x.t - s.t` for a newly acknowledged stream
   segment `s` sent once, OR
-- With Timestamps (`tsOkNow = true`, RFC 7323 §4.1): the arrival's own
-  timestamp sample `x.d.rttSampleTicks`, which `RttmOk` (in `RecvOk`) makes
-  the current timestamp clock less the TSecr of a received TSopt on an ACK
-  that advances SND.UNA, with the echo not after the clock (its age below
-  2^31). The echoed value need not be one this end sent. -/
+- With Timestamps (`tsOkNow = true` over the log through the ACK, as
+  `RttmOk` reads it, RFC 7323 §4.1): the arrival's own timestamp sample
+  `x.d.rttSampleTicks`, which `RttmOk` (in `RecvOk`) makes the current
+  timestamp clock less the TSecr of a received TSopt on an ACK that advances
+  SND.UNA, with the echo not after the clock (its age below 2^31). The echoed
+  value need not be one this end sent. A <SYN,ACK> carrying TSopt agrees
+  Timestamps itself (§3.2), and its TSecr measures our SYN's RTT, a
+  retransmitted SYN's included. -/
 def RttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ k t r, tr[k]? = some (.rtt t r) →
     ∃ j x m, j < k ∧ lastTrigger (tr.take k) = some (j, .received x m) ∧
@@ -2673,7 +2676,7 @@ def RttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
           (∃ y, occupies s.seg y = true ∧ outstanding (sndState a p) y = true ∧
             lt32 y (sndState a (p ++ [.received x])).una = true) ∧
           r = x.t - s.t ∧ sentOnce a (tr.take j) i s) ∨
-       (tsOkNow a p = true ∧
+       (tsOkNow a (p ++ [.received x]) = true ∧
         ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat))
 
 /- RFC 6298 §3, verbatim:
@@ -2696,9 +2699,11 @@ def TsEchoRecent (tr : List (Entry Message)) (j : Nat) : Prop :=
 /-- Karn permits an RTT sample when the ACK covers only singly sent data and
 no intervening loss obscures timing; with Timestamps a sample is possible
 when the ACK echoes a TSval this end sent less than 2^31 ms before
-(`TsEchoRecent`). -/
+(`TsEchoRecent`). Timestamps are read over the log through the ACK at `j`
+(`tr.take (j + 1)`), as `RttmOk` reads them: a <SYN,ACK> carrying TSopt
+agrees them (RFC 7323 §3.2). -/
 def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : Prop :=
-  (tsOkNow a (proj (tr.take j)) = false →
+  (tsOkNow a (proj (tr.take (j + 1))) = false →
       (∀ i' s' n', i' < j → tr[i']? = some (.sent s' n') →
         streamSend a (proj (tr.take i')) s'.seg = true →
         (∃ y', occupies s'.seg y' = true ∧ outstanding (sndState a (proj (tr.take j))) y' = true ∧
@@ -2709,7 +2714,56 @@ def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : P
         | .lossDetected _ _ | .timerExpired _ => False
         | .sent z _ => ∀ y', retransmits a (proj (tr.take k)) z.seg y' = false
         | _ => True)) ∧
-  (tsOkNow a (proj (tr.take j)) = true → TsEchoRecent tr j)
+  (tsOkNow a (proj (tr.take (j + 1))) = true → TsEchoRecent tr j)
+
+private theorem withPrefixAux_append_rtt (acc l m : List Event) :
+    withPrefixAux acc (l ++ m) = withPrefixAux acc l ++ withPrefixAux (acc ++ l) m := by
+  induction l generalizing acc with
+  | nil => simp [withPrefixAux]
+  | cons x l ih => simp [withPrefixAux, ih, List.append_assoc]
+
+/-- The peer's handshake SYN segments of a log stay its handshake SYN
+segments as the log grows. -/
+theorem mem_peerSyns_append {p : List Event} {s : Segment} (q : List Event)
+    (h : s ∈ peerSyns p) : s ∈ peerSyns (p ++ q) := by
+  unfold peerSyns at h ⊢
+  have hrx : rxs (p ++ q) = rxs p ++ rxs q := by simp [rxs, List.filterMap_append]
+  have hwp : withPrefix (p ++ q) = withPrefix p ++ withPrefixAux p q := by
+    simp [withPrefix, withPrefixAux_append_rtt]
+  rw [hrx, hwp, List.find?_append, List.findSome?_append]
+  simp only [List.filterMap_cons, List.filterMap_nil, id] at h ⊢
+  revert h
+  cases (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) <;>
+    cases (withPrefix p).findSome? (fun pe => match pe.2 with
+      | .received r =>
+        if r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r) then some r.seg
+        else none
+      | _ => none) <;>
+    first
+    | (simp_all; done)
+    | (simp_all; split <;> simp_all)
+
+/-- Timestamps once in force stay in force as the log grows (RFC 7323 §3.2:
+the negotiation reads the first handshake SYN segments of each side). -/
+theorem tsOkNow_append_of_true {a : Agreed} {p : List Event} (q : List Event)
+    (h : tsOkNow a p = true) : tsOkNow a (p ++ q) = true := by
+  unfold tsOkNow handshakeSeen at h ⊢
+  simp only [Bool.and_eq_true, List.any_eq_true] at h ⊢
+  obtain ⟨⟨⟨⟨hps, hos⟩, hts⟩, ⟨s, hs, hs'⟩⟩, ⟨o, ho, ho'⟩⟩ := h
+  have hours : ourSyns (p ++ q) = ourSyns p ++ ourSyns q := by
+    simp [ourSyns, txs, List.filterMap_append, List.filter_append]
+  obtain ⟨ps, hps'⟩ := Option.isSome_iff_exists.mp hps
+  have hpsq : peerSyn (p ++ q) = some ps := by
+    unfold peerSyn at hps' ⊢
+    rw [show rxs (p ++ q) = rxs p ++ rxs q by simp [rxs, List.filterMap_append],
+      List.find?_append, hps']
+    rfl
+  refine ⟨⟨⟨⟨by rw [hpsq]; rfl, ?_⟩, hts⟩, ⟨s, mem_peerSyns_append q hs, hs'⟩⟩,
+    ⟨o, by rw [hours]; exact List.mem_append_left _ ho, ho'⟩⟩
+  rw [hours]
+  cases hp : ourSyns p with
+  | nil => rw [hp] at ho; cases ho
+  | cons _ _ => simp
 
 theorem tsEchoRecent_append (tr tail : List (Entry Message)) (j : Nat) (hj : j < tr.length) :
     TsEchoRecent (tr ++ tail) j ↔ TsEchoRecent tr j := by

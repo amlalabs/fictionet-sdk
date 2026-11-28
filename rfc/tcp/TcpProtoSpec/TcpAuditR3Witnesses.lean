@@ -2120,9 +2120,14 @@ theorem f1_ts_echo_not_recent (t : Nat) (echo : UInt32)
       s.t ≤ t → t - s.t < 2147483648 → ∀ v ∈ s.seg.tsValues, v.1 ≠ echo) :
     ¬ RttSamplingPossible agreedTs (f1TsEchoTr t echo) 4 6 := by
   intro h
-  have prefix6 : (f1TsEchoTr t echo).take 6 = f1NegTsTr.take 6 := rfl
+  have prefix7 : (f1TsEchoTr t echo).take (6 + 1) =
+      f1NegTsTr.take 6 ++ [.received (f1TsAckEcho t echo) (rMore)] := rfl
   obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, hle, hage, v, hv, heq⟩ :=
-    h.2 (by rw [prefix6]; decide +kernel)
+    h.2 (by
+      rw [prefix7]
+      unfold proj
+      rw [List.filterMap_append]
+      exact tsOkNow_append_of_true _ (by decide +kernel))
   obtain ⟨rfl, rfl⟩ : x = f1TsAckEcho t echo ∧ m = rMore := by
     simp only [f1TsEchoTr, List.getElem?_cons_succ, List.getElem?_cons_zero,
       Option.some.injEq, Entry.received.injEq] at hx
@@ -2260,6 +2265,78 @@ theorem h2_f3_rtt_samples_old_echo_neg :
     subst this
     revert hage
     decide
+
+/-! ### 2H F3b: the <SYN,ACK>'s timestamp sample
+
+RFC 7323 §3.2: a <SYN,ACK> carrying TSopt answering our TSopt SYN agrees
+Timestamps; §4.1: its TSecr echoes our SYN's TSval. Timestamps are read over
+the log through the <SYN,ACK>, as `RttmOk` reads them. -/
+
+def f3bSyn1 : Tx := mkTx 1 1000 0 fSyn (opts := [.timestamps 1 0])
+def f3bSyn2 : Tx := mkTx 1001 1000 0 fSyn (opts := [.timestamps 1001 0])
+
+/-- The <SYN,ACK> at `t`, echoing `echo`, with the sample `t - echo`. -/
+def f3bSynAck (t : Nat) (echo : UInt32) : Rx :=
+  mkRx t 5000 1001 fSynAck 0 (opts := [.timestamps (UInt32.ofNat t) echo])
+    (tsVal := some (UInt32.ofNat t)) (rttSampleTicks := some (UInt32.ofNat t - echo))
+
+/-- Our SYN, its retransmission, the <SYN,ACK> echoing the first SYN's TSval
+`1` at `1010`, and the sample `1009`. -/
+def f3bRetxTr : List (Entry Unit) :=
+  [.sent f3bSyn1 (sMore), .sent f3bSyn2 (sMore), .received (f3bSynAck 1010 1) (rMore),
+   .rtt 1010 1009]
+
+/-- **2H F3b Positive (retransmitted SYN, echoed):** Timestamps are not yet in
+force before the <SYN,ACK> (no peer SYN), and Karn rules out the
+retransmitted SYN; the <SYN,ACK> agrees Timestamps and its TSecr gives the
+sample `1009`, which meets `RttSamplesOk` (RFC 7323 §3.2, §4.1). -/
+theorem h2_f3b_synack_retx_echo_pos :
+    tsOkNow agreedTs (proj (f3bRetxTr.take 2)) = false ∧
+    RttSamplesOk agreedTs f3bRetxTr := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro k t r hk
+  have hlt : k < 4 := (List.getElem?_eq_some_iff.1 hk).1
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl <;>
+    (dsimp only [f3bRetxTr] at hk; try cases hk)
+  refine ⟨2, f3bSynAck 1010 1, rMore, by omega, rfl, by decide +kernel, by decide +kernel, ?_⟩
+  right
+  exact ⟨by decide +kernel, UInt32.ofNat 1010 - 1, rfl, by decide, by decide⟩
+
+/-- Our SYN, sent once with TSval `1`, and a <SYN,ACK> echoing it `2^31` ms
+later, with no sample after it. -/
+def f3bOldTr : List (Entry Unit) :=
+  [.sent f3bSyn1 (sMore), .received (f3bSynAck (1 + 2147483648) 1) (rMore),
+   .user (2 + 2147483648) .status]
+
+/-- **2H F3b Positive (echo 2^31 ms old):** the <SYN,ACK> agrees Timestamps,
+and its echo of our once-sent SYN's TSval is `2^31` ms old: no valid
+measurement, so no sample is owed (`PendingRttSamplesOk` holds with no `.rtt`
+entry), although Karn alone would owe one. -/
+theorem h2_f3b_synack_old_echo_exempt :
+    tsOkNow agreedTs (proj (f3bOldTr.take 1)) = false ∧
+    ¬ RttSamplingPossible agreedTs f3bOldTr 0 1 ∧
+    PendingRttSamplesOk agreedTs f3bOldTr := by
+  have hno : ∀ i, ¬ RttSamplingPossible agreedTs f3bOldTr i 1 := by
+    intro i h
+    obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, hle, hage, v, hv, heq⟩ :=
+      h.2 (by decide +kernel)
+    have hk0 : k = 0 := by omega
+    subst hk0
+    obtain ⟨rfl, rfl⟩ : x = f3bSynAck (1 + 2147483648) 1 ∧ m = rMore := by
+      simp only [f3bOldTr, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq, Entry.received.injEq] at hx
+      exact ⟨hx.1.symm, hx.2.symm⟩
+    simp only [f3bOldTr, List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hs
+    obtain ⟨rfl, -⟩ := hs
+    revert hage
+    decide +kernel
+  refine ⟨by decide +kernel, hno 0, ?_⟩
+  intro i j s n x m hij hs hr _ _ _ hsamp
+  have hltj : j < 3 := (List.getElem?_eq_some_iff.1 hr).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl
+  · omega
+  · exact absurd hsamp (hno i)
+  · dsimp only [f3bOldTr] at hr; cases hr
 
 /-! ### 2H F5: `LossRecoveryOk` Clauses 4 & 5 end at a post-repair `cwnd` reduction -/
 

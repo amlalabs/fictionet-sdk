@@ -78,11 +78,12 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
           (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
             lt32 y (sndState a' (proj tr ++ [.received x])).una = true) ∧
           r = x.t - s.t ∧ sentOnce a' tr i s) ∨
-       (tsOkNow a' (proj tr) = true ∧
+       (tsOkNow a' (proj tr ++ [.received x]) = true ∧
         ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat)))
     (hrtt_none : rtt = none →
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
         streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
+        RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
         ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
           lt32 y (sndState a' (proj tr ++ [.received x])).una = true))
     (hurg_some : ∀ n, urg = some n →
