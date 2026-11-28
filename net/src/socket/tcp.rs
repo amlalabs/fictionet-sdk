@@ -609,9 +609,14 @@ impl<'a> Socket<'a> {
     }
 
     /// Sets the keep-alive interval, `None` for off (RFC 9293 section
-    /// 3.8.4).
+    /// 3.8.4): as in smoltcp, a keep-alive goes each time nothing was heard
+    /// for an interval, unanswered ones included.
     pub const fn set_keep_alive(&mut self, interval: Option<Duration>) {
-        self.conn.set_keep_alive(millis_or_far(interval));
+        let ms = millis_or_far(interval);
+        self.conn.set_keep_alive(ms);
+        if ms != u64::MAX {
+            self.conn.set_keep_alive_intvl(ms);
+        }
     }
 
     /// The effective keep-alive interval, in whole milliseconds.
