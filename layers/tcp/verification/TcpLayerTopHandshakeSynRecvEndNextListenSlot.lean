@@ -3,6 +3,9 @@ import TcpLayerTopHandshakeSynRecvEndNextListen
 import TcpLayerTopHandshakeSynRecvListenRules
 import TcpLayerTopHandshakeSynRecvBoundLocal
 import TcpLayerTopTimersTickRfc
+import TcpLayerTopCloseReports
+import TcpLayerTopDataRfcReactTrace
+import TcpLayerTopTimersTickReturnReads
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the step's facts
 
@@ -39,6 +42,467 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextListenSlot
+
+
+open TcpLayerTopRecoverable (current_last total) in
+open TcpLayerTopTimersTickReads (extendMany extendMany_log extendMany_own_length) in
+/-- The record holds no TCB between taking the reset and queuing its report. -/
+theorem passive_reset_prefix_tcbs {M : Type} (pre : List (Inc M)) (inc : Inc M)
+    (aw : Option (Lookup.Awaits AddressesRoutes.Address)) (x : Rx) (m : RecvMore)
+    (action : x.d.action = .toListen) :
+    ∀ j, j ≤ ([Entry.received x m] : List (Entry M)).length → ∀ p,
+      p ∈ (stateOf (pre ++ [extendMany inc
+        ((([Entry.received x m] : List (Entry M)).take j).map Ev.entry)])
+        (total pre + inc.own.length + j) aw).tcbs →
+      p ∈ (stateOf (pre ++ [inc]) (total pre + inc.own.length) aw).tcbs := by
+  intro j bound p held
+  have atMostOne : j ≤ 1 := bound
+  rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl
+  · simpa [extendMany] using held
+  · let after := extendMany inc [.entry (.received x m)]
+    have length : after.own.length = inc.own.length + 1 := by
+      rw [extendMany_own_length, List.length_singleton]
+    change p ∈ (stateOf (pre ++ [after]) (total pre + inc.own.length + 1) aw).tcbs at held
+    rw [Nat.add_assoc, ← length] at held
+    unfold stateOf at held
+    rw [current_last after pre] at held
+    have projected : after.proto = inc.proto ++ [.received x] := by
+      change proj (entries after.log) = _
+      rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry,
+        TcpLayerTopDataRfc.proj_append, show proj [Entry.received x m] = [.received x] from rfl]
+      rfl
+    have ends : ended after.proto = true := by
+      rw [projected]
+      exact ended_snoc_toListen _ _ action
+    simp [show proj (entries (after.carried ++ after.own)) = after.proto from rfl, ends] at held
+
+open TcpLayerTopRecoverable (current_last extendLast total) in
+open TcpLayerTopTimersTickReads (tickTag tagOk_tickTag extendMany extendMany_log extendMany_own_length) in
+open TcpLayerTopTimersTickReturnReads (csEnd endIncWith) in
+/-- A passive reset and its abandoned SEND report end the old host record
+before its listener resumes. -/
+theorem hostReads_passive_reset_listen {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {row : conn.Conn B E} {inc : Inc Msg} {init : List (Inc Msg)}
+    {x : Rx} {m : RecvMore} (octets : Nat)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (oldRecord : cs nm = init ++ [inc])
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (state : row.state = .SynReceived) (passive : row.opened = .Passive)
+    (notReopened : row.reopen.from_tw = false)
+    (action : x.d.action = .toListen)
+    (fits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address)
+    (dispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (time : ∀ ev ∈ toHostLog l, ∀ t, ev.time = some t → t ≤ x.t)
+    (free : ∀ aw, awaitsAt nm (toHostLog l) = some aw → ¬ otherListenerAt cs (toHostLog l) nm aw)
+    (endOk : (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok
+      (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    (nextOk : (listenNext inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    (reopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
+      (init ++ [endIncWith inc [.received x m] (.report x.t (.abandoned octets)), listenNext inc x m])) :
+    let report : Entry Msg := .report x.t (.abandoned octets)
+    let after := endIncWith inc [.received x m] report
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned octets)]))
+      (csEnd cs nm init after [listenNext inc x m]) := by
+  intro report after
+  let next := listenNext inc x m
+  let final := csEnd cs nm init after [next]
+  have before := reads.1 nm matched.in_names
+  rw [oldRecord] at before
+  have index : (subLog nm (toHostLog l)).length = total init + inc.own.length := by
+    have count := congrArg List.length before.2.2.2.2.2.1
+    simpa [total] using count
+  have records (n : Nat) : recordAt final (toHostLog l) n = recordAt cs (toHostLog l) n :=
+    TcpLayerTopTimersTickReturnReads.recordAt_endIncWith_before
+      (next := next) oldRecord (Nat.le_of_eq index) [.received x m] report n
+  have heldBefore : held final (toHostLog l) = held cs (toHostLog l) := by
+    unfold held
+    simp only [records]
+  have priorPhase : phase inc.agreed inc.proto = .synReceived := by
+    rw [matched.phase_eq]
+    simp [rowPhase, state]
+  have holds : (recordAt cs (toHostLog l) nm).tcbs = [inc.pair] := by
+    unfold recordAt stateOf
+    rw [oldRecord, index, current_last]
+    simp [show proj (entries (inc.carried ++ inc.own)) = inc.proto from rfl, matched.not_ended,
+      priorPhase]
+  have pair : pairOf inc.pair x = inc.pair := by
+    unfold pairOf
+    rw [fits.1, fits.2.1]
+  have endedLog : after.log = (endInc inc x m).log ++ [.entry report] := by
+    change (endIncWith inc [.received x m] report).log = _
+    rw [TcpLayerTopTimersTickReturnReads.endIncWith, extendMany_log]
+    simp [endInc, Conn.log, List.append_assoc]
+  have oldProto : (endInc inc x m).proto = inc.proto ++ [.received x] := by
+    change proj (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)]))) = _
+    rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry,
+      TcpLayerTopDataRfc.proj_append, show proj [Entry.received x m] = [.received x] from rfl]
+    rfl
+  have sameProto : after.proto = (endInc inc x m).proto := by
+    change proj (entries after.log) = proj (entries (endInc inc x m).log)
+    rw [endedLog, TcpLayerTopDataRfc.entries_snoc_entry, TcpLayerTopDataRfc.proj_append,
+      show proj [report] = [] from rfl, List.append_nil]
+  have starts : nextStart after.toConn (init.getLast?.map Inc.toConn) =
+      nextStart (endInc inc x m).toConn (init.getLast?.map Inc.toConn) := by
+    unfold nextStart
+    rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto,
+      show after.toConn.start = (endInc inc x m).toConn.start from rfl]
+  have follows : Follows (init.getLast?.map Inc.toConn) after.toConn next.toConn := by
+    have old := follows_listenNext (init.getLast?.map Inc.toConn) matched state passive notReopened x m action
+    refine ⟨by rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto]; exact old.1,
+      by rw [starts]; exact old.2.1, ?_⟩
+    change next.carried = listenCarried inc.agreed after.log
+    rw [endedLog, TcpLayerTopTimersTickShared.listenCarried_snoc_nonUser_nonStart]
+    · exact old.2.2
+    · change phase inc.agreed (endInc inc x m).proto ≠ .start
+      rw [oldProto]
+      exact phase_ne_start_of_synReceived _ _ _ priorPhase
+    · intro t c impossible
+      change (.report x.t (.abandoned octets) : Entry Msg) = .user t c at impossible
+      cases impossible
+    · intro ev impossible
+      change (none : Option Event) = some ev at impossible
+      cases impossible
+  have tailCurrent : current (init ++ [after, next])
+      (total init + inc.own.length + 1 + 1) = some (next, next.carried) := by
+    have new := TcpLayerTopTimersTickShared.current_reincarnate_new
+      (extendMany inc [.entry (.received x m)]) next (.entry report) init
+    have afterEq : extendLast (extendMany inc [.entry (.received x m)]) (.entry report) = after := by
+      simp [after, endIncWith, extendMany, extendLast, List.append_assoc]
+    rw [extendMany_own_length, List.length_singleton, afterEq] at new
+    simpa only [Nat.add_assoc] using new
+  obtain ⟨_, listens, _, _, waits, _, _⟩ := matched.syn_recv_listen_carried state passive notReopened
+  have nextListen : TcpProtoSpec.HostForm.listens next.carried = true := by
+    rw [show next.carried = _ from listenNext_carried matched state x m]
+    exact listens
+  have nextProto : proj (entries next.carried) = [] := by
+    have same := listenNext_proto matched state passive notReopened x m
+    change proj (entries (next.carried ++ [])) = [] at same
+    simpa only [List.append_nil] using same
+  have built := TcpLayerTopTimersTickReturnReads.hostReads_append_reincarnate_entries_of_mid_tcbs
+    (c_new := next) reads matched.in_names oldRecord rfl [.received x m] report time
+    (by intro e he; simp only [List.singleton_append, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he;
+        rcases he with rfl | rfl <;> rfl)
+    (by
+      intro e he
+      simp only [List.singleton_append, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl
+      · unfold TagOk Fits tickTag
+        refine ⟨fun q hq => (Option.some.inj hq).symm, fun _ => rfl, ?_, trivial⟩
+        intro lp rp la fields
+        simp only [Ev.ends, Option.some.injEq, Prod.mk.injEq] at fields
+        obtain ⟨rfl, rfl, rfl⟩ := fields
+        exact fits
+      · exact tagOk_tickTag (by trivial))
+    (by intro e he; simp only [List.singleton_append, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he;
+        rcases he with rfl | rfl <;> rfl)
+    (passive_reset_prefix_tcbs init inc (awaitsAt nm (toHostLog l)) x m action)
+    rfl rfl (listenNext_not_ended matched state passive notReopened x m) follows
+    (by
+      intro _
+      have absent : ¬ ∃ aw, awaitsAt nm (toHostLog l) = some aw ∧ otherListenerAt cs (toHostLog l) nm aw := by
+        rintro ⟨aw, wait, overlap⟩
+        exact free aw wait overlap
+      refine ⟨⟨?_, fun h => (absent h).elim⟩, ⟨fun _ => absent, fun _ => rfl⟩⟩
+      intro impossible
+      change Start.listen = Start.fresh at impossible
+      cases impossible)
+    (by
+      intro j tag atTag
+      cases j with
+      | zero =>
+        simp only [List.singleton_append, List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at atTag
+        subst tag
+        simp only [List.take_zero, List.map_nil, List.append_nil]
+        change EvOk final (toHostLog l) (.conn nm (tickTag inc.pair (.received x m)))
+        simp only [EvOk, tickTag]
+        rw [heldBefore, pair]
+        refine ⟨.tcb inc.pair, dispatch, ?_, fun _ impossible => by cases impossible⟩
+        change (recordAt final (toHostLog l) nm).tcbs = [inc.pair]
+        rw [records, holds]
+      | succ j =>
+        cases j with
+        | zero =>
+          simp [List.singleton_append] at atTag
+          subst tag
+          trivial
+        | succ j => simp [List.singleton_append] at atTag)
+    (by
+      intro aw member
+      exact free aw (TcpLayerTopTimersTickShared.stateOf_listening_eq member))
+    (by
+      intro p member
+      have hm : p ∈ (stateOf (init ++ [after, next])
+          (total init + inc.own.length + 1 + 1) (awaitsAt nm (toHostLog l))).tcbs := member
+      unfold stateOf at hm
+      rw [tailCurrent] at hm
+      simp [nextProto, nextListen, waits, show ended ([] : List Event) = false from rfl,
+        show phase next.agreed [] = .start from rfl] at hm)
+    endOk nextOk reopens
+  rw [toHostLog_append]
+  exact built
+
+/-- All bytes still in the send ring are queued while SYN-RECEIVED has sent
+at most its SYN,ACK. -/
+theorem queued_of_synRecvMax {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (state : row.state = .SynReceived)
+    (sendMax : row.send.max.val ≤ row.send.iss.val + 1) :
+    queued inc.agreed (entries inc.log) = row.send_buffer.len.val := by
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have maxText : row.send.max.val ≤ textStart row :=
+    Nat.le_trans sendMax (Nat.le_max_right _ _)
+  rw [queued, matched.written_eq four, Nat.max_eq_right maxText]
+  omega
+
+/-- The native saturating report still covers all SEND bytes dropped by this reset. -/
+theorem abandoned_total_covers_queue {B E : Type} (row : conn.Conn B E) :
+    row.send_buffer.len.val ≤
+      (core.num.U64.saturating_add row.reports.abandoned
+        (UScalar.cast .U64 row.send_buffer.len)).val := by
+  rw [core.num.U64.saturating_add_val_eq, TcpLayerScoreboard.cast_usize_u64]
+  apply Nat.le_min.mpr
+  constructor
+  · have bound := (UScalar.cast .U64 row.send_buffer.len).hBounds
+    rw [TcpLayerScoreboard.cast_usize_u64] at bound
+    rw [UScalar.max_def]
+    change row.send_buffer.len.val ≤ 2 ^ 64 - 1
+    change row.send_buffer.len.val < 2 ^ 64 at bound
+    omega
+  · omega
+
+/-- The report immediately following the reset has the required cause and byte count. -/
+theorem abandoned_report_response {M : Type} (a : Agreed) (tr : List (Entry M))
+    (x : Rx) (m : RecvMore) (octets : Nat)
+    (action : x.d.action = .toListen) (rst : x.seg.header.flags.rst = true)
+    (positive : 0 < queued a tr) (covers : queued a tr ≤ octets) :
+    let before := tr ++ [.received x m]
+    let after := before ++ [.report x.t (.abandoned octets)]
+    ∃ j x' m', inResponse after j before.length = true ∧
+      before[j]? = some (.received x' m') ∧ x'.d.action = .toListen ∧
+      x'.seg.header.flags.rst = true ∧ 0 < queued a (before.take j) ∧
+      queued a (before.take j) ≤ octets := by
+  intro before after
+  have len : before.length = tr.length + 1 := by simp [before]
+  refine ⟨tr.length, x, m, by rw [len]; exact inResponse_next _ _, by simp [before], action, rst, ?_, ?_⟩
+  · simpa only [before, List.take_left] using positive
+  · simpa only [before, List.take_left] using covers
+
+/-- Append the report to the ended passive connection's receive trace. -/
+theorem endpointTrace_abandoned_report {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
+    (x : Rx) (m : RecvMore) (octets : Nat)
+    (action : x.d.action = .toListen) (rst : x.seg.header.flags.rst = true)
+    (positive : 0 < queued a tr) (covers : queued a tr ≤ octets)
+    (time : ∀ e ∈ tr, e.time ≤ x.t)
+    (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened)
+    (noPending : NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ [.received x m, .report x.t (.abandoned octets)]) reopened := by
+  let before := tr ++ [Entry.received x m]
+  have len : before.length = tr.length + 1 := by simp [before]
+  have tailIndex {i : Nat} (hi : i + 1 = before.length) : i = tr.length := by omega
+  have tail : before[tr.length]? = some (.received x m) := by simp [before]
+  have valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (before ++ [.report x.t (.abandoned octets)]) reopened := by
+    apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
+      (Or.inr (Or.inr ⟨x.t, .abandoned octets, rfl⟩)) receive
+    · intro e he
+      rcases List.mem_append.mp he with he | he
+      · exact time e he
+      · rw [List.mem_singleton] at he
+        subst e
+        exact Nat.le_refl _
+    · intro i hi
+      obtain rfl := tailIndex hi
+      refine ⟨?_, ?_⟩
+      · intro y my found reset
+        rw [tail] at found
+        obtain ⟨rfl, rfl⟩ := Entry.received.inj (Option.some.inj found)
+        rw [action] at reset
+        cases reset
+      · intro _ _ found _
+        rw [tail] at found
+        cases found
+    · intro i _ _ hi found
+      obtain rfl := tailIndex hi
+      rw [tail] at found
+      cases found
+    · intro i _ hi found
+      obtain rfl := tailIndex hi
+      rw [tail] at found
+      cases found
+    · exact noPending.2.2.2.2.1
+    · exact noPending.2.2.2.2.2.2.2.2.2.2.1
+    · intro i _ hi found
+      obtain rfl := tailIndex hi
+      rw [tail] at found
+      cases found
+    · intro _ _ impossible
+      cases impossible
+    · intro _ _ impossible
+      cases impossible
+    · intro _ _ impossible
+      cases impossible
+    · intro _ _ impossible
+      cases impossible
+    · intro _ _ impossible
+      cases impossible
+    · intro _ _ _ _ impossible
+      cases impossible
+    · intro t report actual
+      obtain ⟨rfl, rfl⟩ := Entry.report.inj actual
+      exact abandoned_report_response a tr x m octets action rst positive covers
+  simpa [before, List.append_assoc] using valid
+
+open TcpLayerTopTimersTickReads (extendMany extendMany_log) in
+open TcpLayerTopTimersTickReturnReads (endIncWith) in
+/-- The validated reset and its report belong to the same ended incarnation. -/
+theorem endInc_passive_reset_report_ok {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    (inc : Inc Msg) (x : Rx) (m : RecvMore) (octets : Nat)
+    (action : x.d.action = .toListen) (rst : x.seg.header.flags.rst = true)
+    (positive : 0 < queued inc.agreed (entries inc.log))
+    (covers : queued inc.agreed (entries inc.log) ≤ octets)
+    (time : ∀ e ∈ entries inc.log, e.time ≤ x.t)
+    (receive : (endInc inc x m).Ok cfgOf secret tolPpm cfg)
+    (noPending : NoPendingEndpointObligations cfg inc.agreed
+      (entries (endInc inc x m).log) inc.start.isReopened) :
+    (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok cfgOf secret tolPpm cfg := by
+  let endedRow := endIncWith inc [.received x m] (.report x.t (.abandoned octets))
+  obtain ⟨net, network, oldOwn, oldTrace⟩ := receive
+  refine ⟨net, network, ?_, ?_⟩
+  · intro e member
+    change e ∈ inc.own ++ [.entry (.received x m), .entry (.report x.t (.abandoned octets))] at member
+    rw [show inc.own ++ [.entry (.received x m), .entry (.report x.t (.abandoned octets))] =
+      (endInc inc x m).own ++ [.entry (.report x.t (.abandoned octets))] by
+        simp [endInc, List.append_assoc]] at member
+    rcases List.mem_append.mp member with old | new
+    · exact oldOwn e old
+    · rw [List.mem_singleton] at new
+      subst e
+      trivial
+  · have original : entries (endInc inc x m).log = entries inc.log ++ [.received x m] := by
+      change entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) = _
+      rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
+      rfl
+    rw [original] at noPending oldTrace
+    change EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
+      (entries endedRow.log) inc.start.isReopened
+    have finished : entries endedRow.log =
+        entries inc.log ++ [.received x m, .report x.t (.abandoned octets)] := by
+      change entries (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).log = _
+      rw [endIncWith, extendMany_log, TcpLayerTopDataRfc.entries_append]
+      rfl
+    rw [finished]
+    exact endpointTrace_abandoned_report x m octets action rst positive covers time oldTrace noPending
+
+/-- Replacing the abandoned-SEND total preserves all other report kinds. -/
+theorem rowPendingReports_replace_abandoned {B E : Type} (row : conn.Conn B E) (amount : U64)
+    (positive : 0 < amount.val) (r : Report) :
+    r ∈ rowPendingReports { row with reports := { row.reports with abandoned := amount, pending := true } } ↔
+      r = .abandoned amount.val ∨ (r ∈ rowPendingReports row ∧ ¬ ∃ n, r = .abandoned n) := by
+  have splitReports (c : conn.Conn B E) :
+      rowPendingReports c = rowPendingReports { c with reports.abandoned := 0#u64 } ++
+        (if 0 < c.reports.abandoned.val then [.abandoned c.reports.abandoned.val] else []) := by
+    cases hc : c.reports.close <;> simp [rowPendingReports, hc, List.append_assoc]
+  have oldReport (n : Nat) :
+      Report.abandoned n ∉ rowPendingReports { row with reports.abandoned := 0#u64 } := by
+    cases hc : row.reports.close <;> cases hu : row.reports.urgent <;>
+      cases hi : row.reports.icmp.active <;> cases hr : row.reports.r1 <;>
+      simp [rowPendingReports, hc, hu, hi, hr]
+  let newRow : conn.Conn B E := { row with reports := { row.reports with abandoned := amount, pending := true } }
+  have newShape : rowPendingReports newRow =
+      rowPendingReports { row with reports.abandoned := 0#u64 } ++ [.abandoned amount.val] := by
+    rw [splitReports newRow]
+    change rowPendingReports { row with reports.abandoned := 0#u64 } ++
+      (if 0 < amount.val then [.abandoned amount.val] else []) = _
+    rw [ite_eq_left positive]
+  change r ∈ rowPendingReports newRow ↔ _
+  rw [newShape, splitReports row]
+  by_cases abandoned : ∃ n, r = .abandoned n
+  · obtain ⟨n, rfl⟩ := abandoned
+    simp [List.mem_append, oldReport]
+  · have different (n : Nat) : r ≠ .abandoned n := fun eq => abandoned ⟨n, eq⟩
+    by_cases oldPositive : 0 < row.reports.abandoned.val <;>
+      simp [List.mem_append, abandoned, different, oldPositive]
+
+open TcpLayerTopCloseReports in
+/-- Queueing the new total replaces any earlier abandoned-SEND report for this record. -/
+theorem upsertReport_abandoned_spec (prs : List (Nat × Report)) (nm octets : Nat)
+    (nodup : prs.Nodup) (unique : NoDupSlot prs) :
+    (upsertReport prs nm (.abandoned octets)).Nodup ∧
+      ∀ n r, (n, r) ∈ upsertReport prs nm (.abandoned octets) ↔
+        (n = nm ∧ r = .abandoned octets) ∨
+        ((n, r) ∈ prs ∧ ¬ (n = nm ∧ ∃ old, r = .abandoned old)) := by
+  have same (r : Report) :
+      sameReportSlot r (.abandoned octets) = true ↔ ∃ old, r = .abandoned old := by
+    cases r <;> simp [sameReportSlot]
+  rcases upsertReport_cases prs nm (.abandoned octets) with
+    ⟨absent, perm⟩ | ⟨old, tail, before, oldSlot, after⟩
+  · refine ⟨perm.nodup_iff.mpr (List.nodup_cons.mpr ⟨?_, nodup⟩), fun n r => ?_⟩
+    · exact fun member => absent _ member ⟨rfl, rfl⟩
+    · rw [perm.mem_iff, List.mem_cons, Prod.mk.injEq]
+      exact or_congr Iff.rfl ⟨fun member => ⟨member, fun ⟨atName, slot⟩ =>
+        absent (n, r) member ⟨atName, (same r).mpr slot⟩⟩, And.left⟩
+  · have tailUnique := noDupSlot_perm before unique
+    rw [NoDupSlot, List.pairwise_cons] at tailUnique
+    have absent : ∀ p ∈ tail, ¬ (p.1 = nm ∧ sameReportSlot p.2 (.abandoned octets) = true) := by
+      rintro p member ⟨atName, slot⟩
+      exact tailUnique.1 p member ⟨atName.symm, sameReportSlot_trans oldSlot (sameReportSlot_symm slot)⟩
+    have nodupTail := (List.nodup_cons.mp (before.nodup_iff.mp nodup)).2
+    refine ⟨after.nodup_iff.mpr (List.nodup_cons.mpr ⟨?_, nodupTail⟩), fun n r => ?_⟩
+    · exact fun member => absent _ member ⟨rfl, rfl⟩
+    · rw [after.mem_iff, before.mem_iff]
+      simp only [List.mem_cons, Prod.mk.injEq]
+      apply or_congr Iff.rfl
+      constructor
+      · intro member
+        exact ⟨Or.inr member, fun ⟨atName, slot⟩ =>
+          absent (n, r) member ⟨atName, (same r).mpr slot⟩⟩
+      · rintro ⟨⟨rfl, rfl⟩ | member, different⟩
+        · exact (different ⟨rfl, (same _).mp oldSlot⟩).elim
+        · exact member
+
+open TcpLayerTopCloseReports in
+/-- The reset queues or coalesces the abandoned report on exactly the selected record. -/
+theorem pendingReports_passive_reset {B E : Type} {l : List (CallsEv Msg)}
+    (nm : Nat) (inc : Inc Msg) (x : Rx) (m : RecvMore)
+    (row after : conn.Conn B E) (amount : U64)
+    (positive : 0 < amount.val)
+    (reported : after.reports = { row.reports with abandoned := amount, pending := true })
+    (prs : List (Nat × Report)) (before : pendingReports l = some prs)
+    (nodup : prs.Nodup) (unique : NoDupSlot prs)
+    (own : ∀ r, (nm, r) ∈ prs ↔ r ∈ rowPendingReports row) :
+    ∃ next, pendingReports (l ++ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned amount.val)])
+        = some next ∧ next.Nodup ∧
+      ∀ n r, (n, r) ∈ next ↔ ((n, r) ∈ prs ∧ n ≠ nm) ∨
+        (n = nm ∧ r ∈ rowPendingReports after) := by
+  obtain ⟨nextNodup, members⟩ := upsertReport_abandoned_spec prs nm amount.val nodup unique
+  refine ⟨upsertReport prs nm (.abandoned amount.val), ?_, nextNodup, fun n r => ?_⟩
+  · unfold pendingReports at before ⊢
+    rw [pendingReportsFrom_append, before]
+    rfl
+  · have afterReports : rowPendingReports after =
+        rowPendingReports { row with reports := { row.reports with abandoned := amount, pending := true } } := by
+      unfold rowPendingReports
+      rw [reported]
+    rw [members, afterReports, rowPendingReports_replace_abandoned row amount positive r]
+    by_cases selected : n = nm
+    · subst n
+      rw [own]
+      simp
+    · simp [selected]
 
 /-! ## `IncReopens` with the ended log and the next one -/
 
