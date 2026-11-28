@@ -231,11 +231,12 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
             lt32 y (sndState a (proj tr ++ [.received x])).una = true) ∧
           r = x.t - s.t ∧ sentOnce a tr i s) ∨
-       (tsOkNow a (proj tr) = true ∧
+       (tsOkNow a (proj tr ++ [.received x]) = true ∧
         ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat)))
     (hrtt_none : rtt = none →
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
         streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
+        RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
         ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
           lt32 y (sndState a (proj tr ++ [.received x])).una = true))
     (hurg_some : ∀ n, urg = some n →
@@ -274,6 +275,12 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     dsimp only [tr']; rw [hsuf_eq]
     rw [List.take_append, List.take_of_length_le (by omega)]
     simp
+  have hsamp_rx : ∀ i, RttSamplingPossible a tr' i tr.length →
+      RttSamplingPossible a (tr ++ [.received x m]) i tr.length := fun i h => by
+    have hsplit : tr' = (tr ++ [.received x m]) ++ estTail M x.t rtt cg urg := by
+      dsimp only [tr']; rw [hsuf_eq]; simp
+    rw [hsplit] at h
+    exact (rttSamplingPossible_append a _ _ i tr.length (by simp)).mp h
   have hno_ep := lossEpisode_none_of_no_lossDetected (a := a) hno_loss
   have hrepairs_f : repairs a tr x = false := by
     unfold repairs
@@ -566,7 +573,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           rw [take_append_le tr _ (by omega)] at hss
           rw [htk_tr] at honce hout
           rw [htk_tr1, proj_snoc_rx] at hout
-          exact hrtt_none hrtt_eq i s n hij hi hss honce hout
+          exact hrtt_none hrtt_eq i s n hij hi hss honce (hsamp_rx i hsampling) hout
     -- R1Ok
     · intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
@@ -1319,7 +1326,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           rw [take_append_le tr _ (by omega)] at hss
           rw [htk_tr] at honce hout
           rw [htk_tr1, proj_snoc_rx] at hout
-          exact hrtt_none hrtt_eq i s n hij hi hss honce hout
+          exact hrtt_none hrtt_eq i s n hij hi hss honce (hsamp_rx i hsampling) hout
     -- 11. userTimeout timerExpired
     · intro i ti hi hexp
       have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.1 ti)

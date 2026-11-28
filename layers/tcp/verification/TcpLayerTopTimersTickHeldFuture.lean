@@ -632,6 +632,10 @@ theorem rowRecords_of_held_future
         exact old)
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => hstate ▸ four)
         hrtt rfl)
+      (fun old => by
+        unfold TcpLayerTopRowRecovery.KarnAfter at old ⊢
+        rw [hstate, hagreed, hkarn, hsend]
+        exact old)
       hlastSend (by rw [hsacked]) rfl (by simp) (by simp) (by simp) id
       (by rw [hrecv]) (by rw [hrecv]) (by rw [hrecv]) (by rw [hreopen]) hfinAckOwed
       hlastAck hoffer (congrArg conn.SendCold.ts_bytes hsendCold)

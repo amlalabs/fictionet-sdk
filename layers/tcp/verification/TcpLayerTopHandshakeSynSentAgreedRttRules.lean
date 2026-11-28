@@ -232,8 +232,23 @@ theorem timeoutResendOk_agreed_noProc {tr : List (Entry Message)} (h : NoProc (p
 theorem rttSamplesOk_agreed_noProc {tr : List (Entry Message)} (h : NoProc (proj tr))
     (H : RttSamplesOk a tr) : RttSamplesOk a' tr := by
   unfold RttSamplesOk at H ⊢
+  intro k t r hk
+  obtain ⟨j, x, m, hjk, htrig, hnr, hacks, hdisj⟩ := H k t r hk
+  have hmem : Entry.received x m ∈ tr :=
+    List.mem_of_mem_take (List.mem_of_getElem? (lastTrigger_getElem? htrig))
+  have hnp : NoProc (proj (tr.take j) ++ [.received x]) := fun r hr => by
+    rw [rxs_append'] at hr
+    rcases List.mem_append.mp hr with hr | hr
+    · exact noProc_take h j r hr
+    · simp only [rxs, List.filterMap_cons, List.filterMap_nil, Event.rx?, List.mem_singleton] at hr
+      rw [hr]
+      exact h x (by
+        simp only [rxs, proj, List.mem_filterMap]
+        exact ⟨.received x, ⟨.received x m, hmem, rfl⟩, rfl⟩)
+  rw [tsOkNow_noProc' a a' hnp] at hdisj
+  refine ⟨j, x, m, hjk, htrig, hnr, ?_⟩
   simpa only [take_acksNew a a' h, take_streamSend a a' h, take_sndState a a' h,
-    take_sndState_snoc a a' h, take_sentOnce a a' h, take_tsOkNow a a' h] using H
+    take_sndState_snoc a a' h, take_sentOnce a a' h] using And.intro hacks hdisj
 
 theorem rttSamplingPossible_noProc {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (i j : Nat) :

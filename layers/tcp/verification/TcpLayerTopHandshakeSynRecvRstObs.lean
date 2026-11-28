@@ -38,14 +38,15 @@ structure QuietRst (x : Tx) : Prop where
   ect : x.ect = false
 
 theorem quietRst_replyRst (net : Network) (sIn : Segment) (t : Nat) (stamp : Option UInt32)
-    (held : UInt32 → Bool) : QuietRst (replyRstTx net sIn t stamp held) := by
-  obtain ⟨hrst, hsyn, -, hfin, -, -, -, -⟩ := replyRstTx_flags net sIn t stamp held
-  exact ⟨hrst, hsyn, hfin, (replyRstTx_fields net sIn t stamp held).2.2.2.2.2.2.2.2, rfl⟩
+    (held : UInt32 → Bool) (tsval : UInt32 := 0) :
+    QuietRst (replyRstTx net sIn t stamp held (tsval := tsval)) := by
+  obtain ⟨hrst, hsyn, -, hfin, -, -, -, -⟩ := replyRstTx_flags net sIn t stamp held (tsval := tsval)
+  exact ⟨hrst, hsyn, hfin, (replyRstTx_fields net sIn t stamp held (tsval := tsval)).2.2.2.2.2.2.2.2, rfl⟩
 
 theorem quietRst_rstTx (net : Network) (sIn : Segment) (t : Nat) (stamp : Option UInt32)
-    (held : UInt32 → Bool) : QuietRst (rstTx net sIn t stamp held) := by
-  obtain ⟨hrst, hsyn, -, hfin, -, -, -, -⟩ := rstTx_flags net sIn t stamp held
-  exact ⟨hrst, hsyn, hfin, (rstTx_fields net sIn t stamp held).2.2.2.2.2, rfl⟩
+    (held : UInt32 → Bool) (tsval : UInt32 := 0) : QuietRst (rstTx net sIn t stamp held (tsval := tsval)) := by
+  obtain ⟨hrst, hsyn, -, hfin, -, -, -, -⟩ := rstTx_flags net sIn t stamp held (tsval := tsval)
+  exact ⟨hrst, hsyn, hfin, (rstTx_fields net sIn t stamp held (tsval := tsval)).2.2.2.2.2, rfl⟩
 
 /-- The positions a reset declares held: the queued ones but the FIN's
 (`SendRules`: a held position is queued and not the FIN). -/
