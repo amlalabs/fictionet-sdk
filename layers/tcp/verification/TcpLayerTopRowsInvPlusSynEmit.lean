@@ -63,7 +63,8 @@ theorem bytesSent_snoc_sent_zero {p : List Event} {tx : Tx} (noText : tx.seg.dat
 no text) keeps `SynSentFresh`, given the fields `SentCorePreserved` does not name
 (the delayed-ACK timer, the unacknowledged count, RCV.WND's edge, the timestamp
 byte count and its clock, the previous loss end, the ECN echo and timer hold, the
-zero-window probe clock) and our SYN (`ourSyn`). -/
+zero-window probe clock), our SYN (`ourSyn`), `recover` at the ISS (`recover`) and
+the first-segment handoff once the SYN is out (`handoff`). -/
 theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx}
     {more : SendMore}
     (old : row.state = .SynSent → SynSentFresh row inc)
@@ -77,7 +78,10 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (ece : row'.ecn.ece_owed = row.ecn.ece_owed) (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since)
-    (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx])) :
+    (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx]))
+    (recover : row.congestion.recover = row.send.iss → row'.congestion.recover = row'.send.iss)
+    (handoff : (row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None) →
+      row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None) :
     row'.state = .SynSent →
       SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro st
@@ -106,7 +110,7 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     (fun o => by rw [proto]; exact ourSyn o)
     (by show row'.incarnation.agreed.ecn = row.incarnation.agreed.ecn; rw [hcore.agreed_eq])
     (by show row'.incarnation.opened = row.incarnation.opened; exact hcore.opened_eq)
-    st
+    recover handoff st
 
 end
 

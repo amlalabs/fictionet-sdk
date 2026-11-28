@@ -643,7 +643,8 @@ private theorem synSentFresh_of_unchanged {row row' : conn.Conn Bf Rn} {inc : In
     (hrcold : row'.recv_cold = row.recv_cold)
     (hretrans : row'.retrans = row.retrans)
     (hackT : row'.timers.ack = row.timers.ack)
-    (hopen : row'.opened = row.opened) :
+    (hopen : row'.opened = row.opened)
+    (hcong : row'.congestion = row.congestion) :
     SynSentFresh row' inc where
   ack_far := by rw [hackT]; exact h.ack_far
   unacked_zero := by rw [hrecv]; exact h.unacked_zero
@@ -662,6 +663,8 @@ private theorem synSentFresh_of_unchanged {row row' : conn.Conn Bf Rn} {inc : In
   our_syn := by unfold OurSynIss; rw [hsend]; exact h.our_syn
   ecn_off := by rw [hag]; exact h.ecn_off
   active := by rw [hopen]; exact h.active
+  recover_iss := by rw [hcong, hsend]; exact h.recover_iss
+  handoff_sent := by rw [hsend, hretrans]; exact h.handoff_sent
 
 private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowReads row inc)
@@ -684,7 +687,8 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
     (hpent : row'.reopen = row.reopen)
     (hack : row'.ack_owed = row.ack_owed)
     (hlastAck : row'.last_ack_sent = row.last_ack_sent)
-    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
+    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (hcong : row'.congestion = row.congestion) :
     RowReads row' inc where
   ka_off_probes := fun four hfar => by
     rw [hst] at four; rw [hka] at hfar; rw [hprobes]; exact h.ka_off_probes four hfar
@@ -701,7 +705,7 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
   syn_sent := fun hs => by
     rw [hst] at hs
     exact synSentFresh_of_unchanged (h.syn_sent hs) hnow hag hece hhold hsend hscold hrecv hrcold
-      hretrans hackT hopen
+      hretrans hackT hopen hcong
   probe_sync := fun four => by
     rw [hst] at four; rw [hretrans, hpa]; exact h.probe_sync four
   crossing_taken := fun hsr hp hcr => by
@@ -768,7 +772,7 @@ private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc 
     RowRecords (runsLaw laws) row' inc :=
   ⟨rowRecovery_of_unchanged h.1 hst hag hsend hscold hretrans hcong hkarn hrtt hlastSend,
     rowReads_of_unchanged h.2.1 hst hka hprobes hag hece hhold hretrans hnow hchal hackT hsend
-      hscold hrecv hrcold hpa hopen hpent hack hlastAck hoffer,
+      hscold hrecv hrcold hpa hopen hpent hack hlastAck hoffer hcong,
     h.2.2.1.of_same (fun f l => ⟨hst ▸ f, hst ▸ l⟩) (congrArg conn.Ends.network hends)
       (congrArg conn.SendCold.path_mss hscold) (congrArg congestion.Congestion.mss hcong)
       (congrArg conn.Agreed.stamps hag) (fun _ => rfl),

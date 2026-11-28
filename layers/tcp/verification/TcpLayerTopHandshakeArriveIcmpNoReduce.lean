@@ -1616,7 +1616,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]) (by rw [hshape])
         (fun ourSyn => TcpLayerTopRowReads.ourSynIss_of_same ourSyn
           (by rw [hshape]) (by rw [hshape]) htx)
-        (by rw [hshape]) (by rw [hshape]) st)
+        (by rw [hshape]) (by rw [hshape])
+        (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) st)
       (fun hold => TcpLayerTopRowReads.probeSync_of_same hold (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by unfold TcpLayerTopRowReads.effProbeAny; rw [hag, hproto]))
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old (by rw [hshape]) (by rw [hshape])

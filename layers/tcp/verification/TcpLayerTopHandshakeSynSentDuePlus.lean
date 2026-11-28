@@ -223,7 +223,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl rfl hle_now rfl
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
-        rfl rfl st)
+        rfl rfl id id st)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
@@ -231,7 +231,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         rfl rfl rfl rfl rfl hle_now rfl
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
-          rfl rfl st)
+          rfl rfl id id st)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
         rfl rfl rfl rfl
 
@@ -509,6 +509,15 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
         hstamps_eq hprobe_since
         (fun hos => TcpLayerTopRowReads.ourSynIss_of_same hos hiss hsmax (by rw [hproto_eq]))
         hecn_eq (keptParts .opened (by decide))
+        (fun _ => by
+          -- the RTO sets `recover` to SND.MAX - 1, and SYN-SENT has SND.MAX = ISS + 1
+          have h0 := hcong.2.2.1
+          have hmax1 := ((hinv.pre_sync_clean).2.2 hss).2.2.1
+          have hiv := congrArg UScalar.val hunaEqIss
+          rw [hiss]
+          apply UScalar.eq_of_val_eq
+          omega)
+        (TcpLayerTopRowReads.handoffSent_of_same hiss hsmax fields.handoff_eq)
     exact
       { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
           (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
