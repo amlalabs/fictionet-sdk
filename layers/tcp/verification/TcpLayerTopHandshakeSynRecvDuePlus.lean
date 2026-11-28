@@ -939,12 +939,10 @@ theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     have := (hR.1 (slotRecordId slot row) hm.in_names).2.1
     rw [hcs] at this
     exact this
-  have hfol := TcpLayerTopHandshakeSynRecvEndNextRestoreSlot.linked_last_follows none pre prev inc hlk
-  obtain ⟨y, _, my, hlastp, _⟩ : ∃ y z my, prev.log.getLast? = some (.entry (.received y my)) ∧
-      inc.carried = reopenCarried prev.log z my := by
-    have h3 := hfol.2.2
-    rw [show inc.toConn.start = .reopened from hreop] at h3
-    exact h3
+  have follows := TcpLayerTopHandshakeSynRecvEndNextRestoreSlot.linked_last_follows none pre prev inc hlk
+  have reopenFields := follows.2.2
+  rw [show inc.toConn.start = .reopened from hreop] at reopenFields
+  obtain ⟨y, _, my, hlastp, _, _⟩ := reopenFields
   have hJ : proj (entries prev.log.dropLast) = prev.proto.dropLast :=
     TcpLayerTopHandshakeSynRecvResumed.proj_entries_dropLast_rx prev.log y my hlastp
   unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
