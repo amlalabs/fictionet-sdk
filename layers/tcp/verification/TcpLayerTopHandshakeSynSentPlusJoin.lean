@@ -2966,8 +2966,6 @@ private theorem crossing_recovery_unsent {B E : Type}
         (TcpLayerTopHandshakeSynSentCrossingCompose.crossing_last_send_native bR bM eR eM row clock
           mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound state
           after run) (by
-        change TcpLayerTopRowRecovery.lastTextSendAt
-          (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = _
         unfold TcpLayerTopRowRecovery.lastTextSendAt
         rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,
           TcpLayerTopHandshakeListenSynTrace.proj_append_entry]
