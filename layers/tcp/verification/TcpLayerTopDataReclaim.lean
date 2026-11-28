@@ -780,7 +780,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hcub hpc
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
           (match e' with
-           | .lossDetected _ _ | .timerExpired _ => False
+           | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
            | .congestion _ c' =>
                reactionEnd tr i ≤ j →
                ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -812,7 +812,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       rw [hre_eq] at hmid ⊢
       have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
           (match e' with
-           | .lossDetected _ _ | .timerExpired _ => False
+           | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
            | .congestion _ c' =>
                reactionEnd tr i ≤ k →
                ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

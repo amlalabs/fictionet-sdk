@@ -1449,7 +1449,7 @@ theorem restart_after_idle_repair_ne_repairHistory {B E : Type}
     omega
   have hprem : ∀ k, j < k → k < (tr ++ [eIdle]).length → ∀ e', (tr ++ [eIdle])[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd (tr ++ [eIdle]) j ≤ k →
            ∀ pc', congestionNow ((tr ++ [eIdle]).take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -2076,7 +2076,7 @@ theorem endpointTraceUntimed_snoc_idleCongestion
           rw [hre_eq] at hrek hmid
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
               (match e' with
-               | .lossDetected _ _ | .timerExpired _ => False
+               | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                | .congestion _ c' => reactionEnd tr i ≤ j → ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
                | _ => True) := by
             intro j hij hjk e' hj
@@ -2116,7 +2116,7 @@ theorem endpointTraceUntimed_snoc_idleCongestion
           rw [range_filter_snoc_false_local tr.length _ (by simp; omega)]
           have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
               (match e' with
-               | .lossDetected _ _ | .timerExpired _ => False
+               | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                | .congestion _ c' => reactionEnd tr i ≤ k → ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
                | _ => True) := by
             intro k hik hkh e' hk
@@ -2135,7 +2135,7 @@ theorem endpointTraceUntimed_snoc_idleCongestion
         · rw [hre_succ] at hmid ⊢
           have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
               (match e' with
-               | .lossDetected _ _ | .timerExpired _ => False
+               | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                | .congestion _ c' => reactionEnd tr i ≤ k → ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
                | _ => True) := by
             intro k hik hkh e' hk
@@ -2607,7 +2607,7 @@ private theorem repairHist_append_idleCongestion {Bf Rn : Type}
     rwa [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep
   have hprem' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

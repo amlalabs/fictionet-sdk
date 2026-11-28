@@ -836,7 +836,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
           rw [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt] at hrek
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
               (match e' with
-               | .lossDetected _ _ | .timerExpired _ => False
+               | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                | .congestion _ c' =>
                    reactionEnd tr i ≤ j →
                    ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -885,7 +885,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         rw [range_filter_append2 (by simp; omega) (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
