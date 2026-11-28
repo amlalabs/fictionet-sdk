@@ -152,12 +152,11 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
     cases hen : agreedRow.incarnation.ecn.enabled <;>
       cases hb4 : ((seg.flags &&& arrive.ECE) != 0#u8) <;>
       cases hb5 : ((seg.flags &&& arrive.CWR) != 0#u8) <;>
-      simp only [hen, hb4, hb5, accepts] at hagreed ⊢ <;>
+      simp only [hen, hb4, hb5] at hagreed ⊢ <;>
       simp at hagreed ⊢ <;>
       exact hagreed.symm
   subst hagreed'
   obtain ⟨masked, hmasked, h⟩ := bind_ok_inv h
-  simp only [accepts, ↓reduceIte] at h
   obtain ⟨ack1, hack1, h⟩ := bind_ok_inv h
   obtain ⟨next, hnext, h⟩ := bind_ok_inv h
   obtain ⟨acked, hacked, h⟩ := bind_ok_inv h
@@ -735,7 +734,6 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
         | (intro hh; exact absurd (hh accLt) (Nat.not_lt.mpr accLe))
         | (intro hh; rcases hh with hh | hh <;> omega)
   refine (bind_eq_of_ok hmasked).trans ?_
-  simp only [accepts, ↓reduceIte]
   refine (bind_eq_of_ok (v := ack) hack1).trans ?_
   refine (bind_eq_of_ok (v := next) ?_).trans ?_
   · by_cases hc : agreedRow.incarnation.send.next < ack <;> simp [next, hc]
