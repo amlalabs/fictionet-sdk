@@ -94,7 +94,7 @@ def arrive.Conn.handle_ece
                         self.incarnation.ecn
                           with
                           cwr_owed := true,
-                          reduced_until := self.incarnation.send.max,
+                          reduced_until := data_end,
                           timer_hold := true
                       }
                 }
@@ -120,7 +120,7 @@ def arrive.Conn.handle_ece
                           self.incarnation.ecn
                             with
                             cwr_owed := true,
-                            reduced_until := self.incarnation.send.max,
+                            reduced_until := data_end,
                             timer_hold := true
                         }
                   }
@@ -139,7 +139,7 @@ def arrive.Conn.handle_ece
                           self.incarnation.ecn
                             with
                             cwr_owed := true,
-                            reduced_until := self.incarnation.send.max,
+                            reduced_until := data_end,
                             timer_hold := true
                         }
                   }
@@ -229,8 +229,7 @@ def arrive.Conn.handle_ece
                     {
                       self.incarnation.ecn
                         with
-                        cwr_owed := true,
-                        reduced_until := self.incarnation.send.max
+                        cwr_owed := true, reduced_until := data_end
                     },
                   cc := c
               }

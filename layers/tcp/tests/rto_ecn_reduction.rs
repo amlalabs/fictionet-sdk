@@ -212,8 +212,7 @@ fn ece_after_zero_window_timeout_does_not_cut_again() {
     assert!(!after.ecn.cwr_owed);
 }
 
-#[test]
-fn ece_after_fin_only_does_not_cut_the_previous_data_window() {
+fn check_fin_only_ece(first_ack_flags: u8) {
     let mut a = host(1 << 16, 9);
     let mut out = vec![0u8; 70000];
     a.connect(
@@ -250,12 +249,16 @@ fn ece_after_fin_only_does_not_cut_the_previous_data_window() {
         &mut out,
         peer_iss + 1,
         data_end,
-        ACK | ECE,
+        first_ack_flags,
         u16::MAX,
         4,
     );
     let first = &a.rows[0].incarnation;
-    assert_eq!(first.ecn.reduced_until, data_end);
+    if first_ack_flags & ECE == 0 {
+        assert!(first.ecn.reduced_until < data_end);
+    } else {
+        assert_eq!(first.ecn.reduced_until, data_end);
+    }
     assert_eq!(first.send.una, data_end);
     a.rows[0].close().unwrap();
     let (len, net) = a.pull(&mut out, 5).expect("FIN");
@@ -273,4 +276,14 @@ fn ece_after_fin_only_does_not_cut_the_previous_data_window() {
         6,
     );
     assert_eq!(a.rows[0].incarnation.ecn.reduced_until, data_end);
+}
+
+#[test]
+fn ece_after_fin_only_does_not_cut_the_previous_data_window() {
+    check_fin_only_ece(ACK | ECE);
+}
+
+#[test]
+fn first_ece_after_sending_fin_records_the_data_end() {
+    check_fin_only_ece(ACK);
 }

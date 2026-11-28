@@ -1575,7 +1575,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         self.incarnation.ecn.cwr_owed = true;
-        self.incarnation.ecn.reduced_until = self.incarnation.send.max;
+        self.incarnation.ecn.reduced_until = data_end;
         let flight = congestion::flight(self.incarnation.send.una, self.incarnation.send.max);
         let prev_cwnd = self.incarnation.congestion.cwnd;
         let prev_ssthresh = self.incarnation.congestion.ssthresh;
