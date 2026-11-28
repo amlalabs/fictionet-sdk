@@ -3048,7 +3048,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
             hnow rfl (fun _ => rfl) rfl rfl
         synrecv_max :=
           TcpLayerTopRowReads.synRecvMaxLe_of_same hrd0.synrecv_max hstate
-            (congrArg (·.iss) hsend) (congrArg (·.max) hsend) }
+            (congrArg (·.iss) hsend) (congrArg (·.max) hsend)
+        shift_off := TcpLayerTopRowReads.shiftOff_of_agreed hrd0.shift_off hstate hag }
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
     have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by
@@ -4518,6 +4519,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (by rw [hproto']))
         (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm hmarked_state
           (congrArg (·.iss) hmarked_send) (congrArg (·.max) hmarked_send))
+        (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold hmarked_state m_ag)
     have hRd_after : RowReads marked inc2 :=
       { ka_off_probes := hRd_pre.ka_off_probes
         tw_probes_zero := hRd_pre.tw_probes_zero
@@ -4556,7 +4558,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         reopened_settled := hRd_pre.reopened_settled
         fin_ack_owed := hRd_pre.fin_ack_owed
         awaited_fresh := hRd_pre.awaited_fresh
-        synrecv_max := hRd_pre.synrecv_max }
+        synrecv_max := hRd_pre.synrecv_max
+        shift_off := hRd_pre.shift_off }
     have hPath_after : RowPathCong marked inc2 := by
       have hp0 := hRec0.2.2.1
       have hv : TcpLayerTopRowPath.rowIpVersion marked = TcpLayerTopRowPath.rowIpVersion row := by
@@ -5186,6 +5189,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             (by rw [hinc'_proto]))
           (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm g_st
             (congrArg (·.iss) g_send) (congrArg (·.max) g_send))
+          (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold g_st g_ag)
       · -- `RowPathCong row1 inc'`
         have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
           unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
@@ -5837,6 +5841,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ourSyns_cw]))
         (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm state
           (kept .sendIss (by decide)) (kept .sendMax (by decide)))
+        (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold state (kept .agreed (by decide)))
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -6735,7 +6740,10 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           rw [hsc_cr] at hc
           exact absurd hc (hrd0.unsent_crossing hsr hMaxIss)
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_le
-          (by rw [hSeatNowEq]; dsimp only; omega) }
+          (by rw [hSeatNowEq]; dsimp only; omega)
+        shift_off := fun f ns off => by
+          rw [hSeatNowEq] at f ns off ⊢
+          exact hrd0.shift_off f ns off }
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
     have ho : TcpLayerTopRowPath.rowOptions seatedNow = TcpLayerTopRowPath.rowOptions row := by
@@ -6957,6 +6965,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         (by rw [hproto_eq]) (fun t => by rw [hproto_eq])
         (by rw [hag, hproto_eq]) (by rw [hproto_eq]))
       (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm (by rw [hrest_eq])
+        (by rw [hrest_eq]) (by rw [hrest_eq]))
+      (fun hold => TcpLayerTopRowReads.shiftOff_of_same hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]))
   · have hv : TcpLayerTopRowPath.rowIpVersion restarted = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hrest_eq]
@@ -10447,6 +10457,8 @@ theorem path_mtu_resized_rowRecords
           rfl)
         hos_eq)
       (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+      (fun hold => TcpLayerTopRowReads.shiftOff_of_same hold
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
   · -- 3. `RowPathCong after inc'`
     exact TcpLayerTopRowPathNative.RowPathCong.of_write hpath0 write hroom

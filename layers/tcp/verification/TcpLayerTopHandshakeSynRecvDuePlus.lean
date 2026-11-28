@@ -749,7 +749,8 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hagreed, hproto_cw, tsState_cw])
           (by rw [hproto_cw, ourSyns_cw])
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same old.2.1.synrecv_max
-          hstate hiss hsmax }
+          hstate hiss hsmax
+        shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -804,6 +805,7 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   last_send_sync : ∀ t0,
     TcpLayerTopRowRecovery.lastTextSendAt (entries prev.log.dropLast) = some t0 →
     t0 ≤ sv.last_send.val
+  shift_off : sv.agreed.scaling = .Off → sv.agreed.send_shift.val = 0
 
 /-- Every field of `SavedTwRecords` holds at `TIME-WAIT` reopen (`prev = extendLast twInc e`,
 `sv = tw.incarnation`, `tw.now.val ≤ nowVal`) directly from the `TIME-WAIT` row's `RowRecords`. -/
@@ -848,7 +850,8 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       rto_sync := fun hlt rp hrp => by
         rw [hag, hdrop] at hrp; exact old.1.rto_sync four hlt rp hrp
       last_send_sync := fun t0 ht0 => by
-        rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0 }
+        rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0
+      shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion) }
 
 private theorem quiet_of_setting {e : Entry Msg} (hs : e.setting = true) :
     TcpLayerTopRowRecovery.Quiet e := by
@@ -1025,7 +1028,10 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       reopened_settled := TcpLayerTopRowReads.reopenedSettled_of_not_synRecv notSynRecv
       fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_tw htw1
       awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv }
+      synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv
+      shift_off := fun _ _ off => by
+        rw [hag1] at off ⊢
+        exact savedRec.shift_off off }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
 
@@ -1256,6 +1262,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (by rw [hag, hproto]) (by rw [hproto]))
       (fun hold => TcpLayerTopRowReads.synRecvMaxLe_of_same hold hstate
         (congrArg (·.iss) hsend) (congrArg (·.max) hsend))
+      (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold hstate hagRow)
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)

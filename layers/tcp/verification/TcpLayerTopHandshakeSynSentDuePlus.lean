@@ -541,7 +541,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
         awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
-          (by rw [hstSs]; exact fun h => nomatch h) }
+          (by rw [hstSs]; exact fun h => nomatch h)
+        shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate
+          (keptParts .agreed (by decide)) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
