@@ -1199,6 +1199,54 @@ theorem open_active_ok_spec {B E : Type}
 
 #print axioms open_active_full_spec
 
+private theorem agree_handoff_kept {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {stamps : Option (U32 × U32)} {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
+    (run : arrive.Conn.agree bR bM eR eM row mss ws stamps sack shift = ok row') :
+    row'.retrans.first_handoff = row.retrans.first_handoff := by
+  unfold arrive.Conn.agree at run
+  obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+  obtain ⟨⟨_, _, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+  obtain ⟨⟨_, _, _, _, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  iterate 5 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
+  obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  iterate 3 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
+  obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+  rw [mask] at run
+  cases TcpLayerArrive.ok_inj run
+  rfl
+
+/-- An accepted SYN starts a new connection without a first handoff. -/
+theorem accept_syn_first_handoff_none {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (run : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok row') :
+    row'.retrans.first_handoff = .None := by
+  unfold user.Conn.accept_syn at run
+  simp only [lift, bind_ok] at run
+  iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
+  obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+  iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
+  obtain ⟨_, negotiated, run⟩ := TcpLayerArrive.bind_ok_inv run
+  have agreedKept := agree_handoff_kept negotiated
+  iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
+  obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+  rw [mask, bind_ok] at run
+  obtain ⟨_, window, run⟩ := TcpLayerArrive.bind_ok_inv run
+  unfold arrive.Conn.offer_syn_window at window
+  iterate 3 (obtain ⟨_, -, window⟩ := TcpLayerArrive.bind_ok_inv window)
+  cases TcpLayerArrive.ok_inj window
+  cases TcpLayerArrive.ok_inj run
+  exact agreedKept
+
 /-- `accept_syn_spec`, and the row `accept_syn` makes offers an unscaled window
 (`offer_syn_window`: `RCV.NXT + min(room, 65535)`, RFC 7323 section 2.2) and has the
 cold send fields `start_sending` clears (`SendCold::EMPTY`: no awaited crossing). -/
@@ -1295,6 +1343,8 @@ theorem accept_syn_full_spec {B E : Type}
     agree_full_spec bR bM eR eM
       { s1 with
         incarnation.last_ack_sent := i8,
+        incarnation.retrans := { s1.retrans with first_handoff := .None },
+        incarnation.challenge := conn.ChallengeLimit.DEFAULT,
         incarnation.recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
         incarnation.recv_cold := { s1.recv_cold with consumed := i8 } }
       mss ws seg.stamps sack_perm sh hsh_le
