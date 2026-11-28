@@ -435,12 +435,12 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
   · exact rowRecords_of_append_finAckOwed (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
       rfl rfl rfl rfl rfl hle_now rfl (fun st => absurd st hnss)
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl
+      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append_finAckOwed (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl (fun st => absurd st hnss)
         rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl
+        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-RECEIVED` row
 (preserving `SavedEst` via `ReopenKept.of_same`). -/
@@ -749,7 +749,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hagreed, hproto_cw, tsState_cw])
           (by rw [hproto_cw, ourSyns_cw])
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same old.2.1.synrecv_max
-          hstate hiss hsmax }
+          hstate hiss hsmax
+        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
+          (by rw [hstSr]; exact conn.State.noConfusion) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -1025,7 +1027,9 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       reopened_settled := TcpLayerTopRowReads.reopenedSettled_of_not_synRecv notSynRecv
       fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_tw htw1
       awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv }
+      synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv
+      closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
+        (by rw [htw1]; exact conn.State.noConfusion) }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
 

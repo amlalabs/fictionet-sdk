@@ -618,6 +618,12 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hbuf : row1.send_buffer = row.send_buffer := by
+    rw [hrow1, hready]
+    change rowI.send_buffer = row.send_buffer
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc :=
     rowRecords_of_append_finAckOwed (es := []) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
@@ -636,6 +642,8 @@ theorem rowRecords_of_held_future
       (by rw [hrecv]) (by rw [hrecv]) (by rw [hrecv]) (by rw [hreopen]) hfinAckOwed
       hlastAck hoffer (congrArg conn.SendCold.ts_bytes hsendCold)
       (congrArg conn.SendCold.ts_bytes_at hsendCold)
+      (fun old => TcpLayerTopRowReads.closingNoText_of_same old hstate (by rw [hsend])
+        (by rw [hsend]) (by rw [hbuf]))
   exact ⟨hrec', ReopenKept.of_same hstate hreopen⟩
 
 end HeldFutureSlotAndRecords

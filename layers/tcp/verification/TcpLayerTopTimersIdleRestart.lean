@@ -517,48 +517,78 @@ theorem established_of_open_state {M Bf Rn Rw Ow : Type}
     (noTw : row.state ≠ .TimeWait)
     (noSs : row.state ≠ .SynSent)
     (noSr : row.state ≠ .SynReceived)
+    (hcnt : TcpLayerTopRowReads.ClosingNoText row) :
+    established inc.agreed inc.proto = true := by
+  have hph : phase inc.agreed inc.proto = .synchronized := by
+    rw [hm.phase_eq]
+    cases hst : row.state with
+    | Closed | Listen => rw [hst] at four; exact absurd four (by simp [HasFourTuple])
+    | SynSent => exact (noSs hst).elim
+    | SynReceived => exact (noSr hst).elim
+    | TimeWait => exact (noTw hst).elim
+    | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
+      simp [rowPhase, hst]
+  have hpeer := TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hph
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
+  obtain ⟨_, hiss_una, huna_nxt, hnxt_max, _⟩ := hft four
+  have hiss_lt_una : row.send.iss.val < row.send.una.val := by
+    by_contra hnot
+    have heq_u : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by omega)
+    rcases (hold.syn_una_iss_sync four).2 heq_u with h1 | h2 | h3 | h4
+    · exact noSs h1
+    · exact noSr h2
+    · have hempty : row.send_buffer.len = 0#usize := hm.syn_unacked_no_text four heq_u h3
+      have hrun := hp
+      have h3' : row.incarnation.state = .FinWait1 := h3
+      rw [output.Conn.plan, h3'] at hrun
+      have htxt := plan_open_zero_of_empty mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hempty hrun
+      rw [htxt] at hpos
+      exact absurd hpos (by decide)
+    · have hempty : row.send_buffer.len = 0#usize := hcnt h4 heq_u
+      have hrun := hp
+      have h4' : row.incarnation.state = .Closing := h4
+      rw [output.Conn.plan, h4'] at hrun
+      have htxt := plan_open_zero_of_empty mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hempty hrun
+      rw [htxt] at hpos
+      exact absurd hpos (by decide)
+  have hiss_lt_max : row.send.iss.val < row.send.max.val := by omega
+  have hsynack := (hm.snd_sync four hiss_lt_max).2.2.2.1
+  unfold established
+  rw [hpeer, hsynack]
+  simp [hiss_lt_una]
+
+/-- `established_of_open_state` on the `TcpTopRel` route, where the CLOSING half
+is given: a row that is not CLOSING in the log is not CLOSING natively
+(`state_sync`), so it carries `ClosingNoText`. -/
+theorem established_of_open_state_of_closing {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {plan : output.Plan}
+    (hold : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i row)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hp : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
+    (hpos : plan.text > 0#u64)
+    (four : HasFourTuple row.state)
+    (noTw : row.state ≠ .TimeWait)
+    (noSs : row.state ≠ .SynSent)
+    (noSr : row.state ≠ .SynReceived)
     (hnotClosing : closing inc.agreed inc.proto = true → established inc.agreed inc.proto = true) :
     established inc.agreed inc.proto = true := by
   by_cases hcl : closing inc.agreed inc.proto = true
   · exact hnotClosing hcl
-  · have hph : phase inc.agreed inc.proto = .synchronized := by
-      rw [hm.phase_eq]
-      cases hst : row.state with
-      | Closed | Listen => rw [hst] at four; exact absurd four (by simp [HasFourTuple])
-      | SynSent => exact (noSs hst).elim
-      | SynReceived => exact (noSr hst).elim
-      | TimeWait => exact (noTw hst).elim
-      | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-        simp [rowPhase, hst]
-    have hpeer := TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hph
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
-    obtain ⟨_, hiss_una, huna_nxt, hnxt_max, _⟩ := hft four
-    have hnotCl_st : row.state ≠ .Closing := by
-      intro hcs
-      have hst_cl := (hm.state_sync four).2.1
-      rw [hcs] at hst_cl
-      exact hcl (by simpa using hst_cl.symm)
-    have hiss_lt_una : row.send.iss.val < row.send.una.val := by
-      by_contra hnot
-      have heq_u : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by omega)
-      rcases (hold.syn_una_iss_sync four).2 heq_u with h1 | h2 | h3 | h4
-      · exact noSs h1
-      · exact noSr h2
-      · have hempty : row.send_buffer.len = 0#usize := hm.syn_unacked_no_text four heq_u h3
-        have hrun := hp
-        have h3' : row.incarnation.state = .FinWait1 := h3
-        rw [output.Conn.plan, h3'] at hrun
-        have htxt := plan_open_zero_of_empty mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hempty hrun
-        rw [htxt] at hpos
-        exact absurd hpos (by decide)
-      · exact hnotCl_st h4
-    have hiss_lt_max : row.send.iss.val < row.send.max.val := by omega
-    have hsynack := (hm.snd_sync four hiss_lt_max).2.2.2.1
-    unfold established
-    rw [hpeer, hsynack]
-    simp [hiss_lt_una]
+  · refine established_of_open_state hold hm hp hpos four noTw noSs noSr (fun hcs _ => ?_)
+    exfalso
+    have hst_cl := (hm.state_sync four).2.1
+    rw [hcs] at hst_cl
+    exact hcl (by simpa using hst_cl.symm)
 
 end PlannerState
 
@@ -579,8 +609,7 @@ requires `pc.ssthresh ≤ initialWindow pc.smss`):
 3. `.lossDetected _ _` without a following `.congestion`;
 4. `.received x _` awaiting a loss-episode / recovery / fast-retransmit `.congestion`
    (or ending in a `repairs` reaction burst with `initialWindow pc.smss < pc.ssthresh`). -/
-def IdleRestartStepResidual {Message : Type} (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  (closing a (proj tr) = true → established a (proj tr) = true) ∧
+def IdleRestartTriggerResidual {Message : Type} (a : Agreed) (tr : List (Entry Message)) : Prop :=
   match lastTrigger tr with
   | none => True
   | some (j, e) =>
@@ -605,6 +634,14 @@ def IdleRestartStepResidual {Message : Type} (a : Agreed) (tr : List (Entry Mess
             !(decide (dupAcks a (tr.take (j + 1)) ≤ 2) && !inRecovery a pre && (lossEpisode a pre).1.isNone) &&
             entersFastRecovery a pre x)
       | _ => True
+
+/-- `IdleRestartTriggerResidual` with the CLOSING half: a CLOSING log is
+established. On the `RowsInvPlus` route the CLOSING half is
+`established_of_open_state` (from `RowReads.closing_no_text`), so only the
+trigger part is an input there (`idleRestartReceipt_plus`). -/
+def IdleRestartStepResidual {Message : Type} (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  (closing a (proj tr) = true → established a (proj tr) = true) ∧
+  IdleRestartTriggerResidual a tr
 
 
 private theorem takeWhile_all_true {α : Type} (p : α → Bool) (l : List α)
@@ -1041,7 +1078,7 @@ theorem congestionStepOk_of_idleRestart {M : Type} {a : Agreed} {tr : List (Entr
         Bool.eq_false_iff.mpr hcong
       simp only [hcongF, Bool.false_eq_true, ↓reduceIte]
       have hres_j := hres
-      unfold IdleRestartStepResidual at hres_j
+      unfold IdleRestartStepResidual IdleRestartTriggerResidual at hres_j
       rw [hlt] at hres_j
       dsimp only at hres_j
       have hdrop_pre := hres_j.2
@@ -3569,7 +3606,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
   let cs' := TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry eIdle]
   let inc' := Inc.appendOwn inc [Ev.entry eIdle]
   have hres_inc := hres inc hlast
-  have hest := established_of_open_state hold hrm hplan hpos four noTw noSs noSr hres_inc.1
+  have hest := established_of_open_state_of_closing hold hrm hplan hpos four noTw noSs noSr hres_inc.1
   obtain ⟨⟨pc, hpc, hpc_cw, hpc_ss, hpc_mss⟩, _⟩ := hrm.cong_sync four hest
   have hlt_cw : cv.cwnd < pc.cwnd := by rw [hpc_cw]; exact hframe.cwnd_lt
   have hss_eq : cv.ssthresh = pc.ssthresh := by rw [hpc_ss]; exact congrArg UScalar.val hframe.ssthresh
@@ -3802,9 +3839,11 @@ theorem idleRestartReceipt_of_residual {M Bf Rn Rw Ow : Type}
       (fun inc hlast => hres hRel hR hRows hslot hplan hpos hlast)
   exact ⟨esIdle, cs', hRel', hR', hRows', hnb', hdue', hAt, hOnTime⟩
 
-/-- `RowsInvPlus` version of the idle-restart receipt: `smssCap` is discharged 100%
-unconditionally from `RowPathCong.smss_le_smssCap` and `routeFree_of_kept`, leaving
-ONLY `IdleRestartStepResidual` and preserving `RowsInvPlus` on the post-state. -/
+/-- `RowsInvPlus` version of the idle-restart receipt: `smssCap` is discharged
+from `RowPathCong.smss_le_smssCap` and `routeFree_of_kept`, and the CLOSING half
+of `IdleRestartStepResidual` from `RowReads.closing_no_text`
+(`established_of_open_state`), leaving `IdleRestartTriggerResidual` and
+preserving `RowsInvPlus` on the post-state. -/
 theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3827,8 +3866,8 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow s now) =
         ok (true, restarted))
-    (hres : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      IdleRestartStepResidual inc.agreed (entries inc.log)) :
+    (htrig : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      IdleRestartTriggerResidual inc.agreed (entries inc.log)) :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key
     ∃ esIdle cs',
@@ -3847,12 +3886,19 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
     row plan hplan hpos
   have hRows := hPlus.rows
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot
+  have hres : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      IdleRestartStepResidual inc.agreed (entries inc.log) := by
+    intro inc hlast
+    obtain ⟨_, _, _, rmi⟩ := TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRows hslot four hlast
+    exact ⟨fun _ => established_of_open_state hold rmi hplan hpos four noTw noSs noSr
+      (hPlus.reads hslot hlast).closing_no_text, htrig inc hlast⟩
   have hcap : ∀ inc net, (cs (slotRecordId i row)).getLast? = some inc →
       network inc.pair = some net →
       row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) := by
     intro inc net hlast hnet
     obtain ⟨_, _, _, rmi⟩ := TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRows hslot four hlast
-    have hest := established_of_open_state hold rmi hplan hpos four noTw noSs noSr (hres inc hlast).1
+    have hest := established_of_open_state hold rmi hplan hpos four noTw noSs noSr
+      (hPlus.reads hslot hlast).closing_no_text
     have hp := hPlus.path hslot hlast
     have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hlast
     have hroute := TcpLayerTopRouteFree.routeFree_of_kept hRel.kept.below hRel.kept.above hR rmi.in_names inc hmem
@@ -3946,7 +3992,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           (fun old => TcpLayerTopRowReads.finAckOwed_of_same old hframe.state
             (by rw [hframe.recv]) (by rw [hframe.timers]) (fun owed => by rw [hframe.eq]; exact owed))
           (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hframe.state]; exact noSr)),
+          (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hframe.state]; exact noSr))
+          (fun old => TcpLayerTopRowReads.closingNoText_of_same old hframe.state
+            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.send_buffer])),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])
@@ -3972,6 +4020,7 @@ end ReceiptAndPlus
 
 #print axioms plan_text_pos_open_state
 #print axioms established_of_open_state
+#print axioms established_of_open_state_of_closing
 #print axioms lastTrigger_ne_none_of_established
 #print axioms cubicCaBounds_ge_of_open_ack_tail
 #print axioms congestionStepOk_of_idleRestart

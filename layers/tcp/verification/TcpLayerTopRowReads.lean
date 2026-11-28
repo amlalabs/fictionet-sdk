@@ -47,7 +47,12 @@ that `RowMatchesInc` does not carry:
   ISS + 1): it enters SYN-RECEIVED with SND.MAX = ISS (`accept_syn`, the
   TIME-WAIT reopen) or with SYN-SENT's SND.MAX (the crossing SYN), and while it
   stays there `Conn::sent` raises SND.MAX only to the SYN,ACK's end ISS + 1
-  (a FIN sent moves it to FIN-WAIT-1 in the same step).
+  (a FIN sent moves it to FIN-WAIT-1 in the same step);
+* a CLOSING row whose SYN is unacknowledged (SND.UNA = ISS) has an empty send
+  buffer (`closing_no_text`): a row enters CLOSING only from FIN-WAIT-1, on the
+  peer's FIN (`arrive_fin`), and a FIN-WAIT-1 row at SND.UNA = ISS has an empty
+  buffer (`RowMatchesInc.syn_unacked_no_text`); SND.UNA only rises, and SEND is
+  refused after CLOSE (`send_refusal`).
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -168,6 +173,12 @@ a FIN wait for ESTABLISHED or leave SYN-RECEIVED). -/
 def SynRecvMaxLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.max.val ≤ row.send.iss.val + 1
 
+/-- A CLOSING row whose SYN is not yet acknowledged has no text queued (RFC
+9293 section 3.10.4, CLOSE in SYN-RECEIVED: the FIN goes only when no data is
+pending; SEND is refused after CLOSE). -/
+def ClosingNoText {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .Closing → row.send.una = row.send.iss → row.send_buffer.len = 0#usize
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -196,6 +207,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   fin_ack_owed : FinAckOwed row
   awaited_fresh : AwaitedFresh row inc
   synrecv_max : SynRecvMaxLe row
+  closing_no_text : ClosingNoText row
 
 section
 variable {Bf Rn : Type}
@@ -224,6 +236,54 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fin_ack_owed four := absurd four h
   awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  closing_no_text st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+
+/-! ## `closing_no_text` -/
+
+theorem closingNoText_of_not_closing {row : conn.Conn Bf Rn} (h : row.state ≠ .Closing) :
+    ClosingNoText row := fun st => absurd st h
+
+theorem closingNoText_of_empty {row : conn.Conn Bf Rn} (h : row.send_buffer.len = 0#usize) :
+    ClosingNoText row := fun _ _ => h
+
+/-- A step that keeps the state, SND.UNA and ISS and does not grow the send
+buffer keeps `closing_no_text`. -/
+theorem closingNoText_of_mono {row row' : conn.Conn Bf Rn} (old : ClosingNoText row)
+    (state : row'.state = row.state) (una : row'.send.una = row.send.una)
+    (iss : row'.send.iss = row.send.iss)
+    (len : row'.send_buffer.len.val ≤ row.send_buffer.len.val) : ClosingNoText row' := by
+  intro st hu
+  have h := old (state ▸ st) (by rw [← una, ← iss]; exact hu)
+  have h0 : row.send_buffer.len.val = 0 := by rw [h]; rfl
+  exact UScalar.eq_of_val_eq (show row'.send_buffer.len.val = 0 by omega)
+
+/-- A step that keeps the state, SND.UNA, ISS and the send buffer's length keeps
+`closing_no_text`. -/
+theorem closingNoText_of_same {row row' : conn.Conn Bf Rn} (old : ClosingNoText row)
+    (state : row'.state = row.state) (una : row'.send.una = row.send.una)
+    (iss : row'.send.iss = row.send.iss)
+    (len : row'.send_buffer.len = row.send_buffer.len) : ClosingNoText row' :=
+  closingNoText_of_mono old state una iss (by rw [len])
+
+/-- The producer at an arrival: the new row is CLOSING at SND.UNA = ISS only if
+the old row was FIN-WAIT-1 or CLOSING at SND.UNA = ISS (`arrive_fin` moves
+FIN-WAIT-1 to CLOSING; SND.UNA only rises), and the arrival does not grow the
+send buffer. The old FIN-WAIT-1 row's empty buffer is
+`RowMatchesInc.syn_unacked_no_text`. -/
+theorem closingNoText_of_arrive {row row' : conn.Conn Bf Rn} (old : ClosingNoText row)
+    (finWait1 : row.state = .FinWait1 → row.send.una = row.send.iss →
+      row.send_buffer.len = 0#usize)
+    (enter : row'.state = .Closing → row'.send.una = row'.send.iss →
+      (row.state = .FinWait1 ∨ row.state = .Closing) ∧ row.send.una = row.send.iss)
+    (len : row'.send_buffer.len.val ≤ row.send_buffer.len.val) : ClosingNoText row' := by
+  intro st hu
+  obtain ⟨hst, hu0⟩ := enter st hu
+  have h : row.send_buffer.len = 0#usize := by
+    rcases hst with hst | hst
+    · exact finWait1 hst hu0
+    · exact old hst hu0
+  have h0 : row.send_buffer.len.val = 0 := by rw [h]; rfl
+  exact UScalar.eq_of_val_eq (show row'.send_buffer.len.val = 0 by omega)
 
 /-! ## `synrecv_max` -/
 
@@ -817,7 +877,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (reopened : ReopenedSettled row → ReopenedSettled row')
     (finAck : FinAckOwed row → FinAckOwed row')
     (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
-    (synMax : SynRecvMaxLe row → SynRecvMaxLe row') :
+    (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
+    (closingNoText : ClosingNoText row → ClosingNoText row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -838,6 +899,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   fin_ack_owed := finAck old.fin_ack_owed
   awaited_fresh := awaitedFresh old.awaited_fresh
   synrecv_max := synMax old.synrecv_max
+  closing_no_text := closingNoText old.closing_no_text
 
 end
 
@@ -872,3 +934,8 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_le
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_mono
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_same
+#print axioms TcpLayerTopRowReads.closingNoText_of_not_closing
+#print axioms TcpLayerTopRowReads.closingNoText_of_empty
+#print axioms TcpLayerTopRowReads.closingNoText_of_mono
+#print axioms TcpLayerTopRowReads.closingNoText_of_same
+#print axioms TcpLayerTopRowReads.closingNoText_of_arrive

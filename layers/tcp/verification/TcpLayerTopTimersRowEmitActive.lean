@@ -5040,7 +5040,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hreopen_from_tw_sr : row'.state = .SynReceived → row'.reopen.from_tw = row.reopen.from_tw)
     (hfin_ack : TcpLayerTopRowReads.FinAckOwed row')
     (hawaited_fresh : TcpLayerTopRowReads.AwaitedFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hsynrecv_max : TcpLayerTopRowReads.SynRecvMaxLe row') :
+    (hsynrecv_max : TcpLayerTopRowReads.SynRecvMaxLe row')
+    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row') :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5163,7 +5164,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         exact hrr0.reopened_settled (hst_synRecv hsr') hftw0
       fin_ack_owed := hfin_ack
       awaited_fresh := hawaited_fresh
-      synrecv_max := hsynrecv_max }
+      synrecv_max := hsynrecv_max
+      closing_no_text := hclosing_no_text }
 
 end OwedCongSendRulesAndRowReads
 
