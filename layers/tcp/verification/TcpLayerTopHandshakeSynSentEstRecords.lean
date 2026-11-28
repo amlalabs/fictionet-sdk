@@ -446,7 +446,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
           exact conn.State.noConfusion)
         synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
           rw [hstA]; rintro (e | e | e) <;> cases e)
-        seat_reduced := TcpLayerTopRowReads.seatReduced_of_state
+        seat_reads := TcpLayerTopRowReads.seatReads_of_state
           ⟨(by rw [hstA]; intro e; cases e), notSR⟩ }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by

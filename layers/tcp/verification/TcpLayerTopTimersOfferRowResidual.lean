@@ -7,8 +7,9 @@ the flight-timer bound on a four-tuple row that owes a segment
 (`rto_gap`). With `row.owes = false` the bound comes from
 `DueInv.unacked_rto_armed` (`TcpLayerTopTimersOfferRowInputs.offerRow_rto_of_not_owes`).
 The <SYN,ACK> owed on the retransmission-denied branch is read from
-`TcpLayerTopRowReads.RowReads.synack_ack`, and the seated row's ECN reduction
-from `TcpLayerTopRowReads.RowReads.seat_reduced`.
+`TcpLayerTopRowReads.RowReads.synack_ack`, and the ECN reduction and the
+first-segment handoff seating the ISS reads from
+`TcpLayerTopRowReads.RowReads.seat_reads`.
 -/
 
 open Aeneas Aeneas.Std Result
