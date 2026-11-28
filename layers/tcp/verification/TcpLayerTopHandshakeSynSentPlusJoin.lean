@@ -2372,6 +2372,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } mss ws sack seg bytes
       row.agreed.receive_shift = ok (.None, after))
     (hprobesOn : row.idle = conn.Idle.On → after.probes_unanswered = 0#u8)
+    (hhold : after.ecn.timer_hold = false)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after
@@ -2636,7 +2637,8 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       · rfl
       · exfalso
         have h1 := (hRows.reopen_saved_sync at_ row inc hact hh).1
-        rw [hst] at h1; cases h1 }
+        rw [hst] at h1; cases h1
+    ecn_hold_clock := fun _ _ h _ => by rw [hhold] at h; cases h }
 
 private theorem take_general_synSent_unsent_crossing {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -3795,7 +3797,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
     crossing_procRowOk_unsent sb.rows sb.notBefore sb.slot listSeat matchedSeat sb.state_eq
       sb.max_iss noSyns oldClockSeat noAck noRst synSet roomSeat positive arrival
-      (fun hi => (honN hi).1) hmatch
+      (fun hi => (honN hi).1) (hecnState.2.2.2.trans holdClearSeat) hmatch
   have hrecStep : RowRecords (runsLaw laws) rowSeat inc →
       RowRecords (runsLaw laws) after
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
