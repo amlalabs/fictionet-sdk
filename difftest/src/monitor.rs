@@ -694,7 +694,11 @@ impl Monitor {
         // A new ISN is a new connection on the same ends; a passive side's
         // first SYN,ACK keeps what it heard of the peer's SYN.
         if side.isn.is_some_and(|isn| isn != t.seq) {
+            // What it heard of the peer's timestamps stays echoable (the
+            // peer's SYN may have come just before this new SYN,ACK).
+            let heard = std::mem::take(&mut side.heard_tsvals);
             *side = Side::default();
+            side.heard_tsvals = heard;
         }
         side.syn_resent |= resent;
         side.syn_flags = t.flags & flag::ACK;

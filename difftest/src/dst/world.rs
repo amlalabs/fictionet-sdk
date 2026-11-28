@@ -93,9 +93,9 @@ pub struct SubjectSide {
     pub aborted_in: Option<TcpState>,
     /// Settings the stack does not have per socket.
     pub unsupported: Vec<TcpSetting>,
-    /// Whether the socket entered LAST-ACK, CLOSING or TIME-WAIT while the
-    /// application had stopped reading.
-    pub paused_into_closing: bool,
+    /// Whether the socket entered LAST-ACK, CLOSING or TIME-WAIT before
+    /// the application had read the peer's FIN.
+    pub closing_before_fin: bool,
     /// When the connection was over for this side.
     pub done_at: Option<i64>,
     pause_until: i64,
@@ -118,9 +118,9 @@ impl SubjectSide {
             if matches!(
                 state,
                 TcpState::LastAck | TcpState::Closing | TcpState::TimeWait
-            ) && now < self.pause_until
+            ) && !self.fin
             {
-                self.paused_into_closing = true;
+                self.closing_before_fin = true;
             }
         }
     }
@@ -594,6 +594,21 @@ struct Flight {
     due: i64,
     order: u64,
     frame: Vec<u8>,
+    /// What the log shows when it is delivered: the router's fragments
+    /// show nothing but the last, which shows the packet they carry (so
+    /// the monitor reads the segment its receiver reassembles).
+    shown: Shown,
+}
+
+/// How a delivered frame is logged.
+#[derive(Clone)]
+enum Shown {
+    /// As itself.
+    Itself,
+    /// Not at all (a router's fragment before the last).
+    Nothing,
+    /// As this frame (a router's last fragment: the packet whole).
+    As(Vec<u8>),
 }
 
 /// The link with the scenario's impairments.
@@ -695,11 +710,16 @@ impl Link {
     }
 
     fn enqueue(&mut self, d: Direction, due: i64, frame: Vec<u8>) {
+        self.enqueue_shown(d, due, frame, Shown::Itself);
+    }
+
+    fn enqueue_shown(&mut self, d: Direction, due: i64, frame: Vec<u8>, shown: Shown) {
         self.order += 1;
         self.queues[index(d)].push(Flight {
             due,
             order: self.order,
             frame,
+            shown,
         });
     }
 
@@ -738,9 +758,16 @@ impl Link {
                 let mut dst = [0u8; 6];
                 src.copy_from_slice(&macs.0);
                 dst.copy_from_slice(&macs.1);
-                for piece in frames::refragment_v4(packet, self.mtu) {
+                let pieces = frames::refragment_v4(packet, self.mtu);
+                let last = pieces.len().saturating_sub(1);
+                for (k, piece) in pieces.into_iter().enumerate() {
                     let f = frames::ethernet(src, dst, &piece);
-                    self.enqueue(d, now + self.chaos.delay_us, f);
+                    let shown = if k == last {
+                        Shown::As(frame.clone())
+                    } else {
+                        Shown::Nothing
+                    };
+                    self.enqueue_shown(d, now + self.chaos.delay_us, f, shown);
                 }
                 return false;
             }
@@ -777,11 +804,12 @@ impl Link {
         false
     }
 
-    fn due(&mut self, d: Direction, now: i64) -> Vec<Vec<u8>> {
+    /// The frames due by `now` going `d`, each with how it is logged.
+    fn due(&mut self, d: Direction, now: i64) -> Vec<(Vec<u8>, Shown)> {
         let q = &mut self.queues[index(d)];
         q.sort_by_key(|f| (f.due, f.order));
         let n = q.iter().take_while(|f| f.due <= now).count();
-        q.drain(..n).map(|f| f.frame).collect()
+        q.drain(..n).map(|f| (f.frame, f.shown)).collect()
     }
 
     fn next_due(&self) -> Option<i64> {
@@ -1309,8 +1337,8 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             }
         }
         // The peer.
-        for frame in link.due(Direction::Out, now) {
-            log(&mut out, now, Direction::Out, false, &frame);
+        for (frame, shown) in link.due(Direction::Out, now) {
+            log_delivered(&mut out, now, Direction::Out, &frame, shown);
             peer.deliver(&frame);
         }
         let mut sent = Vec::new();
@@ -1321,8 +1349,8 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             mark(&mut out, lost);
         }
         // The stack under test.
-        for frame in link.due(Direction::In, now) {
-            log(&mut out, now, Direction::In, false, &frame);
+        for (frame, shown) in link.due(Direction::In, now) {
+            log_delivered(&mut out, now, Direction::In, &frame, shown);
             subject.receive(frame);
         }
         let mut sent = Vec::new();
@@ -1516,6 +1544,14 @@ fn log(out: &mut Outcome, now: i64, direction: Direction, sent: bool, frame: &[u
         frame: frame.to_vec(),
         dropped: false,
     });
+}
+
+fn log_delivered(out: &mut Outcome, now: i64, direction: Direction, frame: &[u8], shown: Shown) {
+    match shown {
+        Shown::Itself => log(out, now, direction, false, frame),
+        Shown::Nothing => {}
+        Shown::As(whole) => log(out, now, direction, false, &whole),
+    }
 }
 
 fn mark(out: &mut Outcome, lost: bool) {

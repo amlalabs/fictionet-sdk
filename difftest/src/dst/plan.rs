@@ -684,7 +684,14 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
     };
     let n_conns = [0, 1, 1, 2, 2, 3, 4, 6][r.weighted(&[6, 30, 0, 25, 0, 20, 10, 9])];
     let n_conns = if linux { n_conns.min(3) } else { n_conns };
-    let base_port = 20_000 + ((seed.wrapping_mul(97)) % 2000) as u16 * 16;
+    // Against Linux, each run of a batch has ports of its own: the guest
+    // keeps a connection's state (TIME-WAIT, a half-open one) across runs.
+    let block = if linux {
+        (seed / linux_every) % 2000
+    } else {
+        seed.wrapping_mul(97) % 2000
+    };
+    let base_port = 20_000 + block as u16 * 16;
     let conns: Vec<Conn> = (0..n_conns)
         .map(|i| conn(&mut r, i, base_port, until, linux))
         .collect();
