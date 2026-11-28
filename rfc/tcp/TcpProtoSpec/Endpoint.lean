@@ -3780,7 +3780,9 @@ def thresholds (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (
 /-- Index `k < j` belongs to the same uninterrupted retransmission stall of
 position `y` as index `j`: `y` remained continuously outstanding with unchanged
 `SND.UNA` from `k` through `j`, and no processed zero-window ACK reset the
-probe stall between `k` and `j`.
+probe stall between `k` and `j`. A zero window resets the stall only once our
+SYN is acknowledged: before that no zero-window regime exists
+(`zeroWindowRegime`), and `stalledSince` does not restart either.
 
 RFC 9293 §3.8.3 (b) requires negative advice on every retransmission at or past
 R1, whereas §3.8.3 (e) requires informing the application of the delivery
@@ -3792,8 +3794,10 @@ def sameStall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) 
     (sndState a (proj (tr.take l))).una = (sndState a (proj (tr.take j))).una) ∧
   (∀ l r m, k ≤ l → l < j → tr[l]? = some (.received r m) →
     r.seg.header.flags.ack = true → r.d.action = .process →
-    (match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
-    (match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
+    ((sndState a (proj (tr.take l))).synAcked = true →
+      match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
+    ((sndState a (proj (tr.take (l + 1)))).synAcked = true →
+      match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
 
 /-- A report on a first SYN held by the lower layer belongs to the same
 retry stall across its first wire send. Every intervening prefix must still

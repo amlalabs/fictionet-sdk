@@ -2675,7 +2675,7 @@ theorem sameStall_snoc_received (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m
           rw [zeroWindowRegime_of_peerAckWindow_zero a q u sa hu] at zw
           cases zw
         · trivial
-      exact ⟨noZero _ hsa hzw, noZero _ hsa' hzw'⟩
+      exact ⟨fun _ => noZero _ hsa hzw, fun _ => noZero _ hsa' hzw'⟩
 
 private def RetKeep {B E : Type} (x d : conn.Conn B E) : Prop :=
   d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since ∧
