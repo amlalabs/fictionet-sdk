@@ -3030,39 +3030,6 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
         | exact ⟨_, rfl, fun h => Bool.noConfusion h, fun _ => ⟨_, rfl, rfl⟩⟩
   · exact agree_timestamps_negotiation iR iM eR eM c mss window_scale stamps sack_permitted offered_shift c' hagree
 
-/-- Whether the selected row is in SYN-SENT with its SYN still to go. -/
-theorem syn_sent_unsent_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
-    (at_ : Usize) (row : conn.Conn Bf Rn)
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row)) :
-    Tcp.syn_sent_unsent mem tcp at_ =
-      ok (match row.incarnation.state with
-        | .SynSent => decide (row.incarnation.send.max = row.incarnation.send.iss)
-        | _ => false) := by
-  unfold Tcp.syn_sent_unsent
-  rw [selected, bind_ok]
-  cases h : row.incarnation.state <;> simp [h]
-
-/-- A row not in SYN-SENT, or whose SYN has gone, is not held back. -/
-theorem syn_sent_unsent_false {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
-    (at_ : Usize) (row : conn.Conn Bf Rn)
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
-    (going : row.incarnation.state ≠ .SynSent ∨ row.incarnation.send.max ≠ row.incarnation.send.iss) :
-    Tcp.syn_sent_unsent mem tcp at_ = ok false := by
-  rw [syn_sent_unsent_spec mem tcp at_ row selected]
-  rcases going with h | h
-  · cases hs : row.incarnation.state <;> simp_all
-  · cases hs : row.incarnation.state <;> simp [h]
-
-/-- An absent row is not held back. -/
-theorem syn_sent_unsent_none {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow) (at_ : Usize)
-    (absent : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok none) :
-    Tcp.syn_sent_unsent mem tcp at_ = ok false := by
-  unfold Tcp.syn_sent_unsent
-  rw [absent, bind_ok]
-
 /-- The full-ring guard checks the negotiated MSS and the selected row's SYN
 admission, for a row outside SYN-SENT. -/
 theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
@@ -3237,7 +3204,6 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
     (admitted : syn_ignored sg.flags sy net = ok false)
     (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
-    (sent : Tcp.syn_sent_unsent mem stepped slot = ok false)
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
     (full : stepped.owed_len = Slice.len ring)
     (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped slot sg = ok legacy)
@@ -3254,8 +3220,6 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
   case' some p => cases p
   all_goals
     simp only [bind_ok, uncurry_apply_pair, find, tick, Bool.false_eq_true, ↓reduceIte]
-    rw [sent, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
     rw [readRing, bind_ok]
     have same (actual : Option (U32 × U32)) (read : sg.stamps = actual) :
         ({ sg with stamps := actual } : arrive.Seg) = sg := by rw [← read]
@@ -3266,9 +3230,6 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
 
 
 #print axioms timeWaitSynFresh_eq_honor
-#print axioms syn_sent_unsent_spec
-#print axioms syn_sent_unsent_false
-#print axioms syn_sent_unsent_none
 #print axioms opening_syn_would_owe_reset_spec
 #print axioms syn_sent_syn_would_owe_reset_spec
 #print axioms listen_syn_would_owe_reset_spec
