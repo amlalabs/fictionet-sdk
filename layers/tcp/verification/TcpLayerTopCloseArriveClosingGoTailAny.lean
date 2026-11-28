@@ -702,7 +702,28 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       c'.timers.time_wait.val = min (c2.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       c'.timers.wake = c'.timers.time_wait ∧
       c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
-      c'.incarnation.tw_at_far = decide (c2.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val))) := by
+      c'.incarnation.tw_at_far = decide (c2.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val))) ∧
+    (c2.recv = c.recv ∧
+     c' = { c2 with
+      incarnation := { c2.incarnation with
+        keep_alive_owed := c'.incarnation.keep_alive_owed
+        probes_unanswered := c'.incarnation.probes_unanswered
+        last_heard := c'.incarnation.last_heard
+        keep_alive_from := c'.incarnation.keep_alive_from
+        timers := c'.incarnation.timers
+        keep_alive_at := c'.incarnation.keep_alive_at
+        user_timeout_at := c'.incarnation.user_timeout_at
+        ts_recent := c'.incarnation.ts_recent
+        recv_cold := c'.incarnation.recv_cold
+        ecn := c'.incarnation.ecn
+        cold_mask := c'.incarnation.cold_mask
+        ack_owed := c'.incarnation.ack_owed
+        state := c'.incarnation.state
+        tw_at_far := c'.incarnation.tw_at_far }
+      owes := c'.owes
+      changed := c'.changed } ∧
+     c'.recv_cold = { c2.recv_cold with ts_recent_at := c'.recv_cold.ts_recent_at } ∧
+     c'.ecn = { c2.ecn with ece_owed := c'.ecn.ece_owed }) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -785,7 +806,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
         cases hdrop
   -- `heard`, the Timestamps step and the ECN steps.
-  obtain ⟨hc5s, -, -, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on⟩ :=
+  obtain ⟨hc5s, hcold5, hecn5, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on⟩ :=
     pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM) (c2 := c2)
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
   have k52 : c5.state = c2.state ∧ c5.now = c2.now ∧ c5.rtt = c2.rtt ∧
@@ -833,7 +854,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     kc.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.1),
     kc.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.1),
     kc.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.2.1),
-    fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_⟩
+    fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_⟩
   · obtain ⟨-, -, -, t4, t5, t6, -⟩ := h5off hoff
     exact ⟨kc.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.1.trans t4),
       kc.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.1.trans t5),
@@ -874,6 +895,18 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       refine Or.inr ⟨k52.1.symm.trans htw, by rw [e]; exact hrtF, by rw [e]; exact hackF,
         by rw [e]; exact hpF, by rw [e]; exact hiF, by rw [e, ← n5]; exact htwv, by rw [e]; exact hwk,
         by rw [kka, h], by rw [kut, h], by rw [ktwf, h, n5]⟩
+  · rw [hc']
+    rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h] <;> rw [hc5s]
+  · have e : c'.recv_cold = c5.recv_cold := by
+      rw [hc']
+      rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
+    rw [e]
+    exact hcold5
+  · have e : c'.ecn = c5.ecn := by
+      rw [hc']
+      rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
+    rw [e]
+    exact hecn5
 
 #print axioms close_tail_any
 
