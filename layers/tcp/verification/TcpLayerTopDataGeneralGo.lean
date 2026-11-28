@@ -3343,13 +3343,21 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
       obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
       have h4 : c4.recv_cold.ts_recent_at = c3.recv_cold.ts_recent_at := by
         split at hc4
-        · unfold arrive.Conn.listen_again at hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-          simp only [lift, bind_ok] at hc4
-          rw [← ok_inj hc4]
+        · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+          obtain ⟨listening, hListen, hc4⟩ := bind_ok_inv hc4
+          have hListenTs : listening.recv_cold.ts_recent_at = c3.recv_cold.ts_recent_at := by
+            unfold arrive.Conn.listen_again at hListen
+            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
+            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
+            obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
+            simp only [lift, bind_ok] at hListen
+            rw [← ok_inj hListen]
+          split at hc4
+          · simp only [lift, bind_ok] at hc4
+            rw [← ok_inj hc4]
+            exact hListenTs
+          · rw [← ok_inj hc4]
+            exact hListenTs
         · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
           obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
           obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
