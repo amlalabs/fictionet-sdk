@@ -34,6 +34,7 @@ fn make_host(rows: usize, seed: u32) -> Host {
         receive_bytes: 4096,
         send_bytes: 4096,
         runs: 8,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -42,7 +43,7 @@ fn make_host(rows: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.held],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

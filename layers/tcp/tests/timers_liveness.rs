@@ -29,6 +29,7 @@ fn made(receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
         receive_bytes,
         send_bytes,
         runs,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -37,7 +38,7 @@ fn made(receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.held],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

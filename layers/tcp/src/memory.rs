@@ -42,10 +42,15 @@ pub struct Config {
     pub receive_bytes: usize,
     /// The octets of each connection's send buffer.
     pub send_bytes: usize,
-    /// How many runs each of a connection's two run tables holds: the
-    /// out-of-order text it keeps and the `SACKed` ranges it tracks
-    /// ([`runs_for`] gives the count a buffer can need).
+    /// How many runs each connection's scoreboard holds: the `SACKed`
+    /// ranges it tracks ([`runs_for`] gives the count a send buffer can
+    /// need).
     pub runs: usize,
+    /// How many runs of out-of-order text each connection holds at most
+    /// ([`EARLY_RUNS`] by default). A segment that would open one more run
+    /// is not held: it is never selectively acknowledged, nothing already
+    /// held is dropped for it, and the sender sends it again.
+    pub early_runs: usize,
     /// How many resets the host holds for sending at once, at least one.
     /// While it holds this many it takes no segment, so no reset it owes
     /// is lost.
@@ -66,9 +71,8 @@ pub struct Layout {
     pub buffer_bytes: usize,
     /// Places of each row's scoreboard.
     pub runs: usize,
-    /// Places of each row's early-text map ([`held_places_for`] its
-    /// receive buffer).
-    pub held: usize,
+    /// Places of each row's table of held out-of-order runs.
+    pub early: usize,
     /// Places of every row's two run tables together, for a caller that
     /// cuts them from one arena.
     pub run_places: usize,
@@ -102,16 +106,17 @@ pub const fn layout(config: &Config) -> Layout {
         send_bytes: config.send_bytes,
         buffer_bytes: sat_mul_usize(config.connections, per_row),
         runs: config.runs,
-        held: held_places_for(config.receive_bytes),
+        early: config.early_runs,
         run_places: sat_mul_usize(
             config.connections,
-            config
-                .runs
-                .saturating_add(held_places_for(config.receive_bytes)),
+            config.runs.saturating_add(config.early_runs),
         ),
         owed: config.resets,
     }
 }
+
+/// The default cap on the runs of out-of-order text a connection holds.
+pub const EARLY_RUNS: usize = 256;
 
 /// The runs a scoreboard for a send buffer of `bytes` octets keeps: one
 /// per two segments of 536 octets. A range past them is dropped and
@@ -119,13 +124,6 @@ pub const fn layout(config: &Config) -> Layout {
 #[must_use]
 pub const fn runs_for(bytes: usize) -> usize {
     bytes / (2 * 536) + 1
-}
-
-/// The places of the early-text map for a receive buffer of `bytes`
-/// octets: one bit per octet, two words to a place.
-#[must_use]
-pub const fn held_places_for(bytes: usize) -> usize {
-    bytes / 128 + 1
 }
 
 /// One value of each arena of `M`, handed to the host once, when it is
@@ -162,7 +160,7 @@ where
             if crate::output::shift_for(rx_cap) != crate::output::shift_for(layout.receive_bytes) {
                 return false;
             }
-            if row.early.bits() <= rx_cap as u64 {
+            if row.early.capacity() < layout.early {
                 return false;
             }
             if row.sacked.capacity() < layout.runs {

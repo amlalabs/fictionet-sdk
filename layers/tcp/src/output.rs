@@ -882,41 +882,54 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if max_blocks == 0 {
             return;
         }
-        let mut out = 0usize;
-        let mut k = 0usize;
-        while (k < self.early.recent_len) & (out < max_blocks) & (out < 4) {
-            let run = self.early.recent[k];
-            options.sack[out] = SackBlock {
-                left: wire(run.start),
-                right: wire(run.end),
+        let rows = self.early.rows.as_ref();
+        let len = self.early.len;
+        let first = if self.incarnation.recv_cold.early_last < len {
+            self.incarnation.recv_cold.early_last
+        } else {
+            0
+        };
+        let mut used = [len; 4];
+        let mut out = if first < len {
+            options.sack[0] = SackBlock {
+                left: wire(rows[first].start),
+                right: wire(rows[first].end),
             };
-            out += 1;
-            k += 1;
-        }
-        // Fewer recent runs than blocks: the held runs not yet listed, from
-        // RCV.NXT up.
-        if (out < max_blocks) & (out < self.early.len) {
-            let top = self.held_top();
-            let mut from = self.incarnation.recv.next;
-            while (out < max_blocks) & (out < 4) {
-                let Some(run) = self.early.run_from(from, top) else {
-                    break;
+            used[0] = first;
+            1usize
+        } else {
+            0usize
+        };
+        // Fill remaining slots from the most recently reported first-SACK
+        // block starts (`recv_cold.sack_recent`, newest first).
+        let mut r = 0usize;
+        let rlen = self.incarnation.recv_cold.sack_recent_len;
+        while (r < rlen) & (r < 4) & (out < max_blocks) {
+            let pos = self.incarnation.recv_cold.sack_recent[r];
+            let j = find_run_covering(rows, len, pos);
+            if (j < len) & !used_contains(&used, out, j) & (out < 4) {
+                let run = rows[j];
+                options.sack[out] = SackBlock {
+                    left: wire(run.start),
+                    right: wire(run.end),
                 };
-                let mut listed = false;
-                let mut q = 0usize;
-                while q < self.early.recent_len {
-                    listed |= self.early.recent[q].start == run.start;
-                    q += 1;
-                }
-                if !listed {
-                    options.sack[out] = SackBlock {
-                        left: wire(run.start),
-                        right: wire(run.end),
-                    };
-                    out += 1;
-                }
-                from = run.end;
+                used[out] = j;
+                out += 1;
             }
+            r += 1;
+        }
+        // Fill any remaining slots with held runs not yet listed.
+        let mut i = 0usize;
+        while (i < len) & (out < max_blocks) {
+            if !used_contains(&used, out, i) & (out < 4) {
+                options.sack[out] = SackBlock {
+                    left: wire(rows[i].start),
+                    right: wire(rows[i].end),
+                };
+                used[out] = i;
+                out += 1;
+            }
+            i += 1;
         }
         options.sack_len = out as u8;
     }
@@ -1790,4 +1803,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.arm_idle();
         }
     }
+}
+
+/// Whether `idx` is already in `used[..out]` (`out <= 4`).
+const fn used_contains(used: &[usize; 4], out: usize, idx: usize) -> bool {
+    ((out > 0) & (used[0] == idx))
+        | ((out > 1) & (used[1] == idx))
+        | ((out > 2) & (used[2] == idx))
+        | ((out > 3) & (used[3] == idx))
+}
+
+/// First index `< len` in `rows` covering `pos`, or `len` when none covers it.
+const fn find_run_covering(rows: &[Run], len: usize, pos: u64) -> usize {
+    let mut j = 0usize;
+    while j < len {
+        let run = rows[j];
+        if (run.start <= pos) & (pos < run.end) {
+            return j;
+        }
+        j += 1;
+    }
+    len
 }

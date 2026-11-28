@@ -21,11 +21,18 @@ impl Memory for Heap {
 type Host = Tcp<Heap>;
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, its
-/// run tables as large as its buffers can need, its arenas made as `layout`
-/// says.
+/// scoreboard as large as its buffers can need and the default cap of
+/// held runs, its arenas made as `layout` says.
 fn made(connections: usize, receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
     let runs = runs_for(receive_bytes.max(send_bytes));
-    made_with_runs(connections, receive_bytes, send_bytes, runs, seed)
+    made_with_tables(
+        connections,
+        receive_bytes,
+        send_bytes,
+        runs,
+        fictionet_layer_tcp::EARLY_RUNS,
+        seed,
+    )
 }
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, each
@@ -37,11 +44,26 @@ fn made_with_runs(
     runs: usize,
     seed: u32,
 ) -> Host {
+    made_with_tables(connections, receive_bytes, send_bytes, runs, runs, seed)
+}
+
+/// A host of `connections` rows of `receive_bytes` and `send_bytes`, a
+/// scoreboard of `runs` places and at most `early_runs` held runs, its
+/// arenas made as `layout` says.
+fn made_with_tables(
+    connections: usize,
+    receive_bytes: usize,
+    send_bytes: usize,
+    runs: usize,
+    early_runs: usize,
+    seed: u32,
+) -> Host {
     let config = Config {
         connections,
         receive_bytes,
         send_bytes,
         runs,
+        early_runs,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -50,7 +72,7 @@ fn made_with_runs(
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.held],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -1121,6 +1143,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         receive_bytes: 1024,
         send_bytes: 512,
         runs: 5,
+        early_runs: 6,
         resets: 3,
     };
     let need = layout(&config);
@@ -1128,7 +1151,8 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert_eq!(need.owed, 3);
     assert_eq!(need.buffer_bytes, 2 * (1024 + 512));
     assert_eq!(need.runs, 5);
-    assert_eq!(need.run_places, 2 * (5 + 9));
+    assert_eq!(need.early, 6);
+    assert_eq!(need.run_places, 2 * (5 + 6));
     let tables = |n: usize, rx: usize, tx: usize, early: usize, sacked: usize| {
         (0..n)
             .map(|_| {
@@ -1141,7 +1165,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
             })
             .collect::<Vec<Conn<Vec<u8>, Vec<Run>>>>()
     };
-    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 9, 5);
+    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 6, 5);
     let make = |rows: Vec<Conn<Vec<u8>, Vec<Run>>>, owed: usize| {
         Tcp::<Heap>::new(
             &config,
@@ -1158,9 +1182,9 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert!(!make(rows(2, 1024, 512), 2));
     assert!(!make(rows(2, 1023, 512), 3));
     assert!(!make(rows(2, 1024, 511), 3));
-    assert!(make(tables(2, 1024, 512, 10, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 8, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 9, 4), 3));
+    assert!(make(tables(2, 1024, 512, 7, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 5, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 6, 4), 3));
     assert!(!make(tables(2, 1024, 512, 0, 0), 3));
     let none = Config {
         resets: 0,
@@ -1191,13 +1215,14 @@ fn resets_owed_fill_the_owed_arena() {
         receive_bytes: 4096,
         send_bytes: 4096,
         runs: runs_for(4096),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: 2,
     };
     let arenas = Arenas {
         rows: vec![Conn::closed(
             vec![0; 4096],
             vec![0; 4096],
-            vec![Run::EMPTY; fictionet_layer_tcp::held_places_for(4096)],
+            vec![Run::EMPTY; fictionet_layer_tcp::EARLY_RUNS],
             vec![Run::EMPTY; runs_for(4096)],
         )],
         owed: vec![NO_RESET; 2],
@@ -1964,15 +1989,15 @@ fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
     blocks
 }
 
-/// The early text held is a map of the receive buffer, so every run the
-/// buffer has room for is kept (RFC 9293 section 3.10.7.4; RFC 2018
-/// section 8: reneging is "discouraged"), whatever the scoreboard's size.
-/// A receiver keeps 40 runs of early text, each apart from the next, and
-/// its acknowledgment reports the newest first (RFC 2018 section 4). With
-/// a scoreboard of 4 places the fifth new run is kept too, and text that
-/// joins two runs it holds is taken.
+/// The run tables hold as many runs as their arenas have places (RFC 9293
+/// section 3.10.7.4, RFC 2018 section 4). A receiver with tables of 64
+/// places keeps 40 runs of early text, each apart from the next, and its
+/// acknowledgment reports the newest first. With tables of 4 places the
+/// fifth new run is not held, as a segment lost on the way, and nothing
+/// held is dropped for it (RFC 2018 section 8), while text that joins a
+/// run it holds is still taken.
 #[test]
-fn early_text_is_held_for_every_run_the_buffer_has_room_for() {
+fn run_tables_hold_as_many_runs_as_their_arenas() {
     let up = Network::V4 {
         source: A,
         destination: B,
@@ -1989,15 +2014,10 @@ fn early_text_is_held_for_every_run_the_buffer_has_room_for() {
         b.rows[0].incarnation.recv.next, next,
         "nothing is in order yet"
     );
-    let top = b.rows[0].incarnation.recv.edge;
-    let mut from = next;
-    for k in 0..40 {
-        let run = b.rows[0].early.run_from(from, top).expect("a run");
+    for (k, run) in b.rows[0].early.rows[..40].iter().enumerate() {
         let start = next + 20 * (2 * k as u64 + 1);
         assert_eq!((run.start, run.end), (start, start + 20), "run {k}");
-        from = run.end;
     }
-    assert!(b.rows[0].early.run_from(from, top).is_none());
     let (n, _) = b.pull(&mut out, 3).unwrap();
     let blocks = sack_blocks(&out[..n]);
     let newest = seq_of(&segments[79]);
@@ -2023,19 +2043,30 @@ fn early_text_is_held_for_every_run_the_buffer_has_room_for() {
         b.take(&up, &segments[2 * k + 1], Syns::Taken, 3);
     }
     assert_eq!(b.rows[0].early.len, 4);
+    let four: Vec<Run> = b.rows[0].early.rows[..4].to_vec();
     b.take(&up, &segments[9], Syns::Taken, 3);
-    assert_eq!(b.rows[0].early.len, 5, "the fifth run is kept");
-    let (n, _) = b.pull(&mut out, 3).unwrap();
-    let newest = seq_of(&segments[9]);
+    assert_eq!(b.rows[0].early.len, 4, "the fifth run is not held");
     assert_eq!(
-        sack_blocks(&out[..n])[0],
-        (newest, newest.wrapping_add(20)),
-        "RFC 2018 §4: the first SACK block reports the newest segment"
+        &b.rows[0].early.rows[..4],
+        &four[..],
+        "nothing held is dropped"
+    );
+    let (n, _) = b.pull(&mut out, 3).unwrap();
+    let refused = seq_of(&segments[9]);
+    let latest = seq_of(&segments[7]);
+    let blocks = sack_blocks(&out[..n]);
+    assert!(
+        !blocks.contains(&(refused, refused.wrapping_add(20))),
+        "the segment not held is not reported"
+    );
+    assert_eq!(
+        blocks[0],
+        (latest, latest.wrapping_add(20)),
+        "RFC 2018 §4: the first SACK block reports the latest segment held"
     );
     b.take(&up, &segments[2], Syns::Taken, 4);
-    assert_eq!(b.rows[0].early.len, 4, "text joining two runs is taken");
-    let top = b.rows[0].incarnation.recv.edge;
-    let run = b.rows[0].early.run_from(next, top).expect("a run");
+    assert_eq!(b.rows[0].early.len, 3, "text joining two runs is taken");
+    let run = b.rows[0].early.rows[0];
     assert_eq!((run.start, run.end), (next + 20, next + 80));
 }
 
@@ -2330,7 +2361,7 @@ fn cubic_rfc9438_fixed_point() {
     let mut conn = Conn::closed(
         vec![0; 4096],
         vec![0; 4096],
-        vec![Run::EMPTY; fictionet_layer_tcp::held_places_for(4096)],
+        vec![Run::EMPTY; fictionet_layer_tcp::EARLY_RUNS],
         vec![Run::EMPTY; runs_for(4096)],
     );
     assert_eq!(conn.settings.algorithm, Algorithm::Reno);

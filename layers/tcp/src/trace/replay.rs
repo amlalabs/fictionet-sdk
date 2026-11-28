@@ -375,6 +375,7 @@ fn header(line: &str) -> Result<Host, String> {
                 receive_bytes,
                 send_bytes,
                 runs,
+                early_runs: crate::EARLY_RUNS,
                 resets,
             };
             let need = layout(&config);
@@ -383,7 +384,7 @@ fn header(line: &str) -> Result<Host, String> {
                     Conn::closed(
                         vec![0; need.receive_bytes],
                         vec![0; need.send_bytes],
-                        vec![Run::EMPTY; need.held],
+                        vec![Run::EMPTY; need.early],
                         vec![Run::EMPTY; need.runs],
                     )
                 })

@@ -65,7 +65,7 @@ use fictionet_layer_tcp::{
     Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, Run, State as Row,
 };
 #[cfg(feature = "alloc")]
-use fictionet_layer_tcp::{held_places_for, runs_for};
+use fictionet_layer_tcp::{EARLY_RUNS, runs_for};
 use fictionet_proto_tcp::segment::Network;
 
 use crate::iface::Context;
@@ -237,22 +237,21 @@ fn run_table(bytes: usize) -> RunTable {
     alloc::vec![Run::EMPTY; runs_for(bytes)]
 }
 
-/// The early-text map for a receive buffer of `bytes` octets: one bit per
-/// octet.
-#[cfg(feature = "alloc")]
-fn held_table(bytes: usize) -> RunTable {
-    alloc::vec![Run::EMPTY; held_places_for(bytes)]
-}
-
-/// The early-text map: the places in the socket.
-#[cfg(not(feature = "alloc"))]
-const fn held_table(_bytes: usize) -> RunTable {
-    [Run::EMPTY; RUNS_INLINE]
-}
-
 /// A run table for a buffer of `bytes` octets: the places in the socket.
 #[cfg(not(feature = "alloc"))]
 const fn run_table(_bytes: usize) -> RunTable {
+    [Run::EMPTY; RUNS_INLINE]
+}
+
+/// The table of early text held: the layer's default cap of runs.
+#[cfg(feature = "alloc")]
+fn early_table() -> RunTable {
+    alloc::vec![Run::EMPTY; EARLY_RUNS]
+}
+
+/// The table of early text held: the places in the socket.
+#[cfg(not(feature = "alloc"))]
+const fn early_table() -> RunTable {
     [Run::EMPTY; RUNS_INLINE]
 }
 
@@ -376,7 +375,7 @@ impl<'a> Socket<'a> {
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
         let rx = rx_buffer.into();
         let tx = tx_buffer.into();
-        let early = held_table(rx.capacity());
+        let early = early_table();
         let sacked = run_table(tx.capacity());
         let mut socket = Self {
             conn: Conn::closed(rx.storage, tx.storage, early, sacked),
