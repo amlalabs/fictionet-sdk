@@ -4398,8 +4398,8 @@ private theorem rmi_snoc_status_or_setting
       syn_recv_not_resumed := fun hsr => hrm.syn_recv_not_resumed (hst ▸ hsr)
       syn_recv_crossing_offer := by
         rw [hproto]
-        have hcross : row'.send_cold.crossing = row.send_cold.crossing :=
-          congrArg conn.SendCold.crossing hsc
+        have hcross : row'.send_cold.crossing = row.send_cold.crossing := by
+          rw [hsc]
         intro hsr hcr
         have hoff := (hstep.syn_opts_ok
           ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inr ⟨hsr, hcr⟩))).1
