@@ -260,7 +260,10 @@ theorem segRel_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slic
   have hdata : s.data = (tcpOcts bytes.val).drop (4 * decoded.fields.data_offset.val) := by
     rw [hrecv.2.2.2.2.2.2.1, ← hdo]; rfl
   have hblen : bytes.length = bytes.val.length := rfl
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  have urgent : s.header.urgent.toNat = sg.urgent.val := by
+    rw [hhdr, hh0, hurg]
+    exact UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.urgent.hBounds)
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, urgent⟩, ?_, ?_, urgent⟩
   · rw [hhdr, hh0, hfl]
   · rw [hhdr, hh0, hsq]
   · rw [hhdr, hh0, hak]
@@ -278,8 +281,6 @@ theorem segRel_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slic
     rw [hblen] at hi
     rw [List.getElem?_eq_getElem (by omega)]
     rfl
-  · rw [hhdr, hh0, hurg]
-    exact UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.urgent.hBounds)
 
 #print axioms segRel_of_take
 
@@ -751,8 +752,56 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
   exact recvOk_go rb key net env c.now.val bts arv hrecv rfl hdisc hv2 hrst hsyn hack ce hce
     (fun h0 _ => hce_back h0) (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)
 
+/-- **The urgent report against the log, for any text stage**
+(`TcpLayerTopDataGeneralGoTextUrg.urgent_report_log`): `c` is matched,
+connected, past SYN-SENT and before the peer's FIN, and the run's `note_urgent`
+on `c` leaves `c6`'s remaining count at RCV.UP less the octets consumed
+(`hrem`). It reads no text, FIN or verdict. -/
+theorem go_urgent_report_log (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c6 : conn.Conn B E} {inc : Inc Msg}
+    {sg : arrive.Seg} {x : Rx}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
+    (hph : phase inc.agreed inc.proto ≠ .synSent) (hrfin : c.recv.fin = false)
+    (hseg : SegRel sg x.seg)
+    (hest_after : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hrem : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
+      c6.reports.urgent_remaining.val =
+        max c.recv.urgent.val
+          (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+          (c.recv.next.val - c.recv_buffer.len.val)) :
+    let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c6 sg
+    let dl := (receivedStream (entries inc.log)).length
+    (∀ n, optUrg = some n →
+      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      (peerFinSeq inc.agreed inc.proto).isNone = true ∧
+      ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧ dl < uOff ∧
+        (match rcvUpOffset inc.agreed inc.proto with
+         | none => true
+         | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧ n = uOff - dl) ∧
+    (established inc.agreed (inc.proto ++ [.received x]) = true →
+      (peerFinSeq inc.agreed inc.proto).isNone = true →
+      ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff → dl < uOff →
+        (match rcvUpOffset inc.agreed inc.proto with
+         | none => true
+         | some v => decide (v ≤ dl) || decide (v < uOff)) = true →
+        ∃ n, optUrg = some n ∧ n = uOff - dl) := by
+  have hfloor := hm.rx_urgent_floor hft hnss hrfin
+  have hbuf := hm.recv_buf_bytes hft hnss
+  have hnext : c.recv.next.val = c.recv.irs.val + 1 + rcvdData inc.agreed inc.proto := by
+    simpa only [hrfin, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] using hbuf.2.1
+  have hfin : (peerFinSeq inc.agreed inc.proto).isNone = true := by
+    obtain ⟨r, _, _, _, _, hp, _⟩ := hm.rcv_sync hft hnss
+    rw [hrfin] at hp
+    cases h : peerFinSeq inc.agreed inc.proto <;> simp_all
+  exact TcpLayerTopDataGeneralGoTextUrg.urgent_report_log hseg hseg.urgent hph hest_after hfin
+    hnxt hnext hbuf.1 (hm.rx_urgent_sync hft hnss hrfin) hfloor.1 hfloor.2 hrem
+
+#print axioms go_urgent_report_log
+
 /-- The urgent report from the actual text stage, carried through the final
-write to `owes`, with the endpoint meaning of its exact remaining count: the
+writes to the ACK owed and `owes`, with the endpoint meaning of its exact remaining count: the
 text stage runs on a row `c5` that keeps the old row `c`'s receive side,
 urgent signal, reports and receive buffer, and that is not CLOSED (for
 `arrive_text`, ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2); `c` is matched,
@@ -772,8 +821,8 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hact : x.d.action = .process)
     (hest_after : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (htail : c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
-      c' = { c6 with owes := c6.owes || tailOwes c6 u }) :
+    (htail : c6.state ≠ .Closed →
+      c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes }) :
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →
@@ -813,11 +862,27 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (by unfold RxUrgentAt; rw [hrecv5, hsig5]; exact hm.rx_urgent_sync hft hnss hrfin)
     (by rw [hrecv5]; exact hfloor.1)
     (by rw [hsig5]; exact hfloor.2)
-  obtain ⟨hur, hok, hnew, hsome, hnone, hlo, hsignal⟩ := hu
+  obtain ⟨hur, hrem5, hsome, hnone, hlo, hsignal⟩ := hu
+  -- The report against the log (`go_urgent_report_log`): `c5` keeps what `note_urgent` reads.
+  have hnot5 : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c5 sg =
+      TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg := by
+    simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, hrecv5, hbuf5, hsig5]
+  have hrep5eq : TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg =
+      TcpLayerTopDataGeneralGoTextUrg.urgentReport c c6 sg := by
+    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport
+    rw [hnot5]
+  have hrem : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
+      c6.reports.urgent_remaining.val =
+        max c.recv.urgent.val
+          (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+          (c.recv.next.val - c.recv_buffer.len.val) := by
+    intro ht
+    rw [hrem5 (hnot5.trans ht), hrecv5, hbuf5]
+  obtain ⟨hok, hnew⟩ := go_urgent_report_log lwB lwE hm hft hnss hph hrfin hseg hest_after hnxt hrem
   have hstate6 : c6.state ≠ .Closed := by rw [hpost.1]; exact h5open
-  obtain ⟨u, _, hfinal⟩ := htail hstate6
+  have hfinal := htail hstate6
   dsimp only
-  refine ⟨hok, hnew, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨(by rw [hrep5eq]; exact hok), (by rw [hrep5eq]; exact hnew), ?_, ?_, ?_, ?_, ?_⟩
   · intro hn
     have hr : c'.reports = c.reports := by rw [hfinal]; exact (hnone hn).trans hreports5
     exact ⟨hr, congrArg conn.Reports.pending hr, by unfold rowPendingReports; rw [hr]⟩
@@ -877,7 +942,8 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   go_text_urgent_open lwB lwE hm (by rw [hest]; trivial) (by rw [hest]; intro h; cases h)
     (by rw [env.phase]; intro h; cases h) hrfin hk.1 hk.2.1 hk.2.2.2.2.2.2.2.2.1
     hk.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by rw [hk.2.2.2.1]; intro h; cases h)
-    hpost hseg hurgp hact hest_after hnxt htail
+    hpost hseg hurgp hact hest_after hnxt
+    (fun h => by obtain ⟨u, -, hc'⟩ := htail h; subst hc'; rfl)
 
 #print axioms go_slice_text_urgent
 
@@ -1079,7 +1145,8 @@ theorem third_duplicate_ack_history (lwB : PoolProofs.Lawful iR iM)
     omega
   have hack_una := huna.trans env.snd_una.symm
   have hdup : isDuplicateAck inc.agreed inc.proto x = true := by
-    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss
+      (by unfold established at hest; exact ((Bool.and_eq_true _ _).mp hest).2) hsyn hfin]
     simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
     exact hne
   have hold_count : dupAcks inc.agreed (entries inc.log) = 2 := by
@@ -1301,7 +1368,8 @@ theorem third_duplicate_enters_fast (lwB : PoolProofs.Lawful iR iM)
     omega
   have hack_una := huna.trans env.snd_una.symm
   have hdup : isDuplicateAck inc.agreed inc.proto x = true := by
-    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss
+      (by unfold established at hest; exact ((Bool.and_eq_true _ _).mp hest).2) hsyn hfin]
     simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
     exact hne
   obtain ⟨_, _, _, _, hcount_sync, hrec, _⟩ := hm.cong_sync hft hest
@@ -1351,7 +1419,7 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
             ((seg.flags &&& arrive.ECE) != 0#u8) then
           arrive.Conn.handle_ece iR iM eR eM prepared
           else ok prepared) = ok before ∧
-      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧ before.send.iss = c.send.iss ∧
       before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
       before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧ EceAckFrame c.congestion before.congestion ∧
       AckDuplicateOutcome before after seg ack
@@ -1439,8 +1507,9 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
       { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent })
     (hbefore_alg : before.settings.algorithm = c.settings.algorithm)
     (hframe : EceAckFrame c.congestion before.congestion)
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece)
     (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -1626,8 +1695,9 @@ extended history has that loss entry after it. -/
 theorem go_slice_third_duplicate_karn {before after : conn.Conn B E}
     {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
     {tr : List (Entry Msg)} (t : Nat)
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece) :
     after.karn.active = false ∧
@@ -1811,8 +1881,9 @@ theorem go_slice_third_duplicate_karn_field (lwB : PoolProofs.Lawful iR iM)
     {before after row : conn.Conn B E} {l : List (CallsEv Msg)} {nm : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {urgent : Option Nat}
     {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece)
     (hrow : row.karn = after.karn) :
@@ -5296,25 +5367,8 @@ end SliceArmHost
 section SliceRow
 
 theorem connRtoU64_val_far {Bf Rn : Type} (c : conn.Conn Bf Rn) :
-    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
-  unfold TcpLayerTopCloseSpec.connRtoU64
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
-  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
-  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
-  · have hgtv : seq.FAR.val < c.rtt.rto.val := by
-      have : (UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val := hgt
-      omega
-    simp only [hgt, ↓reduceIte]; omega
-  · have hlev : c.rtt.rto.val ≤ seq.FAR.val := by
-      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt
-      omega
-    simp only [hgt, ↓reduceIte]
-    rw [UScalar.cast_val_eq]
-    have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by simp [UScalarTy.numBits]
-    rw [h64, Nat.mod_eq_of_lt (by omega)]
-    omega
+    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val :=
+  TcpLayerTopCloseArriveSpec.connRtoU64_val_far c
 
 /-- The retransmission deadline now + RTO, saturating at `seq.FAR`, that
 `handle_ece` arms (RFC 3168 section 6.1.2, cwnd at one segment) is finite,
@@ -5329,6 +5383,44 @@ theorem rto_deadline_armed {Bf Rn : Type} (c : conn.Conn Bf Rn) :
     have := Nat.le_max_right 1000 c.rtt.rto.val
     omega
   · exact Or.inl hfin
+
+/-- Saturating a bounded RTO puts the current clock in its upper half. -/
+theorem rto_deadline_near_max {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (rtoBound : row.rtt.rto.val ≤ 60000)
+    (saturated : core.num.U64.saturating_add row.now (TcpLayerTopCloseSpec.connRtoU64 row) = seq.FAR) :
+    seq.FAR.val / 2 ≤ row.now.val :=
+  rto_clock_near_max rtoBound ((rto_deadline_armed row).resolve_left (fun finite => finite saturated))
+
+theorem ack_rto_armed_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {oldClock newClock : U64} (armed : TcpLayerTopCloseArriveAckSpec.AckRtoArmed before after)
+    (prior : EcnHoldClock before oldClock)
+    (four : HasFourTuple before.state) (live : before.state ≠ .TimeWait)
+    (rtoBound : before.rtt.rto.val ≤ 60000)
+    (clockMono : oldClock.val ≤ newClock.val)
+    (beforeClock : before.now.val ≤ newClock.val) (afterClock : after.now.val ≤ newClock.val) :
+    after.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock after newClock := by
+  rcases armed with finite | allocated | ⟨held, source⟩
+  · exact Or.inl finite
+  · exact Or.inr (Or.inl (allocated.trans (Nat.add_le_add_right afterClock _)))
+  · refine Or.inr (Or.inr ⟨held, ?_⟩)
+    rcases source with ⟨oldHeld, oldFar⟩ | oldAllocation
+    · exact (prior four live oldHeld oldFar).trans clockMono
+    · exact (rto_deadline_near_max rtoBound oldAllocation).trans beforeClock
+
+theorem ack_hold_source_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {oldClock newClock : U64} (source : TcpLayerTopCloseArriveAckSpec.AckHoldSource before after)
+    (prior : EcnHoldClock before oldClock)
+    (four : HasFourTuple before.state) (live : before.state ≠ .TimeWait)
+    (beforeRto : before.rtt.rto.val ≤ 60000) (afterRto : after.rtt.rto.val ≤ 60000)
+    (clockMono : oldClock.val ≤ newClock.val)
+    (beforeClock : before.now.val ≤ newClock.val) (afterClock : after.now.val ≤ newClock.val) :
+    EcnHoldClock after newClock := by
+  intro _ _ held far
+  rcases source held far with original | allocated
+  · rcases original with ⟨oldHeld, oldFar⟩ | oldAllocation
+    · exact (prior four live oldHeld oldFar).trans clockMono
+    · exact (rto_deadline_near_max beforeRto oldAllocation).trans beforeClock
+  · exact (rto_clock_near_max afterRto allocated).trans afterClock
 
 #print axioms rto_deadline_armed
 

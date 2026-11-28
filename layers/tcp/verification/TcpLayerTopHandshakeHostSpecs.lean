@@ -1336,6 +1336,7 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
           est_fin_none := hrows.est_fin_none
+          est_recv_fin := hrows.est_recv_fin
           rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf
           syn_una_iss_sync := hrows.syn_una_iss_sync
@@ -1404,7 +1405,7 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             rcases hdisj with h1 | h2 | h3
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
-            · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+            · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id hclk_le))
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1412,11 +1413,11 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; omega)))
+              · exact Or.inr (Or.inr (Or.inr (a3.of_frame (le_refl _) id hclk_le)))
             · rcases h2 hlt with a1 | a2 | a3
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+              · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id hclk_le))
           fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
           fin_queued_progress := fun i row inc ha hfq =>
             (hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hfq).imp id
@@ -1452,7 +1453,9 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             owed_start_lt := hRel.clock_inv.owed_start_lt
             turn_bound := hRel.clock_inv.turn_bound
             deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
-            row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le }
+            row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le
+            row_ecn_hold_clock := fun i row hslot =>
+              (hRel.clock_inv.row_ecn_hold_clock i row hslot).clock_mono hclk_le }
         host_queue :=
           { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync

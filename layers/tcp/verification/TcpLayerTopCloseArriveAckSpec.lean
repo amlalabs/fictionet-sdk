@@ -1089,7 +1089,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
        tm = c.incarnation.timers) ∧
       ecn'.enabled = c.incarnation.ecn.enabled ∧ ecn'.ece_owed = c.incarnation.ecn.ece_owed ∧
-      (c.incarnation.timers.retransmit ≠ seq.FAR →
+      (c.incarnation.timers.retransmit ≠ seq.FAR ∨ c.incarnation.ecn.timer_hold = true →
         c.incarnation.timers.retransmit.val ≤ tm.retransmit.val) ∧ EceAckFrame c.incarnation.congestion cg := by
   have hmss : c.incarnation.congestion.mss.val ≤ 65535 := hwf.1
   have heta_c :
@@ -1115,7 +1115,8 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       simp only [hrto, bind_ok, lift]
       set at_ := core.num.U64.saturating_add c.now (connRtoU64 c_ecn)
       have hself1 : ∃ tm : conn.Timers,
-          (if (c.incarnation.timers.retransmit = seq.FAR) || (at_ > c.incarnation.timers.retransmit)
+          (if ((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
+            (at_ > c.incarnation.timers.retransmit)
            then conn.Conn.set_retransmit iR iM eR eM c_ecn at_ else ok c_ecn) =
           ok { c_ecn with incarnation.timers := tm } ∧
           tm.ack = c.incarnation.timers.ack ∧ tm.time_wait = c.incarnation.timers.time_wait ∧
@@ -1123,9 +1124,10 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
           (tm.retransmit = c.incarnation.timers.retransmit ∨ tm.retransmit = at_) ∧
           (tm.wake.val = min tm.retransmit.val
             (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.incarnation.timers) ∧
-          (c.incarnation.timers.retransmit ≠ seq.FAR →
+          (c.incarnation.timers.retransmit ≠ seq.FAR ∨ c.incarnation.ecn.timer_hold = true →
             c.incarnation.timers.retransmit.val ≤ tm.retransmit.val) := by
-        by_cases hrt : ((c.incarnation.timers.retransmit = seq.FAR) || (at_ > c.incarnation.timers.retransmit)) = true
+        by_cases hrt : (((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
+            (at_ > c.incarnation.timers.retransmit)) = true
         · obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.incarnation.timers with retransmit := at_ }
           refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
             Or.inr rfl, Or.inl hwv, ?_⟩
@@ -1133,10 +1135,14 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
             unfold conn.Conn.set_retransmit
             dsimp only [c_ecn]
             simp only [hw, bind_ok]
-          · intro hfinite
-            have hlt := (Bool.or_eq_true _ _).mp hrt |>.resolve_left
-              (fun h => hfinite (of_decide_eq_true h))
-            exact Nat.le_of_lt (of_decide_eq_true hlt)
+          · intro running
+            simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+              Bool.not_eq_true'] at hrt
+            rcases hrt with ⟨far, notHeld⟩ | later
+            · rcases running with finite | held
+              · exact (finite far).elim
+              · exact (notHeld held).elim
+            · exact Nat.le_of_lt later
         · refine ⟨c.incarnation.timers, ?_, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl,
             fun _ => Nat.le_refl _⟩
           simp only [hrt, Bool.false_eq_true, ↓reduceIte]
@@ -1278,7 +1284,99 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
   obtain ⟨cm, tm, cg, ecn', cb, hrun, hwf', hdef, hmask, hack, htw, hpersist,
     hidle, hrt, hwake, he1, he2, hdeadline, _⟩ := handle_ece_total_frame_spec iR iM eR eM c hwf
   exact ⟨cm, tm, cg, ecn', cb, hrun, hwf', hdef, hmask, hack, htw, hpersist,
-    hidle, hrt, hwake, he1, he2, hdeadline⟩
+    hidle, hrt, hwake, he1, he2, fun finite => hdeadline (Or.inl finite)⟩
+
+/-- `handle_ece` keeps `ece_owed` and never clears the timer hold; it sets the
+hold only on a cut at one segment (RFC 3168 section 6.1.2). -/
+theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
+    d.ecn.ece_owed = x.ecn.ece_owed ∧
+    (x.ecn.timer_hold = true → d.ecn.timer_hold = true) ∧
+    (d.ecn.timer_hold = true → x.ecn.timer_hold = true ∨
+      (¬ (x.send.una.val < x.ecn.reduced_until.val ∨ x.send.max.val ≤ x.ecn.reduced_until.val) ∧
+        x.congestion.cwnd.val ≤ x.congestion.mss.val)) := by
+  unfold arrive.Conn.handle_ece at h
+  split at h
+  · rw [← TcpLayerArrive.ok_inj h]; exact ⟨rfl, id, fun h => Or.inl h⟩
+  rename_i hnoguard
+  have hnotg : ¬ (x.send.una.val < x.ecn.reduced_until.val ∨
+      x.send.max.val ≤ x.ecn.reduced_until.val) := by
+    intro hg; apply hnoguard
+    simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
+  obtain ⟨flight, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+  split at h
+  · rename_i hle
+    have hlev : x.congestion.cwnd.val ≤ x.congestion.mss.val := hle
+    obtain ⟨rto, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨self1, hself1, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨⟨i1, cc1⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
+    have he : self1.ecn =
+        ({ x.ecn with cwr_owed := true, reduced_until := x.send.max, timer_hold := true } :
+          conn.EcnState) := by
+      split at hself1
+      · unfold conn.Conn.set_retransmit at hself1
+        obtain ⟨t, -, hself1⟩ := TcpLayerArrive.bind_ok_inv hself1
+        rw [← TcpLayerArrive.ok_inj hself1]
+      · rw [← TcpLayerArrive.ok_inj hself1]
+    rw [hm]
+    dsimp only
+    rw [he]
+    exact ⟨rfl, fun _ => rfl, fun _ => Or.inr ⟨hnotg, hlev⟩⟩
+  · obtain ⟨⟨ci, ci1, ci2, ci3, cr, ci4, ci5, cr1, cb_out⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
+    rw [hm]
+    exact ⟨rfl, id, fun h => Or.inl h⟩
+
+/-- A saturated hold came from a retained deadline or an allocation with the
+pre-ACK timeout estimate. -/
+def EcnHoldSource {B E : Type} (row : conn.Conn B E) : Prop :=
+  (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
+    core.num.U64.saturating_add row.now (connRtoU64 row) = seq.FAR
+
+theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (run : arrive.Conn.handle_ece iR iM eR eM x = ok d)
+    (wellFormed : CongestionWf x.congestion x.cc.cubic)
+    (held : d.ecn.timer_hold = true) (far : d.timers.retransmit = seq.FAR) :
+    EcnHoldSource x := by
+  obtain ⟨cm, tm, cg, ecn, cb, chosen, _, _, _, _, _, _, _, timer, _, _, _, _, _⟩ :=
+    handle_ece_total_frame_spec iR iM eR eM x wellFormed
+  rw [run] at chosen
+  obtain rfl := TcpLayerArrive.ok_inj chosen
+  change tm.retransmit = seq.FAR at far
+  rcases timer with kept | allocated
+  · have oldFar := kept.symm.trans far
+    by_cases previous : x.ecn.timer_hold = true
+    · exact Or.inl ⟨previous, oldFar⟩
+    · have off : x.ecn.timer_hold = false := Bool.eq_false_iff.mpr previous
+      rcases (handle_ece_hold run).2.2 held with already | ⟨outside, small⟩
+      · exact (previous already).elim
+      · obtain ⟨_, cut⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
+        have lower : x.ecn.reduced_until.val ≤ x.send.una.val := by omega
+        have upper : x.ecn.reduced_until.val < x.send.max.val := by omega
+        obtain ⟨_, rto, rtoRun, set, _⟩ := (cut lower upper).2.2.1 small
+        rw [TcpLayerTopCloseSpec.rto_ms_spec] at rtoRun
+        obtain rfl := TcpLayerArrive.ok_inj rtoRun
+        have deadline := (set (Or.inl ⟨oldFar, off⟩)).1
+        exact Or.inr (deadline.symm.trans far)
+  · exact Or.inr (allocated.symm.trans far)
+
+/-- The source of a saturated pacing deadline after processing an ACK. -/
+def AckHoldSource {B E : Type} (before after : conn.Conn B E) : Prop :=
+  after.ecn.timer_hold = true → after.timers.retransmit = seq.FAR →
+    EcnHoldSource before ∨ seq.FAR.val ≤ after.now.val + max 1000 after.rtt.rto.val
+
+/-- A partial ACK leaves a finite timer, a saturated allocation after RTT
+sampling, or a held timer whose saturated deadline originated before sampling. -/
+def AckRtoArmed {B E : Type} (before after : conn.Conn B E) : Prop :=
+  after.timers.retransmit ≠ seq.FAR ∨
+    seq.FAR.val ≤ after.now.val + max 1000 after.rtt.rto.val ∨
+    (after.ecn.timer_hold = true ∧ EcnHoldSource before)
 
 end AeneasSpecs
 

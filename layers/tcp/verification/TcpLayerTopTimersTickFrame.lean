@@ -80,6 +80,7 @@ theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   exact
     { h with
       row_now_le := Nat.le_trans h.row_now_le hclk
+      row_ecn_hold_clock := h.row_ecn_hold_clock.clock_mono hclk
       persist_at_una := fun inc active => (h.persist_at_una inc active).clock_mono hclk
       active_open_syn_due := fun inc active ss nx =>
         (h.active_open_syn_due inc active ss nx).imp_right fun ⟨flight, armed⟩ =>
@@ -91,11 +92,11 @@ theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
           ⟨owes, deferred, bound.imp_right (fun b => b.trans hclk)⟩
       unacked_rto_armed := fun inc t active outstanding =>
         let ⟨flight, armed⟩ := h.unacked_rto_armed inc t active outstanding
-        ⟨flight, armed.imp_right (fun rest => rest.imp_right floor)⟩
+        ⟨flight, armed.imp_right (fun rest => rest.imp_right (fun progress => progress.clock_mono hclk))⟩
       zwp_armed := fun inc b active wnd nonempty => by
         obtain ⟨idle, backlog⟩ := h.zwp_armed inc b active wnd nonempty
-        exact ⟨fun eq => (idle eq).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right floor)),
-          fun lt => (backlog lt).imp_right (fun rest => rest.imp_right floor)⟩
+        exact ⟨fun eq => (idle eq).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right (fun progress => progress.clock_mono hclk))),
+          fun lt => (backlog lt).imp_right (fun rest => rest.imp_right (fun progress => progress.clock_mono hclk))⟩
       fin_queued_progress := fun inc active fin =>
         (h.fin_queued_progress inc active fin).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right floor))
       unsent_progress := fun inc active tuple ss payload idle =>
@@ -200,7 +201,8 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
         rw [hup.count] at hn; rw [hup.turn]; exact hci.turn_bound n hn hpos
       deferred_clock := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
-      row_now_le := fun j r hs => (hall j r hs).row_now_le }
+      row_now_le := fun j r hs => (hall j r hs).row_now_le
+      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock }
   have hQ' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, h1, h2, h3, h4, h5⟩ := hq.owed_match
@@ -260,6 +262,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
       est_fin_none := fun j r hs => (hall j r hs).est_fin_none
+      est_recv_fin := fun j r hs => (hall j r hs).est_recv_fin
       rx_shift_eq := fun j r hs => (hall j r hs).rx_shift_eq
       retrans_limits_wf := fun j r hs => (hall j r hs).retrans_limits_wf
       syn_una_iss_sync := fun j r hs => (hall j r hs).syn_una_iss_sync

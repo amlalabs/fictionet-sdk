@@ -87,7 +87,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
     (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
-    (hverd : rxVerd c seg = .accept)
+    (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -103,6 +103,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     (c'.state ≠ .Closed → c'.reset = conn.Reset.None) ∧
     (c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None) ∧
     (c'.state = .Established → c'.send.fin = .None) ∧
+    (c'.state = .Established → c'.recv.fin = false) ∧
     tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val ∧
     c'.retrans.r2_syn_ms = 180000#u64 ∧
@@ -238,16 +239,17 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     rw [huna2]
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
   -- The receive tail.
-  obtain ⟨hreply, c3, c4, c5, c6, u, hc3, hc4a, hc4b, hc5a, hc5b, -, -, h5buf, -, -, -, post, -,
-    hc'⟩ :=
+  obtain ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, h5buf, -, -, -, post,
+    hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
       (by rw [hacc]; exact hgo) hrun h2.1 k2.2.2.2.2.2.2.2.2
+  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
   obtain ⟨hc5s, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.pre_text_shape (c2 := c2) (isAcc := true) rfl
-      (by rw [k2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 (fun _ => hc4a) (fun h => hc4b (h rfl))
-      (fun _ => hc5a) hc5b
+    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
+      (by rw [k2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
   have post' := post
   dsimp only [ArriveTextOpenPost] at post'
   obtain ⟨shape6, -, -, -, -, hnT, hnF, take⟩ := post'
@@ -273,7 +275,15 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
   have hiss' : c'.send.iss = c.send.iss := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.1
   have huna' : c'.send.una = ack := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.2.1
   have hlt : c.send.una.val < c'.send.una.val := by rw [huna']; exact advancing
-  refine ⟨hreply, hst', hiss', hlt, fun _ => ?_, fun _ => ?_, fun h => ?_, ?_, ?_, fun _ => ?_,
+  -- No FIN in the segment: RCV.FIN is the old row's through the ACK check, the pre-text
+  -- stages and the text stage.
+  have hrfin' : c'.recv.fin = false := by
+    have e : c'.recv = c6.recv := by rw [hc']
+    have e6 : c6.recv.fin = c5.recv.fin := by rw [shape6]
+    have e5 : c5.recv = c2.recv := by rw [hc5s]
+    rw [e, e6, e5, k2.2.2.2.2.2.2.2.2]; exact hrfin
+  refine ⟨hreply, hst', hiss', hlt, fun _ => ?_, fun _ => ?_, fun h => ?_, fun _ => hrfin', ?_, ?_,
+    fun _ => ?_,
     fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => ?_, fun h => ?_⟩
   · rw [k'.2.1, k2.1]; exact old_reset
   · rw [hclose', h2.2.2.2]; exact old_close

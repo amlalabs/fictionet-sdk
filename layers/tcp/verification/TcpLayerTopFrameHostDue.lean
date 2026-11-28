@@ -114,17 +114,17 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpProtoSpec.earliestOutstanding inc2.agreed inc2.proto = some t0 →
     row'.send.una.val < row'.send.max.val ∧
     (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
+      RtoProgressClock row' s'.clock)
   zwp_armed : ∀ b, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.peerAckWindow inc2.agreed inc2.proto = some (b, 0) →
     0 < row'.send_buffer.len.val →
     (row'.send.una = row'.send.next →
       RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
         (row'.send.una.val < row'.send.max.val ∧ row'.timers.retransmit ≠ seq.FAR) ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val) ∧
+        RtoProgressClock row' s'.clock) ∧
     (row'.send.una.val < row'.send.next.val →
       RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
+        RtoProgressClock row' s'.clock)
   fin_queued_progress : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
@@ -410,7 +410,7 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     rcases hdisj with hrd | hrt | hsat
     · exact Or.inl (ready_mono how hrd)
     · exact Or.inr (Or.inl hrt)
-    · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))
+    · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
   zwp_armed := fun b0 hact hpw hbuf => by
     rw [peerAckWindow_congr hsnd] at hpw
     obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 (active_before H hact.2.1) hpw hbuf
@@ -419,11 +419,11 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
       · exact Or.inl (ready_mono how hrd)
       · exact Or.inr (Or.inl hp)
       · exact Or.inr (Or.inr (Or.inl hrt))
-      · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))
+      · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono H.clk_le)))
     · rcases hz2 hlt with hrd | hrt | hsat
       · exact Or.inl (ready_mono how hrd)
       · exact Or.inr (Or.inl hrt)
-      · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))
+      · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
   fin_queued_progress := fun hact hfin => by
     rcases hDue.fin_queued_progress at_ row inc (active_before H hact.2.1) hfin with
       hrd | hlt | hp | hsat

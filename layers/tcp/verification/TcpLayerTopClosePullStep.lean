@@ -331,7 +331,9 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         turn_bound := fun n hn => hc.turn_bound n (hsk.1 ▸ hn)
         deferred_clock := fun hm => Nat.le_trans (hc.deferred_clock hm) hnow
         row_now_le := fun j r hsl =>
-          Nat.le_trans (hc.row_now_le j r ((hslotIff j r).mp hsl)) hnow }
+          Nat.le_trans (hc.row_now_le j r ((hslotIff j r).mp hsl)) hnow
+        row_ecn_hold_clock := fun j r hsl =>
+          (hc.row_ecn_hold_clock j r ((hslotIff j r).mp hsl)).clock_mono hnow }
   · obtain ⟨ost, ho', hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp', hpnd, hp1, hp2⟩ := hq.pending_reports_match
     refine
@@ -374,6 +376,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.live_no_close_report i r ((hslotIff i r).mp hsl) hst
         est_fin_none := fun i r hsl =>
           hrows.est_fin_none i r ((hslotIff i r).mp hsl)
+        est_recv_fin := fun i r hsl =>
+          hrows.est_recv_fin i r ((hslotIff i r).mp hsl)
         rx_shift_eq := fun i r hsl =>
           hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
         retrans_limits_wf := fun i r hsl =>
@@ -610,7 +614,11 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         row_now_le := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact Nat.le_trans (hc.row_now_le i r hslI) hnow
-          · exact Nat.le_trans (hc.row_now_le j r' hsl0) hnow }
+          · exact Nat.le_trans (hc.row_now_le j r' hsl0) hnow
+        row_ecn_hold_clock := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+          · exact (hc.row_ecn_hold_clock i r hslI).clock_mono hnow
+          · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hnow }
   · obtain ⟨ost, ho', hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     refine
       { owed_match := ⟨ost, by rw [howed]; exact ho', hlen, hk1, hnd,
@@ -703,6 +711,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.est_fin_none i r hslI
           · exact hrows.est_fin_none j r' hsl0
+        est_recv_fin := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.est_recv_fin i r hslI
+          · exact hrows.est_recv_fin j r' hsl0
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.rx_shift_eq i r hslI

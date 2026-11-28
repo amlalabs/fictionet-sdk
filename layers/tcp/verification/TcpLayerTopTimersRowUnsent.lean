@@ -5235,7 +5235,7 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after ∧
       SlotSome mem s'' at_ row' ∧
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq ∧
-      row' = unsentAfterSent row after ∧
+      row' = unsentAfterSent after ∧
       s''.clock = TcpLayerTopTimersChosen.effNow s' now ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
@@ -5274,10 +5274,10 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     omega
   obtain ⟨n_slot, hn_cnt, hn_lt, hn_row⟩ := hslot
   have hslot_keep : SlotSome mem s' at_ row := ⟨n_slot, hn_cnt, hn_lt, hn_row⟩
-  obtain ⟨preparedRow, preparedSlot, _, _, _, _, effective, rowClock, _⟩ :=
+  obtain ⟨preparedRow, ⟨_, _, _, hprep_row⟩, _, _, _, _, effective, rowClock, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ hRel hprep hsel hRel'
   have preparedEq : preparedRow = row :=
-    Option.some.inj (ok_inj (preparedSlot.2.2.2.symm.trans hn_row))
+    Option.some.inj (ok_inj (hprep_row.symm.trans hn_row))
   subst preparedRow
   have sentClock : row.now = effNow s' now := rowClock.trans effective.symm
   have hwf := (hRows'.slot_wf at_ row hslot_keep).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -5320,7 +5320,7 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s1.rows at_
   rw [hrows_s1, ht_row, hn_row] at hread_mut
   obtain rfl := ok_inj hread_mut
-  let row' := unsentAfterSent row after
+  let row' := unsentAfterSent after
   let t_back := back (some row')
   obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 s1.rows at_ row back hmut row'
   have hcnt_ok : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n_slot := hn_cnt
@@ -5346,7 +5346,7 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     have heff_ref : TcpLayerTopTimersChosen.effNow s_ref now = TcpLayerTopTimersChosen.effNow s' now := rfl
     simp only [hmut, bind_ok, uncurry_apply_pair, hbuilt_s1, hclk_s1, heff_ref,
       rowAtClock_result_same sentClock, hsent, hnext_ok]
-    have hrow'_eta : unsentAfterSent row after = row' := rfl
+    have hrow'_eta : unsentAfterSent after = row' := rfl
     have hcnt_back_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) =
         ok n_slot := hcnt_t
     simp only [refused_after_sent_eq, hrow'_eta, hcnt_back_eq, bind_ok]
@@ -5621,7 +5621,7 @@ private theorem sent_static_tup {B E : Type}
               ok (es3, i52)
             else ok (es3, core.num.U64.saturating_add now rto)
           let (i52, b16) ←
-            if («at» = seq.FAR) || (at1 > «at») then ok (at1, true) else ok («at», timer_changed2)
+            if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true) else ok («at», timer_changed2)
           ok (i52, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
             es4, b16)
         else ok («at», rl1, es1, timer_changed2)
@@ -6182,7 +6182,7 @@ private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
-    (hrow'_eq : row' = unsentAfterSent row after)
+    (hrow'_eq : row' = unsentAfterSent after)
     (hslot' : SlotSome mem s'' at_ row')
     (hclk'' : s''.clock = TcpLayerTopTimersChosen.effNow s' now)
     (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
@@ -6771,7 +6771,7 @@ theorem timerRowUnsent_of_cond
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after →
       SlotSome mem s'' at_ row' →
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq →
-      row' = unsentAfterSent row after →
+      row' = unsentAfterSent after →
       s''.clock = TcpLayerTopTimersChosen.effNow s' now →
       cs (slotRecordId at_ row) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc →

@@ -374,7 +374,7 @@ from `U'` are in order starts above `U'` (the history's ends lie within half a
 cycle of SND.UNA), so its old reading holds, and `prune_below` keeps every
 octet at or above `U'`; the dropped marker is unchanged. -/
 theorem hist_after_prune {U U' M D : Nat} {b b' : List (Nat × Nat)} {H H' : List SackBlock}
-    (hUU : U ≤ U') (hU'M : U' ≤ M) (hspan : M - U < 2147483648)
+    (hUU : U ≤ U') (_hU'M : U' ≤ M) (hspan : M - U < 2147483648)
     (hold_ge : ∀ p, U' ≤ p → (∃ q ∈ b, q.1 ≤ p ∧ p < q.2) → ∃ q ∈ b', q.1 ≤ p ∧ p < q.2)
     (hsub : ∀ blk ∈ H', blk ∈ H ∧ U' < U + seqOff U blk.right)
     (hright : ∀ blk ∈ H, 0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U)

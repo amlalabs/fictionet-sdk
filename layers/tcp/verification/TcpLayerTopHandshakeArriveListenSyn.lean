@@ -2827,6 +2827,10 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · rw [hr'_st] at established; cases established
         · exact hrows.est_fin_none j rj hs_old established
+      est_recv_fin := fun j rj hsj established => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · rw [hr'_st] at established; cases established
+        · exact hrows.est_recv_fin j rj hs_old established
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact hr'_rxsh
@@ -3650,6 +3654,7 @@ theorem listener_slot_inv_after_zero_mss
         rw [shape, layout]; rw [reports]
         exact old.live_no_close_report (by rw [listening]; exact conn.State.noConfusion)
       est_fin_none := fun h => by rw [state] at h; cases h
+      est_recv_fin := fun h => by rw [state] at h; cases h
       rx_shift_eq := by rw [shape, layout]; exact shift
       retrans_limits_wf := by rw [shape, layout]; exact r2
       syn_una_iss_sync := fun h => (noTuple h).elim

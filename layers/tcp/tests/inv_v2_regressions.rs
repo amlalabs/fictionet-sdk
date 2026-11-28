@@ -8155,3 +8155,84 @@ fn reg_write_chosen_steps_row_clock_before_sent() {
 fn reg_unsent_chosen_steps_row_clock_before_sent() {
     send_prepared_early_emitted_late(|a, now, _| a.unsent_chosen(now));
 }
+
+/// A timer retransmission that the layer below refuses is still recorded as
+/// resent: the record logs the refused segment as sent, so the resend
+/// frontier keeps it (RFC 5681 section 3.1, equation 4 on the next timeout).
+#[test]
+fn reg_refused_timer_retransmission_keeps_resend_frontier() {
+    use fictionet_layer_tcp::Recovery;
+
+    let mut a = make_host(1, RESETS, 41);
+    let mut b = make_host(1, RESETS, 42);
+    establish_pair(&mut a, &mut b, 0, 16010, 80, 10);
+    a.rows[0].set_nagle(false);
+    assert_eq!(a.rows[0].send(b"data").expect("send"), 4);
+    let mut out = [0u8; 1600];
+    a.pull(&mut out, 20).expect("first transmission");
+    let una = a.rows[0].incarnation.send.una;
+    assert_eq!(a.rows[0].incarnation.send.max, una + 4);
+    let deadline = a.rows[0].incarnation.timers.retransmit;
+    assert!(deadline < FAR);
+
+    let _ = a
+        .choose(deadline)
+        .expect("the timeout owes a retransmission");
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Timeout);
+    a.unsent_chosen(deadline);
+    assert!(
+        a.rows[0].incarnation.send_cold.timer_resent_end > una,
+        "the refused timer retransmission of SND.UNA left no resend mark"
+    );
+}
+
+/// A crossing SYN processed after the SYN's retransmission timer fired, but
+/// before the SYN went again, keeps timeout recovery: the SYN,ACK that
+/// follows retransmits the SYN octet for the timer and is marked resent.
+#[test]
+fn reg_crossing_syn_after_syn_timeout_keeps_timeout_recovery() {
+    use fictionet_layer_tcp::Recovery;
+
+    let mut a = make_host(1, RESETS, 43);
+    let network = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let peer_network = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    a.connect(
+        0,
+        Ends {
+            network,
+            local_port: 19031,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("open active connection");
+    let mut buffer = [0u8; 256];
+    let (len, net) = a.pull(&mut buffer, 100).expect("send initial SYN");
+    let syn = segment::decode(&net, &buffer[..len]).expect("decode SYN");
+    assert_eq!(syn.fields.flags & (SYN | ACK), SYN);
+    let iss = a.rows[0].incarnation.send.iss;
+    let deadline = a.rows[0].incarnation.timers.retransmit;
+    assert!(deadline < FAR);
+
+    let peer_syn = build_seg(&peer_network, 80, 19031, 7000, 0, SYN, 4096, &[]);
+    let _ = a.take(&peer_network, &peer_syn, Syns::Taken, deadline);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(
+        a.rows[0].incarnation.congestion.recovery,
+        Recovery::Timeout,
+        "the crossing SYN cleared the timeout recovery of the unresent SYN"
+    );
+    let (len, net) = a.pull(&mut buffer, deadline).expect("send SYN,ACK");
+    let syn_ack = segment::decode(&net, &buffer[..len]).expect("decode SYN,ACK");
+    assert_eq!(syn_ack.fields.flags & (SYN | ACK), SYN | ACK);
+    assert!(
+        a.rows[0].incarnation.send_cold.timer_resent_end > iss,
+        "the SYN,ACK after the timeout left no resend mark at ISS"
+    );
+}

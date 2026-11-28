@@ -1435,7 +1435,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 } else {
                     now.saturating_add(rto)
                 };
-                if (self.incarnation.timers.retransmit == FAR)
+                // Under the ECN hold a FAR deadline is the saturated one: kept.
+                if ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
                     | (at > self.incarnation.timers.retransmit)
                 {
                     self.incarnation.timers.retransmit = at;
@@ -1577,7 +1578,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             {
                 self.incarnation.retrans.probe_since = now;
             }
-            self.set_retransmit(now.saturating_add(self.rto_ms()));
+            let deadline = now.saturating_add(self.rto_ms());
+            self.set_retransmit(if self.incarnation.ecn.timer_hold {
+                self.incarnation.timers.retransmit
+            } else {
+                deadline
+            });
         }
     }
 
@@ -1741,6 +1747,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send_cold.prev_loss_end =
                 self.incarnation.send.max.saturating_add(span);
         }
+        // The endpoint log records a reduction at this timeout, including a probe timeout.
+        self.incarnation.ecn.reduced_until = self.incarnation.send.max;
         if zwp {
             self.incarnation.congestion.recovery = congestion::Recovery::None;
             self.incarnation.congestion.duplicate_acks = 0;
@@ -1748,7 +1756,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             if matches!(self.incarnation.agreed.ecn, Ecn::On) {
                 self.incarnation.ecn.cwr_owed = true;
-                self.incarnation.ecn.reduced_until = self.incarnation.send.max;
             }
             let flight = congestion::flight(self.incarnation.send.una, self.incarnation.send.max);
             let una_resent =
@@ -1797,6 +1804,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn backoff_waiting_first(&mut self, now: u64, syn: bool) {
+        // The timeout covers the last transmitted window even while the link
+        // is still holding the first send of the next window.
+        if self.incarnation.send.max != self.incarnation.send.iss {
+            self.incarnation.ecn.reduced_until = self.incarnation.send.max;
+        }
         self.incarnation.rtt =
             Estimator::expire(&self.incarnation.rtt_config, self.incarnation.rtt, syn);
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());

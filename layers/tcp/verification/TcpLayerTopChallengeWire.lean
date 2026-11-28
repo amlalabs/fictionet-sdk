@@ -192,8 +192,11 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
     id id id id id id id id
     (fun old => TcpLayerTopRowReads.awaitedFresh_of_same (row' := { row with now := now' })
       old rfl rfl rfl rfl rfl rfl rfl rfl rfl hle rfl (fun _ => rfl) rfl rfl)
-    id id id id id id id id id id
+    id id id id id id id id id
+    (fun o => TcpLayerTopRowReads.synRecvFresh_of_kept o rfl rfl rfl rfl rfl)
     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
+    (fun o => TcpLayerTopRowReads.synRecvLost_of_same o rfl rfl rfl rfl rfl rfl rfl rfl)
+    id
 
 /-- Extract `RowReads row inc` from `RecordsInv` for an occupied slot and its
 last incarnation. -/
@@ -1003,10 +1006,10 @@ theorem synRecv_dispatch_of_rowsInvPlus
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =
           ok (reply, c') := by rw [← hgen_eq]; exact hopen
-    obtain ⟨hseq, hack, hflags, hwin, _, _, htext, hstamp⟩ := F.sg_fields
+    obtain ⟨hseq, hack, hflags, hwin, hurg, _, htext, hstamp⟩ := F.sg_fields
     have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes seg
       (netOf net) hrec_raw hseg_hdr (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
-      hseq hack hflags hwin htext hstamp F.text_limit
+      hseq hack hflags hwin hurg htext hstamp F.text_limit
     have hrecvR : Received (netSwap (netOf net)) segIn.bytes
         (.accept (arrOf srcA dstA segIn seg).arrival.segment) := by
       rw [hbytes_eq]; exact received_swap _ _ _ hrec_raw

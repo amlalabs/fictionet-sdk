@@ -2302,7 +2302,11 @@ theorem accept_syn_with_estimator_spec {B E : Type}
        | .No => conn.Sack.Off)) ∧ c'.rtt.estimate = none ∧
     c'.settings = c.settings ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     c'.recv_cold.early_fin = seq.FAR ∧
-    (c'.agreed.scaling = .Off → c'.agreed.send_shift.val = 0) := by
+    (c'.agreed.scaling = .Off → c'.agreed.send_shift.val = 0) ∧
+    -- RFC 5681 section 3.1: the window the accepted row opens with is the initial window of
+    -- its SMSS, which is the send MSS, with no recovery
+    c'.congestion.mss = c'.agreed.send_mss ∧ c'.congestion.recovery = .None ∧
+    c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -2531,7 +2535,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     by show a.sack = _; rw [ha_sk]; exact s2_sack⟩, ?_⟩
   have ha_ss : a.send_shift = s2.agreed.send_shift := by dsimp only [a]; split <;> rfl
   refine ⟨?_, s2_settings.trans s1_settings, s2_far.trans s1_far, agreedMarker.trans initialMarker,
-    fun off => ?_⟩
+    fun off => ?_, ?_⟩
   · change s2.rtt.estimate = none
     rw [s2_rtt]
     exact initialEmpty
@@ -2540,6 +2544,17 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     rw [ha_ss]
     rw [ha_sc] at off
     exact agree_shift_off bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm shift hs2 off
+  · -- `agree` opens the congestion state with the send MSS and the initial window; the
+    -- writes after it touch neither the congestion state nor the send MSS
+    obtain ⟨s2', ⟨agreeRun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+        congMss, -, congRecovery, -, -, -, -⟩, -, congWindow, -⟩ :=
+      TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM s1_pre mss ws seg.stamps sack_perm
+        shift shiftBound
+    have same : s2' = s2 := ok_inj (agreeRun.symm.trans hs2)
+    rw [same] at congMss congRecovery congWindow
+    show s2.congestion.mss = a.send_mss ∧ s2.congestion.recovery = .None ∧
+      s2.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow s2.congestion.mss.val
+    exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow⟩
 
 theorem accept_syn_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

@@ -597,7 +597,11 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   deferred_clock := fun hne => absurd rfl hne
                   row_now_le := fun i row hslot => by
                     have hf := hrow_facts i row hslot
-                    rw [hf.2.2.2.2.2.2.2.2.2.2.2.1] }
+                    rw [hf.2.2.2.2.2.2.2.2.2.2.2.1]
+                  row_ecn_hold_clock := fun i row hslot four _ _ _ => by
+                    obtain ⟨_, _, _, _, _, _, _, _, closed, _⟩ := hrow_facts i row hslot
+                    rw [closed] at four
+                    exact False.elim four }
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
@@ -651,6 +655,9 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 live_no_close_report := fun i row hslot hne =>
                   absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
                 est_fin_none := fun i row hslot established => by
+                  rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
+                  cases established
+                est_recv_fin := fun i row hslot established => by
                   rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
                   cases established
                 rx_shift_eq := fun i row hslot =>

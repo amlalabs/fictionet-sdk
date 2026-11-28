@@ -402,6 +402,7 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (hst : row.state = .SynSent)
     (far : row.incarnation.recv_cold.early_fin = seq.FAR)
+    (hhold : row.ecn.timer_hold = false)
     (hclock : row.now.val ≤ clock.val)
     -- the native run on the row at the arrival's clock
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
@@ -786,6 +787,7 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       rw [show after.reports = row.reports from hf.reports]
       exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
     est_fin_none := fun _ => by rw [hA_fin]; exact hfinR
+    est_recv_fin := fun _ => by rw [hA_recv]; exact o_rfin
     rx_shift_eq := by rw [hA_rbuf]; exact hRows.rx_shift_eq at_ row hslot
     retrans_limits_wf := by rw [hA_retrans.2.2]; exact hRows.retrans_limits_wf at_ row hslot
     syn_una_iss_sync := fun _ => ⟨fun h => (by
@@ -915,7 +917,12 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       · exfalso
         have h1 := (hRows.reopen_saved_sync at_ row inc hact h).1
         rw [hst] at h1
-        cases h1 }
+        cases h1
+    ecn_hold_clock := fun _ _ h _ => by
+      have h' : after.incarnation.ecn.timer_hold = true := h
+      rw [hf.ecn] at h'
+      rw [hhold] at h'
+      cases h' }
 
 #print axioms synAck_procRowOk
 

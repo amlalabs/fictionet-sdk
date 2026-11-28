@@ -215,11 +215,11 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
   case ecn_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _
-    obtain ⟨he1, he2, he3, -, he5, he6, he7, he8, he9, he10⟩ := hm.ecn_sync hft
+    obtain ⟨he1, he2, he3, -, he5, he6, he7, he9, he10⟩ := hm.ecn_sync hft
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
       TcpLayerTopTimersSendRfc.peerSyn_snoc_sent, TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
-    refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_,
+    refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, ?_,
       TcpLayerTopInv.reductionWindow_keep he10
         ((TcpLayerTopInv.lro_snoc_sent _ _ _ _).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hqr).2.2.1.trans

@@ -147,6 +147,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
     hI.live_no_reset (by rw [hst]; exact fun h0 => by cases h0)
   refine
     { row_now_le := hnow
+      row_ecn_hold_clock := EcnHoldClock.of_time_wait rfl
       reports_owed_sound := hro
       advice_owed_sound := hao
       cold_mask_sound := hcold
@@ -156,6 +157,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
         rw [TcpLayerTopTimersTickReturnRows.r1Reports_close]
         exact hI.live_no_close_report (by rw [hst]; exact fun h0 => by cases h0)
       est_fin_none := fun established => by cases established
+      est_recv_fin := fun established => by cases established
       rx_shift_eq := hI.rx_shift_eq
       retrans_limits_wf := savedWf.r2_syn_ms
       syn_una_iss_sync := fun _ => rSyn

@@ -91,6 +91,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     rw [hreset]; exact h0.live_no_reset hlive
   refine
     { row_now_le := hnow
+      row_ecn_hold_clock := fun four => (hnft four).elim
       reports_owed_sound := hro
       advice_owed_sound := hao
       cold_mask_sound := hcold
@@ -99,6 +100,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
         show X.reports.close = conn.CloseReport.None
         rw [hclose]; exact h0.live_no_close_report hlive
       est_fin_none := fun established => by cases established
+      est_recv_fin := fun established => by cases established
       rx_shift_eq := by
         show tcpShiftFor ((bufLaw laws).view X.recv_buffer.storage).length = _
         rw [hrecvBuf]; exact h0.rx_shift_eq

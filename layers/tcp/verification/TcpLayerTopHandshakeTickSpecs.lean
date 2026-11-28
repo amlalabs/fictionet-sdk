@@ -741,7 +741,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         c'.ecn.enabled = c.ecn.enabled ∧ c'.ecn.ece_owed = c.ecn.ece_owed ∧
         c'.ecn.timer_hold = false ∧
         (c.agreed.ecn = .On → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
-        (c.agreed.ecn = .Off → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until) ∧
+        (c.agreed.ecn = .Off → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.send.max) ∧
         c'.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 } ∧
         c'.recv_cold = c.recv_cold ∧ c'.settings = c.settings ∧
         c'.offer_timestamps = c.offer_timestamps ∧
@@ -991,7 +991,9 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         split
         · rename_i hc
           exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
-        · apply bind_ok_congr (a := rtt1)
+        · unfold output.Conn.backoff_waiting_first
+          simp only [hfl, huna', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          apply bind_ok_congr (a := rtt1)
           · simpa [huna'] using hrtt1
           apply bind_ok_congr (a := rto)
           · exact hrto
@@ -1007,8 +1009,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         · exact ⟨_, _, _, _, fun _ => hIdleAt, rfl⟩
     · -- The SYN is in flight: the full timeout.
       let cwr1 : Bool := if ecnOn c.incarnation.agreed.ecn then true else c.incarnation.ecn.cwr_owed
-      let red1 : U64 := if ecnOn c.incarnation.agreed.ecn then c.incarnation.send.max
-        else c.incarnation.ecn.reduced_until
+      let red1 : U64 := c.incarnation.send.max
       have hsc_ex : ∃ (i1 i2 : U64),
           (if isFast c.incarnation.congestion.recovery = true then do
             let i6 ← lift (core.num.U64.saturating_add c.incarnation.congestion.recover 1#u64)
@@ -1096,16 +1097,15 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           apply bind_ok_congr (a := (sc1, sc2))
           · exact hsc_eq
           try simp only [uncurry_apply_pair]
-          apply bind_ok_congr (a := (c.incarnation.agreed, cg1, cwr1, red1,
+          apply bind_ok_congr (a := (c.incarnation.agreed, cg1, cwr1,
             { c.incarnation.cc with cubic := cb1 }, c.settings))
           · simp only [huna', not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
               ↓reduceIte]
             apply bind_ok_congr (a := (c.incarnation.agreed.ecn, ecnOn c.incarnation.agreed.ecn))
             · cases c.incarnation.agreed.ecn <;> rfl
             try simp only [uncurry_apply_pair]
-            apply bind_ok_congr (a := (cwr1, red1))
-            · cases h : c.incarnation.agreed.ecn <;> simp [cwr1, red1, ecnOn, h]
-            try simp only [uncurry_apply_pair]
+            apply bind_ok_congr (a := cwr1)
+            · cases h : c.incarnation.agreed.ecn <;> simp [cwr1, ecnOn, h]
             rw [hflight, bind_ok]
             apply bind_ok_congr (a := (cg1, { c.incarnation.cc with cubic := cb1 }))
             · exact hcg_eq
@@ -1517,7 +1517,7 @@ theorem tick_syn_spec {B E : Type}
                c'.karn.active = false ∧ c'.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 } ∧
                c'.ecn.timer_hold = false ∧
                (c.agreed.ecn = .On → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
-               (c.agreed.ecn = .Off → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until)) ∧
+               (c.agreed.ecn = .Off → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.send.max)) ∧
              (c.send.max = c.send.una →
                c'.send.next = c.send.next ∧ c'.resend = c.resend ∧ c'.karn = c.karn ∧
                c'.sacked = c.sacked ∧ c'.ecn = c.ecn ∧ c'.congestion = c.congestion ∧ c'.cc = c.cc)) ∧
@@ -2003,7 +2003,7 @@ theorem tick_syn_spec {B E : Type}
                   (fun hon => ⟨(f62 (hag_on hon)).1,
                     (f62 (hag_on hon)).2.trans (congrArg conn.Sending.max hs1_send)⟩),
                   (fun hoff => ⟨(f63 (hag_off hoff)).1.trans (congrArg conn.EcnState.cwr_owed hs1_ecn),
-                    (f63 (hag_off hoff)).2.trans (congrArg conn.EcnState.reduced_until hs1_ecn)⟩)⟩),
+                    (f63 (hag_off hoff)).2.trans (congrArg conn.Sending.max hs1_send)⟩)⟩),
                 (fun h => absurd h hfl)⟩),
               ta1, ta2, tp1, tp2⟩
       · have hiff : false = true ↔ c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val ∧

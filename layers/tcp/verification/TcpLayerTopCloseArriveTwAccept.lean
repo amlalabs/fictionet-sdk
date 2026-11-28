@@ -501,6 +501,10 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · rw [hr'_st] at established; cases established
         · exact hrows.est_fin_none j rj hs_old established
+      est_recv_fin := fun j rj hsj established => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · rw [hr'_st] at established; cases established
+        · exact hrows.est_recv_fin j rj hs_old established
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact hr'_rxsh

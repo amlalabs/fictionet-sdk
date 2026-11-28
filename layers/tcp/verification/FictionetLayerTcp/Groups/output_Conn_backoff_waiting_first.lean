@@ -65,13 +65,21 @@ def output.Conn.backoff_waiting_first
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) (syn : Bool) :
   Result (conn.Conn B E)
   := do
+  let es ←
+    if self.incarnation.send.max != self.incarnation.send.iss
+    then
+      ok
+        { self.incarnation.ecn with reduced_until := self.incarnation.send.max
+        }
+    else ok self.incarnation.ecn
   let t ←
     fictionet_core.rtt.Tcp.expire self.incarnation.rtt_config
       self.incarnation.rtt syn
   let i ←
     conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-      { self with incarnation := { self.incarnation with rtt := t } }
+      { self with incarnation := { self.incarnation with rtt := t, ecn := es }
+      }
   let i1 ← lift (core.num.U64.saturating_add now i)
   let b ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
@@ -85,7 +93,8 @@ def output.Conn.backoff_waiting_first
               self.incarnation
                 with
                 timers := { self.incarnation.timers with retransmit := i1 },
-                rtt := t
+                rtt := t,
+                ecn := es
             }
       }
   if b
@@ -101,7 +110,8 @@ def output.Conn.backoff_waiting_first
               self.incarnation
                 with
                 timers := { self.incarnation.timers with retransmit := i1 },
-                rtt := t
+                rtt := t,
+                ecn := es
             }
       }
   else
@@ -114,7 +124,8 @@ def output.Conn.backoff_waiting_first
               self.incarnation
                 with
                 timers := { self.incarnation.timers with retransmit := i1 },
-                rtt := t
+                rtt := t,
+                ecn := es
             }
       }
 
@@ -385,33 +396,29 @@ def output.Conn.retransmit_timeout
         else
           ok (self1.incarnation.send_cold.prev_loss_start,
             self1.incarnation.send_cold.prev_loss_end)
-      let (a, c, b4, i4, c1, s2) ←
+      let (a, c, b4, c1, s2) ←
         if (¬ (self1.incarnation.send.una = self1.incarnation.send.iss)) &&
           (self1.incarnation.send.window = 0#u64)
         then
           do
-          let i5 ← seq.sub0 self1.incarnation.send.max 1#u64
+          let i4 ← seq.sub0 self1.incarnation.send.max 1#u64
           ok (self1.incarnation.agreed,
             {
               self1.incarnation.congestion
                 with
                 duplicate_acks := 0#u64,
                 recovery := congestion.Recovery.None,
-                recover := i5
-            }, self1.incarnation.ecn.cwr_owed,
-            self1.incarnation.ecn.reduced_until, self1.incarnation.cc, s1)
+                recover := i4
+            }, self1.incarnation.ecn.cwr_owed, self1.incarnation.cc, s1)
         else
           do
           let (e, b5) ←
             match self1.incarnation.agreed.ecn with
             | conn.Ecn.Off => ok (conn.Ecn.Off, false)
             | conn.Ecn.On => ok (conn.Ecn.On, true)
-          let (b6, i5) ←
-            if b5
-            then ok (true, self1.incarnation.send.max)
-            else
-              ok (self1.incarnation.ecn.cwr_owed,
-                self1.incarnation.ecn.reduced_until)
+          let b6 ← if b5
+                     then ok true
+                     else ok self1.incarnation.ecn.cwr_owed
           let flight ←
             congestion.flight self1.incarnation.send.una
               self1.incarnation.send.max
@@ -434,7 +441,7 @@ def output.Conn.retransmit_timeout
                   (self1.incarnation.send.una <
                   self1.incarnation.send_cold.timer_resent_end)
               ok (c4, ({ cubic := cb } : conn.Cc))
-          ok ({ self1.incarnation.agreed with ecn := e }, c2, b6, i5, c3, s1)
+          ok ({ self1.incarnation.agreed with ecn := e }, c2, b6, c3, s1)
       let self2 ←
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -463,7 +470,7 @@ def output.Conn.retransmit_timeout
                         self1.incarnation.ecn
                           with
                           cwr_owed := b4,
-                          reduced_until := i4,
+                          reduced_until := self1.incarnation.send.max,
                           timer_hold := false
                       },
                     send_cold :=
@@ -486,11 +493,11 @@ def output.Conn.retransmit_timeout
         fictionet_core.rtt.Tcp.expire self2.incarnation.rtt_config
           self2.incarnation.rtt (self1.incarnation.send.una =
           self1.incarnation.send.iss)
-      let i5 ←
+      let i4 ←
         if self1.incarnation.send.una = self1.incarnation.send.iss
         then ok self2.incarnation.send.iss
         else ok self2.incarnation.send.una
-      let i6 ←
+      let i5 ←
         conn.Conn.unsent coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
@@ -502,16 +509,16 @@ def output.Conn.retransmit_timeout
                   self2.incarnation
                     with
                     resend := conn.Resend.No,
-                    send := { self2.incarnation.send with next := i5 },
+                    send := { self2.incarnation.send with next := i4 },
                     rtt := t
                 }
           }
       let t1 ←
-        if ((self2.incarnation.send.window = 0#u64) && (i6 > 0#u64)) && (¬
+        if ((self2.incarnation.send.window = 0#u64) && (i5 > 0#u64)) && (¬
           (self1.incarnation.send.una = self1.incarnation.send.iss))
         then ok { self2.incarnation.timers with persist := now }
         else ok self2.incarnation.timers
-      let i7 ←
+      let i6 ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
@@ -524,11 +531,11 @@ def output.Conn.retransmit_timeout
                     with
                     resend := conn.Resend.No,
                     timers := t1,
-                    send := { self2.incarnation.send with next := i5 },
+                    send := { self2.incarnation.send with next := i4 },
                     rtt := t
                 }
           }
-      let i8 ← lift (core.num.U64.saturating_add now i7)
+      let i7 ← lift (core.num.U64.saturating_add now i6)
       ok
         {
           self2
@@ -538,8 +545,8 @@ def output.Conn.retransmit_timeout
                 self2.incarnation
                   with
                   resend := conn.Resend.No,
-                  timers := { t1 with retransmit := i8 },
-                  send := { self2.incarnation.send with next := i5 },
+                  timers := { t1 with retransmit := i7 },
+                  send := { self2.incarnation.send with next := i4 },
                   rtt := t
               }
         }

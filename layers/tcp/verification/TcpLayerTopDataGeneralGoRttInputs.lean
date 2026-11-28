@@ -1,5 +1,6 @@
-import TcpLayerTopCloseArriveClosingGoStep
-import TcpLayerTopHandshakeSynRecvGoStep
+import TcpLayerTopHandshakeSynRecvProcGo
+import TcpLayerTopDataGeneralGoAdvReact
+import TcpLayerTopDataGeneralGoAckInputs
 import TcpLayerTopRowRecovery
 
 /-! # The RTT inputs of the processed arrival past the ACK check (`TcpLayerTopDataGeneralGoRttInputs`)
@@ -10,8 +11,9 @@ and LAST-ACK (`TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`) and
 SYN-RECEIVED (`TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs`):
 
 * the decision's RTTM sample `samp` (`Rx.d.rttSampleTicks`) and its timestamp
-  witness (`hsamp` in `goStep_adv`, the first conjunct after the `let`s in
-  `CloseGoInputs`, the second in `SynRecvGoInputs`): RFC 7323 section 4.1,
+  witness (`hsamp` in `goStep_adv`; `CloseGoInputs` fixes `samp` to `sampOf`
+  and `closeGoStep_of_inputs` proves the witness; the second conjunct in
+  `SynRecvGoInputs`): RFC 7323 section 4.1,
   the current TSval less the echoed TSecr, taken on an ACK of new data with
   Timestamps in use;
 * the RTT reaction `optRtt` of the receive and its match against the log,
@@ -49,8 +51,9 @@ How each user plugs in:
   (open_rtt_inputs …).1 bts (ce && ecnOn c)`; `optRtt := rttOf c sg.stamps
   ack tv`, `w_rtt_native := w_rtt_native_of hadv htv`, and the RTT clause of
   `hreact` is `(open_rtt_inputs …).2 bts (ce && ecnOn c) q`.
-* `CloseGoInputs`: the same `samp` and `optRtt`, with `bts` and
-  `arv.ce && ecnOn c` at queue `[]`.
+* `CloseGoInputs`: the same `samp` (fixed in its statement) and `optRtt`,
+  with `bts` and `arv.ce && rxInWin c arv.segment && ecnOn c` at queue `[]`;
+  `closeGoStep_of_inputs` passes `(open_rtt_inputs …).1` to `close_go_procOut`.
 * `SynRecvGoInputs`: `samp := sampOf { row with now := eff } sg.stamps ack
   tv` and `optRtt := rttOf …` on the row after its clock step, with
   `synRecv_rtt_inputs` at `segIn.bytes`, `ceHonOf …` and the decision's
@@ -169,7 +172,11 @@ theorem advancing_post_una
     (lift : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (ackMax : ack.val ≤ c.send.max.val) :
     (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
-    acksNew inc.agreed inc.proto x = true := by
+    acksNew inc.agreed inc.proto x = true ∧
+    -- SYN-RECEIVED (SND.UNA = ISS): the ACK acknowledges our SYN (section 3.10.7.4,
+    -- fifth check, "If SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED state")
+    (c.send.una = c.send.iss →
+      (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true) := by
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hU : 4294967296 ≤ c.send.una.val := by omega
@@ -198,10 +205,14 @@ theorem advancing_post_una
     rw [hupd]
     simp only [adv32, ↓reduceIte]
     exact hxack
-  refine ⟨postUna, ?_⟩
-  unfold acksNew
-  rw [una, postUna]
-  exact serial_lt _ _ advancing (by omega)
+  refine ⟨postUna, ?_, fun hui => ?_⟩
+  · unfold acksNew
+    rw [una, postUna]
+    exact serial_lt _ _ advancing (by omega)
+  · have hissUna : (sndState inc.agreed inc.proto).iss = some (sndState inc.agreed inc.proto).una := by
+      rw [iss, una, hui]
+    rw [hupd]
+    simp only [hissUna, adv32, beq_self_eq_true, Bool.and_self, Bool.or_true]
 
 #print axioms advancing_post_una
 
@@ -351,9 +362,10 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       acksNew inc.agreed inc.proto x = true := by
     intro x hxa hact hadv
     have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
-    exact advancing_post_una matched four cyc issUna unaMax lim flight
+    have h := advancing_post_una matched four cyc issUna unaMax lim flight
       (by rw [hxseg]; exact decode.ack) hact (by rw [hxseg]; exact isAck) lift hadv
       (inRange hadv)
+    exact ⟨h.1, h.2.1⟩
   refine ⟨?_, ?_⟩
   · intro bytes ceHon queued sample hs
     have hadv : c.send.una.val < ack.val := by

@@ -178,12 +178,14 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   have hrd : RowReadyOrDeferred ({ row with owes := true } : conn.Conn Bf Rn) := Or.inl rfl
   refine
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := h.row_ecn_hold_clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
+      est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync
@@ -291,12 +293,14 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   all_goals
     exact
       { row_now_le := h.row_now_le
+        row_ecn_hold_clock := h.row_ecn_hold_clock
         reports_owed_sound := h.reports_owed_sound
         advice_owed_sound := h.advice_owed_sound
         cold_mask_sound := h.cold_mask_sound
         live_no_reset := h.live_no_reset
         live_no_close_report := h.live_no_close_report
         est_fin_none := h.est_fin_none
+        est_recv_fin := h.est_recv_fin
         rx_shift_eq := h.rx_shift_eq
         retrans_limits_wf := h.retrans_limits_wf
         syn_una_iss_sync := h.syn_una_iss_sync

@@ -1938,14 +1938,17 @@ outstanding data, (b) the incoming acknowledgment carries no data, (c) the
 SYN and FIN bits are both off, (d) the acknowledgment number is equal to the
 greatest acknowledgment received on the given connection (TCP.UNA from
 [RFC793]) and (e) the advertised window in the incoming acknowledgment
-equals the advertised window in the last incoming acknowledgment." -/
+equals the advertised window in the last incoming acknowledgment." Our SYN
+and FIN are not data: while our SYN is unacknowledged (`synAcked` false,
+SND.UNA = ISS) the receiver has no outstanding data, so no ACK is a
+duplicate. -/
 def isDuplicateAck (a : Agreed) (p : List Event) (x : Rx) : Bool :=
   let st := sndState a p
   let lastWindow :=
     ((rxs p).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
       (·.seg.header.window)
-  x.d.action == .process && x.seg.header.flags.ack && st.iss.isSome && st.una != st.nxt &&
-  x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin &&
+  x.d.action == .process && x.seg.header.flags.ack && st.iss.isSome && st.synAcked &&
+  st.una != st.nxt && x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin &&
   x.seg.header.ack == st.una && lastWindow == some x.seg.header.window
 
 /-- A processed ACK that moves SND.UNA: it "acknowledges new data". -/
@@ -3807,7 +3810,9 @@ def thresholds (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (
 /-- Index `k < j` belongs to the same uninterrupted retransmission stall of
 position `y` as index `j`: `y` remained continuously outstanding with unchanged
 `SND.UNA` from `k` through `j`, and no processed zero-window ACK reset the
-probe stall between `k` and `j`.
+probe stall between `k` and `j`. A zero window resets the stall only once our
+SYN is acknowledged: before that no zero-window regime exists
+(`zeroWindowRegime`), and `stalledSince` does not restart either.
 
 RFC 9293 §3.8.3 (b) requires negative advice on every retransmission at or past
 R1, whereas §3.8.3 (e) requires informing the application of the delivery
@@ -3819,8 +3824,10 @@ def sameStall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) 
     (sndState a (proj (tr.take l))).una = (sndState a (proj (tr.take j))).una) ∧
   (∀ l r m, k ≤ l → l < j → tr[l]? = some (.received r m) →
     r.seg.header.flags.ack = true → r.d.action = .process →
-    (match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
-    (match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
+    ((sndState a (proj (tr.take l))).synAcked = true →
+      match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
+    ((sndState a (proj (tr.take (l + 1)))).synAcked = true →
+      match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
 
 /-- A report on a first SYN held by the lower layer belongs to the same
 retry stall across its first wire send. Every intervening prefix must still

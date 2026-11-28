@@ -413,6 +413,7 @@ theorem witness_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
         live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
         est_fin_none := fun i r hs => hrows.est_fin_none i r ((hslot_iff i r).mp hs)
+        est_recv_fin := fun i r hs => hrows.est_recv_fin i r ((hslot_iff i r).mp hs)
         rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
         retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
         syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
@@ -486,7 +487,9 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           deferred_clock := fun hne => by
             rw [hda, hclk]; exact hRel.clock_inv.deferred_clock (by rwa [← hdm])
           row_now_le := fun i r hs => by
-            rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs) }
+            rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs)
+          row_ecn_hold_clock := fun i r hs => by
+            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i r ((hslot_iff i r).mp hs) }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
@@ -980,6 +983,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   timer_persist   : c'.timers.persist = c.timers.persist
   timer_tw        : c'.timers.time_wait = c.timers.time_wait
   timer_ack       : c'.timers.ack = c.timers.ack
+  ecn_hold        : c'.ecn.timer_hold = c.ecn.timer_hold
   timers_settled  : c.timers.wake.val =
       min c.timers.retransmit.val (min c.timers.persist.val
         (min c.timers.time_wait.val (min c.timers.ack.val c.timers.idle.val))) →
@@ -1001,7 +1005,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
   reports_abandoned := rfl
   retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl
-  timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl
+  timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl; ecn_hold := rfl
   timers_settled := id; owes_mono := id; cold_deferred := rfl
   unsent_ts_offer := fun _ _ => rfl
 
@@ -1052,6 +1056,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   timer_persist := h23.timer_persist.trans h12.timer_persist
   timer_tw := h23.timer_tw.trans h12.timer_tw
   timer_ack := h23.timer_ack.trans h12.timer_ack
+  ecn_hold := h23.ecn_hold.trans h12.ecn_hold
   timers_settled := fun h => h23.timers_settled (h12.timers_settled h)
   owes_mono := fun h => h23.owes_mono (h12.owes_mono h)
   cold_deferred := h23.cold_deferred.trans h12.cold_deferred

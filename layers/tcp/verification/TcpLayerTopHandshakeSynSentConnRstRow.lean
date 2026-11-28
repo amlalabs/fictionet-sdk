@@ -367,12 +367,12 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
       cong_sync := fun _ he => by
         rw [hproto, hest2] at he; exact absurd he (by decide)
       ecn_sync := fun h => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hm.ecn_sync h
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync h
         rw [hproto, hent, hecn2.1, hecn2.2.1, hecn2.2.2.1, hecn2.2.2.2.1, hecn2.2.2.2.2,
           hecn1.1, hecn1.2.1, hecn1.2.2.1, hecn1.2.2.2, eceOn_snoc_rx hce hne,
           hcong2.2.2.2.2.2, reducedThisWindow_snoc_np hne, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
           peerSyn_snoc_np hne]
-        refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun htw i y m' hi hproc hece hmay hred c hc hcw hno => ?_,
+        refine ⟨e1, e2, e3, e4, e5, e6, e7, fun htw i y m' hi hproc hece hmay hred c hc hcw hno => ?_,
           TcpLayerTopInv.reductionWindow_keep e10
             ((TcpLayerTopInv.lro_snoc_sent _ _ _ _).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
             ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hq).2.2.1.trans

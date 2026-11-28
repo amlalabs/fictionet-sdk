@@ -303,8 +303,10 @@ def arrive.Conn.accept_ack
       else
         do
         let b4 ← arrive.has seg.flags arrive.FIN
-        if (((ack = self2.incarnation.send.una) && (seg.text = 0#usize)) && (¬
-          b4)) && (self2.incarnation.send.max > self2.incarnation.send.una)
+        if ((((ack = self2.incarnation.send.una) && (seg.text = 0#usize)) &&
+          (¬ b4)) && (self2.incarnation.send.max >
+          self2.incarnation.send.una)) && (self2.incarnation.send.una >
+          self2.incarnation.send.iss)
         then
           arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

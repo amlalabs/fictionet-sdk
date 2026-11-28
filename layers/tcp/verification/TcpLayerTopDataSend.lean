@@ -868,7 +868,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-              h2_cnt' h2_other' hrow'_at
+              h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -885,6 +885,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               (by rw [hrow'_eq]; exact hrows.rx_shift_eq nm.row row hslot)
               (by rw [hrow'_eq])
               (by rw [hrow'_eq]; exact hrows.pre_sync_clean nm.row row hslot)
+              (by rw [hrow'_eq]; exact hrows.est_recv_fin nm.row row hslot)
               (by rw [hrow'_eq]; exact hrows.send_max_le_buf nm.row row hslot)
               htr_ok hmatch' (by
                 rw [hrow'_eq]
@@ -954,7 +955,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]; rfl) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (fun old => TcpLayerTopRowReads.closingNoText_of_same old (by rw [hrow'_eq])
                     (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
-                  (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
             exact key _ (ite_eq_left hid')
           exact ⟨(.Refused te, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
@@ -1405,7 +1406,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-              h2_cnt' h2_other' hrow'_at
+              h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
               hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reset hr_reports
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_now hdef'
@@ -1459,6 +1460,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               (by
                 rw [hr_state, hr_fin, hr_recv, hr_rbuf, hr_early, hr_agreed, hr_max, hr_iss]
                 exact hrows.pre_sync_clean nm.row row hslot)
+              (by rw [hr_state, hr_recv]; exact hrows.est_recv_fin nm.row row hslot)
               (fun _ => by rw [hr_max, hr_ts, hr_fin, hfin_none, hlen', show row0.send_buffer.len = row.send_buffer.len from rfl]; simp; omega)
               htr_ok hmatch' (by
                 refine ⟨by rw [hr_rbuf]; exact hwf0.1, hwf_sbuf',
@@ -1566,7 +1568,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   (fun _ => TcpLayerTopRowReads.closingNoText_of_not_closing (by
                     intro hcl; rw [hr_state] at hcl
                     rcases hst_ok with h | h | h | h <;> rw [show row.state = _ from h] at hcl <;> cases hcl))
-                  (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
             exact key _ (ite_eq_left hid')
           exact ⟨(.Taken, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

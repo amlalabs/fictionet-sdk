@@ -420,7 +420,10 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
             exact od.idle_probe_sync h4 huna hdef o ho }
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
-        ⟨_, by rw [hlog, List.append_assoc]⟩ }
+        ⟨_, by rw [hlog, List.append_assoc]⟩
+      resent_sync := old.resent_sync.received_same id rfl rfl rfl rfl Iff.rfl hag hlog
+        (fun _ => TcpLayerTopRowRecovery.timerResentPosition_snoc_sent_rst _ _ _ _ _ hq)
+        (TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq) (fun _ => by rw [hsnd1]) hno_ack }
 
 /-- `RowReads` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/
@@ -517,6 +520,9 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
     (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv)
     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
+    (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSynRecv)
+    (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1
+      (by change row.state ≠ .FinWait1; rw [hss]; exact conn.State.noConfusion))
 
 /-- `RowRecords` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
 theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -1202,6 +1208,7 @@ theorem synSent_reset_step_records
         live_no_reset := fun hc => (hc rfl).elim
         live_no_close_report := fun hc => (hc rfl).elim
         est_fin_none := fun he => by cases he
+        est_recv_fin := fun he => by cases he
         rx_shift_eq := hRows.rx_shift_eq at_ row hslot
         retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
         syn_una_iss_sync := fun hf => hf.elim

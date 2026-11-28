@@ -268,6 +268,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub(crate) const fn zwp_acked(&mut self) {
         if self.incarnation.send.una <= self.incarnation.send.iss {
+            self.incarnation.retrans.probe_since = FAR;
             // The window update still changes which send path the row needs.
             self.refresh_cold_mask();
             return;

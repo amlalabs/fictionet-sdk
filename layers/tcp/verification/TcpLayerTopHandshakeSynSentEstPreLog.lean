@@ -146,7 +146,7 @@ theorem no_lossDetected_of_noProc
       have hproc : x.d.action = .process := by
         unfold isDuplicateAck at hdup
         simp only [Bool.and_eq_true, beq_iff_eq] at hdup
-        exact hdup.1.1.1.1.1.1.1.1
+        exact hdup.1.1.1.1.1.1.1.1.1
       have hxmem : x ∈ rxs (proj (tr.take i)) := by
         have hm : Entry.received x m ∈ tr.take i := List.mem_of_getElem? hj
         unfold rxs proj
