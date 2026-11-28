@@ -314,11 +314,13 @@ theorem owedFrom_append (st : OwedState) (l₁ l₂ : List (CallsEv Message)) :
 /-! ## Pending asynchronous upward reports per record `nm` -/
 
 /-- Whether two reports occupy the same coalescing per-row slot in `Conn::reports`
-(`urgent`, `icmp`, or `r1`); close reports never coalesce. -/
+(`urgent`, `icmp`, `r1`, or `abandoned`, whose new total replaces the unpulled
+one); close reports never coalesce. -/
 def sameReportSlot : Report → Report → Bool
   | .urgent _, .urgent _ => true
   | .icmp _ _ _, .icmp _ _ _ => true
   | .excessiveRetransmission, .excessiveRetransmission => true
+  | .abandoned _, .abandoned _ => true
   | _, _ => false
 
 /-- Queue `(nm, r)` into `prs`, replacing any unpulled report in the same

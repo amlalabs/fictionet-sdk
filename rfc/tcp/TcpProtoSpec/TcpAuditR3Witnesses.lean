@@ -4584,12 +4584,68 @@ theorem established_refusal_report_rejected :
 
 end RefusalReport
 
+section PassiveResetReport
+
+/-! RFC 9293 §3.10.2, SEND, SYN-RECEIVED STATE: "Queue the data for
+transmission after entering ESTABLISHED state." §3.10.7.4, second check,
+SYN-RECEIVED STATE: "If this connection was initiated with a passive OPEN
+(i.e., came from the LISTEN state), then return this connection to LISTEN
+state and return. The user need not be informed." The SENDs queued in
+SYN-RECEIVED go with that connection; `.abandoned n` tells the user, `n` at
+least the octets queued. With nothing queued, or fewer octets reported than
+were queued, the report has no cause. -/
+
+private def passiveSyn : Rx := mkRx 10 1000 0 fSyn 0
+private def passiveSynAck : Tx := mkTx 10 5000 1001 fSynAck
+private def passiveReset : Rx := mkRx 15 1001 0 fRst 1001 (action := .toListen)
+
+private def passiveResetQueued (n : Nat) : List (Entry Unit) :=
+  [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
+    .user 12 (.send [1, 2, 3] false true),
+    .received passiveReset rMore, .report 15 (.abandoned n)]
+
+private def passiveResetEmpty : List (Entry Unit) :=
+  [.user 0 (.openPassive none), .received passiveSyn rMore, .sent passiveSynAck sMore,
+    .received passiveReset rMore, .report 15 (.abandoned 3)]
+
+theorem passive_reset_queued_send_report_allowed :
+    ReportSoundOk ecfg agreed (passiveResetQueued 3) := by
+  intro i t r hi
+  have hlt : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+  exact ⟨4, passiveReset, rMore, by decide +kernel, rfl, rfl, rfl, by decide +kernel,
+    by decide +kernel⟩
+
+theorem passive_reset_nothing_queued_report_rejected :
+    ¬ ReportSoundOk ecfg agreed passiveResetEmpty := by
+  intro h
+  obtain ⟨j, x, m, _, hr, hact, _, hq, _⟩ := h 4 15 (.abandoned 3) rfl
+  have hlt : j < 5 := (List.getElem?_eq_some_iff.1 hr).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+    rfl | rfl | rfl | rfl | rfl <;> try cases hr
+  all_goals first | exact absurd hact (by decide +kernel) | exact absurd hq (by decide +kernel)
+
+theorem passive_reset_short_report_rejected :
+    ¬ ReportSoundOk ecfg agreed (passiveResetQueued 2) := by
+  intro h
+  obtain ⟨j, x, m, _, hr, hact, _, _, hle⟩ := h 5 15 (.abandoned 2) rfl
+  have hlt : j < 6 := (List.getElem?_eq_some_iff.1 hr).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hr
+  all_goals first | exact absurd hact (by decide +kernel) | exact absurd hle (by decide +kernel)
+
+end PassiveResetReport
+
 #print axioms blocked_third_duplicate_loss_allowed_with_sack
 #print axioms blocked_third_duplicate_loss_rejected_with_newreno
 #print axioms partial_ack_deflation_allowed
 #print axioms partial_ack_unchanged_window_rejected
 #print axioms active_syn_received_refusal_report_allowed
 #print axioms established_refusal_report_rejected
+#print axioms passive_reset_queued_send_report_allowed
+#print axioms passive_reset_nothing_queued_report_rejected
+#print axioms passive_reset_short_report_rejected
 private def pathFeedbackFlight : List (Entry Unit) :=
   [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
     .sent (mkTx 20 1001 5001 fAck (data := List.replicate 536 1)) sMore]

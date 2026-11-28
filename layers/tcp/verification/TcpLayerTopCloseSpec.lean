@@ -545,6 +545,7 @@ def firstReport (r : conn.Reports) : Option conn.Report :=
     if r.urgent then some (.Urgent r.urgent_remaining)
     else if r.icmp.active then some (.Icmp r.icmp.ipv6 r.icmp.kind r.icmp.code)
     else if r.r1 then some .ExcessiveRetransmission
+    else if 0 < r.abandoned.val then some (.Abandoned r.abandoned)
     else none
 
 /-- Pure Boolean mirror of `conn.Conn.time_wait_due`. -/
