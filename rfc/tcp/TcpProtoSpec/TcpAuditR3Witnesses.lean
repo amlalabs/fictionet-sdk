@@ -2029,7 +2029,7 @@ theorem h2_f1_rtt_per_rtt_no_retx_neg : ¬ RttPerRttOk agreed f1NegNoRetxTr := b
     (by
       refine ⟨?_, fun hts => absurd hts (by decide +kernel)⟩
       intro _
-      refine ⟨?_, ?_⟩
+      refine ⟨?_, ?_, ?_⟩
       · intro i' s' n' hi' hs' hss' hocc'
         rcases (show i' = 0 ∨ i' = 1 ∨ i' = 2 ∨ i' = 3 by omega) with rfl | rfl | rfl | rfl <;>
           (dsimp only [f1NegNoRetxTr] at hs'; try cases hs')
@@ -2047,7 +2047,12 @@ theorem h2_f1_rtt_per_rtt_no_retx_neg : ¬ RttPerRttOk agreed f1NegNoRetxTr := b
           · exact forall_occupies f1Data1.seg (fun y => occupies openSyn.seg y = false) (by decide +kernel) y hy
           · exact forall_occupies f1Data1.seg (fun y => occupies synAckAck.seg y = false) (by decide +kernel) y hy
           · exact absurd rfl hne
-      · intro k e h1 h2; exfalso; omega)
+      · intro k e h1 h2; exfalso; omega
+      · intro s' n' hs' y hy
+        dsimp only [f1NegNoRetxTr, List.take] at hs'; cases hs'
+        exact forall_occupies f1Data1.seg
+          (fun y => lt32 y (sndState agreed (proj (f1NegNoRetxTr.take (4 + 1)))).una = true)
+          (by decide +kernel) y hy)
   have hre : reactionEnd f1NegNoRetxTr 4 = 5 := by decide +kernel
   rw [hre] at hk2
   rcases (show k = 4 by omega) with rfl
@@ -2069,13 +2074,117 @@ theorem pending_rtt_samples_no_retx_neg :
     ¬ PendingRttSamplesOk agreed f1NegNoRetxTr :=
   fun h => h2_f1_rtt_per_rtt_no_retx_neg h.rttPerRttOk
 
+/-! ### RFC 6298 §3: the timed segment is measured once it is acknowledged
+
+Without Timestamps, 500 octets `[ISS+1, ISS+501)` (ISS = 1000) go once. A
+partial ACK of `ISS+251` does not acknowledge the segment and owes no
+sample; the ACK of `ISS+501` does and owes one. -/
+
+def f1Data500 : Tx := mkTx 20 1001 5001 fAck (data := List.replicate 500 7)
+def f1AckPart : Rx := mkRx 50 5001 1251 fAck 5001
+def f1AckWhole : Rx := mkRx 50 5001 1501 fAck 5001
+
+/-- The handshake (its SYN sampled), the 500 octets, then the ACK `ack`. -/
+def f1CoverTr (ack : Rx) : List (Entry Unit) :=
+  [.sent openSyn (sMore),
+   .received peerSynAck (rMore),
+   .rtt 10 9,
+   .sent synAckAck (sMore),
+   .sent f1Data500 (sMore),
+   .received ack (rMore),
+   .user 55 .status]
+
+/-- The partial ACK of `ISS+251` makes no Karn sample of the 500 octets
+possible: its last octets `ISS+251 ..` stay unacknowledged. -/
+theorem f1_partial_ack_no_sampling : ¬ RttSamplingPossible agreed (f1CoverTr f1AckPart) 4 5 := by
+  intro h
+  have whole := (h.1 (by decide +kernel)).2.2 f1Data500 sMore rfl 1251 (by decide +kernel)
+  revert whole; decide +kernel
+
+/-- **Partial ACK, positive:** the log with no sample after the partial ACK
+of `ISS+251` meets `RttPerRttOk`. -/
+theorem f1_partial_ack_owes_none : RttPerRttOk agreed (f1CoverTr f1AckPart) := by
+  intro i j s n x m hij hre hs hr hss hso hocc hkarn
+  have hltj : j < 7 := (List.getElem?_eq_some_iff.1 hr).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (dsimp only [f1CoverTr] at hr; try cases hr)
+  · rcases (show i = 0 by omega) with rfl
+    exact ⟨2, by omega, by decide +kernel, 10, 9, rfl⟩
+  · exfalso
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
+      rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [f1CoverTr] at hs; try cases hs)
+    · rcases hocc with ⟨y, hy1, hy2, _⟩
+      have hno := forall_occupies openSyn.seg
+        (fun y => outstanding (sndState agreed (proj ((f1CoverTr f1AckPart).take 5))) y = false)
+        (by decide +kernel) y hy1
+      rw [hno] at hy2; cases hy2
+    · rcases hocc with ⟨y, hy1, _, _⟩
+      exact forall_occupies synAckAck.seg (fun _ => False) (by decide +kernel) y hy1
+    · exact f1_partial_ack_no_sampling hkarn
+
+/-- **Whole ACK, negative:** the ACK of `ISS+501` acknowledges every octet of
+the once-sent 500; a log with no sample after it fails `RttPerRttOk`. -/
+theorem f1_whole_ack_owes_one : ¬ RttPerRttOk agreed (f1CoverTr f1AckWhole) := by
+  intro h
+  have ⟨k, hk1, hk2, t, r, hk⟩ := h 4 5 f1Data500 sMore f1AckWhole rMore
+    (by omega) (by decide +kernel) rfl rfl (by decide +kernel)
+    (by
+      intro j hj hne z m hz _ y hy _
+      have hlt : j < 5 := (List.getElem?_eq_some_iff.1 hz).1
+      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+        rfl | rfl | rfl | rfl | rfl <;>
+        (dsimp only [f1CoverTr, List.take] at hz; try cases hz)
+      · exact forall_occupies f1Data500.seg (fun y => occupies openSyn.seg y = false)
+          (by decide +kernel) y hy
+      · exact forall_occupies f1Data500.seg (fun y => occupies synAckAck.seg y = false)
+          (by decide +kernel) y hy
+      · exact absurd rfl hne)
+    ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
+    (by
+      refine ⟨?_, fun hts => absurd hts (by decide +kernel)⟩
+      intro _
+      refine ⟨?_, ?_, ?_⟩
+      · intro i' s' n' hi' hs' hss' hocc'
+        rcases (show i' = 0 ∨ i' = 1 ∨ i' = 2 ∨ i' = 3 ∨ i' = 4 by omega) with
+          rfl | rfl | rfl | rfl | rfl <;>
+          (dsimp only [f1CoverTr] at hs'; try cases hs')
+        · exfalso; rcases hocc' with ⟨y', hy1, hy2, _⟩
+          have hno := forall_occupies openSyn.seg
+            (fun y => outstanding (sndState agreed (proj ((f1CoverTr f1AckWhole).take 5))) y = false)
+            (by decide +kernel) y' hy1
+          rw [hno] at hy2; cases hy2
+        · exfalso; rcases hocc' with ⟨y', hy1, _, _⟩
+          exact forall_occupies synAckAck.seg (fun _ => False) (by decide +kernel) y' hy1
+        · intro j hj hne z m hz _ y hy _
+          have hltj : j < 5 := (List.getElem?_eq_some_iff.1 hz).1
+          rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+            rfl | rfl | rfl | rfl | rfl <;>
+            (dsimp only [f1CoverTr, List.take] at hz; try cases hz)
+          · exact forall_occupies f1Data500.seg (fun y => occupies openSyn.seg y = false)
+              (by decide +kernel) y hy
+          · exact forall_occupies f1Data500.seg (fun y => occupies synAckAck.seg y = false)
+              (by decide +kernel) y hy
+          · exact absurd rfl hne
+      · intro k e h1 h2; exfalso; omega
+      · intro s' n' hs' y hy
+        dsimp only [f1CoverTr, List.take] at hs'; cases hs'
+        exact forall_occupies f1Data500.seg
+          (fun y => lt32 y (sndState agreed (proj ((f1CoverTr f1AckWhole).take (5 + 1)))).una = true)
+          (by decide +kernel) y hy)
+  have hre : reactionEnd (f1CoverTr f1AckWhole) 5 = 6 := by decide +kernel
+  rw [hre] at hk2
+  rcases (show k = 5 by omega) with rfl
+  cases hk
+
 /-- With Timestamps, the cumulative ACK of `f1NegTsTr` echoes `1020`, the
 TSval of the retransmission sent 10 ms before it: a sample is possible and
 owed (RFC 7323 §4.1). -/
 theorem f1_ts_echo_recent : RttSamplingPossible agreedTs f1NegTsTr 4 6 :=
   ⟨fun hts => absurd hts (by decide +kernel), fun _ =>
     ⟨f1TsAckAll, rMore, rfl, (1030, 1020), by decide +kernel, 5, f1TsRetx1, sMore, by omega, rfl,
-      by decide, by decide, (1020, 10), by decide +kernel, rfl⟩⟩
+      by decide +kernel, by decide, by decide, (1020, 10), by decide +kernel, rfl⟩⟩
 
 /-- **2H F1 Negative (b):** WITH Timestamps (`agreedTs`), Karn's exemption does
 NOT apply, so omitting `.rtt` after a retransmission FAILS `RttPerRttOk`. -/
@@ -2120,17 +2229,24 @@ theorem f1_ts_echo_not_recent (t : Nat) (echo : UInt32)
       s.t ≤ t → t - s.t < 2147483648 → ∀ v ∈ s.seg.tsValues, v.1 ≠ echo) :
     ¬ RttSamplingPossible agreedTs (f1TsEchoTr t echo) 4 6 := by
   intro h
-  have prefix6 : (f1TsEchoTr t echo).take 6 = f1NegTsTr.take 6 := rfl
-  obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, hle, hage, v, hv, heq⟩ :=
-    h.2 (by rw [prefix6]; decide +kernel)
+  have prefix7 : (f1TsEchoTr t echo).take (6 + 1) =
+      f1NegTsTr.take 6 ++ [.received (f1TsAckEcho t echo) (rMore)] := rfl
+  obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, -, hle, hage, v, hv, heq⟩ :=
+    h.2 (by
+      rw [prefix7]
+      unfold proj
+      rw [List.filterMap_append]
+      exact tsOkNow_append_of_true _ (by decide +kernel))
   obtain ⟨rfl, rfl⟩ : x = f1TsAckEcho t echo ∧ m = rMore := by
     simp only [f1TsEchoTr, List.getElem?_cons_succ, List.getElem?_cons_zero,
       Option.some.injEq, Entry.received.injEq] at hx
     exact ⟨hx.1.symm, hx.2.symm⟩
   have hq' : q = (1030, echo) := by
-    simpa [f1TsAckEcho, mkRx, mkSeg, Segment.tsValues] using hq
+    have h := hq
+    simp [f1TsAckEcho, mkRx, mkSeg, Segment.tsValues] at h
+    exact h.symm
   subst hq'
-  exact stale k s n hk hs hle hage v hv heq
+  exact stale k s n hk hs hle hage v (List.mem_of_mem_head? hv) heq
 
 /-- **2H F1 Positive (echo of no sent TSval):** the ACK at `t = 1030` echoes
 `999`, which this end never sent; it gives no valid measurement and owes no
@@ -2260,6 +2376,78 @@ theorem h2_f3_rtt_samples_old_echo_neg :
     subst this
     revert hage
     decide
+
+/-! ### 2H F3b: the <SYN,ACK>'s timestamp sample
+
+RFC 7323 §3.2: a <SYN,ACK> carrying TSopt answering our TSopt SYN agrees
+Timestamps; §4.1: its TSecr echoes our SYN's TSval. Timestamps are read over
+the log through the <SYN,ACK>, as `RttmOk` reads them. -/
+
+def f3bSyn1 : Tx := mkTx 1 1000 0 fSyn (opts := [.timestamps 1 0])
+def f3bSyn2 : Tx := mkTx 1001 1000 0 fSyn (opts := [.timestamps 1001 0])
+
+/-- The <SYN,ACK> at `t`, echoing `echo`, with the sample `t - echo`. -/
+def f3bSynAck (t : Nat) (echo : UInt32) : Rx :=
+  mkRx t 5000 1001 fSynAck 0 (opts := [.timestamps (UInt32.ofNat t) echo])
+    (tsVal := some (UInt32.ofNat t)) (rttSampleTicks := some (UInt32.ofNat t - echo))
+
+/-- Our SYN, its retransmission, the <SYN,ACK> echoing the first SYN's TSval
+`1` at `1010`, and the sample `1009`. -/
+def f3bRetxTr : List (Entry Unit) :=
+  [.sent f3bSyn1 (sMore), .sent f3bSyn2 (sMore), .received (f3bSynAck 1010 1) (rMore),
+   .rtt 1010 1009]
+
+/-- **2H F3b Positive (retransmitted SYN, echoed):** Timestamps are not yet in
+force before the <SYN,ACK> (no peer SYN), and Karn rules out the
+retransmitted SYN; the <SYN,ACK> agrees Timestamps and its TSecr gives the
+sample `1009`, which meets `RttSamplesOk` (RFC 7323 §3.2, §4.1). -/
+theorem h2_f3b_synack_retx_echo_pos :
+    tsOkNow agreedTs (proj (f3bRetxTr.take 2)) = false ∧
+    RttSamplesOk agreedTs f3bRetxTr := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro k t r hk
+  have hlt : k < 4 := (List.getElem?_eq_some_iff.1 hk).1
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl <;>
+    (dsimp only [f3bRetxTr] at hk; try cases hk)
+  refine ⟨2, f3bSynAck 1010 1, rMore, by omega, rfl, by decide +kernel, by decide +kernel, ?_⟩
+  right
+  exact ⟨by decide +kernel, UInt32.ofNat 1010 - 1, rfl, by decide, by decide⟩
+
+/-- Our SYN, sent once with TSval `1`, and a <SYN,ACK> echoing it `2^31` ms
+later, with no sample after it. -/
+def f3bOldTr : List (Entry Unit) :=
+  [.sent f3bSyn1 (sMore), .received (f3bSynAck (1 + 2147483648) 1) (rMore),
+   .user (2 + 2147483648) .status]
+
+/-- **2H F3b Positive (echo 2^31 ms old):** the <SYN,ACK> agrees Timestamps,
+and its echo of our once-sent SYN's TSval is `2^31` ms old: no valid
+measurement, so no sample is owed (`PendingRttSamplesOk` holds with no `.rtt`
+entry), although Karn alone would owe one. -/
+theorem h2_f3b_synack_old_echo_exempt :
+    tsOkNow agreedTs (proj (f3bOldTr.take 1)) = false ∧
+    ¬ RttSamplingPossible agreedTs f3bOldTr 0 1 ∧
+    PendingRttSamplesOk agreedTs f3bOldTr := by
+  have hno : ∀ i, ¬ RttSamplingPossible agreedTs f3bOldTr i 1 := by
+    intro i h
+    obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, -, hle, hage, v, hv, heq⟩ :=
+      h.2 (by decide +kernel)
+    have hk0 : k = 0 := by omega
+    subst hk0
+    obtain ⟨rfl, rfl⟩ : x = f3bSynAck (1 + 2147483648) 1 ∧ m = rMore := by
+      simp only [f3bOldTr, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq, Entry.received.injEq] at hx
+      exact ⟨hx.1.symm, hx.2.symm⟩
+    simp only [f3bOldTr, List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hs
+    obtain ⟨rfl, -⟩ := hs
+    revert hage
+    decide +kernel
+  refine ⟨by decide +kernel, hno 0, ?_⟩
+  intro i j s n x m hij hs hr _ _ _ hsamp
+  have hltj : j < 3 := (List.getElem?_eq_some_iff.1 hr).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl
+  · omega
+  · exact absurd hsamp (hno i)
+  · dsimp only [f3bOldTr] at hr; cases hr
 
 /-! ### 2H F5: `LossRecoveryOk` Clauses 4 & 5 end at a post-repair `cwnd` reduction -/
 
@@ -2654,6 +2842,9 @@ theorem h2_c6_close_wait_receive_after_close :
 #print axioms h2_wall2_linear_passes_keyed_fails_prf
 #print axioms h2_f1_rtt_per_rtt_karn_pos
 #print axioms h2_f1_rtt_per_rtt_no_retx_neg
+#print axioms f1_partial_ack_no_sampling
+#print axioms f1_partial_ack_owes_none
+#print axioms f1_whole_ack_owes_one
 #print axioms h2_f1_rtt_per_rtt_ts_neg
 #print axioms f1_ts_echo_recent
 #print axioms h2_f1_ts_echo_unsent_exempt
@@ -4748,5 +4939,111 @@ theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
 #print axioms nonreducing_ipv4_mtu_report_does_not_authorize_reduction
 #print axioms legacy_ipv4_mtu_allows_different_reductions
 #print axioms legacy_ipv4_mtu_rejects_unsafe_reductions
+
+
+/-! ### The TSval of a reset (RFC 7323 §5.2, §5.4)
+
+Inside a connection using Timestamps a reset carries the timestamp clock as
+every other segment does; TSval 0 is allowed on the reset that closes the
+connection and while no Timestamps are in use. `exWireConfig`'s clock reads `t`
+at time `t`. -/
+
+/-- The Timestamps handshake of `f1NegTsTr`: SYN, SYN,ACK and ACK, all with
+Timestamps (`agreedTs`). -/
+private def rstTsPre : List Event :=
+  [.sent f1TsSyn, .received f1TsSynAck, .sent f1TsAck]
+
+/-- A SYN with Timestamps <77, 11> in the window of the ESTABLISHED connection:
+it closes with a reset (`rstClose`, RFC 9293 §3.10.7.4 fourth check). -/
+private def rstTsCloseRx : Rx :=
+  mkRx 40 5001 0 fSyn 5001 (action := .rstClose) (opts := [.timestamps 77 11])
+
+/-- `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` with Timestamps <0, 77>. -/
+private def rstTsCloseTx : Tx :=
+  mkTx 41 0 5002 (fRst + fAck) (window := 0) (opts := [.timestamps 0 77])
+
+/-- **Positive, the closing reset:** with Timestamps in use, the reset that
+closes the connection may carry TSval 0. -/
+theorem rst_tsval_zero_closing_pos :
+    SendRules net exWireConfig agreedTs (rstTsPre ++ [.received rstTsCloseRx]) rstTsCloseTx := by
+  have h1 : rstTsCloseTx.loc.held = fun _ => false := rfl
+  have h2 : rstTsCloseTx.seg.sackValues = [] := rfl
+  have h4 : owedReplies agreedTs (rstTsPre ++ [.received rstTsCloseRx]) =
+      [.rst rstTsCloseRx.seg] := by
+    decide +kernel
+  have h3 : rstTsCloseTx.seg.tsValues = [(0, 77)] := rfl
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals first
+    | decide +kernel
+    | (intro q hq
+       rw [List.mem_singleton] at hq
+       subst hq
+       exact ⟨Or.inr ⟨rfl, Or.inr (Or.inl (by decide +kernel)), rfl⟩,
+         fun _ => Or.inr ⟨rfl, by decide +kernel⟩⟩)
+
+/-- ESTABLISHED, this side's own reset `<SEQ=SND.NXT><CTL=RST>` (ABORT, §3.10.5)
+at 30 ms with Timestamps <`v`, 0>. -/
+private def rstTsInsideTx (v : UInt32) : Tx :=
+  mkTx 30 1001 0 fRst (window := 0) (opts := [.timestamps v 0])
+
+/-- **Negative, inside a connection using Timestamps:** the reset with TSval 0
+while the clock reads 30 breaks `SendRules`. -/
+theorem rst_tsval_zero_inside_neg :
+    ¬ SendRules net exWireConfig agreedTs rstTsPre (rstTsInsideTx 0) := by
+  intro h
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hts, -⟩ := h
+  have h3 : (rstTsInsideTx 0).seg.tsValues = [(0, 0)] := rfl
+  rcases (hts (0, 0) (by rw [h3]; exact List.mem_singleton_self _)).1 with clock | ⟨-, outside, -⟩
+  · revert clock; decide +kernel
+  · revert outside; decide +kernel
+
+/-- **Positive, inside a connection using Timestamps:** the same reset with the
+clock's value, TSval 30, meets `SendRules`. -/
+theorem rst_tsval_clock_inside_pos :
+    SendRules net exWireConfig agreedTs rstTsPre (rstTsInsideTx 30) := by
+  have h1 : (rstTsInsideTx 30).loc.held = fun _ => false := rfl
+  have h2 : (rstTsInsideTx 30).seg.sackValues = [] := rfl
+  have h4 : owedReplies agreedTs rstTsPre = [] := by decide +kernel
+  have h3 : (rstTsInsideTx 30).seg.tsValues = [(30, 0)] := rfl
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals first
+    | decide +kernel
+    | (intro q hq
+       rw [List.mem_singleton] at hq
+       subst hq
+       exact ⟨Or.inl (by decide +kernel), fun h => absurd h (by decide +kernel)⟩)
+
+/-- ESTABLISHED without Timestamps (`v21EstabPre`, `agreed`): this side's own reset
+at 20 ms with Timestamps <0, 0>. -/
+private def rstNoTsTx : Tx :=
+  mkTx 20 5001 0 fRst (window := 0) (opts := [.timestamps 0 0])
+
+/-- **Positive, no Timestamps in use:** a connection that agreed no Timestamps may
+send its reset with TSval 0. -/
+theorem rst_tsval_zero_no_timestamps_pos :
+    SendRules net exWireConfig agreed v21EstabPre rstNoTsTx := by
+  have h1 : rstNoTsTx.loc.held = fun _ => false := rfl
+  have h2 : rstNoTsTx.seg.sackValues = [] := rfl
+  have h4 : owedReplies agreed v21EstabPre = [] := by decide +kernel
+  have h3 : rstNoTsTx.seg.tsValues = [(0, 0)] := rfl
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals first
+    | decide +kernel
+    | (intro q hq
+       rw [List.mem_singleton] at hq
+       subst hq
+       exact ⟨Or.inr ⟨rfl, Or.inr (Or.inr (by decide +kernel)), rfl⟩,
+         fun h => absurd h (by decide +kernel)⟩)
+
+#print axioms rst_tsval_zero_closing_pos
+#print axioms rst_tsval_zero_inside_neg
+#print axioms rst_tsval_clock_inside_pos
+#print axioms rst_tsval_zero_no_timestamps_pos
 
 end TcpProtoSpec.TcpAuditR3Witnesses

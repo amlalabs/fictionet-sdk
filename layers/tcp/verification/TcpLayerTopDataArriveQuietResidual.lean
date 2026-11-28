@@ -227,6 +227,7 @@ theorem est_adv_honce_of_karn_or_sample {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
     (hest : c.state = .Established)
+    (hsyn : arv.segment.header.flags.syn = false)
     (hadv : c.send.una.val < ack.val)
     (hkarn_or_samp : (rttOf c sg.stamps ack tv).isSome = true ∨
       (c.agreed.stamps = .Off ∧ (c.karn.active = false ∨ c.karn.seq.val ≤ ack.val))) :
@@ -246,8 +247,22 @@ theorem est_adv_honce_of_karn_or_sample {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   rcases hkarn_or_samp with hsamp | ⟨hoff, hkarn⟩
   · exact Or.inr (Option.isSome_iff_exists.mp hsamp)
-  · rcases hkarn with hact_false | hcov
-    · have hfl : c.send.max.val - c.send.una.val < 4294967296 := by
+  · by_cases hact : c.karn.active = true
+    · have hcov := hkarn.resolve_left (by simp [hact])
+      have hmem : inc ∈ cs (slotRecordId at_ c) := by
+        rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
+      have htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val := by
+        have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+          intro ev hev te hte
+          have h1 := hrel.clock_inv.host_time_le ev hev te hte
+          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+            rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+          rw [hnow]; omega
+        exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
+      exact Or.inr (TcpLayerTopDataGeneralGoRttInputs.karn_sample_of_covered
+        hmatch0 hft hadv htime hoff hact hcov)
+    · have hact_false : c.karn.active = false := Bool.eq_false_iff.mpr hact
+      have hfl : c.send.max.val - c.send.una.val < 4294967296 := by
         have := env.flight_le; omega
       obtain ⟨yN, hy1, hy2, hyEq⟩ :=
         TcpLayerTopDataGeneralGoAckSeq.outstanding_nat (sndState inc.agreed inc.proto)
@@ -257,62 +272,29 @@ theorem est_adv_honce_of_karn_or_sample {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
         hrtt | ⟨k, e, hik, hkl, hk, he⟩
       · exact Or.inl hrtt
       · exfalso
-        have htake_full : ((entries inc.log ++ [Entry.received xq m]).take (entries inc.log).length) =
-            entries inc.log := by simp
+        have hxSyn : xq.seg.header.flags.syn = false := hsyn
+        have hpeer : peerSyn (inc.proto ++ [.received xq]) = peerSyn inc.proto := by
+          unfold peerSyn
+          have hrxs : rxs (inc.proto ++ [.received xq]) = rxs inc.proto ++ [xq] := by
+            simp [rxs, List.filterMap_append, Event.rx?]
+          rw [hrxs, List.find?_append]
+          cases (rxs inc.proto).find? _ <;> simp [Segment.isSyn, hxSyn]
+        have hts : tsOkNow inc.agreed (inc.proto ++ [.received xq]) = tsOkNow inc.agreed inc.proto := by
+          unfold tsOkNow handshakeSeen
+          rw [hpeer, TcpLayerTopDataGeneralGoSameAckFields.peerSyns_snoc_nonsyn _ _ hxSyn,
+            TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
         have htsFalse : tsOkNow inc.agreed
-            (proj ((entries inc.log ++ [Entry.received xq m]).take (entries inc.log).length)) = false := by
-          rw [htake_full]
-          change tsOkNow inc.agreed inc.proto = false
-          rw [env.ts_now]
+            (proj ((entries inc.log ++ [Entry.received xq m]).take ((entries inc.log).length + 1))) =
+              false := by
+          rw [List.take_of_length_le (by simp), TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received]
+          change tsOkNow inc.agreed (inc.proto ++ [.received xq]) = false
+          rw [hts, env.ts_now]
           simp [rxTsOn, hoff]
         have hk_app : (entries inc.log ++ [Entry.received xq m])[k]? = some e := by
           rw [List.getElem?_append_left hkl]; exact hk
-        have htake_app : ((entries inc.log ++ [Entry.received xq m]).take k) =
-            (entries inc.log).take k :=
-          List.take_append_of_le_length (Nat.le_of_lt hkl)
-        have hnot := (hposs.1 htsFalse).2 k e hik hkl hk_app
-        rw [htake_app] at hnot
+        have hnot := (hposs.1 htsFalse).2.1 k e hik hkl hk_app
+        rw [List.take_append_of_le_length (Nat.le_of_lt hkl)] at hnot
         cases e <;> simp_all
-    · by_cases hact : c.karn.active = true
-      · have hmem : inc ∈ cs (slotRecordId at_ c) := by
-          rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-        have htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val := by
-          have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
-            intro ev hev te hte
-            have h1 := hrel.clock_inv.host_time_le ev hev te hte
-            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
-              rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
-            rw [hnow]; omega
-          exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
-        exact Or.inr (TcpLayerTopDataGeneralGoRttInputs.karn_sample_of_covered
-          hmatch0 hft hadv htime hoff hact hcov)
-      · have hact_false : c.karn.active = false := Bool.eq_false_iff.mpr hact
-        have hfl : c.send.max.val - c.send.una.val < 4294967296 := by
-          have := env.flight_le; omega
-        obtain ⟨yN, hy1, hy2, hyEq⟩ :=
-          TcpLayerTopDataGeneralGoAckSeq.outstanding_nat (sndState inc.agreed inc.proto)
-            c.send.una.val c.send.max.val y env.snd_una env.snd_nxt env.una_le_max hfl hout
-        rw [← hyEq] at hocc
-        rcases (hmatch0.karn_sync hft).2 hoff hact_false i s0 n hi hget hss hso yN hy1 hy2 hocc with
-          hrtt | ⟨k, e, hik, hkl, hk, he⟩
-        · exact Or.inl hrtt
-        · exfalso
-          have htake_full : ((entries inc.log ++ [Entry.received xq m]).take (entries inc.log).length) =
-              entries inc.log := by simp
-          have htsFalse : tsOkNow inc.agreed
-              (proj ((entries inc.log ++ [Entry.received xq m]).take (entries inc.log).length)) = false := by
-            rw [htake_full]
-            change tsOkNow inc.agreed inc.proto = false
-            rw [env.ts_now]
-            simp [rxTsOn, hoff]
-          have hk_app : (entries inc.log ++ [Entry.received xq m])[k]? = some e := by
-            rw [List.getElem?_append_left hkl]; exact hk
-          have htake_app : ((entries inc.log ++ [Entry.received xq m]).take k) =
-              (entries inc.log).take k :=
-            List.take_append_of_le_length (Nat.le_of_lt hkl)
-          have hnot := (hposs.1 htsFalse).2 k e hik hkl hk_app
-          rw [htake_app] at hnot
-          cases e <;> simp_all
 
 /-- **Unconditional `AdvReactionOk` for Reno advancing ACKs outside fast recovery**
 whenever `(rttOf c sg.stamps ack tv).isSome = true` or
@@ -372,7 +354,7 @@ theorem est_adv_reno_reaction_ok_of_karn_or_sample
   est_adv_reno_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec env hseg hrst hsyn hack
     hnet hdst hsrc hrr hgo hrun hest hrfin hnoKept hfin hverd hbytes hlift hadv htv hreno hnf
     hecn hprev hquiet
-    (est_adv_honce_of_karn_or_sample hrel hR hslot hcs_nm hmatch0 env hnow hest hadv hkarn_or_samp)
+    (est_adv_honce_of_karn_or_sample hrel hR hslot hcs_nm hmatch0 env hnow hest hsyn hadv hkarn_or_samp)
 
 /-- **Unconditional `AdvReactionOk` for Reno full ACKs (`ack = c.send.max`) with Timestamps off**:
 when `ack = c.send.max`, any active Karn marker has `c.karn.seq.val ≤ c.send.max.val = ack.val`

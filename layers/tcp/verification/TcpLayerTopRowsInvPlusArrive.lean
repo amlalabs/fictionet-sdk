@@ -796,7 +796,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl st)
-    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+    rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
     rfl rfl rfl rfl
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
@@ -2783,7 +2783,10 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
           (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)
           ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
-        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1]; exact howe)
+        have listenZero : TcpLayerTopCloseSpec.resetTimestampValue row1 = 0#u32 := by
+          unfold TcpLayerTopCloseSpec.resetTimestampValue
+          rw [show row1.incarnation.state = .Listen from hlis]
+        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1, listenZero]; exact howe)
       have harr := htake_arr (.Row at_) s2 htake_ok
       have hitem_pair : endsToPair item.ends = arr.pair := by
         rw [hitem_ends, hpair_eq]
@@ -3356,6 +3359,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     (TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn)
     hrtoEst
     hlastSend
+    (TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn)
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -3656,7 +3660,9 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (by
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
-          rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]) }
+          rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
+      karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
+        (fun _ _ h => by cases h) }
 
 /-- `RowReads` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

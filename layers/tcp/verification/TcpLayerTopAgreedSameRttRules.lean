@@ -230,8 +230,16 @@ theorem timeoutResendOk_agreed_same {tr : List (Entry Message)} (h : Same a a' (
 theorem rttSamplesOk_agreed_same {tr : List (Entry Message)} (h : Same a a' (proj tr))
     (H : RttSamplesOk a tr) : RttSamplesOk a' tr := by
   unfold RttSamplesOk at H ⊢
+  intro k t r hk
+  obtain ⟨j, x, m, hjk, htrig, hno, rest⟩ := H k t r hk
+  have hj : tr[j]? = some (.received x m) := by
+    simpa [List.getElem?_take, hjk] using lastTrigger_getElem? htrig
+  have hts : tsOkNow a (proj (tr.take j) ++ [.received x]) =
+      tsOkNow a' (proj (tr.take j) ++ [.received x]) :=
+    tsOkNow_same' a a' (TcpLayerTopAgreedSameUserCommon.same_take_received h hj)
+  refine ⟨j, x, m, hjk, htrig, hno, ?_⟩
   simpa only [take_acksNew a a' h, take_streamSend a a' h, take_sndState a a' h,
-    take_sndState_snoc a a' h, take_sentOnce a a' h, take_tsOkNow a a' h] using H
+    take_sndState_snoc a a' h, take_sentOnce a a' h, hts] using rest
 
 theorem rttSamplingPossible_same {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (i j : Nat) :
