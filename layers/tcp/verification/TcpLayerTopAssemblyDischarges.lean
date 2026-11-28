@@ -24,7 +24,6 @@ import TcpLayerTopCloseArrivePeerFinResidual
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
-import TcpLayerTopTimersOfferRowResidual
 import TcpLayerTopTimersRowEmitResidual
 import TcpLayerTopTimersRowUnsentCond
 
@@ -52,9 +51,9 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
 5. **Phase 4 (`TcpLayerTopRowsInvPlusPrepare` + `RowEmitResidual` + `RowUnsentCond`):**
    - Wires `Phase4TimersPlusHz` with `meetsRfc_pair_hostLinkMtuZero` and
      `timer_row_unsent_plus_of_minimal`, eliminating `r2Guarded`, `timerRowUnsent`,
-     `hostLinkMtuZero`, `timerRowUnsentCond`, `timerHeldFuture`, `timerIdleRestart`, and all 5
-     Phase-4 `RecordsPreserved` obligations, and reducing `timerTickRecordInputs`,
-     `timerTickDeferredReceipt`, `timerOfferRowResidual`, and
+     `hostLinkMtuZero`, `timerRowUnsentCond`, `timerHeldFuture`, `timerIdleRestart`,
+     `timerOfferRowResidual` and all 5 Phase-4 `RecordsPreserved` obligations, and reducing
+     `timerTickRecordInputs`, `timerTickDeferredReceipt`, and
      `timerRowEmitResidual` to their minimal `RowsInvPlus` residuals.
 6. **Host / Call / Pull / Arrive Records & Canonical `tcp_meets_rfc_discharged`:**
    - Discharges all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
@@ -1163,11 +1162,6 @@ theorem prepareStepPlusHz_of_minimal
       TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopInvPlus mem laws config key s l h →
-      SlotSome mem s i row →
-      TcpLayerTopTimersOfferRowResidual.OfferRowGap row (effNow s now))
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem laws config key) :
     PrepareStepPlusHz mem laws config key := by
   have dueOffer : DueOfferReceiptPlus mem laws config key :=
@@ -1214,7 +1208,7 @@ theorem prepareStepPlusHz_of_minimal
           | some row =>
             exact offer_row_records_at_prior_plus now asked H hAsked currPlus priorAt actual
               dueOffer idleRestart (fun {_ _ _} now0 {_ _} plus0 slot0 =>
-                offerRowPlusInputs_of_residual now0 plus0 slot0 (offerResidual now0 plus0 slot0)))
+                offerRowPlusInputs_of_residual now0 plus0 slot0))
     refine ⟨o, s', es, run, kept, timed, ?_, ?_⟩
     · intro hd eq hz'
       subst o
@@ -1245,15 +1239,10 @@ theorem phaseFourTimersPlusHz_of_minimal
       TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopInvPlus mem laws config key s l h →
-      SlotSome mem s i row →
-      TcpLayerTopTimersOfferRowResidual.OfferRowGap row (effNow s now))
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem laws config key) :
     Phase4TimersPlusHz mem laws config key :=
   phase_four_timers_plus_hz
-    (prepareStepPlusHz_of_minimal tickResidual tickDeferred idleRestart offerResidual
+    (prepareStepPlusHz_of_minimal tickResidual tickDeferred idleRestart
       rowEmitMinimal)
 
 end Phase4MinimalHz
@@ -1768,8 +1757,8 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers together with `ArriveMatchedRecords`:
   `LAST-ACK` `deferredControl`, and `lastAckFinAckedLog` deleted; `peerFinGoInputs` reduced to
   `PeerFinGoLeafResidual`);
 - **Phase 4:** `phaseFourTimersPlusHz_of_minimal` (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`,
-  `timerRowUnsentCond`, `timerHeldFuture` and `timerIdleRestart` deleted; `timerTickRecordInputs`,
-  `timerTickDeferredReceipt`, `timerOfferRowResidual`, and
+  `timerRowUnsentCond`, `timerHeldFuture`, `timerIdleRestart` and `timerOfferRowResidual`
+  deleted; `timerTickRecordInputs`, `timerTickDeferredReceipt`, and
   `timerRowEmitResidual` reduced to their minimal `RowsInvPlus` residuals);
 - **Carrier:** all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
   and the unicast decode-error, ICMP and `LISTEN` usable-SYN arrivals deleted, leaving only
@@ -1811,14 +1800,6 @@ theorem tcp_meets_rfc_discharged
       RowsInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l →
       SlotSome mem s i row →
       TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row (effNow s now))
-    (offerGap : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l →
-      SlotSome mem s i row →
-      TcpLayerTopTimersOfferRowResidual.OfferRowGap row (effNow s now))
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     -- The 4 matched-connection `arrive` leaves, each an `ArriveOblPlus` producer for its
     -- own step given that step's plain `ArriveObl` (all 12 non-`arrive`, all non-matched
@@ -1859,10 +1840,6 @@ theorem tcp_meets_rfc_discharged
       (by intro _ _ _ _ now _ _ H reads rowsP slot; exact tickResidual now H reads rowsP slot)
       hTickDefPlus
       idleRestartReceiptPlus
-      (by
-        intro _ _ _ now _ _ H slot
-        obtain ⟨cs, reads, rowsP, _, _⟩ := H.witness
-        exact offerGap now H reads rowsP.1 slot)
       rowEmitMinimal
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →

@@ -1657,7 +1657,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          closing_no_text := h.2.1.closing_no_text
          synack_ack := h.2.1.synack_ack
          seat_reads := h.2.1.seat_reads
-         syn_recv_fresh := h.2.1.syn_recv_fresh },
+         syn_recv_fresh := h.2.1.syn_recv_fresh
+         rto_armed := h.2.1.rto_armed },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
   · exact
@@ -1691,7 +1692,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          closing_no_text := h.2.1.closing_no_text
          synack_ack := h.2.1.synack_ack
          seat_reads := h.2.1.seat_reads
-         syn_recv_fresh := h.2.1.syn_recv_fresh },
+         syn_recv_fresh := h.2.1.syn_recv_fresh
+         rto_armed := h.2.1.rto_armed },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
 

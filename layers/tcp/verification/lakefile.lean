@@ -1189,9 +1189,6 @@ lean_lib TcpLayerTopHandshakeArriveIcmpNoReduce
 lean_lib TcpLayerTopTimersTickHeldFuture
 
 @[default_target]
-lean_lib TcpLayerTopTimersOfferRowResidual
-
-@[default_target]
 lean_lib TcpLayerTopHandshakeSynSentDuePlus
 
 -- The SYN-SENT arrival over the carried relation, the due tick's continuations the split's own.

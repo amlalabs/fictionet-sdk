@@ -4994,6 +4994,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         intro st
         have h := hold st
         exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero⟩)
+      (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])))
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
