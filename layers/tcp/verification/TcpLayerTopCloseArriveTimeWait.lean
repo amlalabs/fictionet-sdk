@@ -1503,15 +1503,15 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
             rw [hst'.2.1, hst'.2.2.1, huna_nxt_p]
           dsimp only at heo; rw [hun] at heo; simp at heo
         · obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 hact0 heo
-          exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+          exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => h3.clock_mono (by change _ ≤ now1.val; omega)))⟩
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hstay.send_buf_len] at hbuf
           have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1
           rw [hbuf0] at hbuf; cases hbuf
         · obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 hact0 hpw hbuf
-          exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))),
-            fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+          exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => h''.clock_mono (by change _ ≤ now1.val; omega)))),
+            fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun h'' => h''.clock_mono (by change _ ≤ now1.val; omega)))⟩
       fin_queued_progress := fun j r' c0 hact' hfq => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hstay.send_fin] at hfq
@@ -2285,11 +2285,11 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inr hc)
       unacked_rto_armed := fun j r' c0 t0 hact' heo => by
         obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 (hact_back j r' c0 hact').2.2 heo
-        exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+        exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => h3.clock_mono (by change _ ≤ now1.val; omega)))⟩
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 (hact_back j r' c0 hact').2.2 hpw hbuf
-        exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))),
-          fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+        exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => h''.clock_mono (by change _ ≤ now1.val; omega)))),
+          fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun h'' => h''.clock_mono (by change _ ≤ now1.val; omega)))⟩
       fin_queued_progress := fun j r' c0 hact' hfq => by
         rcases hDue.fin_queued_progress j r' c0 (hact_back j r' c0 hact').2.2 hfq with hrd | hlt | hp | hsat
         · exact Or.inl hrd

@@ -1362,7 +1362,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           by rw [hlog', newOpened, h2_op]; exact oldOpened⟩
       cong_sync := fun _ hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
       ecn_sync := fun _ => by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro h
           rw [hproto'] at h
           simp [ectEver, txs, Event.tx?] at h
@@ -1384,9 +1384,6 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         · intro h
           rw [h1_una, h1_max, h2_red] at h
           simp [seq.CYCLE] at h
-        · intro _ h
-          rw [h2_th] at h
-          cases h
         · intro _
           dsimp only
           intro index received more read _ _ mayMark
@@ -1727,7 +1724,8 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
     (hr'_gen : row'.generation = row.generation) (hr'_now : row'.now = eff)
     (hr'_rst : row'.reset = .None) (hr'_rep : row'.reports = row.reports)
     (hr'_cm_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (hr'_nega : row'.retrans.negative_advice_owed = false) :
+    (hr'_nega : row'.retrans.negative_advice_owed = false)
+    (hr'_hold : row'.ecn.timer_hold = false) :
     let pair' : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩
@@ -1934,7 +1932,15 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
         rw [hs2_clk]
         rcases hslot2_cases j rj hs with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
         · rw [hrjeq, hr'_now]
-        · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hs_old) hclk_le }
+        · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hs_old) hclk_le
+      row_ecn_hold_clock := fun j rj hs => by
+        rw [hs2_clk]
+        rcases hslot2_cases j rj hs with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
+        · rw [hrjeq]
+          intro _ _ hh _
+          rw [hr'_hold] at hh
+          cases hh
+        · exact (hRel.clock_inv.row_ecn_hold_clock j rj hs_old).clock_mono hclk_le }
   -- `HostQueueInv`
   have hqueue' : HostQueueInv mem laws s2 (l ++ [.host he]) :=
     { owed_match := by
@@ -2284,7 +2290,7 @@ theorem dueInv_after_listen_syn
           rcases h2 with h2a | h2b | h2c
           · exact Or.inl h2a
           · exact Or.inr (Or.inl h2b)
-          · exact Or.inr (Or.inr (by rw [finalClock]; omega))
+          · exact Or.inr (Or.inr (h2c.clock_mono (by rw [finalClock]; exact hclk_le)))
       zwp_armed := fun j rj c0 b ha hpw hb => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact ⟨fun _ => Or.inl rowReady, fun _ => Or.inl rowReady⟩
@@ -2294,11 +2300,11 @@ theorem dueInv_after_listen_syn
             · exact Or.inl ha1
             · exact Or.inr (Or.inl hb1)
             · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-            · exact Or.inr (Or.inr (Or.inr (by rw [finalClock]; omega)))
+            · exact Or.inr (Or.inr (Or.inr (hc1.clock_mono (by rw [finalClock]; exact hclk_le))))
           · rcases h2 h with ha1 | hb1 | hc1
             · exact Or.inl ha1
             · exact Or.inr (Or.inl hb1)
-            · exact Or.inr (Or.inr (by rw [finalClock]; omega))
+            · exact Or.inr (Or.inr (hc1.clock_mono (by rw [finalClock]; exact hclk_le)))
       fin_queued_progress := fun j rj c0 ha hfq => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact Or.inl rowReady
@@ -2678,6 +2684,14 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
       rfl rfl hsegIn_loc hsegIn_opts hsourceMatch hseg_hdr hdisc_false hnotGroup hrst hack hsyn hbelow_eq hinc'_ok
       finalOwed finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected finalOther
       hr'_st hr'_gen hr'_now hr'_rst hr'_rep hr'_cm_def hr'_nega
+      (by
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+          -, -, -, -, -, -, -, -, -, -, -, -, -, -, hr'_hold, -⟩ :=
+          accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
+            decoded.options.sack_permitted sg ends eff hlis hacc
+        exact hr'_hold)
   -- Helper lemmas for `RowsInv`, `NotBeforeInv`, `DueInv` on `s2`
   have ⟨n_s, hn_s, hlt_s, _⟩ := hslot
   have hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
@@ -3627,6 +3641,7 @@ theorem listener_slot_inv_after_zero_mss
   have rtFloor := timers.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   refine
     { row_now_le := by rw [shape, layout]; rw [clock]; exact (congrArg UScalar.val now).le
+      row_ecn_hold_clock := fun h => (noTuple h).elim
       reports_owed_sound := fun h => by rw [shape, layout]; rw [reports]; exact old.reports_owed_sound h
       advice_owed_sound := fun _ => by rw [shape, layout]; exact advice
       cold_mask_sound := cold

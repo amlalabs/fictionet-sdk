@@ -2512,7 +2512,14 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       row_now_le := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         change r'.now.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact le_trans (hci.row_now_le j r0 hs0) hclk_le }
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact le_trans (hci.row_now_le j r0 hs0) hclk_le
+      row_ecn_hold_clock := fun j r' hs' => by
+        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
+        change EcnHoldClock r' s2.clock
+        rw [h2_clk, hs1_clk]
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
+        · exact EcnHoldClock.of_closed rfl }
   have hQ' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by
         refine ⟨ost', host', ?_, ?_, eraseFirstAbort_nodup_local nm ost.aborts host_nd, ?_, ?_⟩
@@ -2790,21 +2797,21 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed j r' inc t0 (hact_back j r' inc ha) ht0
         change r'.send.una.val < r'.send.max.val ∧
           (RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-            seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val)
+            RtoProgressClock r' s2.clock)
         rw [h2_clk, hs1_clk]
-        exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => by omega))⟩
+        exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
       zwp_armed := fun j r' inc bb ha hpw hlen => by
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r' inc bb (hact_back j r' inc ha) hpw hlen
         change (r'.send.una = r'.send.next →
             RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
               (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
-              seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val) ∧
+              RtoProgressClock r' s2.clock) ∧
           (r'.send.una.val < r'.send.next.val →
             RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-              seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val)
+              RtoProgressClock r' s2.clock)
         rw [h2_clk, hs1_clk]
-        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by omega))),
-               fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
+        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => hf.clock_mono hclk_le))),
+               fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
       fin_queued_progress := fun j r' inc ha hfin =>
         (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
@@ -3449,7 +3456,27 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
         change r'.now.val ≤ s1.clock.val; rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le }
+          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le
+      row_ecn_hold_clock := fun j r' hs => by
+        obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
+        change EcnHoldClock r' s1.clock
+        rw [hs1_clk]
+        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
+        · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
+        · have prior := hci.row_ecn_hold_clock j row hs0
+          rcases armFields with same | ⟨_, _, deadline, _, shape, deadlineValue, _⟩
+          · unfold marked
+            rw [same]
+            exact prior.of_frame rfl id rfl hclk_le
+          · unfold marked
+            rw [shape]
+            intro four live held far
+            change row.ecn.timer_hold = true at held
+            change deadline = seq.FAR at far
+            have sameTimer : deadline = row.timers.retransmit := by
+              apply UScalar.eq_of_val_eq
+              simpa only [held, ↓reduceIte] using deadlineValue
+            exact (prior four live held (sameTimer.symm.trans far)).trans hclk_le }
   have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 stepped; split <;> rfl
   have hs1_os : s1.owed_start = s.owed_start := by unfold s1 stepped; split <;> rfl
   have hs1_ow : s1.owed = s.owed := by unfold s1 stepped; split <;> rfl
@@ -3844,25 +3871,25 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed j r0 inc t0 ha0 ht0
         change r'.send.una.val < r'.send.max.val ∧
           (RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-            seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val)
+            RtoProgressClock r' s1.clock)
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => by omega))⟩
+        · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
         · exact ⟨by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hlt, Or.inl (hready_defer armed)⟩
       zwp_armed := fun j r' inc bb ha hpw hlen => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         change (r'.send.una = r'.send.next →
             RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
               (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
-              seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val) ∧
+              RtoProgressClock r' s1.clock) ∧
           (r'.send.una.val < r'.send.next.val →
             RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-              seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val)
+              RtoProgressClock r' s1.clock)
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r0 inc bb ha0 hpw hlen
-          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by omega))),
-                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
+          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => hf.clock_mono hclk_le))),
+                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
         · exact ⟨fun _ => Or.inl (hready_defer armed), fun _ => Or.inl (hready_defer armed)⟩
       fin_queued_progress := fun j r' inc ha hfin => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
@@ -4514,6 +4541,17 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           change (row.send.una != row.send.iss) = false
           simp [huna_iss]
         rw [hne_f, ite_eq_right (by decide)]
+    let armRto := if row.ecn.timer_hold then seq.FAR.val else row.rtt.rto.val
+    have armDeadline (deadline : U64) (disarmed : row.timers.retransmit = seq.FAR)
+        (native : deadline.val = if row.ecn.timer_hold then row.timers.retransmit.val
+          else min (tick.val + row.rtt.rto.val) seq.FAR.val) :
+        deadline.val = min (tick.val + armRto) seq.FAR.val := by
+      unfold armRto
+      rw [native]
+      split
+      · rw [disarmed]
+        omega
+      · rfl
     have hRecov_after : RowRecovery marked inc2 := by
       refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred hRec0.1
         (fun hf => hmarked_state ▸ hf) heo_none
@@ -4555,18 +4593,18 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun old => by
           have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
           obtain ⟨_, _, _, htrace⟩ := (hR.1 nm hm0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-          rcases armCases with hsame | ⟨_, _, dl, _, hshape, hdl, _⟩
+          rcases armCases with hsame | ⟨_, disarmed, dl, _, hshape, hdl, _⟩
           · exfalso
             have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by
               dsimp only [marked, deferRow]; rw [hsame]
             rw [m_fh, freshHo] at hfh0
             cases hfh0
           · refine TcpLayerTopRowRecovery.DeferredOriginRowInv.lowerDeferred (row := row)
-              (rto := row.incarnation.rtt.rto.val) old.syn_prefix_sync
+              (rto := armRto) old.syn_prefix_sync
               ⟨hlive, fun hli => by rw [hli] at four; exact four, notTw⟩
               hmarked_state hmarked_send unaMax m_fh
               (by dsimp only [marked, deferRow]; rw [hshape])
-              (by dsimp only [marked, deferRow]; rw [hshape]; exact hdl)
+              (by dsimp only [marked, deferRow]; rw [hshape]; exact armDeadline dl disarmed hdl)
               heo_none fresh rfl htr'
               (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss hm0 four issUna
                 unaMax htrace)
@@ -4576,15 +4614,15 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           intro _ _ hs
           have hsv : marked.retrans.una_since.val = tick.val := by
             change armed.incarnation.retrans.una_since.val = tick.val; rw [hSince]
-          rcases armCases with hsame | ⟨_, _, dl, _, hshape, hdl, _⟩
+          rcases armCases with hsame | ⟨_, disarmed, dl, _, hshape, hdl, _⟩
           · exfalso
             have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by
               dsimp only [marked, deferRow]; rw [hsame]
             rw [m_fh, freshHo] at hfh0
             cases hfh0
           · have hdv : marked.timers.retransmit.val =
-                min (tick.val + row.incarnation.rtt.rto.val) seq.FAR.val := by
-              dsimp only [marked, deferRow]; rw [hshape]; exact hdl
+                min (tick.val + armRto) seq.FAR.val := by
+              dsimp only [marked, deferRow]; rw [hshape]; exact armDeadline dl disarmed hdl
             apply UScalar.eq_of_val_eq
             have htick : tick.val = seq.FAR.val := by rw [← hsv, hs]
             rw [hdv, htick]
@@ -7947,6 +7985,7 @@ private theorem slotInv_update_cc_local
     fun inc ha => TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   refine
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := h.row_ecn_hold_clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -8138,7 +8177,8 @@ private theorem rel_of_slot_update_in_cs_plus
         rw [hup.count] at hn; rw [hup.turn]; exact hci.turn_bound n hn hpos
       deferred_clock := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
-      row_now_le := fun j r hs => (hall j r hs).row_now_le }
+      row_now_le := fun j r hs => (hall j r hs).row_now_le
+      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock }
   have hQ' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, h1, h2, h3, h4, h5⟩ := hq.owed_match
@@ -8961,7 +9001,8 @@ private theorem offer_tail_single_pass_plus
                       exact TcpLayerTopTimersTickFrame.slotInv_host
                         (TcpLayerTopTimersOfferRow.slotInv_denied_no_ack mem nextReads invEq noReset four hUnaLtMax
                           hNoAckOwed whenReached whenNotReached hRmiNoAck2
-                          inputs.rto (fun _ last => (nextRows.reads nextSlot last).synack_ack))
+                          inputs.rto (fun _ last syn => ((nextRows.reads nextSlot last).syn_sent syn).hold_clear)
+                          (fun _ last => (nextRows.reads nextSlot last).synack_ack))
                         rfl hro hao)
                 obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
                   H_den nextRows.2 nextSlot update rfl

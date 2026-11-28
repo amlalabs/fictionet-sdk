@@ -544,11 +544,32 @@ theorem rowRecords_tw_stay
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
       entries (inc.carried ++ inc.own) ++ [.received x m]
     rw [← List.append_assoc, closeEntries_snoc_entry]
+  have hfour := four_of_timeWait htw
+  have historyEmpty : sackedBlocksSinceRto inc.agreed (entries inc.log) = [] :=
+    old.2.2.2.hist_nil_of_una_eq_max hfour (by rw [huna_max])
   refine ⟨rowRecovery_tw_stay old.1 old.2.1.tw_no_handoff htw stay hest huna_max hu hnxt hu' hlast_send,
     rowReads_tw_stay old.2.1 htw stay hnow_le hmay hchal huna_max,
     RowPathCong.of_idle (fun _ => stay.state),
-    old.2.2.2.of_append (fun _ => four_of_timeWait htw) (by rw [stay.sacked]) hent
-      (fun e he t => by simp at he; subst he; exact nofun)⟩
+    old.2.2.2.of_hist_nil (fun _ => hfour) (by rw [stay.sacked]) (fun _ => historyEmpty) ?_⟩
+  intro _
+  have agreed : inc'.agreed = inc.agreed := rfl
+  rw [hent, agreed, sackedBlocksSinceRto_snoc, historyEmpty]
+  unfold sackHistStep
+  dsimp only
+  rw [show proj (entries inc.log) = inc.proto from rfl]
+  split
+  · rw [List.nil_append]
+    apply List.filter_eq_nil_iff.mpr
+    intro block member
+    rw [hu', huna_max]
+    split at member
+    · have valid := (List.mem_filter.mp member).2
+      simp only [Bool.and_eq_true] at valid
+      rw [hnxt] at valid
+      rw [TcpLayerTopRowSackMerge.lt32_ofNat_false_of_le32 block.right valid.2]
+      exact Bool.false_ne_true
+    · cases member
+  · rfl
 
 /-- `LastRecords` preserved across `TwStayRel` onto `pre ++ [extendLast inc (.entry (.received x m))]`. -/
 theorem lastRecords_tw_stay
@@ -901,7 +922,13 @@ theorem savedEst_tw_reopen
         syn_prefix := saved.syn_prefix
         shift_off := by
           change live.agreed.scaling = .Off → live.agreed.send_shift.val = 0
-          rw [pres.agreed]; exact saved.shift_off }
+          rw [pres.agreed]; exact saved.shift_off
+        resent := by
+          rw [show live.incarnation.send_cold = row.incarnation.send_cold from pres.send_cold,
+            show live.incarnation.send = row.incarnation.send from pres.send,
+            show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.resent
+        sack_nil := saved.sack_nil }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)

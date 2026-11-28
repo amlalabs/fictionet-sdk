@@ -1702,7 +1702,7 @@ private theorem sent_tup_facts_with_timer {B E : Type}
           simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
             Bool.not_eq_true', heldEcn, Bool.true_eq_false, and_false, false_or] at update
           rw [← inner_timer]
-          exact Nat.le_of_lt update
+          exact Nat.le_of_lt (update.resolve_left (fun h => h.2 trivial))
         · rename_i noUpdate
           obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj write)
           refine ⟨Or.inl inner_timer, fun _ far notHeld => ?_, fun _ => ?_⟩
@@ -1806,8 +1806,8 @@ private theorem sent_tup_starts_wire_retry {B E : Type}
     Bool.false_or, Bool.true_or, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
     lift, bind_ok, uncurry_apply_pair] at run
   obtain ⟨_, _, result⟩ := bind_ok_inv run
-  obtain rfl := ok_inj result
-  exact ⟨rfl, rfl⟩
+  split at result <;>
+    (simp only [bind_ok, uncurry_apply_pair] at result; obtain rfl := ok_inj result; exact ⟨rfl, rfl⟩)
 
 /-! ### The sender cursor through the steps of `output.Conn.sent` -/
 
@@ -4312,7 +4312,7 @@ theorem sent_retransmit_armed {B E : Type}
       · cases hold : old.ecn.timer_hold
         · exact Or.inr (Or.inl (allocatedArmed
             (allocates (cursor.end_ne.mpr occupied) oldFar hold)))
-        · exact Or.inr (Or.inr ⟨hold, oldFar⟩)
+        · exact Or.inr (Or.inr ⟨rfl, oldFar⟩)
       · exact (finiteOld oldFar).elim
       · exact Or.inr (Or.inl (by simpa only [sameRtt] using saturated))
     · exact Or.inr (Or.inl (allocatedArmed allocated))
@@ -4463,7 +4463,7 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     rw [cursor.before_clock.resent_end]
     split
     · unfold TcpLayerTopTimersEmitSent.timerResentEndAfter
-      split
+      split_ifs
       · exact Nat.le_max_left _ _
       · exact le_rfl
     · exact le_rfl
