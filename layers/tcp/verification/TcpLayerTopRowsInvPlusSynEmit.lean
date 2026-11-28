@@ -64,7 +64,7 @@ theorem bytesSent_snoc_sent_zero {p : List Event} {tx : Tx} (noText : tx.seg.dat
 no text) keeps `SynSentFresh`, given the fields `SentCorePreserved` does not name
 (the delayed-ACK timer, the unacknowledged count, RCV.WND's edge, the timestamp
 byte count and its clock, the previous loss end, the ECN echo and timer hold, the
-zero-window probe clock) and our SYN (`ourSyn`). -/
+zero-window probe clock, the recovery phase) and our SYN (`ourSyn`). -/
 theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx}
     {more : SendMore}
     (old : row.state = .SynSent → SynSentFresh row inc)
@@ -78,6 +78,7 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (ece : row'.ecn.ece_owed = row.ecn.ece_owed) (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
     (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx])) :
     row'.state = .SynSent →
       SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
@@ -106,13 +107,14 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     probeSince
     (fun o => by rw [proto]; exact ourSyn o)
     (by show row'.incarnation.agreed.ecn = row.incarnation.agreed.ecn; rw [hcore.agreed_eq])
-    (by show row'.incarnation.opened = row.incarnation.opened; exact hcore.opened_eq)
+    (by show row'.incarnation.opened = row.incarnation.opened; exact hcore.opened_eq) (fun x => by rw [recovery]; exact x)
     st
 
-/-- `synSentFresh_after_sent` with its nine row fields from the native send: the
+/-- `synSentFresh_after_sent` with its ten row fields from the native send: the
 segment is our SYN alone (`output.Conn.sent` of a plan with a SYN, no ACK and no
 text), so `TcpLayerTopTimersBurstSent.sent_synOnly_fields` keeps every one of them
-(the row had no previous loss end, `SynSentFresh.prev_loss_zero`). -/
+(the row had no previous loss end, `SynSentFresh.prev_loss_zero`), and the send
+keeps the recovery phase (`SentCursor.recovery`). -/
 theorem synSentFresh_after_sent_syn
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -139,8 +141,9 @@ theorem synSentFresh_after_sent_syn
   obtain ⟨ack, unack, edge, tsBytes, tsAt, prevLoss, ece, hold, probeSince⟩ :=
     TcpLayerTopTimersBurstSent.sent_synOnly_fields bR bM eR eM now row row' built syn planNoAck
       planNoText (old st0).prev_loss_zero hsent
+  obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor bR bM eR eM now row row' built hsent
   exact synSentFresh_after_sent old hcore noRst noText ack unack edge tsBytes tsAt prevLoss ece
-    hold probeSince ourSyn st
+    hold probeSince cursor.recovery ourSyn st
 
 end
 

@@ -1313,13 +1313,6 @@ theorem tcp_meets_rfc_plus_only_arrive_records
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l)
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` crossing leaves; `icmpArrive` & `handshakeTransport` GONE)
-    (synSentFirstNoFast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (synSentUnsent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1539,7 +1532,7 @@ theorem tcp_meets_rfc_plus_only_arrive_records
     tickDeferredReceipt_of_plus plusRecords hTickDefPlus
   exact tcp_meets_rfc_plus_of_phase4_plus_hz_arrive_only mem hBuf hRuns hRows hOwed
     config arenas key s₀ start
-    (arrive_phase_one_records_joined plusRecords hprepTotal rowReads htickSound synSentFirstNoFast
+    (arrive_phase_one_records_joined plusRecords hprepTotal rowReads htickSound
       synSentUnsent react synRecvUnsentDue
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited crossingInputs synRecvGoInputs)

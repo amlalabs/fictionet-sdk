@@ -17,8 +17,8 @@ producers together without modifying existing modules:
    eliminates `synw`, `procRow`, and `urgProcRow` via
    `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk`, wires
    `TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus` (carrying
-   `TcpTopInvPlus` across due `SYN-SENT` ticks and discharging `noFast` on resent
-   SYNs via `noFast_of_syn_resent`), and reduces `tickInputs` to
+   `TcpTopInvPlus` across due `SYN-SENT` ticks, the row not in fast recovery from
+   `SynSentFresh.not_fast`), and reduces `tickInputs` to
    `TickRecordSoundResidual`.
 3. **Phase 1 `SYN-RECEIVED` crossing (`synRecvCrossingArm_records_joined`,
    `connected_synRecv_crossing_of_routes_plus`,
@@ -189,7 +189,6 @@ theorem synAckTextArriveOk_records_joined
 /-- Records-aware `SynSentRemainder` composer wiring
 `TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus`,
 `TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual`,
-`TcpLayerTopHandshakeSynSentDuePlus.noFast_of_syn_resent`, and
 `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk`. -/
 theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -203,12 +202,6 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
       SlotSome mem s i row →
       TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row
         (TcpLayerTopTimersChosen.effNow s now))
-    (synSentFirstNoFast : ∀ {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn)
-      (inc : Inc Msg),
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -254,15 +247,6 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
     { tickInputs := fun cs slot row hR hRowsPlus hslot _ =>
         TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel hR hRowsPlus
           hslot (tickSound hslot)
-      noFast := fun slot row hslot hss hsent => by
-        obtain ⟨cs, _, hRowsPlus, _, _⟩ := H.witness
-        have hfour : HasFourTuple row.state := by rw [hss]; trivial
-        obtain ⟨inc, hlast, _, _⟩ :=
-          TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows hslot hfour
-        by_cases hgt : 1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length
-        · exact TcpLayerTopHandshakeSynSentDuePlus.noFast_of_syn_resent
-            (hRowsPlus.recovery hslot hlast) hss hgt
-        · exact synSentFirstNoFast slot row inc hslot hss hsent hlast (Nat.le_of_not_gt hgt)
       prepareAfter := fun H' pos => prepareAfterRel H'.toRel pos
       processOwedPos := fun proto dg src dst net bytes decoded sy slot current _ H' clock
           addresses network datagram decode unicast syns admitted find selected state _ sent quiet
@@ -300,12 +284,6 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
       SlotSome mem s i row →
       TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row
         (TcpLayerTopTimersChosen.effNow s now))
-    (synSentFirstNoFast : ∀ {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn)
-      (inc : Inc Msg),
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -331,7 +309,7 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
   TcpLayerTopHandshakeSynSentFolded.connected_synSent_of_remainder H.toRel
     (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H.toRel))
-    (synSentRemainder_of_plus_joined H prepareTotal tickSound synSentFirstNoFast unsent react)
+    (synSentRemainder_of_plus_joined H prepareTotal tickSound unsent react)
 
 end HandshakeSynSentPlus
 
@@ -606,13 +584,6 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
       SlotSome mem s i row →
       TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row
         (TcpLayerTopTimersChosen.effNow s now))
-    (synSentFirstNoFast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (synSentUnsent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -694,8 +665,6 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         now H.toRel pos (prepareTotal now H.toRel))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
       (connected_synSent_plus_joined now H prepareTotal (fun slot => tickSound now H.toRel slot)
-        (fun slot row inc hslot hss hsent hlast hle =>
-          synSentFirstNoFast slot row inc H hslot hss hsent hlast hle)
         (synSentUnsent now H) react)
       (connected_synRecv_crossing_plus_joined now H (fun reads => plusRecords H.toRel reads)
         prepareTotal rowReads
@@ -1032,13 +1001,6 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
         (runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩) L nm row inc →
       TcpLayerTopRowReads.RowReads row inc)
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` crossing leaves; ICMP & Listen 100% discharged)
-    (synSentFirstNoFast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (synSentUnsent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1238,7 +1200,7 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
       (TcpLayerTopTimersTickHeldFuture.timerHeldFuture_of_rowsInvPlus plusRec noUnansweredEce)
   exact tcp_meets_rfc_plus_of_all_plus mem hBuf hRuns hRows hOwed config arenas key s₀
     start
-    (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound synSentFirstNoFast
+    (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound
       synSentUnsent react synRecvUnsentDue
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited crossingInputs synRecvGoInputs)
