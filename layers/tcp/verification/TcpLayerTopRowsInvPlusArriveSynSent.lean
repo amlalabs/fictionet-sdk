@@ -21,6 +21,8 @@ import TcpLayerTopHandshakeSynSentConnRstRow
 import TcpLayerTopHandshakeSynRecvCloseStep
 import TcpLayerTopHandshakeConnRstStep
 import TcpLayerTopDataArriveRst
+import TcpLayerTopRowsInvPlusArriveOpenData
+import TcpLayerTopTimersTickResidual
 
 /-! # Carried `SYN-SENT` matched-arrival leaf (`TcpLayerTopRowsInvPlusArriveSynSent`)
 
@@ -3062,13 +3064,12 @@ theorem arrive_synSent_zeroMss_synAck_plus
   plus `RowPathCong`, `RowSackCong`, `SavedEst`, and slot writeback).
 - For bare `<SYN,ACK>` (`SYN-SENT` -> `ESTABLISHED`), the host step, `SavedEst`,
   `RowPathCong`, and `RowSackCong` are discharged in `arrive_synSent_synAck_bare_taken_plus`;
-  only `SynAckReactOk` and `RowRecovery ∧ RowReads` across `synAckInc` are left in
-  `react` and `bareRec`.
+  `SynAckReactOk` is `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`; only
+  `RowRecovery ∧ RowReads` across `synAckInc` is left in `bareRec`.
 - Textual `<SYN,ACK>` (`Textual sg = true`) is kept as `textTaken` (producing
   `TakenArriveOblPlus`, which immediately yields `ArriveOblPlus` too). -/
 structure SynSentProcessPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  react : SynAckReactOk
   bareRec :
     ∀ {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
       {rtt : Option Nat} {cg : CongestionVars}
@@ -3920,7 +3921,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       specAckOn received admitted
       (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
   obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
-    res.react (m := m) (a' := a') (x := x)
+    synAckReactOk (m := m) (a' := a') (x := x)
       (rowRecords_of_bump nativeClock oldClock ((baseRecords at_ row slot).last inc last))
       matchedC state sent maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
@@ -4497,9 +4498,10 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     · rw [← heff_clk]
       intro hrec; simpa only [List.append_assoc] using hOT_off (hOT_tick hrec)
 
-/-- After a due `SYN-SENT` tick closes `slot` (`outcome = .closed`), discharge all
-closed-port arms (full-queue untaken, room non-RST, RST) and the listener full-queue
-untaken arm over `ArriveOblPlus`, parameterizing only a non-untaken redispatched listener. -/
+/-- After a due `SYN-SENT` tick closes `slot` (`outcome = .closed`), discharge every
+second-lookup arm over `ArriveOblPlus`: the closed-port arms (full-queue untaken, room
+non-RST, RST) here, and every redispatched-listener arm through
+`TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus`. -/
 theorem finish_synSent_due_closed_plus
     {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -4541,11 +4543,7 @@ theorem finish_synSent_due_closed_plus
     (hAt : (tcpHostForm config.receive_bytes key).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (redispatchedListener : ∀ (index : Usize) (listener : conn.Conn Bf Rn),
-      Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port = ok (some index) →
-      SlotSome mem after index listener → listener.state = .Listen →
-      ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) := by
@@ -4578,7 +4576,13 @@ theorem finish_synSent_due_closed_plus
     have hfour : HasFourTuple row.state := by rw [hss]; trivial
     obtain ⟨_, listening⟩ := synSent_next_listener hs0_rows hframe hslot_s0 hfour hslot_after
       hclosed listenerSlot hfind_s0 found
-    exact redispatchedListener index listener found listenerSlot listening
+    exact TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus now eff eff
+      proto dg hRel_s hprepare (fun _ _ _ _ hm => hm.settings_reads.1) haddr hnet hbytes hsy hce
+      hdec hseg hign_seg (by cases net <;> exact hunicast) hs0_clk hfind_s0 htick found
+      listenerSlot listening sameOwed sameLen hafter_clk heff_clk hPlus_after hAt hOT
+      (fun r final run => ⟨final, hpublic r final run, TcpLayerTopDataGeneralDefs.TcpObsEq.refl mem final⟩)
+      (fun _ noRst => synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent
+        haddr hnet hbytes hdec hseg hfind_s noRst)
   · -- No match after tick: CLOSED port path (RST, full-ring offered, or room).
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
@@ -4920,21 +4924,12 @@ theorem arrive_synSent_due_sent_plus_obl
     (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       0 < s0.owed_len.val → OwesPrepare (tcpTakes mem) s0 now0)
-    (tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
+    (tickCore : ∀ {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn},
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s slot row → row.state = .SynSent →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now))
+      SlotSome mem s i row →
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (procRes : SynSentProcessPlusResidual mem laws config key)
-    (dueClosedListener : ∀ {after : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)}
-      (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-      (_src _dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-      (_bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-      (index : Usize) (listener : conn.Conn Bf Rn),
-      TcpTopInvPlus mem laws config key after (l ++ events) h →
-      Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port = ok (some index) →
-      SlotSome mem after index listener → listener.state = .Listen →
-      ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -5018,7 +5013,8 @@ theorem arrive_synSent_due_sent_plus_obl
     afterPlus, afterReads, afterRowsPlus, afterNB, afterDue, atTick, onTimeTick, outcome⟩ :=
     synSent_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq hslot_s0 hss hsent
       ⟨by rw [heff_clk]; exact hdue.1, hdue.2⟩
-      (tickInputs cs slot row reads rowsPlus hslot hss)
+      (TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel reads rowsPlus
+        hslot (tickCore reads rowsPlus hslot))
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
   have hPlus_after : TcpTopInvPlus mem laws config key after (l ++ events) h := by
@@ -5044,8 +5040,6 @@ theorem arrive_synSent_due_sent_plus_obl
       (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0RowsPlus.1
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hPlus_after hAt hOT hpublic
-      (fun index listener found lslot lis =>
-        dueClosedListener proto dg src dst net bytes decoded index listener hPlus_after found lslot lis)
   | synSent _ hss1 hnowEq hsent1 hends hnotWake hnotFar =>
     have hfour_ss1 : HasFourTuple current.state := by rw [hss1]; trivial
     have hfind_after := find_for_after_same_ends hRows_after hslot_s0 hfour_s hslot_after hfour_ss1
@@ -5122,27 +5116,14 @@ theorem arrive_synSent_due_sent_plus_obl
 `SYN-SENT` matched transport arrival over `TcpTopInvPlus`. Every quiet non-process arm
 (`.dropSilent`, `.reset`, `.replyRst` with room, `QuietSynSentFullReset`), every zero-MSS
 arm (`full`, `bare`, `synAck` abort), the quiet unsent non-RST `<ACK>` arm with room or
-a full reset ring and `OwesPrepare`, the due-tick `TcpTopInvPlus` thread, all due-closed closed-port arms,
+a full reset ring and `OwesPrepare`, the due-tick `TcpTopInvPlus` thread (`TickRecordInputsCs`
+from the carried tick core), every due-closed second-lookup arm (closed port and listener),
 and the host steps / `SavedEst` / `RowPathCong` / `RowSackCong` of crossing `<SYN>` and
 bare `<SYN,ACK>` are already discharged unconditionally. -/
 structure SynSentArrivePlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
   proc : SynSentProcessPlusResidual mem laws config key
-  tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInvPlus mem laws config key s cs l →
-    SlotSome mem s slot row → row.state = .SynSent →
-    TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now)
-  dueClosedListener : ∀ {after : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)}
-    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (_src _dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-    (_bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (index : Usize) (listener : conn.Conn Bf Rn),
-    TcpTopInvPlus mem laws config key after (l ++ events) h →
-    Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port = ok (some index) →
-    SlotSome mem after index listener → listener.state = .Listen →
-    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
   unsentRest : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -5181,6 +5162,11 @@ theorem arrive_synSent_plus
     (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       0 < s0.owed_len.val → OwesPrepare (tcpTakes mem) s0 now0)
+    (tickCore : ∀ {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn},
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInvPlus mem laws config key s cs l →
+      SlotSome mem s i row →
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (residual : SynSentArrivePlusResidual mem laws config key s l h now)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
@@ -5198,8 +5184,8 @@ theorem arrive_synSent_plus
   by_cases sent : row.send.iss.val < row.send.max.val
   · by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
         row.timers.wake < seq.FAR
-    · exact arrive_synSent_due_sent_plus_obl H prepare residual.tickInputs
-        residual.proc residual.dueClosedListener addresses network datagram decode unicast
+    · exact arrive_synSent_due_sent_plus_obl H prepare tickCore
+        residual.proc addresses network datagram decode unicast
         syns admitted find selected state sent due
     · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records
       have tuple : HasFourTuple row.state := by rw [state]; trivial
