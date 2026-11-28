@@ -17,8 +17,6 @@ obligation pending, and keeps its SYNs' window-scale agreement:
 * `noPendingEndpointObligations_snoc_toListen`: no obligation is pending after
   the arrival (as `noPendingEndpointObligations_snoc_nonProcessReply`, for
   an arrival that is neither processed nor a reset).
-* `crossingSynAck_false_of_passiveOpen`: an arrival is no crossing SYN,ACK in
-  a log that sent no initial SYN.
 * `endNext_inc1`: `EndNextStep`'s facts about the ended log (`inc1_ok`,
   `inc1_closed`, `inc1_syns_ws`), from the invariant before the arrival.
 -/
@@ -182,24 +180,6 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
 
 /-! ## `ValidTraceUntimed` and `EndpointTraceUntimed` for non-process open arrival -/
 
-theorem crossingSynAck_false_of_passiveOpen (p : List Event) (x : Rx)
-    (hp : passiveOpen p = true) : crossingSynAck p x = false := by
-  apply crossingSynAck_false_of_tests
-  unfold crossingSynAckTests
-  have hnone : (txs p).find? (·.seg.isInitialSyn) = none := by
-    rw [List.find?_eq_none]
-    intro t ht hinit
-    unfold passiveOpen at hp
-    have hmem : t.seg ∈ ourSyns p := by
-      unfold ourSyns
-      refine List.mem_filter.mpr ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, ?_⟩
-      unfold Segment.isInitialSyn at hinit
-      unfold Segment.isSyn
-      exact (Bool.and_eq_true _ _ |>.mp hinit).1
-    have hany : (ourSyns p).any (·.isInitialSyn) = true := List.any_eq_true.mpr ⟨t.seg, hmem, hinit⟩
-    rw [hany] at hp; cases hp
-  rw [hnone]
-
 /-- `EndNextStep`'s facts about the ended log: the SYN-RECEIVED log of a row
 opened passively or reopened from TIME-WAIT, with the `toListen` arrival. -/
 theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -212,7 +192,7 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hclk : ClockInv mem laws config.receive_bytes key s l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
-    (hpass : row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
+    (_hpass : row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
@@ -242,8 +222,10 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hne : x.d.action ≠ .process := by rw [hact]; intro h; cases h
   have hne_rst : x.d.action ≠ .reset := by rw [hact]; intro h; cases h
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hpo : passiveOpen inc.proto = true := (hm.syn_recv_passive hst).mpr hpass
-  have hnc : crossingSynAck inc.proto x = false := crossingSynAck_false_of_passiveOpen _ x hpo
+  have hnc : crossingSynAck inc.proto x = false := by
+    apply crossingSynAck_false_of_tests
+    unfold crossingSynAckTests
+    split <;> simp [hact]
   have hph : phase inc.agreed inc.proto = .synReceived := by
     rw [hm.phase_eq]; simp [rowPhase, hst]
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hph]; intro h; cases h
