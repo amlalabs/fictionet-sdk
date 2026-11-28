@@ -2619,16 +2619,16 @@ theorem retrans_obs_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UI
     (hes : ∀ e ∈ es, ReactEntry e)
     (hout : outstanding (sndState a (proj tr)) y = true) :
     stalledSince a (tr ++ es) y = stalledSince a tr y ∧
-    probeTransmissions a (tr ++ es) y = probeTransmissions a tr y := by
+    rtoProbeSince a (tr ++ es) y = rtoProbeSince a tr y := by
   have hquiet : ∀ e ∈ es, TcpLayerTopTimersTickRtoRmiLog.StallQuiet e := by
     intro e he
     have h := hes e he
     refine ⟨react_nonTxRx h, fun _ _ eq => ?_, fun _ _ eq => ?_, fun _ _ _ eq => ?_⟩
     all_goals
       rcases h with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases eq
-  obtain ⟨_, hstall, hprobe, _⟩ :=
+  obtain ⟨_, hstall, _, _⟩ :=
     TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig a y 0 es tr hquiet hout
-  exact ⟨hstall, hprobe⟩
+  exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet a y es tr hquiet hout⟩
 
 /-- Appending reaction entries preserves the same stall through the end of the log. -/
 theorem sameStall_append_quiet (a : Agreed) (tr es : List (Entry Msg))
@@ -3323,7 +3323,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
     rwa [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
   obtain ⟨hstall_rs, hprobe_rs⟩ :=
     retrans_obs_append_quiet inc.agreed (entries inc.log ++ [Entry.received x m]) rs y hrs hout1'
-  obtain ⟨_, hstall_rx, hprobe_rx, _, _⟩ :=
+  obtain ⟨_, hstall_rx, _, _, _⟩ :=
     TcpLayerTopDataProcRetransObs.retrans_obs_snoc_received inc.agreed (entries inc.log) x m
   rw [hagreed, hentries, hy']
   by_cases hz : c.send.window = 0#u64 ∨ c'.send.window = 0#u64
@@ -3334,7 +3334,12 @@ theorem same_ack_retrans_sync_row {B E : Type}
       rcases hz with h0 | h1
       · simp [h0]
       · simp [h1]
-    rw [hstall_rs, hprobe_rs, hstall_rx y, hprobe_rx y]
+    have hzw : (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m])))) = true := by
+      rw [hack_x, hact_x, hzeroNow]; rfl
+    rw [hstall_rs, hprobe_rs, hstall_rx y,
+      TcpLayerTopInv.rtoProbeSince_snoc_received_zw inc.agreed (entries inc.log) x m y hzw]
     rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx] at hzeroNow
     simp only [hout1, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
       hack_x, hact_x, beq_self_eq_true, Bool.true_and, hzeroNow, Bool.or_true]
@@ -4201,7 +4206,6 @@ theorem est_adv_procOut_of_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     (hingress : Lookup.discardsIngress arv = false)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
-    (hurg : arv.segment.header.flags.urg = false)
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c) (hverd : rxVerd c arv.segment = .accept)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -4279,7 +4283,7 @@ theorem est_adv_procOut_of_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → L
   obtain ⟨c5, c6, _, _, hearly, hstep_adv⟩ :=
     TcpLayerTopDataGeneralGoAdvReact.goStep_adv (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hce
-      hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hurg hlift hadv hce_back hnet m
+      hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hlift hadv hce_back hnet m
       hlocal hret samp (fun q sample hs => hsamp bts (ce && ecnOn c) q sample hs)
       (fun q => connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩)
       ⟨hdst, hsrc, hloc⟩ hdispatch hrb.old_deadlines optRtt (some cv) false hreact []
@@ -4852,7 +4856,7 @@ structure DataQuietGoLeafResidual : Prop where
       network inc.pair = some net →
       arv.returnRoute = none →
       c.state = .Established → c.recv.fin = false → ¬ TcpLayerArrive.KeptFin c →
-      rxVerd c arv.segment = .accept → arv.segment.header.flags.urg = false →
+      rxVerd c arv.segment = .accept →
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = false →
       arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -5028,9 +5032,10 @@ structure DataQuietGoLeafResidual : Prop where
       seq.lift_seq c.send.una sg.ack = ok ack →
       -- Not one of the three discharged `Established` slices:
       ¬ (c.state = .Established ∧ c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
-          rxVerd c arv.segment = .accept ∧ arv.segment.header.flags.urg = false ∧
+          rxVerd c arv.segment = .accept ∧
           ((c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg) ∨
-           (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
+           (arv.segment.header.flags.urg = false ∧
+            arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
               ((sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
                   TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∨
                (c2.congestion.recovery = c.congestion.recovery ∧
@@ -5071,14 +5076,14 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
   have hret_imp : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := by
     rw [hrr]; intro h0; cases h0
   by_cases hbase : c.state = .Established ∧ c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
-      rxVerd c arv.segment = .accept ∧ arv.segment.header.flags.urg = false
-  · obtain ⟨hest, hrfin, hnoKept, hverd, hurg⟩ := hbase
+      rxVerd c arv.segment = .accept
+  · obtain ⟨hest, hrfin, hnoKept, hverd⟩ := hbase
     have hft : HasFourTuple c.state := by rw [hest]; trivial
     by_cases hadv_slice : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
     · obtain ⟨hadv, hno_ent, hncut⟩ := hadv_slice
       obtain ⟨hreact_leaf, hclock⟩ :=
         leaf.established_adv_accept hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hseg
-          hnet hrr hest hrfin hnoKept hverd hurg hrst hsyn hack hfin hgo hrun hlift hadv htv
+          hnet hrr hest hrfin hnoKept hverd hrst hsyn hack hfin hgo hrun hlift hadv htv
           hno_ent hncut
       have hreact : ∀ q (optUrg : Option Nat),
           AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
@@ -5102,10 +5107,20 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
       subst hbts
       obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_of_hold_clock (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-        hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hurg hest hrfin
+        hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hest hrfin
         hnoKept hverd hgo hrun hlift hadv htv hno_ent hncut hs_le hc_le hreact hclock
       exact ⟨ce && ecnOn c, _, _, _, _, _, hout⟩
-    · by_cases hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val
+    · by_cases hurg : arv.segment.header.flags.urg = false
+      swap
+      · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
+          hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
+          hrst hsyn hack hfin hingress hact hgo hrun hlift
+          (by
+            rintro ⟨_, _, _, _, h1 | ⟨h2, _⟩⟩
+            · exact hadv_slice h1
+            · exact hurg h2)
+          hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+      by_cases hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val
       · by_cases hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
             TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
         · have hclock :=
@@ -5163,7 +5178,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
               hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
               hrst hsyn hack hfin hingress hact hgo hrun hlift
               (by
-                rintro ⟨_, _, _, _, _, h1 | ⟨_, h2 | h3⟩⟩
+                rintro ⟨_, _, _, _, h1 | ⟨_, _, h2 | h3⟩⟩
                 · exact hadv_slice h1
                 · exact hthird h2
                 · exact hsame_kept h3)
@@ -5172,14 +5187,14 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
           hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
           hrst hsyn hack hfin hingress hact hgo hrun hlift
           (by
-            rintro ⟨_, _, _, _, _, h1 | ⟨h2, _⟩⟩
+            rintro ⟨_, _, _, _, h1 | ⟨_, h2, _⟩⟩
             · exact hadv_slice h1
             · exact hak h2)
           hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
       hrst hsyn hack hfin hingress hact hgo hrun hlift
-      (fun ⟨h1, h2, h3, h4, h5, _⟩ => hbase ⟨h1, h2, h3, h4, h5⟩)
+      (fun ⟨h1, h2, h3, h4, _⟩ => hbase ⟨h1, h2, h3, h4⟩)
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
 
 section Producers

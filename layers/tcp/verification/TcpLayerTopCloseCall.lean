@@ -1713,7 +1713,9 @@ private theorem call_close_sync
         have hag1 : inc1.agreed = inc.agreed := rfl
         refine ⟨by rw [hag1, hinc1_ent, huna1, stalledSince_snoc_close _ _ _ _ hout0, hr1_eq']; exact r1s,
           by rw [hr1_eq']; exact r2s,
-          by rw [hag1, hinc1_ent, huna1, probeTransmissions_snoc_close _ _ _ _ hout0, hr1_eq']; exact r3s,
+          by rw [hag1, hinc1_ent, huna1, TcpLayerTopInv.rtoProbeSince_congr
+              (deferredRtoOrigin_snoc_close _ _ _) (probeTransmissions_snoc_close _ _ _ _ hout0),
+              hr1_eq']; exact r3s,
           fun hrad hrep => ?_⟩
         rw [hinc1_ent, reportsOn_snoc_close] at hrep
         rw [hr1_eq'] at hrad ⊢
