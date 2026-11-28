@@ -98,6 +98,7 @@ theorem arrive_process_step_records {M Bf Rn Rw Ow : Type}
     (hurgent_row : ∀ n, urg = some n →
       row'.reports.pending = true ∧ row'.reports.close = row.reports.close ∧
       row'.reports.icmp = row.reports.icmp ∧ row'.reports.r1 = row.reports.r1 ∧
+      row'.reports.abandoned = row.reports.abandoned ∧
       row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s'
