@@ -581,6 +581,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           exact (Nat.lt_irrefl _ (heq ▸ houtstanding)).elim)
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv
+          (by rw [hstSs]; exact fun h => nomatch h)
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=

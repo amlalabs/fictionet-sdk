@@ -99,6 +99,18 @@ theorem CongestionBackoff.not_fast {B E : Type} {row : conn.Conn B E}
   · exact nomatch hr
   · exact nomatch hr
 
+/-- A timeout with our SYN unacknowledged (SND.UNA = ISS, so no zero-window
+probe) leaves a window of one SMSS (RFC 5681 section 3.1, RFC 6298 section
+5.7). -/
+theorem CongestionBackoff.cwnd_le_mss {B E : Type} {row : conn.Conn B E}
+    {after : congestion.Congestion} (h : CongestionBackoff row after)
+    (hui : row.send.una = row.send.iss) : after.cwnd.val ≤ after.mss.val := by
+  obtain ⟨hmss, -, -, -, -, -, hopen⟩ := h
+  have hz : (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = false := by
+    simp [hui]
+  rw [(hopen hz).1, hmss]
+  exact Nat.le_refl _
+
 private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
     (after : congestion.Congestion) (cubicAfter : congestion.Cubic)
     (mss : row.congestion.mss.val ≤ 65535)
