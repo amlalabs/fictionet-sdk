@@ -122,11 +122,16 @@ impl Congestion {
     pub const fn lowered_before_data(self, mss: u64) -> Self {
         let mut out = self;
         out.mss = mss;
-        out.cwnd = if self.cwnd <= self.mss {
-            mss
-        } else {
-            min64(self.cwnd, initial_window(mss))
-        };
+        if self.cwnd <= self.mss {
+            out.cwnd = mss;
+            return out;
+        }
+        // cwnd = min(cwnd, segments * mss), the product formed only when it
+        // is at most cwnd.
+        let segments = initial_window_segments(mss);
+        if mss <= self.cwnd / segments {
+            out.cwnd = segments * mss;
+        }
         out
     }
 }
