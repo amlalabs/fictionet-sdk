@@ -78,7 +78,8 @@ theorem peerOctets_length_eq_rcvdData (a : Agreed) (p : List Event) :
             have hqs_fin : ∀ y ∈ qs, ∀ f, fin_q = some f → le32 y f = true := fun y hy f hf => by
               have h2 := (Bool.and_eq_true _ _ |>.mp (List.mem_filter.mp hy).2).2
               simpa [hf] using h2
-            have hc_next : c.next = if established a (xs ++ [.received r]) then
+            have hc_next : c.next = if (established a (xs ++ [.received r]) ||
+                ((peerSyn xs).isSome && (ourFinSeq xs).isSome)) then
                 consumePositions qs.length old.next qs else old.next := by
               rw [← hq_eq, ← hq_arr]; rfl
             have hc_fd : c.finDone = fin_q.any (fun f => lt32 f c.next) := by
@@ -93,7 +94,8 @@ theorem peerOctets_length_eq_rcvdData (a : Agreed) (p : List Event) :
               rw [← hq_eq, ← hq_arr]; rfl
             have hd_ex : ∃ d, d ≤ 2147483648 ∧ c.next = old.next + UInt32.ofNat d ∧
                 ∀ k, k < d → old.next + UInt32.ofNat k ∈ qs := by
-              by_cases hest : established a (xs ++ [.received r]) = true
+              by_cases hest : (established a (xs ++ [.received r]) ||
+                  ((peerSyn xs).isSome && (ourFinSeq xs).isSome)) = true
               · rw [hc_next]; simp only [hest, ↓reduceIte]
                 obtain ⟨d, -, hle_d, heq, hall⟩ :=
                   consumePositions_steps qs old.next hqs_bd qs.length old.next 0 (by simp) (Nat.zero_le _)
@@ -320,7 +322,7 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
              fin := none, finDone := false } := by
     unfold receiveArrival
     simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-      hrfd, hnofin, Bool.false_and, hrfin, hest, Option.any_none]
+      hrfd, hnofin, Bool.false_and, hrfin, hest, Bool.true_or, Option.any_none]
     have hqs_eq : (rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && true) = qs := rfl
     rw [← hrn] at hcons
     rw [hqs_eq, hcons]
@@ -388,7 +390,8 @@ private theorem receiveArrival_queuedInOrder (a : Agreed) (p : List Event)
         (old.queued ++ positions).filter fun y =>
           le32 old.next y && (match fin with | none => true | some f => le32 y f)
       let queue := eligible candidate added
-      let next := if established a (p ++ [.received r]) then
+      let next := if (established a (p ++ [.received r]) ||
+          ((peerSyn p).isSome && (ourFinSeq p).isSome)) then
         consumePositions queue.length old.next queue else old.next
       let finished := candidate.any (fun f => lt32 f next)
       let discard := offers && (candidate != old.fin) && !finished && !r.d.queued.contains position
@@ -482,7 +485,8 @@ theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : R
   have consumed : consumePositions rs.queued.length rs.next rs.queued = rs.next := by
     have absent : rs.queued.contains rs.next = false := by simpa using gap
     cases rs.queued.length <;> simp only [consumePositions, absent, Bool.false_eq_true, ↓reduceIte]
-  have unchanged : (if established a (p ++ [.received r]) then
+  have unchanged : (if (established a (p ++ [.received r]) ||
+          ((peerSyn p).isSome && (ourFinSeq p).isSome)) then
       consumePositions rs.queued.length rs.next rs.queued else rs.next) = rs.next := by
     rw [consumed, ite_self]
   have arrival : receiveArrival a p (some rs) r = some rs := by
@@ -491,7 +495,8 @@ theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : R
       pending, noFin, Bool.false_and, nothing, List.append_nil]
     let queue := rs.queued.filter fun y => le32 rs.next y &&
       match rs.fin with | none => true | some f => le32 y f
-    let next := if established a (p ++ [.received r]) then
+    let next := if (established a (p ++ [.received r]) ||
+          ((peerSyn p).isSome && (ourFinSeq p).isSome)) then
       consumePositions queue.length rs.next queue else rs.next
     change some ({
       next := next
@@ -609,7 +614,7 @@ theorem receiveState_open_joins_kept_fin (a : Agreed) (p : List Event) (r : Rx)
         (fun y => le32 rs.next y && le32 y (UInt32.ofNat finish)) = qs := rfl
     unfold receiveArrival
     simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-      pending, noFin, Bool.false_and, marker, positions, establishedAfter, consumed, Option.any_some, done]
+      pending, noFin, Bool.false_and, marker, positions, establishedAfter, Bool.true_or, consumed, Option.any_some, done]
   have after : receiveState a (p ++ [.received r]) =
       some {
         next := UInt32.ofNat (finish + 1), queued := [],
@@ -691,7 +696,7 @@ theorem receiveState_open_advances_before_pending_fin
         (fun y => le32 rs.next y && le32 y (UInt32.ofNat finish)) = qs := rfl
     unfold receiveArrival
     simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-      pending, noFin, Bool.false_and, marker, positions, establishedAfter, consumed, Option.any_some, notDone]
+      pending, noFin, Bool.false_and, marker, positions, establishedAfter, Bool.true_or, consumed, Option.any_some, notDone]
   have after : receiveState a (p ++ [.received r]) =
       some {
         next := UInt32.ofNat joined
