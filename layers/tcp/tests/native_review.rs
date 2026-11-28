@@ -232,3 +232,42 @@ fn an_ack_with_a_stale_echo_does_not_inflate_the_rto() {
         "a 20 ms exchange with a stale TSecr left the RTO at {after} ms (was {before} ms)"
     );
 }
+
+fn from_a(seq: u32, ack: u32, flags: u8, options: Summary) -> Outgoing {
+    Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: seq,
+        acknowledgment: ack,
+        flags,
+        window: 65535,
+        urgent: 0,
+        options,
+    }
+}
+
+/// A SYN that also carries FIN, to a listener. No real client sends one:
+/// it is a scanner's and filter-evasion probe. Linux drops it in LISTEN
+/// (tcp_rcv_state_process, TCP_LISTEN: "if (th->fin) ... goto discard"),
+/// as do the BSDs. Here the listener takes it as a SYN, leaves LISTEN for
+/// SYN-RECEIVED and answers with a SYN,ACK.
+#[test]
+fn a_syn_with_fin_to_a_listener_is_dropped() {
+    const F_FIN: u8 = 0x01;
+    let mut b = made(1, 65536, 9);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let probe = seg_bytes(
+        &A_TO_B,
+        &from_a(5_000, 0, F_SYN | F_FIN, Summary::absent()),
+        &[],
+    );
+    let _ = b.take(&A_TO_B, &probe, Syns::Taken, 100);
+    let sent = drain(&mut b, 100);
+    let state = b.rows[0].incarnation.state;
+    assert!(
+        state == State::Listen && sent.is_empty(),
+        "SYN,FIN to a listener: state {state:?}, {} segment(s) sent, flags {:?}",
+        sent.len(),
+        sent.iter().map(|d| d.fields.flags).collect::<Vec<_>>()
+    );
+}
