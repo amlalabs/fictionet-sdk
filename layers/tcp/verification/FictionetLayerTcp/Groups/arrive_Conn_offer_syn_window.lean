@@ -5,6 +5,7 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_quads
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
@@ -21,6 +22,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
+public import FictionetLayerTcp.Groups.conn_ChallengeLimit_DEFAULT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -122,6 +124,13 @@ def user.Conn.accept_syn
                       with
                       next := i9, edge := i9, irs := i8, urgent := i9
                   },
+                retrans :=
+                  {
+                    self1.incarnation.retrans
+                      with
+                      first_handoff := conn.FirstHandoff.None
+                  },
+                challenge := conn.ChallengeLimit.DEFAULT,
                 recv_cold :=
                   { self1.incarnation.recv_cold with consumed := i9 }
             }
