@@ -177,12 +177,16 @@ end Phase4OfferGap
 section HandshakeSynSentPlus
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
 /-- `SynAckTextArriveOk` from the proved `facts`
 (`TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records`) and `react`
 (`TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`) via
 `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk` (discharging
 `synw`, `procRow`, and `urgProcRow`). -/
 theorem synAckTextArriveOk_records_joined :
+<<<<<<< HEAD
     TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
   TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
@@ -198,6 +202,12 @@ theorem synAckTextArriveOk_records_joined
   TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+  TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
+    TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
+    TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
+>>>>>>> rebuild/claude-tcp-16-plug-synack
 
 /-- Records-aware `SynSentRemainder` composer wiring
 `TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus`,
@@ -241,9 +251,12 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l) :
+<<<<<<< HEAD
 =======
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
     TcpLayerTopHandshakeSynSentFolded.SynSentRemainder mem laws config key s l h now := by
   have facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk :=
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
@@ -272,10 +285,14 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
       TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records
   have textOk : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
 <<<<<<< HEAD
+<<<<<<< HEAD
     synAckTextArriveOk_records_joined
 =======
     synAckTextArriveOk_records_joined react
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+    synAckTextArriveOk_records_joined
+>>>>>>> rebuild/claude-tcp-16-plug-synack
   have inputs : TcpLayerTopHandshakeSynSentDuePlus.SynSentDuePlusInputs mem laws config key s l h now :=
     { tickInputs := fun cs slot row hR hRowsPlus hslot _ =>
         TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel hR hRowsPlus
@@ -345,9 +362,12 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l) :
+<<<<<<< HEAD
 =======
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynSent :=
   TcpLayerTopHandshakeSynSentFolded.connected_synSent_of_remainder H.toRel
@@ -359,9 +379,12 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
     (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_records
         TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
         fun rel reads _ => (plusRecords rel reads).2)
+<<<<<<< HEAD
 =======
     (synSentRemainder_of_plus_joined H prepareTotal tickSound unsent react)
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
 
 end HandshakeSynSentPlus
 
@@ -665,9 +688,12 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
 <<<<<<< HEAD
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
+<<<<<<< HEAD
 =======
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
@@ -730,9 +756,12 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         (fun slot row inc hslot hss hsent hlast hle =>
           synSentFirstNoFast slot row inc H hslot hss hsent hlast hle)
         (synSentUnsent now H) pathRoom plusRecords)
+<<<<<<< HEAD
 =======
         (synSentUnsent now H) react)
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
       (connected_synRecv_crossing_plus_joined now H (fun reads => plusRecords H.toRel reads)
         prepareTotal rowReads
         (fun slot => tickSound now H.toRel slot)
@@ -1092,9 +1121,12 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
 <<<<<<< HEAD
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+<<<<<<< HEAD
 =======
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1276,6 +1308,7 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
 <<<<<<< HEAD
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound synSentFirstNoFast
       synSentUnsent pathRoom synRecvUnsentDue synRecvDueTwNoRoom
+<<<<<<< HEAD
 =======
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads
       (fun now rel slot => (tickSound now rel slot).toTickRecordCoreResidual)
@@ -1286,6 +1319,8 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound
       synSentUnsent react synRecvUnsentDue
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited synRecvGoInputs)
     (TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual dataDuePlus
