@@ -953,8 +953,10 @@ theorem crossingSynAck_false_of_no_initialSyn {p : List Event} (x : Rx)
     rw [List.find?_eq_none]
     intro t ht initial
     have member : t.seg ∈ ourSyns p := by
-      exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, (Bool.and_eq_true.mp initial).1⟩
-    have sent := List.any_eq_true.mpr ⟨t.seg, member, initial⟩
+      simp only [Segment.isInitialSyn, Bool.and_eq_true] at initial
+      exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, initial.1⟩
+    have sent : (ourSyns p).any (·.isInitialSyn) = true :=
+      List.any_eq_true.mpr ⟨t.seg, member, initial⟩
     rw [h] at sent
     cases sent
   unfold crossingSynAckTests
