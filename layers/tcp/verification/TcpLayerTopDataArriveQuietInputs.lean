@@ -168,7 +168,8 @@ theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
     {now' : U64} (h : RowRecovery row inc) :
     RowRecovery { row with now := now' } inc :=
   ⟨h.newreno_sync, h.limited_sync, h.retrans_origin_sync, h.rto_sync, h.handoff_sync,
-    h.syn_resent_timeout, h.karn_before, h.rto_est_sync, h.last_send_sync, h.karn_after⟩
+    h.syn_resent_timeout, h.karn_before, h.rto_est_sync, h.last_send_sync, h.karn_after,
+    h.deferred_origin⟩
 
 /-- Moving a row's clock forward preserves `RowPathCong` against the same incarnation. -/
 theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
