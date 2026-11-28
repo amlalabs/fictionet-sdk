@@ -42,14 +42,16 @@ decision carries the native sample (`synAckSample`: TSval(now) less the TSecr,
 when that age is below 2^31, RFC 7323 section 4.1), the native estimator
 observes it (`synAck_sample_on`), and the log's RTT entry is the decision's
 own sample. With no sample the TSecr is 2^31 or more before the clock, so an
-echo of a TSval sent less than 2^31 ms before (`SynAckEchoOk`, read through
-`ack_timestamp_elapsed`) is ruled out and none is owed. `synAck_rtt` takes
-both branches.
+echo of a TSval sent less than 2^31 ms before (`synAck_echo`: the TSval of a
+segment this end sent is its clock at the send plus the row's offset, read
+through `ack_timestamp_elapsed`) is ruled out and none is owed. `synAck_rtt`
+takes both branches.
 
-`synAck_bare_react` and `arrive_synSent_synAck_bare_records`: the reactions
-of the bare `<SYN,ACK>` and its arrival, with the SYN-SENT row facts read off
-the row records (`RowRecords`: Timestamps off from `SynSentFresh`, the learned
-path from `RowPathCong`).
+`synAck_bare_react` (and `synAckReactOk`, the named `SynAckReactOk`) and
+`arrive_synSent_synAck_bare_records`: the reactions of a `<SYN,ACK>`, bare or
+with text, and the bare arrival, with the SYN-SENT row facts read off the row
+records (`RowRecords`: Timestamps off from `SynSentFresh`, the learned path
+from `RowPathCong`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -902,7 +904,7 @@ from `RowPathCong`). -/
 theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
     SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
-  intro _ _ c _ _ net _ _ m _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good _ hf valid
+  intro _ _ c _ _ net _ _ m _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
     bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
   obtain ⟨rtt, hobs, hsome, hnone⟩ :=
@@ -912,6 +914,10 @@ theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   exact ⟨rtt, hobs, hsome, hnone,
     synAck_smss_le_cap config.receive_bytes key net hm hst records.2.2.1 hroute hnet
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
+
+/-- **`SynAckReactOk`**: `synAck_bare_react` for every memory. -/
+theorem synAckReactOk : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk :=
+  synAck_bare_react
 
 /-- **The bare `<SYN,ACK>` arrival from the row records.**
 `TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare_of` with the
@@ -968,4 +974,5 @@ end TcpLayerTopHandshakeSynSentEstReact
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_rtt
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_echo
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_bare_react
+#print axioms TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
 #print axioms TcpLayerTopHandshakeSynSentEstReact.arrive_synSent_synAck_bare_records

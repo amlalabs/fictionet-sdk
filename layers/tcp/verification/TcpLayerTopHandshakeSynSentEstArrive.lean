@@ -34,10 +34,12 @@ Named inputs, each a `Prop` over the step's context:
 
 * `SynSentFactsOk`: the SYN-SENT row facts `TcpTopRel` does not carry
   (`SynSentFacts`: CLAUDE-tcp-rowsplus's `SynSentFresh` fields, `RowRecovery`,
-  the RTT estimate's containment and the octets sent; and `RowSackCong`).
+  the RTT estimate's containment and the octets sent; `RowSackCong`; and the
+  row records, `RowRecords`).
 * `SynAckReactOk`: the RTT value of the burst (the native sample against the
   log's segments, RFC 6298 section 3, RFC 7323 section 4) and the burst's
-  SMSS cap.
+  SMSS cap, from the row records (`SynAckBareReact`); proved by
+  `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -170,8 +172,8 @@ structure SynSentFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   bytes_zero : ∀ t, bytesSent inc.proto t = 0
   stamps_off : row.agreed.stamps = .Off
 
-/-- Named: `SynSentFacts` of every quiet SYN-SENT row whose SYN was sent,
-against its record's last log. -/
+/-- Named: `SynSentFacts`, the SACK scoreboard and the row records of every
+quiet SYN-SENT row whose SYN was sent, against its record's last log. -/
 def SynSentFactsOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -184,72 +186,8 @@ def SynSentFactsOk : Prop :=
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-    SynSentFacts row inc ∧ TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc
-
-/-- Named: the reactions of a bare `<SYN,ACK>` on the SYN-SENT row `c`
-(`c` is the slot's row at the call's clock) whose native run leaves `after`:
-an RTT value `rtt` for the burst, the native estimator after the ACK's
-sample against it (RFC 6298 section 2, with `begin_data`'s estimator when
-there is no sample), the endpoint rules' RTT inputs
-(`endpointTraceUntimed_and_noPending_est_rx`: the sample is the time since a
-segment sent once that the ACK covers, or a Timestamps echo; with no sample
-no such segment unless Karn's algorithm or a stale echo rules a sample out,
-`RttSamplingPossible`), and the SMSS cap of the burst's congestion values.
-Timestamps are read over the log through the `<SYN,ACK>`, which agrees
-them (RFC 7323 section 3.2). -/
-def SynAckReactOk : Prop :=
-  ∀ {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
-    {a' : Agreed} {x : Rx} {m : RecvMore}
-    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
-    {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack : U64}
-    {dataRtt : fictionet_core.rtt.Tcp},
-    RowMatchesInc lwB lwE l nm c inc → c.state = .SynSent →
-    c.send.iss.val < c.send.max.val → c.send.max.val ≤ c.send.iss.val + 1 →
-    c.send.una = c.send.iss → SynSentFacts c inc → NoProc inc.proto →
-    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened →
-    ((seg.flags &&& arrive.ACK) != 0#u8) = true →
-    seq.lift_seq c.send.una seg.ack = ok ack →
-    ((ack <= c.send.iss) || (ack > c.send.max)) = false →
-    arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack seg bytes shift = ok (.None, after) →
-    fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt →
-    a' = synAckSpecAgreed c mss ws shift seg →
-    x.d.action = .process → x.seg.header.flags.ack = true →
-    x.seg.header.ack = UInt32.ofNat ack.val → x.t = c.now.val →
-    x.seg.tsValues.head? = seg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) →
-    ∃ rtt : Option Nat,
-      ((rtt = none ∧ after.rtt = dataRtt) ∨
-        ∃ (r : Nat) (obs : RttSpec.Tcp.Sample)
-          (valid : (RttProofs.config c.incarnation.rtt_config).Valid),
-          rtt = some r ∧ obs.Eligible ∧ obs.acknowledgedAt - obs.sentAt = r ∧
-          RttProofs.tcp after.rtt = RttSpec.FiniteTcp.observe
-            ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt) obs) ∧
-      (∀ r, rtt = some r →
-        let tr := entries inc.log
-        acksNew a' (proj tr) x = true ∧
-        ((∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
-            streamSend a' (proj (tr.take i)) s.seg = true ∧
-            (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
-              lt32 y (sndState a' (proj tr ++ [.received x])).una = true) ∧
-            r = x.t - s.t ∧ sentOnce a' tr i s) ∨
-         (tsOkNow a' (proj tr ++ [.received x]) = true ∧
-          ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧
-            r = ticks.toNat))) ∧
-      (rtt = none →
-        let tr := entries inc.log
-        ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
-          streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
-          RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
-          ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
-            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
-      after.congestion.mss.val ≤ smssCap (cfgOf secret) net a'
-        ((entries inc.log ++ [.received x m]) ++
-          (match rtt with | none => [] | some r => [.rtt x.t r]))
+    SynSentFacts row inc ∧ TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc ∧
+      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc
 
 /-- The congestion values the burst records: the new row's. -/
 def congOf {Bf Rn : Type} (row : conn.Conn Bf Rn) : CongestionVars :=
@@ -442,10 +380,18 @@ def SynSentFactsAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
     SynSentFacts row inc ∧ TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc ∧ R row inc
 
-/-- The reactions of a bare `<SYN,ACK>` on the SYN-SENT row `c` (the slot's
-row at the call's clock) whose native run leaves `after`, as `SynAckReactOk`
-states them, given the row facts `R`, the native row `after`
-(`SynAckRowFacts`), the RTT estimator's validity, the decision carrying
+/-- The reactions of a `<SYN,ACK>` on the SYN-SENT row `c` (the slot's row at
+the call's clock) whose native run leaves `after` (or, with text, `after`
+before the text is taken): an RTT value `rtt` for the burst, the native
+estimator after the ACK's sample against it (RFC 6298 section 2, with
+`begin_data`'s estimator when there is no sample), the endpoint rules' RTT
+inputs (`endpointTraceUntimed_and_noPending_est_rx`: the sample is the time
+since a segment sent once that the ACK covers, or a Timestamps echo; with no
+sample no such segment unless Karn's algorithm or a stale echo rules a sample
+out, `RttSamplingPossible`), and the SMSS cap of the burst's congestion
+values. Timestamps are read over the log through the `<SYN,ACK>`, which
+agrees them (RFC 7323 section 3.2). Given the row facts `R`, the native row
+`after` (`SynAckRowFacts`), the RTT estimator's validity, the decision carrying
 the native RTT sample (`synAckSample`, RFC 7323 section 4.1), the row's
 timestamp offset the configuration gives the connection (`RowsInv`'s
 `ts_offset_sync`), and the log's ports through the arrival. -/
@@ -455,7 +401,7 @@ def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   ∀ {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {a' : Agreed} {x : Rx} {m : RecvMore}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
-    {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack irs nxt ours smss : U64}
+    {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64}
     {cgN : congestion.Congestion} {rttN dataRtt : fictionet_core.rtt.Tcp} {kact : Bool}
     {tv : U32},
     R c inc →
@@ -469,9 +415,6 @@ def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     ((seg.flags &&& arrive.ACK) != 0#u8) = true →
     seq.lift_seq c.send.una seg.ack = ok ack →
     ((ack <= c.send.iss) || (ack > c.send.max)) = false →
-    arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c mss ws sack seg bytes shift = ok (.None, after) →
     SynAckRowFacts mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c mss ws sack seg shift ack irs nxt ours smss cgN
@@ -521,6 +464,14 @@ def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       after.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net a'
         ((entries inc.log ++ [.received x m]) ++
           (match rtt with | none => [] | some r => [.rtt x.t r]))
+
+/-- Named: `SynAckBareReact` from the row records (`RowRecords`), for every
+memory. Proved by `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`. -/
+def SynAckReactOk : Prop :=
+  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize},
+    SynAckBareReact mem laws config key
+      (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
 
 /-! ## The arrival -/
 
@@ -975,7 +926,7 @@ theorem arrive_synSent_synAck_bare_of {M Bf Rn Rw Ow : Type}
     react (m := m) (a' := a') (x := x) (Rbump nativeClock oldClock rowR) matchedC state sent
       maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
-      good arrival hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw
+      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw
       callTime.symm htsHead htv rfl htsOk entryTimes offset hports
   let cg := congOf after
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
@@ -1144,7 +1095,7 @@ theorem arrive_synSent_synAck_bare_of {M Bf Rn Rw Ow : Type}
 #print axioms arrive_synSent_synAck_bare_of
 
 /-- `arrive_synSent_synAck_bare_of` with the named inputs `SynSentFactsOk`
-and `SynAckReactOk`. -/
+and `SynAckReactOk`: the further row facts are the row records. -/
 theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -1163,15 +1114,11 @@ theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
       SynSentSynAckBareGuard mem row decoded bytes)
     (facts : SynSentFactsOk) (react : SynAckReactOk) :
     ArriveObl mem laws config key s l h now b :=
-  arrive_synSent_synAck_bare_of rel target state sent quiet controls (fun _ _ => True)
-    (fun _ _ hr => hr)
-    (fun rel' reads rows slot st sn list matched =>
-      ⟨(facts rel' reads rows slot st sn list matched).1,
-        (facts rel' reads rows slot st sn list matched).2, trivial⟩)
-    (fun _ hm hst sent maxBound una fx noProc htr _ _ ackSet lifted good run _ _ _ hdata ha hact
-        hackf _ _ hackw htime htsHead _ _ _ _ _ _ =>
-      react hm hst sent maxBound una fx noProc htr ackSet lifted good run hdata ha hact hackf
-        hackw htime htsHead)
+  arrive_synSent_synAck_bare_of rel target state sent quiet controls
+    (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
+    (fun t hle hr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump t hle hr)
+    (fun rel' reads rows slot st sn list matched => facts rel' reads rows slot st sn list matched)
+    react
 
 #print axioms arrive_synSent_synAck_bare
 
