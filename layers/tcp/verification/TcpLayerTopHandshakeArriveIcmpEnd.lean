@@ -4282,9 +4282,13 @@ private theorem path_reduction_uncapped_frame {M Bf Rn Rw Ow : Type}
     rw [← actualRead]
     exact frame.2 j
   cases h : row.reports.pending
-  · simp only [final, h, Bool.false_eq_true, ↓reduceIte, clocked]
+  · have finalRead : final = { clocked with rows := put (some actual) } := by
+      simp only [final, h, Bool.false_eq_true, ↓reduceIte]
+    rw [finalRead]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, frame.1, addressed⟩
-  · simp only [final, h, Bool.false_eq_true, ↓reduceIte, clocked]
+  · have finalRead : final = { clocked with rows := put (some actual), reports_owed := true } := by
+      simp only [final, h, ↓reduceIte]
+    rw [finalRead]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, frame.1, addressed⟩
 
 private theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
