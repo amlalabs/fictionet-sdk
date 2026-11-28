@@ -3939,9 +3939,8 @@ theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
   · exact synRecv_unsent_quiet_route_plus H prepare proto dg src dst net bytes decoded sy
       slot row addresses network datagram decode unicast syns ignore find selected state ⟨unsent, wake⟩
 
-/-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
-The existing reset queue provides prepare progress if the arrival is refused. -/
-theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
+/-- An unsent SYN-RECEIVED row remains selected after an event-free timer tick. -/
+private theorem arrive_synRecv_unsent_quiet_tick_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -3949,14 +3948,33 @@ theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
-      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
+    (condition : conn.Conn Bf Rn → Prop)
+    (quietTick : ∀ {s0 after : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)}
+      {cs : Nat → List (Inc Msg)} {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool},
+      TcpTopRel mem laws config key s0 l0 h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs →
+      RowsInvPlus mem laws config key s0 cs l0 →
+      NotBeforeInv mem laws s0 cs l0 → DueInv mem laws s0 cs l0 →
+      s0.clock = effNow s now → SlotSome mem s0 slot row → row.state = .SynReceived →
+      row.send.max = row.send.iss →
+      (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR) →
+      Tcp.tick_row_for_take mem s0 slot (effNow s now) = ok (closed, after) →
+      condition row →
+      TickRowOut mem laws config key s0 l0 h slot row (effNow s now) closed after ∧
+      TcpTopInvPlus mem laws config key after l0 h ∧
+      closed = false ∧ after.clock = effNow s now ∧
+      ∃ current, SlotSome mem after slot current ∧
+        current.state = .SynReceived ∧ current.now = effNow s now ∧
+        current.send = row.send ∧ current.ends = row.ends ∧
+        ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) ∧
+        current.incarnation.tw_at_far = false) :
     SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        ¬ (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
-          row.timers.retransmit.val < seq.FAR.val)) := by
+        condition row) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hsr ⟨unsent, hwake, hnotRto⟩
+    hsy hign hfind hslot hsr ⟨unsent, hwake, conditionRow⟩
   have rel : TcpTopRel mem laws config key s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -4050,23 +4068,15 @@ theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
   have wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR := by
     rw [heff_val]
     exact hwake
-  have noRto : ¬ (row.timers.retransmit.val ≤ (effNow s now).val ∧
-      row.timers.retransmit.val < seq.FAR.val) := by rwa [heff_val]
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs s0Rel.clock_inv s0Rel.host_queue
     s0Rows s0NB s0Due hslot_s0
   obtain ⟨_, _, closed, after, _, _, tick, _⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 (effNow s now) inv hslot_s0
       (Or.inl ⟨wake.1, wake.2⟩)
-  obtain ⟨out, tickEvents, cs', afterPlus, _, afterRows, _, _, _, _, calm, _⟩ :=
-    synRecv_unsent_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq
-      hslot_s0 hsr maxIss wake tick
-      (fun _ _ due => (noRto due).elim)
-      (fun deferred _ => by
-        rcases deferred with ⟨_, due⟩ | ⟨_, _, _, due⟩ <;> exact (noRto due).elim)
-  obtain ⟨rfl, rfl, clockAfter, current, selected, state, rowClock, send, ends, quiet, noFar⟩ :=
-    calm noRto
-  have afterInv : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h := by
-    simpa only [List.append_nil] using afterPlus
+  obtain ⟨out, afterInv, rfl, clockAfter, current, selected, state, rowClock, send, ends, quiet, noFar⟩ :=
+    quietTick s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq hslot_s0 hsr maxIss wake tick
+      conditionRow
+  obtain ⟨_, _, afterRows, _, _⟩ := afterInv.witness
   have findAfter := find_for_after_same_ends afterRows.1 hslot_s0 four selected
     (show HasFourTuple current.state from by rw [state]; trivial) ends hfind_s0
   have prepareAfter : 0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
@@ -4087,9 +4097,9 @@ theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
   · obtain ⟨_, _, _, _, frame, _, _, _, _, _⟩ := id out
     have owed : 0 < s.owed_len.val := by
       rwa [frame.owed_len.trans hs0_owed_len] at positive
-    have hostLog : toHostLog (l ++ clockEvents) = toHostLog l := by
+    have hostLog : toHostLog (l ++ (if now > s.clock then [.clockTick now.val] else [])) =
+        toHostLog l := by
       rw [toHostLog_append]
-      unfold clockEvents
       split <;> simp only [toHostLog, List.append_nil]
     exact arriveObl_of_open_tick_owed_pos owed prepare hs0_clk clockAfter heff_clk
       haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
@@ -4100,8 +4110,108 @@ theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
       (by rw [← clockTimeS] at onTimeClock; exact onTimeClock) hpublic
       (by
         intro control
-        simpa only [tcpHostForm, TcpProtoSpec.HostCalls.form, hostLog] using control)
+        simpa only [tcpHostForm, TcpProtoSpec.HostCalls.form, clockEvents, hostLog] using control)
       offered
+
+/-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
+The existing reset queue provides prepare progress if the arrival is refused. -/
+theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+      (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
+    SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val ∧
+        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        ¬ (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+          row.timers.retransmit.val < seq.FAR.val)) := by
+  have clock : (effNow s now).val = max now.val s.clock.val :=
+    TcpLayerTopTimersChosen.effNow_val s now
+  refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
+  intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick noRetry
+  have noRto : ¬ (row.timers.retransmit.val ≤ (effNow s now).val ∧
+      row.timers.retransmit.val < seq.FAR.val) := by rwa [clock]
+  obtain ⟨out, events, _, afterInv, _, _, _, _, _, _, calm, _⟩ :=
+    synRecv_unsent_due_tick_plus rel reads rows nb due clock0 selected state maxIss wake tick
+      (fun _ _ reached => (noRto reached).elim)
+      (fun deferred _ => by
+        rcases deferred with ⟨_, reached⟩ | ⟨_, _, _, reached⟩ <;> exact (noRto reached).elim)
+  obtain ⟨closedFalse, rfl, stays⟩ := calm noRto
+  exact ⟨out, by simpa only [List.append_nil] using afterInv, closedFalse, stays⟩
+
+/-- An unsent SYN-RECEIVED arrival after the pacing hold releases before the retained retry. -/
+theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+      (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
+    (noUnansweredEce : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+      {l0 : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} (clock : U64),
+      TcpTopRel mem laws config key s0 l0 h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs →
+      RowsInvPlus mem laws config key s0 cs l0 → SlotSome mem s0 i row →
+      (cs (slotRecordId i row)).getLast? = some inc →
+      TickHeldDeferred row (effNow s0 clock) → ¬ DeferredDeadlineDue row (effNow s0 clock) →
+      TcpLayerTopTimersTickHeldFuture.NoUnansweredOneSmssEce inc) :
+    SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val ∧
+        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+          row.timers.retransmit.val < seq.FAR.val) ∧
+        row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
+        ¬ DeferredDeadlineDue row (effNow s now)) := by
+  have clock : (effNow s now).val = max now.val s.clock.val :=
+    TcpLayerTopTimersChosen.effNow_val s now
+  refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
+  intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
+    ⟨retry, hold, handoff, future⟩
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have slotInv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
+    rows.1 nb due selected
+  have noFlight : row.send.una = row.send.max :=
+    ((slotInv.syn_una_iss_sync four).1 (.inr state)).trans maxIss.symm
+  obtain ⟨_, _, matched, _⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows.1 selected four
+  have idleFar := (synRecv_unsent_idle_far nb selected matched state noFlight).1
+  have release : TickEcnRelease row (effNow s now) := by
+    refine ⟨?_, ⟨wake.1, wake.2⟩, ?_, ?_, ?_, hold⟩
+    · intro tw
+      rw [state] at tw
+      exact conn.State.noConfusion tw.1
+    · rw [idleFar]
+      exact fun timeout => (Nat.lt_irrefl _) timeout.2
+    · rwa [clock]
+    · rw [noFlight]
+      exact Nat.lt_irrefl _
+  have held : TickHeldDeferred row (effNow s now) := ⟨release, handoff⟩
+  have effective : effNow s0 (effNow s now) = effNow s now := by
+    change (if effNow s now > s0.clock then effNow s now else s0.clock) = effNow s now
+    simp only [clock0, ite_self]
+  obtain ⟨out, events, _, afterInv, _, afterRows, afterNb, _, _, _, _, heldEvents⟩ :=
+    synRecv_unsent_due_tick_plus rel reads rows nb due clock0 selected state maxIss wake tick
+      (fun _ _ _ _ inc last =>
+        noUnansweredEce (effNow s now) rel reads rows selected last
+          (by rw [effective]; exact held) (by rw [effective]; exact future))
+      (fun deferred _ => by
+        rcases deferred with ⟨unheld, _⟩ | ⟨_, _, expired, _⟩
+        · rw [hold] at unheld
+          cases unheld
+        · exact (future expired).elim)
+  obtain rfl := heldEvents ⟨held, future⟩
+  have stays := synRecv_unsent_after_ecn_release rel rows.1 nb due selected state maxIss
+    (by rw [clock0]; exact release)
+    (.inr ⟨handoff, by rw [clock0]; exact future⟩)
+    (by rw [clock0]; exact tick) (by rw [clock0]; exact out) afterRows.1 afterNb
+  rw [clock0] at stays
+  exact ⟨out, by simpa only [List.append_nil] using afterInv, stays⟩
 
 /-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
 The existing reset queue provides prepare progress if the arrival is refused. -/
