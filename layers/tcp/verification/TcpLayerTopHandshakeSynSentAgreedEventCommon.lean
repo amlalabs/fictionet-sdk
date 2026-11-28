@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentAgreedBase
+import TcpLayerTopChallengeCount
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: the log's derived state before a segment is processed
 
@@ -138,6 +139,26 @@ theorem phase_noProc (a : Agreed) {p : List Event} (h : NoProc p) :
 
 theorem phase_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) : phase a p = phase a' p := by
   rw [phase_noProc a h, phase_noProc a' h]
+
+/-- Before the peer's SYN is processed, the log cannot contain an answered challenge. -/
+theorem challengeCountSince_noProc {M : Type} (lcfg : LocalConfig) (a : Agreed)
+    (tr : List (Entry M)) (start : Nat) (quiet : NoProc (proj tr)) :
+    TcpLayerTopDataRfcRx.challengeCountSince lcfg a tr start = 0 := by
+  unfold TcpLayerTopDataRfcRx.challengeCountSince
+  rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
+  intro j _
+  have splitLog : proj tr = proj (tr.take j) ++ proj (tr.drop j) := by
+    unfold proj
+    rw [← List.filterMap_append, List.take_append_drop]
+  rw [splitLog] at quiet
+  have prefixQuiet := noProc_append_left quiet
+  split
+  · unfold challengeAnswered
+    rw [phase_noProc a prefixQuiet]
+    split <;> simp
+  · decide
+
+#print axioms challengeCountSince_noProc
 
 theorem synced_false (a : Agreed) {p : List Event} (h : NoProc p) : synced a p = false := by
   unfold synced; rw [phase_noProc a h]; cases (ourSyns p).isEmpty <;> simp
