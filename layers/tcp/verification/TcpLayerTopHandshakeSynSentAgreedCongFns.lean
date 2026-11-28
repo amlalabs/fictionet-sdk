@@ -207,19 +207,22 @@ theorem caGrowth_eqA : caGrowth a tr = caGrowth a' tr := by
     | _ => rfl
 
 /-- No SACK block of a processed segment: the log has none. -/
-theorem sackedBlocksSinceRto_nil : sackedBlocksSinceRto tr = [] := by
+theorem sackedBlocksSinceRto_nil : sackedBlocksSinceRto a tr = [] := by
   unfold sackedBlocksSinceRto
   apply foldl_fix
-  intro e he
+  intro pe hpe
+  obtain ⟨r, hr⟩ := prefixes_mem hpe
+  obtain ⟨q, e⟩ := pe
+  have he : e ∈ tr := by rw [← hr]; simp
   cases e
   case received x m =>
     have hb : (x.d.action == .process) = false := beq_false_of_ne (notProc_of_mem h he)
-    simp [hb]
+    simp [sackHistStep, hb]
   all_goals rfl
 
 /-- RFC 6675 §4 `IsLost` is false while no SACK block was processed, for every `Agreed`. -/
 theorem sackIsLost_false (y : UInt32) : sackIsLost a tr y = false := by
-  simp [sackIsLost, sackedBlocksSinceRto_nil h, mergeSackIntervals]
+  simp [sackIsLost, sackedBlocksSinceRto_nil a h, mergeSackIntervals]
 
 theorem sackIsLost_eqA (y : UInt32) : sackIsLost a tr y = sackIsLost a' tr y := by
   rw [sackIsLost_false a h, sackIsLost_false a' h]

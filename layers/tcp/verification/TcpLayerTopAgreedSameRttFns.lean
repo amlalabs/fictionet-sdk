@@ -339,9 +339,21 @@ theorem fastRetransmit_same {q : List (Entry Message)} (h : Same a a' (proj q)) 
 
 /-! ## RFC 2018 §5.1, RFC 6675 §4: the SACK loss test -/
 
+theorem sackedBlocksSinceRto_same {q : List (Entry Message)} (h : Same a a' (proj q)) :
+    sackedBlocksSinceRto a q = sackedBlocksSinceRto a' q := by
+  unfold sackedBlocksSinceRto
+  apply foldl_congr_mem
+  intro pe hpe acc
+  obtain ⟨r, e⟩ := pe
+  have h1 : Same a a' (proj r) := same_pe1 h hpe
+  cases e with
+  | received x m =>
+    simp only [sackHistStep, sndState_agreed_same a a' (proj r) h1, sndState_snoc_same a a' h1]
+  | _ => rfl
+
 theorem sackIsLost_same {q : List (Entry Message)} (h : Same a a' (proj q)) (y : UInt32) :
     sackIsLost a q y = sackIsLost a' q y := by
   unfold sackIsLost
-  simp only [sndState_agreed_same a a' (proj q) h, h.mss]
+  simp only [sndState_agreed_same a a' (proj q) h, h.mss, sackedBlocksSinceRto_same a a' h]
 
 end TcpLayerTopAgreedSameRttFns

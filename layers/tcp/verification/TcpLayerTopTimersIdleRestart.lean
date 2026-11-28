@@ -3293,8 +3293,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
         TcpLayerTopRowSack.RowSackCong.of_append hOldRec.2.2.2
           (fun hft => by rw [← hframe.state]; exact hft)
           (by rw [hframe.sacked])
-          hent'
-          (fun _ hm _ h => by obtain rfl := List.mem_singleton.mp hm; cases h) ⟩
+          rfl hent'
+          (fun _ hm _ h => by obtain rfl := List.mem_singleton.mp hm; cases h)
+          (fun _ hm _ _ h => by obtain rfl := List.mem_singleton.mp hm; cases h) ⟩
     · have hslot0 : SlotSome mem s j r' := by
         obtain ⟨cnt', hcnt', hlt', hread'⟩ := hs'
         have hread0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r') := by

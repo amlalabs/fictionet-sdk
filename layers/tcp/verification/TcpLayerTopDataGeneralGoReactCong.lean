@@ -2615,13 +2615,12 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
   -- the SACK history after the report
   have hsackLog : sackIsLost inc.agreed (entries inc.log ++ Entry.received x m :: (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n))))
       (UInt32.ofNat c.send.una.val) = true := by
-    have hblocks : sackedBlocksSinceRto (rxLog ++ (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)))) = sackedBlocksSinceRto rxLog := by
+    have hblocks : sackedBlocksSinceRto inc.agreed (rxLog ++ (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)))) = sackedBlocksSinceRto inc.agreed rxLog := by
       cases optUrg with
       | none => simp [TcpLayerTopDataProcBurst.optEntry]
       | some n =>
         simp only [TcpLayerTopDataProcBurst.optEntry_some]
-        unfold sackedBlocksSinceRto
-        rw [List.foldl_append]; rfl
+        rw [sackedBlocksSinceRto_snoc]; rfl
     rw [hsplit]
     unfold sackIsLost
     rw [hpProj, hpCong, hblocks]

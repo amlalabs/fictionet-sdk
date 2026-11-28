@@ -24,7 +24,7 @@ gives:
   `outstandingSegments`, `lossEpisode`, `episodeRetransmitted`,
   `fastRetransmit`.
 * RFC 2018 §5.1, RFC 6675 §4: no SACK block was taken from a processed ACK
-  (`sackedBlocksSinceRto q = []`), so `sackIsLost a q y = false` for every
+  (`sackedBlocksSinceRto a q = []`), so `sackIsLost a q y = false` for every
   `a`; this is the one place a field of `Agreed` (`sendMss`) is read.
 -/
 
@@ -316,25 +316,24 @@ theorem fastRetransmit_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (
 /-! ## RFC 2018 §5.1, RFC 6675 §4: no SACK information before a segment is processed -/
 
 theorem sackedBlocksSinceRto_nil :
-    ∀ {q : List (Entry Message)}, NoProc (proj q) → sackedBlocksSinceRto q = [] := by
+    ∀ {q : List (Entry Message)}, NoProc (proj q) → sackedBlocksSinceRto a q = [] := by
   intro q
   induction q using List.reverseRecOn with
   | nil => intro _; rfl
   | append_singleton q e ih =>
     intro h
     have hq : NoProc (proj q) := noProc_proj_prefix (List.prefix_append q [e]) h
-    unfold sackedBlocksSinceRto at ih ⊢
-    rw [List.foldl_append, ih hq]
+    rw [sackedBlocksSinceRto_snoc, ih hq]
     cases e with
     | received r m =>
       have hr := received_not_process h (List.mem_append_right q (List.mem_singleton_self _))
-      simp [hr]
-    | _ => simp
+      simp [sackHistStep, hr]
+    | _ => rfl
 
 theorem sackIsLost_false {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) :
     sackIsLost a q y = false := by
   unfold sackIsLost
-  rw [sackedBlocksSinceRto_nil h]
+  rw [sackedBlocksSinceRto_nil a h]
   simp [mergeSackIntervals]
 
 theorem sackIsLost_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) :

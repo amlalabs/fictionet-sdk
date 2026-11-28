@@ -1341,8 +1341,13 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
     RowSackCong lwE row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
   hs.of_append (fun four => hcore.hasFourTuple_iff.mp four)
     (by rw [hcore.sacked_eq])
+    rfl
     (by rw [appendOwn_entries])
     (fun e he t0 => by
+      simp only [entries, List.mem_singleton] at he
+      subst he
+      intro hc; cases hc)
+    (fun e he x m => by
       simp only [entries, List.mem_singleton] at he
       subst he
       intro hc; cases hc)

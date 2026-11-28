@@ -4715,8 +4715,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             exact hp0.path_floor (hmarked_state ▸ hf) (fun htw => hntw (hmarked_state.trans htw)) }
     have hSack_after : RowSackCong (runsLaw laws) marked inc2 :=
       TcpLayerTopRowSack.RowSackCong.of_append hRec0.2.2.2
-        (fun hf => hmarked_state ▸ hf) (by rw [m_sack]) htr_entry
+        (fun hf => hmarked_state ▸ hf) (by rw [m_sack]) rfl htr_entry
         (fun e he _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
+        (fun e he _ _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
     have ⟨_, _, _, hat_s''⟩ := written
     have hRec_after : RecordsInv laws s'' cs' := by
       refine recordsInv_step hRec hcnt'' hother''
@@ -7446,8 +7447,12 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
   · exact TcpLayerTopRowSack.RowSackCong.of_append hsack0
       (by rw [hrest_eq]; exact id)
       (by rw [hrest_eq])
-      hent
+      hag hent
       (fun e he t => (hquiet e he).1.2.1 t)
+      (fun e he x m heq => by
+        have hnone := (hquiet e he).2.2.1
+        subst heq
+        simp [Entry.event?] at hnone)
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.IdleRestartReceipt`. -/
 def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
