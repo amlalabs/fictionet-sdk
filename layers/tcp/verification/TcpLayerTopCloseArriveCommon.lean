@@ -1126,7 +1126,11 @@ private theorem owedStep_sent_all_rst {a : Agreed} {p : List Event} {tx : Tx} {o
   · cases hrm : TcpProtoSpec.removeAnsweredRst tx.seg o with
     | some o' => exact fun q hq => hall q (removeAnsweredRst_subset tx.seg o o' hrm q hq)
     | none => exact htail
-  · exact htail
+  · cases o with
+    | nil => intro q hq; cases hq
+    | cons r rest =>
+      intro q hq
+      exact hall q (List.mem_cons_of_mem _ (List.mem_of_mem_filter hq))
 
 private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}

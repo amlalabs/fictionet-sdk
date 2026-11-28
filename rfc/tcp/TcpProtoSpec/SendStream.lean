@@ -784,7 +784,7 @@ theorem pendingAbort_sent_own (p : List Event) (x : Tx) (h : x.seg.header.flags.
 
 theorem owed_sent (p : List Event) (x : Tx) {q : Reply} {rest : List Reply}
     (ho : owedReplies a p = q :: rest) (hrst : x.seg.header.flags.rst = false) :
-    owedReplies a (p ++ [.sent x]) = if q.isAck then rest.filter (fun r => !r.isAck) else rest := by
+    owedReplies a (p ++ [.sent x]) = rest.filter (fun r => !(q.coalesces x.seg r)) := by
   rw [ResetProgress.owedReplies_append, ho]
   simp [owedStep, hrst]
 
@@ -936,7 +936,11 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
       · cases hrm : removeAnsweredRst x.seg (owedReplies a p) with
         | some o' => rw [hrm] at hm; exact hsub _ _ hrm _ hm
         | none => rw [hrm] at hm; exact hpop _ _ hm
-      · exact hpop _ _ hm
+      · cases ho : owedReplies a p with
+        | nil => simp [ho] at hm
+        | cons q rest =>
+          rw [ho] at hm
+          exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hm)
     · intro hps
       rw [peerSyn_notReceived _ _ rfl] at hps
       have hj := hn.synAck hps
@@ -1039,10 +1043,8 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
               have hq : q = Reply.ack rc := (List.cons.inj e).1
               right; right; right
               have h2 := owed_sent (a := a) p x ho (Bool.eq_false_iff.mpr hrst)
-              have h3 : Reply.synAck ∈ rest.filter (fun r => !r.isAck) :=
-                List.mem_filter.2 ⟨hin (by rw [hq]; exact Reply.noConfusion), rfl⟩
               rw [h2, hq]
-              exact h3
+              exact List.mem_filter.2 ⟨hin (by rw [hq]; exact Reply.noConfusion), rfl⟩
   | received r =>
     have hend' : ended p = false := hend
     refine ⟨?_, hwnd', ?_, ?_, hsa', ?_, ?_⟩
