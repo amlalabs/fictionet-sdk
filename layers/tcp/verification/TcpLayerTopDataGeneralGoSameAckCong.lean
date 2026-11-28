@@ -897,7 +897,7 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
     (hwf : TcpLayerTopInv.CongestionWf c.congestion c.cc.cubic)
     (hcms : TcpLayerTopInv.ColdMaskSound c)
     (hfloor : seq.CYCLE.val ≤ c.send.una.val) (hceil : c.send.max.val ≤ seq.LIMIT.val)
-    (hest : c.state = .Established)
+    (hest : c.state = .Established ∨ c.state = .FinWait2 ∨ c.state = .CloseWait)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una seg.ack = ok c.send.una)
     (hkept : c2.congestion.recovery = c.congestion.recovery) :
@@ -959,7 +959,7 @@ theorem same_ack_round_cold (lwE : PoolProofs.Lawful eR eM)
     (hwf : TcpLayerTopInv.CongestionWf c.congestion c.cc.cubic)
     (hcms : TcpLayerTopInv.ColdMaskSound c)
     (hfloor : seq.CYCLE.val ≤ c.send.una.val) (hceil : c.send.max.val ≤ seq.LIMIT.val)
-    (hest : c.state = .Established)
+    (hest : c.state = .Established ∨ c.state = .FinWait2 ∨ c.state = .CloseWait)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una seg.ack = ok c.send.una)
     (hkept : c2.congestion.recovery = c.congestion.recovery) :
@@ -1112,11 +1112,11 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
   -- the congestion state
   obtain ⟨cg, hframe, -, hdupq, hnodup, -⟩ :=
     same_ack_quiet_cong lwE env.sacked hlim env.cong env.cold
-      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) hest hgo lifted hkept
+      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo lifted hkept
   obtain ⟨fmss, frec, frecov, fdup, fcw, fss⟩ := hframe
   obtain ⟨cg', hframe', hround', hq1, hq2⟩ :=
     same_ack_round_cold lwE env.sacked hlim env.cong env.cold
-      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) hest hgo lifted hkept
+      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo lifted hkept
   obtain ⟨fmss', frec', frecov', fdup', -, -⟩ := hframe'
   have hiff := TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hfin hak
   have hrow : c2.congestion.mss = c.congestion.mss ∧
@@ -2092,7 +2092,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         rw [hrun] at h7
         rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
       · rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨a1, a2, a3⟩ := after_ack_cong hgo (by rw [e7.2.2.2]; exact s6)
+    obtain ⟨a1, a2, a3⟩ := after_ack_cong hgo (by rw [e7.2.2.2]; exact Or.inl s6)
     exact ⟨a1.trans (e7.1.trans (e6.1.trans e5.1)), a2.trans (e7.2.1.trans (e6.2.1.trans e5.2.1)),
       a3.trans (e7.2.2.1.trans (e6.2.2.trans e5.2.2))⟩
   by_cases hd : ((((c.send.una = self2.send.una) && (seg.text = 0#usize)) &&
