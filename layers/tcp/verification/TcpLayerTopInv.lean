@@ -1196,6 +1196,34 @@ theorem settingsReads_of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {M :
   rw [e1, e2, e3, same]
   exact old
 
+/-- The serial window of an owed ACK of `n` across a receive: while RCV.NXT
+moves forward from `a` to `b`, up to the offered edge `e`, the distance from
+`n` to RCV.NXT plus the rest of the window stays below 2^31, so `n` stays at or
+below RCV.NXT in the 32-bit sequence order (RFC 9293 section 3.4). -/
+theorem owedWindow_after_receive (n : UInt32) {a b e : Nat}
+    (hd : (UInt32.ofNat a - n).toNat + (e - a) < 2147483648) (hab : a ≤ b) (hbe : b ≤ e) :
+    le32 n (UInt32.ofNat b) = true ∧ (UInt32.ofNat b - n).toNat + (e - b) < 2147483648 := by
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  have hn : n.toNat < 4294967296 := n.toNat_lt
+  have ka : (UInt32.ofNat a - n).toNat = (4294967296 - n.toNat + a % 4294967296) % 4294967296 := by
+    rw [UInt32.toNat_sub, UInt32.toNat_ofNat', h32]
+  have kb : (UInt32.ofNat b - n).toNat = (4294967296 - n.toNat + b % 4294967296) % 4294967296 := by
+    rw [UInt32.toNat_sub, UInt32.toNat_ofNat', h32]
+  rw [ka] at hd
+  refine ⟨?_, ?_⟩
+  · rw [TcpLayerArrive.le32_nat]
+    simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+    rw [h32]
+    omega
+  · rw [kb]
+    omega
+
+/-- An ACK owed for RCV.NXT itself: its serial window is the offered window. -/
+theorem owedWindow_self (x e : Nat) (h : e - x ≤ 1073741824) :
+    (UInt32.ofNat x - UInt32.ofNat x).toNat + (e - x) < 2147483648 := by
+  rw [UInt32.sub_self, UInt32.toNat_zero]
+  omega
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -1459,7 +1487,9 @@ structure RowMatchesInc {Bf Rn : Type}
     row.ecn.reduced_until.val ≤ row.send.max.val
   owed_sync         : HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
-      (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true) ∨
+      (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧
+        (UInt32.ofNat row.recv.next.val - n).toNat + (row.recv.edge.val - row.recv.next.val) <
+          2147483648) ∨
       (r = .ackData ∧ row.ack_owed = true) ∨
       (r = .synAck ∧ row.send.next = row.send.iss)
   receive_mss_ok    : HasFourTuple row.state → row.agreed.receive_mss.val + 20 ≤ 1480

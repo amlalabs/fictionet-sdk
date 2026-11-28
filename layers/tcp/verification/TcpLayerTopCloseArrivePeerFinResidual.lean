@@ -3368,7 +3368,8 @@ theorem peerFin_closeWait_dup_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Na
     (hun : c.send.una.val ≤ c.send.next.val)
     (hact : x.d.action = .process) (hverd : x.d.verdict = .accept)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hack_owed' : c'.ack_owed = true) (hnext' : c'.recv.next = c.recv.next) :
+    (hack_owed' : c'.ack_owed = true) (hnext' : c'.recv.next = c.recv.next)
+    (hedge' : c'.recv.edge = c.recv.edge) :
     Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   intro _ r hr
@@ -3377,14 +3378,15 @@ theorem peerFin_closeWait_dup_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Na
     inc.proto x hact hverd env.phase hmatch0.not_ended
   change r ∈ owedReplies inc.agreed (procInc inc (Entry.received x m :: es)).proto at hr
   rw [proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hr
-  rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, hle⟩ | ⟨rfl, _⟩ | ⟨rfl, hsyn⟩
-  · exact Or.inl ⟨n, rfl, hack_owed', by rw [hnext']; exact hle⟩
+  rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, hle, hle2⟩ | ⟨rfl, _⟩ | ⟨rfl, hsyn⟩
+  · exact Or.inl ⟨n, rfl, hack_owed', by rw [hnext']; exact hle, by rw [hnext', hedge']; exact hle2⟩
   · exact Or.inr (Or.inl ⟨rfl, hack_owed'⟩)
   · exfalso; have := congrArg UScalar.val hsyn; omega
 
 /-- **`owed_sync` on any bare in-order `<FIN>`** (`c'.ack_owed = true`, `c'.recv.next.val = c.recv.next.val + 1`,
 and `c.send.iss < c.send.una` or `c'.send.next = c.send.next`), reduced to the single 32-bit
-serial wrap guard `hnxt` (identical to `same_ack_owed_sync_slice`). -/
+serial wrap guard `hnxt`; the owed ACK's serial window follows from RCV.NXT moving up to at
+most the kept offered edge (`owedWindow_after_receive`, which also gives `hnxt`). -/
 theorem peerFin_bare_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
@@ -3397,7 +3399,9 @@ theorem peerFin_bare_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (hack_owed' : c'.ack_owed = true)
     (hnxt : ∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
       le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true) :
+      le32 n (UInt32.ofNat c'.recv.next.val) = true)
+    (hmono : c.recv.next.val ≤ c'.recv.next.val) (hcap : c'.recv.next.val ≤ c.recv.edge.val)
+    (hedge' : c'.recv.edge = c.recv.edge) :
     Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   intro _ r hr
@@ -3406,8 +3410,10 @@ theorem peerFin_bare_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     inc.proto x hact hverd env.phase hmatch0.not_ended
   change r ∈ owedReplies inc.agreed (procInc inc (Entry.received x m :: es)).proto at hr
   rw [proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hr
-  rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, hle⟩ | ⟨rfl, _⟩ | ⟨rfl, hsyn⟩
-  · exact Or.inl ⟨n, rfl, hack_owed', hnxt n hr hle⟩
+  rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, hle, hle2⟩ | ⟨rfl, _⟩ | ⟨rfl, hsyn⟩
+  · refine Or.inl ⟨n, rfl, hack_owed', hnxt n hr hle, ?_⟩
+    rw [hedge']
+    exact (TcpLayerTopInv.owedWindow_after_receive n hle2 hmono hcap).2
   · exact Or.inr (Or.inl ⟨rfl, hack_owed'⟩)
   · exact Or.inr (Or.inr ⟨rfl, hnext_ok hsyn⟩)
 
@@ -4211,6 +4217,8 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
         have := congrArg UScalar.val h; omega)
       rfl hverd hes hack_owed' (fun n hr hle => by rw [hnext']; exact hnxt n hr hle)
+      (by rw [hnext']; omega) (by have : c.recv.next.val < c.recv.edge.val := hroom; rw [hnext']; omega)
+      hedge'
   have hretrans' : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := fun _ hlt => by rw [hum'] at hlt; omega
   have hrt_ge' : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
@@ -4670,6 +4678,8 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
         obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
         have := congrArg UScalar.val h; omega)
       rfl hverd hes hack_owed' (fun n hr hle => by rw [hnext']; exact hnxt n hr hle)
+      (by rw [hnext']; omega) (by have : c.recv.next.val < c.recv.edge.val := hroom; rw [hnext']; omega)
+      hedge'
   have hrecv' := peerFin_bare_recv_fields (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hroom hseg
     hrst hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun samp hready hirs' hedge' hes
@@ -4889,6 +4899,8 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
         obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
         have := congrArg UScalar.val h; omega)
       rfl hverd hes hack_owed' (fun n hr hle => by rw [hnext']; exact hnxt n hr hle)
+      (by rw [hnext']; omega) (by have : c.recv.next.val < c.recv.edge.val := hroom; rw [hnext']; omega)
+      hedge'
   have hrecv' := peerFin_bare_recv_fields (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hroom hseg
     hrst hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun none hready hirs' hedge' hes
@@ -5164,7 +5176,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_closeWait_dup_owed_sync hmatch0 env hft hiu
       (by obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_un)
-      rfl hverd hes hack_owed' (by rw [hrecv'])
+      rfl hverd hes hack_owed' (by rw [hrecv']) (by rw [hrecv'])
   have hrecv_f := peerFin_closeWait_dup_recv_fields (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (bts := bts) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0 env offers hcw hrfin hseg hrst hsyn hack hfin
     hchecks.1 hchecks.2 hgo hrun samp hes
