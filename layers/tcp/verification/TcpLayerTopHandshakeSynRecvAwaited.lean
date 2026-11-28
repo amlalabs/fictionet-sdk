@@ -135,7 +135,11 @@ theorem outcome_unmarked {rb : Usize} {key : Std.Array U8 32#usize} {net : Netwo
       obtain ⟨_, hc, -⟩ := hr hrst
       rw [hc]
       unfold TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
-      split <;> exact awaitedNot
+      dsimp only
+      by_cases queued : UScalar.cast .U64 c.send_buffer.len > 0#u64
+      all_goals
+        simp only [queued, ↓reduceIte]
+        exact awaitedNot
   | toListenRestore _ _ hreopen _ =>
     exact absurd pending (reopened hreopen)
   | replyRst _ _ _ hrow =>
