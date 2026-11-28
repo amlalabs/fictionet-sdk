@@ -1627,7 +1627,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
           · by_cases hda : isDuplicateAck a (proj ys) x = true
             · unfold isDuplicateAck at hda
               simp only [Bool.and_eq_true, bne_iff_ne] at hda
-              have hiss_y : st.iss.isSome = true := hda.1.1.1.1.1.1.2
+              have hiss_y : st.iss.isSome = true := hda.1.1.1.1.1.1.1.2
               have hne : st.una ≠ st.nxt := hda.1.1.1.1.1.2
               have hb0 := hb_ys hiss_y
               have hb0_2 : (st.nxt - st.una).toNat ≤ 1073725442 := by
