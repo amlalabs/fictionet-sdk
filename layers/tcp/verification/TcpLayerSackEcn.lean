@@ -2680,18 +2680,30 @@ theorem syn_ack_unsent_false_of_ack_go
       cases state : c.incarnation.state <;> simp [state, unaIsNotIss]
     · cases state : c.incarnation.state <;> simp [state, maxIsIss]
 
-/-- Taking a crossed SYN,ACK's options leaves the ECN state as it was. -/
+/-- Taking the options of a crossed segment without SYN leaves the ECN state
+as it was. -/
 private theorem crossing_syn_ack_ecn
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (stamps : Option (U32 × U32)) (windowScale : Option U8)
-    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c stamps windowScale = ok c') :
+    (c c' : conn.Conn B E) (sg : arrive.Seg) (windowScale : Option U8)
+    (hno_syn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg windowScale = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn := by
   unfold arrive.Conn.crossing_syn_ack at h
   cases hc : c.incarnation.send_cold.crossing <;>
     simp only [hc, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
   · rw [← ok_inj h]
   · rw [← ok_inj h]
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+  · have hsyn : arrive.has sg.flags arrive.SYN = ok false := by
+      unfold arrive.has; simp only [lift, bind_ok]
+      have hb : (sg.flags &&& arrive.SYN != 0#u8) = sg.flags.val.testBit 1 :=
+        u8_and_bit_ne_zero sg.flags arrive.SYN 1 (by simp [arrive.SYN])
+      have hbit : sg.flags.val.testBit 1 = false := hno_syn
+      rw [hb, hbit]
+    rw [hsyn, bind_ok] at h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨_, _, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
@@ -2707,9 +2719,9 @@ private theorem crossing_syn_ack_ecn
 nothing. -/
 private theorem crossing_syn_ack_unmarked
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (stamps : Option (U32 × U32)) (windowScale : Option U8)
+    (c : conn.Conn B E) (sg : arrive.Seg) (windowScale : Option U8)
     (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
-    arrive.Conn.crossing_syn_ack iR iM eR eM c stamps windowScale = ok c := by
+    arrive.Conn.crossing_syn_ack iR iM eR eM c sg windowScale = ok c := by
   unfold arrive.Conn.crossing_syn_ack
   cases hc : c.incarnation.send_cold.crossing
   case Arrived => exact absurd hc unmarked
@@ -2785,7 +2797,7 @@ theorem arrive_open_with_ce_ece_rfc
       obtain ⟨fin, hfin, h⟩ := bind_ok_inv h
       rw [← (Prod.mk.inj (ok_inj h)).2]
       refine ⟨fun ack => ?_, fun noAck => ?_⟩
-      · rw [crossing_syn_ack_ecn iR iM eR eM _ _ _ _ hfin]; exact core.1 ack
+      · rw [crossing_syn_ack_ecn iR iM eR eM _ _ _ _ hno_syn hfin]; exact core.1 ack
       · rw [core.2 noAck] at hfin
         have awaited := crossing_awaited_true iR iM eR eM c haw
         rw [crossing_syn_ack_unmarked iR iM eR eM c _ _ (by rw [awaited]; intro e; cases e)] at hfin
