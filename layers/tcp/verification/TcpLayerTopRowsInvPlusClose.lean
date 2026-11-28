@@ -399,7 +399,7 @@ theorem finish_time_wait_due_listener_ignored_records
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags sy net = ok false)
     (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
-      (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
+      (TcpLayerTopCloseArriveUntaken.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (advance : Tcp.step_clock mem starting now = ok (clock, clocked))
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
       ok (some initial))
