@@ -1043,7 +1043,7 @@ theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : B
       fun hc => absurd hc hnc⟩
   · have hh := hcall hb
     obtain ⟨rg, rc⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM s1 s2 hh
-    obtain ⟨ho1, ho2, ho3⟩ := handle_ece_hold hh
+    obtain ⟨ho1, ho2, ho3⟩ := TcpLayerTopCloseArriveAckSpec.handle_ece_hold hh
     have hbc : eceBlock c sg = true := by rw [hece_c, hb]
     refine ⟨fun hc => ?_, fun hnc => ?_, by rw [ho1, e1ecn], fun h => ho2 (by rw [e1ecn]; exact h),
       fun h => ?_, fun hc hfl1 => ?_⟩
@@ -1653,7 +1653,12 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
             (c.rtt.rto.val : Rat) := by
           have read := (hm.rto_sync hft).1
           linarith
-        exact (min_le_min_right _ (add_le_add_left bound _)).trans hr
+        have hstep :
+            min ((c.now.val : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
+              (seq.FAR.val : Rat) ≤
+            min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) :=
+          min_le_min_right (seq.FAR.val : Rat) (add_le_add_left bound (c.now.val : Rat))
+        exact hstep.trans hr
       · exfalso
         obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + j := ⟨i - (entries inc.log).length - 1, by omega⟩
         rw [TcpLayerTopDataGeneralGoSameAckCong.get_after_arrival] at hi
@@ -1810,8 +1815,9 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       TcpLayerTopDataGeneralGo.connRtoU64_val_far]
     by_cases fits : c.rtt.rto.val ≤ seq.FAR.val
     · rw [Nat.min_eq_left fits]
-    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits))]
-      omega
+    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),
+        Nat.min_eq_right (Nat.le_add_left _ _),
+        Nat.min_eq_right (Nat.le_trans (Nat.le_of_not_ge fits) (Nat.le_add_left _ _))]
   apply same_ack_ecn_sync hm hft hest hestL hestL1 hact hsyn hun hxt hes ragr runa rmax rst
     ?_ hoff ?_ r7 r11 ?_
   · -- ECN-Echo owed
@@ -2288,7 +2294,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       c.congestion.recovery = .Fast)
     -- the fields of the processed row not proved here, one by one
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
-    (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
+    (_hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
     (halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc')
@@ -2410,7 +2416,8 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     subst hx
     exact same_ack_ecn_sync_quiet (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff hquietc hmay
+      hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff
+      (fun hf => hquietc ⟨hf.1, hf.2.1, hf.2.2.1⟩) hmay
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
@@ -2542,7 +2549,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1)
     -- the fields of the processed row not proved here, one by one
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
-    (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
+    (_hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
     (halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc')

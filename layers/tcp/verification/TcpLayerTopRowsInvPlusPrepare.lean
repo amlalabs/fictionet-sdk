@@ -323,11 +323,11 @@ theorem recordsStep_same_host_same_rows
           · exact Or.inr (Or.inr hc1)
         unacked_rto_armed := fun i row inc t0 ha ht0 => by
           obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed i row inc t0 (hact_back i row inc ha) ht0
-          exact ⟨hlt, hr.imp id (fun h => h.imp id (fun _ => by omega))⟩
+          exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hfar => hfar.clock_mono (by omega)))⟩
         zwp_armed := fun i row inc bb ha hpw hlen => by
           obtain ⟨hz1, hz2⟩ := hdue.zwp_armed i row inc bb (hact_back i row inc ha) hpw hlen
-          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun _ => by omega))),
-                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun _ => by omega))⟩
+          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono (by omega)))),
+                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono (by omega)))⟩
         fin_queued_progress := fun i row inc ha hfin =>
           (hdue.fin_queued_progress i row inc (hact_back i row inc ha) hfin).imp id
             (fun h => h.imp id (fun h2 => h2.imp id (fun _ => by omega)))
@@ -1168,7 +1168,11 @@ private theorem pop_owed_host_queue_and_clock
         row_now_le := fun j r' hs' => by
           have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
           rw [hs''_clk]
-          exact le_trans (hci.row_now_le j r' hs0) hclk_le }
+          exact le_trans (hci.row_now_le j r' hs0) hclk_le
+        row_ecn_hold_clock := fun j r' hs' => by
+          have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
+          rw [hs''_clk]
+          exact (hci.row_ecn_hold_clock j r' hs0).clock_mono hclk_le }
   · exact
       { owed_match := by
           refine ⟨{ ost with replies := rest }, host', ?_, ?_, host_nd, ?_, ?_⟩
@@ -3260,7 +3264,6 @@ private theorem rowMatches_first_arm_local
   intro i x m read process ece eligible window c current below noTimer
   have held := (delayed live i x m read process ece eligible window c current below noTimer).1
   refine ⟨held, ?_⟩
-  change min _ (seq.FAR.val : Rat) ≤ (deadline.val : Rat)
   rw [kept held]
   exact min_le_right _ _
 
@@ -3463,7 +3466,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
         · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
-        · have prior := hci.row_ecn_hold_clock j row hs0
+        · have prior := hci.row_ecn_hold_clock j r0 hs0
           rcases armFields with same | ⟨_, _, deadline, _, shape, deadlineValue, _⟩
           · unfold marked
             rw [same]
@@ -3471,9 +3474,9 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           · unfold marked
             rw [shape]
             intro four live held far
-            change row.ecn.timer_hold = true at held
+            change r0.ecn.timer_hold = true at held
             change deadline = seq.FAR at far
-            have sameTimer : deadline = row.timers.retransmit := by
+            have sameTimer : deadline = r0.timers.retransmit := by
               apply UScalar.eq_of_val_eq
               simpa only [held, ↓reduceIte] using deadlineValue
             exact (prior four live held (sameTimer.symm.trans far)).trans hclk_le }
@@ -3757,7 +3760,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               cases state : r0.state <;> simp [HasFourTuple, state] at hlive notListen ⊢
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, tuple⟩ := hRows.slot_wf j r0 ha0.1
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, minimum, _⟩ := tuple isTuple
-            have bound : min ((effNow s now).val + row.rtt.rto.val) seq.FAR.val ≤ deadline.val := by
+            have bound : min ((effNow s now).val + r0.rtt.rto.val) seq.FAR.val ≤ deadline.val := by
               rw [when]
               split
               · rw [oldTimer]
@@ -4549,8 +4552,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       unfold armRto
       rw [native]
       split
-      · rw [disarmed]
-        omega
+      · rw [disarmed, Nat.min_eq_right (Nat.le_add_left _ _)]
       · rfl
     have hRecov_after : RowRecovery marked inc2 := by
       refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred hRec0.1
@@ -4782,7 +4784,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           exact ⟨h0.mss_eq, h0.not_fast, h0.prev_loss_zero, h0.iw_cap, h0.early_far⟩
         rto_armed := hRd_pre.rto_armed
         syn_recv_lost := hRd_pre.syn_recv_lost
-        fw1_syn_cong := hRd_pre.fw1_syn_cong }
+        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_same hRd_pre.fw1_syn_cong
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl }
     have hPath_after : RowPathCong marked inc2 := by
       have hp0 := hRec0.2.2.1
       have hv : TcpLayerTopRowPath.rowIpVersion marked = TcpLayerTopRowPath.rowIpVersion row := by
@@ -6529,7 +6532,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
     TickRowRecordsPlus laws config key s' cs l h (slotRecordId i r) s.clock := by
   have inputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
-    rel reads rows present
+    (clk := s.clock) rel reads rows present
   have calmOut (calm : TcpLayerTopTimersTickCalm.TickCalm
       { r with now := if s.clock > r.now then s.clock else r.now } s.clock) :
       TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
@@ -10059,7 +10062,7 @@ private theorem sent_close_arm_cms {B E : Type}
           else
             ok (es3, core.num.U64.saturating_add now rto)
         let (i52, b16) ←
-          if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at1 > s7.incarnation.timers.retransmit) then
+          if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ es4.timer_hold)) || (at1 > s7.incarnation.timers.retransmit) then
             ok (at1, true)
           else ok (s7.incarnation.timers.retransmit, tc2)
         ok (i52,
@@ -10744,7 +10747,34 @@ theorem timer_row_emit_plus
         rw [hs''_clk]
         rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0; rw [hcore.now_eq]; exact hci.row_now_le at_ row hslot
-        · exact hci.row_now_le j r0 hs_old }
+        · exact hci.row_now_le j r0 hs_old
+      row_ecn_hold_clock := fun j r0 hs0 => by
+        rw [hs''_clk]
+        rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
+        · subst j; subst r0
+          intro _ live held far
+          have liveBefore : row.state ≠ .TimeWait := by
+            intro tw
+            change row.incarnation.state = .TimeWait at tw
+            rcases hcore.state_step with same | ⟨oldState, _⟩ | ⟨oldState, _⟩ | ⟨oldState, _⟩
+            · exact live (same.trans tw)
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+          have heldBefore : row.ecn.timer_hold = true := hcore.ecn_hold_eq.symm.trans held
+          obtain ⟨_, _, timer, _, _⟩ := TcpLayerTopTimersBurstSent.sent_retransmit_timer
+            _ _ _ _ s'.clock row row' s'.built ready0.rto_ge hsent
+          rcases timer with retained | allocated
+          · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
+              (retained.symm.trans far)
+          · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+            change row'.timers.retransmit.val =
+              min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
+            rw [far] at allocated
+            apply rto_clock_near_max cap
+            omega
+        · exact hci.row_ecn_hold_clock j r0 previous }
   have hPairs : TcpLayerTopFrameHost.ChangedPairs mem s'' at_ row' :=
     TcpLayerTopTimersRowEmit.changedPairs_of_fourTuple hStep hRows hcore ready0.live
   have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ evs) :=
