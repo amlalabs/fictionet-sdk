@@ -508,8 +508,12 @@ private theorem synSentFresh_of_unchanged {row row' : conn.Conn Bf Rn} {inc : In
   our_syn := by unfold OurSynIss; rw [hsend]; exact h.our_syn
   ecn_off := by rw [hag]; exact h.ecn_off
   active := by rw [hopen]; exact h.active
+<<<<<<< HEAD
   recover_iss := by rw [hcong, hsend]; exact h.recover_iss
   handoff_sent := by rw [hsend, hretrans]; exact h.handoff_sent
+=======
+  not_fast := by rw [hcong]; exact h.not_fast
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowReads row inc)

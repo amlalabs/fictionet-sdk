@@ -17,8 +17,8 @@ producers together without modifying existing modules:
    eliminates `synw`, `procRow`, and `urgProcRow` via
    `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk`, wires
    `TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus` (carrying
-   `TcpTopInvPlus` across due `SYN-SENT` ticks and discharging `noFast` on resent
-   SYNs via `noFast_of_syn_resent`), and reduces `tickInputs` to
+   `TcpTopInvPlus` across due `SYN-SENT` ticks, the row not in fast recovery from
+   `SynSentFresh.not_fast`), and reduces `tickInputs` to
    `TickRecordSoundResidual`.
 3. **Phase 1 `SYN-RECEIVED` crossing (`synRecvCrossingArm_records_joined`,
    `connected_synRecv_crossing_of_routes_plus`,
@@ -176,6 +176,7 @@ end Phase4OfferGap
 
 section HandshakeSynSentPlus
 
+<<<<<<< HEAD
 /-- `SynAckTextArriveOk` from the proved `facts`
 (`TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records`) and `react`
 (`TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`) via
@@ -186,11 +187,21 @@ theorem synAckTextArriveOk_records_joined :
   TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
     TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
+=======
+/-- `SynAckTextArriveOk` reduced to `react` alone via
+`TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk` (discharging
+`synw`, `procRow`, and `urgProcRow`), with the SYN-SENT row facts from the row
+records (`synSentFactsOk_of_records`). -/
+theorem synAckTextArriveOk_records_joined
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
+    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+  TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
+    TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 /-- Records-aware `SynSentRemainder` composer wiring
 `TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus`,
 `TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual`,
-`TcpLayerTopHandshakeSynSentDuePlus.noFast_of_syn_resent`, and
 `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk`. -/
 theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -204,12 +215,6 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
       SlotSome mem s i row →
       TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row
         (TcpLayerTopTimersChosen.effNow s now))
-    (synSentFirstNoFast : ∀ {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn)
-      (inc : Inc Msg),
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -229,12 +234,16 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
+<<<<<<< HEAD
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)},
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l) :
+=======
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     TcpLayerTopHandshakeSynSentFolded.SynSentRemainder mem laws config key s l h now := by
   have facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk :=
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
@@ -254,24 +263,23 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         (TcpLayerTopTimersChosen.effNow s now) rel' pos
         (prepareTotal (TcpLayerTopTimersChosen.effNow s now) rel')
+  have pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key :=
+    TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus
+  have facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk :=
+    TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
   have crossingOk : TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk :=
     TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of facts
       TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records
   have textOk : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+<<<<<<< HEAD
     synAckTextArriveOk_records_joined
+=======
+    synAckTextArriveOk_records_joined react
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
   have inputs : TcpLayerTopHandshakeSynSentDuePlus.SynSentDuePlusInputs mem laws config key s l h now :=
     { tickInputs := fun cs slot row hR hRowsPlus hslot _ =>
         TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel hR hRowsPlus
           hslot (tickSound hslot)
-      noFast := fun slot row hslot hss hsent => by
-        obtain ⟨cs, _, hRowsPlus, _, _⟩ := H.witness
-        have hfour : HasFourTuple row.state := by rw [hss]; trivial
-        obtain ⟨inc, hlast, _, _⟩ :=
-          TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows hslot hfour
-        by_cases hgt : 1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length
-        · exact TcpLayerTopHandshakeSynSentDuePlus.noFast_of_syn_resent
-            (hRowsPlus.recovery hslot hlast) hss hgt
-        · exact synSentFirstNoFast slot row inc hslot hss hsent hlast (Nat.le_of_not_gt hgt)
       prepareAfter := fun H' pos => prepareAfterRel H'.toRel pos
       processOwedPos := fun proto dg src dst net bytes decoded sy slot current _ H' clock
           addresses network datagram decode unicast syns admitted find selected state _ sent quiet
@@ -311,12 +319,6 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
       SlotSome mem s i row →
       TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row
         (TcpLayerTopTimersChosen.effNow s now))
-    (synSentFirstNoFast : ∀ {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn)
-      (inc : Inc Msg),
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -336,22 +338,30 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
+<<<<<<< HEAD
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)},
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l) :
+=======
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynSent :=
   TcpLayerTopHandshakeSynSentFolded.connected_synSent_of_remainder H.toRel
     (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H.toRel))
+<<<<<<< HEAD
     (synSentRemainder_of_plus_joined H prepareTotal tickSound synSentFirstNoFast unsent pathRoom
       plusRecords)
     (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_records
         TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
         fun rel reads _ => (plusRecords rel reads).2)
+=======
+    (synSentRemainder_of_plus_joined H prepareTotal tickSound unsent react)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 end HandshakeSynSentPlus
 
@@ -490,16 +500,6 @@ theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
     (synRecvUnsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h
       now (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueTwNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-      {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-      TcpTopRel mem laws config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-      (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-        TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-        TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-      ArriveObl mem laws config key after l' h (TcpLayerTopTimersChosen.effNow s now) b)
     (synRecvDueTwTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
       {slot : Usize} {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
       (after.owed_len.val = 0 ∨
@@ -567,7 +567,6 @@ theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
             have four : HasFourTuple _ := by rw [htw]; trivial
             ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
               ((rowReads _ _ _ _ four hact.2.2.2).challenge_sync four).2 config.receive_bytes key⟩
-          twNoRoom := synRecvDueTwNoRoom
           twTakenEmptyQueue := synRecvDueTwTakenEmptyQueue
           prepareAfter := fun rel' pos =>
             TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
@@ -643,13 +642,6 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
       SlotSome mem s i row →
       TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row
         (TcpLayerTopTimersChosen.effNow s now))
-    (synSentFirstNoFast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (synSentUnsent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -671,24 +663,16 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         SlotSome mem s slot row → row.state = .SynSent →
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
+<<<<<<< HEAD
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
+=======
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
         (fun row => row.send.max.val ≤ row.send.iss.val ∧
           (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueTwNoRoom : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) {slot : Usize} {current : conn.Conn Bf Rn}
-      {hasFin : Bool} {b : Bl},
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
-      TcpTopRel mem laws config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-      (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-        TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-        TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-      ArriveObl mem laws config key after l' h (TcpLayerTopTimersChosen.effNow s now) b)
     (synRecvDueTwTakenEmptyQueue : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
       {h : List LayerEv} (now : U64) {slot : Usize} {current : conn.Conn Bf Rn}
       {hasFin : Bool} {b : Bl},
@@ -742,14 +726,17 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         now H.toRel pos (prepareTotal now H.toRel))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
       (connected_synSent_plus_joined now H prepareTotal (fun slot => tickSound now H.toRel slot)
+<<<<<<< HEAD
         (fun slot row inc hslot hss hsent hlast hle =>
           synSentFirstNoFast slot row inc H hslot hss hsent hlast hle)
         (synSentUnsent now H) pathRoom plusRecords)
+=======
+        (synSentUnsent now H) react)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
       (connected_synRecv_crossing_plus_joined now H (fun reads => plusRecords H.toRel reads)
         prepareTotal rowReads
         (fun slot => tickSound now H.toRel slot)
         (synRecvUnsentDue now H)
-        (fun rel' target htw hne hnoRoom => synRecvDueTwNoRoom now H rel' target htw hne hnoRoom)
         (fun hempty rel' target htw hdue hret hut =>
           synRecvDueTwTakenEmptyQueue now H hempty rel' target htw hdue hret hut)
         (fun rel' hclk => synRecvDueAwaitedTaken now H rel' hclk)
@@ -1081,13 +1068,6 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
         (runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩) L nm row inc →
       TcpLayerTopRowReads.RowReads row inc)
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` crossing leaves; ICMP & Listen 100% discharged)
-    (synSentFirstNoFast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (slot : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      (cs (slotRecordId slot row)).getLast? = some inc →
-      ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1 →
-      row.congestion.recovery ≠ .Fast)
     (synSentUnsent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1110,26 +1090,17 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
         SlotSome mem s slot row → row.state = .SynSent →
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
+<<<<<<< HEAD
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+=======
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
         s l h now (fun row => row.send.max.val ≤ row.send.iss.val ∧
           (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueTwNoRoom : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) {slot : Usize} {current : conn.Conn Bf Rn}
-      {hasFin : Bool} {b : Bl},
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      after.owed_len ≠ Slice.len ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view after.owed) →
-      (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-        TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-        TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-      ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key after l' h
-        (TcpLayerTopTimersChosen.effNow s now) b)
     (synRecvDueTwTakenEmptyQueue : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
       {h : List LayerEv} (now : U64) {slot : Usize} {current : conn.Conn Bf Rn}
       {hasFin : Bool} {b : Bl},
@@ -1302,6 +1273,7 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
   exact tcp_meets_rfc_plus_of_all_plus mem hBuf hRuns hRows hOwed config arenas key s₀
     start
 <<<<<<< HEAD
+<<<<<<< HEAD
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound synSentFirstNoFast
       synSentUnsent pathRoom synRecvUnsentDue synRecvDueTwNoRoom
 =======
@@ -1310,6 +1282,10 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
       synSentFirstNoFast
       synSentUnsent pathRoom facts crossingExtra react synRecvUnsentDue synRecvDueTwNoRoom
 >>>>>>> rebuild/agy-tcp-tick-record-fields
+=======
+    (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound
+      synSentUnsent react synRecvUnsentDue
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited synRecvGoInputs)
     (TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual dataDuePlus

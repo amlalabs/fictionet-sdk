@@ -188,7 +188,11 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
   reads.of_same rfl rfl rfl rfl rfl rfl hle rfl rfl [] (List.append_nil _).symm id
     (fun old st => TcpLayerTopRowReads.synSent_of_same old rfl rfl rfl rfl rfl rfl rfl id
 <<<<<<< HEAD
+<<<<<<< HEAD
       rfl rfl hle rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id st)
+=======
+      rfl rfl hle rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id st)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     id id id id id id id id
 =======
       rfl rfl hle rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl st)
