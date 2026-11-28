@@ -1213,3 +1213,6 @@ lean_lib TcpLayerTopRecordsPreservedArriveJoin
 
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinResidual
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvDuePlus
