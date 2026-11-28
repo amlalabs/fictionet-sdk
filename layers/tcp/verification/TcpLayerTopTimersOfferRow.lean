@@ -1780,7 +1780,10 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
       by dsimp only [conn.Conn.send]; omega, by dsimp only [conn.Conn.send]; omega,
       a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
-      a21.trans hNow, a22.trans hNow, a23.trans hNow, a24.trans hNow, a25, a26,
+      a21.trans hNow, a22.trans hNow, a23.trans hNow, a24.trans hNow, a25,
+      (by
+        unfold TcpLayerTopInv.CongestionWf at a26 ⊢
+        exact ⟨a26.1, hStartLo, Nat.lt_of_lt_of_le hStartHi (Nat.sub_le _ _)⟩),
       fun at' hfs => (hfinNotSent at' hfs).elim, a28, a29.imp_right (fun old => old.trans hNow),
       inc, last, hframe inc hact, generation⟩
   · intro inc active reopened
