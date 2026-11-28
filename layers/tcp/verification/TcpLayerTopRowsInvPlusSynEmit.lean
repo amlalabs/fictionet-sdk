@@ -116,7 +116,8 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
 /-- `synSentFresh_after_sent` with its nine row fields from the native send: the
 segment is our SYN alone (`output.Conn.sent` of a plan with a SYN, no ACK and no
 text), so `TcpLayerTopTimersBurstSent.sent_synOnly_fields` keeps every one of them
-(the row had no previous loss end, `SynSentFresh.prev_loss_zero`). -/
+(the row had no previous loss end, `SynSentFresh.prev_loss_zero`); `recover` and
+`handoff` as `synSentFresh_after_sent` takes them. -/
 theorem synSentFresh_after_sent_syn
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -129,7 +130,10 @@ theorem synSentFresh_after_sent_syn
     (planNoAck : (built.plan.flags &&& arrive.ACK) = 0#u8)
     (planNoText : built.plan.text = 0#u64)
     (noRst : tx.seg.header.flags.rst = false) (noText : tx.seg.data = [])
-    (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx])) :
+    (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx]))
+    (recover : row.congestion.recover = row.send.iss → row'.congestion.recover = row'.send.iss)
+    (handoff : (row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None) →
+      row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None) :
     row'.state = .SynSent →
       SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro st
@@ -144,7 +148,7 @@ theorem synSentFresh_after_sent_syn
     TcpLayerTopTimersBurstSent.sent_synOnly_fields bR bM eR eM now row row' built syn planNoAck
       planNoText (old st0).prev_loss_zero hsent
   exact synSentFresh_after_sent old hcore noRst noText ack unack edge tsBytes tsAt prevLoss ece
-    hold probeSince ourSyn st
+    hold probeSince ourSyn recover handoff st
 
 end
 
