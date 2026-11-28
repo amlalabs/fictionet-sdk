@@ -336,7 +336,7 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) input sg bytes inOpen
-      (by rw [inRecvC]; exact hrfin) (inSound sound2) (by rw [inBufC]; exact recvRing)
+      (by rw [inRecvC]; exact hrfin) (inSound.1 sound2) (by rw [inBufC]; exact recvRing)
       (by rw [inEarlyC, inRecvC, inBufC]; exact hruns) (by rw [inRecvC]; exact nxtEdge)
       (by rw [inRecvC]; exact recvLimit) (by rw [inRecvC]; exact edge) hbytes hskip noKeptIn
       (by have := hseg.text_le; omega)
@@ -366,8 +366,11 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
   have urgFlag : ((sg.flags &&& arrive.URG) != 0#u8) = (Flags.ofNat sg.flags.val).urg :=
     TcpLayerTopDataGeneralGoTextUrg.bne_zero_eq_flag (TcpLayerArrive.has_urg sg.flags)
   have repShape : (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
-        c'.reports = { c.reports with urgent := true,
-          urgent_remaining := c'.reports.urgent_remaining, pending := true } ∧
+        c'.reports =
+          { c.reports with
+            urgent := true
+            urgent_remaining := c'.reports.urgent_remaining
+            pending := true } ∧
         c'.reports.urgent_remaining.val =
           max c.recv.urgent.val
             (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
@@ -378,7 +381,7 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
       have hnf : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = false := by
         rw [← notifyEq]
         simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, urgFlag, hu, Bool.false_and]
-      refine ⟨fun h0 => by rw [hnf] at h0; cases h0, fun _ => ?_⟩
+      refine ⟨fun h0 => (by rw [hnf] at h0; cases h0), fun _ => ?_⟩
       rw [outRep, textQuiet hu, inRep]
     | true =>
       obtain ⟨c1, hc1, out1⟩ := textUrg hu inFin inOpen
