@@ -476,6 +476,9 @@ private theorem rowRecovery_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc
     rw [hkarn] at hk ⊢
     rw [hsend]
     exact h.karn_after four hstamps hk
+  flight_cover := TcpLayerTopRowRecovery.flightCover_of_same h.flight_cover
+    (fun four => by rw [hst] at four; exact four) hsend (by rw [hscold]) rfl
+    ⟨[], (List.append_nil _).symm⟩
 
 private theorem synSentFresh_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : SynSentFresh row inc)

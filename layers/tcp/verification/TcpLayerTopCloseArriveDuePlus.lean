@@ -429,7 +429,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
   have hece : row1.ecn.ece_owed = row.ecn.ece_owed := by
     rw [hrow1, hr2]; exact congrArg (·.ece_owed) f12
   have hRec1 : RowRecovery row1 afterInc := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by rw [hsend, huna]))⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
@@ -600,13 +601,16 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
     (lastSend : TcpLayerTopRowRecovery.LastSendLe row inc →
       TcpLayerTopRowRecovery.LastSendLe row' inc')
     (karnAfter : TcpLayerTopRowRecovery.KarnAfter row inc →
-      TcpLayerTopRowRecovery.KarnAfter row' inc') :
+      TcpLayerTopRowRecovery.KarnAfter row' inc')
+    (flightCover : TcpLayerTopRowRecovery.FlightCover row inc →
+      TcpLayerTopRowRecovery.FlightCover row' inc') :
     RowRecovery row' inc' := by
   let rowT : conn.Conn Bf Rn := { row' with incarnation.congestion.recovery := .Timeout }
   have hrecT : RowRecovery rowT inc' :=
     h.backoff (row' := rowT) four' hout hnxt iss una smax flightLe recover since count
       agreed log quiet flight rfl
       (fun old => karnBefore old) (fun old => rtoEst old) (fun old => lastSend old) (fun old => karnAfter old)
+      (fun old => flightCover old)
   exact
     { newreno_sync := hrecT.newreno_sync
       limited_sync := hrecT.limited_sync
@@ -617,7 +621,8 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
       karn_before := hrecT.karn_before
       rto_est_sync := hrecT.rto_est_sync
       last_send_sync := hrecT.last_send_sync
-      karn_after := hrecT.karn_after }
+      karn_after := hrecT.karn_after
+      flight_cover := hrecT.flight_cover }
 
 private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -640,7 +645,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       row1.retrans.probe_seen = row.retrans.probe_seen ∧
       row1.incarnation.last_send = row.incarnation.last_send ∧
       r2.timers.ack = row.timers.ack ∧
-      r2.ack_owed = row.ack_owed := by
+      r2.ack_owed = row.ack_owed ∧
+      row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment := by
   have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := hinv.slot_wf
   have hft : HasFourTuple row.state := by
@@ -683,7 +689,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     dsimp only at advice <;>
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
-    exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7, hI_eqs.2, f16, f13⟩
+    exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7, hI_eqs.2, f16, f13,
+      congrArg (·.largest_flight_segment) hI_eqs.1⟩
 
 /-- **`RowRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.**
 Covers both open-window timeout and zero-window-probe timeout with no `recovery ≠ .Fast` guard. -/
@@ -723,7 +730,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
-  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hr2_ack, hr2_owed⟩ :=
+  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hr2_ack, hr2_owed, hlfs⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hiss : row1.send.iss = row.send.iss := keptParts .sendIss (by decide)
@@ -775,6 +782,10 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft)
         hlast_send hlastText)
       (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
+      (fun fc => TcpLayerTopRowRecovery.flightCover_of fc (fun _ => hft) hiss
+        (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by
+          rw [show row1.send.fin = row.send.fin from keptParts .sendFin (by decide)]; exact hp)
+        (Nat.le_of_eq (by rw [hlfs])) hagreed ⟨es, hentries⟩)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

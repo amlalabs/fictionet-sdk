@@ -693,7 +693,9 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
           rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
       karn_after := karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
-        (fun _ _ h => by cases h) }
+        (fun _ _ h => by cases h)
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
+        ⟨_, hlog⟩ }
 
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}

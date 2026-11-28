@@ -1648,6 +1648,23 @@ theorem init_recovery_budget_cold {x d : conn.Conn B E} {fl una nx : U64}
   rw [← ok_inj h]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- The episode budget `init_recovery_budget` sets, read from
+`init_recovery_budget_value_spec`. -/
+theorem init_recovery_budget_le {x d : conn.Conn B E} {fl una nx : U64}
+    (h : arrive.Conn.init_recovery_budget iR iM eR eM x fl una nx = ok d) :
+    1 < d.send_cold.ep_seg_budget.val →
+      0 < x.incarnation.send_cold.largest_flight_segment.val ∧
+      d.send_cold.ep_seg_budget.val ≤ max (((fl.val -
+        (TcpLayerTopCloseArriveCcSpec.recoverySynLen x una nx +
+          TcpLayerTopCloseArriveCcSpec.recoveryFinLen x una nx) +
+        x.incarnation.send_cold.largest_flight_segment.val - 1) /
+          x.incarnation.send_cold.largest_flight_segment.val) / 2) 1 := by
+  obtain ⟨bud, hrun, hval⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_value_spec
+    iR iM eR eM x fl una nx
+  rw [hrun] at h
+  rw [← ok_inj h]
+  exact hval
+
 private theorem cap_successive_loss_keep {x d : conn.Conn B E} {una pc ps : U64}
     (h : arrive.Conn.cap_successive_loss iR iM eR eM x una pc ps = ok d) :
     d.congestion.duplicate_acks = x.congestion.duplicate_acks ∧
@@ -1698,7 +1715,14 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       d.send_cold.ep_seg_sent.val = 0 ∧
       d.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       d.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
-      d.congestion.recovery = .Fast := by
+      d.congestion.recovery = .Fast ∧
+      (1 < d.send_cold.ep_seg_budget.val →
+        0 < c.send_cold.largest_flight_segment.val ∧
+        d.send_cold.ep_seg_budget.val ≤ max ((((c.send.max.val - c.send.una.val) -
+          (TcpLayerTopCloseArriveCcSpec.recoverySynLen c c.send.una c.send.max +
+            TcpLayerTopCloseArriveCcSpec.recoveryFinLen c c.send.una c.send.max) +
+          c.send_cold.largest_flight_segment.val - 1) /
+            c.send_cold.largest_flight_segment.val) / 2) 1) := by
   have notFast : c.incarnation.congestion.recovery ≠ .Fast := hguard.1
   have recoveryCase :
       (match c.incarnation.congestion.recovery with
@@ -1723,7 +1747,12 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
   change (if ((¬ c.incarnation.has_rx_ack_window) ||
       (c.incarnation.last_rx_ack_window != window)) = true then _ else _) = _ at h
   simp only [skips, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨flight, _, h⟩ := bind_ok_inv h
+  obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
+  have hflv : flight.val = c.send.max.val - c.send.una.val := by
+    unfold congestion.flight at hflight
+    obtain ⟨r0, hr0, hr0v⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.max c.send.una
+    rw [← ok_inj (hr0.symm.trans hflight)]
+    exact hr0v
   obtain ⟨⟨r, wasFast⟩, hr, h⟩ := bind_ok_inv h
   obtain ⟨hrec, hwas⟩ := Prod.mk.inj (ok_inj (recoveryCase.symm.trans hr))
   subst hrec hwas
@@ -1805,6 +1834,18 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       simp only [uncurry_apply_pair] at grantRun
       rw [← ok_inj grantRun]
       exact ⟨rfl, rfl, rfl⟩
+  have h2k : self2.incarnation.send = c.incarnation.send ∧
+      self2.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment := by
+    split at grantRun
+    · unfold conn.Conn.end_limited_credit at grantRun
+      rw [← ok_inj grantRun]
+      exact ⟨rfl, rfl⟩
+    · obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
+      obtain ⟨_, _, grantRun⟩ := bind_ok_inv grantRun
+      obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
+      simp only [uncurry_apply_pair] at grantRun
+      rw [← ok_inj grantRun]
+      exact ⟨rfl, rfl⟩
   obtain ⟨b, hb, h⟩ := bind_ok_inv h
   obtain rfl : b = true := (ok_inj hb).symm
   simp only [↓reduceIte, Bool.false_eq_true] at h
@@ -1815,7 +1856,14 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       self3.send_cold.ep_seg_sent.val = 0 ∧
       self3.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       self3.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
-      self3.congestion.recovery = .Fast := by
+      self3.congestion.recovery = .Fast ∧
+      (1 < self3.send_cold.ep_seg_budget.val →
+        0 < c.send_cold.largest_flight_segment.val ∧
+        self3.send_cold.ep_seg_budget.val ≤ max ((((c.send.max.val - c.send.una.val) -
+          (TcpLayerTopCloseArriveCcSpec.recoverySynLen c c.send.una c.send.max +
+            TcpLayerTopCloseArriveCcSpec.recoveryFinLen c c.send.una c.send.max) +
+          c.send_cold.largest_flight_segment.val - 1) /
+            c.send_cold.largest_flight_segment.val) / 2) 1) := by
     obtain ⟨s0, hs0, hs3⟩ := bind_ok_inv hs3
     have e0 : s0.congestion = self2.congestion ∧
         s0.send_cold.prev_loss_start = self2.send_cold.prev_loss_start ∧
@@ -1823,8 +1871,14 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       unfold conn.Conn.clear_limited_transmit at hs0
       simp only [lift, bind_ok] at hs0
       split at hs0 <;> rw [← ok_inj hs0] <;> exact ⟨rfl, rfl, rfl⟩
+    have e0k : s0.incarnation.send = self2.incarnation.send ∧
+        s0.send_cold.largest_flight_segment = self2.send_cold.largest_flight_segment := by
+      unfold conn.Conn.clear_limited_transmit at hs0
+      simp only [lift, bind_ok] at hs0
+      split at hs0 <;> rw [← ok_inj hs0] <;> exact ⟨rfl, rfl⟩
     obtain ⟨s4, hs4, hs3⟩ := bind_ok_inv hs3
     obtain ⟨b1, b3, b4, b5⟩ := init_recovery_budget_cold hs4
+    have b8 := init_recovery_budget_le hs4
     obtain ⟨s5, hs5, hs3⟩ := bind_ok_inv hs3
     obtain ⟨k1, k2, k3, k4⟩ := cap_successive_loss_keep hs5
     obtain ⟨s6, hs6, hs3⟩ := bind_ok_inv hs3
@@ -1839,7 +1893,7 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
     obtain ⟨⟨_, _⟩, -, hs3⟩ := bind_ok_inv hs3
     obtain ⟨m1, m2⟩ := refresh_cold_mask_cold (iR := iR) (iM := iM) (eR := eR) (eM := eM) hs3
     have c5 : s4.congestion = self2.congestion := b5.trans e0.1
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [m2]; change s6.congestion.duplicate_acks.val = 3
       rw [e6.1, k1, c5, h2.1, hEf.1]; exact hdA
     · rw [m2]; change s6.congestion.round_end = _
@@ -1852,6 +1906,25 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       rw [e6.2.2.1, k3, b4]; exact e0.2.2.trans h2.2.2
     · rw [m2]; change s6.congestion.recovery = _
       rw [e6.2.2.2, k4, c5, h2.1, hEf.2.2]; exact hfA
+    · intro hgt
+      rw [m1] at hgt ⊢
+      change 1 < s6.send_cold.ep_seg_budget.val at hgt
+      change 0 < _ ∧ s6.send_cold.ep_seg_budget.val ≤ _
+      rw [e6.2.2.1, k3] at hgt ⊢
+      have hs0send : s0.incarnation.send = c.incarnation.send := e0k.1.trans h2k.1
+      have hs0L : s0.incarnation.send_cold.largest_flight_segment =
+          c.incarnation.send_cold.largest_flight_segment := e0k.2.trans h2k.2
+      obtain ⟨hpos, hle⟩ := b8 hgt
+      simp only [TcpLayerTopCloseArriveCcSpec.recoverySynLen,
+        TcpLayerTopCloseArriveCcSpec.recoveryFinLen] at hle
+      try dsimp only at hle
+      try dsimp only at hpos
+      rw [hs0send, hs0L, hflv] at hle
+      rw [hs0L] at hpos
+      refine ⟨hpos, ?_⟩
+      simp only [TcpLayerTopCloseArriveCcSpec.recoverySynLen,
+        TcpLayerTopCloseArriveCcSpec.recoveryFinLen]
+      exact hle
   obtain ⟨⟨r1, b1⟩, hb1, h⟩ := bind_ok_inv h
   obtain ⟨⟨r2, b2⟩, hb2, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -1868,14 +1941,17 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
   split at h
   · obtain ⟨hcg2, -, -, hfr⟩ := TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion h
     have hsent := sack_recovery_sent h
-    obtain ⟨-, -, -, f4, f5, -⟩ := hfr
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    obtain ⟨-, -, -, f4, f5, -, f7, -⟩ := hfr
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [hcg2]; exact h3.1
     · rw [hcg2]; exact h3.2.1
     · rw [hsent]; exact h3.2.2.1
     · rw [f4]; exact h3.2.2.2.1
     · rw [f5]; exact h3.2.2.2.2.1
-    · rw [hcg2]; exact h3.2.2.2.2.2
+    · rw [hcg2]; exact h3.2.2.2.2.2.1
+    · intro hgt
+      rw [f7] at hgt ⊢
+      exact h3.2.2.2.2.2.2 hgt
   · rw [← ok_inj h]
     exact h3
 
@@ -1905,7 +1981,10 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       (self2.congestion.round_end = c.congestion.round_end ∨
         self2.congestion.round_end = c.send.max) ∧
       TcpLayerTopDataGeneralGoReactCong.ColdFrame c self2 ∧ self2.send.una = c.send.una ∧
-      self2.send.max = c.send.max ∧ self2.has_rx_ack_window = c.has_rx_ack_window ∧
+      self2.send.max = c.send.max ∧
+      (self2.send.iss = c.send.iss ∧ self2.send.fin = c.send.fin ∧
+        self2.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment) ∧
+      self2.has_rx_ack_window = c.has_rx_ack_window ∧
       self2.last_rx_ack_window = c.last_rx_ack_window ∧
       ((seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val) →
@@ -2019,6 +2098,33 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         Or.inl (congrArg congestion.Congestion.round_end hself1.1), s1cold⟩
   obtain ⟨hframe, hhas, hlast, huna, hmax, hst2, s2set, s2pls, s2ple, s2cms, s2runs,
     s2wf, s2round, s2cold⟩ := hself2
+  have hkeep1 : self1.send.iss = c.send.iss ∧ self1.send.fin = c.send.fin ∧
+      self1.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment := by
+    split at h1
+    · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
+      obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
+        TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
+          ({ c with
+              incarnation.state := conn.State.Established,
+              incarnation.agreed := { c.agreed with sack := c.agreed.sack },
+              incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+          sack sack_len _ hsacked hlim
+      rw [hrun] at hing
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
+      exact ⟨rfl, rfl, rfl⟩
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
+      exact ⟨rfl, rfl, rfl⟩
+  have hkeep2 : self2.send.iss = c.send.iss ∧ self2.send.fin = c.send.fin ∧
+      self2.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment := by
+    split at h2
+    · have hf := TcpLayerArrive.handle_ece_frame iR iM eR eM _ _ h2
+      have hc := (handle_ece_round_cold hwf1.1 h2).2.1
+      have hs : self2.send = self1.send := hf.2.2
+      exact ⟨by rw [hs]; exact hkeep1.1, by rw [hs]; exact hkeep1.2.1,
+        by rw [hc]; exact hkeep1.2.2⟩
+    · obtain rfl := ok_inj h2
+      exact hkeep1
   -- the duplicate stage: SEG.ACK is SND.UNA, so no advance
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hnoadv : ((self2.send.una < c.send.una) && (c.send.una <= self2.send.max)) = false := by
@@ -2102,8 +2208,8 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   by_cases hd : ((((c.send.una = self2.send.una) && (seg.text = 0#usize)) &&
       (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) = true
   · simp only [hd, ↓reduceIte] at h3
-    refine ⟨self2, self3, self4, _, newSack, hframe, s2round, s2cold, huna, hmax, hhas, hlast,
-      fun _ => h3, fun hA => ?_, hentry.2.2, hrest.2.2, hrest.1⟩
+    refine ⟨self2, self3, self4, _, newSack, hframe, s2round, s2cold, huna, hmax, hkeep2, hhas,
+      hlast, fun _ => h3, fun hA => ?_, hentry.2.2, hrest.2.2, hrest.1⟩
     exfalso; apply hA
     have hdv := hd
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
@@ -2114,8 +2220,8 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     · have := hdv.2; rw [hmax, huna] at this; exact this
   · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
     have h3e := ok_inj h3
-    refine ⟨self2, self3, self4, false, newSack, hframe, s2round, s2cold, huna, hmax, hhas, hlast,
-      fun hA => ?_, fun _ => h3e.symm, hentry.2.2, hrest.2.2, hrest.1⟩
+    refine ⟨self2, self3, self4, false, newSack, hframe, s2round, s2cold, huna, hmax, hkeep2,
+      hhas, hlast, fun hA => ?_, fun _ => h3e.symm, hentry.2.2, hrest.2.2, hrest.1⟩
     exfalso; apply hd
     obtain ⟨ht, hf, hfl⟩ := hA
     simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, ht, hf]
@@ -2238,7 +2344,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   have hdupT := TcpLayerTopDataGeneralGoReact.same_ack_duplicate_test hseg hfin hbu hbm ht hfl
   obtain ⟨-, -, -, hfirst, -⟩ := hout
   obtain ⟨-, -, -, hlf, hrecovery, hrecover, hmssB, -⟩ := hfirst hdupT (hiffB.mpr hgd)
-  obtain ⟨self2, self3, self4, ece, newSack, hframe2, hround2, hcold2, huna2, hmax2, hhas2,
+  obtain ⟨self2, self3, self4, ece, newSack, hframe2, hround2, hcold2, huna2, hmax2, -, hhas2,
     hlast2, hdupC, -, hentry4, hc2cold, hc2cong⟩ :=
     same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
       (Nat.le_of_lt env.max_lim) hest hgo lifted
@@ -2246,7 +2352,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨gh, gl, g1, g2, g3⟩ := hgd
   have hguard2 : TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
     refine ⟨by rw [frecov]; exact g1, by rw [fdup]; exact g2, by rw [frec, huna2]; exact g3⟩
-  obtain ⟨d1, d2, d3, d5, d6, d7⟩ := duplicate_first_cold (by rw [fmss]; exact env.cong.1)
+  obtain ⟨d1, d2, d3, d5, d6, d7, -⟩ := duplicate_first_cold (by rw [fmss]; exact env.cong.1)
     (by rw [hhas2]; exact gh) (by rw [hlast2]; exact gl) hguard2 (hdupC ⟨ht, hfinB, hfl⟩)
   -- the log
   have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una :=
@@ -2294,6 +2400,84 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   exact (Nat.mod_eq_of_lt hb).symm
 
 #print axioms same_ack_cong_sync_slice_third
+
+/-- **The third duplicate ACK's episode budget** (RFC 5681 section 4.3): above one segment,
+the processed row's budget is at most half the old row's data flight (SND.MAX - SND.UNA
+without the SYN and FIN octets) in `largest_flight_segment` units, rounded up, and
+`largest_flight_segment` is positive. Read from the translated ACK check
+(`same_ack_walk`, `duplicate_first_cold`) and the receive tail. -/
+theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg x.seg)
+    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
+    (hack : x.seg.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
+      DuplicateFirstGuard c sg.window) :
+    1 < c'.send_cold.ep_seg_budget.val →
+      0 < c.send_cold.largest_flight_segment.val ∧
+      c'.send_cold.ep_seg_budget.val ≤ max ((((c.send.max.val - c.send.una.val) -
+        (TcpLayerTopCloseArriveCcSpec.recoverySynLen c c.send.una c.send.max +
+          TcpLayerTopCloseArriveCcSpec.recoveryFinLen c c.send.una c.send.max) +
+        c.send_cold.largest_flight_segment.val - 1) /
+          c.send_cold.largest_flight_segment.val) / 2) 1 := by
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  obtain ⟨vcold, -, -, -⟩ :=
+    go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+  have lifted := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak
+  obtain ⟨ht, hfl, hgd⟩ := hthird
+  have hfl' : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
+      (by rw [← hfl']; exact hfin)
+  have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by simp [hfin0]
+  obtain ⟨self2, self3, self4, ece, newSack, hframe2, -, -, huna2, hmax2, hkeep2, hhas2,
+    hlast2, hdupC, -, hentry4, hc2cold, -⟩ :=
+    same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
+      (Nat.le_of_lt env.max_lim) hest hgo lifted
+  obtain ⟨fmss, frec, frecov, fdup, -, -⟩ := hframe2
+  obtain ⟨gh, gl, g1, g2, g3⟩ := hgd
+  have hguard2 : TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
+    refine ⟨by rw [frecov]; exact g1, by rw [fdup]; exact g2, by rw [frec, huna2]; exact g3⟩
+  obtain ⟨-, -, -, -, -, d7, d8⟩ := duplicate_first_cold (by rw [fmss]; exact env.cong.1)
+    (by rw [hhas2]; exact gh) (by rw [hlast2]; exact gl) hguard2 (hdupC ⟨ht, hfinB, hfl⟩)
+  have h43 : self4 = self3 := by
+    rcases hentry4 with h | ⟨enone, -⟩
+    · exact h
+    · rw [d7] at enone; cases enone
+  subst h43
+  have hc'cold : c'.send_cold = self4.send_cold := vcold.trans hc2cold
+  intro hgt
+  rw [hc'cold] at hgt ⊢
+  obtain ⟨hpos, hb⟩ := d8 hgt
+  obtain ⟨kiss, kfin, kL⟩ := hkeep2
+  rw [kL] at hpos hb
+  rw [huna2, hmax2, TcpLayerTopCloseArriveCcSpec.recoverySynLen_congr kiss,
+    TcpLayerTopCloseArriveCcSpec.recoveryFinLen_congr kfin] at hb
+  exact ⟨hpos, hb⟩
+
+#print axioms same_ack_third_budget
 
 end SliceThird
 

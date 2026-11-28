@@ -1513,7 +1513,7 @@ theorem selected_crossing_recovery {B E : Type}
   have send := TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matched state sent maxOne unaIss
   have notEstablished := TcpLayerTopHandshakeSynSentCrossingFields.not_established_crossing
     (a' := a) send noProc action ackOff initial
-  obtain ⟨after', selectedRun, stateAfter, _, _, _, _, _, _, _, _, _, una, maximum, _⟩ :=
+  obtain ⟨after', selectedRun, stateAfter, _, _, _, _, _, _, _, _, issAfter, una, maximum, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift shiftValue noAck noRst syn room
       positive shiftBound
@@ -1588,7 +1588,14 @@ theorem selected_crossing_recovery {B E : Type}
       karn_before := crossing_karn_before old.karn_before state noProc oldOff keepMarker una maximum
       rto_est_sync := estimate
       last_send_sync := lastSend
-      karn_after := crossing_karn_after old.karn_after state noProc oldOff keepMarker una maximum }
+      karn_after := crossing_karn_after old.karn_after state noProc oldOff keepMarker una maximum
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_syn_only
+        (by
+          show after.incarnation.send.max.val ≤ after.incarnation.send.iss.val + 1
+          rw [maximum, issAfter]; exact maxOne)
+        (by
+          show after.incarnation.send.iss.val ≤ after.incarnation.send.una.val
+          rw [una, issAfter]; exact Nat.le_of_eq (congrArg UScalar.val unaIss).symm) }
   · intro _ _
     have same := crossing_newreno_log (a := a) (more := more) send noProc action ackOff initial
     change newRenoRecoveryEnd a (entries result.log) = _ at same

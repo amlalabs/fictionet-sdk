@@ -470,6 +470,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
       (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
+      (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
+        (by rw [hsmax, hiss]; exact (hinv.pre_sync_clean.2.2 hss).2.2.1)
+        (Nat.le_of_eq (by rw [hiss, huna, hunaEqIss])))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

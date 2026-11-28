@@ -84,6 +84,21 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state → ∀ t0, lastTextSendAt (entries inc.log) = some t0 →
     t0 ≤ row.incarnation.last_send.val
 
+/-- The flight coverage behind the RFC 5681 section 4.3 budget ("half the number of
+outstanding segments when the loss was detected"): every outstanding data octet `k`
+(lifted, SND.UNA =< k < SND.MAX, not the SYN at ISS and not the FIN) lies in a stream
+send of the log that starts at `σ` (lifted), within its occupied positions and within
+the first `largest_flight_segment` of them. `output.rs` `Conn::sent` raises
+`largest_flight_segment` to every send's text; only a full ACK (nothing outstanding)
+clears it. -/
+def FlightCover {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → ∀ k : Nat, row.send.una.val ≤ k → k < row.send.max.val →
+    k ≠ row.send.iss.val → (∀ p, row.send.fin = .Sent p → k ≠ p.val) →
+    ∃ i s n σ, (entries inc.log)[i]? = some (.sent s n) ∧
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true ∧
+      s.seg.header.seq = UInt32.ofNat σ ∧ σ ≤ k ∧ k < σ + s.seg.segLen ∧
+      k < σ + row.send_cold.largest_flight_segment.val
+
 /-- The loss-recovery facts of the live row `row` against its incarnation
 `inc`.
 
@@ -110,7 +125,8 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 * `karn_before`: `KarnBefore`.
 * `rto_est_sync`: `RtoEst`.
 * `last_send_sync`: `LastSendLe`.
-* `karn_after`: `KarnAfter`. -/
+* `karn_after`: `KarnAfter`.
+* `flight_cover`: `FlightCover`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -151,6 +167,100 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   rto_est_sync : RtoEst row inc
   last_send_sync : LastSendLe row inc
   karn_after : KarnAfter row inc
+  flight_cover : FlightCover row inc
+
+/-! ## `flight_cover` producers -/
+
+/-- A row without a four-tuple has nothing to cover. -/
+theorem flightCover_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : FlightCover row inc := fun four => absurd four h
+
+/-- Nothing outstanding: nothing to cover. -/
+theorem flightCover_of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (idle : row.send.max.val ≤ row.send.una.val) : FlightCover row inc :=
+  fun _ k hlo hhi _ _ => absurd (Nat.lt_of_le_of_lt hlo hhi) (Nat.not_lt.mpr idle)
+
+/-- Only the SYN outstanding: nothing to cover. -/
+theorem flightCover_of_syn_only {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (syn : row.send.max.val ≤ row.send.iss.val + 1) (le : row.send.iss.val ≤ row.send.una.val) :
+    FlightCover row inc :=
+  fun _ k hlo hhi hiss _ => absurd (show k = row.send.iss.val by omega) hiss
+
+/-- **The frame.** SND.UNA only grows, SND.MAX does not, ISS and a sent FIN are kept,
+`largest_flight_segment` does not shrink and the log only grows: every octet still
+outstanding keeps its send. -/
+theorem flightCover_of {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : FlightCover row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row.send.una.val ≤ row'.send.una.val)
+    (smax : row'.send.max.val ≤ row.send.max.val)
+    (fin : ∀ p, row.send.fin = .Sent p → row'.send.fin = .Sent p)
+    (largest : row.send_cold.largest_flight_segment.val ≤
+      row'.send_cold.largest_flight_segment.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : ∃ es, entries inc'.log = entries inc.log ++ es) :
+    FlightCover row' inc' := by
+  intro hf k hlo hhi hiss hfin
+  obtain ⟨es, hlog⟩ := log
+  obtain ⟨i, s, n, σ, hi, hs, hseq, h1, h2, h3⟩ :=
+    h (four hf) k (Nat.le_trans una hlo) (Nat.lt_of_lt_of_le hhi smax)
+      (by rw [← iss]; exact hiss) (fun p hp => hfin p (fin p hp))
+  have hlt : i < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hi).1
+  refine ⟨i, s, n, σ, ?_, ?_, hseq, h1, h2, Nat.lt_of_lt_of_le h3 (Nat.add_le_add_left largest σ)⟩
+  · rw [hlog, List.getElem?_append_left hlt]; exact hi
+  · rw [agreed, hlog, List.take_append_of_le_length (Nat.le_of_lt hlt)]; exact hs
+
+/-- The frame with the row's send fields, its state's four-tuple and
+`largest_flight_segment` all kept. -/
+theorem flightCover_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : FlightCover row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (send : row'.send = row.send)
+    (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : ∃ es, entries inc'.log = entries inc.log ++ es) :
+    FlightCover row' inc' :=
+  flightCover_of h four (by rw [send]) (Nat.le_of_eq (by rw [send])) (Nat.le_of_eq (by rw [send]))
+    (fun p hp => by rw [send]; exact hp) (Nat.le_of_eq (by rw [largest])) agreed log
+
+/-- **A send.** The new entry is a stream send starting at `σ` at or below the old SND.MAX;
+the octets it adds (from the old SND.MAX up to the new one, data only) lie within its
+occupied positions and within the new `largest_flight_segment` of its start. -/
+theorem flightCover_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {tx : Tx} {more : SendMore} {σ : Nat}
+    (h : FlightCover row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row.send.una.val ≤ row'.send.una.val)
+    (fin : ∀ p, row.send.fin = .Sent p → row'.send.fin = .Sent p)
+    (largest : row.send_cold.largest_flight_segment.val ≤
+      row'.send_cold.largest_flight_segment.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.sent tx more])
+    (stream : streamSend inc.agreed (proj (entries inc.log)) tx.seg = true)
+    (seq : tx.seg.header.seq = UInt32.ofNat σ)
+    (start : σ ≤ row.send.max.val)
+    (cover : ∀ k, row.send.max.val ≤ k → k < row'.send.max.val → k ≠ row'.send.iss.val →
+      (∀ p, row'.send.fin = .Sent p → k ≠ p.val) →
+      k < σ + tx.seg.segLen ∧ k < σ + row'.send_cold.largest_flight_segment.val) :
+    FlightCover row' inc' := by
+  intro hf k hlo hhi hiss hfin
+  by_cases hold : k < row.send.max.val
+  · obtain ⟨i, s, n, σ', hi, hs, hseq, h1, h2, h3⟩ :=
+      h (four hf) k (Nat.le_trans una hlo) hold (by rw [← iss]; exact hiss)
+        (fun p hp => hfin p (fin p hp))
+    have hlt : i < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hi).1
+    refine ⟨i, s, n, σ', ?_, ?_, hseq, h1, h2,
+      Nat.lt_of_lt_of_le h3 (Nat.add_le_add_left largest σ')⟩
+    · rw [log, List.getElem?_append_left hlt]; exact hi
+    · rw [agreed, log, List.take_append_of_le_length (Nat.le_of_lt hlt)]; exact hs
+  · obtain ⟨c1, c2⟩ := cover k (Nat.le_of_not_lt hold) hhi hiss hfin
+    refine ⟨(entries inc.log).length, tx, more, σ, ?_, ?_, seq,
+      Nat.le_trans start (Nat.le_of_not_lt hold), c1, c2⟩
+    · rw [log]; simp
+    · rw [agreed, log, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+      exact stream
 
 /-! ## Consumer forms -/
 
@@ -540,10 +650,11 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc') :
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (flightCover : FlightCover row inc → FlightCover row' inc') :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after, flightCover h.flight_cover⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -614,12 +725,13 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc') :
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (flightCover : FlightCover row inc → FlightCover row' inc') :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after, flightCover h.flight_cover⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -693,7 +805,8 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (karnBefore : KarnBefore row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (karnAfter : KarnAfter row inc) :
     RowRecovery row inc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter,
+    flightCover_of_idle idle⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -1545,7 +1658,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     rw [log, proj_snoc_lowerDeferred]
   have hf : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after,
+    flightCover_of_idle (by rw [una, smax, idle])⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by

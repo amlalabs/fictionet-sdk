@@ -633,7 +633,9 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hlog, lastTextSendAt_snoc_quiet _ tx more hq]
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           rw [hproto1, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
-      karn_after := karnAfter_snoc_quiet hkaMid hq hag hlogFromMid }
+      karn_after := karnAfter_snoc_quiet hkaMid hq hag hlogFromMid
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
+        ⟨[.received x m, .sent tx more], by simp [hlog]⟩ }
 
 /-- `RowReads` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/
@@ -3752,7 +3754,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after },
+          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
+          flight_cover := fx.recovery.flight_cover },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }
   have matchedC := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
   have noPeer := peerSyn_none_of_synSent state matched

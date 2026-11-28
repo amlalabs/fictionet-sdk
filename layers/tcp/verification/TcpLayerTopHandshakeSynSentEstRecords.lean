@@ -325,7 +325,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     refine
       { newreno_sync := ?_, limited_sync := ?_, retrans_origin_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_before := ?_, rto_est_sync := ?_,
-        last_send_sync := ?_, karn_after := ?_ }
+        last_send_sync := ?_, karn_after := ?_, flight_cover := ?_ }
     · intro _ _
       refine ⟨fun e he => ?_, fun he => ?_⟩
       · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hendNew] at he
@@ -400,6 +400,9 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         at ht
       exact ht
     · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
+      exfalso
+      omega
+    · intro _ k hlo hhi
       exfalso
       omega
   -- RowReads

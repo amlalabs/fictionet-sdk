@@ -551,7 +551,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by rw [hent, lastTextSendAt_snoc_received] at ht0; exact ht0))
       karn_after := karnAfter_snoc old.karn_after (fun _ => h4t) (by rw [stay.agreed]) stay.karn
-        stay.send_una stay.send_max hag hent (fun _ _ h => by cases h) }
+        stay.send_una stay.send_max hag hent (fun _ _ h => by cases h)
+      flight_cover := flightCover_of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max])) }
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
@@ -1222,6 +1224,7 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
+      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) R.rtt
         (by rw [hag, rstInc_entries, rtoAfter_estimate_append _ _ _ _
               (fun e he => by
@@ -2183,6 +2186,7 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
+      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
       rto_est_sync := hrtoEst
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by

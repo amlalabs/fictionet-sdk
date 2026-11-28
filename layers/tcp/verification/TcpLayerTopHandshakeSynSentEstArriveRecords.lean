@@ -161,6 +161,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (fun re _ => by rw [rtt]; exact re four)
       (fun ls _ t0 ht => by rw [lastSend]; exact ls four t0 ht)
       (fun ka' _ => by rw [agreed, karn, send]; exact ka' four)
+      (fun fc => TcpLayerTopRowRecovery.flightCover_of_same fc (fun _ => four) send
+        (by rw [sendCold]) rfl ⟨[], (List.append_nil _).symm⟩)
   · exact
       { ka_off_probes := fun _ hka => by
           rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
@@ -506,7 +508,8 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after }
+          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
+          flight_cover := fx.recovery.flight_cover }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
