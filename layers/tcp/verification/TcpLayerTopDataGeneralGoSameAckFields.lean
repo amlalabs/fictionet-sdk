@@ -1651,8 +1651,7 @@ the record's new log `inc.log ++ .received x m :: rs` with a quiet reaction
 `rs` that records `cwndReduced` last exactly when the run owes CWR anew: on a
 `handle_ece` cut (`eceCut`) or a fast retransmit with ECN on. The row facts
 come from `same_ack_ecn_row`. `hoff`: a row with ECN off owes no ECN-Echo.
-`hclock`: on an ECN-Echo the clock is more than an RTO below `seq.FAR`, so the
-retransmission timer `handle_ece` arms at now + RTO is finite. -/
+The pacing bound is capped at `seq.FAR`. -/
 theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1777,7 +1776,6 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hxt : x.t = c.now.val)
     (hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
-    (_hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
     (hquiet : ¬ SameAckFirst c sg)
     (hmay : eceCut c sg → ecnMayMark inc.proto = true) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
@@ -1857,7 +1855,6 @@ theorem same_ack_ecn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hxt : x.t = c.now.val)
     (hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
-    (_hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
     (hthird : SameAckFirst c sg) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m ::
@@ -2071,7 +2068,7 @@ with `quietReaction` after the receive (no entry when cwnd, ssthresh and
 premise `hlatch`), `karn_sync` (`TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet`,
 with `hstamps`: the run keeps the timestamp agreement),
 `retrans_timer_ge_lastSend` and `ack_allowance_sync` (carried over the
-reaction), `ecn_sync` (`same_ack_ecn_sync_quiet`, with `hoff` and `hclock`),
+reaction), `ecn_sync` (`same_ack_ecn_sync_quiet`, with `hoff`),
 `owed_sync` (`same_ack_owed_sync_slice`).
 Named: `hstep` (the reaction's endpoint rules; producer
 `TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`, or
@@ -2244,7 +2241,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
     same_ack_retrans_timer_ge_lastSend hmatch0 hft
-      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer hrtimer_armed
+      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer (fun _ => hrtimer_armed)
       (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
         unfold established
         rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
@@ -2310,7 +2307,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     subst hx
     exact same_ack_ecn_sync_quiet (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff hclock hquietc hmay
+      hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff hquietc hmay
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
@@ -2330,8 +2327,8 @@ receive (the loss of SND.UNA, the congestion record, `cwndReduced` when ECN
 is on). Proved here: the reaction's endpoint rules
 (`TcpLayerTopDataGeneralGoReact.go_slice_third_duplicate_step`), `cong_sync`
 (`same_ack_cong_sync_slice_third`, with its premise `hbudget`), `karn_sync` (`same_ack_karn_third`), `retrans_timer_ge_lastSend`,
-`ack_allowance_sync`, `ecn_sync` (`same_ack_ecn_sync_third`, with `hoff` and
-`hclock`), and `owed_sync` (`same_ack_owed_sync_slice`; no text, so RCV.NXT
+`ack_allowance_sync`, `ecn_sync` (`same_ack_ecn_sync_third`, with `hoff`),
+and `owed_sync` (`same_ack_owed_sync_slice`; no text, so RCV.NXT
 stays). Named: `halive`, `hretrans`, `hrtimer_armed`, and the fresh loss's
 `hnewreno` (NewReno's recovery end against the row's `recover`), `hlimited`
 (Limited Transmit octets against `limited_sent`) and `hsmssCap`
@@ -2498,7 +2495,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
     same_ack_retrans_timer_ge_lastSend hmatch0 hft
-      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer hrtimer_armed
+      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer (fun _ => hrtimer_armed)
       (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
         unfold established
         rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
@@ -2596,7 +2593,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     subst hx
     exact same_ack_ecn_sync_third (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff hclock hthird
+      hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff hthird
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
