@@ -4028,7 +4028,7 @@ theorem path_reduction_ecn_sync {B E : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt earlier)] at markable notReduced currentRecord
     have oldNoExpiry : ∀ j, i < j → j < (entries old.log).length → ∀ entry,
         (entries old.log)[j]? = some entry →
-        (match entry with | .timerExpired _ => False | _ => True) := by
+        (entry.ecnHoldExpiry? = none) := by
       intro j afterReceive within entry found
       exact noExpiry j afterReceive (by rw [List.length_append]; omega) entry
         (by rwa [List.getElem?_append_left within])

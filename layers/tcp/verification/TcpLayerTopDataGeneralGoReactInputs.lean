@@ -503,6 +503,110 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- An advancing ACK at ISS sees a sent but still unacknowledged SYN
+in the old log. -/
+theorem not_established_of_initial_adv_ack
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    {ack : U64}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (initial : row.send.una = row.send.iss)
+    (advances : row.send.una.val < ack.val) (within : ack.val ≤ row.send.max.val) :
+    established inc.agreed inc.proto = false := by
+  have sent : row.send.iss.val < row.send.max.val := by
+    rw [← initial]
+    exact advances.trans_le within
+  have synAcked := (matched.snd_sync four sent).2.2.2.1
+  unfold established
+  rw [synAcked, initial]
+  simp
+
+/-- The ACK that first establishes the connection has no congestion growth
+to charge to preceding transmissions. Its initial congestion record and
+Karn witness are the readbacks of the handshake edge. -/
+theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
+    {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
+    {optRtt optUrg : Option Nat} {cv : CongestionVars}
+    (oldRecords : CongestionRecordsOk lcfg net a tr)
+    (notEstablished : established a (proj tr) = false)
+    (record : CongestionRecordOk lcfg net a
+      (tr ++ Entry.received x m :: headEs x.t optRtt optUrg) cv)
+    (notRepair : repairs a tr x = false)
+    (rttWitness : ∀ r, optRtt = some r → ReceiveRttWitness a tr x r)
+    (rttObligation : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
+      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+        lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+      RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
+      (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r) :
+    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false := by
+  have noCong := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+    oldRecords notEstablished
+  let suffix : List (Entry M) := Entry.received x m :: headEs x.t optRtt optUrg
+  let tr3 := tr ++ suffix
+  have suffixNeutral : ∀ e ∈ suffix, ∀ t c, e ≠ .congestion t c := by
+    intro e mem t c eq
+    rcases List.mem_cons.mp mem with same | mem
+    · rw [same] at eq
+      cases eq
+    · subst e
+      have found : (headEs x.t optRtt optUrg : List (Entry M)).any Entry.isCongestion = true :=
+        List.any_eq_true.mpr ⟨.congestion t c, mem, rfl⟩
+      rw [TcpLayerTopDataGeneralGoAdvCong.headEs_noCong] at found
+      cases found
+  have noCongHead (k : Nat) : congestionNow (tr3.take k) = none := by
+    by_cases old : k ≤ tr.length
+    · rw [show tr3.take k = tr.take k from List.take_append_of_le_length old, noCong]
+    · have allOld : tr.take k = tr := List.take_of_length_le (by omega)
+      change congestionNow ((tr ++ suffix).take k) = none
+      rw [List.take_append, allOld,
+        TcpLayerTopDataGeneralGoAdvCong.congestionNow_append_noCong _ _
+          (fun e mem => suffixNeutral e (List.mem_of_mem_take mem)), ← List.take_length (l := tr), noCong]
+  have noCongNew (k : Nat) (inside : k ≤ tr3.length) :
+      congestionNow ((tr3 ++ [Entry.congestion x.t cv]).take k) = none := by
+    rw [List.take_append_of_le_length inside, noCongHead]
+  refine ⟨?_, ?_, rttWitness, ?_, (fun enabled => by cases enabled), ?_, rttObligation⟩
+  · intros
+    refine (TcpLayerTopDataGeneralGoAdvCong.sum_map_le _ _ (fun _ => 0) (fun k _ => ?_)).trans (by simp)
+    rw [noCong]
+    cases tr[k]? <;> simp
+  · intros
+    refine (TcpLayerTopDataGeneralGoAdvCong.sum_map_le _ _ (fun _ => 0) (fun k _ => ?_)).trans (by simp)
+    rw [noCong]
+    cases tr[k]? <;> simp
+  · intro c eq
+    have same : c = cv := (Option.some.inj eq).symm
+    subst c
+    change CongestionRecordOk lcfg net a tr3 cv ∧ _
+    refine ⟨record, ?_, ?_, ?_⟩
+    · intros
+      refine (TcpLayerTopDataGeneralGoAdvCong.sum_map_le _ _ (fun _ => 0) (fun k mem => ?_)).trans (by simp)
+      have bound := List.mem_range.mp (List.mem_filter.mp mem).1
+      change k < tr3.length + 1 at bound
+      have neutral := noCongNew k (by omega)
+      dsimp only [tr3, suffix, headEs] at neutral
+      rw [neutral]
+      split <;> simp_all
+    · intro i x0 m0 hi hget hrepair reactionEndLT cubic hprefix pc prev
+      change congestionNow tr3 = some pc at prev
+      rw [show congestionNow tr3 = none from by
+        rw [← List.take_length (l := tr3)]
+        exact noCongHead _] at prev
+      cases prev
+    · intros
+      refine (TcpLayerTopDataGeneralGoAdvCong.sum_map_le _ _ (fun _ => 0) (fun k mem => ?_)).trans (by simp)
+      have bound := List.mem_range.mp (List.mem_filter.mp mem).1
+      change k < tr3.length + 1 at bound
+      have neutral := noCongNew k (by omega)
+      dsimp only [tr3, suffix, headEs] at neutral
+      rw [neutral]
+      split <;> simp_all
+  · rw [notRepair]
+    intro repair
+    cases repair
+
+#print axioms adv_reaction_ok_initial
+
 /-- **`AdvReactionOk` for every queue and urgent report** (the shape of
 `goStep_adv`'s `hreact`), for an ACK that advances SND.UNA outside fast
 recovery: the congestion record is the state `congestion.open_ack` leaves
