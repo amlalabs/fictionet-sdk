@@ -2371,28 +2371,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             by rw [lossEpisode_snoc_user, send_cold_fields hpres, hpres.send]; exact c12, ?_, hrep⟩
           · intro ep hep
             rw [lossEpisode_snoc_user] at hep
-            obtain ⟨e1, e2, e3, e4, e5, e6, e7, counted⟩ := c8 ep hep
-            refine ⟨by rw [hpres.congestion]; exact e1, by rw [send_cold_fields hpres]; exact e2,
-              by rw [hpres.send, hpres.congestion]; exact e3, by rw [hpres.send, hpres.congestion]; exact e4,
-              by rw [send_cold_fields hpres]; exact e5, by rw [send_cold_fields hpres]; exact e6,
-              by rw [hpres.send, send_cold_fields hpres]; exact e7,
-              fun idx s0 n0 hidx hget hss hle hocc => ?_⟩
-            have hlt_old : idx < (entries inc.log).length := lt_of_getElem?_snoc_ne hget (by simp)
-            rw [getElem?_snoc_lt hlt_old] at hget
-            rw [take_snoc_le _ _ (Nat.le_of_lt hlt_old)] at hss hle
-            rw [hpres.send] at hocc
-            dsimp only [inc']
-            rw [send_cold_fields hpres]
-            refine Nat.le_trans (le_of_eq ?_) (counted idx s0 n0 hlt_old hget hss hle hocc)
-            rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append]
-            have hget_last : (entries inc.log ++ [Entry.user t uc])[(entries inc.log).length]? =
-                some (Entry.user t uc) := by simp
-            simp only [List.filter_cons, hget_last, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-              List.filter_nil, List.append_nil]
-            congr 1
-            apply List.filter_congr; intro k hk
-            have hklt := List.mem_range.mp hk
-            rw [getElem?_snoc_lt hklt, take_snoc_le _ _ (Nat.le_of_lt hklt)]
+            obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := c8 ep hep
+            rw [hpres.send, hpres.congestion, send_cold_fields hpres]
+            exact ⟨e1, e2, e3, e4, e5, round_part_append (es := [Entry.user t uc])
+              (fun e he s n => by rw [List.mem_singleton.mp he]; intro h; cases h)
+              e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
           · intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc caSum
             dsimp only [tr] at hidx hget hss
             have hlt_old : idx < (entries inc.log).length := lt_of_getElem?_snoc_ne hget (by simp)

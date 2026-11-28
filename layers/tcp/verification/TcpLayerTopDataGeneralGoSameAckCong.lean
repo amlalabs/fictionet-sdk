@@ -532,6 +532,7 @@ theorem same_ack_cong_sync_quiet
       c'.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
       c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧
       c'.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
+      c'.send_cold.ep_last_at = c.send_cold.ep_last_at ∧
       c'.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       c'.send_cold.prev_loss_end = c.send_cold.prev_loss_end)
     (hwin : c'.has_rx_ack_window = true)
@@ -600,7 +601,7 @@ theorem same_ack_cong_sync_quiet
   dsimp only [Fld.holds] at hold
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, o2, o3, o4, o5, o6, o7, o8, o9, -, -, o12⟩ :=
     hold hft hestL
-  obtain ⟨hlf, hbud, hsent, hlastSeq, hpls, hple⟩ := hcold
+  obtain ⟨hlf, hbud, hsent, hlastSeq, hlastAt, hpls, hple⟩ := hcold
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- the congestion record in force
     rcases hrs with ⟨rfl, hcw, hss⟩ | ⟨t, reduced, rfl⟩
@@ -657,28 +658,14 @@ theorem same_ack_cong_sync_quiet
   · -- the loss episode
     rw [hlossE]
     intro ep hep
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7, counted⟩ := o8 ep hep
-    rw [hrecover, hlf, huna, hmax, hbud, hsent, hlastSeq]
-    refine ⟨e1, e2, e3, e4, e5, e6, e7, ?_⟩
-    intro i s n hi hget hss hle hocc
-    obtain ⟨hi', hget'⟩ := sent_index_old hrsC (fun _ _ h => by cases h) hget
-    rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss hle
-    have hlen : (entries inc.log ++ Entry.received x m :: rs).length =
-        (entries inc.log).length + (rs.length + 1) := by
-      simp only [List.length_append, List.length_cons]
-    rw [hlen]
-    refine Nat.le_trans (Nat.le_of_eq (filter_length_range_add _ _ _ _ ?_ ?_))
-      (counted i s n hi' hget' hss hle hocc)
-    · intro k hk
-      rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
-    · intro k hk1 hk2
-      rcases index_split hk1 with rfl | ⟨j, rfl⟩
-      · rw [get_at_arrival]; simp
-      · rw [get_after_arrival]
-        cases hj : rs[j]? with
-        | none => simp
-        | some e =>
-          rcases hrsC e (List.mem_of_getElem? hj) with ⟨t, cv, rfl⟩ | ⟨t, rfl⟩ <;> simp
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := o8 ep hep
+    rw [hrecover, hlf, huna, hmax, hbud, hsent, hlastSeq, hlastAt]
+    have hes : ∀ e ∈ Entry.received x m :: rs, ∀ s n, e ≠ Entry.sent s n := by
+      intro e he s n
+      rcases List.mem_cons.mp he with rfl | he
+      · intro h; cases h
+      · rcases hrsC e he with ⟨t, cv, rfl⟩ | ⟨t, rfl⟩ <;> (intro h; cases h)
+    exact ⟨e1, e2, e3, e4, e5, round_part_append hes e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
   · rw [hrtoE, huna, hrecover, hmax]; exact o9
   · rw [hwin, hrxs]; simp
   · intro r hr
@@ -814,22 +801,23 @@ def ColdKeep (c d : conn.Conn B E) : Prop :=
   d.send_cold.loss_flight = c.send_cold.loss_flight ∧
   d.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
   d.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
+  d.send_cold.ep_last_at = c.send_cold.ep_last_at ∧
   d.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
   d.send_cold.prev_loss_end = c.send_cold.prev_loss_end
 
 theorem ColdKeep.of_eq {c d : conn.Conn B E} (h : d.send_cold = c.send_cold) : ColdKeep c d := by
-  unfold ColdKeep; rw [h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  unfold ColdKeep; rw [h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem ColdKeep.trans {c d e : conn.Conn B E} (h1 : ColdKeep c d) (h2 : ColdKeep d e) :
     ColdKeep c e := by
-  obtain ⟨a1, a2, a3, a4, a5⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5⟩ := h2
-  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩
+  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := h1
+  obtain ⟨b1, b2, b3, b4, b5, b6⟩ := h2
+  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6⟩
 
 theorem ColdKeep.of_rowFrame {c d : conn.Conn B E}
     (h : TcpLayerTopDataGeneralGoReactCong.RowFrame c d) : ColdKeep c d := by
-  obtain ⟨-, -, -, h4, h5, h6, h7, h8⟩ := h
-  exact ⟨h6, h7, h8, h4, h5⟩
+  obtain ⟨-, -, -, h4, h5, h6, h7, h8, h9⟩ := h
+  exact ⟨h6, h7, h8, h9, h4, h5⟩
 
 /-- `sack_recovery` changes only `sack_resent` and `room` of the cold send state. -/
 theorem sack_recovery_cold {x d : conn.Conn B E}
@@ -999,9 +987,9 @@ theorem same_ack_round_cold (lwE : PoolProofs.Lawful eR eM)
           c.last_rx_ack_window = seg.window
       · rw [(hdupq hd (hA (hdA hd))).1]
       · rw [(hnodup hd).1]
-    · obtain ⟨k1, k2, k3, k4, k5⟩ := hcold (fun h => hA (hdA ⟨h.1, h.2.1, h.2.2.1,
+    · obtain ⟨k1, k2, k3, k4, k5, k6⟩ := hcold (fun h => hA (hdA ⟨h.1, h.2.1, h.2.2.1,
         h.2.2.2.1, h.2.2.2.2.1⟩) h.2.2.2.2.2)
-      exact ⟨k3, k4, k5, k1, k2⟩
+      exact ⟨k3, k4, k5, k6, k1, k2⟩
   refine ⟨cg, hframe, hround, fun hB hg => ?_, fun hB => ?_⟩
   · exact keep (c.has_rx_ack_window = true ∧ c.last_rx_ack_window = seg.window)
       (fun h => hg h.1 h.2) (fun h => ⟨h.2.2.2.1, h.2.2.2.2⟩)
@@ -1186,12 +1174,12 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
   have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack_una
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
-  obtain ⟨k1, k2, k3, k4, k5⟩ := ColdKeep.trans hkeep (ColdKeep.of_eq vcold)
+  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := ColdKeep.trans hkeep (ColdKeep.of_eq vcold)
   refine same_ack_cong_sync_quiet hm hft hestL hact hack hnew
     (by rw [vsend, una2]) (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
     (by rw [vcong]; exact hrow.1) (by rw [vcong]; exact hrow.2.1) (by rw [vcong]; exact hrow.2.2.1)
     (by rw [vcong]; exact hrow.2.2.2) (by rw [vcong]; exact hround)
-    ⟨k1, k2, by rw [vcold]; exact hsent, k3, k4, k5⟩ (by rw [vhas, has2]) ?_ ?_ hlatch ?_ (by rw [hest]; intro h; cases h)
+    ⟨k1, k2, by rw [vcold]; exact hsent, k3, k4, k5, k6⟩ (by rw [vhas, has2]) ?_ ?_ hlatch ?_ (by rw [hest]; intro h; cases h)
   · rw [vlast, last2, hseg.window, UInt16.toNat_ofNat']
     have hb : sg.window.val < 65536 := sg.window.hBounds
     exact (Nat.mod_eq_of_lt hb).symm
@@ -1488,7 +1476,7 @@ theorem same_ack_cong_sync_third
     rw [hlossE, hl2]
     intro ep hep
     obtain rfl := Option.some.inj hep
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · show (sndState inc.agreed (proj (entries inc.log ++ [rx]))).nxt = _
       rw [hnxt1, hrecover]
       congr 1
@@ -1500,9 +1488,8 @@ theorem same_ack_cong_sync_third
     · rw [huna, hrecover]; have := env.una_le_max; omega
     · rw [hrecover, hmax]; omega
     · exact hbudget
-    · rw [hsent]; exact Nat.zero_le _
     · intro hpos; omega
-    · intro i s n _ hget _ hle _
+    · intro i s n _ hget _ hle _ _
       exfalso
       obtain ⟨hi', -⟩ := sent_index_before hqS (fun _ _ h => by rw [hrxd] at h; cases h) hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hle
@@ -1972,7 +1959,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hboard,
-        ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       have hrow0 : ({ c with
           incarnation.state := conn.State.Established,
@@ -1981,7 +1968,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
           { c with incarnation.send := { c.send with max_window := mw } } := by
         rw [← hest']
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked,
-        ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
       rw [hrow0]; exact hcms
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee : e = self1.agreed.ecn := by

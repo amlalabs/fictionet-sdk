@@ -312,22 +312,10 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       row.send.una.val ≤ row.congestion.recover.val + 1 ∧
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
-      row.send_cold.ep_seg_sent.val ≤ row.send_cold.ep_seg_budget.val ∧
-      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val) ∧
-      ∀ i s n, i < (entries inc.log).length →
-        (entries inc.log)[i]? = some (.sent s n) →
-        streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
-        (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-        (∃ y : Nat, row.send.una.val ≤ y ∧ y < row.send.max.val ∧
-          occupies s.seg (UInt32.ofNat y) = true) →
-        (((List.range (entries inc.log).length).filter fun k =>
-          decide (i ≤ k) &&
-          (match (entries inc.log)[k]? with
-           | some (.sent z _) =>
-               streamSend inc.agreed (proj ((entries inc.log).take k)) z.seg &&
-               decide (0 < z.seg.segLen) &&
-               (lossEpisode inc.agreed ((entries inc.log).take k)).1.isSome
-           | _ => false)).length) ≤ row.send_cold.ep_seg_sent.val) ∧
+      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val ∧
+        RoundLast inc.agreed (entries inc.log) row.send_cold.ep_last_seq.val row.send_cold.ep_last_at.val) ∧
+      RoundSync inc.agreed (entries inc.log) ep row.send.una.val row.send.max.val
+        row.send_cold.ep_seg_sent.val row.send_cold.ep_seg_budget.val) ∧
     ((rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
         row.send.una.val ≤ row.congestion.recover.val + 1) ∧
       (∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
