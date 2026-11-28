@@ -3811,8 +3811,8 @@ theorem peerFin_finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
 `ack = c.send.una`), for the record's new log with `quietReaction` after the receive. With
 SND.UNA = SND.MAX (`peerFin_finWait2_una_eq_max`) the SACK check cannot enter fast recovery, so the
 ACK check keeps the recovery state (`same_ack_congestion`), and a `<FIN>` is no duplicate ACK, so
-no congestion record answers a fast retransmit. `hsent`: the SACK ingest recounts `ep_seg_sent`
-(`ingest_sack_blocks_total_spec`), so its value is taken from the caller. -/
+no congestion record answers a fast retransmit. With no outstanding octets, any round whose
+count is reset by SACK ingest has no send left to count. -/
 theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -3849,7 +3849,6 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hlift : seq.lift_seq c.send.una sg.ack = ok c.send.una)
     (hready : established inc.agreed
       (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true)
-    (hsent : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (reduced : Bool) :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
@@ -3866,7 +3865,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
       c.last_rx_ack_window = sg.window) := by
     intro h; rw [hfin_u8] at h; exact Bool.noConfusion h.2.1
-  obtain ⟨cg, c3, hframe, -, -, hnodup, hentry⟩ :=
+  obtain ⟨cg, c3, hframe, -, -, hnodup, hentry, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
@@ -3890,8 +3889,8 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     have hd := peerFin_isDuplicateAck_false inc.agreed (proj (entries inc.log)) x hfin
     simp [entersFastRecovery, hd] at hf
   exact peerFin_est_bare_same_ack_cong_sync hRows hslot hmatch0 env (Or.inr hfw2) hfresh hnoKept
-    hroom hseg hrst hsyn hack hfin hurg htext0 hpos hverd hm hpass hgo hrun hlift hready hkept hsent
-    reduced hlatch
+    hroom hseg hrst hsyn hack hfin hurg htext0 hpos hverd hm hpass hgo hrun hlift hready hkept
+    (Or.inr (fun _ => Or.inr hum)) reduced hlatch
 
 /-- Helper: on any bare in-order `<FIN>` (`Established`, `FinWait1`, `FinWait2`), `c'.early.rows = c.early.rows`
 and `c'.outstanding_since = c2.outstanding_since`. -/
