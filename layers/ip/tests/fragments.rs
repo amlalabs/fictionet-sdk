@@ -828,3 +828,66 @@ fn messages_to_an_unresolvable_hop_are_dropped_and_the_others_kept() {
     let h = header4(&out[0]).unwrap();
     assert_eq!((h.destination, out[0][20]), (THIRD, 0));
 }
+
+/// Starts `n` datagrams of one eight-octet first fragment each, ids from
+/// `first`, at `now`.
+fn small_starts(l: &mut Layer4, first: u16, n: u16, now: u64) {
+    for id in first..first + n {
+        let _ = l.arrive(now, v4in(&frag4(17, id, 0, true, 0, &counting(8))));
+    }
+}
+
+/// A two-fragment datagram with id `id` at `now`: whether it completed.
+fn whole_datagram(l: &mut Layer4, id: u16, now: u64) -> bool {
+    let data = counting(24);
+    let _ = l.arrive(now, v4in(&frag4(17, id, 0, true, 0, &data[..16])));
+    let last = frag4(17, id, 2, false, 0, &data[16..]);
+    let completed = matches!(l.arrive(now, v4in(&last)), Arrival::Held);
+    if completed {
+        l.release(now, None);
+    }
+    completed
+}
+
+#[test]
+fn reassembly_is_bounded_by_the_octets_held_not_by_the_datagrams() {
+    // Linux bounds reassembly by the memory its fragments hold
+    // (ipfrag_high_thresh): a few small partial datagrams leave room for
+    // more.
+    let mut l = ip();
+    small_starts(&mut l, 1000, 4, 0);
+    assert!(
+        whole_datagram(&mut l, 7, 10),
+        "room after four small starts"
+    );
+}
+
+#[test]
+fn over_the_memory_bound_new_fragments_are_dropped_and_nothing_is_evicted() {
+    // Linux since 4.17: while over ipfrag_high_thresh a fragment is dropped;
+    // no partial datagram is evicted for it. They end at their timeout.
+    let mut l = ip();
+    small_starts(&mut l, 1000, 1000, 0);
+    let held = l
+        .reasm
+        .slots
+        .iter()
+        .filter(|s| s.phase == Phase::Gathering)
+        .count();
+    assert!(held > 0);
+    assert!(
+        !whole_datagram(&mut l, 7, 10),
+        "dropped while over the bound"
+    );
+    assert_eq!(
+        l.reasm
+            .slots
+            .iter()
+            .filter(|s| s.phase == Phase::Gathering)
+            .count(),
+        held,
+        "nothing evicted"
+    );
+    let _ = drain(&mut l, 30_000);
+    assert!(whole_datagram(&mut l, 8, 30_001), "room after the timeout");
+}

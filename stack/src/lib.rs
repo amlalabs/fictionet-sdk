@@ -17,7 +17,7 @@ use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
     Config as IpConfig, FREE, Ip, Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message,
     NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES,
-    Refusal as IpRefusal, Route4, Route6, SLOTS, Slot, reassembly_bytes,
+    Refusal as IpRefusal, Route4, Route6, Slot, pages_for, reassembly_bytes,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -40,6 +40,10 @@ pub const AUX_GEN_BIT: u64 = 1 << 63;
 /// 8200 section 5); RFC 1122 section 3.3.2 asks at least 576 octets.
 pub const REASSEMBLY_DATA: usize = 1504;
 
+/// The IP layer's reassembly slots: one per page, so the memory the
+/// fragments hold bounds reassembly, not the count of datagrams.
+pub const REASSEMBLY_SLOTS: usize = pages_for(REASSEMBLY_DATA);
+
 /// Fixed byte capacity of the IP layer's reassembly arena.
 pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
 
@@ -58,7 +62,7 @@ impl IpMemory for IpArena {
     type Addresses6 = [Cidr6; IP_ADDRESSES];
     type Routes4 = [Route4; IP_ROUTES];
     type Routes6 = [Route6; IP_ROUTES];
-    type Slots = [Slot; SLOTS];
+    type Slots = [Slot; REASSEMBLY_SLOTS];
     type Reassembly = [u8; REASSEMBLY_BYTES];
     type Messages = [Message; QUEUE];
     type MessageBytes = [u8; MESSAGE_BYTES];
@@ -173,7 +177,7 @@ fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
         addresses6: [NO_CIDR6; IP_ADDRESSES],
         routes4: [NO_ROUTE4; IP_ROUTES],
         routes6: [NO_ROUTE6; IP_ROUTES],
-        slots: [FREE; SLOTS],
+        slots: [FREE; REASSEMBLY_SLOTS],
         reassembly: [0; REASSEMBLY_BYTES],
         messages: [NO_MESSAGE; QUEUE],
         message_bytes: [0; MESSAGE_BYTES],

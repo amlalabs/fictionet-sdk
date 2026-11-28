@@ -254,7 +254,10 @@ mod direct {
         link.addresses[0] = v4_bits(last);
         link.addresses_len = 1;
 
-        let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+        let limits = IpLimits {
+            slots: SLOTS,
+            ..IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA)
+        };
         let need = fictionet_layer_ip::layout(&limits);
         let mut ip = Ip::new(
             IpConfig::new(1500),

@@ -38,7 +38,8 @@ pub use multicast::{
     write_igmp_report_packet, write_mld_report_packet,
 };
 pub use reasm::{
-    DATA_MAX, FREE, HEAD, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes,
+    DATA_MAX, FREE, HEAD, Key, PAGE, PAGE_BYTES, Phase, Reasm, SLOTS, Slot, Version, arena_bytes,
+    pages_for, reassembly_bytes,
 };
 pub use routes::{
     NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, earliest_expiry4,
@@ -1467,7 +1468,10 @@ impl<M: Memory> Ip<M> {
         // least one slot, and data room for a datagram of EMTU_R octets
         // with the shortest header.
         let emtu_r = if config.mtu > 576 { config.mtu } else { 576 };
-        if (limits.slots == 0) | (layout(limits).data_max + v4::HEADER < emtu_r) {
+        if (limits.slots == 0)
+            | (layout(limits).data_max + v4::HEADER < emtu_r)
+            | (limits.pages * PAGE + v4::HEADER < emtu_r)
+        {
             return None;
         }
         if config.any_ip || !Self::addrs_valid(addrs4, addrs6) {
@@ -1604,6 +1608,7 @@ impl<M: Memory> Ip<M> {
         self.host.now = now;
         let slot = self.reasm.slot(at);
         if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
+            self.reasm.assemble(at);
             match slot.key.version {
                 Version::V4 => v4::timed_out(&mut self.host, &self.reasm, at, now),
                 Version::V6 => v6::timed_out(&mut self.host, &self.reasm, at, now),

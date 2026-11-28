@@ -98,7 +98,10 @@ fn ethernet_link(last: u8) -> Link<LinkArrays> {
 }
 
 fn ip(last: u8) -> Ip<IpArena> {
-    let limits = IpLimits::new(MESSAGE_MAX, 3072);
+    let limits = IpLimits {
+        slots: SLOTS,
+        ..IpLimits::new(MESSAGE_MAX, 3072)
+    };
     let need = fictionet_layer_ip::layout(&limits);
     let mut ip = Ip::new(
         IpConfig::new(MTU),

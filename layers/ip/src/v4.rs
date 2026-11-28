@@ -9,7 +9,7 @@ use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::{Direction, protocol};
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
-use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
+use crate::reasm::{Key, Overlaps, Phase, Placed, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast4, lookup4};
 use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
 
@@ -919,7 +919,14 @@ fn fragment<'a, M: Memory>(
         ip.reasm.free(at);
         return Arrival::Done;
     }
-    let _ = ip.reasm.place(at, start, data, Overlaps::Allowed);
+    // No page free for it: dropped (a slot it opened goes with it).
+    if matches!(
+        ip.reasm.place(at, start, data, Overlaps::Allowed),
+        Placed::Full
+    ) {
+        ip.reasm.drop_if_empty(at);
+        return Arrival::Done;
+    }
     if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {
         ip.reasm.keep_headers(at, &p[..h.header_len]);
         let slot = &mut ip.reasm.slots.as_mut()[at];
@@ -953,6 +960,7 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
 /// More Fragments and the offset cleared and "TL <- TDL+(IHL*4)"; RFC 3168
 /// section 5.3's ECN), then handled as a datagram that came whole.
 fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
+    ip.reasm.assemble(at);
     let slot = ip.reasm.slot(at);
     let unit = ip.reasm.unit_mut(at);
     if unit.len() > ip.host.config.mtu {
