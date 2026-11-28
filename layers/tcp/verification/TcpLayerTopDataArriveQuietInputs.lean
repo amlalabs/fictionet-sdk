@@ -526,7 +526,7 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
     env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
     (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-    env.cong env.rtt_valid env.rtt_bounded hflight c2 hest hiu hadv hack_le hlift hgo
+    env.cong env.rtt_valid env.rtt_bounded hflight c2 (Or.inl hest) hiu hadv hack_le hlift hgo
   obtain ⟨-, -, -, -, -, hkarn_eq, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd

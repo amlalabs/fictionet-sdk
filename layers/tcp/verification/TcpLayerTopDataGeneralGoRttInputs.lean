@@ -434,7 +434,7 @@ theorem karn_covered_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     c sg sack sack_len ack env.cold env.send_buf env.sacked env.iss_lo
     (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
     (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong env.rtt_valid
-    env.rtt_bounded flight c2 hest synAcked hadv ackMax hlift hgo
+    env.rtt_bounded flight c2 (Or.inl hest) synAcked hadv ackMax hlift hgo
   by_contra covered
   have active := kept offBefore wasActive (Nat.lt_of_not_le covered)
   rw [← marker, cleared] at active
