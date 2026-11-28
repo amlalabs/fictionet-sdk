@@ -281,7 +281,7 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
         reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          (e'.ecnHoldExpiry? = none)) →
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
   | .negativeAdvice => True
   | .reportR1 =>
@@ -525,6 +525,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         cases kind <;> simp [e, TimerAuxEntry.toEntry] at same
         rcases same with ⟨_, rfl⟩
         exact hrecord)
+        (fun ti c same => by cases kind <;> simp [e, TimerAuxEntry.toEntry] at same)
     -- CaPerRttOk
     · intro i j s n r m' hij hi hj hss hout
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')
@@ -567,17 +568,22 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         by_cases hklt : k < tr.length
         · rw [List.getElem?_append_left hklt] at hk
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-              (match e' with | .timerExpired _ => False | _ => True) :=
+              (e'.ecnHoldExpiry? = none) :=
             fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
           exact hEceTim.2 i r m' hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
         · have hkeq : k = tr.length := by
-            have := (List.getElem?_eq_some_iff.mp hk).1; simp [tr'] at this; omega
+            obtain ⟨w, hw, _⟩ := Option.bind_eq_some_iff.mp hk
+            have := (List.getElem?_eq_some_iff.mp hw).1
+            simp [tr'] at this
+            omega
           subst hkeq
           cases kind with
-          | negativeAdvice | reportR1 | congestion _ | cwndReduced | lowerDeferred _ _ => simp [tr', e, TimerAuxEntry.toEntry] at hk
+          | negativeAdvice | reportR1 | congestion _ | cwndReduced | lowerDeferred _ _ =>
+            simp [tr', e, TimerAuxEntry.toEntry, Entry.ecnHoldExpiry?] at hk
           | timerExpired =>
             simp only [tr', e, TimerAuxEntry.toEntry, List.getElem?_append_right (Nat.le_refl _),
-              Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.timerExpired.injEq] at hk
+              Nat.sub_self, List.getElem?_cons_zero, Option.bind, Entry.ecnHoldExpiry?,
+              Option.some.injEq] at hk
             subst hk
             exact hcond.2.2 i r m' hilt hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))
@@ -789,7 +795,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
           rw [List.take_append_of_le_length (by omega)] at hcub hpc
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
               (match e' with
-               | .lossDetected _ _ | .timerExpired _ => False
+               | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                | .congestion _ c' => reactionEnd tr i ≤ j → ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
                | _ => True) := by
             intro j hij hjk e' hj
@@ -829,7 +835,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         rw [range_filter_snoc_false tr.length _ (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' => reactionEnd tr i ≤ k → ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
              | _ => True) := by
           intro k hik hkh e' hk

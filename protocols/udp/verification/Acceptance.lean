@@ -2,6 +2,7 @@ import RfcAcceptance
 import UdpRfc
 import UdpDatagram
 import UdpContext
+import UdpTunnelCodec
 
 /-! # RFC acceptance: UDP headers and datagrams
 
@@ -477,10 +478,115 @@ mode, once one exists. -/
   Udp.IcmpQuote.Originated => UdpContext.quote_originated_rfc
   Udp.IcmpActAllowed => UdpContext.icmp_act_allowed_rfc
 
-/-! The optional spec of the tunnel protocol's own requirements
-(`UdpTunnelExtSpec`): optional, not implemented (see above). -/
+/-- Example tunnel assessment meeting both `TunnelRequirements` and `TunnelRecommendations`. -/
+def exTunnelAssessment : Udp.TunnelAssessment :=
+  { protocol := "gue"
+    payload := .ip
+    significantCorruptionIncreaseCanOccur := false
+    additionalIntegrityVerification := true
+    nonIpDesignedForUnprotectedDelivery := false
+    headerCorruptionAccumulatesIncorrectState := false
+    controlFeedback := true
+    canFallBackToChecksum := true
+    keepalivesWithZeroChecksum := true
+    keepalivesWithChecksum := true
+    deployedInGeneralInternet := true }
+
+def exTunnelMode : Udp.TunnelMode :=
+  { assessment := exTunnelAssessment
+    requirements := ⟨rfl, fun _ => rfl, fun _ => rfl⟩
+    addressesValid := fun _ => true }
+
+def exTunnelPorts6080 : Udp.TunnelPorts :=
+  { entries := [⟨exTunnelMode, 6080, 6080, Nat.le_refl _, by decide, by decide⟩]
+    notGlobal := ⟨1, by decide, by decide, rfl⟩ }
+
+def exSendTunnels6080 : datagram.SendTunnels Unit :=
+  ⟨fun _ p => ok (if p = 6080#u16 then some 1#u32 else none),
+   fun _ p => ok (if p = 6080#u16 then some 1#u32 else none)⟩
+
+def exSendCtx6 : datagram.SendContext := ⟨exNet6, .On, .Default⟩
+
+def exTunnelSend6 : Udp.SendCtx :=
+  { addrs := exAddrs6
+    tunnelPorts := exTunnelPorts6080
+    receiverTunnelPorts := exTunnelPorts6080 }
+
+theorem exSendTunnels6080_mode (p : Std.U16) :
+    (if p = 6080#u16 then some 1#u32 else none) =
+      ((exTunnelPorts6080.modeAt p.val).map fun _ => 1#u32) := by
+  by_cases hp : p = 6080#u16
+  · subst hp
+    decide +kernel
+  · have hne : p.val ≠ 6080 := fun e => hp (UScalar.eq_of_val_eq (by simpa using e))
+    have hnot : ¬ (6080 ≤ p.val ∧ p.val ≤ 6080) := by omega
+    simp [exTunnelPorts6080, Udp.TunnelPorts.modeAt, hnot, hp]
+
+theorem exTunnelPorts6080_mode6080 :
+    exTunnelPorts6080.modeAt (6080#u16 : Std.U16).val = some exTunnelMode := by
+  have hv : (6080#u16 : Std.U16).val = 6080 := rfl
+  simp [exTunnelPorts6080, Udp.TunnelPorts.modeAt, hv]
+
+theorem exTunnelPorts6080_mode1234 :
+    exTunnelPorts6080.modeAt (1234#u16 : Std.U16).val = none := by
+  have hv : (1234#u16 : Std.U16).val = 1234 := rfl
+  simp [exTunnelPorts6080, Udp.TunnelPorts.modeAt, hv]
+
+theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
+    (h1 : exTunnelPorts6080.modeAt (1234#u16 : Std.U16).val = some m₁ ∨
+      exTunnelPorts6080.modeAt (6080#u16 : Std.U16).val = some m₁)
+    (h2 : exTunnelPorts6080.modeAt (6080#u16 : Std.U16).val = some m₂) :
+    ((1#u32 : Std.U32) = 1#u32 ↔ m₁.assessment.protocol = m₂.assessment.protocol) := by
+  rw [exTunnelPorts6080_mode1234, exTunnelPorts6080_mode6080] at h1
+  rw [exTunnelPorts6080_mode6080] at h2
+  rcases h1 with hnone | hm1
+  · cases hnone
+  · injection hm1 with hm1'
+    injection h2 with hm2'
+    subst hm1' hm2'
+    simp
+
+#rfc_acceptance UdpTunnelCodec.tunnel_requirements_permitted_rfc
+  (witness := ⟨Unit, noRecvTunnels, (), exNet6, exRecv6, ⟨by decide +kernel, by decide +kernel⟩,
+    rfl, 53#u16, fun _ => rfl, trivial⟩)
+  (mutant datagram.zero_checksum_permitted := fun _ _ _ _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim Unit noRecvTunnels () exNet6 exRecv6
+      ⟨by decide +kernel, by decide +kernel⟩ rfl 53#u16 (fun _ => rfl)
+    rw [Result.ok.injEq] at hb
+    subst hb
+    obtain ⟨m, hm, -⟩ := hiff.1 rfl
+    cases hm)
+  (pin := 3307577988433525282)
+
+#rfc_acceptance UdpTunnelCodec.tunnel_recommendations_keepalive_rfc
+  (witness := ⟨Unit, exSendTunnels6080, (), exSendCtx6, slOf [], 0#usize, 1234#u16, 6080#u16,
+    sl exBlank, exTunnelSend6, exTunnelMode, fun _ => 1#u32,
+    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, rfl, rfl, rfl, rfl,
+    exTunnelPorts6080_mode6080, exTunnelPorts6080_mode6080,
+    ⟨rfl, fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩,
+    rfl, rfl, by decide +kernel, ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,
+    by decide +kernel, fun p => congrArg ok (exSendTunnels6080_mode p),
+    fun p => congrArg ok (exSendTunnels6080_mode p), exTunnelPorts6080_inj, trivial⟩)
+  (mutant datagram.write_recommended := fun _ _ _ _ _ _ o => ok (false, o))
+  (refutes := fun claim => by
+    obtain ⟨-, -, -, ⟨o0, hw0, -⟩, -⟩ := claim Unit exSendTunnels6080 () exSendCtx6 (slOf [])
+      0#usize 1234#u16 6080#u16 (sl exBlank) exTunnelSend6 exTunnelMode (fun _ => 1#u32)
+      ⟨by decide +kernel, by decide +kernel⟩ rfl rfl rfl rfl rfl rfl
+      exTunnelPorts6080_mode6080 exTunnelPorts6080_mode6080
+      ⟨rfl, fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩
+      rfl rfl (by decide +kernel) ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+      (by decide +kernel) (fun p => congrArg ok (exSendTunnels6080_mode p))
+      (fun p => congrArg ok (exSendTunnels6080_mode p)) exTunnelPorts6080_inj
+    rw [Result.ok.injEq, Prod.mk.injEq] at hw0
+    exact Bool.false_ne_true hw0.1)
+  (pin := 5864391123770765021)
+
+/-! The tunnel protocol's own requirements and keepalive recommendations
+(`UdpTunnelExtSpec`), covered over `datagram::zero_checksum_permitted`,
+`datagram::may_omit_checksum` and `datagram::write_recommended`. -/
 #rfc_coverage (spec := UdpTunnelExtSpec)
-  Udp.TunnelRequirements => not covered
-  Udp.TunnelRecommendations => not covered
+  Udp.TunnelRequirements => UdpTunnelCodec.tunnel_requirements_permitted_rfc
+  Udp.TunnelRecommendations => UdpTunnelCodec.tunnel_recommendations_keepalive_rfc
 
 end UdpAcceptance

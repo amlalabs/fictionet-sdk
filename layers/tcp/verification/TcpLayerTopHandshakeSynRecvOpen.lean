@@ -178,6 +178,8 @@ private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
       (TcpLayerAcceptable.sub0_spec c.incarnation.agreed.send_mss arrive.TIMESTAMPS_LEN)
     obtain ⟨congMss, congRun, _⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.sub0_spec c.incarnation.congestion.mss arrive.TIMESTAMPS_LEN)
+    obtain ⟨_, lowRun, -⟩ :=
+      TcpLayerCongestion.lowered_before_data_spec c.incarnation.congestion congMss
     have clamp (shift : U8) :
         (if shift > 14#u8 then ok 14#u8 else ok shift) =
           (ok (if shift > 14#u8 then 14#u8 else shift) : Result U8) := by
@@ -195,7 +197,7 @@ private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
       cases c.incarnation.agreed.stamps <;> cases TcpLayerUser.connSynTimestampOffer c <;>
         cases c.incarnation.agreed.scaling <;> cases windowScale <;>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.true_and, Bool.false_eq_true,
-          ↓reduceIte, capacity, shiftRun, sendRun, congRun, clamp] <;>
+          ↓reduceIte, capacity, shiftRun, sendRun, congRun, lowRun, clamp] <;>
         exact refreshed _
   · exact ⟨c, TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM c sg windowScale marked⟩
 

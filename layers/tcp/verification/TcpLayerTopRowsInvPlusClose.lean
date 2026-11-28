@@ -13,6 +13,7 @@ import TcpLayerTopCloseArriveClosingGoStep
 import TcpLayerTopCloseArriveClosingArms
 import TcpLayerTopCloseArriveClosingLastAck
 import TcpLayerTopHandshakeSynSentDue
+import TcpLayerTopRowDeferredOriginRx
 
 /-! # Carried row records across Phase 3 close-arrival transitions
 
@@ -551,7 +552,24 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by rw [hent, lastTextSendAt_snoc_received] at ht0; exact ht0))
       karn_after := karnAfter_snoc old.karn_after (fun _ => h4t) (by rw [stay.agreed]) stay.karn
-        stay.send_una stay.send_max hag hent (fun _ _ h => by cases h) }
+        stay.send_una stay.send_max hag hent (fun _ _ h => by cases h)
+      deferred_origin := fun _ =>
+        have hfh0 : row.retrans.first_handoff = .None := oldHandoff htw
+        DeferredOriginRowInv.of_timeWait
+          (by first | exact stay.state.trans htw | exact stay.state)
+          (by rw [stay.retrans]; exact hfh0)
+          (by
+            rw [hag, hent]
+            exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_none inc.agreed _ _
+              (old.deferred_origin h4t).syn_prefix_sync
+              (deferredRtoOrigin_snoc_received_none inc.agreed _ x m
+                (earliestOutstanding_none_of_idle inc.agreed _ hidle_p)
+                ((old.handoff_sync h4t huna_max).2 hfh0)))
+      una_since_far := fun _ hcase _ => by
+        rcases hcase with hflt | hd
+        · rw [stay.send_una, stay.send_max, huna_max] at hflt
+          exact absurd hflt (Nat.lt_irrefl _)
+        · rw [stay.retrans, oldHandoff htw] at hd; cases hd }
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
@@ -621,7 +639,10 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       synack_head := synackHead_of_tw (hst_eq.trans htw)
       shift_off := shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
         (by rw [stay.agreed]) (by rw [stay.agreed])
-      closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_tw stay.state
+      seat_reads := seatReads_of_tw stay.state
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1231,7 +1252,27 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
         (fun t0 ht0 => Or.inl (by
           rw [hent12, lastTextSendAt_snoc_sent_empty _ tx more htx_data,
             lastTextSendAt_snoc_received] at ht0
-          exact ht0)) }
+          exact ht0))
+      deferred_origin := fun _ =>
+        have hfh0 : row.retrans.first_handoff = .None := oldHandoff htw
+        have hdef1 : deferredRtoOrigin inc.agreed (entries inc.log ++ [.received x m]) = none :=
+          deferredRtoOrigin_snoc_received_none inc.agreed _ x m
+            (earliestOutstanding_none_of_idle inc.agreed _ hidle_p)
+            ((old.handoff_sync h4t huna_max).2 hfh0)
+        DeferredOriginRowInv.of_timeWait
+          (by first | exact R.state.trans htw | exact R.state)
+          (hhandoff.trans hfh0)
+          (by
+            rw [hag, hent12]
+            exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_none inc.agreed _ _
+              (TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_none inc.agreed _ _
+                (old.deferred_origin h4t).syn_prefix_sync hdef1)
+              (by rw [deferredRtoOrigin_snoc_sent]; exact hdef1))
+      una_since_far := fun _ hcase _ => by
+        rcases hcase with hflt | hd
+        · rw [R.send, huna_max] at hflt
+          exact absurd hflt (Nat.lt_irrefl _)
+        · rw [hhandoff, oldHandoff htw] at hd; cases hd }
 
 /-- `RowReads` preserved across `RestoreRow row c` and `rstInc inc x m tx more`
 (`TIME-WAIT` no-room `<RST>` reply). -/
@@ -1311,7 +1352,10 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       synack_head := synackHead_of_tw (hst_eq.trans htw)
       shift_off := shiftOff_of_same old.shift_off hst_eq
         (by rw [R.agreed]) (by rw [R.agreed])
-      closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_tw (hst_eq.trans htw)
+      seat_reads := seatReads_of_tw (hst_eq.trans htw)
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1440,93 +1484,18 @@ private theorem reopen_first_handoff_and_syn_window {B E : Type}
   rw [hrun] at actualRun
   obtain rfl := TcpLayerArrive.ok_inj actualRun
   unfold arrive.Conn.reopen_from_time_wait at hrun
-  obtain ⟨fresh, hFresh, hrun⟩ := TcpLayerArrive.bind_ok_inv hrun
-  have hFh0 : fresh.retrans.first_handoff = .None := by
-    unfold conn.Incarnation.EMPTY at hFresh
-    have hIw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-      unfold congestion.initial_window conn.DEFAULT_MSS_V4
-      have hLarge : ¬ (536#u64 > 2190#u64) := by decide
-      have hMedium : ¬ (536#u64 > 1095#u64) := by decide
-      simp only [hLarge, hMedium, ↓reduceIte]; rfl
-    have hMax : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-      unfold congestion.LARGEST_WINDOW; rfl
-    unfold congestion.Congestion.new at hFresh
-    rw [hIw, bind_ok, hMax, bind_ok, bind_ok] at hFresh
-    have hRtt : ∃ rtt, fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT = ok rtt := by
-      unfold fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT
-      simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-    obtain ⟨rtt, hRtt⟩ := hRtt
-    rw [hRtt, bind_ok] at hFresh
-    obtain rfl := Result.ok_injective hFresh.symm
-    simp [conn.RetransLimits.DEFAULT]
+  obtain ⟨_, _, hrun⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨accepted, hAcc, hRest⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' hRest
+  have firstHandoff := TcpLayerTopHandshakeConnOps.accept_syn_first_handoff_none hAcc
   unfold user.Conn.accept_syn at hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   simp only [lift, bind_ok] at hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨s1, hs1, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  have hs1_fh : s1.retrans.first_handoff = .None := by
-    unfold user.Conn.start_sending at hs1
-    obtain ⟨start, _, hseat, _⟩ := TcpLayerTopHandshakeConnSpecs.seat_iss_spec iR iM eR eM _ 0#u32
-    rw [hseat, bind_ok] at hs1
-    unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-    simp only [bind_ok, lwB.as_ref] at hs1
-    obtain ⟨_, hsh, _⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec
-      (Slice.len (lwB.view c.recv_buffer.storage))
-    rw [hsh, bind_ok] at hs1
-    obtain ⟨tc, htc, hcfg⟩ := TcpLayerAcceptable.ok_of_spec RttProofs.config_default_spec
-    rw [htc, bind_ok] at hs1
-    obtain ⟨t, ht, _⟩ := TcpLayerAcceptable.ok_of_spec
-      (RttProofs.tcp_new_spec tc (by rw [hcfg]; simp [RttSpec.Tcp.Config.Valid]))
-    rw [ht, bind_ok] at hs1
-    obtain ⟨cg, hcg, _⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec
-      conn.DEFAULT_MSS_V4 start .Partial (by simp [conn.DEFAULT_MSS_V4])
-    rw [hcg, bind_ok] at hs1
-    simp only [lift, bind_ok] at hs1
-    rw [TcpLayerTopHandshakeConnOps.settle_idle_spec, bind_ok] at hs1
-    obtain ⟨_, _, _, _, hsi, _⟩ := TcpLayerTopHandshakeConnSpecs.start_idle_spec iR iM eR eM _
-    rw [hsi, bind_ok] at hs1
-    obtain ⟨_, hm1, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec iR iM eR eM _
-    rw [hm1] at hs1
-    obtain rfl := Result.ok_injective hs1.symm
-    exact hFh0
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨s2, hs2, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  have hs2_fh : s2.retrans.first_handoff = s1.retrans.first_handoff := by
-    unfold arrive.Conn.agree at hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, hm2, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec iR iM eR eM _
-    rw [hm2] at hs2
-    obtain rfl := Result.ok_injective hs2.symm
-    rfl
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
+  iterate 10 (obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc)
   obtain ⟨s3, hs3, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  have keptHandoff : s3.retrans.first_handoff = s2.retrans.first_handoff := by
-    obtain ⟨_, hm3, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec iR iM eR eM _
-    rw [hm3] at hs3
-    obtain rfl := Result.ok_injective hs3.symm
-    rfl
   obtain ⟨s4, hs4, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   obtain ⟨edge, rfl⟩ := TcpLayerArrive.offer_syn_window_result iR iM eR eM _ s4 hs4
   obtain rfl := Result.ok_injective hAcc.symm
@@ -1544,7 +1513,7 @@ private theorem reopen_first_handoff_and_syn_window {B E : Type}
   rw [hs4] at offered
   have edgeEq : edge = edge' := congrArg (fun r : conn.Conn B E => r.recv.edge)
     (TcpLayerArrive.ok_inj offered)
-  refine ⟨keptHandoff.trans (hs2_fh.trans hs1_fh), ?_⟩
+  refine ⟨firstHandoff, ?_⟩
   change edge.val - s3.recv.next.val ≤ 65535
   rw [edgeEq]
   omega
@@ -1767,6 +1736,29 @@ theorem rowRecovery_tw_reopen
     hrtoEst
     hlastSend
     (karnAfter_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
+    (DeferredOriginRowInv.of_clear hhandoff
+      (Or.inl (by
+        first
+          | (rw [facts.timers]; done)
+          | (rw [facts.timers]; rfl)
+          | simp [facts.timers, conn.Timers.NONE]))
+      (by
+        intro pre hpre
+        rw [hent] at hpre
+        rcases prefix_snoc_cases hpre with hp | rfl
+        · obtain ⟨suf, hsuf⟩ := hp
+          have h := append_quiet_of_snoc (deferredRtoOrigin cNew.agreed)
+            (deferredRtoOrigin_snoc_quiet cNew.agreed) [] pre
+            (fun e he => hquiet0 e (by rw [← hsuf]; exact List.mem_append_left suf he))
+          rw [List.nil_append] at h
+          rw [h]
+          simp [deferredRtoOrigin, prefixes, prefixesAux]
+        · exact hdef))
+    (UnaSinceFar.of_disarmed (by
+      first
+        | (rw [facts.timers]; done)
+        | (rw [facts.timers]; rfl)
+        | simp [facts.timers, conn.Timers.NONE]))
 
 /-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window. It has not
 sent its SYN,ACK (SND.MAX = ISS), so `ecn_may_mark` does not apply yet. -/
@@ -1777,6 +1769,7 @@ theorem rowReads_tw_reopen
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends}
     {old : List (Ev Msg)} {y_syn : Rx} {m : RecvMore} {cNew : Inc Msg}
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
+    (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
     (window : c'.recv.edge.val - c'.recv.next.val ≤ 65535)
     (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
     RowReads c' cNew := by
@@ -1821,7 +1814,12 @@ theorem rowReads_tw_reopen
       shift_off := fun _ _ => by
         rw [facts.agreed_send_shift, facts.agreed_scaling]
         cases decoded.options.window_scale <;> simp
-      closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
+      seat_reads := seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
+      syn_recv_fresh := synRecvFresh_of_cong
+        ⟨facts.cong_mss, by rw [facts.cong_recovery]; intro h; cases h,
+          by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]⟩ }
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -1837,7 +1835,7 @@ theorem rowRecords_tw_reopen
     (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
     RowRecords lwE c' cNew :=
   ⟨rowRecovery_tw_reopen facts hhandoff hc hown,
-   rowReads_tw_reopen facts window hc hown,
+   rowReads_tw_reopen facts hhandoff window hc hown,
    rowPathCong_tw_reopen facts hc hown,
    rowSackCong_tw_reopen facts⟩
 
@@ -2071,6 +2069,24 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     unfold acksNew
     rw [hu, hu']
     exact lt32_ofNat hadv (by omega)
+  have hdef1o : deferredRtoOrigin inc.agreed (entries inc.log ++ [.received x m]) = none := by
+    have hafter_none : earliestOutstanding inc.agreed
+        (proj (entries inc.log ++ [.received x m])) = none := by
+      rw [proj_snoc_received]
+      exact earliestOutstanding_none_of_idle inc.agreed _ (hu'.trans hnxt'.symm)
+    unfold deferredRtoOrigin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    cases hb : earliestOutstanding inc.agreed (proj (entries inc.log)) with
+    | none => rw [hb] at hbefore_out; cases hbefore_out
+    | some _ => simp [hafter_none]
+  have hdef_snoco : ∀ tr e, Reaction e →
+      deferredRtoOrigin inc.agreed (tr ++ [e]) = deferredRtoOrigin inc.agreed tr := by
+    intro tr e hr
+    rcases hr with hq | ⟨_, _, rfl⟩
+    · exact deferredRtoOrigin_snoc_quiet inc.agreed tr e hq
+    · unfold deferredRtoOrigin
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   refine
     { newreno_sync := fun _ hsyn => by
         rw [hiss, hsmax] at hsyn
@@ -2204,7 +2220,18 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
                 unfold lastTextSendAt
                 rw [hp]
           rw [hlog', htx_es _ es hreact, lastTextSendAt_snoc_received] at ht0
-          exact ht0)) }
+          exact ht0))
+      deferred_origin := fun _ => DeferredOriginRowInv.of_timeWait htw hhandoff (by
+        rw [hag, hlog']
+        exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_append_none inc.agreed _ es
+          (TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_none inc.agreed _ _
+            (old.deferred_origin h4t).syn_prefix_sync hdef1o)
+          hdef1o (fun tr e he => hdef_snoco tr e (hreact e he)))
+      una_since_far := fun _ hcase _ => by
+        rcases hcase with hflt | hd
+        · rw [huna_max', hsmax] at hflt
+          exact absurd hflt (Nat.lt_irrefl _)
+        · rw [hhandoff] at hd; cases hd }
 
 /-- `RowReads` across `CLOSING -> TIME-WAIT` (`TwEntered`). Note `c'.probes_unanswered = 0#u8`
 follows from `heard` clearing `probes_unanswered` when `row.idle = .On`, and from
@@ -2288,7 +2315,10 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       syn_unseen := synUnseen_of_tw htw
       synack_head := synackHead_of_tw htw
       shift_off := hshift old.shift_off
-      closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_tw htw
+      seat_reads := seatReads_of_tw htw
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside

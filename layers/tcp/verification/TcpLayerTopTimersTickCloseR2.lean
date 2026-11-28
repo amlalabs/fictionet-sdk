@@ -386,7 +386,7 @@ theorem tick_row_r2_rel_with_timing_cs
           reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
           ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
           (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True)) →
+            (e'.ecnHoldExpiry? = none)) →
           (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
             (now.val : Rat) := by
         intro i x m hi ha hece hecn hred c hc hcwnd hno_te

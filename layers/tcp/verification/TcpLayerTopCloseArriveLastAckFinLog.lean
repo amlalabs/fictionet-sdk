@@ -148,14 +148,17 @@ private theorem headEs_quiet3 {M : Type} (t : Nat) (optRtt optUrg : Option Nat) 
       subst he; exact ⟨Or.inr (Or.inl ⟨t, _, rfl⟩), fun _ _ h => by cases h⟩
 
 private theorem congestionNow_append_noCong {M : Type} (tr es : List (Entry M))
-    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c) :
+    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c)
+    (hesr : ∀ e ∈ es, ∀ t c, e ≠ .idleRestart t c) :
     congestionNow (tr ++ es) = congestionNow tr := by
   induction es using List.reverseRecOn with
   | nil => simp
   | append_singleton es e ih =>
     rw [← List.append_assoc, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
-      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))]
+      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))
+      (hesr e (List.mem_append_right _ (List.mem_singleton_self e)))]
     exact ih (fun e' he' => hes e' (List.mem_append_left _ he'))
+      (fun e' he' => hesr e' (List.mem_append_left _ he'))
 
 private theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore) (t : Nat)
     (optRtt optUrg : Option Nat) :
@@ -163,12 +166,19 @@ private theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m 
   rw [show tr ++ Entry.received x m :: headEs t optRtt optUrg =
     (tr ++ [Entry.received x m]) ++ headEs t optRtt optUrg by simp,
     congestionNow_append_noCong, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong]
-  · intro t c h; cases h
-  · intro e he t' c h
-    subst h
-    have := headEs_noCong (M := M) t optRtt optUrg
-    rw [List.any_eq_false] at this
-    exact absurd rfl (this _ he)
+  all_goals first
+    | (intro t c h; cases h; done)
+    | (intro e he t' c h
+       subst h
+       have := headEs_noCong (M := M) t optRtt optUrg
+       rw [List.any_eq_false] at this
+       exact absurd rfl (this _ he))
+    | (intro e he t' c h
+       subst h
+       simp only [headEs, List.mem_append] at he
+       rcases he with he | he
+       · cases optRtt <;> simp [optEntry] at he
+       · cases optUrg <;> simp [optEntry] at he)
 
 private theorem takeWhile_length_le (p : α → Bool) (l : List α) (k : Nat) (e : α)
     (h : l[k]? = some e) (hp : p e = false) : (l.takeWhile p).length ≤ k := by
@@ -311,7 +321,7 @@ private def RepairAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Me
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
     (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -499,7 +509,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       reactionEnd tr i < tr.length →
       cubicOn tr = false →
       (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-        (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+        (match e' with | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False | _ => True)) →
       ∀ pc, congestionNow tr = some pc → c.cwnd ≤ pc.cwnd + c.smss)
     (hcong_lrec5 : ∀ t c, e = .congestion t c →
       ∀ i j s n x m, i < tr.length → tr[i]? = some (.received x m) → repairs a (tr.take i) x = true →
@@ -511,7 +521,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd tr i ≤ k →
              ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -704,6 +714,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
   · unfold KeepAliveOk; rw [forall_snoc]; refine ⟨hKeepAlive, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   · exact hCongRec.snoc_nonSend (nwr_ne_sent he) hcong_new
+      (fun _ _ h => by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h)
   · intro i j s n x m hij hi hj hss hocc
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_received he x m)
     have hlti : i < tr.length := by omega
@@ -814,16 +825,19 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       rw [reactionEnd_snoc_reaction_of_lt hlti (by omega), take_snoc_of_le (by omega)]
       exact hdt
     · intro i x m hi hact hece hecn hred c hcn hcw k t hik hk hno
-      obtain ⟨hltk, hk'⟩ := lt_length_of_getElem?_snoc_ne hk (nwr_ne_timer he t)
+      have hltk := ecnHoldExpiry_snoc_lt hk (by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
+      rw [getElem?_snoc_lt hltk] at hk
+      obtain ⟨expiry, found, isExpiry⟩ := Option.bind_eq_some_iff.mp hk
+      have nonReaction : expiry.isReaction = false := by cases expiry <;> cases isExpiry <;> rfl
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hecn hred hcn
       have hno' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) := by
+          (e'.ecnHoldExpiry? = none) := by
         intro j hj1 hj2 e' hj
         exact hno j hj1 hj2 e' (by rw [getElem?_snoc_lt (by omega)]; exact hj)
-      have hdt := hEceTimer.2 i x m hi hact hece hecn hred c hcn hcw k t hik hk' hno'
-      have hre_le_k : reactionEnd tr i ≤ k := reactionEnd_le_of_nonReaction hik hk' rfl
+      have hdt := hEceTimer.2 i x m hi hact hece hecn hred c hcn hcw k t hik hk hno'
+      have hre_le_k : reactionEnd tr i ≤ k := reactionEnd_le_of_nonReaction hik found nonReaction
       unfold rtoAtReaction at hdt ⊢
       rw [reactionEnd_snoc_reaction_of_lt hlti (by omega), take_snoc_of_le (by omega)]
       exact hdt
@@ -1042,7 +1056,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hcub hpc
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ j →
                  ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1064,7 +1078,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
           have hre_lt : reactionEnd (tr ++ [e]) i < (tr ++ [e]).length := by simp; omega
           obtain ⟨_, hre_lt_tr⟩ := reactionEnd_snoc_reaction_lt hlti hreact hre_lt
           have hmid' : ∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-              (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) := by
+              (match e' with | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False | _ => True) := by
             intro j hj1 hj2 e' hj
             have hm := hmid j hj1 hj2 e' (by rw [getElem?_snoc_lt hj2]; exact hj)
             cases e' <;> first | exact hm | trivial
@@ -1088,7 +1102,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         rw [hre_eq] at hmid ⊢
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1121,7 +1135,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         rw [hsub] at hmid ⊢
         have hmid_full : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1542,7 +1556,7 @@ def CongWitnessClauses {Message : Type} (lcfg : LocalConfig) (net : Network)
     reactionEnd tr3 i < tr3.length →
     cubicOn tr3 = false →
     (∀ j, i < j → j < tr3.length → ∀ e', tr3[j]? = some e' →
-      (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+      (match e' with | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False | _ => True)) →
     ∀ pc, congestionNow tr3 = some pc → cv.cwnd ≤ pc.cwnd + cv.smss) ∧
   (∀ i j s n x0 m0, i < tr3.length → tr3[i]? = some (.received x0 m0) → repairs a (tr3.take i) x0 = true →
     ∀ i', i < i' → i' < j → j < tr3.length → tr3[i']? = some (.sent s n) →
@@ -1553,7 +1567,7 @@ def CongWitnessClauses {Message : Type} (lcfg : LocalConfig) (net : Network)
       lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
     (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr3 i ≤ k →
            ∀ pc', congestionNow (tr3.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

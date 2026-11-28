@@ -80,13 +80,15 @@ theorem slotInv_ecn_release
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {w : U64}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w : U64}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hmax : row.send.una = row.send.max)
+    (deadlineSpec : deadline = seq.FAR ∨
+      deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val)
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
       { row with
-        incarnation.timers := { row.timers with retransmit := seq.FAR },
+        incarnation.timers := { row.timers with retransmit := deadline },
         incarnation.ecn := { row.ecn with timer_hold := false } } = ok r)
     (hw : w.val = min r.timers.retransmit.val
       (min r.timers.ack.val (min r.timers.time_wait.val
@@ -102,19 +104,19 @@ theorem slotInv_ecn_release
     (hrm' : ∀ mask : U8,
       r = { row with
         incarnation.cold_mask := mask,
-        incarnation.timers := { row.timers with retransmit := seq.FAR },
+        incarnation.timers := { row.timers with retransmit := deadline },
         incarnation.ecn := { row.ecn with timer_hold := false } } →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row)
         { r with incarnation.timers := { r.timers with wake := w } } inc') :
     SlotInv laws config key cs' (l ++ es) clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
     r = { row with
       incarnation.cold_mask := r.cold_mask,
-      incarnation.timers := { row.timers with retransmit := seq.FAR },
+      incarnation.timers := { row.timers with retransmit := deadline },
       incarnation.ecn := { row.ecn with timer_hold := false } } ∧
     (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { row with
-      incarnation.timers := { row.timers with retransmit := seq.FAR },
+      incarnation.timers := { row.timers with retransmit := deadline },
       incarnation.ecn := { row.ecn with timer_hold := false } }
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hm).2
   rw [hm] at hr
@@ -124,12 +126,12 @@ theorem slotInv_ecn_release
   set row' : conn.Conn Bf Rn :=
     { row with
       incarnation.cold_mask := mask,
-      incarnation.timers := { row.timers with retransmit := seq.FAR, wake := w },
+      incarnation.timers := { row.timers with retransmit := deadline, wake := w },
       incarnation.ecn := { row.ecn with timer_hold := false } } with hrow'
   have hbit' : (mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := hbit
   have hsound' : ColdMaskSound row' := hsound
-  have hw' : w.val = min seq.FAR.val (min row.timers.ack.val (min row.timers.time_wait.val
+  have hw' : w.val = min deadline.val (min row.timers.ack.val (min row.timers.time_wait.val
       (min row.timers.persist.val row.timers.idle.val))) := hw
   have hrm2 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row' inc' :=
     hrm
@@ -189,7 +191,14 @@ theorem slotInv_ecn_release
           ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
         simpa only [ReopenBody, hpair, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
           reportsOn, diffservNow, ttlNow, settingsNow, Settings.read, hsettings] using hb
-      rto_floor := fun _ _ hne => (hne rfl).elim
+      rto_floor := fun _ _ finite => by
+        rcases deadlineSpec with disabled | armed
+        · exact (finite disabled).elim
+        · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rtoMin, _, _,
+            began, _⟩ := hfr hft
+          refine ⟨row.retrans.una_since.val, began, ?_⟩
+          change min (row.retrans.una_since.val + max 1000 row.rtt.rto.val) seq.FAR.val ≤ deadline.val
+          rw [armed, Nat.max_eq_right rtoMin]
       persist_floor := fun _ _ => h.persist_floor inc hact0
       persist_at_una := fun _ _ => h.persist_at_una inc hact0
       time_wait_exact := fun inc0 ha => by

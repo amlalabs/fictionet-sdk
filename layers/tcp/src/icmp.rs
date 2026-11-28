@@ -256,7 +256,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.owes = true;
         }
         if mss < self.incarnation.congestion.mss {
-            self.incarnation.congestion.mss = mss;
+            if matches!(self.incarnation.state, State::SynReceived) {
+                self.incarnation.congestion = self.incarnation.congestion.lowered_before_data(mss);
+            } else {
+                self.incarnation.congestion.mss = mss;
+            }
         }
     }
 }

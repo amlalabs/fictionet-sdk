@@ -18,7 +18,7 @@ The facts about the old row `c` that the processed row's proofs
 for the processed row `c'` against the new last log
 `procInc inc (.received x m :: es)`:
 
-* `close_fin_flight`: on a CLOSING or LAST-ACK row our sent FIN is not yet
+* `close_fin_flight`: on a CLOSING, LAST-ACK or FIN-WAIT-1 row our sent FIN is not yet
   acknowledged and SND.MAX is just past it (`hfin_flight` of
   `close_go_state_fields`), from `RowsInv` and the endpoint trace of the
   record's last log (`TcpLayerTopCloseArriveFinAckRfc.fin_unacked_position`).
@@ -53,9 +53,10 @@ namespace TcpLayerTopCloseArriveClosingGoRest
 
 /-! ## Our FIN in flight -/
 
-/-- **Our FIN on a CLOSING or LAST-ACK row is in flight**: SND.UNA is at or
-below it and SND.MAX is just past it (RFC 9293 section 3.10.7.4: in these
-states our FIN went out and its acknowledgment ends them). -/
+/-- **Our FIN on a CLOSING, LAST-ACK or FIN-WAIT-1 row is in flight**: SND.UNA
+is at or below it and SND.MAX is just past it (RFC 9293 section 3.10.7.4: in
+these states our FIN, once sent, is not yet acknowledged; its acknowledgment
+ends them). -/
 theorem close_fin_flight {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -64,11 +65,11 @@ theorem close_fin_flight {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) :
+    (hst : c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .FinWait1) :
     ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
   intro at' hsent
-  have four : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have four : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, hfin_wf, _, _, _, _, _, _⟩ :=
     (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
@@ -1112,28 +1113,21 @@ handshake has settled its options, `AgreedOk` fixes the shift
 in force is the agreed one exactly when the peer's SYN offered it
 (`agreed_scaling_sync`), and zero otherwise, which is the row's (`ShiftOff`,
 `RowReads.shift_off`). -/
-theorem close_shift {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem snd_shift_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hlast : (cs nm).getLast? = some inc)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck)
+    (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
+    (hsyns : ourSyns inc.proto ≠ []) (hps : (peerSyn inc.proto).isSome = true)
     (hoff : TcpLayerTopRowReads.ShiftOff c) :
     sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val := by
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
-  have hnss : c.state ≠ .SynSent := by
-    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
-  have hph : phase inc.agreed inc.proto = .synchronized := by
-    rw [hm.phase_eq]; rcases hst with h | h <;> simp only [rowPhase, h]
   obtain ⟨net0, -, -, het0⟩ :=
     (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
   have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
-  have hsyns :=
-    TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvu hm.not_ended hph
-  have hps := TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hph
   have hhs : handshakeSeen inc.proto = true := by
     unfold handshakeSeen
     rw [hps]
@@ -1173,6 +1167,33 @@ theorem close_shift {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     | On =>
       rw [hsc.mp hscal]
       exact hag_snd
+
+#print axioms snd_shift_now
+
+/-- `snd_shift_now` on a CLOSING or LAST-ACK row: the log is synchronized, so
+it has our SYN and the peer's. -/
+theorem close_shift {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hlast : (cs nm).getLast? = some inc)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hst : c.state = .Closing ∨ c.state = .LastAck)
+    (hoff : TcpLayerTopRowReads.ShiftOff c) :
+    sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val := by
+  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hnss : c.state ≠ .SynSent := by
+    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+  have hph : phase inc.agreed inc.proto = .synchronized := by
+    rw [hm.phase_eq]; rcases hst with h | h <;> simp only [rowPhase, h]
+  obtain ⟨net0, -, -, het0⟩ :=
+    (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
+      inc.agreed inc.proto := het0.2.2.2.2.1
+  exact snd_shift_now hR hlast hm hft hnss
+    (TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvu hm.not_ended hph)
+    (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hph) hoff
 
 #print axioms close_shift
 
@@ -1286,7 +1307,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         have := env.iss_le_una
         omega
       · rw [← a_os, ← a_now]; exact t_os
-  have hfin_flight := close_fin_flight hR hRows hslot hcs_nm hmatch0 hst
+  have hfin_flight := close_fin_flight hR hRows hslot hcs_nm hmatch0 (hst.imp_right Or.inl)
   obtain ⟨f_smb, f_fp⟩ := close_go_fin_rows (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst
     hsyn hack hverd hgo hrun hnotw hsmb hfinpos hfin_flight
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc

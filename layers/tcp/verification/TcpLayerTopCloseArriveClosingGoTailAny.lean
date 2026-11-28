@@ -163,7 +163,9 @@ theorem aogw_go_tail_shape {B E : Type}
         c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       (c6.state ≠ .Closed → reply = .None ∧
-        c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes }) := by
+        c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } ∧
+        (c6.incarnation.ack_owed = true →
+          c'.incarnation.ack_owed = true ∧ c'.owes = true)) := by
   have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
   unfold arrive.Conn.arrive_open_general_with at h
   rw [has_rst, bind_ok, ite_f hr, hunsent] at h
@@ -262,19 +264,26 @@ theorem aogw_go_tail_shape {B E : Type}
     rw [hb9', ite_f hoff] at hc5
     exact (ok_inj hc5).symm
   · -- `self7`: an unacceptable segment owes an ACK; the row is otherwise kept.
-    have k7 : ∃ ao : Bool, c7 = { c6 with incarnation.ack_owed := ao } := by
+    have k7 : ∃ ao : Bool, c7 = { c6 with incarnation.ack_owed := ao } ∧
+        (c6.incarnation.ack_owed = true → ao = true) := by
       cases hA : isAcc
       · rw [ite_f hA] at hc7
         obtain ⟨⟨s1, b10⟩, hs1, hc7⟩ := bind_ok_inv hc7
         obtain ⟨rfl, hb10⟩ := state_match_eq c6 s1 b10 hs1
         try simp only [uncurry_apply_pair] at hc7
-        obtain ⟨b11, -, hc7⟩ := bind_ok_inv hc7
+        obtain ⟨b11, hb11, hc7⟩ := bind_ok_inv hc7
         obtain rfl := ok_inj hc7
-        exact ⟨b11, rfl⟩
+        refine ⟨b11, rfl, fun hao => ?_⟩
+        -- `b11` is the kept `ack_owed` on a CLOSED row and `true` otherwise.
+        cases b10
+        · rw [ite_f rfl] at hb11
+          exact (ok_inj hb11).symm
+        · rw [ite_t rfl] at hb11
+          exact (ok_inj hb11).symm.trans hao
       · rw [ite_t hA] at hc7
         obtain rfl := ok_inj hc7
-        exact ⟨c6.incarnation.ack_owed, rfl⟩
-    obtain ⟨ao, hk7⟩ := k7
+        exact ⟨c6.incarnation.ack_owed, rfl, fun h => h⟩
+    obtain ⟨ao, hk7, hao7⟩ := k7
     obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv hrest
     try simp only [uncurry_apply_pair] at h
     obtain ⟨rfl, hb10⟩ := state_match_eq c7 s1 b10 hs1
@@ -294,11 +303,15 @@ theorem aogw_go_tail_shape {B E : Type}
       obtain ⟨rfl, -⟩ := ka_match_eq c7 ka b13 hka
       split at h
       · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr1.symm, ?_⟩
-        rw [← hr2, hk7]
-      · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr1.symm, ?_⟩
-        rw [← hr2, hk7]
+        refine ⟨hr1.symm, ?_, fun hao => ⟨?_, ?_⟩⟩
+        · rw [← hr2, hk7]
+        · rw [← hr2, hk7]; exact hao7 hao
+        · rw [← hr2]
+      · rename_i hcond
+        obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
+        refine ⟨hr1.symm, ?_, fun hao => absurd ?_ hcond⟩
+        · rw [← hr2, hk7]
+        · rw [hk7]; simp [hao7 hao]
     · exact absurd (hb10.mp hb) hncl7
 
 #print axioms aogw_go_tail_shape
@@ -833,7 +846,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     · exact ⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hnc6 : c6.state ≠ .Closed := by
     rw [k65.1, k52.1]; rcases hst2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hreply, hc'⟩ := htail hnc6
+  obtain ⟨hreply, hc', -⟩ := htail hnc6
   have kc : c'.state = c6.state ∧ c'.now = c6.now ∧ c'.rtt = c6.rtt ∧ c'.retrans = c6.retrans ∧
       c'.outstanding_since = c6.outstanding_since ∧ c'.reopen = c6.reopen ∧ c'.send = c6.send ∧
       c'.agreed = c6.agreed ∧ c'.idle = c6.idle ∧ c'.keep_alive_ms = c6.keep_alive_ms ∧

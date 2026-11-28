@@ -413,6 +413,10 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         have hm := List.mem_reverse.mp he
         cases e with
         | congestion t0 c0 => exact absurd rfl (htake_no_cg _ hm t0 c0)
+        | idleRestart t0 c0 =>
+          exfalso
+          have hm' := List.mem_of_mem_take hm
+          cases rtt <;> cases urg <;> simp [suf, estBurst] at hm'
         | _ => rfl)]
       simpa using hc0
   have htriv_suf : ∀ {P : List (Entry M) × Entry M → Prop},
@@ -635,7 +639,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     -- CongestionRecordsOk
     · let pre := (tr ++ [Entry.received x m]) ++
           (match rtt with | none => [] | some r => [.rtt x.t r])
-      have hpre : CongestionRecordsOk (cfgOf secret) net a pre := by
+      have hpre : CongestionRecordsOk (cfgOf secret) cfg.rto net a pre := by
         have received := hCongRec.snoc_nonSend_nonRecord (e := Entry.received x m)
           (fun _ _ h => nomatch h) (fun _ _ h => nomatch h)
         cases rtt with
@@ -722,9 +726,9 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           hEceTim.1 i x0 m0 hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_append_lt (by omega)],
           by rwa [hrto_re_eq i hilt]⟩
-      · have hklt := lt_of_getElem?_append_not_mem hk (hmisc.2.2.2.2.1 tk)
-        have hilt : i < tr.length := by omega
-        rw [take_append_le tr suf (by omega), hno_cong i] at hcv
+      · have hilt : i ≤ tr.length := by
+          rcases hrx_idx i x0 m0 hi with before | ⟨atHead, _, _⟩ <;> omega
+        rw [take_append_le tr suf hilt, hno_cong i] at hcv
         cases hcv
     -- EcnResponseOk
     · intro i x0 m0 pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata

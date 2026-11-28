@@ -703,7 +703,7 @@ def m8NegTr : List (Entry Unit) :=
 theorem claude_m8_pos :
     earliestOutstanding agreed (proj (m8PosTr.take 6)) = none ∧
     CongestionStepOk agreed (m8PosTr.take 7) (some m8CwndHighSst) m8CwndHighSst ∧
-    CongestionRecordsOk exWireConfig net agreed m8PosTr := by
+    CongestionRecordsOk exWireConfig rtoStd net agreed m8PosTr := by
   refine ⟨by decide +kernel, ?_, ?_, ?_, ?_, ?_⟩
   · unfold CongestionStepOk
     rw [show lastTrigger (m8PosTr.take 7) = some (6, .timerExpired 1020) from rfl]
@@ -2083,5 +2083,71 @@ theorem start_active_open_syn_pos_neg :
 #print axioms start_zero_mss_action_pos_neg
 #print axioms start_timestamp_offer_pos_neg
 #print axioms start_active_open_syn_pos_neg
+
+/-! ## Restart after idle (RFC 5681 §4.1) is its own record -/
+
+def irCwndBig : CongestionVars := { cwnd := 14600, ssthresh := 65535, smss := 1460 }
+def irRestart : CongestionVars := { cwnd := 4380, ssthresh := 65535, smss := 1460 }
+def irAfter : CongestionVars := { cwnd := 2920, ssthresh := 2920, smss := 1460 }
+def irQuench : IcmpError Unit := mkIcmp false 4 0 (some 1001)
+
+/-- The Source Quench run (layers/tcp/tests/idle_restart_after_trigger.rs): data
+sent at 12, an IPv4 Source Quench at 5000 that changes nothing, then the
+restart before the next transmission. -/
+def irQuenchTr : List (Entry Unit) :=
+  [.sent ecnSyn (sMore), .received ecnSynAck (rMore), .sent ecnAck (sMore),
+   .congestion 11 irCwndBig, .sent r3c8D1 (sMore), .icmp 5000 irQuench]
+
+/-- A retransmission timeout with data outstanding, then a restart after idle
+before any record answers the timeout. -/
+def irTimerTr : List (Entry Unit) :=
+  [.sent ecnSyn (sMore), .received ecnSynAck (rMore), .sent ecnAck (sMore),
+   .congestion 11 irCwndBig, .sent r3c8D1 (sMore), .timerExpired 2000,
+   .idleRestart 2000 irRestart]
+
+/-- **Idle restart positive:** right after a Source Quench (the last trigger),
+the restart lowering cwnd to RW = min(IW, cwnd) with ssthresh kept is a valid
+`.idleRestart` record (`IdleRestartStepOk`), while as a `.congestion` record
+it would answer the quench, whose rule keeps cwnd (RFC 9293 §3.9.2.2,
+MUST-55). -/
+theorem idle_restart_after_source_quench_pos :
+    lastTrigger irQuenchTr = some (5, .icmp 5000 irQuench) ∧ irQuench.sourceQuench = true ∧
+    IdleRestartStepOk rtoStd agreed irQuenchTr 5000 irRestart ∧
+    ¬ CongestionStepOk agreed irQuenchTr (some irCwndBig) irRestart := by
+  refine ⟨rfl, by decide +kernel, ⟨irCwndBig, rfl, by decide, rfl, rfl, ?_⟩, ?_⟩
+  · intro t0 ht0
+    rw [show ((txs (proj irQuenchTr)).filter (fun x => !x.seg.data.isEmpty)).getLast?.map (·.t) =
+        some 12 from by decide +kernel] at ht0
+    cases ht0
+    decide +kernel
+  · unfold CongestionStepOk
+    rw [show lastTrigger irQuenchTr = some (5, .icmp 5000 irQuench) from rfl]
+    dsimp only
+    decide +kernel
+
+/-- **Idle restart negative:** a restart after idle answers no trigger. After a
+retransmission timeout with data outstanding and a restart, the next record
+still answers the timeout, so cwnd above one segment is rejected (RFC 5681
+§3.1: "cwnd MUST be set to no more than the loss window"). Had the restart
+been a `.congestion` record, it would have answered the timeout and the same
+record would pass. -/
+theorem idle_restart_keeps_pending_timeout_neg :
+    lastTrigger irTimerTr = some (5, .timerExpired 2000) ∧
+    ¬ CongestionStepOk agreed irTimerTr (some irRestart) irAfter ∧
+    CongestionStepOk agreed (irTimerTr.dropLast ++ [.congestion 2000 irRestart]) (some irRestart)
+      irAfter := by
+  refine ⟨rfl, ?_, ?_⟩
+  · unfold CongestionStepOk
+    rw [show lastTrigger irTimerTr = some (5, .timerExpired 2000) from rfl]
+    dsimp only
+    decide +kernel
+  · unfold CongestionStepOk
+    rw [show lastTrigger (irTimerTr.dropLast ++ [.congestion 2000 irRestart]) =
+        some (5, .timerExpired 2000) from rfl]
+    dsimp only
+    decide +kernel
+
+#print axioms idle_restart_after_source_quench_pos
+#print axioms idle_restart_keeps_pending_timeout_neg
 
 end TcpProtoSpec.TcpAuditClaudeWitnesses

@@ -353,7 +353,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           (fun e he s n h => by subst h; simp at he)))
       refine ⟨recover, flight, lo, hi, budget, fun hpos => ⟨(last hpos).1, ?_⟩, ?_⟩
       · exact Eq.mpr hLast (last hpos).2
-      · rintro _ _ _ _ _ _ _ ⟨y, hlo, hhi, _⟩ _
+      · rintro _ _ _ _ _ _ _ _ ⟨y, hlo, hhi, _⟩ _
         exact (noOutstanding y (hRuna.symm ▸ hlo) hhi).elim
     · exact hiff38
     · intro r hr

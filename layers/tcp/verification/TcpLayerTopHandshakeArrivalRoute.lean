@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeArriveListenSyn
+import TcpLayerTopRowsInvPlusArrive
 import TcpLayerTopHandshakeArriveDiscarded
 import TcpLayerTopHandshakeArriveIcmpEnd
 import TcpLayerTopHandshakeListenBackpressure
@@ -250,7 +251,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded)
-    (rel : TcpTopRel mem laws config key host log events)
+    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key host log events)
     (phase : IsPhase1Arrival mem host (.Upward (.Transport proto dg)))
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
@@ -277,6 +278,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
       SlotSome mem host slot row → row.state = .SynReceived →
       ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) := by
+  have rel := carried.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
     synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
       arrive_transport_setup mem proto dg events
@@ -323,9 +325,9 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
       let f := Flags.ofNat decoded.fields.flags.val
       by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true
       · by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded
-        · exact TcpLayerTopHandshakeArriveListenSyn.arrive_transport_listen_syn_decoded now proto dg
-            rel addresses network datagram synsRead decode ignored find selected state
-            unicast pure.1 pure.2.1 pure.2.2 usable
+        · exact (TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus now proto dg src dst net
+            bytes decoded sy slot row carried addresses network datagram decode unicast synsRead
+            ignored find selected state pure.1 pure.2.1 pure.2.2 usable).toArriveObl
         · by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
           · obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
             have port := (selected_listener_dispatch src dst net _ _ slot row network find selected state reads rows).1
@@ -480,12 +482,12 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
   | Upward up =>
     cases up with
     | Error protocol error =>
-      exact TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_impl now protocol error carried
+      exact (TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now protocol error carried).toArriveObl
     | Transport protocol datagram =>
       refine arrive_transport_of_decoded now protocol datagram rel ?_
       intro src dst net bytes decoded addresses network data decode unicast
       exact arrive_phase_one_transport_decoded now protocol datagram src dst net bytes decoded
-        rel phase addresses network data decode unicast prepare listenerTimestamp
+        carried phase addresses network data decode unicast prepare listenerTimestamp
         (synSent protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
         (synReceived protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
 

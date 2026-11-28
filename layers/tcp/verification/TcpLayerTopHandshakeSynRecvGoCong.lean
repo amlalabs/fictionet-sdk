@@ -14,19 +14,14 @@ SND.UNA reaches it.
 In SYN-RECEIVED nothing but our SYN,ACK has been sent (SND.MAX <= ISS + 1,
 `RowReads.synrecv_max`), so the ACK that establishes the connection covers
 everything sent: SND.UNA = SND.MAX = ISS + 1 after it. What `cong_sync` needs
-of the row before that ACK is `SynRecvFresh`:
+of the row and log before that ACK:
 
-* no `lossDetected` entry on the log (`no_loss`). A congestion entry may be
-  there: an RTO of our SYN,ACK logs one (`timerExpired`, then `congestion`);
-* the congestion SMSS is the effective send MSS (`mss_eq`): `agree`
-  (`arrive.rs`, the SYN of the peer) and `accept_syn` open the congestion
-  state with the send MSS, and the two later writes in SYN-RECEIVED lower both
-  together (`path_mtu`, `icmp.rs`; `crossing_syn_ack`, `arrive.rs`, the
-  Timestamps of a crossed SYN,ACK);
-* no fast recovery (`not_fast`), no duplicate ACK counted (`dup_zero`) and no
-  previous loss window (`prev_loss_zero`): in SYN-RECEIVED an ACK at or below
-  SND.UNA is answered with a reset (`arrive_ack_with`), so `duplicate` never
-  runs, and only fast recovery opens a previous loss window.
+* no `lossDetected` entry on the log (`noLoss`,
+  `TcpLayerTopDataGeneralGoReactInputs.noLoss_before_establishment`: the first
+  loss would need a congestion record on the unestablished log);
+* the row's `TcpLayerTopRowReads.SynRecvCong` (`RowReads.syn_recv_fresh`): the
+  congestion SMSS is the effective send MSS (`mss_eq`), no fast recovery
+  (`not_fast`) and no previous loss window (`prev_loss_zero`).
 
 The post-RTO RecoveryPoint (an RTO of our SYN or SYN,ACK) is ISS + 1 or none:
 that follows from `RowRecovery.rto_sync` with SND.UNA = ISS and
@@ -62,16 +57,6 @@ open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-
-/-- A SYN-RECEIVED row before the ACK of our SYN,ACK: no loss entry on the
-log, the congestion SMSS the send MSS, no fast recovery, no duplicate ACK
-counted and no previous loss window. -/
-structure SynRecvFresh (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
-  no_loss : ∀ e ∈ entries inc.log, ∀ t y, e ≠ Entry.lossDetected t y
-  mss_eq : row.congestion.mss = row.agreed.send_mss
-  not_fast : row.congestion.recovery ≠ .Fast
-  dup_zero : row.congestion.duplicate_acks = 0#u64
-  prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
 
 /-- What the ACK stage of the processed SYN-RECEIVED row leaves of the
 congestion state of the old row `c`. -/
@@ -375,7 +360,7 @@ duplicate ACK is counted, no recovery latched, no loss episode or previous
 loss window on the log, and the post-RTO RecoveryPoint (ISS + 1, if any) is
 reached. The SMSS is the send MSS the old row's `agreed_sync` bounds; the
 congestion record is the processed row's state. `hm`, `hrec` and `fresh` are
-the old row's; `hk_*`, `hagreed` and `hends` are `SynRecvGoKeep`'s; `nat` is
+the old row's, `noLoss` the old log's; `hk_*`, `hagreed` and `hends` are `SynRecvGoKeep`'s; `nat` is
 the ACK stage's. -/
 theorem synRecv_go_cong_sync
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -383,7 +368,8 @@ theorem synRecv_go_cong_sync
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
-    (hst : c.state = .SynReceived) (fresh : SynRecvFresh c inc)
+    (hst : c.state = .SynReceived) (fresh : TcpLayerTopRowReads.SynRecvCong c)
+    (noLoss : ∀ e ∈ entries inc.log, ∀ t y, e ≠ Entry.lossDetected t y)
     (hui : c.send.una = c.send.iss) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = true)
@@ -442,7 +428,7 @@ theorem synRecv_go_cong_sync
   have hnoloss1 : ∀ e ∈ tr ++ [Entry.received x m], ∀ ti y, e ≠ Entry.lossDetected ti y := by
     intro e he ti y
     rcases List.mem_append.mp he with he | he
-    · exact fresh.no_loss e he ti y
+    · exact noLoss e he ti y
     · rw [List.mem_singleton] at he; subst he; intro h; cases h
   have hnoloss' : ∀ e ∈ (tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv],
       ∀ ti y, e ≠ Entry.lossDetected ti y := by
@@ -534,7 +520,7 @@ run of the ACK that establishes the connection (`arrive_ack_with` is
 after it (`open_tail_shape`, which keeps the congestion and cold send state)
 leave SMSS, no duplicate ACK counted, no fast recovery and the previous loss
 window's end of the old row. The premises are `synRecv_go_send`'s, the old
-row's `SynRecvFresh.not_fast` and `prev_loss_zero`, SND.UNA = ISS and
+row's `SynRecvCong.not_fast` and `prev_loss_zero`, SND.UNA = ISS and
 `RowReads.synrecv_max`. -/
 theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}

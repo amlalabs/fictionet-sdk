@@ -12,6 +12,7 @@ import TcpLayerTopFrame
 import TcpLayerTopCloseLog
 import TcpLayerTier1
 import Endpoints
+import TcpProtoSpec.Replies
 import TcpProtoSpec.Progress
 
 /-! # Active-Emit Discharges for `Layer.emit` on `Prepared.Row`
@@ -61,10 +62,8 @@ and `RowReads` preservation across a prepared-row `Layer.emit` step:
      `retrans_timer_ge_lastSend_after_emit`;
    - `tx_tos_ect_iff`, `ecn_sync_after_emit` (all 11 `RowMatchesInc.ecn_sync` conjuncts).
 
-6. **Section 6 (`owed_sync`, `cong_sync`, `SendRules` Wire Core, `RowReads`, & Obstruction Witness):**
-   - `owed_sync_after_emit` plus formal counterexample witness
-     `owed_sync_synAck_then_ack_obstruction` showing `owedStep` on `[.synAck, .ackData]`
-     retains `.ackData` when a `SYN-ACK` clears `ack_owed`;
+6. **Section 6 (`owed_sync`, `cong_sync`, `SendRules` Wire Core, and `RowReads`):**
+   - `owed_sync_after_emit` derives queue order and covered ACKs from a valid send;
    - `cong_sync_preserved_after_emit`: all preserved `RowMatchesInc.cong_sync` clauses
      (including `rowPreviousLoss`, `rowAvoidanceHistory`, `rowRepairHistory`, and
      `RoundSync` outside active episode data sends);
@@ -4100,7 +4099,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
           reducedThisWindow inc2.agreed (tr.take i) = false →
           ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
           (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-            match e' with | .timerExpired _ => False | _ => True) →
+            e'.ecnHoldExpiry? = none) →
           row'.ecn.timer_hold = true ∧
           (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc2.agreed tr i ≤
             (row'.timers.retransmit.val : Rat)) ∧
@@ -4326,28 +4325,25 @@ private theorem owedStep_sent_no_rst (a : Agreed) (o : List Reply) (p : List Eve
       | r :: rest => rest.filter (fun q => !r.coalesces tx.seg q) := by
   unfold TcpProtoSpec.owedStep; dsimp only; rw [hno_rst]; rfl
 
-/-- **`RowMatchesInc.owed_sync` discharge** across a non-RST `Layer.emit`:
-holds whenever `owedReplies` has no `.ack`/`.ackData` queued behind a `.synAck` head
-(and no second `.synAck` when `send.next` advances from `send.iss`). -/
+/-- A valid non-RST send answers the queue head. A SYN-ACK covers each
+ordinary ACK behind it because its wire acknowledgment is RCV.NXT. -/
 theorem owed_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
-    {inc : Inc Msg} {tx : Tx} {more : SendMore}
+    {inc : Inc Msg} {tx : Tx} {more : SendMore} {net : Network} {cfg : LocalConfig}
     (hft : HasFourTuple row.state)
     (hrm0 : RowMatchesInc lwB lwE l nm row inc)
-    (hcore : SentCorePreserved row row')
     (hno_rst : tx.seg.header.flags.rst = false)
-    (hno_ack_after_synAck : ∀ rest, owedReplies inc.agreed inc.proto = .synAck :: rest →
-      (∀ r ∈ rest, r = .synAck → row'.send.next = row'.send.iss) ∧
-      (row'.ack_owed = false → ∀ r ∈ rest, r.isAck = false))
-    (hno_synAck_after_ack : ∀ r0 rest, owedReplies inc.agreed inc.proto = r0 :: rest →
-      r0.isAck = true → ∀ r ∈ rest, r = .synAck → row'.send.next = row'.send.iss) :
+    (valid : ∀ pe ∈ withPrefix (inc.proto ++ [.sent tx]), EventOk net cfg inc.agreed pe)
+    (wireAck : tx.seg.header.flags.ack = true →
+      tx.seg.header.ack = UInt32.ofNat row.recv.next.val) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       ∀ r ∈ owedReplies inc2.agreed inc2.proto,
-        (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true) ∨
+        (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true ∧
+          le32 n (UInt32.ofNat row'.recv.edge.val) = true) ∨
         (r = .ackData ∧ row'.ack_owed = true) ∨
         (r = .synAck ∧ row'.send.next = row'.send.iss) := by
   intro inc2 _ r hr
@@ -4355,56 +4351,45 @@ theorem owed_sync_after_emit {Bf Rn : Type}
   have hag2 : inc2.agreed = inc.agreed := rfl
   rw [hproto2, hag2, TcpLayerTopTimersSendRfc.owedReplies_snoc_sent,
     owedStep_sent_no_rst _ _ _ _ hno_rst] at hr
+  have validPre : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe := fun pe mem =>
+    valid pe (by rw [TcpProtoSpec.HostCalls.Uniq.withPrefix_snoc]; exact List.mem_append_left _ mem)
+  have sentOk : SendOk net cfg inc.agreed inc.proto tx :=
+    (valid (inc.proto, .sent tx) (by rw [TcpProtoSpec.HostCalls.Uniq.withPrefix_snoc]; simp)).2.2.2.2.2.2
+  have ordered := TcpProtoSpec.Replies.owedSynAck_ordered inc.proto validPre
+  have disjoint := (TcpProtoSpec.Replies.owedHandshakeReplies_disjoint inc.proto validPre).2
   cases ho : owedReplies inc.agreed inc.proto with
   | nil => rw [ho] at hr; cases hr
-  | cons r0 rest =>
-    rw [ho] at hr
+  | cons head rest =>
+    rw [ho] at hr ordered
     dsimp only at hr
-    have hnrst0 : ∀ o, Reply.rst o ∉ owedReplies inc.agreed inc.proto := hrm0.no_owed_rst
-    have hrn_eq : row'.recv.next = row.recv.next := hcore.recv_next_eq
-    cases hr0 : r0 with
-    | rst o =>
-      exact absurd (ho ▸ hr0 ▸ List.mem_cons_self) (hnrst0 o)
-    | ack n0 =>
-      simp only [hr0, Reply.coalesces] at hr
-      obtain ⟨hmem, hnotAck⟩ := List.mem_filter.mp hr
-      have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hmem)
-      rcases hr_old with ⟨n, rfl, _, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
-      · exact Bool.noConfusion hnotAck
-      · exact Bool.noConfusion hnotAck
-      · exact Or.inr (Or.inr ⟨rfl, hno_synAck_after_ack r0 rest (ho.trans (by rw [hr0])) (by rw [hr0]; rfl) .synAck hmem rfl⟩)
-    | ackData =>
-      simp only [hr0, Reply.coalesces] at hr
-      obtain ⟨hmem, hnotAck⟩ := List.mem_filter.mp hr
-      have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hmem)
-      rcases hr_old with ⟨n, rfl, _, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
-      · exact Bool.noConfusion hnotAck
-      · exact Bool.noConfusion hnotAck
-      · exact Or.inr (Or.inr ⟨rfl, hno_synAck_after_ack r0 rest (ho.trans (by rw [hr0])) (by rw [hr0]; rfl) .synAck hmem rfl⟩)
+    have notReset : ∀ o, Reply.rst o ∉ head :: rest := by
+      rw [← ho]
+      exact hrm0.no_owed_rst
+    have noSynAck : Reply.synAck ∉ rest := by
+      intro mem
+      obtain ⟨seg, eq⟩ := (List.pairwise_cons.mp ordered).1 .synAck mem rfl
+      exact notReset seg (eq ▸ List.mem_cons_self)
+    obtain ⟨mem, kept⟩ := List.mem_filter.mp hr
+    have old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ mem)
+    cases head with
+    | rst seg => exact False.elim (notReset seg List.mem_cons_self)
+    | ack n0 | ackData =>
+      rcases old with ⟨n, rfl, _, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
+      · exact Bool.noConfusion kept
+      · exact Bool.noConfusion kept
+      · exact False.elim (noSynAck mem)
     | synAck =>
-      obtain ⟨hr, _⟩ := List.mem_filter.mp hr
-      obtain ⟨hsyn_ok, hack_ok⟩ := hno_ack_after_synAck rest (ho.trans (by rw [hr0]))
-      have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hr)
-      rcases hr_old with ⟨n, rfl, _, hle⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
-      · cases hao' : row'.ack_owed with
-        | true => exact Or.inl ⟨n, rfl, rfl, by rw [hrn_eq]; exact hle⟩
-        | false =>
-          have hbad := hack_ok hao' (.ack n) hr
-          exact Bool.noConfusion hbad
-      · cases hao' : row'.ack_owed with
-        | true => exact Or.inr (Or.inl ⟨rfl, rfl⟩)
-        | false =>
-          have hbad := hack_ok hao' .ackData hr
-          exact Bool.noConfusion hbad
-      · exact Or.inr (Or.inr ⟨rfl, hsyn_ok .synAck hr rfl⟩)
-
-/-- A SYN-ACK can cover ordinary ACKs. The ACK completing an active open
-has its own sequence rule, so a queue `[.synAck, .ackData]` still retains
-`.ackData` after the SYN-ACK is sent. -/
-theorem owed_sync_synAck_then_ack_obstruction (a : Agreed) (p : List Event) (tx : Tx)
-    (hno_rst : tx.seg.header.flags.rst = false) :
-    TcpProtoSpec.owedStep a [.synAck, .ackData] (p, .sent tx) = [.ackData] := by
-  rw [owedStep_sent_no_rst a [.synAck, .ackData] p tx hno_rst]; rfl
+      rcases old with ⟨n, rfl, _, covers⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
+      · have reply := sentOk.2.1.2.2.1
+        rw [ho] at reply
+        rcases reply with ⟨syn, ack, _, fin⟩ | ⟨rst, _⟩ | ⟨rst, _⟩
+        · simp [Reply.coalesces, syn, ack, hno_rst, fin, wireAck ack, covers] at kept
+        · rw [hno_rst] at rst
+          cases rst
+        · rw [hno_rst] at rst
+          cases rst
+      · exact False.elim (disjoint (ho ▸ List.mem_cons_self) (ho ▸ List.mem_cons_of_mem _ mem))
+      · exact False.elim (noSynAck mem)
 
 /-- **`RowMatchesInc.cong_sync` preservation** across `Layer.emit`
 (covers all 11 conjuncts of `cong_sync`, including `congestionNow`, `mss` bounds, `dupAcks`,
@@ -4628,7 +4613,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep
     have hprem0 : ∀ k, i < k → k < (entries inc.log).length → ∀ e', (entries inc.log)[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd (entries inc.log) i ≤ k →
              ∀ pc', congestionNow ((entries inc.log).take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -5005,7 +4990,12 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfour_back : HasFourTuple row'.state → HasFourTuple row.state)
     (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
-    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row') :
+    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
+    (hrst : tx.seg.header.flags.rst = false)
+    (hseat : TcpLayerTopRowReads.SeatReads row')
+    (hcong_keep : row'.state = .SynReceived →
+      row'.congestion.mss = row.congestion.mss ∧
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5119,7 +5109,27 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         exact TcpLayerTopRowSynUnacked.head_snoc_sent
           (hrr0.synack_head (hfour_back four) (htw_back ntw))
       shift_off := hshift_off
-      closing_no_text := hclosing_no_text }
+      closing_no_text := hclosing_no_text
+      synack_ack := fun st _ hm => by
+        have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
+        have ntw' : row'.state ≠ .TimeWait := by
+          rcases st with e | e | e <;> rw [e] <;> exact conn.State.noConfusion
+        rw [hag2, hproto2] at hm
+        exact absurd hm (TcpLayerTopRowSynUnacked.notMem_snoc_sent hrst
+          (hrr0.synack_head (hfour_back four') (htw_back ntw')))
+      seat_reads := hseat
+      syn_recv_fresh := fun hsr' => by
+        have hsr0 := hst_synRecv hsr'
+        obtain ⟨hmss, hprev⟩ := hcong_keep hsr'
+        have h0 := hrr0.syn_recv_fresh hsr0
+        refine ⟨?_, ?_, ?_⟩
+        · change row'.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
+          rw [hcore.agreed_eq]
+          exact hmss.trans h0.mss_eq
+        · change row'.incarnation.congestion.recovery ≠ .Fast
+          rw [hcur.recovery]
+          exact h0.not_fast
+        · rw [hprev]; exact h0.prev_loss_zero }
 
 end OwedCongSendRulesAndRowReads
 
@@ -5162,7 +5172,6 @@ end OwedCongSendRulesAndRowReads
 #print axioms tx_tos_ect_iff
 #print axioms ecn_sync_after_emit
 #print axioms owed_sync_after_emit
-#print axioms owed_sync_synAck_then_ack_obstruction
 #print axioms cong_sync_preserved_after_emit
 #print axioms sendRules_wire_options_and_ecn
 #print axioms rowReads_after_emit_of_core

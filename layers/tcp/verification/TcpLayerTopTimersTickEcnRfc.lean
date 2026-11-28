@@ -1,3 +1,5 @@
+import TcpLayerTopDataReclaim
+import TcpLayerTopDataRfcTick
 import TcpLayerTopTimersTickShared
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopTimersTickRtoShape
@@ -102,7 +104,7 @@ def EcnPacingDeadline {M : Type} (p : RtoProfile) (a : Agreed) (tr : List (Entry
     reducedThisWindow a (tr.take i) = false →
     ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
     (∀ j, i < j → j < tr.length → ∀ e, tr[j]? = some e →
-      match e with | .timerExpired _ => False | _ => True) →
+      e.ecnHoldExpiry? = none) →
     (x.t : Rat) + rtoAtReaction p a tr i ≤ (now : Rat)
 
 /-- The reached native hold deadline covers each outstanding ECN reaction's
@@ -124,9 +126,7 @@ theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Co
   · intro i r m' hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
-      (fun j h1 h2 e' he => by
-        have hx := hno j h1 h2 e' he
-        cases e' <;> exact hx)).2
+      hno).2
     have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
       exact_mod_cast hret
     exact le_trans h hr
@@ -556,6 +556,39 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · rw [entries_extendLast]; exact htr'
   · rw [entries_extendLast]; exact hno'
 
+/-- Record release of the ECN hold while the first handoff is still deferred. -/
+theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {inc : Inc Msg} {now : U64}
+    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened)
+    (timeOrder : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ now.val)
+    (deadline : EcnPacingDeadline tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val) :
+    let released := extendLast inc (.entry (.ecnHoldReleased now.val))
+    released.Ok cfgOf secret 0 tcpEndpointConfig ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries released.log) inc.start.isReopened := by
+  dsimp only
+  obtain ⟨net, hnet, own, trace⟩ := hok
+  refine ⟨⟨net, hnet, ?_, ?_⟩, ?_⟩
+  · intro ev member
+    change ev ∈ inc.own ++ [Ev.entry (Entry.ecnHoldReleased now.val)] at member
+    rcases List.mem_append.mp member with old | new
+    · exact own ev old
+    · obtain rfl := List.mem_singleton.mp new
+      trivial
+  · rw [entries_extendLast]
+    refine TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice
+      (Or.inr (Or.inr ⟨now.val, rfl⟩)) trace pending (entries_time_le timeOrder) ?_
+    intro t same i x m _ received processed ece mayMark reduced c recorded oneSmss noExpiry
+    simp only [Entry.ecnHoldExpiry?, Option.some.injEq] at same
+    subst t
+    exact deadline i x m received processed ece mayMark reduced c recorded oneSmss noExpiry
+  · rw [entries_extendLast]
+    exact TcpLayerTopDataReclaim.noPending_snoc_nonClosed pending rfl
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+      (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
+
 end
 
 #print axioms entries_extendLast
@@ -565,5 +598,6 @@ end
 #print axioms ecn_release_cond
 #print axioms ecn_release_trace
 #print axioms ecn_release_ok
+#print axioms ecn_hold_released_ok
 
 end TcpLayerTopTimersTickEcnRfc
