@@ -176,14 +176,16 @@ end Phase4OfferGap
 
 section HandshakeSynSentPlus
 
-/-- `SynAckTextArriveOk` reduced to `facts` and `react` alone via
+/-- `SynAckTextArriveOk` from the proved `facts`
+(`TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records`) and `react`
+(`TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`) via
 `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk` (discharging
 `synw`, `procRow`, and `urgProcRow`). -/
-theorem synAckTextArriveOk_records_joined
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
+theorem synAckTextArriveOk_records_joined :
     TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
-  TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk facts react
+  TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
+    TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
+    TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
 
 /-- Records-aware `SynSentRemainder` composer wiring
 `TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus`,
@@ -228,11 +230,19 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (crossingExtra : TcpLayerTopHandshakeSynSentCrossingCompose.CrossingSynSentExtra)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
+    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l) :
     TcpLayerTopHandshakeSynSentFolded.SynSentRemainder mem laws config key s l h now := by
+  have facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk :=
+    TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
+  have react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk :=
+    TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
+  have stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key :=
+    TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_records facts
+      fun rel reads _ => (plusRecords rel reads).2
   have rel := H.toRel
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
@@ -245,9 +255,10 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
         (TcpLayerTopTimersChosen.effNow s now) rel' pos
         (prepareTotal (TcpLayerTopTimersChosen.effNow s now) rel')
   have crossingOk : TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk :=
-    TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of facts crossingExtra
+    TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of facts
+      TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records
   have textOk : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
-    synAckTextArriveOk_records_joined facts react
+    synAckTextArriveOk_records_joined
   have inputs : TcpLayerTopHandshakeSynSentDuePlus.SynSentDuePlusInputs mem laws config key s l h now :=
     { tickInputs := fun cs slot row hR hRowsPlus hslot _ =>
         TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel hR hRowsPlus
@@ -325,18 +336,21 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (crossingExtra : TcpLayerTopHandshakeSynSentCrossingCompose.CrossingSynSentExtra)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
+    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynSent :=
   TcpLayerTopHandshakeSynSentFolded.connected_synSent_of_remainder H.toRel
     (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H.toRel))
     (synSentRemainder_of_plus_joined H prepareTotal tickSound synSentFirstNoFast unsent pathRoom
-      facts crossingExtra react stampsOff)
-    stampsOff
+      plusRecords)
+    (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_records
+        TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
+        fun rel reads _ => (plusRecords rel reads).2)
 
 end HandshakeSynSentPlus
 
@@ -651,9 +665,6 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (crossingExtra : TcpLayerTopHandshakeSynSentCrossingCompose.CrossingSynSentExtra)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
@@ -727,9 +738,7 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
       (connected_synSent_plus_joined now H prepareTotal (fun slot => tickSound now H.toRel slot)
         (fun slot row inc hslot hss hsent hlast hle =>
           synSentFirstNoFast slot row inc H hslot hss hsent hlast hle)
-        (synSentUnsent now H) pathRoom facts crossingExtra react
-        (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_records facts
-          fun rel reads _ => (plusRecords rel reads).2))
+        (synSentUnsent now H) pathRoom plusRecords)
       (connected_synRecv_crossing_plus_joined now H (fun reads => plusRecords H.toRel reads)
         prepareTotal rowReads
         (fun slot => tickSound now H.toRel slot)
@@ -1096,9 +1105,6 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (crossingExtra : TcpLayerTopHandshakeSynSentCrossingCompose.CrossingSynSentExtra)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1289,7 +1295,7 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
   exact tcp_meets_rfc_plus_of_all_plus mem hBuf hRuns hRows hOwed config arenas key s₀
     start
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound synSentFirstNoFast
-      synSentUnsent pathRoom facts crossingExtra react synRecvUnsentDue synRecvDueTwNoRoom
+      synSentUnsent pathRoom synRecvUnsentDue synRecvDueTwNoRoom
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited crossingInputs synRecvGoInputs)
     (TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual dataDuePlus
