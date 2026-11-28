@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynSentDue
 import TcpLayerTopHandshakeSynSentZeroMssAbort
 import TcpLayerTopHandshakeSynSentEstArrive
+import TcpLayerTopHandshakeSynSentEstArriveRecords
 
 /-! # SYN-SENT arrivals that process a peer SYN (RFC 9293 3.10.7.3, fourth check)
 
