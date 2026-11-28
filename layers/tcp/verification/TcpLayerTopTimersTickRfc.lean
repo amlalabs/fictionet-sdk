@@ -41,7 +41,6 @@ theorem rmi_owes_true {Bf Rn : Type}
   { in_names := hrm.in_names
     crossing_offers := hrm.crossing_offers
     syn_recv_crossing_offer := hrm.syn_recv_crossing_offer
-    syn_recv_awaited_no_synack := hrm.syn_recv_awaited_no_synack
     not_ended := hrm.not_ended
     not_awaiting_rst := hrm.not_awaiting_rst
     not_pending_abort := hrm.not_pending_abort
@@ -114,7 +113,6 @@ theorem rmi_now_bump {Bf Rn : Type}
     { in_names := hrm.in_names
       crossing_offers := hrm.crossing_offers
       syn_recv_crossing_offer := hrm.syn_recv_crossing_offer
-      syn_recv_awaited_no_synack := hrm.syn_recv_awaited_no_synack
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort
@@ -218,7 +216,6 @@ theorem rmi_idle_false {Bf Rn : Type}
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
           crossing_offers := hrm.crossing_offers,
           syn_recv_crossing_offer := hrm.syn_recv_crossing_offer,
-          syn_recv_awaited_no_synack := hrm.syn_recv_awaited_no_synack,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
           no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
@@ -251,7 +248,6 @@ theorem rmi_idle_false {Bf Rn : Type}
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
           crossing_offers := hrm.crossing_offers,
           syn_recv_crossing_offer := hrm.syn_recv_crossing_offer,
-          syn_recv_awaited_no_synack := hrm.syn_recv_awaited_no_synack,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
           no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
@@ -284,7 +280,6 @@ theorem rmi_idle_false {Bf Rn : Type}
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
           crossing_offers := hrm.crossing_offers,
           syn_recv_crossing_offer := hrm.syn_recv_crossing_offer,
-          syn_recv_awaited_no_synack := hrm.syn_recv_awaited_no_synack,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
           no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
@@ -340,7 +335,6 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
     { in_names := hrm.in_names, not_ended := hrm.not_ended,
       crossing_offers := hrm.crossing_offers,
       syn_recv_crossing_offer := hrm.syn_recv_crossing_offer,
-      syn_recv_awaited_no_synack := hrm.syn_recv_awaited_no_synack,
       not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
       no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
       no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
@@ -421,7 +415,6 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
     { in_names := hrm.in_names
       crossing_offers := hrm.crossing_offers
       syn_recv_crossing_offer := hrm.syn_recv_crossing_offer
-      syn_recv_awaited_no_synack := hrm.syn_recv_awaited_no_synack
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort

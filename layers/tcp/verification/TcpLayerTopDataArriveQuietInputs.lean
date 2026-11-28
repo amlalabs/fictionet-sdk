@@ -1483,8 +1483,7 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
 private theorem adv_open_fields {P : Fld → Prop}
     (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync) (h4 : P .alive_sync)
     (h5 : P .tw_retransmit_clear) (h6 : P .settings_reads) (h7 : P .crossing_offers)
-    (h8 : P .kept_fin_backed) (h9 : P .syn_recv_crossing_offer)
-    (h10 : P .syn_recv_awaited_no_synack) :
+    (h8 : P .kept_fin_backed) (h9 : P .syn_recv_crossing_offer) :
     ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
       f ≠ .receive_mss_ok → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
@@ -1823,18 +1822,9 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     intro hsr
     rw [t_st] at hsr
     cases hsr
-  have hsran : Fld.syn_recv_awaited_no_synack.holds (bufLaw laws) (runsLaw laws)
-      (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
-        advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
-      (slotRecordId at_ c') c'
-      (procInc inc (Entry.received x m ::
-        (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv]))) := by
-    intro hsr
-    rw [t_st] at hsr
-    cases hsr
   have hres := hfinish (fun f => by
     rw [hes_eq]
-    exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept' hsrco hsran f)
+    exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept' hsrco f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres
@@ -1924,7 +1914,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
-      f ≠ .syn_recv_crossing_offer → f ≠ .syn_recv_awaited_no_synack →
+      f ≠ .syn_recv_crossing_offer →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ProcOut mem laws config key s' cs l
       ((tcpHostForm config.receive_bytes key).clock l now)

@@ -214,6 +214,7 @@ def SynRecvCrossingStepOk : Prop :=
     row.state = .SynReceived →
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+    TcpLayerTopRowReads.RowReads row inc →
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA) →
     network_of srcA dstA = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -282,10 +283,10 @@ theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
-    F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast
+    F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
     hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hrep hopen hce' hgen
     crossing hfin hchallenge
-  obtain ⟨a', hlog, hok⟩ := stepOk F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of
+  obtain ⟨a', hlog, hok⟩ := stepOk F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of
     hbytes hsyns hce hce_eq hunicast hack_hdr hloc_eq hret hbelow_eq hnet_pair wr hrw
     hnot env hseg hrep hopen hce' hgen crossing hfin hchallenge
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
