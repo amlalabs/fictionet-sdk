@@ -112,12 +112,13 @@ const fn merge_from(rows: &mut [Run], len: usize, i: usize, end: u64) -> (u64, u
     let mut j = i + 1;
     while j < len {
         let run = rows[j];
-        if run.start <= hi {
-            if run.end > hi {
-                hi = run.end;
-            }
-            gone += 1;
+        if run.start > hi {
+            break;
         }
+        if run.end > hi {
+            hi = run.end;
+        }
+        gone += 1;
         j += 1;
     }
     let left = remove(rows, len, i + 1, gone);

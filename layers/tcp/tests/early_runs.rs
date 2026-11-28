@@ -408,3 +408,54 @@ fn sack_blocks_stop_once_held_runs_are_dropped() {
     let want: Vec<u8> = (0..400).map(octet).collect();
     assert_eq!(got, want);
 }
+
+/// Nanoseconds per one-octet segment past every held run, at a receiver
+/// whose table of `cap` runs is full (each refused), the best of three
+/// passes of 4000.
+fn refused_cost(cap: usize) -> f64 {
+    let mut best = f64::MAX;
+    for _ in 0..3 {
+        let (_a, mut b) = pair(cap, 1_000);
+        let n = wire(b.rows[0].incarnation.recv.next);
+        let ack = wire(b.rows[0].incarnation.send.next);
+        let mut out = vec![0u8; 70000];
+        for k in 0..cap as u32 {
+            let _ = b.take(
+                &A_TO_B,
+                &text(n, ack, 4 + 4 * k, 1, F_ACK),
+                Syns::Taken,
+                1_001,
+            );
+            while b.pull(&mut out, 1_001).is_some() {}
+        }
+        assert_eq!(b.rows[0].early.len, cap);
+        let top = 4 + 4 * cap as u32;
+        let measured: Vec<Vec<u8>> = (0..4_000)
+            .map(|k| text(n, ack, top + 2 + 2 * (k % 4_000), 1, F_ACK))
+            .collect();
+        let t = std::time::Instant::now();
+        for s in &measured {
+            let _ = b.take(&A_TO_B, s, Syns::Taken, 1_002);
+            while b.pull(&mut out, 1_002).is_some() {}
+        }
+        best = best.min(t.elapsed().as_nanos() as f64 / measured.len() as f64);
+    }
+    best
+}
+
+/// A segment's cost grows slowly with the cap, not in step with it: the
+/// runs the SACK blocks of its answer report are found by halving, and
+/// merging stops at the first run apart, so a full table of the default
+/// 256 runs costs little more per segment than one of 8 (the scan for
+/// the segment's place is the one walk left, a compare per run).
+#[test]
+fn a_segment_against_a_full_table_costs_little_more_at_a_larger_cap() {
+    let small = refused_cost(8);
+    let large = refused_cost(EARLY_RUNS);
+    assert!(
+        large < 3.0 * small,
+        "a segment past {EARLY_RUNS} held runs costs {large:.0} ns, past 8 runs {small:.0} ns: \
+         {:.1} times as much",
+        large / small
+    );
+}

@@ -1823,15 +1823,23 @@ const fn used_contains(used: &[usize; 4], out: usize, idx: usize) -> bool {
         | ((out > 3) & (used[3] == idx))
 }
 
-/// First index `< len` in `rows` covering `pos`, or `len` when none covers it.
+/// The index `< len` of the run of `rows` covering `pos`, or `len` when
+/// none covers it. The runs are in order and apart, so the first run
+/// ending past `pos` is found by halving.
 const fn find_run_covering(rows: &[Run], len: usize, pos: u64) -> usize {
-    let mut j = 0usize;
-    while j < len {
-        let run = rows[j];
-        if (run.start <= pos) & (pos < run.end) {
-            return j;
+    let mut lo = 0usize;
+    let mut hi = len;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if rows[mid].end > pos {
+            hi = mid;
+        } else {
+            lo = mid + 1;
         }
-        j += 1;
     }
-    len
+    if (lo < len) && (rows[lo].start <= pos) {
+        lo
+    } else {
+        len
+    }
 }
