@@ -2842,7 +2842,8 @@ private theorem too_large_chosen_row_readback {M Bf Rn Rw Ow : Type}
   rw [selected] at run
   simp only [read, bind_ok, uncurry_apply_pair] at run
   obtain ⟨checked, mtu, run⟩ := bind_ok_inv run
-  exact ⟨checked, mtu, run⟩
+  refine ⟨checked, mtu, ?_⟩
+  simpa only [selected] using run
 
 /-- A resized refusal keeps the send and retransmit state available for a retry.
 A terminal refusal runs the same logical send bookkeeping as before. -/
