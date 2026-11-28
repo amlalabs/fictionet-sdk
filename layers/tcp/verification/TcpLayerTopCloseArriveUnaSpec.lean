@@ -1237,7 +1237,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       c'.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) ∧
       (ack.val < c.incarnation.send.max.val → c'.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ c'.now.val + max 1000 c'.incarnation.rtt.rto.val ∨
-        c.incarnation.ecn.timer_hold = true) ∧
+        (c.incarnation.ecn.timer_hold = true ∧
+          c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit)) ∧
       (ack = c.incarnation.send.max → (c.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8 →
         c.incarnation.ecn.timer_hold = true →
         (c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
@@ -1604,7 +1605,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         (ret.r1_advised = true → self1.incarnation.retrans.r1_advised = true) ∧
         (ack.val < self1.incarnation.send.max.val → tm.retransmit ≠ seq.FAR ∨
           seq.FAR.val ≤ self1.now.val + max 1000 self1.incarnation.rtt.rto.val ∨
-            self1.incarnation.ecn.timer_hold = true) ∧
+            (self1.incarnation.ecn.timer_hold = true ∧
+              tm.retransmit = self1.incarnation.timers.retransmit)) ∧
         (ack = self1.incarnation.send.max → (self1.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8 →
           self1.incarnation.ecn.timer_hold = true →
             (tm.retransmit = self1.incarnation.timers.retransmit ∧
@@ -1717,7 +1719,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
             (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = self1.incarnation.timers) ∧
           (tm.retransmit ≠ seq.FAR ∨
             seq.FAR.val ≤ self1.now.val + max 1000 self1.incarnation.rtt.rto.val ∨
-            self1.incarnation.ecn.timer_hold = true) ∧
+            (self1.incarnation.ecn.timer_hold = true ∧
+              tm.retransmit = self1.incarnation.timers.retransmit)) ∧
           at_.val ≤ tm.retransmit.val := by
         obtain ⟨tm, hsr, hre, ha, htw, hp, hi, hw⟩ := set_retransmit_total iR iM eR eM base at_
         have atLe : at_.val ≤ tm.retransmit.val := Nat.le_of_eq (congrArg UScalar.val hre.symm)
@@ -1726,7 +1729,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           rw [hre, ha, htw, hp, hi]; exact hw
         have timerArmed : tm.retransmit ≠ seq.FAR ∨
             seq.FAR.val ≤ self1.now.val + max 1000 self1.incarnation.rtt.rto.val ∨
-            self1.incarnation.ecn.timer_hold = true := by
+            (self1.incarnation.ecn.timer_hold = true ∧
+              tm.retransmit = self1.incarnation.timers.retransmit) := by
           rw [hre]
           exact armed.imp id Or.inl
         by_cases hrx : (self1.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8
@@ -1737,7 +1741,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
             by_cases hgt : at_ > self1.incarnation.timers.retransmit
             · exact ⟨tm, by simp [hrx, hth, hgt, hsr], ha, htw, hp, hi, Or.inl hw', timerArmed, atLe⟩
             · exact ⟨self1.incarnation.timers, by simp [hrx, hth, hgt]; rfl,
-                rfl, rfl, rfl, rfl, Or.inr rfl, Or.inr (Or.inr hth), Nat.le_of_not_gt hgt⟩
+                rfl, rfl, rfl, rfl, Or.inr rfl, Or.inr (Or.inr ⟨hth, rfl⟩), Nat.le_of_not_gt hgt⟩
       obtain ⟨tm, hs2_ok, ha, htw, hp, hi, hw, timerArmed, atLe⟩ := hs2
       have sameRto : rto = connRtoU64 self1 := by
         have values := hrto.symm.trans (TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM base)
@@ -1842,7 +1846,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
   · intro partialAck
     have armed := timerArmed (by rw [hs1_max]; exact partialAck)
     rw [hc'_eq]
-    rw [← h_ecn]
+    rw [← h_ecn, ← h_tm]
     exact armed
   · refine ⟨?_, ?_⟩
     · intro full cold hold
@@ -1968,7 +1972,8 @@ theorem advance_una_inner_retransmit_armed (lwB : PoolProofs.Lawful iR iM) (lwE 
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
       (ack.val < c.incarnation.send.max.val → row.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ row.now.val + max 1000 row.incarnation.rtt.rto.val ∨
-        row.incarnation.ecn.timer_hold = true) := by
+        (row.incarnation.ecn.timer_hold = true ∧ c.incarnation.ecn.timer_hold = true ∧
+          row.incarnation.timers.retransmit = c.incarnation.timers.retransmit)) := by
   obtain ⟨row, facts, armed, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   have run := facts.1
@@ -1977,8 +1982,8 @@ theorem advance_una_inner_retransmit_armed (lwB : PoolProofs.Lawful iR iM) (lwE 
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sameEcn, _⟩ := facts
   have held : row.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold :=
     congrArg conn.EcnState.timer_hold sameEcn
-  have result := fun partial => (armed partial).imp id (fun rest => rest.imp id (fun state => held.trans state))
-  exact ⟨row, run, result⟩
+  exact ⟨row, run, fun partial => (armed partial).imp_right fun rest =>
+    rest.imp_right fun ⟨state, timer⟩ => ⟨held.trans state, state, timer⟩⟩
 
 /-- Full advancing ACKs expose exact retention or their actual post-update timer allocation. -/
 theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -2075,7 +2080,7 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sameEcn, _⟩ := facts
   have held : row.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold :=
     congrArg conn.EcnState.timer_hold sameEcn
-  have result := fun partial => (armed partial).imp id (fun rest => rest.imp id (fun state => held.trans state))
+  have result := fun partial => (armed partial).imp id (fun rest => rest.imp id (fun state => held.trans state.1))
   exact ⟨row, run, result, k1, k2, k3.mp, k4⟩
 
 /-- An advancing ACK keeps an active Karn marker it does not cover, with Timestamps off
