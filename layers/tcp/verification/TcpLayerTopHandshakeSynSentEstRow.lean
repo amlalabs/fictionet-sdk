@@ -130,10 +130,15 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
   obtain ⟨heardRow, hheard, h⟩ := bind_ok_inv h
   obtain ⟨irs, hirs, h⟩ := bind_ok_inv h
   obtain ⟨nxt, hnxt, h⟩ := bind_ok_inv h
-  rw [TcpLayerArrive.syn_recovery_readback heardRow.incarnation.congestion.recovery,
-    bind_ok, uncurry_apply_pair] at h
+  obtain ⟨recovery, nativeRecovery, h⟩ := bind_ok_inv h
+  have readback : recovery = (heardRow.incarnation.congestion.recovery,
+      decide (heardRow.incarnation.congestion.recovery = congestion.Recovery.Timeout)) := by
+    cases hRecovery : heardRow.incarnation.congestion.recovery <;>
+      simpa [hRecovery] using nativeRecovery.symm
+  subst recovery
   obtain ⟨agreedRow, hagree, h⟩ := bind_ok_inv h
-  simp only [accepts, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
+  simp only [accepts, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true,
+    ↓reduceIte, bind_ok] at h
   obtain ⟨⟨e, en⟩, hpair, h⟩ := bind_ok_inv h
   have hen : e = agreedRow.incarnation.ecn.enabled ∧
       en = (match agreedRow.incarnation.ecn.enabled with | .On => true | .Off => false) := by
@@ -147,12 +152,11 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
     cases hen : agreedRow.incarnation.ecn.enabled <;>
       cases hb4 : ((seg.flags &&& arrive.ECE) != 0#u8) <;>
       cases hb5 : ((seg.flags &&& arrive.CWR) != 0#u8) <;>
-      simp only [hen, hb4, hb5, accepts] at hagreed ⊢ <;>
+      simp only [hen, hb4, hb5] at hagreed ⊢ <;>
       simp at hagreed ⊢ <;>
       exact hagreed.symm
   subst hagreed'
   obtain ⟨masked, hmasked, h⟩ := bind_ok_inv h
-  simp only [accepts, ↓reduceIte] at h
   obtain ⟨ack1, hack1, h⟩ := bind_ok_inv h
   obtain ⟨next, hnext, h⟩ := bind_ok_inv h
   obtain ⟨acked, hacked, h⟩ := bind_ok_inv h
@@ -709,10 +713,13 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
   refine (bind_eq_of_ok hheard).trans ?_
   refine (bind_eq_of_ok hirs).trans ?_
   refine (bind_eq_of_ok hnxt).trans ?_
-  rw [TcpLayerArrive.syn_recovery_readback heardRow.incarnation.congestion.recovery,
-    bind_ok, uncurry_apply_pair]
+  refine (bind_eq_of_ok
+    (v := (heardRow.incarnation.congestion.recovery,
+      decide (heardRow.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
+  · cases heardRow.incarnation.congestion.recovery <;> rfl
   refine (bind_eq_of_ok hagree).trans ?_
-  simp only [accepts, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  simp only [accepts, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true,
+    ↓reduceIte, bind_ok]
   refine (bind_eq_of_ok (v := (agreedRow.incarnation.ecn.enabled,
     match agreedRow.incarnation.ecn.enabled with | .On => true | .Off => false)) ?_).trans ?_
   · cases agreedRow.incarnation.ecn.enabled <;> rfl
@@ -727,7 +734,6 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
         | (intro hh; exact absurd (hh accLt) (Nat.not_lt.mpr accLe))
         | (intro hh; rcases hh with hh | hh <;> omega)
   refine (bind_eq_of_ok hmasked).trans ?_
-  simp only [accepts, ↓reduceIte]
   refine (bind_eq_of_ok (v := ack) hack1).trans ?_
   refine (bind_eq_of_ok (v := next) ?_).trans ?_
   · by_cases hc : agreedRow.incarnation.send.next < ack <;> simp [next, hc]
