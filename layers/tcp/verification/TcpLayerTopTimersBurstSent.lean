@@ -4244,20 +4244,20 @@ theorem sent_retransmit_timer {B E : Type}
   obtain ⟨endSeq, cursor, timer, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
   exact ⟨endSeq, cursor, (timer hrto).2⟩
 
-/-- The actual sender transition arms a sequence-occupying write and
-preserves an existing retransmission deadline through an empty ACK. -/
+/-- A send with a retransmission obligation has a finite timer, a newly
+saturated deadline, or a retained saturated pacing hold. -/
 theorem sent_retransmit_armed {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (old row : conn.Conn B E) (built : output.Built)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
-    (heldArmed : old.ecn.timer_hold = true →
-      old.timers.retransmit ≠ seq.FAR)
     (owedTimer : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∨
       old.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 old.rtt.rto.val)
     (run : output.Conn.sent iR iM eR eM old built now = ok row) :
     ∃ endSeq, SentCursor old built.plan row endSeq ∧ row.incarnation.rtt = old.rtt ∧
-      (row.incarnation.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) := by
+      (row.incarnation.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val ∨
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)) := by
   obtain ⟨endSeq, cursor, result, _⟩ := (sent_walk iR iM eR eM now old row built run).1
   obtain ⟨sameRtt, timer, allocates, _⟩ := result rto_lower
   refine ⟨endSeq, cursor, sameRtt, ?_⟩
@@ -4280,21 +4280,39 @@ theorem sent_retransmit_armed {B E : Type}
       rw [farMax]
       omega
 
-    refine Or.inr ?_
     rcases timer with retained | allocated
     · have oldFar := retained.symm.trans far
       rcases owedTimer with occupied | finiteOld | saturated
-      · have notHeld : old.ecn.timer_hold = false := by
-          cases hold : old.ecn.timer_hold
-          · rfl
-          · exact (heldArmed hold oldFar).elim
-        exact allocatedArmed (allocates (cursor.end_ne.mpr occupied) oldFar notHeld)
+      · cases hold : old.ecn.timer_hold
+        · exact Or.inr (Or.inl (allocatedArmed
+            (allocates (cursor.end_ne.mpr occupied) oldFar hold)))
+        · exact Or.inr (Or.inr ⟨hold, oldFar⟩)
       · exact (finiteOld oldFar).elim
-      · simpa only [sameRtt] using saturated
-    · exact allocatedArmed allocated
+      · exact Or.inr (Or.inl (by simpa only [sameRtt] using saturated))
+    · exact Or.inr (Or.inl (allocatedArmed allocated))
 
-/-- A prepared successful sequence-occupying write leaves a finite retransmission
-clock, except when the actual effective clock plus its RTO saturates. -/
+theorem sent_retransmit_armed_of_finite_hold {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (old row : conn.Conn B E) (built : output.Built)
+    (rto_lower : 1000 ≤ old.rtt.rto.val)
+    (heldArmed : old.ecn.timer_hold = true →
+      old.timers.retransmit ≠ seq.FAR)
+    (owedTimer : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∨
+      old.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 old.rtt.rto.val)
+    (run : output.Conn.sent iR iM eR eM old built now = ok row) :
+    ∃ endSeq, SentCursor old built.plan row endSeq ∧ row.incarnation.rtt = old.rtt ∧
+      (row.incarnation.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) := by
+  obtain ⟨endSeq, cursor, sameRtt, done⟩ :=
+    sent_retransmit_armed iR iM eR eM now old row built rto_lower owedTimer run
+  refine ⟨endSeq, cursor, sameRtt, ?_⟩
+  rcases done with finite | saturated | ⟨hold, oldFar⟩
+  · exact Or.inl finite
+  · exact Or.inr saturated
+  · exact (heldArmed hold oldFar).elim
+
+/-- Read the retransmission timer of a sequence-occupying write from its selected slot. -/
 theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
@@ -4302,8 +4320,6 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
-    (heldArmed : old.ecn.timer_hold = true →
-      old.timers.retransmit ≠ seq.FAR)
     (occupied : 0 < s.built.plan.text.val ∨
       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     (writes : ∀ b result, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -4313,13 +4329,14 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     ∃ row endSeq, SlotSome mem s' i row ∧ SentCursor old s.built.plan row endSeq ∧
       row.incarnation.rtt = old.rtt ∧
       (row.incarnation.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row.incarnation.rtt.rto.val) := by
+        seq.FAR.val ≤ s'.clock.val + max 1000 row.incarnation.rtt.rto.val ∨
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)) := by
   obtain ⟨count, counted, bound, observed⟩ := present
   obtain ⟨back, row, read, _, sent, clock, rows, _⟩ :=
     TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
       s s' now out out' i old prepared observed writes run
   obtain ⟨endSeq, cursor, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
-    (effNow s now) old row s.built rto_lower heldArmed (Or.inl occupied) sent
+    (effNow s now) old row s.built rto_lower (Or.inl occupied) sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, sameRtt, ?_⟩
   · rw [rows]
@@ -4399,21 +4416,20 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
-    (heldArmed : old.ecn.timer_hold = true →
-      old.timers.retransmit ≠ seq.FAR)
     (occupied : 0 < s.built.plan.text.val ∨
       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     (run : Tcp.unsent_chosen mem s now = ok s') :
     ∃ row, SlotSome mem s' i row ∧ row.incarnation.rtt = old.rtt ∧
       row.incarnation.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
       (row.incarnation.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row.incarnation.rtt.rto.val) := by
+        seq.FAR.val ≤ s'.clock.val + max 1000 row.incarnation.rtt.rto.val ∨
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)) := by
   obtain ⟨count, counted, bound, observed⟩ := present
   obtain ⟨back, next, read, sent, clock, rows, _⟩ :=
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
   let row := unsentAfterSent old next
   obtain ⟨_, _, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
-    (effNow s now) old next s.built rto_lower heldArmed (Or.inl occupied) sent
+    (effNow s now) old next s.built rto_lower (Or.inl occupied) sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, ⟨count, ?_, bound, ?_⟩, sameRtt, rfl, ?_⟩
   · rw [rows]

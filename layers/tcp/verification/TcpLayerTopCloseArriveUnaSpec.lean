@@ -1968,10 +1968,17 @@ theorem advance_una_inner_retransmit_armed (lwB : PoolProofs.Lawful iR iM) (lwE 
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
       (ack.val < c.incarnation.send.max.val → row.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ row.now.val + max 1000 row.incarnation.rtt.rto.val ∨
-        c.incarnation.ecn.timer_hold = true) := by
+        row.incarnation.ecn.timer_hold = true) := by
   obtain ⟨row, facts, armed, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
-  exact ⟨row, facts.1, armed⟩
+  have run := facts.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sameEcn, _⟩ := facts
+  have held : row.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold :=
+    congrArg conn.EcnState.timer_hold sameEcn
+  have result := fun partial => (armed partial).imp id (fun rest => rest.imp id (fun state => held.trans state))
+  exact ⟨row, run, result⟩
 
 /-- Full advancing ACKs expose exact retention or their actual post-update timer allocation. -/
 theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -2056,13 +2063,20 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
       (ack.val < c.incarnation.send.max.val → row.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ row.now.val + max 1000 row.incarnation.rtt.rto.val ∨
-        c.incarnation.ecn.timer_hold = true) ∧
+        row.incarnation.ecn.timer_hold = true) ∧
       row.incarnation.karn.seq = c.incarnation.karn.seq ∧ row.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
       (row.incarnation.karn.active = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
       (c.incarnation.send.iss.val < c.incarnation.send.una.val → AckRttObservation iR iM eR eM c stamps ack row.incarnation.rtt hvalid) := by
   obtain ⟨row, facts, armed, _, k1, k2, k3, k4, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
-  exact ⟨row, facts.1, armed, k1, k2, k3.mp, k4⟩
+  have run := facts.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sameEcn, _⟩ := facts
+  have held : row.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold :=
+    congrArg conn.EcnState.timer_hold sameEcn
+  have result := fun partial => (armed partial).imp id (fun rest => rest.imp id (fun state => held.trans state))
+  exact ⟨row, run, result, k1, k2, k3.mp, k4⟩
 
 /-- An advancing ACK keeps an active Karn marker it does not cover, with Timestamps off
 (RFC 6298 section 3: the timed segment is not yet acknowledged, so no sample is taken). -/
