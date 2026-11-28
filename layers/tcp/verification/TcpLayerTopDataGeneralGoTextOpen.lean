@@ -1772,7 +1772,7 @@ theorem advancing_ack_receives_pending_fin {B E Secret : Type}
   exact ⟨sacks, sackLen, marked, afterAck, native, go, una, quiet, stillOpen, markForward, markBack,
     pending, marker, short, stillBacked, reports, host, finalAck, finalOwes, finalMask, counted, octets,
     recvOk_of_advancing_ack rb key net env segment verdict noRst noSyn hasAck liftAck advancing sent
-      rx dispatched ce ceForward ceBack (rowMatch.ecn_sync connected).2.2.1 _ sample (sampleOk _) queueOk,
+      rx dispatched ce ceForward ceBack (fun h0 => (rowMatch.ecn_sync connected).2.2.1 h0 env.peer_syn) _ sample (sampleOk _) queueOk,
     sync, buffer, early, urgent, needs, processed⟩
 
 #print axioms advancing_ack_receives_pending_fin
@@ -1935,7 +1935,7 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
   refine ⟨sacks, sackLen, marked, afterAck, native, go, una, noReply, closed, ackOwed, owes,
     timer, clock, rtt, markForward, markBack, ?_, queueOk, sync, buffer, early, ?_, ?_⟩
   · exact recvOk_of_advancing_ack rb key net env segment verdict noRst noSyn hasAck liftAck
-      advancing sent rx dispatched ce ceForward ceBack (rowMatch.ecn_sync connected).2.2.1
+      advancing sent rx dispatched ce ceForward ceBack (fun h0 => (rowMatch.ecn_sync connected).2.2.1 h0 env.peer_syn)
       [] sample sampleOk queueOk
   · obtain ⟨after, afterState, afterNext, _⟩ := sync
     have taken : x.taken = true := by

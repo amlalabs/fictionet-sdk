@@ -3963,10 +3963,12 @@ theorem path_reduction_ecn_sync {B E : Type}
     unfold cwrPending
     rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
     rfl
+  have firstSyn : peerSyn next.proto = peerSyn old.proto := by
+    unfold peerSyn; rw [rx]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, window, ?_, ?_, offsets, bound⟩
   · simpa only [ectEver, tx, negotiated] using ect
   · simpa only [ecnMayMark, tx, syn, negotiated] using mark
-  · simpa only [ecnRequired, tx, syn, negotiated] using required
+  · simpa only [ecnRequired, tx, syn, firstSyn, negotiated] using required
   · simpa only [eceOn, rx, ecn] using echo
   · simpa only [cwrRead, ecn] using cwr
   · simpa only [cwrRead, ectEver, tx, ecn] using pending

@@ -438,6 +438,11 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list ecnRequired
         (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ecnRequired_cw true t p) _ _ hws,
       TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ hsynx]
+  have ePs : peerSyn (inc.proto ++ [.received x] ++ proj (es0 ++ optCwnd red t0)) =
+      peerSyn inc.proto := by
+    rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list peerSyn
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.peerSyn_cw true t p) _ _ hws,
+      TcpLayerTopDataGeneralGoSameAckFields.peerSyn_snoc_nonsyn _ _ hsynx]
   have eEce : eceOn (inc.proto ++ [.received x] ++ proj (es0 ++ optCwnd red t0)) =
       (if x.d.ceHonored then true
        else if x.seg.header.flags.cwr && x.d.action == .process then false
@@ -457,7 +462,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     · subst h1
       rw [hprojRs, show proj (optCwnd true t0 : List (Entry Msg)) = [.cwndReduced t0] from rfl,
         TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
-  refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq]; exact o3, ?_, ?_, ?_, ?_,
+  refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_, ?_,
     fun _ hh => h8 hh, ?_, ?_, ?_⟩
   · -- ECN-Echo owed (RFC 3168 section 6.1.3)
     rw [eEce, hece, hact]

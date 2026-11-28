@@ -1457,7 +1457,7 @@ private theorem call_close_sync
         have hr_ne_tw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
         refine ⟨by rw [hinc1_proto, ectEver_snoc_closeRequested, hr1_eq']; exact e1,
           by rw [hinc1_proto, ecnMayMark_snoc_closeRequested, hr1_eq']; exact e2,
-          by rw [hinc1_proto, ecnRequired_snoc_closeRequested, hr1_eq']; exact e3,
+          by rw [hinc1_proto, ecnRequired_snoc_closeRequested, peerSyn_snoc_closeRequested, hr1_eq']; exact e3,
           by rw [hinc1_proto, eceOn_snoc_closeRequested, hr1_eq']; exact e4,
           by rw [hinc1_proto, cwrPending_snoc_closeRequested, hr1_eq']; exact e5,
           by rw [hinc1_proto, ectEver_snoc_closeRequested, cwrPending_snoc_closeRequested, hr1_eq']; exact e6,

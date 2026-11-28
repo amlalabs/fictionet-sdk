@@ -1098,7 +1098,7 @@ theorem lastAck_finAckedLog_of_run
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key
       (netSwap (TcpSegmentRfc.netOf net0)) env0 row0.now.val bts arv
       hrecv rfl hdisc hv2 hrst_a hsyn_a hack_a arv.ce (fun h0 => h0) (fun h0 _ => h0)
-      (hrmi0.ecn_sync h4t).2.2.1 [] none (hact_ok _ _ _) hrq (fun _ h0 => by cases h0)
+      (fun h0 => (hrmi0.ecn_sync h4t).2.2.1 h0 env0.peer_syn) [] none (hact_ok _ _ _) hrq (fun _ h0 => by cases h0)
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   obtain ⟨at', hsent, hle_at, hmax_at, hof⟩ :=
@@ -3087,7 +3087,7 @@ theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep :=
   have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
       hrecv rfl hdisc hv2 hrst hsyn hack arv.ce (fun h0 => h0) (fun h0 _ => h0)
-      (hmatch0.ecn_sync hft).2.2.1 q samp (hact _ _ _) hrq hsamp
+      (fun h0 => (hmatch0.ecn_sync hft).2.2.1 h0 env.peer_syn) q samp (hact _ _ _) hrq hsamp
   have hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
     intro hla_true
     have h0 := (hmatch0.state_sync hft).2.2.1
