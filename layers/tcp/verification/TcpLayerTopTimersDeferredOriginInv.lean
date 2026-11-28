@@ -3532,17 +3532,17 @@ end Phase4Preservation
 
 section ModifyingArrivePreservation
 
+variable {Bf Rn : Type}
+
 /-- Helper: appending `.received rx rm` either preserves `deferredRtoOrigin` unchanged, clears it to
 `none`, or keeps `o.syn` and sets `o.probe := none` (`zwp_acked`). -/
 private theorem deferredRtoOrigin_snoc_received_probe (a : Agreed) (tr : List (Entry Msg))
-    (rx : Rx) (rm : RecvMore) (o : DeferredOrigin)
+    (rx : Rx) (rm : RecvMore) (o : DeferredSend)
     (ho : deferredRtoOrigin a (tr ++ [.received rx rm]) = some o) :
     (deferredRtoOrigin a tr = some o) ∨
     (o.probe = none ∧ ∃ o0, deferredRtoOrigin a tr = some o0 ∧ o.syn = o0.syn) := by
   rw [deferredRtoOrigin_snoc_received_eq] at ho
-  split_ifs at ho with h1 h2 h3
-  · cases ho
-  · cases ho
+  split_ifs at ho
   · obtain ⟨o0, ho0, hoeq⟩ := Option.map_eq_some_iff.mp ho
     subst hoeq
     exact Or.inr ⟨rfl, o0, ho0, rfl⟩
