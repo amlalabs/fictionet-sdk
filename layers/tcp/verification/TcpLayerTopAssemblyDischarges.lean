@@ -368,11 +368,15 @@ theorem connected_synRecv_crossing_plus_joined
     obtain ⟨inc0, hlast0, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
     exact (hRowsPlus.reads selected hlast0).reopened_settled state
+  have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by
+    obtain ⟨inc, last, _, _⟩ :=
+      TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
+    exact (hRowsPlus.reads selected last).synrecv_max state
   exact TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing now proto dg src dst net bytes
     sy ce input decoded slot row rel cs hR hRowsPlus.rows hNB hDue
     network decode syns ignore find selected state wake inputBytes
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
-    ceEq below inputLocal returnRoute hprep sent
+    ceEq below inputLocal returnRoute hprep sent sendMax
     (fun _ _ _ _ _ hm => hm.crossing_offers four)
     (fun hnotAw inc hgl _ hpassive =>
       (hRowsPlus.reads selected hgl).crossing_taken state hpassive hnotAw)

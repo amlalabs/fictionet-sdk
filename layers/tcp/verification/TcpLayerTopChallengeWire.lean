@@ -1674,6 +1674,12 @@ theorem connected_synRecv_of_routes_of_rowReads
       SlotSome mem s slot row → row.state = .SynReceived →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
   TcpLayerTopHandshakeSynRecvConnected.connected_synRecv_of_routes rel prepare unsent due awaited
+    (fun slot row selected state => by
+      obtain ⟨_, _, rows, _, _⟩ := rel.witness
+      have four : HasFourTuple row.state := by rw [state]; trivial
+      obtain ⟨inc, _, matched, _⟩ :=
+        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selected four
+      exact (reads l (slotRecordId slot row) row inc four matched).synrecv_max state)
     hco
     (fun _ _ _ hsr hawaited => synRecv_hnc_of_rowReads hsr hawaited reads)
     hproc
