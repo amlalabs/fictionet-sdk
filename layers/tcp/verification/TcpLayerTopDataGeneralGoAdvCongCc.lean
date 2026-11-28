@@ -789,9 +789,14 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
   · obtain ⟨wnd, pos, mask, sound, accept⟩ :=
       initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR) (eM := eM) notSynReceived initial
         hadv hle recvLimit shift hlift hgo
-    exact accept_ack_congestion_cases_cc (c := { c with incarnation.cold_mask := mask,
-          incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack,
-            max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
+    exact accept_ack_congestion_cases_cc
+      (c := { c with
+        incarnation.cold_mask := mask
+        incarnation.send := { c.send with
+          window := wnd
+          wl1 := pos
+          wl2 := ack
+          max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
       lwE hsacked hlim hmss notTimeWait accept hadv hle hnf hnoece sound
   obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
@@ -1198,9 +1203,14 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   · obtain ⟨wnd, pos, mask, -, accept⟩ :=
       initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR) (eM := eM) notSynReceived initial
         hadv hle recvLimit shift hlift hgo
-    exact accept_ack_congestion_cases_ece (c := { c with incarnation.cold_mask := mask,
-          incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack,
-            max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
+    exact accept_ack_congestion_cases_ece
+      (c := { c with
+        incarnation.cold_mask := mask
+        incarnation.send := { c.send with
+          window := wnd
+          wl1 := pos
+          wl2 := ack
+          max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
       lwE hsacked hlim hwfc notTimeWait accept hadv hle hnf hon hece
   obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
