@@ -1068,7 +1068,10 @@ impl Monitor {
         // SND.NXT), then send an ACK, drop the segment, and return" (RFC
         // 9293 3.10.7.4): such an ACK moves nothing.
         let unsent = side.snd_max.is_some_and(|m| seq_lt(m, t.ack));
-        if t.has(flag::ACK) && t.has(flag::SYN) && !unsent {
+        // Only the first SYN,ACK: a later one (a resend, an old duplicate
+        // or a replay) reaches a synchronized receiver, which answers it
+        // and moves no window (RFC 9293 3.10.7.4 fourth check).
+        if t.has(flag::ACK) && t.has(flag::SYN) && !unsent && side.wl.is_none() {
             // SYN-SENT: "SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2
             // <- SEG.ACK"; a SYN's window is never scaled (RFC 7323 2.2).
             let edge = t.ack.wrapping_add(u32::from(t.window));
