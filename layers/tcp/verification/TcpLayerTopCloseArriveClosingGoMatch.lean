@@ -306,6 +306,7 @@ structure CloseGoLogFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   phase_eq : Fld.phase_eq.holds lwB lwE l nm row inc
   live_sync : Fld.live_sync.holds lwB lwE l nm row inc
   agreed_scaling_sync : Fld.agreed_scaling_sync.holds lwB lwE l nm row inc
+  agreed_sack_sync : Fld.agreed_sack_sync.holds lwB lwE l nm row inc
   agreed_sync : Fld.agreed_sync.holds lwB lwE l nm row inc
   rx_ack_window_sync : Fld.rx_ack_window_sync.holds lwB lwE l nm row inc
   fin_in_closing : Fld.fin_in_closing.holds lwB lwE l nm row inc
@@ -372,7 +373,7 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hagreed : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   have hphase : phase inc.agreed inc.proto = .synchronized := env.phase
   have hph1 := phase_snoc_synchronized inc.agreed inc.proto x hno_syn hphase
-  obtain ⟨-, hpeer_syns, hcrossing, hours, -, -⟩ :=
+  obtain ⟨hpeer1, hpeer_syns, hcrossing, hours, -, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
   -- an acceptable segment owes nothing new; one outside the window owes an ACK, not a reset
   have hlogEnd : ended (inc.proto ++ [.received x]) = false ∧
@@ -411,7 +412,17 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       fin_sent_iff := ?_, no_abort_call := g_abort, fin_called_iff := fun _ => g_closecall,
       settings_sync := g_settings, path_room := ?_, our_syns_ws := ?_, not_ended := ?_,
       not_awaiting_rst := ?_, not_pending_abort := ?_, no_owed_rst := ?_, listening_eq := ?_,
-      phase_eq := ?_, live_sync := ?_, agreed_scaling_sync := ?_, agreed_sync := ?_,
+      phase_eq := ?_, live_sync := ?_, agreed_scaling_sync := ?_,
+      agreed_sack_sync := fun _ _ _ => by
+        rw [k.agreed, hproto,
+          TcpLayerTopDataGeneralGoAdvRow.cwnd_list TcpProtoSpec.peerSyn
+            (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
+          TcpLayerTopDataGeneralGoAdvRow.cwnd_list TcpProtoSpec.ourSyns
+            (fun p _ => TcpLayerTopInv.ourSyns_snoc_nonSent_keep p _ (fun _ h => by cases h)) _ _ hws,
+          hpeer1, hours]
+        exact hm.agreed_sack_sync hft hnss
+          (by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'),
+      agreed_sync := ?_,
       rx_ack_window_sync := ?_, fin_in_closing := ?_, unsent_syn_no_syns := ?_,
       ecn_setup_syn_ack := ?_,
       listen_sync := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
