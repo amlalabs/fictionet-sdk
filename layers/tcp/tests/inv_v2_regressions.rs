@@ -6583,7 +6583,9 @@ fn syn_received_with_second_listener(seed: u32, second: bool) -> (Host, Network)
     assert!(srv.pull(&mut out, 10).is_some(), "SYN,ACK");
     assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
     if second {
-        srv.listen(1, 80, Bound::Any)
+        // An overlapping other bound: one on the same bound would join
+        // row 0's listener as an accept slot.
+        srv.listen(1, 80, Bound::V4(A_IP))
             .expect("second listener while row 0 is in SYN-RECEIVED");
         assert_eq!(srv.rows[1].incarnation.state, State::Listen);
     }
@@ -6668,7 +6670,7 @@ fn listeners_on(srv: &Host, port: u16) -> usize {
 
 /// v2.2 unique_listen (Claude 18:30:06, option (a)): a passive SYN-RECEIVED
 /// reset back toward LISTEN (RFC 9293 §3.10.7.4) closes, with no report,
-/// when another row already listens on an overlapping bound of the port;
+/// when another row already listens on an overlapping other bound of the port;
 /// without such a row it returns to LISTEN.
 #[test]
 fn reg_v22_unique_listen_reset_closes_row_when_another_row_listens() {

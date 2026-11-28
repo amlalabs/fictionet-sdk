@@ -353,6 +353,7 @@ pub fn context() -> Context {
         addrs,
         routes: Routes::default(),
         tcp_key: [0; 32],
+        cookie_key: [6; 32],
         ports: fictionet_core::Stream::new([2; 32]),
         due: false,
         #[cfg(feature = "socket-dns")]

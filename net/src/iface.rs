@@ -29,7 +29,7 @@ use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_datagrams_with_ports::FromUdp;
 use fictionet_layer_link::Medium as LinkMedium;
 use fictionet_layer_tcp::{
-    Built, Conn, Memory as TcpMemory, NO_RESET, Owed as TcpOwed, Prepared, RESETS, Tcp,
+    Built, Conn, Cookies, Memory as TcpMemory, NO_RESET, Owed as TcpOwed, Prepared, RESETS, Tcp,
 };
 use fictionet_layer_udp::{
     Addresses as UdpAddresses, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
@@ -125,6 +125,7 @@ impl Interface {
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
                 tcp_key: config.isn_key.into_key(),
+                cookie_key: config.cookie_key.into_key(),
                 ports: config.ports.into_stream(),
                 due: false,
                 #[cfg(feature = "socket-dns")]
@@ -369,6 +370,10 @@ impl Interface {
         sockets.sync_udp_sockets();
         if !sockets.seeded {
             sockets.tcp.key = self.inner.tcp_key;
+            sockets.tcp.cookies = Cookies::On {
+                key: self.inner.cookie_key,
+                sent_at: fictionet_layer_tcp::FAR,
+            };
             sockets.seeded = true;
         }
         sockets.config_gen = aux_gen_set(self.stack.config_gen(), sockets.has_aux());
@@ -1720,6 +1725,7 @@ impl<'a> SocketSet<'a> {
                 owed_start: 0,
                 owed_len: 0,
                 key: [0; 32],
+                cookies: Cookies::Off,
                 turn: 0,
                 prepared: Prepared::Nothing,
                 built: Built::NONE,

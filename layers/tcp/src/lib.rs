@@ -18,6 +18,7 @@ mod arrive;
 mod assemble;
 mod congestion;
 mod conn;
+mod cookie;
 mod icmp;
 mod memory;
 mod output;
@@ -48,6 +49,7 @@ pub use conn::{
     Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps,
     State, TCP_FIN_TIMEOUT_MS, TCP_KEEPALIVE_INTVL_MS, TCP_KEEPALIVE_PROBES, Timers,
 };
+pub use cookie::{Cookie, TsOptions};
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
 pub use output::{Built, Plan, Planned, shift_for};
@@ -194,7 +196,48 @@ pub struct Name {
     pub generation: u64,
 }
 
-/// A reset the host owes for a segment no connection took.
+/// The options and window of a SYN,ACK the host owes with no row: a SYN
+/// cookie's (RFC 4987 section 3.6). A reset carries none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SynOptions {
+    /// The MSS option; 0 for none.
+    pub mss: u16,
+    /// The Window Scale option's shift.
+    pub shift: Option<u8>,
+    /// Whether it carries SACK-Permitted.
+    pub sack: segment::Permitted,
+    /// The window field.
+    pub window: u16,
+}
+
+impl SynOptions {
+    /// None: a reset.
+    pub const NONE: Self = Self {
+        mss: 0,
+        shift: None,
+        sack: segment::Permitted::No,
+        window: 0,
+    };
+}
+
+/// Whether the host answers a SYN its listener has no room for with a SYN
+/// cookie (Linux `tcp_syncookies` 1: only when the queue overflows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cookies {
+    /// No cookie key was given: such a SYN is dropped.
+    Off,
+    /// Cookies under `key`, the last sent at `sent_at` (`FAR` for none).
+    On {
+        /// The cookie key, from its own entropy source.
+        key: [u8; 32],
+        /// When the last cookie went: a cookie ACK is checked only within
+        /// two minutes of it (Linux `tcp_synq_no_recent_overflow`).
+        sent_at: u64,
+    },
+}
+
+/// A reset the host owes for a segment no connection took, or a SYN
+/// cookie's SYN,ACK (`syn` not [`SynOptions::NONE`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Owed {
     /// The ends, as a segment this host sends reads them.
@@ -215,6 +258,8 @@ pub struct Owed {
     pub ts_val: u32,
     /// `TSecr` carried when `ts_present` is true.
     pub ts_ecr: u32,
+    /// A SYN,ACK's options and window.
+    pub syn: SynOptions,
 }
 
 impl PartialEq for Owed {
@@ -228,6 +273,7 @@ impl PartialEq for Owed {
             & (self.ts_present == other.ts_present)
             & (self.ts_val == other.ts_val)
             & (self.ts_ecr == other.ts_ecr)
+            & (self.syn == other.syn)
     }
 }
 
@@ -250,7 +296,8 @@ pub enum Arrived {
     Ignored,
     /// Taken by the row at this index.
     Row(usize),
-    /// For no row: answered by the CLOSED rules.
+    /// For no row: answered by the CLOSED rules, or, a SYN for a listener
+    /// with no room, with a SYN cookie.
     Closed,
 }
 
@@ -285,6 +332,8 @@ pub struct Tcp<M: Memory> {
     /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub key: [u8; 32],
+    /// Whether a SYN the listener has no room for gets a SYN cookie.
+    pub cookies: Cookies,
     /// The row a pull looks at first.
     pub turn: usize,
     /// What `prepare` chose.
@@ -502,6 +551,42 @@ pub const fn send_of_with(network: &Network, len: usize, tos: u8, hop_limit: Opt
 
 /// A reset owed for nothing: the value of an empty place of the owed
 /// arena.
+/// The segment `owed` is: a reset, or a SYN cookie's SYN,ACK with its
+/// options.
+const fn owed_outgoing(owed: &Owed) -> Outgoing {
+    let mut options = Summary::absent();
+    if owed.ts_present {
+        options.timestamps = Some(segment::Timestamps {
+            value: owed.ts_val,
+            echo: owed.ts_ecr,
+        });
+    }
+    if owed.syn.mss != 0 {
+        options.mss = Some(owed.syn.mss);
+    }
+    options.window_scale = owed.syn.shift;
+    options.sack_permitted = owed.syn.sack;
+    Outgoing {
+        source_port: owed.ends.local_port,
+        destination_port: owed.ends.remote_port,
+        sequence: owed.seq,
+        acknowledgment: owed.ack,
+        flags: owed.flags,
+        window: owed.syn.window,
+        urgent: 0,
+        options,
+    }
+}
+
+/// The length of the segment `owed` is.
+const fn owed_len(owed: &Owed) -> usize {
+    match segment::header_len(&owed.ends.network, &owed_outgoing(owed), 0, 0) {
+        Some(len) => len,
+        None => segment::FIXED_LEN,
+    }
+}
+
+/// The host's empty owed place.
 pub const NO_RESET: Owed = Owed {
     ends: Ends {
         network: Network::V4 {
@@ -519,6 +604,7 @@ pub const NO_RESET: Owed = Owed {
     ts_present: false,
     ts_val: 0,
     ts_ecr: 0,
+    syn: SynOptions::NONE,
 };
 
 /// TCP's protocol number.
@@ -564,6 +650,7 @@ impl<M: Memory> Tcp<M> {
             owed_start: 0,
             owed_len: 0,
             key,
+            cookies: Cookies::Off,
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
@@ -801,6 +888,7 @@ impl<M: Memory> Tcp<M> {
                 ts_present,
                 ts_val,
                 ts_ecr,
+                syn: SynOptions::NONE,
             },
             Reply::ResetAck(ack) => Owed {
                 ends,
@@ -812,6 +900,7 @@ impl<M: Memory> Tcp<M> {
                 ts_present,
                 ts_val,
                 ts_ecr,
+                syn: SynOptions::NONE,
             },
         };
         let mut at = self.owed_start + self.owed_len;
@@ -1044,9 +1133,24 @@ impl<M: Memory> Tcp<M> {
         };
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
-        let Some(at) = self.find_for(network, source_port, destination_port) else {
+        let found = match self.find_for(network, source_port, destination_port) {
+            Some(at) => Some(at),
+            // A cookie ACK for a listener whose rows are all in handshakes.
+            None => self.cookie_room(network, &seg, source_port, destination_port, now),
+        };
+        let Some(at) = found else {
             if self.owed_len == self.owed.as_ref().len() {
                 return Arrived::Untaken;
+            }
+            if let Some(arrived) = self.overflow(
+                network,
+                &seg,
+                &decoded.options,
+                source_port,
+                destination_port,
+                now,
+            ) {
+                return arrived;
             }
             let ends = ends_of(network, source_port, destination_port);
             self.owe_with_ts(
@@ -1112,6 +1216,14 @@ impl<M: Memory> Tcp<M> {
             Some(listener) => listener,
             None => at,
         };
+        // An ACK to a listener may complete a SYN cookie's handshake: the
+        // row then takes it in SYN-RECEIVED.
+        if ((seg.flags & (SYN | ACK | RST)) == ACK)
+            && let Some(row) = self.rows.row(at)
+            && matches!(row.incarnation.state, State::Listen)
+        {
+            let _ = self.cookie_open(at, network, &seg, source_port, destination_port, now);
+        }
         if self.owed_len == self.owed.as_ref().len()
             && (self.row_would_owe_reset(at, &seg)
                 || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss))
@@ -1342,12 +1454,7 @@ impl<M: Memory> Tcp<M> {
                     return Some(len);
                 }
                 self.prepared = Prepared::Reset;
-                let head_ts = self.owed.as_ref()[self.owed_start].ts_present;
-                return Some(if head_ts {
-                    segment::FIXED_LEN + 12
-                } else {
-                    segment::FIXED_LEN
-                });
+                return Some(owed_len(&self.owed.as_ref()[self.owed_start]));
             }
         }
         let count = self.rows.count();
@@ -1575,12 +1682,7 @@ impl<M: Memory> Tcp<M> {
             ts_ecr,
         );
         self.prepared = Prepared::Reset;
-        let head_ts = self.owed.as_ref()[self.owed_start].ts_present;
-        Some(if head_ts {
-            segment::FIXED_LEN + 12
-        } else {
-            segment::FIXED_LEN
-        })
+        Some(owed_len(&self.owed.as_ref()[self.owed_start]))
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -1785,31 +1887,14 @@ impl<M: Memory> Tcp<M> {
         owed
     }
 
-    /// Writes the first reset owed into `out`, 20 octets (or 32 with `TSopt`).
+    /// Writes the first segment owed into `out`: a reset, 20 octets (or 32
+    /// with `TSopt`), or a SYN cookie's SYN,ACK.
     #[cold]
     #[inline(never)]
     fn write_reset(&mut self, out: &mut [u8]) {
         let owed = self.take_owed();
-        let mut options = Summary::absent();
-        let header_len = if owed.ts_present {
-            options.timestamps = Some(segment::Timestamps {
-                value: owed.ts_val,
-                echo: owed.ts_ecr,
-            });
-            segment::FIXED_LEN + 12
-        } else {
-            segment::FIXED_LEN
-        };
-        let outgoing = Outgoing {
-            source_port: owed.ends.local_port,
-            destination_port: owed.ends.remote_port,
-            sequence: owed.seq,
-            acknowledgment: owed.ack,
-            flags: owed.flags,
-            window: 0,
-            urgent: 0,
-            options,
-        };
+        let outgoing = owed_outgoing(&owed);
+        let header_len = owed_len(&owed);
         let _ = segment::write(&owed.ends.network, &outgoing, &[], header_len, out);
     }
 
@@ -2578,6 +2663,9 @@ pub const fn bounds_overlap(a: Bound, b: Bound) -> bool {
 /// Whether `row` conflicts with a passive OPEN on `(port, bound)` under
 /// RFC 9293 section 3.9.1.1 MUST-42 (rows in CLOSED, SYN-SENT, or
 /// SYN-RECEIVED never conflict).
+///
+/// A listener on the same bound does not: the OPEN joins it as another
+/// accept slot.
 #[must_use]
 pub const fn row_listen_conflicts<B, E>(row: &Conn<B, E>, port: u16, bound: Bound) -> bool {
     if row.incarnation.ends.local_port != port {
@@ -2585,7 +2673,19 @@ pub const fn row_listen_conflicts<B, E>(row: &Conn<B, E>, port: u16, bound: Boun
     }
     let st = row.incarnation.state;
     match st {
-        State::Listen => bounds_overlap(row.bound, bound),
+        // A passive OPEN on exactly the listener's bound joins it as an
+        // accept slot; an overlapping other bound conflicts.
+        State::Listen => bounds_overlap(row.bound, bound) & !bounds_equal(row.bound, bound),
+        _ => false,
+    }
+}
+
+/// Whether `a` and `b` are the same bound.
+const fn bounds_equal(a: Bound, b: Bound) -> bool {
+    match (a, b) {
+        (Bound::Any, Bound::Any) => true,
+        (Bound::V4(x), Bound::V4(y)) => x == y,
+        (Bound::V6(x), Bound::V6(y)) => x == y,
         _ => false,
     }
 }

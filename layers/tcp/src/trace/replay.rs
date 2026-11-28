@@ -22,8 +22,8 @@ use super::{
     unit,
 };
 use crate::{
-    Algorithm, Arenas, Bound, Built, Config, Conn, Ecn, Ends, Memory, NO_RESET, Nagle, Owed,
-    Prepared, RESETS, ReportSwitch, Run, SendParams, Settings, Syns, Tcp, layout,
+    Algorithm, Arenas, Bound, Built, Config, Conn, Cookies, Ecn, Ends, Memory, NO_RESET, Nagle,
+    Owed, Prepared, RESETS, ReportSwitch, Run, SendParams, Settings, Syns, Tcp, layout,
 };
 
 /// A row of the replay's hosts.
@@ -405,6 +405,7 @@ fn header(line: &str) -> Result<Host, String> {
             owed_start: 0,
             owed_len: 0,
             key: [0; 32],
+            cookies: Cookies::Off,
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,

@@ -2,7 +2,7 @@
 //! `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
 //! `SocketStorage`, `SocketHandle`).
 
-use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream};
+use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_stack::facade::micros_to_ms;
 
@@ -16,7 +16,7 @@ pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 /// An interface's settings.
 ///
 /// Each consumer of randomness has its own entropy source, moved into it
-/// alone: TCP's ISN key, TCP's ephemeral ports, Neighbor Discovery's
+/// alone: TCP's ISN and SYN cookie keys, TCP's ephemeral ports, Neighbor Discovery's
 /// times, the `DHCPv4` client and DNS. No secret is a function of a value
 /// another consumer publishes. Each host needs its own sources, kept
 /// secret; a simulation stays reproducible by giving each its own seed.
@@ -27,6 +27,8 @@ pub struct Config {
     pub hardware_addr: HardwareAddress,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
+    /// The key of TCP's SYN cookies (RFC 4987 section 3.6).
+    pub cookie_key: CookieKey,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
     /// The source of Neighbor Discovery's random times (RFC 4861).
@@ -50,6 +52,7 @@ impl Config {
         Self::with_sources(
             hardware_addr,
             IsnKey::new(os_seed()),
+            CookieKey::new(os_seed()),
             PortSource::new(os_seed()),
             NdSource::new(os_seed()),
             DhcpSource::new(os_seed()),
@@ -63,6 +66,7 @@ impl Config {
     pub const fn with_sources(
         hardware_addr: HardwareAddress,
         isn_key: IsnKey,
+        cookie_key: CookieKey,
         ports: PortSource,
         nd: NdSource,
         dhcp: DhcpSource,
@@ -71,6 +75,7 @@ impl Config {
         Self {
             hardware_addr,
             isn_key,
+            cookie_key,
             ports,
             nd,
             dhcp,
@@ -97,6 +102,7 @@ impl Config {
         Self::with_sources(
             hardware_addr,
             IsnKey::new(of(seed, 1)),
+            CookieKey::new(of(seed, 6)),
             PortSource::new(of(seed, 2)),
             NdSource::new(of(seed, 3)),
             DhcpSource::new(of(seed, 4)),
@@ -301,6 +307,8 @@ pub struct Context {
     /// The secret key of TCP's ISNs (RFC 6528 section 3), from
     /// [`Config::isn_key`].
     pub(crate) tcp_key: [u8; 32],
+    /// The key of TCP's SYN cookies, from [`Config::cookie_key`].
+    pub(crate) cookie_key: [u8; 32],
     /// The `ChaCha20` keystream of ephemeral ports (RFC 6056), from
     /// [`Config::ports`].
     pub(crate) ports: Stream,
