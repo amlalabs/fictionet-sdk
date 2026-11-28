@@ -140,7 +140,8 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
           rs'.from_tw = false ∧ rs'.saved = none)
       (hcross : crossingSynAck p (openRx c t bts arv .reset false rs.queued none) = false)
   /-- An <RST> at RCV.NXT or a SYN at or past it on a passively opened row:
-  back to LISTEN (`listenRow`; through `reset` the cold mask is refreshed). -/
+  back to LISTEN. The reset also refreshes the cold mask and reports queued
+  SEND bytes as abandoned. -/
   | toListenPassive
       (hnone : reply = .None)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .toListen false rs.queued none))
@@ -149,7 +150,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         rs'.from_tw = false ∧ rs'.saved = none ∧
         (arv.segment.header.flags.rst = false → c' = listenRow c rs') ∧
         (arv.segment.header.flags.rst = true →
-          ∃ m : U8, c' = { listenRow c rs' with incarnation.cold_mask := m, changed := true } ∧
+          ∃ m : U8, c' = passiveResetRow c m rs' ∧
             (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
       (hcross : crossingSynAck p (openRx c t bts arv .toListen false rs.queued none) = false)
   /-- An <RST> at RCV.NXT or a SYN at or past it on a row reopened from
