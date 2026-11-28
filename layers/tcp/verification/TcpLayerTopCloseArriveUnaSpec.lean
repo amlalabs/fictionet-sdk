@@ -2072,8 +2072,12 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
           row.incarnation.timers.retransmit = c.incarnation.timers.retransmit)) ∧
       row.incarnation.karn.seq = c.incarnation.karn.seq ∧ row.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
       (row.incarnation.karn.active = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
-      (c.incarnation.send.iss.val < c.incarnation.send.una.val → AckRttObservation iR iM eR eM c stamps ack row.incarnation.rtt hvalid) := by
-  obtain ⟨row, facts, armed, _, k1, k2, k3, k4, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
+      (c.incarnation.send.iss.val < c.incarnation.send.una.val →
+        AckRttObservation iR iM eR eM c stamps ack row.incarnation.rtt hvalid) ∧
+      (row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
+        (c.ecn.timer_hold = true ∧ c.timers.retransmit = seq.FAR) ∨
+          seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val) := by
+  obtain ⟨row, facts, armed, full, k1, k2, k3, k4, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   have run := facts.1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -2081,8 +2085,31 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sameEcn, _⟩ := facts
   have held : row.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold :=
     congrArg conn.EcnState.timer_hold sameEcn
-  refine ⟨row, run, fun partial => (armed partial).imp_right fun rest => ?_, k1, k2, k3.mp, k4⟩
-  exact rest.imp_right fun ⟨state, timer⟩ => ⟨held.trans state, state, timer⟩
+  refine ⟨row, run, (fun partial => (armed partial).imp_right fun rest =>
+    rest.imp_right fun ⟨state, timer⟩ => ⟨held.trans state, state, timer⟩), k1, k2, k3.mp, k4, ?_⟩
+  intro hold far
+  have before := held.symm.trans hold
+  by_cases whole : ack = c.send.max
+  · have cold : (c.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8 := by
+      intro zero
+      have hrx := hcms.2 (by simp only [coldRx, before, Bool.or_true, Bool.true_or])
+      exact hrx (congrArg UScalar.val zero)
+    rcases full whole cold before with ⟨kept, _⟩ | allocated
+    · exact Or.inl ⟨before, kept.symm.trans far⟩
+    · right
+      have sat := congrArg UScalar.val (allocated.symm.trans far)
+      rw [core.num.U64.saturating_add_val_eq,
+        TcpLayerTopCloseArriveSpec.connRtoU64_val_far] at sat
+      have bound := Nat.min_le_right (UScalar.max .U64)
+        (row.now.val + min row.rtt.rto.val seq.FAR.val)
+      rw [sat] at bound
+      omega
+  · have partial : ack.val < c.send.max.val := by
+      have different : ack.val ≠ c.send.max.val := fun equal => whole (UScalar.eq_of_val_eq equal)
+      omega
+    rcases (armed partial).resolve_left (fun finite => finite far) with allocated | ⟨oldHold, kept⟩
+    · exact Or.inr allocated
+    · exact Or.inl ⟨oldHold, kept.symm.trans far⟩
 
 /-- An advancing ACK keeps an active Karn marker it does not cover, with Timestamps off
 (RFC 6298 section 3: the timed segment is not yet acknowledged, so no sample is taken). -/
