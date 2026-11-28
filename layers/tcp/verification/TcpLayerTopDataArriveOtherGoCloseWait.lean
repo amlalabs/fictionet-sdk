@@ -155,7 +155,8 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       with h0 | h0
     · exact Or.inl h0
     · exact Or.inr ⟨h0, TcpLayerTopDataArriveQuietResidual.outsideWindow_zeroWindow_of_actionOk
-        (config := config) (key := key) env c.now.val bts arv _ _ _ (hact _ _ _) h0 hrst hsyn
+        (config := config) (key := key) env c.now.val bts arv false [] none (hact false [] none) h0
+        hrst hsyn
         hack⟩
   obtain ⟨hcw', -, -, -, -, hreports⟩ :=
     TcpLayerTopCloseArriveClosingGoRow.closeWait_go_ready (bufLaw laws) (runsLaw laws) env hcw
