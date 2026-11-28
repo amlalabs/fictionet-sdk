@@ -54,6 +54,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynRecvGoCong
 
 open TcpLayerTopFrame (Fld rowMatchesInc_field)
+open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoAdvCong (headEs Quiet3 headEs_quiet3)
 
 variable {Bf Rn : Type}
@@ -131,9 +132,9 @@ theorem synRecv_go_cong_sync
     TcpLayerTopDataGeneralGoAdvCongCc.adv_head_observers inc x m t optRtt optUrg
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ hnew
   set cv : CongestionVars := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-    c'.congestion.mss.val⟩ with hcv
+    c'.congestion.mss.val⟩
   set tr := entries inc.log with htr
-  set hs : List (Entry Msg) := headEs t optRtt optUrg with hhs
+  set hs : List (Entry Msg) := headEs t optRtt optUrg
   -- SND.UNA = SND.MAX = ISS + 1 after the ACK
   have hiss_lt : c.send.iss.val < c.send.max.val := by
     have := congrArg UScalar.val hui
@@ -182,6 +183,9 @@ theorem synRecv_go_cong_sync
   have hlossE : lossEpisode inc.agreed ((tr ++ Entry.received x m :: hs) ++
       [Entry.congestion t cv]) = (none, none) := by
     rw [hlossE0, hle1]
+  have hlossE1 : (lossEpisode inc.agreed ((tr ++ Entry.received x m :: hs) ++
+      [Entry.congestion t cv])).1 = none := by
+    rw [hlossE]
   -- the post-RTO recovery point clears
   have hrp := synRecv_rtoRecoveryPoint hrec hst hiss_lt hmax1 hui
   have hrp1 : rtoRecoveryPoint inc.agreed (tr ++ [Entry.received x m]) = none := by
@@ -189,9 +193,9 @@ theorem synRecv_go_cong_sync
     intro rp h0
     have hp : proj (tr ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
       rw [TcpLayerTopDataRfc.proj_append]; rfl
-    rw [hp, huna', hrp rp h0, hu1, show proj tr = inc.proto from rfl, hnew]
-    simp only [Bool.true_and]
-    exact TcpLayerTopHandshakeSynSentEstLog.le32_self _
+    have hproj : proj tr = inc.proto := rfl
+    simp only [hp, huna', hrp rp h0, hu1, hproj, hnew, Bool.true_and,
+      TcpLayerTopHandshakeSynSentEstLog.le32_self]
   have hrpE : rtoRecoveryPoint inc.agreed ((tr ++ Entry.received x m :: hs) ++
       [Entry.congestion t cv]) = none := by
     rw [hrtoE0, hrp1]
@@ -199,7 +203,7 @@ theorem synRecv_go_cong_sync
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hagr_old := (rowMatchesInc_field hm .agreed_sync)
   simp only [Fld.holds] at hagr_old
-  have hsm := (hagr_old hft (by rw [hst]; decide)).1
+  have hsm := (hagr_old hft (by rw [hst]; intro h; cases h)).1
   have hmss' : c'.congestion.mss = c'.agreed.send_mss := by
     rw [nat.mss, fresh.mss_eq, hagreed]
   have hrxs : (rxs (inc.proto ++ [.received x])).filter
@@ -230,15 +234,16 @@ theorem synRecv_go_cong_sync
   rw [hent, hproto, hagr]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hrc⟩
   · exact ⟨cv, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion _ _ _, rfl, rfl, rfl⟩
-  · rw [hmss']; exact Nat.le_refl _
+  · exact Nat.le_of_eq (by rw [hmss'])
   · rw [hmss', hagreed, hends]; exact hsm
   · rw [hdupE, nat.dup_zero]; exact Iff.rfl
   · intro _; rw [hdupE, nat.dup_zero]; rfl
-  · rw [hrecE, hlossE]
-    simp only [Bool.false_eq_true, Option.isSome_none, or_self, iff_false]
-    exact nat.not_fast
+  · rw [hrecE, hlossE1]
+    constructor
+    · intro h; exact absurd h nat.not_fast
+    · intro h; simp at h
   · rw [hrecE]; intro h; cases h
-  · rw [hlossE]; intro ep h; cases h
+  · rw [hlossE1]; intro ep h; cases h
   · rw [hrpE]
     exact ⟨fun hne => absurd rfl hne, fun rp h => by cases h⟩
   · rw [hwin, hrxs]; simp
