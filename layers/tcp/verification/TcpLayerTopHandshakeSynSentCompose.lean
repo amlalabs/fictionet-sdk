@@ -102,6 +102,43 @@ private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
 
 /-! ## Section 1: Unsent `SYN-SENT` (quiet non-`<RST>` `<ACK>` with `OwesPrepare`) -/
 
+/-- A non-RST ACK for an unsent SYN requires a reset. The full reset ring
+leaves the segment untaken after ticking the selected row. -/
+theorem take_general_syn_sent_unsent_ack_full {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (tcp start stepped : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
+    (ce : Bool) (now effective : U64) (slot : Usize)
+    (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
+    (row : conn.Conn Bf Rn) (ring : Slice Owed)
+    (clock : Tcp.step_clock mem tcp now = ok (effective, start))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
+    (segment : arrive.seg_of d (Slice.len bytes) = ok sg)
+    (admitted : syn_ignored sg.flags sy net = ok false)
+    (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port =
+      ok (some slot))
+    (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row stepped.rows slot = ok (some row))
+    (state : row.state = .SynSent)
+    (unaBound : row.send.una.val < 2 ^ 62)
+    (unsent : row.send.max.val ≤ row.send.iss.val)
+    (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
+    (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
+    (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
+    (full : stepped.owed_len = Slice.len ring) :
+    Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
+  obtain ⟨ack, _, reset⟩ := TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
+    mem stepped slot row sg selected state unaBound
+  have outside : ((ack <= row.send.iss) || (ack > row.send.max)) = true := by
+    apply Bool.or_eq_true_iff.mpr
+    by_cases below : ack.val ≤ row.send.iss.val
+    · exact Or.inl (decide_eq_true below)
+    · exact Or.inr (decide_eq_true (show row.send.max.val < ack.val by omega))
+  have owesReset : Tcp.row_would_owe_reset mem stepped slot sg = ok true := by
+    simpa only [noRst, ackSet, Bool.false_eq_true, ↓reduceIte, outside] using reset
+  exact TcpLayerTier1.take_general_reset_queue_full mem tcp start stepped net bytes sy ce
+    now effective slot d sg ring clock decode segment admitted find tick readRing full true owesReset
+    (fun impossible => by cases impossible)
+
 /-- When `syn_sent_unsent` is `true` after the row tick, `Tcp.take_general`
 leaves the segment untaken and returns the ticked host state. -/
 theorem take_general_syn_sent_unsent {M Bf Rn Rw Ow : Type}
