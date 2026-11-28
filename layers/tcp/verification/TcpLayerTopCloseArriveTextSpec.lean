@@ -2654,7 +2654,16 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         have hne' : cnt.val ≠ offd.val := fun hv => hne (UScalar.eq_of_val_eq hv)
         clear h hne hedge_hit hhere hnot hnot0 hrunS hmid hinner
         show nxt'.val = c.recv.edge.val
-        omega
+        have hmin : cnt.val = c.recv.edge.val - c.recv.next.val := by
+          rw [hcnt_eq] at hne' ⊢
+          rcases Nat.le_total offd.val (c.recv.edge.val - c.recv.next.val) with hle0 | hle0
+          · exact absurd (Nat.min_eq_left hle0) hne'
+          · exact Nat.min_eq_right hle0
+        refine Nat.le_antisymm hle'' ?_
+        calc c.recv.edge.val = c.recv.next.val + cnt.val := by
+              rw [hmin]; exact (Nat.add_sub_cancel' hnext_le).symm
+          _ = nxt1.val := hnxt1_eq.symm
+          _ ≤ nxt'.val := hge'
 
 /-- FIN retains the sender, clock and RTT. Entering TIME-WAIT clears the timers. -/
 theorem arrive_fin_open_timer_frame (c final : conn.Conn B E)
