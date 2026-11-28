@@ -780,7 +780,7 @@ timers as they were), or, for a FIN on a row in TIME-WAIT (eighth check: "Restar
 time-wait timeout"), TIME-WAIT re-entered at the row's clock: every timer off but the 2 MSL
 timer, at `min (now + 2 MSL) FAR`. Off that re-entry the delayed-ACK timer is `c2`'s. The cold
 mask stays sound with `c2`'s deferred bit, an ACK owed stays owed, our FIN queued or sent
-raises `owes`, and a segment outside the window leaves an ACK owed. -/
+raises `owes`, and a segment outside the window leaves an ACK owed and raises `owes`. -/
 theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
@@ -868,7 +868,8 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
      (c2.send.fin ≠ .None → c'.owes = true) ∧
      (rxInWin c s = false → c'.ack_owed = true) ∧
      (c2.ack_owed = true → c'.owes = true) ∧ (c2.owes = true → c'.owes = true) ∧
-     (c2.send.next.val - c2.send.una.val < c2.send_buffer.len.val → c'.owes = true)) := by
+     (c2.send.next.val - c2.send.una.val < c2.send_buffer.len.val → c'.owes = true) ∧
+     (rxInWin c s = false → c'.owes = true)) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -981,7 +982,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     kc.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.1),
     kc.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.2.1),
     fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨-, -, -, t4, t5, t6, -⟩ := h5off hoff
     exact ⟨kc.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.1.trans t4),
       kc.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.1.trans t5),
@@ -1105,6 +1106,14 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h] <;> rw [hc5s]
     rw [e1, e2]
     exact hu
+  · -- a segment outside the window raises `owes` with its ACK
+    intro hout
+    have hAcc : isAcc = rxInWin c s := by
+      obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+      rw [hW] at hW'
+      obtain rfl := TcpLayerArrive.ok_inj hW'
+      exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
+    exact (hout6 (hAcc.trans hout)).2
 
 #print axioms close_tail_any
 

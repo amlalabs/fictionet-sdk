@@ -3883,22 +3883,23 @@ theorem path_reduction_ecn_window {B E : Type}
     (agreement : next.agreed = old.agreed)
     (send : after.send = row.send) (ecn : after.ecn = row.ecn) :
     ((after.send.una.val < after.ecn.reduced_until.val ∨
-      after.send.max.val ≤ after.ecn.reduced_until.val) →
+      (TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val) →
       reducedThisWindow next.agreed (entries next.log) = true) ∧
     ((after.send.una.val < after.ecn.reduced_until.val ∨
-      after.send.max.val ≤ after.ecn.reduced_until.val) →
+      (TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset next.agreed (entries next.log) = some off ∧
         (after.send.una.val < after.ecn.reduced_until.val →
           sentNew next.agreed (entries next.log) ≤ off ∨
           ackedStreamOffset next.agreed next.proto +
             (after.ecn.reduced_until.val - after.send.una.val) ≤ off) ∧
-        (after.send.max.val ≤ after.ecn.reduced_until.val →
+        ((TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val →
           sentNew next.agreed (entries next.log) ≤ off)) ∧
     after.ecn.reduced_until.val ≤ after.send.max.val := by
   obtain ⟨_, _, _, _, _, _, reduced, _, offsets⟩ := matched.ecn_sync four
   obtain ⟨readOffset, readSends, readAcks, readReduced⟩ :=
     path_reduction_ecn_observers old.agreed (entries old.log) t limit error current
-  refine ⟨?_, reductionWindow_keep offsets ?_ ?_ ?_ (by rw [send]) (by rw [send]) (by rw [ecn])⟩
+  refine ⟨?_, reductionWindow_keep offsets ?_ ?_ ?_ (by rw [send]) (by rw [send]) (by rw [ecn])
+    (by rw [send])⟩
   · rw [send, ecn, agreement, log, readReduced]
     exact reduced
   · rwa [agreement, log]

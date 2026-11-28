@@ -1097,6 +1097,14 @@ impl Sending {
         max_window: 0,
         fin: Fin::None,
     };
+
+    pub(crate) const fn data_end(&self) -> u64 {
+        if matches!(self.fin, Fin::Sent(_)) {
+            self.max.saturating_sub(1)
+        } else {
+            self.max
+        }
+    }
 }
 
 impl Receiving {
