@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Cubic
+public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Algorithm
@@ -160,6 +161,21 @@ def arrive.Conn.enter_sack_recovery
                           }
                     }
               } flight self.incarnation.send.una self.incarnation.send.max
+          let (e, b1) ←
+            match self4.incarnation.agreed.ecn with
+            | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+            | conn.Ecn.On => ok (conn.Ecn.On, true)
+          let es ←
+            if b1
+            then
+              ok
+                {
+                  self4.incarnation.ecn
+                    with
+                    cwr_owed := true,
+                    reduced_until := self.incarnation.send.max
+                }
+            else ok self4.incarnation.ecn
           conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -167,7 +183,13 @@ def arrive.Conn.enter_sack_recovery
               self4
                 with
                 incarnation :=
-                  { self4.incarnation with resend := conn.Resend.First }
+                  {
+                    self4.incarnation
+                      with
+                      resend := conn.Resend.First,
+                      agreed := { self4.incarnation.agreed with ecn := e },
+                      ecn := es
+                  }
             }
   else ok self
 
