@@ -690,6 +690,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextProcRow
 -- SYN-SENT: the SYN,ACK arrival's SYN-SENT row facts from the row records.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstReact
+-- SYN-SENT: the records of the ESTABLISHED row a bare SYN,ACK leaves.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstRecords
+-- SYN-SENT: the bare SYN,ACK arrival with its records step (one path for ArriveObl and ArriveOblPlus).
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstArriveRecords
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
 -- SYN-SENT: the timestamp, ECN, keep-alive, Karn and retransmission fields of that row.
