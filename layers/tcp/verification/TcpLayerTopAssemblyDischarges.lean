@@ -239,8 +239,9 @@ theorem connected_synRecv_crossing_plus_joined
       now (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-        ¬ (row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
-          ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now))))
+        ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
+          (row.retrans.first_handoff = .Deferred ∧
+            ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now))))))
     (noUnansweredEce : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l0 : List (CallsEv Msg)} {h0 : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
       {inc : Inc Msg} (clock : U64),
@@ -268,11 +269,16 @@ theorem connected_synRecv_crossing_plus_joined
       unicast syns ignore find selected state ⟨unsent, wake⟩
     by_cases retry : row.timers.retransmit.val ≤ max now.val s.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
-    · by_cases held : row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
-          ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)
-      · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_held_future_plus H hprep
-          prepareTotalPlus noUnansweredEce proto dg src dst net bytes decoded sy slot row addresses
-          network datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, held⟩
+    · by_cases held : row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
+          (row.retrans.first_handoff = .Deferred ∧
+            ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))
+      · obtain ⟨hold, noHandoff | future⟩ := held
+        · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_paced_plus H hprep
+            prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
+            datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, noHandoff⟩
+        · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_held_future_plus H hprep
+            prepareTotalPlus noUnansweredEce proto dg src dst net bytes decoded sy slot row addresses
+            network datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, future⟩
       · exact synRecvUnsentDue proto dg src dst net bytes decoded sy slot row addresses network
           datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, held⟩
     · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_calm_plus H hprep
@@ -409,8 +415,9 @@ theorem arrive_phase_one_plus
         (fun row => row.send.max.val ≤ row.send.iss.val ∧
           (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
           (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-          ¬ (row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
-            ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now))))
+          ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
+            (row.retrans.first_handoff = .Deferred ∧
+              ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now))))))
     (noUnansweredEce : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l0 : List (CallsEv Msg)} {h0 : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
       {inc : Inc Msg} (clock : U64),
@@ -1922,8 +1929,9 @@ theorem tcp_meets_rfc_discharged
         s l h now (fun row => row.send.max.val ≤ row.send.iss.val ∧
           (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
           (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-          ¬ (row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
-            ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now))))
+          ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
+            (row.retrans.first_handoff = .Deferred ∧
+              ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now))))))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`DataQuietGoInputs` reduced to `DataQuietGoLeafResidual`):
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
