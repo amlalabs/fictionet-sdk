@@ -2167,7 +2167,7 @@ theorem same_ack_ecn_sync_slice_cut {B E : Type}
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
-  obtain ⟨ragr, runa, rmax, rst, rece, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12⟩ :=
+  obtain ⟨ragr, runa, rmax, -, rece, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12⟩ :=
     same_ack_ecn_row lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hak
   have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una :=
@@ -2184,8 +2184,8 @@ theorem same_ack_ecn_sync_slice_cut {B E : Type}
       TcpLayerTopDataGeneralGo.connRtoU64_val_far]
     have : min c.rtt.rto.val seq.FAR.val = c.rtt.rto.val := Nat.min_eq_left (by omega)
     rw [this]; exact Nat.min_eq_left (by omega)
-  apply same_ack_ecn_sync hm hft hest hestL hestL1 hact hsyn hun hxt hes ragr runa rmax rst
-    ?_ hoff ?_ r7 r11 ?_ ?_
+  apply same_ack_ecn_sync hm hft hntw (fun h => by rw [hestL] at h; cases h) (fun _ => hestL1)
+    hact hsyn hun hxt hes ragr runa rmax ?_ hoff ?_ r7 r11 ?_ ?_
   · rw [rece, hceh, hfl]
     have hb : TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn = ecnOn c := by
       unfold TcpLayerTopDataGeneralGo.ecnB ecnOn; rfl
