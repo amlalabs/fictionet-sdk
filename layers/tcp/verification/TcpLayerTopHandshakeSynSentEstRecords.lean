@@ -346,12 +346,35 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         at ho
       rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnp']
       exact (oldRec.deferred_origin fourC).syn_prefix_sync pre hpre o ho
+    have hrecA : after.congestion.recovery = .None := by
+      obtain ⟨c1, hc1, -, -, -, -, hc1rec, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec
+        smss c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) (by omega)
+      have heq := TcpLayerArrive.ok_inj (h.opened.symm.trans hc1)
+      show after.incarnation.congestion.recovery = .None
+      rw [h.congestion]
+      split
+      · show _ = _
+        rw [heq]; exact hc1rec
+      · rw [heq]; exact hc1rec
+    have resent : TcpLayerTopRowRecovery.ResentSync after (synAckInc inc a' x m rtt cg urg) :=
+      TcpLayerTopRowRecovery.ResentSync.of_idle (Nat.le_of_eq heqA.symm)
+        (by
+          show after.incarnation.send_cold.timer_resent_end.val ≤ after.incarnation.send.max.val
+          rw [h.send_cold, h.send]
+          exact (oldRec.resent_sync fourC).2.1)
+        (fun hm => absurd (congrArg UScalar.val hm) (by rw [hmaxA, hissA]; omega))
+        (by
+          rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
+            TcpLayerTopRowRecovery.timerResentPosition_append_quiet _ _ _ tailQ,
+            TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+          simp [hacksE])
+        (by rw [hrecA]; exact fun h0 => nomatch h0)
     refine
       { newreno_sync := ?_, limited_sync := ?_, retrans_origin_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_before := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, karn_after := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
-        flight_cover := ?_ }
+        flight_cover := ?_, resent_sync := resent }
     · intro _ _
       refine ⟨fun e he => ?_, fun he => ?_⟩
       · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hendNew] at he
@@ -473,6 +496,9 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rw [hstA]
           exact conn.State.noConfusion)
+        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
+          rw [hstA]
+          exact conn.State.noConfusion)
         synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
           rw [hstA]; rintro (e | e | e) <;> cases e)
         seat_reads := TcpLayerTopRowReads.seatReads_of_state
@@ -573,14 +599,46 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     · rw [hsc]
       exact oldPath.path_floor fourC ntwC
   -- RowSackCong
+  -- the SYN-SENT history is empty (`NoProc`), so the old board holds no octet; the
+  -- SYN-ACK adds no block (SACK is not agreed before the peer's SYN), and the
+  -- reactions after it are no arrival
+  have hps : peerSyn (proj (entries inc.log)) = none :=
+    List.find?_eq_none.mpr (fun r hr hp => by
+      simp only [Bool.and_eq_true, beq_iff_eq] at hp
+      exact hnpE r hr hp.2)
+  have hsa : sackAgreed (proj (entries inc.log)) = false := by
+    unfold sackAgreed
+    rw [hps]
+    simp
+  have hsplit : entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg =
+      (entries inc.log ++ [Entry.received x m]) ++
+        TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg := by
+    simp [TcpLayerTopHandshakeEstRxTrace.estBurst, TcpLayerTopHandshakeEstRxTrace.estTail,
+      List.append_assoc]
+  have hnil' : sackedBlocksSinceRto a'
+      (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) = [] := by
+    rw [hsplit, TcpLayerTopRowSack.sackedBlocks_append a' _ _
+      (fun e he t heq => by
+        subst heq
+        cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at he)
+      (fun e he x' m' heq => by
+        subst heq
+        cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at he),
+      sackedBlocksSinceRto_snoc,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.sackedBlocksSinceRto_nil a' hnpE]
+    unfold sackHistStep
+    dsimp only
+    rw [hsa]
+    split
+    · simp
+    · rfl
   have sackA : TcpLayerTopRowSack.RowSackCong lwE after (synAckInc inc a' x m rtt cg urg) :=
-    oldSack.of_append (fun _ => fourC) (by rw [show after.sacked = c.sacked from h.sacked])
-      (TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries)
-      (fun e he t => by
-        rw [TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons, List.mem_cons] at he
-        rcases he with rfl | he
-        · intro h0; cases h0
-        · exact (tailQ e he).2.1 t)
+    oldSack.of_hist_nil (fun _ => fourC) (by rw [show after.sacked = c.sacked from h.sacked])
+      (fun _ => TcpLayerTopHandshakeSynSentAgreedCongFns.sackedBlocksSinceRto_nil inc.agreed hnpE)
+      (fun _ => by
+        rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+          TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+        exact hnil')
   exact ⟨recovery, reads, path, sackA⟩
 
 end

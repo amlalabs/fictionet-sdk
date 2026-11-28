@@ -226,7 +226,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
       have heq := hest_cmss hest
       rw [heq] at hlt_mss
       exact Nat.lt_irrefl _ hlt_mss
-    exact ⟨hpath', hest_cmss, hno_rescale, pmss, smss, cmss, ow, hsm_le, hcm_le, hsm_cm, hsm_eq,
+    refine ⟨hpath', hest_cmss, hno_rescale, pmss, smss, cmss, ow, hsm_le, hcm_le, hsm_cm, hsm_eq,
       how, fun hest => ?_, window, hshape⟩
     have same := hcm_eq.symm.trans (hest_cmss hest)
     refine ⟨same, ?_⟩
@@ -1628,6 +1628,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) hag ⟨_, hlog⟩)
+      (by rw [hshape])
   · exact reads.of_same (row' := row') (inc' := inc') (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       hag [.icmp t ie] hlog
@@ -1684,7 +1685,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old st => by
         have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
         have h0 := old st0
-        have cap := hwin.synRecv_cap hcmle st0 h0.iw_cap
+        have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
         subst hshape
         exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩)
       (fun old => TcpLayerTopRowReads.rtoArmed_of_same old (by rw [hshape]) (by rw [hshape])
@@ -1694,10 +1695,21 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         -- RFC 5681 section 3.1: `lowered_before_data` keeps a one-SMSS window at one SMSS
         have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
         have h0 := old st0
-        have cap := hwin.synRecv_cap hcmle st0 (reads.syn_recv_fresh st0).iw_cap
+        have cap := hwin.synRecv_cap hcmle (Or.inl st0) (reads.syn_recv_fresh st0).iw_cap
         rw [hproto]
         subst hshape
         exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩)
+      (fun old st hu => by
+        -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
+        -- window together (`icmp.rs` `path_mtu`)
+        have st0 : row.state = .FinWait1 := by rw [hshape] at st; exact st
+        have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
+        obtain ⟨h0, hl0⟩ := old st0 hu0
+        have cap := hwin.synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
+        rw [hproto]
+        subst hshape
+        exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
+          fun hl => cap.2 (hl0 hl)⟩)
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 
@@ -2560,7 +2572,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
         obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14⟩ := previous
         have hrep := rowRepairHistory_append (c' := row') (inc' := inc') [.icmp t ie]
-          c14 hinc'_ent rfl (Nat.le_refl _) (Nat.le_refl _) (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id
+          c14 hinc'_ent rfl (Nat.le_refl _) (by rw [hcwnd_eq]) (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id
           (fun j x m hj => by
             match j with
             | 0 => simp at hj
@@ -2605,11 +2617,11 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           · simp [List.getElem?_append_right (Nat.le_refl _)]
           · intro k hk; rw [getElem?_snoc_lt hk, take_snoc_le _ _ (by omega)]
       ecn_sync := fun hft0 => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, window, bound⟩ := hrm.ecn_sync hft0
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, window, bound⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
-          by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7, e8,
+          by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7,
           ?_, reductionWindow_keep ⟨window, bound⟩ ?_ ?_ ?_ rfl rfl rfl⟩
         · intro hntw
           dsimp only
@@ -2843,6 +2855,10 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.est_fin_none at_ row hslot
         · exact hrows.est_fin_none j rj hsj
+      est_recv_fin := fun j rj hsj => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact hrows.est_recv_fin at_ row hslot
+        · exact hrows.est_recv_fin j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot
@@ -3115,9 +3131,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         · rw [hinc'_proto] at heo
           obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed at_ row inc t0 ⟨hslot, hne_cl, hinc_last, hrm⟩ heo
           dsimp only [row']
-          exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
-          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3125,12 +3141,12 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           obtain ⟨h1, h2⟩ := hdue.zwp_armed at_ row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw hlen
           dsimp only [row']
           exact ⟨fun heq => (h1 heq).imp (fun h => h.imp how id) (fun h => h.imp id (fun arm =>
-                    arm.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
-                 fun hlt => (h2 hlt).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+                    arm.imp id (fun hfar => hfar.clock_mono hclk_le))),
+                 fun hlt => (h2 hlt).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
           exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun arm =>
-                    arm.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
-                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+                    arm.imp id (fun hfar => hfar.clock_mono hclk_le))),
+                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

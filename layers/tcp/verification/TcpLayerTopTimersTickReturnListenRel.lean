@@ -183,7 +183,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       · exact absurd hj' hj
       · exact hs0
     obtain ⟨hrel, hat, hown, post⟩ := TcpLayerTopTimersTickReturnListenClose.return_listen_close_step_with_timing (rs2 := rs2) hRel hR hRows hnb hdueBefore hnow hslot hmut hst hop
-      hnotw hmax retry hr2 hno hk' ⟨hftw2, htw2⟩ hcold hconf0 hmut2 hrt.1 hsyn_pa
+      hnotw hmax retry hr2 hno hk' ⟨hftw2, htw2⟩ hcold hconf0 hmut2 hrt hsyn_pa
     refine ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, hfacts.2.2, closedOf (listenOf rowI rs cm) rs2,
       ?_, ⟨fun _ => rfl, fun _ => rfl⟩, fun h0 => (by cases h0), rfl, post⟩
     obtain ⟨hcnt2, hread2⟩ := laws.rows.2.1 _ at_ _ back2 hmut2 (closedOf (listenOf rowI rs cm) rs2)
@@ -208,7 +208,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
           ((slot_cases hup0 hslot j r2).2 (Or.inr ⟨hj, hs2⟩))
     obtain ⟨⟨hrel, hat, hown, post⟩, timing⟩ :=
       TcpLayerTopTimersTickReturnListenStep.return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hop hnotw hmax retry
-      hr2 hno hk' ⟨hrs1, hrs2⟩ hcold hlisten hrt.1 hsyn_pa
+      hr2 hno hk' ⟨hrs1, hrs2⟩ hcold hlisten hrt hsyn_pa
     obtain ⟨postCs, postReads, postRows, postNb, postDue, sameOther⟩ := post
     exact ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, hfacts.2.2, listenOf rowI rs cm,
       (slot_cases hup0 hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩), ⟨fun h0 => (by cases h0),

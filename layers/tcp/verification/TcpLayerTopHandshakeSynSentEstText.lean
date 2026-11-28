@@ -409,7 +409,14 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
   refine (bind_eq_of_ok hheard).trans ?_
   refine (bind_eq_of_ok hirs).trans ?_
   refine (bind_eq_of_ok hnxt).trans ?_
+  refine (bind_eq_of_ok
+    (v := (heardRow.incarnation.congestion.recovery,
+      decide (heardRow.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
+  · cases heardRow.incarnation.congestion.recovery <;> rfl
+  dsimp only
   refine (bind_eq_of_ok hagree).trans ?_
+  simp only [accepts, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true,
+    ↓reduceIte, bind_ok]
   refine (bind_eq_of_ok (v := (agreedRow.incarnation.ecn.enabled,
     match agreedRow.incarnation.ecn.enabled with | .On => true | .Off => false)) ?_).trans ?_
   · cases agreedRow.incarnation.ecn.enabled <;> rfl
@@ -798,6 +805,9 @@ structure SynAckAfter {B E : Type}
   rtt : after.rtt = offered.rtt
   retransmit : after.timers.retransmit = offered.timers.retransmit
   shape : TextShape offered after
+  /-- An ESTABLISHED row after the text has not taken a FIN: `arrive_fin` moves it to
+  CLOSE-WAIT. -/
+  est_fin : after.incarnation.state = .Established → after.incarnation.recv.fin = false
 
 /-- The SYN,ACK's text starts one octet past SEG.SEQ, so `arrive_text`'s skip
 from RCV.NXT = SEG.SEQ + 1 fits a `usize`. -/
@@ -862,7 +872,7 @@ theorem synAck_text_stage_after {B E : Type}
   have runs0 := runs_of_empty lwB lwE hearly
   unfold SynAckTextStage at stage
   split at stage
-  · obtain ⟨send, owed, state⟩ :=
+  · obtain ⟨send, owed, state, estFin⟩ :=
       TcpLayerSynSent.arrive_text_syn_ack iR iM eR eM offered after seg bytes hst hack hearly hfin0
         hnext hsyn hlt stage
     have hskip := synAck_skip hnext
@@ -883,7 +893,7 @@ theorem synAck_text_stage_after {B E : Type}
     have shape := arrive_text_established_shape lwB lwE hst hcms hwf runs0 hfin0 hnk hle hedge
       hfit hskip stage
     refine ⟨state, send, owed, sound, ?_, ring, receiveSize, sendSize, earlySize, sackSize,
-      limit, edge, window, runs, persist, now, rtt, ?_, shape⟩
+      limit, edge, window, runs, persist, now, rtt, ?_, shape, estFin⟩
     · rcases stateCases with h | h <;> rw [h] at deferred <;> exact deferred
     · rcases retransmit with same | ⟨tw, _⟩ | ⟨closed, _⟩
       · exact same
@@ -891,7 +901,8 @@ theorem synAck_text_stage_after {B E : Type}
       · exact absurd closed notClosed
   · subst stage
     exact ⟨Or.inl hst, rfl, hack, hcms, rfl, hwf, rfl, rfl, rfl, rfl,
-      Nat.lt_of_le_of_lt hle hedge, rfl, hle, runs0, Or.inl rfl, rfl, rfl, rfl, TextShape.refl _⟩
+      Nat.lt_of_le_of_lt hle hedge, rfl, hle, runs0, Or.inl rfl, rfl, rfl, rfl, TextShape.refl _,
+      fun _ => hfin0⟩
 
 #print axioms synAck_text_stage_after
 

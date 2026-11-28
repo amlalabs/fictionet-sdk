@@ -7,6 +7,7 @@ import IpLayerTop
 import UdpLayerTop
 import TcpLayerTop
 import TcpLayerTopPhases
+import TcpLayerTopAssemblyDischarges
 
 /-! # Core bridges & parameterized stack proofs for `fictionet-net` (`NetTopCore`)
 
@@ -1661,7 +1662,8 @@ theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
 /-! ## 7. Open-API initialization bundle & parameterized theorems -/
 
 /-- Open-API initialization bundle connecting `Stack.new`, `key_of_seed`,
-`Tcp.new` (with `TcpLayerTopPhases` phase producers), and `Udp.new`. -/
+`Tcp.new` (with the inputs of
+`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`), and `Udp.new`. -/
 structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)
@@ -1694,13 +1696,24 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   mtu_hi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val
   tcp_key : fictionet_stack.key_of_seed seed = ok key
   tcp_new : fictionet_layer_tcp.Tcp.new tmem tcfg tarenas key = ok (some tcp₀)
-  icmpArrive : TcpLayerTopPhases.IcmpArrive tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
-  handshakeTransport : TcpLayerTopPhases.HandshakeTransport tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
-  openActive : TcpLayerTopPhases.OpenActive tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
-  openPassive : TcpLayerTopPhases.OpenPassive tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
-  dataArrive : TcpLayerTopPhases.DataArrive tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
-  closeInputs : TcpLayerTopPhases.CloseInputs tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
-  prepare : TcpLayerTopPhases.PrepareStep tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
+  synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs
+  dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual
+  closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs
+  peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual
+  tickResidual :
+      ∀ {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
+        {cs : Nat → List (TcpProtoSpec.HostForm.Inc TcpLayerTopInv.Msg)}
+        {l : List (TcpProtoSpec.HostCalls.CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
+        (now : U64) {i : Usize} {row : fictionet_layer_tcp.conn.Conn Bf Rn},
+        TcpLayerTopRowsInvPlus.TcpTopInvPlus tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key s l h →
+        TcpProtoSpec.HostForm.HostReads (TcpProtoSpec.HostCalls.tcpLocalConfigOf tcfg.receive_bytes) key 0
+          TcpProtoSpec.HostCalls.tcpEndpointConfig (TcpProtoSpec.HostCalls.toHostLog l) cs →
+        TcpLayerTopRowsInvPlus.RowsInvPlus tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key s cs l →
+        TcpLayerTopInv.SlotSome tmem s i row →
+        TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual ⟨tBuf, tRuns, tRows, tOwed⟩ cs i row
+          (TcpLayerTopTimersChosen.effNow s now)
+  rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
+  matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
   udp_meta_lawful : Machines.Storage.SliceLawful
     umem.coreconvertAsRefSelf_MetaSliceMetaInst
     umem.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -1761,10 +1774,10 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     rw [← ipBackUp_eq_pairBack]
     exact m₂
   obtain ⟨Rel₃, start₃, m₃_raw⟩ :=
-    TcpLayerTopPhases.tcp_meets_rfc_of_producers
+    TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged
       tmem tBuf tRuns tRows tOwed tcfg tarenas key tcp₀ hinit.tcp_new
-      hinit.icmpArrive hinit.handshakeTransport hinit.openActive hinit.openPassive
-      hinit.dataArrive hinit.closeInputs hinit.prepare
+      hinit.synRecvGoInputs hinit.dataQuietLeaf hinit.closeGoInputs hinit.peerFinLeaf
+      hinit.tickResidual hinit.rowEmitMinimal hinit.matchedArriveRecords
   have m₃ := meetsRfc_sizedDown_of_down (szD := fun rq n => n = rq.payload.val)
     m₃_raw max_payload_le_usize_max_tcp tcpReading_unit_sized
   obtain ⟨Rel₄, start₄, m₄_raw⟩ :=

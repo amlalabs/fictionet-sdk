@@ -245,8 +245,8 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
         (congrArg conn.SendCold.prev_loss_end cold2).trans s1Prev,
         (congrArg conn.Sending.una send2).trans s1Una,
         (congrArg conn.Sending.max send2).trans s1Max, state2.trans s1State,
-        fun h => by cases h, (congrArg conn.Sending.iss send2).trans s1Iss,
-        by rw [← s1Cong]; exact frame2.2.2.2.2.1⟩
+        (fun h => by cases h), (congrArg conn.Sending.iss send2).trans s1Iss,
+        (by rw [← s1Cong]; exact frame2.2.2.2.2.1)⟩
   obtain ⟨s2Mss, s2Rec, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd⟩ := hself2
   have hnf2 : self2.congestion.recovery ≠ .Fast := by rw [s2Rec]; exact hnf
   obtain ⟨self3, h3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo

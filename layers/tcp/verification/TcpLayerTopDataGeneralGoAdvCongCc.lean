@@ -115,7 +115,7 @@ theorem cubic_new_ack_shape {c : congestion.Congestion} {cb : congestion.Cubic}
 theorem open_ack_zero_cwnd {c c' : congestion.Congestion} {una next : U64}
     (h : congestion.open_ack c 0#u64 una next = ok c') : c'.cwnd = c.cwnd := by
   unfold congestion.open_ack at h
-  rw [if_pos rfl] at h
+  simp only [↓reduceIte] at h
   rw [← ok_inj h]
 
 /-- CUBIC's new ACK outside fast recovery acknowledging no octet keeps cwnd

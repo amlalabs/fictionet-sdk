@@ -530,6 +530,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     · -- Back off the RTO and rearm enabled idle deadlines.
       rename_i hmu
       unfold output.Conn.backoff_waiting_first
+      refine bind_ok_cont (TcpLayerTier1.waiting_first_ecn_read c) ?_
       obtain ⟨t_rtt, ht_rtt, ht_rtt_eq⟩ := ok_of_spec
         (RttProofs.tcp_expire_spec c.incarnation.rtt_config c.incarnation.rtt
           (decide (c.incarnation.send.una = c.incarnation.send.iss)) hrtt_cfg hrtt_b)
@@ -548,6 +549,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           incarnation.retrans := { c.incarnation.retrans with
             retransmissions := cnt, r1_advised := b1, negative_advice_owed := b2 }
           reports := r
+          incarnation.ecn.reduced_until := if c.send.max = c.send.iss then
+            c.ecn.reduced_until else c.send.max
           incarnation.timers.retransmit := core.num.U64.saturating_add now rto
           incarnation.rtt := t_rtt }
       have rearm : ∃ ka ut idle wake : U64,
@@ -626,7 +629,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       rintro ⟨pls, ple⟩ -
       dsimp only
       refine bind_cont
-        (P := fun x : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings =>
+        (P := fun x : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings =>
           x.1 = c.incarnation.agreed ∧
           x.2.1.mss = c.incarnation.congestion.mss ∧
           (x.2.1.recover = c.incarnation.congestion.recover ∨
@@ -636,7 +639,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           (0 < c.incarnation.congestion.mss.val → 0 < c.incarnation.congestion.cwnd.val →
             0 < c.incarnation.congestion.ssthresh.val →
             0 < x.2.1.cwnd.val ∧ 0 < x.2.1.ssthresh.val) ∧
-          x.2.2.2.2.2 = c.settings) ?_ ?_
+          x.2.2.2.2 = c.settings) ?_ ?_
       · split
         · obtain ⟨recover, hrecover, hrecover_val⟩ :=
             ok_of_spec (sub0_spec c.incarnation.send.max 1#u64)
@@ -648,7 +651,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           dsimp only at he
           subst he
           refine bind_cont (P := fun _ => True) (by split <;> exact ⟨_, rfl, trivial⟩) ?_
-          rintro ⟨b6, i5⟩ -
+          intro b6 _
           obtain ⟨fl, hfl, -⟩ := congestion_flight_spec c.incarnation.send.una c.incarnation.send.max
           refine bind_ok_cont hfl ?_
           split
@@ -669,7 +672,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
             refine ⟨_, rfl, ?_⟩
             exact ⟨rfl, hm, Or.inr ⟨hmu, hrec⟩, Or.inl hcw,
               fun hm_pos _ hss => ⟨by rw [hcw]; exact hm_pos, hss_pos hm_pos hss⟩, rfl⟩
-      rintro ⟨a, cg, b4, i4, cc1, s2⟩ ⟨ha_eq, hcg_mss, hcg_rec, hcg_cw, hcg_pos, hs2⟩
+      rintro ⟨a, cg, b4, cc1, s2⟩ ⟨ha_eq, hcg_mss, hcg_rec, hcg_cw, hcg_pos, hs2⟩
       dsimp only at ha_eq hcg_mss hcg_rec hcg_cw hcg_pos hs2
       subst hs2
       refine bind_cont (refresh_cold_mask_spec bR bM eR eM _) ?_

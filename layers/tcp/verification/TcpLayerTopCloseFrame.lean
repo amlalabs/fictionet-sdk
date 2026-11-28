@@ -315,7 +315,8 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         owed_start_lt := by rw [hs.owed, hs.owed_start]; exact hc.owed_start_lt
         turn_bound := ?_
         deferred_clock := ?_
-        row_now_le := ?_ }
+        row_now_le := ?_
+        row_ecn_hold_clock := ?_ }
     · rw [hl.host]
       intro e he ta ht
       exact Nat.le_trans (hc.host_time_le e he ta ht) hs.clock_le
@@ -330,6 +331,10 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     · intro i r' hsl
       obtain ⟨_, _, hb⟩ := slot_back hs hsl
       exact hb.2.2
+    · intro i r' hsl
+      obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
+      rw [stepped.1]
+      exact (hc.row_ecn_hold_clock i row previous).clock_mono hs.clock_le
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp, hpnd, hp1, hp2⟩ := hq.pending_reports_match
@@ -397,6 +402,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         live_no_reset := ?_
         live_no_close_report := ?_
         est_fin_none := ?_
+        est_recv_fin := ?_
         rx_shift_eq := ?_
         retrans_limits_wf := ?_
         syn_una_iss_sync := ?_
@@ -435,6 +441,10 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       exact hrows.est_fin_none i r hsl0
+    · intro i r' hsl
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.est_recv_fin i r hsl0
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
@@ -583,7 +593,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       rcases h2 with h2 | h2 | h2
       · exact Or.inl h2
       · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr (Nat.le_trans h2 (Nat.add_le_add_right hcl _)))
+      · exact Or.inr (Or.inr (h2.clock_mono hcl))
     · intro i r' inc b ha hpw hbuf
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ha0 hpw hbuf
@@ -592,11 +602,11 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
         · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-        · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _))))
+        · exact Or.inr (Or.inr (Or.inr (h.clock_mono hcl)))
       · rcases h2 he with h | h | h
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _)))
+        · exact Or.inr (Or.inr (h.clock_mono hcl))
     · intro i r' inc ha hf
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       rcases hdue.fin_queued_progress i r inc ha0 hf with h | h | h | h

@@ -217,7 +217,7 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [shape]
   have hnc6 : c6.state ≠ .Closed := by
     rw [hst6, h5st]; rcases h2st with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hreply, hshape, hown⟩ := htail hnc6
+  obtain ⟨hreply, hshape, _, _, hown⟩ := htail hnc6
   refine ⟨hreply, c3, c4, c5, c6, hc3, by rw [← hIs]; exact hc4a, by rw [← hIs]; exact hc4b,
     by rw [← hIs]; exact hc5a, by rw [← hIs]; exact hc5b, h5st, h5recv, h5buf, h5early, h5fin, hc6,
     post, ?_⟩
@@ -257,7 +257,7 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     exact ⟨hIs.symm.trans hA, u, hu, hc'⟩
   · -- Let through by the zero-window allowance: an ACK owed, `owes` raised.
     right
-    obtain ⟨ho1, ho2⟩ := hown (Or.inr hA)
+    obtain ⟨ho1, ho2⟩ := hown hA
     rw [ho1, ho2] at hshape
     exact ⟨hIs.symm.trans hA, hshape⟩
 

@@ -545,7 +545,13 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             rw [h_clk]
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact hR.clock_inv.row_now_le at_ row hsb
-            · exact hR.clock_inv.row_now_le j r hsb }
+            · exact hR.clock_inv.row_now_le j r hsb
+          row_ecn_hold_clock := fun j r hs => by
+            rw [h_clk]
+            rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+            · subst j; subst r
+              exact (hR.clock_inv.row_ecn_hold_clock at_ row hsb).of_frame rfl id rfl le_rfl
+            · exact hR.clock_inv.row_ecn_hold_clock j r hsb }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hR.host_queue.owed_match
@@ -617,6 +623,10 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hrows.est_fin_none at_ row hsb established
           · exact hrows.est_fin_none j r hsb established
+        est_recv_fin := fun j r hs established => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.est_recv_fin at_ row hsb established
+          · exact hrows.est_recv_fin j r hsb established
         rx_shift_eq := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; dsimp only [row2]; rw [hbuf_len]; exact hrows.rx_shift_eq at_ row hsb

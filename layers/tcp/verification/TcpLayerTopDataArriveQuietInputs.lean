@@ -169,8 +169,10 @@ theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
     RowRecovery { row with now := now' } inc :=
   ⟨h.newreno_sync, h.limited_sync, h.retrans_origin_sync, h.rto_sync, h.handoff_sync,
     h.syn_resent_timeout, h.karn_before, h.rto_est_sync, h.last_send_sync, h.karn_after,
-    h.deferred_origin, h.una_since_far,
-    h.flight_cover⟩
+    (fun f => ⟨(h.deferred_origin f).unheld_deferred, (h.deferred_origin f).flight_no_handoff,
+      (h.deferred_origin f).non_live_no_handoff, (h.deferred_origin f).syn_prefix_sync,
+      (h.deferred_origin f).idle_probe_sync⟩), h.una_since_far,
+    h.flight_cover, h.resent_sync⟩
 
 /-- Moving a row's clock forward preserves `RowPathCong` against the same incarnation. -/
 theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -186,7 +188,7 @@ theorem rowSackCong_of_now_bump {Bf Rn : Type}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
     (h : RowSackCong lwE row inc) :
     RowSackCong lwE { row with now := now' } inc :=
-  ⟨h.sack_board⟩
+  ⟨h.sack_board, h.sack_right, h.sack_above, h.sack_hist⟩
 
 /-- Moving a row's clock forward preserves `SavedEst` against the same record list. -/
 theorem savedEst_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
@@ -526,7 +528,7 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
     env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
     (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-    env.cong env.rtt_valid env.rtt_bounded hflight c2 hest hiu hadv hack_le hlift hgo
+    env.cong env.rtt_valid env.rtt_bounded hflight c2 (Or.inl hest) hiu hadv hack_le hlift hgo
   obtain ⟨-, -, -, -, -, hkarn_eq, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd
@@ -649,7 +651,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       self2.ecn.timer_hold = true := by
     by_cases hb : (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) = true
     · simp only [hb, ↓reduceIte] at h2
-      obtain ⟨-, ho2, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.handle_ece_hold h2
+      obtain ⟨-, ho2, -⟩ := TcpLayerTopCloseArriveAckSpec.handle_ece_hold h2
       obtain ⟨_, _, _, _, _, hrun, hwf', -, hsnd, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM self1 hwf1
       rw [hrun] at h2
@@ -1572,7 +1574,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false)
-    (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val ∧
+    (_hclock : c.now.val + c.rtt.rto.val < seq.FAR.val ∧
       c.now.val + c'.rtt.rto.val < seq.FAR.val) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)
@@ -1770,7 +1772,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (nm' := slotRecordId at_ c') (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg)
     (cv := cv) (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu rfl rfl rfl hlift hadv
-    huna' hrb.ecn_off_quiet hncut hclock.1 hclock.2 hrto'
+    huna' hrb.ecn_off_quiet hncut hrto'
   have howed := TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -2132,7 +2134,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       h_receive_shift_sync h_pre_sync_clean rtoRange
       ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; cases tw),
         (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
-      sendSpace h_slot_wf h_owed_conn_replies hclk hnow' hready
+      sendSpace h_slot_wf h_owed_conn_replies hclk hnow'
+        (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hready
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
       (fun hq _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
@@ -2223,7 +2226,6 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       quietReaction c c' c.now.val (decide (eceCut c sg)) ≠ [] →
         fastRetransmitRecord inc.agreed (entries inc.log ++ [Entry.received x m]) = true →
         c.congestion.recovery = .Fast)
-    (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
     (hretrans :
       let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
@@ -2231,7 +2233,8 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rs.map (reactCall (slotRecordId at_ c)))
         (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: rs)))
-    (hrtimer_armed : c.timers.retransmit = seq.FAR → c.send.una.val < c.send.max.val →
+    (hrtimer_armed : core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c) ≠ seq.FAR →
+      c.timers.retransmit = seq.FAR → c.send.una.val < c.send.max.val →
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
@@ -2335,7 +2338,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_quiet (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1
-      hrb.ecn_off_quiet hclock hquietc hrb.ecn_may_mark
+      hrb.ecn_off_quiet hquietc hrb.ecn_may_mark
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
@@ -2525,7 +2528,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
     TcpLayerTopDataGeneralGoSameAck.same_ack_retrans_timer_ge_lastSend hmatch0 hft
-      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer hrtimer_armed
+      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer (fun _ => hrtimer_armed)
       (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
         unfold established
         rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
@@ -2574,13 +2577,13 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [← hc2]
     exact TcpLayerTopDataGeneralGoReact.same_ack_karn_third (optUrg := none) (reduced := ecnOn c)
       (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe
-      (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak
+      (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked
       hthird.1 hthird.2.1 hthird.2.2
   have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_third (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl t_est
-      hrb.ecn_off_quiet hclock hthird
+      hrb.ecn_off_quiet ⟨hthird.1, hthird.2.1, hthird.2.2, oldSynAcked⟩
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo

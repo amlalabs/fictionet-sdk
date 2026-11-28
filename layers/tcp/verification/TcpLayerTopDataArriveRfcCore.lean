@@ -1466,11 +1466,11 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
             exact Nat.le_trans (Nat.le_of_eq (hsum_gen _ _ (by simp [e_rx])
               (fun k hk => by rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]))) (hca2 h2)
       ecn_sync := fun _ => by
-        obtain ⟨he1, he2, he3, -, he5, he6, he7, he8, he9, he10⟩ := hm.ecn_sync hft
+        obtain ⟨he1, he2, he3, -, he5, he6, he7, he9, he10⟩ := hm.ecn_sync hft
         rw [hproto_eq, hent_eq, hecn_obs.1, hecn_obs.2.1, hecn_obs.2.2.1, hecn_obs.2.2.2,
             hcong_obs.2.2.2.2.2, hagreed, hecn_cwr, hecn_red, hecn_hold, hsend, htimers, hstate,
             peerSyn_snoc_nonProcess _ _ hne]
-        refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_,
+        refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, ?_,
           TcpLayerTopInv.reductionWindow_keep he10
             (by unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl)
             (stream_calls_snoc_rx inc.agreed (entries inc.log) x m).2.2.1
@@ -2118,7 +2118,14 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       row_now_le := fun i r0 hs' => by
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst hi_eq; subst hr_eq; exact hnow'
-        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega) }
+        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega)
+      row_ecn_hold_clock := fun i r0 hs' => by
+        rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+        · subst hi_eq; subst hr_eq
+          exact (hclk.row_ecn_hold_clock i row hslot).of_frame hstate
+            (fun h => hecn_hold.symm.trans h) (congrArg conn.Timers.retransmit htimers)
+            (by rw [hs'_clk]; omega)
+        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
   -- 4. `HostQueueInv`:
   have howed_l' : owedState (l ++ [ev]) = owedState l := by
     unfold owedState; rw [owedFrom_append]
@@ -2292,7 +2299,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     · simp only [cs', heq, ↓reduceIte] at hinc0
       exact hRows.listen_start_clean _ hnm_l inc0 hinc0 hns
   have hRows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hls', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hls', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -2315,6 +2322,10 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_none at_ row hslot
       · exact hRows.est_fin_none i r0 hs
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; rw [hstate, hrecv_f]; exact hRows.est_recv_fin at_ row hslot
+      · exact hRows.est_recv_fin i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrecvBuf]; exact hRows.rx_shift_eq at_ row hslot
@@ -2694,13 +2705,15 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         rcases hdisj with hrd | hrt | hsat
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl (by rw [htimers]; exact hrt))
-        · exact Or.inr (Or.inr (by rw [hrtt, hs'_clk]; omega))
+        · exact Or.inr (Or.inr (hsat.of_frame
+            (Nat.le_of_eq (congrArg (fun r => r.rto.val) hrtt.symm))
+            (fun h => hecn_hold.trans h) (by rw [hs'_clk]; omega)))
       · obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed i r0 inc0 t0 hact0 heo
         refine ⟨hlt, ?_⟩
         rcases hdisj with hrd | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+        · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 b0 hact_i hpw hbuf
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
@@ -2708,28 +2721,32 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           unfold peerAckWindow at hpw ⊢
           rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne] at hpw; exact hpw
         obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0_at hpw0 (by rw [← hsendBuf]; exact hbuf)
-        rw [hsend, htimers, hrtt]
+        rw [hsend, htimers]
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
         · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hp)
           · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-          · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
+          · exact Or.inr (Or.inr (Or.inr (hsat.of_frame
+              (Nat.le_of_eq (congrArg (fun r => r.rto.val) hrtt.symm))
+              (fun h => hecn_hold.trans h) (by rw [hs'_clk]; omega))))
         · rcases hz2 hlt with hrd | hrt | hsat
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hrt)
-          · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+          · exact Or.inr (Or.inr (hsat.of_frame
+              (Nat.le_of_eq (congrArg (fun r => r.rto.val) hrtt.symm))
+              (fun h => hecn_hold.trans h) (by rw [hs'_clk]; omega)))
       · obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 hact0 hpw hbuf
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
         · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hp)
           · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-          · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
+          · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega))))
         · rcases hz2 hlt with hrd | hrt | hsat
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hrt)
-          · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+          · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 hact_i hfin
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0

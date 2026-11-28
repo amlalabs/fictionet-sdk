@@ -2568,7 +2568,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, same7⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run7.symm.trans run'))
-  obtain ⟨mask2, def2, cong2, rtt2, rcfg2, ring2, slen2, sack2, klen2, -, una2, max2, next2, mw2, -, now2,
+  obtain ⟨mask2, def2, cong2, rtt2, rcfg2, ring2, slen2, sack2, klen2, iss2, una2, max2, next2, mw2, -, now2,
     ends2, -, sum2, len2, -, idle2, -, -, -, ad2, -, -, pu2, -, -, -, -, -, -, -, -, -, -, ch2, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterAck⟩ := core
   dsimp only at afterAck
@@ -2816,7 +2816,15 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     rw [e_pa]; exact answer.1
   · intro w0 seen
     have e_pa : c'.probe_answered = c2.probe_answered := by rw [hc', shape6, hc5s]
-    rw [e_pa]; exact answer.2 (by rw [← e_send]; exact w0) seen
+    have hissu : c2.send.iss.val < c2.send.una.val := by
+      rw [iss2, una2]
+      have hadv' : opened.send.una.val < ack0.val := advancing
+      simp only [hadv', ↓reduceIte]
+      have : c.send.iss.val ≤ c.send.una.val := issUna
+      have : c.send.una.val < ack0.val := advancing
+      change c.send.iss.val < ack0.val
+      omega
+    rw [e_pa]; exact answer.2 hissu (by rw [← e_send]; exact w0) seen
   · -- `heard` with idle off leaves the row as the ACK stage left it
     intro hoff
     have hoff2 : c2.idle = .Off := idle2.trans hoff
@@ -3919,7 +3927,8 @@ theorem synRecv_go_procRowOk
     -- the fields still named
     (fields : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
-      (procInc inc (.received x m :: es))) :
+      (procInc inc (.received x m :: es)))
+    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
     ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
       (procInc inc (.received x m :: es)) := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
@@ -3935,7 +3944,7 @@ theorem synRecv_go_procRowOk
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
       hrwnd hq htsv hinv hinw hxt hurgp hes hnpo fields
-  obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
+  obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, r_estrfin, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
     r_syn_due, r_reset_owes⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset
       old_close old_shift old_r2 old_ts old_rs old_cfg hlo hwnd hruns hroom hnot hseg hrst hsyn hack
@@ -3985,6 +3994,7 @@ theorem synRecv_go_procRowOk
       live_no_reset := r_reset
       live_no_close_report := r_close
       est_fin_none := r_estfin
+      est_recv_fin := r_estrfin
       rx_shift_eq := r_shift
       retrans_limits_wf := r_r2
       syn_una_iss_sync := r_syn
@@ -4021,7 +4031,8 @@ theorem synRecv_go_procRowOk
         (synRecv_go_no_pending_obl (lwB := bufLaw laws) (lwE := runsLaw laws)
           (l := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (nm := slotRecordId at_ c')
           (row := c') hnpo) h
-      from_tw_clear := t_from_tw }
+      from_tw_clear := t_from_tw
+      ecn_hold_clock := hecn_hold_clock }
 
 #print axioms synRecv_go_procRowOk
 

@@ -244,8 +244,7 @@ theorem close_arrival_inputs {M Bf Rn Rw Ow : Type}
   last_ack := leaves.last_ack
   peer_fin := leaves.peer_fin
 
-/-- The `closeInputs` argument of `TcpLayerTopPhases.tcp_meets_rfc_of_producers`
-(`TcpLayerTopPhases.CloseInputs`) from the remaining leaves. -/
+/-- `TcpLayerTopPhases.CloseInputs` from the remaining leaves. -/
 theorem close_inputs {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}

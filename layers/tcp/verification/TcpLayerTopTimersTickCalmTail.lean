@@ -205,12 +205,14 @@ theorem slotInv_ecn_hold_clear
     rw [hmax]; omega
   exact
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := fun _ _ hold _ => by cases hold
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := hsound'
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
+      est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync
@@ -259,7 +261,7 @@ theorem slotInv_ecn_hold_clear
         · exact Or.inl (hrd r)
         · exact Or.inr (Or.inl p)
         · exact absurd flight.1 hnlt
-        · exact Or.inr (Or.inr (Or.inr sat))
+        · exact Or.inr (Or.inr (Or.inr (sat.of_frame (le_refl _) (fun hh => by rw [hhold] at hh; cases hh) (le_refl _))))
       fin_queued_progress := fun inc ha hq =>
         (h.fin_queued_progress inc (activeAt_back' h ha rfl rfl) hq).imp_left hrd
       fin_queued_ready := fun inc ha hq hm hl =>
@@ -297,12 +299,14 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
   exact
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := h.row_ecn_hold_clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
+      est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync

@@ -108,12 +108,14 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hedge0, _⟩ := hft4 hft
   exact
     { row_now_le := hnow
+      row_ecn_hold_clock := EcnHoldClock.of_closed hst
       reports_owed_sound := hro
       advice_owed_sound := hao
       cold_mask_sound := hcold
       live_no_reset := fun h => absurd hst h
       live_no_close_report := fun h => absurd hst h
       est_fin_none := fun established => by rw [hst] at established; cases established
+      est_recv_fin := fun established => by rw [hst] at established; cases established
       rx_shift_eq := by rw [hrecv_st]; exact h0.rx_shift_eq
       retrans_limits_wf := by rw [hr2s]; exact h0.retrans_limits_wf
       syn_una_iss_sync := fun h => absurd h hnot4

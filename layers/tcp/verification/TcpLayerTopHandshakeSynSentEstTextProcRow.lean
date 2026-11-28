@@ -429,6 +429,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (hst : row.state = .SynSent)
     (far : row.incarnation.recv_cold.early_fin = seq.FAR)
+    (hhold : row.ecn.timer_hold = false)
     (hclock : row.now.val ≤ clock.val)
     -- the native run on the row at the arrival's clock
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
@@ -791,6 +792,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have e_ends : after.ends = offered.ends := by subst hsh; rfl
   have e_send_cold : after.send_cold = offered.send_cold := by subst hsh; rfl
   have e_agreed : after.agreed = offered.agreed := by subst hsh; rfl
+  have e_ecn : after.incarnation.ecn = offered.incarnation.ecn := by subst hsh; rfl
   have e_retrans : after.retrans = offered.retrans := by subst hsh; rfl
   have e_os : after.outstanding_since = offered.outstanding_since := by subst hsh; rfl
   have e_reopen : after.reopen = offered.reopen := by subst hsh; rfl
@@ -904,6 +906,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       rw [e_reports_close, show offered.reports = row.reports from hf.reports]
       exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
     est_fin_none := fun _ => by rw [hA_fin]; exact hfinR
+    est_recv_fin := aft.est_fin
     rx_shift_eq := by rw [aft.receiveSize, hO_rbuf]; exact hRows.rx_shift_eq at_ row hslot
     retrans_limits_wf := by rw [hA_retrans.2.2]; exact hRows.retrans_limits_wf at_ row hslot
     syn_una_iss_sync := fun _ => ⟨fun h => (by
@@ -1070,7 +1073,12 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       · exfalso
         have h1 := (hRows.reopen_saved_sync at_ row inc hact h).1
         rw [hst] at h1
-        cases h1 }
+        cases h1
+    ecn_hold_clock := fun _ _ h _ => by
+      have h' : after.incarnation.ecn.timer_hold = true := h
+      rw [e_ecn, hf.ecn] at h'
+      rw [hhold] at h'
+      cases h' }
 
 #print axioms synAck_text_procRowOk
 
@@ -1080,9 +1088,9 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 after the arrival. -/
 theorem synAckTextProcRowOk : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
-    ws sack seg bytes shift ack rep dataRtt hR hRows hNB hslot hcs hm hsack hst far hclock ackSet
+    ws sack seg bytes shift ack rep dataRtt hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr hmatch'
-  exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hclock ackSet lifted good
+  exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet lifted good
     accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr
     (fun n hn => by
       rw [TcpLayerTopDataGeneralGoReact.toHostLog_reactCalls] at hn
@@ -1095,10 +1103,10 @@ theorem synAckTextProcRowOk : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTex
 queued, the reactions then the report after the arrival. -/
 theorem synAckUrgProcRowOk : TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
-    ws sack seg bytes shift ack rep dataRtt urg hR hRows hNB hslot hcs hm hsack hst far hclock ackSet
+    ws sack seg bytes shift ack rep dataRtt urg hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good accepts noRst synSet room hshift hlt hfit hrun htextual _hrepNone _hrepSome hdata
     hobs hnp htr hmatch'
-  exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hclock ackSet lifted good
+  exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet lifted good
     accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr
     (fun n hn => by
       rw [TcpLayerTopHandshakeSynSentEstTextUrg.toHostLog_synAckUrgRest] at hn

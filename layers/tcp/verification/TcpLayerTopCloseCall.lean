@@ -698,7 +698,8 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.user t .close])
     (finNone : row.send.fin = conn.Fin.None)
-    (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment) :
+    (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
   obtain ⟨four0, _, _, ss', _, _⟩ := finQueued_facts sync state
   have four : HasFourTuple row'.state → HasFourTuple row.state := fun _ => four0
@@ -708,7 +709,12 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     TcpLayerTopRowRecovery.flightCover_of h.flight_cover four iss (Nat.le_of_eq (by rw [una]))
       (Nat.le_of_eq (by rw [smax])) (fun p hp => by rw [finNone] at hp; cases hp)
-      (Nat.le_of_eq (by rw [largest])) agreed ⟨_, log⟩⟩
+      (Nat.le_of_eq (by rw [largest])) agreed ⟨_, log⟩,
+    h.resent_sync.of_same four iss una smax resentEnd (by rw [congestion]) (fun y => by
+      rw [agreed, log, TcpLayerTopRowRecovery.timerResentPosition_snoc_other _ _ _ _
+        (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+        (fun _ _ h => by cases h)])
+      (fun _ => by rw [hproto, agreed, sndState_snoc_closeRequested])⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
@@ -781,14 +787,18 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (estUna : row.state = .Established → row.send.una ≠ row.send.iss)
     (isnEq : row'.isn = row.isn)
     (rtTimer : row'.timers.retransmit = row.timers.retransmit)
-    (rto : row'.rtt.rto = row.rtt.rto) :
+    (rto : row'.rtt.rto = row.rtt.rto)
+    (congestion : row'.congestion = row.congestion)
+    (sendCold : row'.send_cold = row.send_cold)
+    (sendNext : row'.send.next = row.send.next)
+    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -913,16 +923,28 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
-  · exact TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (fun h => by
-      rw [state] at h
-      rcases sync with s | s | s <;> rw [s] at h <;> simp [TcpLayerTopCloseSpec.finQueuedState] at h)
+  · intro st
+    exact TcpLayerTopRowReads.synRecvFresh_of_kept old.syn_recv_fresh (st.trans (sr' st).symm)
+      congestion agreedRow (by rw [sendCold]) earlyFin st
   · intro _ hold lt
     rw [ecn] at hold
     rw [una, smax] at lt
     exact TcpLayerTopRowReads.rtoDisj_of_same rtTimer rto clock (old.rto_armed four0 hold lt)
-  · exact TcpLayerTopRowReads.synRecvLost_of_not_synRecv (fun h => by
-      rw [state] at h
-      rcases sync with s | s | s <;> rw [s] at h <;> simp [TcpLayerTopCloseSpec.finQueuedState] at h)
+  · intro st
+    exact TcpLayerTopRowReads.synRecvLost_of_log old.syn_recv_lost (st.trans (sr' st).symm)
+      (by rw [congestion]) (by rw [congestion]) sendNext iss smax
+      (by rw [hproto, ourSyns_snoc_closeRequested]) (by rw [hproto, rxs_snoc_closeRequested]) st
+  · -- CLOSE in SYN-RECEIVED keeps the congestion state: the FIN-WAIT-1 row reads
+    -- `syn_recv_fresh` and `syn_recv_lost` of the SYN-RECEIVED row
+    intro st hu
+    rcases sync with h | h | h
+    · exact TcpLayerTopRowReads.fw1SynCong_of_synRecv old.syn_recv_fresh old.syn_recv_lost h
+        congestion (by rw [agreedRow]) (by rw [sendCold]) sendNext iss
+        (by rw [hproto, ourSyns_snoc_closeRequested]) (by rw [hproto, rxs_snoc_closeRequested]) st hu
+    · exact absurd (show row.send.una = row.send.iss by rw [← una, ← iss]; exact hu) (estUna h)
+    · exfalso
+      rw [state, h] at st
+      simp [TcpLayerTopCloseSpec.finQueuedState] at st
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -962,16 +984,19 @@ private theorem rowRecords_snoc_close
     (estUna : row.state = .Established → row.send.una ≠ row.send.iss)
     (isnEq : row'.isn = row.isn)
     (rtTimer : row'.timers.retransmit = row.timers.retransmit)
-    (finNone : row.send.fin = conn.Fin.None) :
+    (finNone : row.send.fin = conn.Fin.None)
+    (sendNext : row'.send.next = row.send.next)
+    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
       (by rw [sendCold]) agreedRow karn rtt lastSend window retransmit (by rw [ecn]) agreed log finNone (by rw [sendCold])
+      (by rw [sendCold])
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
-      lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt])
+      lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -1584,7 +1609,7 @@ private theorem call_close_sync
             (fun k hk => by simp only [decide_eq_decide]; omega)
           exact ⟨fun hy => hca_eq.trans (hbase.1 hy), fun hy => hca_eq.symm ▸ hbase.2 hy⟩
       ecn_sync := fun _ => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hm.ecn_sync hft_r
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync hft_r
         have hr_ne_tw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
         refine ⟨by rw [hinc1_proto, ectEver_snoc_closeRequested, hr1_eq']; exact e1,
           by rw [hinc1_proto, ecnMayMark_snoc_closeRequested, hr1_eq']; exact e2,
@@ -1593,7 +1618,6 @@ private theorem call_close_sync
           by rw [hinc1_proto, cwrPending_snoc_closeRequested, hr1_eq']; exact e5,
           by rw [hinc1_proto, ectEver_snoc_closeRequested, cwrPending_snoc_closeRequested, hr1_eq']; exact e6,
           fun hlt0 => by rw [hinc1_ent, reducedThisWindow_snoc_close]; rw [hr1_eq'] at hlt0; exact e7 hlt0,
-          fun _ hth => by rw [hr1_eq', htm_rto]; rw [hr1_eq'] at hth; exact e8 hr_ne_tw hth,
           fun _ i x m hi hact hece hmay hred c hc hcwnd hno_tim => ?_,
           by
             rw [hinc1_ent, hinc1_proto, lastReductionOffset_snoc_close, sentNew_snoc_close,
@@ -2000,6 +2024,10 @@ private theorem call_close_sync
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
       · exact hrows.est_fin_none j r' hsl0 established
+    est_recv_fin := fun j r' hsl established => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
+      · exact hrows.est_recv_fin j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
@@ -2376,7 +2404,7 @@ private theorem call_close_sync
         (fun hest hui => by
           rcases (hrows.syn_una_iss_sync nm.row r hslI (by rw [hest]; trivial)).2 hui with
             e | e | e | e <;> rw [hest] at e <;> cases e)
-        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto) hfin_none)
+        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto) hfin_none (by rw [hr1_eq']) (by rw [hr1_eq']))
   refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl
@@ -3137,6 +3165,10 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hst1] at established; cases established
               · exact hrows.est_fin_none j r' hsl0 established
+            est_recv_fin := fun j r' hsl established => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · rw [hst1] at established; cases established
+              · exact hrows.est_recv_fin j r' hsl0 established
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
@@ -3691,6 +3723,10 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hst1] at established; cases established
               · exact hrows.est_fin_none j r' hsl0 established
+            est_recv_fin := fun j r' hsl established => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · rw [hst1] at established; cases established
+              · exact hrows.est_recv_fin j r' hsl0 established
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI

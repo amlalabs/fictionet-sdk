@@ -85,6 +85,15 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   syn_prefix : ∀ pre, pre <+: entries prev.log.dropLast → ∀ o,
     deferredRtoOrigin prev.agreed pre = some o → o.syn = !(sndState prev.agreed (proj pre)).synAcked
   shift_off : sv.agreed.scaling = .Off → sv.agreed.send_shift.val = 0
+  /-- The timer-resent record of the TIME-WAIT incarnation (`RowRecovery.resent_sync`, nothing
+  outstanding): the frontier at or below SND.MAX and zero with no SYN sent, no timeout bit, no
+  timeout recovery. -/
+  resent : sv.send_cold.timer_resent_end.val ≤ sv.send.max.val ∧
+    (sv.send.max = sv.send.iss → sv.send_cold.timer_resent_end.val = 0) ∧
+    (timerResentPosition prev.agreed (entries prev.log.dropLast) 0).1 = false ∧
+    sv.congestion.recovery ≠ .Timeout
+  /-- The SACK history of the TIME-WAIT log is empty (SND.UNA = SND.MAX there). -/
+  sack_nil : sackedBlocksSinceRto prev.agreed (entries prev.log.dropLast) = []
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=
@@ -338,7 +347,7 @@ theorem rowRecovery_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     fun four => absurd four h, fun four => absurd four h,
     fun st => absurd (by rw [st]; trivial) h, fun four => absurd four h, fun four => absurd four h,
     fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h⟩
+    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h⟩
 
 section
 variable

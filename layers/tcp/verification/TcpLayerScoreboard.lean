@@ -14,8 +14,10 @@ written `board⟦rows, len⟧`, a notation, so every statement is over the
 spec's `Board` and the translated functions only.
 
 * `lost_edge_kept`: the edge matches the filtered run count and full byte
-  count on each unsacked octet. `lost_edge_implies_loss` reads sufficient
-  RFC 6675 loss evidence from the stored board for every drop boundary.
+  count on each unsacked octet. `lost_edge_implies_lostKept` reads the
+  filtered loss criterion below the edge on every octet (the runs it counts
+  start at or past the drop boundary); `lost_edge_implies_loss` reads
+  sufficient RFC 6675 loss evidence from it for every drop boundary.
 * `lost_edge_rfc`: with a zero drop boundary the edge is exact for RFC 6675
   section 4 `IsLost` on every unsacked octet.
 * `pipe_rfc`: given an edge exact for `IsLost`, `assemble.pipe` answers
@@ -288,7 +290,7 @@ private theorem board_get (rows : Slice assemble.Run) (len : Usize) (i : Nat)
 
 /-! ## The scoreboard of the spec, by index -/
 
-private theorem apart_iff (b : Board) :
+theorem apart_iff (b : Board) :
     Apart b ↔ (∀ r ∈ b, r.1 < r.2) ∧ b.Pairwise (fun r q => r.2 < q.1) := by
   induction b with
   | nil => simp [Apart]
@@ -692,10 +694,12 @@ private theorem lost_edge_scan (rows : Slice assemble.Run) (len : Usize) (mss dr
       intro hc
       rcases hc with hc | hc <;> simp [bytes] at hc) h
 
-/-- An octet below the native edge has enough SACK evidence above it. -/
-theorem lost_edge_implies_loss (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
+/-- An octet below the native edge has enough SACK evidence above it, with
+the run count read only over the runs that start at or past the dropped
+marker (`isLostKept`): every run the edge counts lies above the octet. -/
+theorem lost_edge_implies_lostKept (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
     (h : assemble.lost_edge rows len mss dropped = ok e) (hap : Apart board⟦rows, len⟧)
-    {s : Nat} (before : s < e.val) : isLost board⟦rows, len⟧ mss.val s = true := by
+    {s : Nat} (before : s < e.val) : isLostKept board⟦rows, len⟧ dropped.val mss.val s = true := by
   let b := board⟦rows, len⟧
   change Apart b at hap
   rcases lost_edge_scan rows len mss dropped e h with ⟨k, hk, edge, evidence, -⟩ | ⟨edge, -⟩
@@ -715,13 +719,6 @@ theorem lost_edge_implies_loss (rows : Slice assemble.Run) (len : Usize) (mss dr
         have gap : b[k].2 < b[k + (j + 1)].1 := apart_lt hap k (k + (j + 1)) (by omega) limit
         have width : b[k].1 < b[k].2 := apart_ne hap k hk
         exact before.trans (width.trans gap)
-    have filterSuffix :
-        (b.drop k).filter (fun r => decide (max r.1 (s + 1) < r.2)) = b.drop k := by
-      apply List.filter_eq_self.mpr
-      intro r hr
-      have ⟨lower, width⟩ := above r hr
-      simp only [decide_eq_true_eq]
-      omega
     have bytesSuffix :
         (b.drop k).map (fun r => r.2 - max r.1 (s + 1)) =
           (b.drop k).map (fun r => r.2 - r.1) := by
@@ -729,18 +726,45 @@ theorem lost_edge_implies_loss (rows : Slice assemble.Run) (len : Usize) (mss dr
       intro r hr
       have lower := (above r hr).1
       rw [Nat.max_eq_left (by omega)]
-    change isLost b mss.val s = true
-    unfold isLost runsAbove octetsAbove dupThresh
+    have keptSuffix :
+        ((b.drop k).filter (fun r => decide (dropped.val ≤ r.1))).filter
+            (fun r => decide (max r.1 (s + 1) < r.2)) =
+          (b.drop k).filter (fun r => decide (dropped.val ≤ r.1)) := by
+      apply List.filter_eq_self.mpr
+      intro r hr
+      have ⟨lower, width⟩ := above r (List.mem_of_mem_filter hr)
+      simp only [decide_eq_true_eq]
+      omega
+    change isLostKept b dropped.val mss.val s = true
+    unfold isLostKept runsAbove octetsAbove dupThresh
     conv_lhs => rw [← List.take_append_drop k b]
-    simp only [List.filter_append, filterSuffix, List.length_append, List.map_append,
+    simp only [List.filter_append, keptSuffix, List.length_append, List.map_append,
       bytesSuffix, List.sum_append_nat, Bool.or_eq_true, decide_eq_true_eq]
     rcases evidence with runs | octets
     · have kept : 3 ≤ ((b.drop k).filter (fun r => dropped.val ≤ r.1)).length := runs
-      have hlen := List.length_filter_le (l := b.drop k) (p := fun r => dropped.val ≤ r.1)
-      exact Or.inl ((kept.trans hlen).trans (Nat.le_add_left _ _))
+      exact Or.inl (kept.trans (Nat.le_add_left _ _))
     · change 2 * mss.val < ((b.drop k).map fun r => r.2 - r.1).sum at octets
       exact Or.inr (by omega)
   · omega
+
+/-- A positive native edge is the start of a run of the board from which the
+runs starting at or past the dropped marker number three, or the runs hold
+more than two segments of `mss` octets (the suffix the scan stopped on). -/
+theorem lost_edge_suffix (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
+    (h : assemble.lost_edge rows len mss dropped = ok e) (pos : 0 < e.val) :
+    ∃ k, ∃ hk : k < (board⟦rows, len⟧).length, e.val = (board⟦rows, len⟧)[k].1 ∧
+      (3 ≤ (((board⟦rows, len⟧).drop k).filter (fun r => decide (dropped.val ≤ r.1))).length ∨
+        2 * mss.val < (((board⟦rows, len⟧).drop k).map fun r => r.2 - r.1).sum) := by
+  rcases lost_edge_scan rows len mss dropped e h with ⟨k, hk, edge, evidence, -⟩ | ⟨edge, -⟩
+  · exact ⟨k, hk, edge, evidence⟩
+  · omega
+
+/-- An octet below the native edge has enough SACK evidence above it
+(`lost_edge_implies_lostKept`, the filtered count read on the whole board). -/
+theorem lost_edge_implies_loss (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
+    (h : assemble.lost_edge rows len mss dropped = ok e) (hap : Apart board⟦rows, len⟧)
+    {s : Nat} (before : s < e.val) : isLost board⟦rows, len⟧ mss.val s = true :=
+  isLostKept_sound (lost_edge_implies_lostKept rows len mss dropped e h hap before)
 
 /-- On a non-SACKed octet, the native edge agrees exactly with the loss
 criterion using the filtered run count and the full byte count. -/

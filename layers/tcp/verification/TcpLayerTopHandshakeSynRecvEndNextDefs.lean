@@ -207,6 +207,7 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
   at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')
   -- The row after.
+  next_state : row'.state = .Listen ∨ row'.state = .TimeWait
   not_closed : row'.state ≠ .Closed
   not_syn_sent : row'.state ≠ .SynSent
   not_established : row'.state ≠ .Established

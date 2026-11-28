@@ -195,6 +195,7 @@ def SynAckTextProcRowOk : Prop :=
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (hst : row.state = .SynSent)
     (far : row.incarnation.recv_cold.early_fin = seq.FAR)
+    (hhold : row.ecn.timer_hold = false)
     (hclock : row.now.val ≤ clock.val)
     -- the native run on the row at the arrival's clock
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
@@ -491,9 +492,15 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
-          deferred_origin := fx.recovery.deferred_origin,
+          deferred_origin := fun f =>
+            ⟨(fx.recovery.deferred_origin f).unheld_deferred,
+              (fx.recovery.deferred_origin f).flight_no_handoff,
+              (fx.recovery.deferred_origin f).non_live_no_handoff,
+              (fx.recovery.deferred_origin f).syn_prefix_sync,
+              (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
-          flight_cover := fx.recovery.flight_cover }
+          flight_cover := fx.recovery.flight_cover
+          resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
@@ -848,7 +855,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
-    reads rows notBefore slot list matched sackCong state fx.early_far oldClock ackSet lifted good
+    reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     accepts noRst synSet roomAll rfl hlt hfit arrival textual hdata hobs noProc traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names
@@ -1176,9 +1183,15 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
-          deferred_origin := fx.recovery.deferred_origin,
+          deferred_origin := fun f =>
+            ⟨(fx.recovery.deferred_origin f).unheld_deferred,
+              (fx.recovery.deferred_origin f).flight_no_handoff,
+              (fx.recovery.deferred_origin f).non_live_no_handoff,
+              (fx.recovery.deferred_origin f).syn_prefix_sync,
+              (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
-          flight_cover := fx.recovery.flight_cover }
+          flight_cover := fx.recovery.flight_cover
+          resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
@@ -1487,7 +1500,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
-    reads rows notBefore slot list matched sackCong state fx.early_far oldClock ackSet lifted good
+    reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     accepts noRst synSet roomAll rfl hlt hfit arrival textual hdata hobs noProc traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names

@@ -2498,22 +2498,27 @@ fn timestamps_opt_in_and_default_off() {
 #[test]
 fn ssthresh_recomputed_when_timer_resend_has_not_been_sent() {
     use fictionet_layer_tcp::Algorithm;
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, 500, false);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, Some(500), false);
     #[cfg(feature = "cubic")]
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, 700, false);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, Some(700), false);
 }
 
+/// A timer resend the lower layer refuses counts as sent and lost on the wire,
+/// as the endpoint record logs it: the next expiry holds ssthresh (RFC 5681
+/// section 3.1, equation 4).
 #[test]
-fn ssthresh_recomputed_when_the_lower_layer_refuses_the_timer_resend() {
+fn ssthresh_held_when_the_lower_layer_refuses_the_timer_resend() {
     use fictionet_layer_tcp::Algorithm;
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, 500, true);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, None, true);
     #[cfg(feature = "cubic")]
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, 700, true);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, None, true);
 }
 
+/// `expected` is the ssthresh after the second expiry, or `None` when that
+/// expiry holds it.
 fn check_ssthresh_after_unsent_timer_resend(
     algorithm: fictionet_layer_tcp::Algorithm,
-    expected: u64,
+    expected: Option<u64>,
     refuse: bool,
 ) {
     use fictionet_interface_datagrams::IcmpMessage;
@@ -2546,8 +2551,12 @@ fn check_ssthresh_after_unsent_timer_resend(
         assert!(sender.choose(first_expiry).is_some());
         sender.unsent_chosen(first_expiry);
     }
+    let held = sender.rows[0].incarnation.congestion.ssthresh;
     sender.tick(sender.rows[0].incarnation.timers.retransmit);
-    assert_eq!(sender.rows[0].incarnation.congestion.ssthresh, expected);
+    assert_eq!(
+        sender.rows[0].incarnation.congestion.ssthresh,
+        expected.unwrap_or(held)
+    );
 }
 
 /// RFC 5681 section 3.1: "when a TCP sender detects segment loss using the
