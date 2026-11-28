@@ -197,6 +197,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     -- The classifier's row facts (`synRecvEnv_of_slot`) past the invariant: the <SYN,ACK>
     -- was sent, and `CrossingOffers` holds after a simultaneous open.
     (hsent : row.send.iss.val < row.send.max.val)
+    (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hco : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
@@ -362,7 +363,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         have final := TcpLayerTopHandshakeSynRecvAwaited.unmarked_final hfin unmarked
         rw [final] at hopen
         exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
-          hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
+          hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
           hloc_eq hret hbelow_eq hnet_pair htake_arr
           wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hgl hm)
       · -- Marked: `crossing_syn_ack` takes the SYN,ACK's options.
@@ -393,7 +394,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         (fun y hy _ _ _ hcs => absurd hcs (by rw [ordinary y hy]; decide)) hgen with
         ⟨classified, -⟩ | crossing
       · exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
-          hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
+          hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
           hloc_eq hret hbelow_eq hnet_pair htake_arr
           wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hgl hm)
       · exact (pending crossing.awaited).elim
@@ -448,6 +449,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     -- The classifier's row facts (`synRecvEnv_of_slot`) past the invariant: the <SYN,ACK>
     -- was sent, and `CrossingOffers` holds after a simultaneous open.
     (hsent : row.send.iss.val < row.send.max.val)
+    (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hco : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
@@ -470,7 +472,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   exact synRecv_dispatch_crossing now proto dg srcA dstA net bytes syns ce segIn decoded at_ row hRel
     cs hR hRows hNB hDue
     hnet_of hdec hsyns hign hfind hslot hsr hwake hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq
-    hnet_pair haddr hbytes hce hce_eq hbelow_eq hloc_eq hret hprep hsent hco (fun _ inc _ => hnc inc) hproc
+    hnet_pair haddr hbytes hce hce_eq hbelow_eq hloc_eq hret hprep hsent sendMax hco (fun _ inc _ => hnc inc) hproc
     (fun pending => (inactive pending).elim) (fun _ => inactive) (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
     (fun inc _ => hchallenge inc)
 

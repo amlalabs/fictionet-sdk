@@ -95,6 +95,8 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
     (awaited : SynRecvRoute mem laws config key s l h now
       (fun row => row.incarnation.send_cold.crossing = .Awaited))
     -- `synRecv_dispatch`'s open premises.
+    (sendMax : ∀ slot row, SlotSome mem s slot row → row.state = .SynReceived →
+      row.send.max.val ≤ row.send.iss.val + 1)
     (hco : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
       ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -180,7 +182,7 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
   exact TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch now proto dg src dst net bytes sy ce
     input decoded slot row rel network decode syns ignore find selected state pending wake inputBytes
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
-    ceEq below inputLocal returnRoute prepare sent
+    ceEq below inputLocal returnRoute prepare sent (sendMax slot row selected state)
     (hco slot row selected state)
     (hnc slot row selected state pending)
     hproc
