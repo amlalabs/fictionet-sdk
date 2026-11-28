@@ -1995,7 +1995,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   -- the record's new last log and the host's events
   let es : List (Entry Msg) := optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs
   let rest : List (CallsEv Msg) :=
-    (match u with
+    (match (generalizing := false) u with
       | none => []
       | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)] : List (CallsEv Msg)) ++
       rs.map (reactCall (slotRecordId at_ c))
