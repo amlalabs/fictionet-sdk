@@ -16,8 +16,8 @@ congestion record of the row's values (`entryReaction`).
   count, `round_end` and the cold send state.
 * `adv_entry_row`: the row the ACK check leaves when the entry fires, from
   either side (`hentered`, `hnp`).
-* `adv_cong_sync_entry`: `cong_sync` for the new log, with `hbudget` and
-  `hfresh` stated as `same_ack_cong_sync_third`'s.
+* `adv_cong_sync_entry`: `cong_sync` for the new log, with `hbudget`
+  stated as `same_ack_cong_sync_third`'s.
 * `adv_cong_sync_slice_entry` and `adv_cong_sync_slice_any` on the slice:
   the latter needs no premise on whether the entry fires (`advEntered`).
 -/
@@ -423,10 +423,9 @@ takes the SACK entry (RFC 6675 section 5), for the record's new log
 `inc.log ++ .received x m :: headEs ++ entryReaction`. The log: the receive
 ends any loss episode (it covers `recover`), and the loss detection starts
 one at SND.NXT with the flight SND.NXT - SND.UNA. The row facts are
-`adv_entry_row`'s. Two premises about the new episode, as
+`adv_entry_row`'s. One premise about the new episode, as
 `same_ack_cong_sync_third`'s: `hbudget`, the segment budget
-`init_recovery_budget` sets against the log's outstanding segments, and
-`hfresh`, no earlier prefix of the log in the same episode. `hprevL`: the
+`init_recovery_budget` sets against the log's outstanding segments. `hprevL`: the
 previous loss window the receive leaves (`adv_prev_loss` or
 `adv_prev_loss_finish`). -/
 theorem adv_cong_sync_entry
@@ -458,11 +457,7 @@ theorem adv_cong_sync_entry
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
-        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1)
-    (hfresh : ∀ i ep, i ≤ (entries inc.log).length →
-      (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-      (lossEpisode inc.agreed ((entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
-        [Entry.lossDetected t (UInt32.ofNat c'.send.una.val)])).1 ≠ some ep) :
+        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1) :
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         entryReaction c' t reduced))) := by
@@ -634,11 +629,17 @@ theorem adv_cong_sync_entry
     · rw [hrecover]; omega
     · rw [hrecover, hmax]; omega
     · intro hpos; omega
-    · intro i s n _ hget _ hle _ _
+    · -- an earlier send is in no running episode at the ACK itself, which ends any
+      intro i s n _ hget _ _ hcont _ _
       exfalso
       obtain ⟨hi', -⟩ := sent_index_before hRS (fun _ _ h => by rw [hrxd] at h; cases h) hget
-      rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hle
-      exact hfresh i _ (Nat.le_of_lt hi') hle (by rw [hl2])
+      have hk : (lossEpisode inc.agreed ((tr ++ rx :: (hs ++ ld :: q)).take
+          (tr.length + 1))).1.isSome = true :=
+        hcont _ (by omega) (by simp [hent])
+      have htake : (tr ++ rx :: (hs ++ ld :: q)).take (tr.length + 1) = tr ++ [rx] := by
+        simp [List.take_append]
+      rw [htake, hloss1] at hk
+      cases hk
   · rw [hrtoE]
     exact ⟨fun h => absurd rfl h, fun _ h => by cases h⟩
   · rw [hwin, hrxs]; simp
@@ -728,7 +729,7 @@ kept by its receive tail: `cong_sync` of the processed row for the log with
 `entryReaction` (`adv_entry_row`, `adv_cong_sync_entry`), for either
 controller, from fast recovery after a full ACK or from outside it, ECN-Echo
 taken or not. Named inputs: `hsaved` (the saved loss flight's bound, in
-fast recovery), `hbudget` and `hfresh` (`adv_cong_sync_entry`'s). -/
+fast recovery) and `hbudget` (`adv_cong_sync_entry`'s). -/
 theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -752,11 +753,7 @@ theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
-        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1)
-    (hfresh : ∀ i ep, i ≤ (entries inc.log).length →
-      (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-      (lossEpisode inc.agreed ((entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
-        [Entry.lossDetected t (UInt32.ofNat c'.send.una.val)])).1 ≠ some ep) :
+        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1) :
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         entryReaction c' t reduced))) := by
@@ -858,7 +855,7 @@ theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     (by rw [hua]; exact r5) (by rw [hua]; exact r6) hmx (by rw [vagr, agr2]) (by rw [vends, ends2])
     (by rw [vcong]; exact r1) (by rw [vcong]; exact r2) (by rw [vcong]; exact r0)
     (by rw [vcong]; exact r4) (by rw [vcong]; exact r3) (by rw [cold, hua]; exact r7)
-    (by rw [cold]; exact r8) hprevL hwin hlastw hbudget hfresh
+    (by rw [cold]; exact r8) hprevL hwin hlastw hbudget
 
 #print axioms adv_cong_sync_of_ack_view_entry
 
@@ -899,11 +896,7 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
     (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
-        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1)
-    (hfresh : ∀ i ep, i ≤ (entries inc.log).length →
-      (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-      (lossEpisode inc.agreed ((entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
-        [Entry.lossDetected t (UInt32.ofNat c'.send.una.val)])).1 ≠ some ep) :
+        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1) :
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         entryReaction c' t reduced))) := by
@@ -914,7 +907,7 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_entry lwB lwE env hm hseg hack hgo hest view cold
-    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hent hsaved hbudget hfresh
+    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hent hsaved hbudget
 
 #print axioms adv_cong_sync_slice_entry
 
@@ -942,7 +935,7 @@ reaction is the congestion record of the row's values
 (`adv_cong_sync_slice_entry`). In fast recovery the saved loss flight's bound
 is read from the record's valid log (`valid`, `saved_flight_from_log`); the
 round's send count after a partial ACK is the native one, kept or ended.
-Named inputs: on the entry `hbudget` and `hfresh`. -/
+Named input: on the entry `hbudget`. -/
 theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -978,11 +971,7 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (hbudget : advEntered c c2 ack → c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
-        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1)
-    (hfresh : advEntered c c2 ack → ∀ i ep, i ≤ (entries inc.log).length →
-      (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-      (lossEpisode inc.agreed ((entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
-        [Entry.lossDetected t (UInt32.ofNat c'.send.una.val)])).1 ≠ some ep) :
+        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1) :
     (¬ advEntered c c2 ack →
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
         (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
@@ -1003,7 +992,7 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
     exact TcpLayerTopTimersTickRtoOk.saved_flight_from_log hm valid hft hestL hF
   refine ⟨fun hno => ?_, fun hent => adv_cong_sync_slice_entry (bufLaw laws) (runsLaw laws) env hm
     hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu
-    hact hlift hadv huna' hent hsaved (hbudget hent) (hfresh hent)⟩
+    hact hlift hadv huna' hent hsaved (hbudget hent)⟩
   have quiet : c2.congestion.recovery = .Fast →
       c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val := by
     intro h2

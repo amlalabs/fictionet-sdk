@@ -1735,13 +1735,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
       c'.send_cold.ep_seg_budget.val ≤
         max (outstandingSegments inc.agreed
-          (entries inc.log ++ Entry.received x m :: headEs t optRtt none) / 2) 1)
-    (hfresh_ep : advEntered c c2 ack →
-      let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
-      ∀ i ep, i ≤ (entries inc.log).length →
-        (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-        (lossEpisode inc.agreed ((entries inc.log ++ Entry.received x m :: headEs t optRtt none) ++
-          [Entry.lossDetected t (UInt32.ofNat c'.send.una.val)])).1 ≠ some ep) :
+          (entries inc.log ++ Entry.received x m :: headEs t optRtt none) / 2) 1) :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     (¬ advEntered c c2 ack →
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
@@ -1944,7 +1938,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
       (by rw [htk.congestion]; exact r2) (by rw [htk.congestion]; exact r0)
       (by rw [htk.congestion]; exact r4) (by rw [htk.congestion]; exact r3)
       (by rw [htk.send_cold, hua]; exact r7) (by rw [htk.send_cold]; exact r8)
-      hprevL hwin hlastw (hbudget hent) (hfresh_ep hent)
+      hprevL hwin hlastw (hbudget hent)
 
 /-- **Full same-ACK `Fld.cong_sync` on `Established` bare in-order `<FIN>`**
 (`c.state = .Established`, `c'.state = .CloseWait`, `ack = c.send.una`, recovery state kept):
