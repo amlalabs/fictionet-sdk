@@ -2667,7 +2667,7 @@ theorem listenSynAcceptPlus :
     simp [conn.ChallengeLimit.DEFAULT]
   have challengeZero : accepted.challenge.count = 0#u32 := by
     rw [challenge]
-    rfl
+    unfold conn.ChallengeLimit.DEFAULT <;> rfl
   have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
     otherCS run marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
   exact ⟨after, events, arrived,
