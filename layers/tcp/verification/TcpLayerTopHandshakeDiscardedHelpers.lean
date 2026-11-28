@@ -501,7 +501,12 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             dsimp only [row2] at h1 h2 h3 h4
             rw [hbuf_rl] at h1 h4
             exact ⟨h1, h2, h3, fun k hk => by rw [← hbyte_eq k hk]; exact h4 k hk⟩
-          recv_early_bytes := fun _ _ r hr => by rw [hboard_nil] at hr; cases hr }
+          recv_early_bytes := fun _ _ r hr => by rw [hboard_nil] at hr; cases hr
+          syn_sent_syns := fun hs o ho => by
+            have h := hrm.syn_sent_syns hs o ho
+            dsimp only [row2] at h
+            rw [hbuf_len] at h
+            exact h }
     · exact
         { hrm with
           ack_allowance_sync := fun hf hns => by
@@ -514,7 +519,12 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             dsimp only [row2]
             rw [hbuf_rl]
             exact ⟨h1, h2, h3, fun k hk => by rw [hbyte_eq k hk]; exact h4 k hk⟩
-          recv_early_bytes := fun _ _ r hr => by dsimp only [row2] at hr; rw [hboard_nil] at hr; cases hr }
+          recv_early_bytes := fun _ _ r hr => by dsimp only [row2] at hr; rw [hboard_nil] at hr; cases hr
+          syn_sent_syns := fun hs o ho => by
+            have h := hrm.syn_sent_syns hs o ho
+            dsimp only [row2]
+            rw [hbuf_len]
+            exact h }
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hR.witness
   refine
     { kept := hR.kept

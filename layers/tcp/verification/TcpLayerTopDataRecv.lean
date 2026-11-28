@@ -732,7 +732,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hproto_eq, hr_agreed,
                   show TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row from by
                     rw [hrow'_eq]; rfl,
-                  show row1.ecn = row.ecn from by rw [hrow'_eq]]
+                  show row1.ecn = row.ecn from by rw [hrow'_eq],
+                  show row1.recv_buffer.storage = row.recv_buffer.storage from hst_rbuf']
                 exact hmatch0.syn_sent_syns (hr_state ▸ hs)
               syn_recv_passive := fun hs => by
                 rw [hproto_eq, show row1.opened = row.opened from by rw [hrow'_eq],
