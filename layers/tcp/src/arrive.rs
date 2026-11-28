@@ -446,7 +446,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// A reset taken (section 3.10.7.4, second check): back to TIME-WAIT if
     /// reopened from TIME-WAIT (RFC 6191 / MAY-2 condition (2)), back to
-    /// LISTEN from a passive SYN-RECEIVED, else CLOSED with flushed buffers
+    /// LISTEN from a passive SYN-RECEIVED (the octets SEND queued there added
+    /// to `reports.abandoned`), else CLOSED with flushed buffers
     /// and `CloseReport::Refused` from an actively opened SYN-RECEIVED ("the
     /// connection was refused; signal the user "connection refused"") or
     /// `CloseReport::Aborted` (MUST-12).
@@ -463,7 +464,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let back = matches!(self.incarnation.state, State::SynReceived)
             & matches!(self.incarnation.opened, Opened::Passive);
         if back {
+            // SENDs queued in SYN-RECEIVED (section 3.10.2) go with this
+            // connection; the user is told (`Report::Abandoned`). With none
+            // queued, "The user need not be informed".
+            let queued = self.send_buffer.len as u64;
             self.listen_again();
+            if queued > 0 {
+                self.reports.abandoned = self.reports.abandoned.saturating_add(queued);
+                self.reports.pending = true;
+            }
         } else {
             self.reports.close = if matches!(self.incarnation.state, State::SynReceived) {
                 CloseReport::Refused

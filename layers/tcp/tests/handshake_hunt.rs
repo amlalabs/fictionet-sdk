@@ -1546,7 +1546,12 @@ fn passive_syn_received_in_window_syn_returns_to_listen_without_reply() {
             .map(|(d, _)| (d.fields.flags, d.fields.sequence, d.fields.acknowledgment))
             .collect::<Vec<_>>()
     );
-    let ack = from_a(irs.wrapping_add(1), iss.wrapping_add(1), F_ACK, Summary::absent());
+    let ack = from_a(
+        irs.wrapping_add(1),
+        iss.wrapping_add(1),
+        F_ACK,
+        Summary::absent(),
+    );
     let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 }
@@ -1555,12 +1560,13 @@ fn passive_syn_received_in_window_syn_returns_to_listen_without_reply() {
 /// transmission after entering ESTABLISHED state"; section 3.10.7.4,
 /// second check, SYN-RECEIVED: a reset returns a connection from a passive
 /// OPEN to LISTEN, and "The user need not be informed". The octets SEND
-/// queued are dropped with that incarnation, so the user is told the
-/// connection was reset (`Report::Aborted`), and the report waits through
-/// the next connection attempt on the listener until the user takes it.
-/// The shape of DST seed 34012 (lwIP peer): our SYN,ACK is lost, the
-/// application writes, the peer's SYN again gets the first check's ACK,
-/// and the peer, still in SYN-SENT, resets at RCV.NXT.
+/// queued go with that connection, so the user is told
+/// (`Report::Abandoned`), apart from the listener's own close reports. The
+/// shape of DST seed 34012 (lwIP peer): our SYN,ACK is lost, the
+/// application writes, the peer's SYN again gets the first check's ACK, and
+/// the peer, still in SYN-SENT, resets at RCV.NXT. The notice waits through
+/// the next connection on the listener, adds a second abandoned
+/// connection's octets, and survives that connection's own close report.
 #[test]
 fn passive_syn_received_reset_reports_queued_send() {
     let mut b = passive_b();
@@ -1578,20 +1584,55 @@ fn passive_syn_received_reset_reports_queued_send() {
     let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
     let _ = b.take(&A_TO_B, &rst, Syns::Taken, 2_750_262);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
-    assert_eq!(b.rows[0].send_buffer.len, 0, "the queued octets are dropped");
+    assert_eq!(
+        b.rows[0].send_buffer.len, 0,
+        "the queued octets are dropped"
+    );
     assert!(b.rows[0].reports.pending);
-    // A new connection attempt reaches the listener before the user looks.
-    let next = from_a(irs.wrapping_add(5000), 0, F_SYN, Summary::absent());
+    assert_eq!(b.rows[0].reports.abandoned, 4096);
+    // A second connection on the listener before the user looks: it too
+    // queues SENDs and is reset in SYN-RECEIVED.
+    let irs2 = irs.wrapping_add(5000);
+    let next = from_a(irs2, 0, F_SYN, Summary::absent());
     assert_eq!(
         b.take(&A_TO_B, &next, Syns::Taken, 2_750_300),
         Arrived::Row(0)
     );
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let _ = drain(&mut b, 2_750_300);
+    assert_eq!(b.rows[0].send(&[8u8; 100]), Ok(100));
+    let rst2 = from_a(irs2.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst2, Syns::Taken, 2_750_400);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert_eq!(b.rows[0].reports.abandoned, 4196);
+    // A third connection is established and reset by its peer: its own
+    // abort report does not erase the notice.
+    let irs3 = irs.wrapping_add(9000);
+    let third = from_a(irs3, 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &third, Syns::Taken, 2_750_500);
+    let got = drain(&mut b, 2_750_500);
+    let iss = got[0].0.fields.sequence;
+    let ack = from_a(
+        irs3.wrapping_add(1),
+        iss.wrapping_add(1),
+        F_ACK,
+        Summary::absent(),
+    );
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2_750_600);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    let rst3 = from_a(irs3.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst3, Syns::Taken, 2_750_700);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         b.rows[0].take_report(),
         Some(fictionet_layer_tcp::Report::Aborted)
     );
+    assert_eq!(
+        b.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Abandoned { octets: 4196 })
+    );
     assert_eq!(b.rows[0].take_report(), None);
+    assert!(!b.rows[0].reports.pending);
 }
 
 /// RFC 9293 section 3.10.7.4, second check, SYN-RECEIVED, passive OPEN:

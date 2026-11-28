@@ -2394,6 +2394,7 @@ const fn tcp_report_of(r: Report) -> TcpReport {
         Report::Icmp { ipv6, kind, code } => TcpReport::Icmp { ipv6, kind, code },
         Report::ExcessiveRetransmission => TcpReport::ExcessiveRetransmission,
         Report::Urgent { remaining } => TcpReport::Urgent { remaining },
+        Report::Abandoned { octets } => TcpReport::Abandoned { octets },
     }
 }
 
