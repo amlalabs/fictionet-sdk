@@ -314,16 +314,12 @@ theorem sndState_core_eq (a₁ a₂ : Agreed) {p₁ p₂ : List Event} (h : Prot
 
 theorem crossingAckSeen_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
     crossingAckSeen p₁ = crossingAckSeen p₂ := by
-  rcases h with rfl | ⟨y₁, y₂, tail, rfl, rfl, -, -, har, ha1, ha2, -, -⟩
-  · rfl
-  · have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [har]
-    unfold crossingAckSeen
-    have htx : txs (.received y₁ :: tail) = txs (.received y₂ :: tail) := rfl
-    rw [htx]
-    cases (txs (.received y₂ :: tail)).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some ours =>
-      simp only [rxs, List.filterMap_cons, Event.rx?, List.any_cons, hseg, ha1, ha2]
+  have hsa : ourSynAcked p₁ = ourSynAcked p₂ := by
+    let a : Agreed := { sendMss := 0, rcvShift := 0, sndShift := 0, tsOk := false }
+    rw [ourSynAcked_eq a, ourSynAcked_eq a]
+    exact (sndState_core_eq a a h).2.2.2
+  unfold crossingAckSeen
+  rw [txs_protoRel h, hsa]
 
 theorem crossingSynAckTests_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) (r : Rx) :
     crossingSynAckTests p₁ r = crossingSynAckTests p₂ r := by

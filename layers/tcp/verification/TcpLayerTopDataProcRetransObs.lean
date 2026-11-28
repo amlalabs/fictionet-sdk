@@ -1,6 +1,7 @@
 import TcpLayerTopDataRfcTick
 import TcpProtoSpec.SendStream
 import TcpLayerTopTimersUserTimeout
+import TcpProtoSpec.ZeroWindow
 
 /-! # Pure `TcpProtoSpec` retransmission, timer, and probe observer snoc lemmas (`TcpLayerTopDataProcRetransObs`)
 
@@ -308,15 +309,50 @@ theorem probesAnswered_snoc_cwndReduced (a : Agreed) (p : List Event) (t : Nat) 
   TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx a p (.cwndReduced t)
     (fun _ eq => by cases eq) (fun _ eq => by cases eq)
 
+/-- A received segment without SYN whose ACK field is SND.UNA leaves
+`established` as it was: the peer's SYN is unchanged and the ACK advances
+nothing, so the acknowledgment of our SYN is unchanged. -/
+theorem established_snoc_rx_at_una (a : Agreed) (p : List Event) (x : Rx)
+    (hsyn : x.seg.header.flags.syn = false) (hak : x.seg.header.ack = (sndState a p).una) :
+    established a (p ++ [.received x]) = established a p := by
+  have hps : peerSyn (p ++ [.received x]) = peerSyn p := by
+    unfold peerSyn rxs
+    rw [List.filterMap_append, List.find?_append]
+    simp [Event.rx?, Segment.isSyn, hsyn]
+  have hsa : (sndState a (p ++ [.received x])).synAcked = (sndState a p).synAcked := by
+    rw [TcpProtoSpec.ZeroWindow.sndState_append]
+    unfold sndStep
+    simp only
+    split
+    · simp [hak, TcpProtoSpec.SendStream.lt32_self]
+    · split <;> rfl
+  unfold established
+  rw [hps, hsa]
+
+/-- RFC 6298 5.7's re-initialisation does not happen at a received segment
+without SYN whose ACK field is SND.UNA. -/
+theorem synRtoReinit_rx_false_of_una (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) (hsyn : x.seg.header.flags.syn = false)
+    (hak : x.seg.header.ack = (sndState a (proj tr)).una) :
+    synRtoReinit p a tr (.received x m) = false := by
+  have hproj : proj (tr ++ [Entry.received x m]) = proj tr ++ [.received x] := by
+    simp [proj, List.filterMap_append, Entry.event?]
+  unfold synRtoReinit
+  rw [hproj, established_snoc_rx_at_una a (proj tr) x hsyn hak]
+  cases (rtoAfter p a tr).shortSyn <;> cases established a (proj tr) <;> rfl
+
 theorem lastSend_snoc_nonSent_nonRtt (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Message)) (e : Entry Message) (y : UInt32)
-    (hkind : (match e with | .sent _ _ | .rtt _ _ => False | _ => True)) :
+    (hkind : (match e with | .sent _ _ | .rtt _ _ => False | _ => True))
+    (hno : (match e with | .received _ _ => synRtoReinit p a tr e = false | _ => True)) :
     lastSend p a (tr ++ [e]) y = lastSend p a tr y := by
   conv_lhs => unfold lastSend
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   cases e with
   | sent _ _ | rtt _ _ => cases hkind
+  | received _ _ => dsimp only; rw [show synRtoReinit p a tr _ = false from hno]; all_goals rfl
   | _ => dsimp only; rfl
+
 
 theorem lastSend_snoc_rtt (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Message)) (t r : Nat) (y : UInt32) :

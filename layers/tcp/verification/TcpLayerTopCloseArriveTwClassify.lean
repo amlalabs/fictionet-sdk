@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveTwSpec
 import TcpLayerTopCloseArriveTwRfc
 import TcpLayerTopDataGeneralEnvTraceSyn
+import TcpProtoSpec.Progress
 
 /-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
 
@@ -230,12 +231,7 @@ private theorem agreedOk_snoc_tw_settled {v : IpVersion} {rShift : Nat} {p : Lis
       simp only [Bool.or_eq_true] at hco0 ⊢
       rcases hco0 with hcas0 | hboth
       · left
-        unfold crossingAckSeen at hcas0 ⊢
-        rw [show txs (p ++ [.received x]) = txs p by unfold txs; rw [List.filterMap_append]; simp [Event.tx?],
-          show rxs (p ++ [.received x]) = rxs p ++ [x] by simp [rxs, List.filterMap_append, Event.rx?]]
-        cases hf : (txs p).find? (·.seg.isInitialSyn) with
-        | none => rw [hf] at hcas0; cases hcas0
-        | some _ => rw [hf] at hcas0; dsimp only at hcas0 ⊢; rw [List.any_append, hcas0]; rfl
+        exact TcpProtoSpec.Progress.crossingAckSeen_mono_snoc p _ hcas0
       · exact Or.inr hboth
     simp only [hcr, hco0, hco', ↓reduceIte] at hws_ag hts_ag ⊢
     exact ⟨hws_ag, hts_ag⟩

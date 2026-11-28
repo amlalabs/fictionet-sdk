@@ -4,6 +4,7 @@ import TcpLayerTopHandshakeSynSentCrossingProcRow
 import TcpLayerTopRowsInvPlusAccept
 import TcpLayerTopRowReadsAwaited
 import TcpLayerTopHandshakeSynRecvCrossingRowArm
+import TcpProtoSpec.Progress
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
@@ -1121,19 +1122,13 @@ theorem selected_crossing_row_reads {B E : Type}
   have probeAnswered : after.probe_answered = row.probe_answered := kept .probeAnswered (by decide)
   have ece := kept .ecnState (by decide)
   simp only [Part.Same] at ece
-  have noPeerAck : crossingAckSeen (inc.proto ++ [.received x]) = false := by
-    unfold crossingAckSeen
-    split
-    · rfl
-    · apply List.any_eq_false.mpr
-      intro r member hit
-      simp only [Bool.and_eq_true] at hit
-      have isAck := hit.1.1
+  have noPeerAck : crossingAckSeen (inc.proto ++ [.received x]) = false :=
+    TcpProtoSpec.Progress.crossingAckSeen_false_of _ (fun r member hpr => by
       rw [TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx, List.mem_append] at member
       rcases member with oldRx | current
-      · simp [beq_false_of_ne (noProc r oldRx)] at isAck
+      · exact absurd hpr (noProc r oldRx)
       · obtain rfl := List.mem_singleton.mp current
-        simp [ack] at isAck
+        exact ack)
   refine
     { ka_off_probes := fun _ off => ?_
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_not_tw hnTw
