@@ -1591,7 +1591,7 @@ private theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       owes := rfl }
 
 /-- Native tick decomposition for `unheld` (`TickDeferredDue`). -/
-theorem tick_deferred_unheld_shape
+private theorem tick_deferred_unheld_shape_exact
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
     (inv : SlotInv laws config key cs l clk ro ao i row) (hnow : now = clk)
@@ -1608,7 +1608,10 @@ theorem tick_deferred_unheld_shape
       (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR
        else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
-      (persist = seq.FAR ∨ persist = rowRto.timers.persist) ∧
+      (let reached := (rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val) ∧
+          (rowRto.send_buffer.len.val - (rowRto.send.next.val - rowRto.send.una.val) = 0 ∨
+           rowRto.send.next ≠ rowRto.send.una ∨ rowRto.state = .SynSent ∨ rowRto.state = .SynReceived)
+       (reached → persist = seq.FAR) ∧ (¬ reached → persist = rowRto.timers.persist)) ∧
       wake.val = min rowRto.timers.retransmit.val
         (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
       after = { rowRto with
@@ -1673,19 +1676,53 @@ theorem tick_deferred_unheld_shape
   have hnoHoldI : rowI.ecn.timer_hold = false := by rw [fecn]; exact hnoHold
   rw [ite_eq_left hretI] at hrtoRun
   simp only [hnoHoldI, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hrtoRun
-  have hpersOr : persist = seq.FAR ∨ persist = rowRto.timers.persist := by
-    split at hpers
-    · exact Or.inl hpers
-    · exact Or.inr hpers
   have hsoundI : ColdMaskSound rowI := by
     obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hk
     exact inv.cold_mask_sound
-  exact ⟨hft, hntw, huna, rowI, rowI, rowRto, ack, ackAt, persist, wake,
-    ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl⟩, hrtoRun, hack, hpersOr, hw, hafter⟩
+  refine ⟨hft, hntw, huna, rowI, rowI, rowRto, ack, ackAt, persist, wake,
+    ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl⟩, hrtoRun, hack, ?_, hw, hafter⟩
+  refine ⟨?_, ?_⟩
+  · intro reached
+    simpa only [ite_eq_left reached] using hpers
+  · intro notReached
+    simpa only [ite_eq_right notReached] using hpers
+
+/-- Native retry with the exact persist-settlement guard. The persist result can be used without inspecting its guard. -/
+theorem tick_deferred_unheld_shape
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
+    (inv : SlotInv laws config key cs l clk ro ao i row) (hnow : now = clk)
+    (branch : TickDeferredDue row now)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok after) :
+    HasFourTuple row.state ∧ row.state ≠ .TimeWait ∧ row.send.una = row.send.max ∧
+    ∃ (rowI ready rowRto : conn.Conn Bf Rn) (ack : Bool) (ackAt persist wake : U64),
+      DeferredReady row rowI ready now ∧
+      output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst ready now = ok rowRto ∧
+      (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
+       then ack = true ∧ ackAt = seq.FAR
+       else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
+      (persist = seq.FAR ∨ persist = rowRto.timers.persist) ∧
+      wake.val = min rowRto.timers.retransmit.val
+        (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
+      after = { rowRto with
+        incarnation.ack_owed := ack,
+        incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
+  obtain ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
+    prepared, retried, ackStep, persistStep, wakeStep, settled⟩ :=
+    tick_deferred_unheld_shape_exact inv hnow branch run
+  refine ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
+    prepared, retried, ackStep, ?_, wakeStep, settled⟩
+  rcases Classical.em _ with reached | notReached
+  · exact Or.inl (persistStep.1 reached)
+  · exact Or.inr (persistStep.2 notReached)
 
 /-- Native tick decomposition for `heldExpiry`
 (`TickHeldDeferred ∧ DeferredDeadlineDue`). -/
-theorem tick_deferred_heldExpiry_shape
+private theorem tick_deferred_heldExpiry_shape_exact
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
     (inv : SlotInv laws config key cs l clk ro ao i row) (hnow : now = clk)
@@ -1702,7 +1739,10 @@ theorem tick_deferred_heldExpiry_shape
       (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR
        else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
-      (persist = seq.FAR ∨ persist = rowRto.timers.persist) ∧
+      (let reached := (rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val) ∧
+          (rowRto.send_buffer.len.val - (rowRto.send.next.val - rowRto.send.una.val) = 0 ∨
+           rowRto.send.next ≠ rowRto.send.una ∨ rowRto.state = .SynSent ∨ rowRto.state = .SynReceived)
+       (reached → persist = seq.FAR) ∧ (¬ reached → persist = rowRto.timers.persist)) ∧
       wake.val = min rowRto.timers.retransmit.val
         (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
       after = { rowRto with
@@ -1723,7 +1763,7 @@ theorem tick_deferred_heldExpiry_shape
   have hnoOut : ¬ row.send.una.val < row.send.max.val := hrel'.2.2.2.2.1
   have huna : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
   obtain ⟨_, rowI, rowRto, ack, ackAt, persist, wake, hk, hrelRun, hack, hpers, hw, hafter⟩ :=
-    TcpLayerTopTimersTickEcnShape.tick_ecn_shape_native _ _ _ _ inv hnow hrel run
+    TcpLayerTopTimersTickEcnShape.tick_ecn_shape_native_exact _ _ _ _ inv hnow hrel run
   have hdefI : rowI.retrans.first_handoff = .Deferred := by
     rw [(idleKept_fields hk).2.2.2.2.2.2.1]; exact hdef
   obtain ⟨mask, deadline, hdeadVal, hrefRun, hrelStep⟩ :=
@@ -1758,6 +1798,39 @@ theorem tick_deferred_heldExpiry_shape
   exact ⟨hft, hntw, huna, rowI, ready, rowRto, ack, ackAt, persist, wake,
     ⟨hk, Or.inr ⟨mask, deadline, rfl, hbit, hsound, hdead⟩, rfl, hsound, hbit⟩,
     hrelStep.symm, hack, hpers, hw, hafter⟩
+
+/-- Native release and retry with the exact persist-settlement guard. The persist result can be used without inspecting its guard. -/
+theorem tick_deferred_heldExpiry_shape
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
+    (inv : SlotInv laws config key cs l clk ro ao i row) (hnow : now = clk)
+    (branch : TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok after) :
+    HasFourTuple row.state ∧ row.state ≠ .TimeWait ∧ row.send.una = row.send.max ∧
+    ∃ (rowI ready rowRto : conn.Conn Bf Rn) (ack : Bool) (ackAt persist wake : U64),
+      DeferredReady row rowI ready now ∧
+      output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst ready now = ok rowRto ∧
+      (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
+       then ack = true ∧ ackAt = seq.FAR
+       else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
+      (persist = seq.FAR ∨ persist = rowRto.timers.persist) ∧
+      wake.val = min rowRto.timers.retransmit.val
+        (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
+      after = { rowRto with
+        incarnation.ack_owed := ack,
+        incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
+  obtain ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
+    prepared, retried, ackStep, persistStep, wakeStep, settled⟩ :=
+    tick_deferred_heldExpiry_shape_exact inv hnow branch run
+  refine ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
+    prepared, retried, ackStep, ?_, wakeStep, settled⟩
+  rcases Classical.em _ with reached | notReached
+  · exact Or.inl (persistStep.1 reached)
+  · exact Or.inr (persistStep.2 notReached)
 
 end UnifiedShape
 
@@ -1883,6 +1956,97 @@ private theorem ready_retransmit_premises
   have rr := readyRowFields_of h
   rw [rr.send, rr.congestion, rr.rtt, rr.rtt_config]
   exact ⟨p2, p3, p4, p5, p6, p7, p8, p9⟩
+
+/-- Below R2, both deferred retry paths keep the selected SYN-RECEIVED row
+and consume any due ACK or persist deadline. -/
+theorem synRecv_deferred_retry_waiting_fields
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
+    (inv : SlotInv laws config key cs l clk ro ao i row) (clock : now = clk)
+    (state : row.state = .SynReceived)
+    (retry : TickDeferredDue row now ∨
+      (TickHeldDeferred row now ∧ DeferredDeadlineDue row now))
+    (notR2 : ¬ RtoR2Hit row now)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1) :
+    row1.state = .SynReceived ∧ row1.now = now ∧ row1.send = row.send ∧ row1.ends = row.ends ∧
+    ¬ (row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val) ∧
+    ¬ (row1.timers.ack.val ≤ now.val ∧ row1.timers.ack.val < seq.FAR.val) ∧
+    ¬ (row1.timers.persist.val ≤ now.val ∧ row1.timers.persist.val < seq.FAR.val) := by
+  have step :=
+    retry.elim (fun unheld => tick_deferred_unheld_shape_exact inv clock unheld run)
+      (fun held => tick_deferred_heldExpiry_shape_exact inv clock held run)
+  obtain ⟨four, _, noFlight, _, ready, rowRto, _, ackAt, persist, _, prepared, timeout,
+    ackStep, persistStep, _, settled⟩ := step
+  obtain ⟨p2, p3, p4, p5, p6, p7, p8, p9⟩ := ready_retransmit_premises inv four prepared
+  obtain ⟨out, evaluated, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    ready now p2 p3 p4 p5 p6 p7 p8 p9
+  have same : rowRto = out := ok_inj (timeout.symm.trans evaluated)
+  subst rowRto
+  have fields := readyRowFields_of prepared
+  have empty : ready.send.max = ready.send.una := by rw [fields.send, noFlight]
+  rcases backoff (fun hit => notR2 ((r2Hit_ready_iff prepared).mp hit)) with
+    ⟨_, waiting⟩ | ⟨notEmpty, _⟩
+  · classical
+    let r1Hit : Prop := R1Hit ready now
+    let marked : conn.Conn Bf Rn :=
+      if r1Hit then
+        { clearLimitedTransmit ready with
+          incarnation.cold_mask := if ready.retrans.r1_advised then (clearLimitedTransmit ready).cold_mask
+            else (clearLimitedTransmit ready).cold_mask ||| conn.COLD_RX,
+          incarnation.retrans := { ready.retrans with
+            retransmissions := rtoExpiryCount ready, r1_advised := true, negative_advice_owed := true },
+          reports := r1Reports ready }
+      else
+        { clearLimitedTransmit ready with
+          incarnation.retrans := { ready.retrans with retransmissions := rtoExpiryCount ready } }
+    have markedBackoff : TcpLayerTopTimersTickRto.WaitingBackoff
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        marked out now := by
+      have ite_conn_left_any : ∀ {P : Prop} (inst : Decidable P) (a b : conn.Conn Bf Rn),
+          P → @ite _ P inst a b = a := fun _ _ _ h => ite_eq_left h
+      have ite_conn_right_any : ∀ {P : Prop} (inst : Decidable P) (a b : conn.Conn Bf Rn),
+          ¬ P → @ite _ P inst a b = b := fun _ _ _ h => ite_eq_right h
+      by_cases h1 : r1Hit
+      · simp only [marked, h1, ↓reduceIte]
+        have h1' := h1; unfold r1Hit R1Hit at h1'; dsimp only at h1'
+        rw [ite_conn_left_any _ _ _ h1'] at waiting
+        exact waiting
+      · simp only [marked, h1, ↓reduceIte]
+        have h1' := h1; unfold r1Hit R1Hit at h1'; dsimp only at h1'
+        rw [ite_conn_right_any _ _ _ h1'] at waiting
+        exact waiting
+    obtain ⟨rtt, deadline, _, _, positive, _, _, armed, result⟩ := markedBackoff
+    have markedFields : marked.state = .SynReceived ∧ marked.now = now ∧
+        marked.send = row.send ∧ marked.ends = row.ends := by
+      by_cases hit : r1Hit <;> simp only [marked, hit, ↓reduceIte] <;>
+        exact ⟨fields.state.trans state, fields.now, fields.send, fields.ends⟩
+    have rowRtoFields : out.state = .SynReceived ∧ out.now = now ∧
+        out.send = row.send ∧ out.ends = row.ends ∧ out.timers.retransmit = deadline := by
+      rcases result with ⟨_, value⟩ | ⟨_, _, _, _, _, _, value⟩ <;> rw [value] <;>
+        exact ⟨markedFields.1, markedFields.2.1, markedFields.2.2.1, markedFields.2.2.2, rfl⟩
+    obtain ⟨state', now', send', ends', rtoAt⟩ := rowRtoFields
+    rw [settled]
+    dsimp only
+    refine ⟨state', now', send', ends', ?_, ?_, ?_⟩
+    · rw [rtoAt, armed]
+      omega
+    · split at ackStep
+      · rw [ackStep.2]
+        exact fun reached => (Nat.lt_irrefl _) reached.2
+      · rename_i notDue
+        rw [ackStep.2]
+        exact notDue
+    · by_cases reached : out.timers.persist.val ≤ now.val ∧ out.timers.persist.val < seq.FAR.val
+      · rw [persistStep.1 ⟨reached, Or.inr (Or.inr (Or.inr state'))⟩]
+        exact fun impossible => (Nat.lt_irrefl _) impossible.2
+      · rw [persistStep.2 (fun condition => reached condition.1)]
+        exact reached
+  · exact (notEmpty empty).elim
 
 /-- Branch C (R2 abort close): handles deferred SYN, open-window data, and ZWP when
 `RtoR2Hit` fires and the row is not a `SYN-RECEIVED` return to `LISTEN` or `TIME-WAIT`. -/
@@ -5055,6 +5219,7 @@ end ExportedReceipts
 #print axioms deferred_rto_sync_backoff
 #print axioms tick_deferred_unheld_shape
 #print axioms tick_deferred_heldExpiry_shape
+#print axioms synRecv_deferred_retry_waiting_fields
 #print axioms tick_deferred_unheld_receipt
 #print axioms tick_deferred_heldExpiry_receipt
 #print axioms tickDeferredReceipt_of_inputs
