@@ -474,6 +474,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       syn_recv_reopened := fun h => by rw [hstay.state] at h; cases h
       syn_recv_not_resumed := fun h => by rw [hstay.state] at h; cases h
       syn_recv_crossing_offer := fun h _ => by rw [hstay.state] at h; cases h
+      syn_recv_awaited_no_synack := fun h _ => by rw [hstay.state] at h; cases h
       syn_recv_listen_carried := fun h => by rw [hstay.state] at h; cases h
       agreed_scaling_sync := fun _ _ => by
         rw [hstay.agreed, hproto', (peerSyns_snoc_tw_settled hnsyn hsettled).1]

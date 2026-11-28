@@ -43,7 +43,9 @@ namespace TcpLayerTopHandshakeSynRecvCrossingStep
 /-- Named: the inputs the two halves of the step still take, for the row `row`
 matched to its last log `inc` and the crossing decision `x`.
 
-* `awaited`: the log facts of the row awaiting the crossing SYN,ACK.
+* `awaited`: the log facts of the row awaiting the crossing SYN,ACK, given that
+  the log has counted no SYN,ACK of the peer (`AwaitedLog.no_synack`, which
+  `synRecvCrossing_step` reads from `RowMatchesInc.syn_recv_awaited_no_synack`).
 * `shiftOff`: no send shift without window scaling.
 * `fresh`: on a row whose Timestamps turn on at the crossing, what the
   awaited row reads (the last ACK sent at RCV.NXT = IRS + 1, no data sent,
@@ -52,7 +54,7 @@ matched to its last log `inc` and the crossing decision `x`.
 * `mayMark`: the crossing decision opens no ECN marking the log did not. -/
 structure CrossingStepFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (x : Rx) : Prop where
-  awaited : AwaitedLog row inc.proto
+  awaited : (peerSyns inc.proto).any (·.isSynAck) = false → AwaitedLog row inc.proto
   shiftOff : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0
   fresh : row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
     row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
@@ -130,9 +132,11 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head? := by
     rw [TcpSegmentRfc.wsValues_eq]
     exact hrep.ws
+  have aw : AwaitedLog row inc.proto :=
+    facts.awaited (hm.syn_recv_awaited_no_synack hsr crossing.awaited)
   obtain ⟨hcross, hsame, hlog⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
-      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin hws facts.awaited facts.shiftOff
+      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin hws aw facts.shiftOff
   exact ⟨crossingAgreed inc.agreed c', hlog,
     TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run F hRel hRows hNB hslot hsr
       hcs_nm hm env hseg hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross hws facts.fresh

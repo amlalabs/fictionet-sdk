@@ -156,6 +156,7 @@ def Fld.rowReads : Fld → List Part
   | .listen_sync => [.state, .bound, .ends]
   | .syn_sent_syns => [.state, .agreed, .offerTs, .ecnEnabled, .recvBuffer]
   | .syn_recv_crossing_offer => [.state, .offerTs, .crossing]
+  | .syn_recv_awaited_no_synack => [.state, .crossing]
   | .syn_recv_passive => [.state, .opened, .reopenFromTw]
   | .syn_recv_reopened => [.state, .reopenFromTw]
   | .syn_recv_listen_carried => [.state, .opened, .reopenFromTw, .bound, .ends]
@@ -541,7 +542,7 @@ def Fld.logReads : Fld → List Obs
   | .listen_sync => [.listenLog]
   | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .unsent_syn_no_syns
   | .agreed_sync | .our_syns_ws | .syn_ack_peer_sync | .ecn_setup_syn_ack
-  | .crossing_offers | .syn_recv_crossing_offer => [.syns]
+  | .crossing_offers | .syn_recv_crossing_offer | .syn_recv_awaited_no_synack => [.syns]
   | .syn_recv_listen_carried => [.listenCarried, .awaits]
   | .live_sync => [.live, .calls]
   | .state_sync => [.stateFlags]

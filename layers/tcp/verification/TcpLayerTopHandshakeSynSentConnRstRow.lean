@@ -288,6 +288,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
       syn_recv_reopened := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       syn_recv_not_resumed := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       syn_recv_crossing_offer := fun h _ => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
+      syn_recv_awaited_no_synack := fun h _ => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       syn_recv_listen_carried := fun h =>
         absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       agreed_scaling_sync := fun _ h => hnot h

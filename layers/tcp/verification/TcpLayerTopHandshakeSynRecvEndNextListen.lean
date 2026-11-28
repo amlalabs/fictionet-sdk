@@ -227,6 +227,7 @@ theorem listenRow_match_of {Bf Rn : Type}
       syn_recv_reopened := fun h => by cases h
       syn_recv_not_resumed := fun h => by cases h
       syn_recv_crossing_offer := fun h _ => by cases h
+      syn_recv_awaited_no_synack := fun h _ => by cases h
       syn_recv_listen_carried := fun h => by cases h
       agreed_scaling_sync := fun h => absurd h hnft
       live_sync := fun h => absurd h hnft
