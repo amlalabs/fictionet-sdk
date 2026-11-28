@@ -2168,7 +2168,7 @@ theorem closing_due_kept_plus
         rw [eread']; simp
       let go : CloseGoStep := TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs closeGoInputs
       obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
-        go (m := m) rel1 reads1 rows1 nb1 due1 curSlot
+        go (m := m) rel1 reads1 rowsPlus1 nb1 due1 curSlot
           state1 hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hnet_pair hloc_a.symm
           hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
           hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd hact

@@ -695,7 +695,7 @@ section Step
 
 open TcpLayerTopDataGeneralGo (ProcOut UrgentSet segRel_of_take connectionPortsOk_snoc_rx)
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
-open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest go_slice_reads_open procOut_of_adv)
+open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest procOut_of_adv)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
@@ -724,6 +724,54 @@ theorem lastAck_recv_fin {Bf Rn : Type}
 
 #print axioms lastAck_recv_fin
 
+/-- Read negotiation from the matched row (any synchronized state with a
+four-tuple) when the incoming ACK first settles a crossed handshake. The disabled send shift is the native
+agreement readback for a peer that did not offer scaling. -/
+theorem crossing_settlement_options {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (four : HasFourTuple row.state) (notSynSent : row.state ≠ .SynSent)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
+    (sendShiftOff : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
+    (crossed : crossingSyns inc.proto = true)
+    (unsettled : crossingOptionsSettled inc.proto = false) :
+    (windowScaleSeen inc.proto = false → inc.agreed.rcvShift = 0 ∧ inc.agreed.sndShift = 0) ∧
+      ((!((peerSyns inc.proto).any (fun o => !o.tsValues.isEmpty) &&
+          (ourSyns inc.proto).any (fun o => !o.tsValues.isEmpty))) = true →
+        inc.agreed.tsOk = false) := by
+  obtain ⟨_, recvShift, sendShift, stamps, _, settled⟩ := matched.agreed_sync four notSynSent
+  have notEstablished : established inc.agreed inc.proto = false := by
+    cases state : established inc.agreed inc.proto
+    · rfl
+    · have contradiction := settled state crossed
+      rw [unsettled] at contradiction
+      cases contradiction
+  obtain ⟨ourScale, bothStamps⟩ := offers notEstablished crossed unsettled
+  constructor
+  · intro noScale
+    have scalingOff : row.agreed.scaling = .Off := by
+      cases scale : row.agreed.scaling with
+      | Off => rfl
+      | On =>
+        have peerScale := (matched.agreed_scaling_sync four notSynSent).mp scale
+        simp [windowScaleSeen, ourScale, peerScale] at noScale
+    have recvZero := rows.receive_shift_sync i row slot four
+    rw [scalingOff] at recvZero
+    cases state : row.state <;> simp [HasFourTuple, state] at four notSynSent
+    all_goals exact ⟨recvShift.trans (by simpa [state] using recvZero), sendShift.trans (sendShiftOff scalingOff)⟩
+  · intro noStamps
+    cases enabled : row.agreed.stamps with
+    | Off => simpa [enabled] using stamps
+    | On =>
+      obtain ⟨peer, ours⟩ := bothStamps enabled
+      simp [peer, ours] at noStamps
+
+#print axioms crossing_settlement_options
+
 /-- **The processed row of a CLOSING or LAST-ACK arrival past the ACK check**
 (RFC 9293 §3.10.7.4, fifth to eighth checks). The selected row `c` is
 CLOSING or LAST-ACK (`OpenEnv`, the record's last log `inc`); the segment,
@@ -741,8 +789,9 @@ after them (`hstep`); and `c'` meets `ProcOut` given its `ProcRowOk`.
 Named inputs, as for ESTABLISHED (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`):
 `hsamp` (the RTT sample is the echoed timestamp's), `hfresh` (the ACK
 deadlines of the old log), the reactions and their RFC justifications
-(`hreact`, `hrs`, `hstep`), and `hsettled` when SND.UNA is still ISS (a
-CLOSING row reached by a simultaneous open before our SYN was acknowledged). -/
+(`hreact`, `hrs`, `hstep`). `hoff` is the row's `ShiftOff` (`RowReads.shift_off`),
+which settles the send shift of a crossed handshake whose options are not
+settled yet (`crossing_settlement_options`). -/
 theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -803,8 +852,7 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
-    (hsettled : c.send.una = c.send.iss →
-      crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    (hoff : TcpLayerTopRowReads.ShiftOff c)
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) m optRtt none optCong
@@ -854,16 +902,10 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     intro _
     have h0 := (hmatch0.state_sync hft).2.2.2
     rcases hst with h1 | h1 <;> rw [h1] at h0 <;> exact h0
-  have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
-  have hset : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true := by
-    rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with hiu | hge
-    · have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
-        have hss := hmatch0.snd_sync hft (by have := env.una_le_max; omega)
-        rw [hss.2.2.2.1]; exact decide_eq_true hiu
-      have hestL : established inc.agreed inc.proto = true := by
-        unfold established; rw [env.peer_syn, hsynA]; rfl
-      exact (hmatch0.agreed_sync hft hnss).2.2.2.2.2 hestL
-    · exact hsettled (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega))
+  have hcompat : TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto x := by
+    intro hcross hunset _
+    exact crossing_settlement_options hRows hslot hft hnss
+      hmatch0 (hmatch0.crossing_offers hft) (hoff hft hnss) hcross hunset
   have hpeer : (peerFinSeq inc.agreed inc.proto).isSome = true := by
     obtain ⟨_, _, _, _, _, hpf, _⟩ := hmatch0.rcv_sync hft hnss
     rw [hpf]; exact hrfin
@@ -880,8 +922,9 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     ⟨hingress, rfl, (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hR hRows inc.pair).mpr
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩
-  obtain ⟨hreads, -⟩ := go_slice_reads_open config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := none) (rs := rs) hR hcs_nm env hmatch0 hset hla
+  obtain ⟨hreads, -⟩ := TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open_compatible
+    config.receive_bytes key net
+    (bufLaw laws) (runsLaw laws) (optUrg := none) (rs := rs) hR hcs_nm env hmatch0 hcompat hla
     hnet hrecvx rfl hsyn hchallenge (fun _ h0 => by cases h0)
     (fun _ hnone => absurd hpeer (by
       cases hp : peerFinSeq inc.agreed inc.proto with
@@ -919,8 +962,7 @@ LAST-ACK arrival past the ACK check, as on ESTABLISHED
 (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`), the segment acceptable or
 outside the window with the zero-window allowance: the RTT sample of the
 decision and its timestamp witness, the ACK deadlines of the old log, the
-settled crossing SYN options while SND.UNA is ISS, the receive's own
-reactions with their RFC justifications and the reactions after them, and
+receive's own reactions with their RFC justifications and the reactions after them, and
 the processed row's `ProcRowOk` against the log they make. -/
 def CloseGoInputs : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -999,8 +1041,6 @@ def CloseGoInputs : Prop :=
           (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
             tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
           AckDeferredBelow l (slotRecordId at_ c) r) ∧
-      (c.send.una = c.send.iss →
-        crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) ∧
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         x m optRtt none optCong emitCwndRed ∧
       (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
@@ -1018,10 +1058,13 @@ processing action right for it (the zero-window allowance,
 theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
-    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
+    hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨samp, optRtt, optCong, emitCwndRed, rs, hsamp, hfresh, hsettled, hreact, hrs, hstep, hok⟩ :=
+  have hRows := hRowsP.rows
+  have hoff : TcpLayerTopRowReads.ShiftOff c :=
+    (hRowsP.reads hslot (by rw [hcs_nm]; simp)).shift_off
+  obtain ⟨samp, optRtt, optCong, emitCwndRed, rs, hsamp, hfresh, hreact, hrs, hstep, hok⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
       hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -1033,7 +1076,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     | dropMissingTs => exact absurd hv hv2
   obtain ⟨-, -, hout⟩ := close_go_procOut (s' := s') (m := m) hrel hR hRows hslot hst hcs_nm hmatch0
     env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv2 hrst hsyn hack hingress hact
-    hgo hrun hverd samp hsamp hfresh hsettled optRtt optCong emitCwndRed hreact rs hrs hstep
+    hgo hrun hverd samp hsamp hfresh hoff optRtt optCong emitCwndRed hreact rs hrs hstep
   exact ⟨_, _, _, _, _, _, hout hok⟩
 
 #print axioms closeGoStep_of_inputs

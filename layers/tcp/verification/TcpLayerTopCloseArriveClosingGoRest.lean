@@ -772,8 +772,6 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       ok (reply, c'))
     (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsettled : c.send.una = c.send.iss →
-      crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val) (hq : x.d.queued = rs.queued)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hiss_max : c.send.iss.val < c.send.max.val)
@@ -794,7 +792,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
   have hno_syn : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have lf := close_go_log_fields (r := r) (m := m) lwB lwE env hm hst hrfin hseg hrst hsyn hack
-    hverd hxa hact hacc hgo hrun hnotw hes hsettled
+    hverd hxa hact hacc hgo hrun hnotw hes
   obtain ⟨rf1, rf2, rf3, rf4, rf5⟩ := close_go_recv_fields (l' := l ++ r) (nm' := nm) (m := m)
     lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw hes hnxt hq hle
   have hsnd : Fld.snd_sync.holds lwB lwE (l ++ r) nm c'
@@ -1098,13 +1096,16 @@ theorem close_go_window {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 #print axioms close_go_window
 
 /-- **Snd.Wind.Shift in force on a CLOSING or LAST-ACK row** is the row's send
-shift once any crossed handshake has settled its options (`hset`): the record's
-last log meets `ValidTraceUntimed` (`HostReads`), has our SYN and the peer's
-SYN in it, so the handshake was seen, and `AgreedOk` fixes the shift
+shift. The record's last log meets `ValidTraceUntimed` (`HostReads`) and has our
+SYN and the peer's SYN in it, so the handshake was seen. Once any crossed
+handshake has settled its options, `AgreedOk` fixes the shift
 (`TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled`; RFC
-7323 section 2.2). With SND.UNA = ISS this is `CloseGoInputs`' settled crossing
-options; past ISS, `TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot`. -/
-theorem close_shift_of_settled {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+7323 section 2.2). While crossed SYNs are unsettled the log is not established
+(`agreed_sync`), our SYNs offered Window Scale (`crossing_offers`), so the shift
+in force is the agreed one exactly when the peer's SYN offered it
+(`agreed_scaling_sync`), and zero otherwise, which is the row's (`ShiftOff`,
+`RowReads.shift_off`). -/
+theorem close_shift {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
@@ -1112,7 +1113,7 @@ theorem close_shift_of_settled {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (hlast : (cs nm).getLast? = some inc)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .Closing ∨ c.state = .LastAck)
-    (hset : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) :
+    (hoff : TcpLayerTopRowReads.ShiftOff c) :
     sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val := by
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by
@@ -1134,11 +1135,40 @@ theorem close_shift_of_settled {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     | cons _ _ => rfl
   have hAg := TcpLayerTopDataGeneralEnvTraceSyn.agreedOk_of_valid hvu
     (by intro h; rw [h] at hps; simp [peerSyn, rxs] at hps)
-  obtain ⟨-, -, hag_snd, -, -, -⟩ := hm.agreed_sync hft hnss
-  exact (TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled hAg hhs
-    hset).2.1.trans hag_snd
+  obtain ⟨-, -, hag_snd, -, -, hsettled0⟩ := hm.agreed_sync hft hnss
+  by_cases hset : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true
+  · exact (TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled hAg hhs
+      hset).2.1.trans hag_snd
+  · have hc : crossingSyns inc.proto = true := by
+      cases h : crossingSyns inc.proto
+      · exact absurd (fun h' => absurd h' (by rw [h]; decide)) hset
+      · rfl
+    have hns : crossingOptionsSettled inc.proto = false := by
+      cases h : crossingOptionsSettled inc.proto
+      · rfl
+      · exact absurd (fun _ => h) hset
+    have hest : established inc.agreed inc.proto = false := by
+      cases h : established inc.agreed inc.proto
+      · rfl
+      · rw [hsettled0 h hc] at hns; cases hns
+    obtain ⟨hours, -⟩ := hm.crossing_offers hft hest hc hns
+    have hsc := hm.agreed_scaling_sync hft hnss
+    unfold sndShiftNow windowScaleSeen
+    rw [hhs, hours, Bool.true_and, Bool.true_and]
+    cases hscal : c.agreed.scaling with
+    | Off =>
+      have hp : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = false := by
+        cases h : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty)
+        · rfl
+        · have := hsc.mpr h; rw [hscal] at this; cases this
+      rw [hp]
+      exact (hoff hft hnss hscal).symm
+    | On =>
+      rw [hsc.mp hscal]
+      exact hag_snd
 
-#print axioms close_shift_of_settled
+#print axioms close_shift
+
 
 open TcpLayerTopCloseArriveClosingGoMatch in
 /-- **`ProcRowOk` of the processed CLOSING or LAST-ACK row** (an acceptable
@@ -1193,8 +1223,6 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         ok (arrive.Reply.None, c'))
     (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsettled : c.send.una = c.send.iss →
-      crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     -- named inputs
@@ -1227,8 +1255,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     by_cases hsa : c.send.iss.val < c.send.una.val
     · exact TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hst6 hlast hmatch0 hsa
         env.una_le_max
-    · exact close_shift_of_settled hR hlast hmatch0 hst
-        (hsettled (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)))
+    · exact close_shift hR hlast hmatch0 hst hreads.shift_off
   have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
   obtain ⟨t_rto, t_persist, t_pw, t_tw, t_two, t_ut, t_idle, t_ide, t_wake, t_ftw, t_kam, t_utm,
     t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
@@ -1261,7 +1288,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
-    hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hnotw hes hsettled hnxt hq hle hiss_max
+    hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hnotw hes hnxt hq hle hiss_max
     hsmb hfinpos hfin_flight hkao hshift hsndStay named
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
   have hncl' : c'.state ≠ .Closed := by
