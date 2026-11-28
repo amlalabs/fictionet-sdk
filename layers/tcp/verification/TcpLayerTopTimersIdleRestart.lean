@@ -3246,7 +3246,8 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.eq]))
           (fun oldCover => TcpLayerTopRowRecovery.flightCover_of_same oldCover
             (by rw [hframe.state]; exact id) hframe.send (by rw [hframe.send_cold]) hagr'
-            ⟨_, hent'⟩),
+            ⟨_, hent'⟩)
+          (by rw [hframe.send_cold]),
         TcpLayerTopRowReads.RowReads.of_same hOldRec.2.1 hframe.state hframe.keep_alive_ms
           hframe.probes_unanswered (by rw [hframe.agreed]) (by rw [hframe.ecn])
           (by rw [hframe.retrans]) (by rw [hframe.now]) hframe.challenge hagr'
