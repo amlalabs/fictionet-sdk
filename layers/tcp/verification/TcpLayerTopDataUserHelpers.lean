@@ -1186,7 +1186,7 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
       (toHostLog (l ++ [ev])) cs := by
     rw [hto_eq]; exact hreads
   have hrows' : RowsInv mem laws config key s' cs (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i row' g hs' hnm
       rw [hto_eq] at hnm
@@ -1208,6 +1208,12 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
     · intro i row' hs' established
       rcases hslot_rel i row' hs' with hs | ⟨row0, _, hcl0, rfl⟩
       · exact hrows.est_fin_none i row' hs established
+      · change row0.state = .Established at established
+        rw [hcl0] at established
+        cases established
+    · intro i row' hs' established
+      rcases hslot_rel i row' hs' with hs | ⟨row0, _, hcl0, rfl⟩
+      · exact hrows.est_recv_fin i row' hs established
       · change row0.state = .Established at established
         rw [hcl0] at established
         cases established
@@ -1498,6 +1504,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         row'.send.max.val ≤ row'.send.iss.val + 1 ∧
         row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
         row'.early.len = 0#usize))
+    (hr_estfin : row'.state = .Established → row'.recv.fin = false)
     (hr_maxbuf : HasFourTuple row'.state →
       row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
         (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
@@ -1819,7 +1826,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     · simp only [cs', heq, ↓reduceIte] at hinc
       exact hrows.listen_start_clean _ hn_old inc hinc hx
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -1842,6 +1849,10 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · rw [hr_state, hr_fin]; exact hrows.est_fin_none nm.row row hslot
       · exact hrows.est_fin_none i r0 hs
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact hr_estfin
+      · exact hrows.est_recv_fin i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact hr_rxsh

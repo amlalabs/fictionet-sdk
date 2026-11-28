@@ -136,6 +136,7 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         live_no_reset := fun i r hs => rInv.live_no_reset i r ((hslot i r).1 hs)
         live_no_close_report := fun i r hs => rInv.live_no_close_report i r ((hslot i r).1 hs)
         est_fin_none := fun i r hs => rInv.est_fin_none i r ((hslot i r).1 hs)
+        est_recv_fin := fun i r hs => rInv.est_recv_fin i r ((hslot i r).1 hs)
         rx_shift_eq := fun i r hs => rInv.rx_shift_eq i r ((hslot i r).1 hs)
         retrans_limits_wf := fun i r hs => rInv.retrans_limits_wf i r ((hslot i r).1 hs)
         syn_una_iss_sync := fun i r hs => rInv.syn_una_iss_sync i r ((hslot i r).1 hs)
@@ -244,6 +245,7 @@ theorem recordsStep_same_host_same_rows
         live_no_close_report := fun i row hs =>
           hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
         est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
+        est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).1 hs)
         rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
         retrans_limits_wf := fun i row hs =>
           hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
@@ -518,6 +520,11 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
         rw [heq]
         exact hrows.1.est_fin_none i row hrow
+      est_recv_fin := fun i row' hs => by
+        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+        obtain ⟨o, c, heq⟩ := walkRow_eq b row
+        rw [heq]
+        exact hrows.1.est_recv_fin i row hrow
       rx_shift_eq := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
@@ -1437,6 +1444,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
           live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
           live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
           est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
+          est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).1 hs)
           rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
           retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
           syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).1 hs)
@@ -1537,6 +1545,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
           live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
           live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
           est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
+          est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).1 hs)
           rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
           retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
           syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).1 hs)
@@ -1715,6 +1724,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
           live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
           est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
+          est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).1 hs)
           rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
           retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
           syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).1 hs)
@@ -1821,6 +1831,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
           live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
           est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
+          est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).1 hs)
           rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
           retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
           syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).1 hs)
@@ -2650,6 +2661,10 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · intro established; cases established
         · exact hRows.est_fin_none j r' hs0
+      est_recv_fin := fun j r' hs' => by
+        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
+        · intro established; cases established
+        · exact hRows.est_recv_fin j r' hs0
       rx_shift_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.rx_shift_eq j r0 hs0
@@ -3565,6 +3580,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
           simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hRows.est_fin_none j r0 hs0
+      est_recv_fin := fun j r' hs' => by
+        obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
+        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
+          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hRows.est_recv_fin j r0 hs0
       rx_shift_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
@@ -7776,6 +7795,7 @@ private theorem slotInv_update_cc_local
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
+      est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync
@@ -8017,6 +8037,7 @@ private theorem rel_of_slot_update_in_cs_plus
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
       est_fin_none := fun j r hs => (hall j r hs).est_fin_none
+      est_recv_fin := fun j r hs => (hall j r hs).est_recv_fin
       rx_shift_eq := fun j r hs => (hall j r hs).rx_shift_eq
       retrans_limits_wf := fun j r hs => (hall j r hs).retrans_limits_wf
       syn_una_iss_sync := fun j r hs => (hall j r hs).syn_una_iss_sync

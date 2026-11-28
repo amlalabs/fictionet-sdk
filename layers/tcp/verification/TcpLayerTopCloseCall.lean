@@ -1995,6 +1995,10 @@ private theorem call_close_sync
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
       · exact hrows.est_fin_none j r' hsl0 established
+    est_recv_fin := fun j r' hsl established => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
+      · exact hrows.est_recv_fin j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
@@ -3132,6 +3136,10 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hst1] at established; cases established
               · exact hrows.est_fin_none j r' hsl0 established
+            est_recv_fin := fun j r' hsl established => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · rw [hst1] at established; cases established
+              · exact hrows.est_recv_fin j r' hsl0 established
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
@@ -3686,6 +3694,10 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hst1] at established; cases established
               · exact hrows.est_fin_none j r' hsl0 established
+            est_recv_fin := fun j r' hsl established => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · rw [hst1] at established; cases established
+              · exact hrows.est_recv_fin j r' hsl0 established
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI

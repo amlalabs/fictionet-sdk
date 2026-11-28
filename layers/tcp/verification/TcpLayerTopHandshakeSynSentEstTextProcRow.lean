@@ -901,6 +901,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       rw [e_reports_close, show offered.reports = row.reports from hf.reports]
       exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
     est_fin_none := fun _ => by rw [hA_fin]; exact hfinR
+    est_recv_fin := aft.est_fin
     rx_shift_eq := by rw [aft.receiveSize, hO_rbuf]; exact hRows.rx_shift_eq at_ row hslot
     retrans_limits_wf := by rw [hA_retrans.2.2]; exact hRows.retrans_limits_wf at_ row hslot
     syn_una_iss_sync := fun _ => ⟨fun h => (by

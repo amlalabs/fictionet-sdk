@@ -2780,6 +2780,10 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · intro established; cases established
         · exact hrows.est_fin_none j rj hsj
+      est_recv_fin := fun j rj hsj => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · intro established; cases established
+        · exact hrows.est_recv_fin j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot
@@ -4548,6 +4552,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
       live_no_reset := ?_
       live_no_close_report := ?_
       est_fin_none := ?_
+      est_recv_fin := ?_
       rx_shift_eq := ?_
       retrans_limits_wf := ?_
       syn_una_iss_sync := ?_
@@ -4566,6 +4571,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
   · rw [rowShape]; exact pathRows.live_no_reset at_ row selectedPath
   · rw [rowShape]; exact pathRows.live_no_close_report at_ row selectedPath
   · rw [rowShape]; exact pathRows.est_fin_none at_ row selectedPath
+  · rw [rowShape]; exact pathRows.est_recv_fin at_ row selectedPath
   · rw [rowShape]; exact pathRows.rx_shift_eq at_ row selectedPath
   · rw [rowShape]; exact pathRows.retrans_limits_wf at_ row selectedPath
   · rw [rowShape]; exact pathRows.syn_una_iss_sync at_ row selectedPath
