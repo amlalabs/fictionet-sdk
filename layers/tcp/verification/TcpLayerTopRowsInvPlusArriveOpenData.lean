@@ -68,7 +68,6 @@ open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
 open TcpLayerTopTimersTickResidual (TickRecordSoundResidual)
-open TcpLayerTopTimersTickHeldFuture (NoUnansweredOneSmssEce)
 open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps TcpLayerTopRowsInvPlusArrive
@@ -3503,12 +3502,6 @@ theorem openData_due_arrive_plus
         (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       TickRecordSoundResidual laws cs at_ row (effNow s now))
-    (noUnansweredEce : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
@@ -3545,10 +3538,6 @@ theorem openData_due_arrive_plus
   have hrec0 := rowsPlus0.2
   have htickRes0 : TickRecordSoundResidual laws cs0 at_ row (effNow s now) :=
     tickRes cs0 reads0 rowsPlus0
-  have hnoEce0 : ∀ inc, (cs0 (slotRecordId at_ row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc :=
-    noUnansweredEce cs0 reads0 rowsPlus0
   -- 1. Unify `ce = true` (direct) and `ce = false` (`take_route` + `fold`) into a single start state.
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
   obtain ⟨start, startNow, startRel, startReads, startRowsPlus, startNb, startDue,
@@ -3636,7 +3625,6 @@ theorem openData_due_arrive_plus
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTick, onTick⟩ :=
     peerFin_due_tick_plus startNow startRel startReads startRowsPlus startNb startDue startSlot hopen
       hwakeStart (by rw [effEq]; exact htickRes0)
-      (fun inc hlast hheld hnd => hnoEce0 inc hlast (by rwa [effEq] at hheld) (by rwa [effEq] at hnd))
       deferred
   let clockEvents1 : List (CallsEv Msg) := if startNow > start.clock then [.clockTick startNow.val] else []
   let fullEvents : List (CallsEv Msg) := prelude ++ (clockEvents1 ++ events1)
@@ -3897,15 +3885,6 @@ structure OpenDataArriveResidual (mem : memory.Memory M Bf Rn Rw Ow)
     RowsInvPlus mem laws config key s cs l →
     SlotSome mem s i row → IsOpenDataState row.state →
     TickRecordSoundResidual laws cs i row (effNow s now)
-  noUnansweredEce : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInvPlus mem laws config key s cs l →
-    SlotSome mem s i row → IsOpenDataState row.state →
-    (cs (slotRecordId i row)).getLast? = some inc →
-    TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-    NoUnansweredOneSmssEce inc
   deferred : TickDeferredPlusReceipt laws config key
   deferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
@@ -3968,8 +3947,6 @@ theorem arrive_openData_plus
       H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hopen rfl hdue
       res.total
       (fun cs reads rowsP => res.tickRes now H.toRel reads rowsP hslot hopen)
-      (fun cs reads rowsP inc hlast hheld hnd =>
-        res.noUnansweredEce now H.toRel reads rowsP hslot hopen hlast hheld hnd)
       (fun _ => res.deferred)
       (fun defDue reached full =>
         res.deferredControl now (.Upward (.Transport proto dg)) H.toRel hslot hopen defDue reached full)
