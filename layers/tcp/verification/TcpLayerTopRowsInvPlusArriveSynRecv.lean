@@ -340,7 +340,7 @@ theorem rowReads_synRecv_nonProc
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hak_mono rfl
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
-      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl
+      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl
       rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle
       syn_recv_lost := synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
         (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))

@@ -3077,6 +3077,12 @@ private theorem crossing_row_reads_unsent {B E : Type}
   have opened := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_congestion_opened bR bM eR eM
     { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive
     shiftBound after run
+  -- the crossing SYN keeps SYN-SENT's `early_fin = FAR`: no FIN is kept
+  have earlyFar : after.recv_cold.early_fin = seq.FAR := by
+    obtain ⟨-, -, -, -, -, -, efinN, -⟩ :=
+      TcpLayerTopHandshakeSynSentCrossingCompose.crossing_more_native bR bM eR eM row clock
+        mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound state after run
+    exact efinN.trans fresh.early_far
   have seen : after.retrans.probe_seen = row.retrans.probe_seen := by rw [retrans]
   have handoffEq : after.retrans.first_handoff = row.retrans.first_handoff := by rw [retrans]
   have phaseNew : phase a inc.proto = .start :=
@@ -3125,7 +3131,7 @@ private theorem crossing_row_reads_unsent {B E : Type}
       seat_reads := fun _ _ => ?_
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
         ⟨opened.1, by rw [opened.2.1]; intro h; cases h,
-          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1⟩
+          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1, earlyFar⟩
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max
         (by rw [una, maxRead, unaIss, maxIss])
       syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_fresh

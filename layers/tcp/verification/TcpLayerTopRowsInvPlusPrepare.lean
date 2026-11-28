@@ -400,7 +400,7 @@ theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun os => TcpLayerTopRowReads.ourSynIss_of_send os rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `TcpLayerTopTimersDeferred.walkRow` preserves `RowRecords`. -/
 theorem walkRow_rowRecords {Bf' Rn' : Type}
@@ -3089,7 +3089,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (congrArg (·.first_handoff) hret)
         syn_recv_fresh :=
           TcpLayerTopRowReads.synRecvFresh_of_kept hrd0.syn_recv_fresh hstate hcong hag
-            (congrArg (·.prev_loss_end) hscold)
+            (congrArg (·.prev_loss_end) hscold) (congrArg (·.early_fin) hrcold)
         rto_armed := hrto hrd0.rto_armed
         syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same hrd0.syn_recv_lost hstate
           (by rw [hcong]) (by rw [hcong]) (congrArg (·.next) hsend) (congrArg (·.iss) hsend)
@@ -4634,7 +4634,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send)
           (congrArg (·.reduced_until) m_ecn) m_isn hseated)
         (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hmarked_state m_cong m_ag
-          (congrArg (·.prev_loss_end) m_sc))
+          (congrArg (·.prev_loss_end) m_sc) (congrArg (·.early_fin) m_rc))
         (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max
           (by show marked.send.una = marked.send.max; rw [hmarked_send]; exact unaMax))
         (fun hold => TcpLayerTopRowReads.synRecvLost_of_same hold hmarked_state (by rw [m_cong])
@@ -4700,7 +4700,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         syn_recv_fresh := by
           intro hsr
           have h0 := hRd_pre.syn_recv_fresh hsr
-          exact ⟨h0.mss_eq, h0.not_fast, h0.prev_loss_zero, h0.iw_cap⟩
+          exact ⟨h0.mss_eq, h0.not_fast, h0.prev_loss_zero, h0.iw_cap, h0.early_far⟩
         rto_armed := hRd_pre.rto_armed
         syn_recv_lost := hRd_pre.syn_recv_lost }
     have hPath_after : RowPathCong marked inc2 := by
@@ -5411,7 +5411,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_red g_isn
             (congrArg (·.first_handoff) g_ret))
           (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold g_st g_cong g_ag
-            (congrArg (·.prev_loss_end) g_sc))
+            (congrArg (·.prev_loss_end) g_sc) (congrArg (·.early_fin) g_rc))
           (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
             (by rw [g_send]; exact Nat.le_of_not_lt release.2.2.2.2.1))
           (fun hold => TcpLayerTopRowReads.synRecvLost_of_same hold g_st (by rw [g_cong])
@@ -6109,7 +6109,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero,
             Nat.le_trans (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss congestion
               ((rows.1.syn_una_iss_sync i r present four).1 (Or.inr (state.symm.trans hsr))))
-              (TcpLayerTopRowReads.le_initialWindow _)⟩)
+              (TcpLayerTopRowReads.le_initialWindow _),
+            by rw [kept .recvColdFin (by decide)]; exact h0.early_far⟩)
         (fun _ => TcpLayerTopRowReads.rtoArmed_of_deadline_val
           (by rw [fields.clock_eq]; exact hdeadline))
         (fun hold => TcpLayerTopRowReads.synRecvLost_of_le hold state (kept .sendIss (by decide))
@@ -7147,7 +7148,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           (fun _ _ => by rw [hSeatNowEq]; exact hNoHandoff)
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
           (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
-          hsc_pl (by rw [hSeatNowEq])
+          hsc_pl (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hSeatNowEq])
         -- a row whose SYN has not gone (SND.MAX = ISS) has sent no SYN,ACK
         syn_recv_lost := fun hsr => by
@@ -7476,11 +7477,12 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         have hrc : restarted.congestion.recovery = row.congestion.recovery := by
           rw [hrest_eq]; exact hrec_eq
         have hsc : restarted.send_cold = row.send_cold := by rw [hrest_eq]
-        refine ⟨?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_⟩
         · rw [hm, hagr]; exact h0.mss_eq
         · rw [hrc]; exact h0.not_fast
         · rw [hsc]; exact h0.prev_loss_zero
-        · rw [hm]; exact Nat.le_trans hc h0.iw_cap)
+        · rw [hm]; exact Nat.le_trans hc h0.iw_cap
+        · rw [hrest_eq]; exact h0.early_far)
       (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
         (by rw [hrest_eq]) (Nat.le_of_eq (by rw [hrest_eq])))

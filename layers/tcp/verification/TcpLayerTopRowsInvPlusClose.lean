@@ -1832,7 +1832,8 @@ theorem rowReads_tw_reopen
           by
             rw [facts.cong_cwnd, facts.cong_mss]
             unfold initialWindow initialWindowSegments
-            split_ifs <;> omega⟩
+            split_ifs <;> omega,
+          by rw [facts.recv_cold]; first | rfl | simp [conn.RecvCold.EMPTY]⟩
       rto_armed := rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])
       syn_recv_lost := synRecvLost_of_fresh (by rw [hproto]; rfl)
         (by rw [hproto]; exact synLost_single _) }

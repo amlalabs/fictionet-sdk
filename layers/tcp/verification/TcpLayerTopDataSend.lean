@@ -953,7 +953,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]; rfl) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (fun old => TcpLayerTopRowReads.closingNoText_of_same old (by rw [hrow'_eq])
                     (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
-                  (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
             exact key _ (ite_eq_left hid')
           exact ⟨(.Refused te, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
@@ -1562,7 +1562,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   (fun _ => TcpLayerTopRowReads.closingNoText_of_not_closing (by
                     intro hcl; rw [hr_state] at hcl
                     rcases hst_ok with h | h | h | h <;> rw [show row.state = _ from h] at hcl <;> cases hcl))
-                  (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
             exact key _ (ite_eq_left hid')
           exact ⟨(.Taken, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
