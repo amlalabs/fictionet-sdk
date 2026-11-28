@@ -1536,35 +1536,43 @@ private theorem ne_closed_ne_listen_of_ft {st : conn.State} (hft : HasFourTuple 
   ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft hft,
    TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft hft⟩
 
-/-- **Verbatim `DeferredOriginResidual` discharge** from `DeferredTimerInv`, `TcpTopRel`,
-`HostReads`, `RowsInvPlus`, and finite clock `s.clock.val < seq.FAR.val`. -/
-theorem deferredOriginResidual_of_inv
+private theorem deferredOriginResidual_of_rowObservers
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (hclk : s.clock.val < seq.FAR.val)
-    (hinv : DeferredTimerInv mem s cs)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : SlotSome mem s i row)
-    (last : (cs (slotRecordId i row)).getLast? = some inc) :
+    (last : (cs (slotRecordId i row)).getLast? = some inc)
+    (unheld : row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .TimeWait →
+      row.send.una = row.send.max → row.timers.retransmit ≠ seq.FAR →
+      row.ecn.timer_hold = false → row.retrans.first_handoff = .Deferred)
+    (synPrefix : ∀ pre, pre <+: entries inc.log → ∀ o,
+      deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked)
+    (idleProbe : HasFourTuple row.state → row.send.una = row.send.max →
+      row.retrans.first_handoff = .Deferred → ∀ o,
+      deferredRtoOrigin inc.agreed (entries inc.log) = some o →
+      o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
+        if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
+        else none)) :
     DeferredOriginResidual row inc := by
-  have hi := hinv i row slot inc last
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro four una hret hhold
     by_cases htw : row.state = .TimeWait
     · have rmi := (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rowsPlus.rows slot four last).2.2.2
       exact absurd (rmi.tw_retransmit_clear htw) hret
     · obtain ⟨hnc, hnl⟩ := ne_closed_ne_listen_of_ft four
-      exact hi.unheld_deferred hnc hnl htw una hret hhold
+      exact unheld hnc hnl htw una hret hhold
   · intro four una hdef o ho
     obtain ⟨issUna, _, _, rmi⟩ := TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rowsPlus.rows slot four last
     obtain ⟨net0, _, _, htr⟩ := (reads.1 (slotRecordId i row) rmi.in_names).2.2.2.2.2.2.2.2 inc
       (List.mem_of_getLast? last)
     have hsyn_iff := synAcked_false_iff_una_eq_iss rmi four issUna una htr
-    have hsyn_pre := hi.syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
-    refine ⟨?_, hi.idle_probe_sync four una hdef o ho⟩
+    have hsyn_pre := synPrefix (entries inc.log) (List.prefix_refl _) o ho
+    refine ⟨?_, idleProbe four una hdef o ho⟩
     rw [hsyn_pre]
     cases hsa : (sndState inc.agreed inc.proto).synAcked with
     | false =>
@@ -1589,8 +1597,26 @@ theorem deferredOriginResidual_of_inv
           exact Nat.lt_of_le_of_ne hle (fun heq => hum (UScalar.eq_of_val_eq heq))
         exact (TcpLayerTopTimersTickRtoCond.synAcked_false_iff rmi four issUna hlt).mpr unaIss
     have hsa_pre := synAcked_prefix_false inc.agreed hpre hsa_end
-    rw [hi.syn_prefix_sync pre hpre origin horig, hsa_pre]
+    rw [synPrefix pre hpre origin horig, hsa_pre]
     rfl
+
+/-- **Verbatim `DeferredOriginResidual` discharge** from `DeferredTimerInv`, `TcpTopRel`,
+`HostReads`, `RowsInvPlus`, and finite clock `s.clock.val < seq.FAR.val`. -/
+theorem deferredOriginResidual_of_inv
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (hclk : s.clock.val < seq.FAR.val)
+    (hinv : DeferredTimerInv mem s cs)
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (slot : SlotSome mem s i row)
+    (last : (cs (slotRecordId i row)).getLast? = some inc) :
+    DeferredOriginResidual row inc := by
+  have hi := hinv i row slot inc last
+  exact deferredOriginResidual_of_rowObservers rel reads rowsPlus hclk slot last
+    hi.unheld_deferred hi.syn_prefix_sync hi.idle_probe_sync
 
 /-- Assemble `TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts` directly from
 `DeferredTimerInv` under a finite host clock `s.clock.val < seq.FAR.val`. -/
@@ -4190,6 +4216,9 @@ end ModifyingArrivePreservation
 
 section ResidualDischargesAndMeetsRfcPairing
 
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
 /-- **Discharge `DeferredOriginResidual`:** builds `TcpLayerTopTimersTickResidual.DeferredOriginResidual`
 for any slot from `DeferredOriginInv`, `RowsInvPlus`, and finite clock `s.clock.val < seq.FAR.val`. -/
 theorem deferredOriginResidual_of_originInv
@@ -4204,53 +4233,8 @@ theorem deferredOriginResidual_of_originInv
     (slot : SlotSome mem s i r) (last : (cs (slotRecordId i r)).getLast? = some inc) :
     TcpLayerTopTimersTickResidual.DeferredOriginResidual r inc := by
   have hi := hinv i r slot inc last
-  have hbase := TcpLayerTopTimersTickResidual.deferred_origin_shape_base_of_rowsInvPlus
-    rel rowsPlus slot last
-  refine
-    { unheld_deferred := fun h4 hum hret hhold =>
-        hi.unheld_deferred h4.1 h4.2.1 h4.2.2 hum hret hhold
-      origin_syn_probe := fun h4 hum hdef o ho => by
-        have hrmi := TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rowsPlus.rows slot h4 last
-        have hiss_una : r.send.iss.val ≤ r.send.una.val := by
-          obtain ⟨hiss, _⟩ := hrmi; exact hiss
-        have htr := rowsPlus.reads slot last |> fun _ =>
-          TcpLayerTopTimersTickRecordInputs.trace_of_rowsInvPlus rel reads rowsPlus slot last
-        have hsyn : o.syn = decide (r.send.una = r.send.iss) := by
-          have hs := hi.syn_prefix_sync _ (List.prefix_refl _) o ho
-          have hfalse : (sndState inc.agreed inc.proto).synAcked = false ↔ r.send.una = r.send.iss :=
-            TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss
-              hrmi.2.2.2 h4 hiss_una hum htr
-          rw [hs]
-          cases hsy : (sndState inc.agreed inc.proto).synAcked
-          · simp [hfalse.mp hsy]
-          · have hne : r.send.una ≠ r.send.iss := fun heq => by
-              have := hfalse.mpr heq; rw [hsy] at this; cases this
-            simp [hne]
-        exact ⟨hsyn, hi.idle_probe_sync h4 hum hdef o ho⟩
-      una_since_lt_far := fun h4 hum hdef => (hbase h4 hum hdef).2 hclk
-      deferred_syn_prefix := fun h4 huna_iss pre hpre _ origin horig => by
-        have hs := hi.syn_prefix_sync pre hpre origin horig
-        have hpre_f : (sndState inc.agreed (proj pre)).synAcked = false := by
-          by_contra htrue
-          have hbt : (sndState inc.agreed (proj pre)).synAcked = true := by
-            cases hc : (sndState inc.agreed (proj pre)).synAcked <;> simp_all
-          have hall : (sndState inc.agreed inc.proto).synAcked = true := by
-            obtain ⟨suf, hsuf⟩ := hpre
-            have hp : inc.proto = proj pre ++ proj suf := by
-              change proj (entries inc.log) = _; rw [← hsuf, proj_append]
-            rw [hp]
-            exact synAcked_append_true inc.agreed (proj suf) (proj pre) hbt
-          have hrmi := TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rowsPlus.rows slot h4 last
-          have hmax_iss : r.send.max.val = r.send.iss.val := by
-            have := hrmi.2.1; omega
-          have hnosyn := hrmi.2.2.2.unsent_syn_no_syns h4 hmax_iss
-          have hiss_n := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil
-            inc.agreed inc.proto hnosyn
-          have htr := TcpLayerTopTimersTickRecordInputs.trace_of_rowsInvPlus rel reads rowsPlus slot last
-          have hfa := (TcpProtoSpec.SendStream.noIss_inv inc.proto
-            htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hiss_n).synAcked
-          rw [hall] at hfa; cases hfa
-        rw [hs, hpre_f]; rfl }
+  exact deferredOriginResidual_of_rowObservers rel reads rowsPlus hclk slot last
+    hi.unheld_deferred hi.syn_prefix_sync hi.idle_probe_sync
 
 /-- **Discharge `DeferredOriginFacts`:** builds `TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts`
 from `DeferredOriginInv`, `RowsInvPlus`, and finite clock `s.clock.val < seq.FAR.val`. -/
