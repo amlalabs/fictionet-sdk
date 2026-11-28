@@ -3184,7 +3184,10 @@ theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y =
         obtain ⟨_, _, hd0⟩ := bind_ok_inv hd0
         simp only [lift, bind_ok] at hd0
         obtain ⟨⟨_, _⟩, _, hd0⟩ := bind_ok_inv hd0; rw [← ok_inj hd0]
-      · exact listen_again_state iR iM eR eM _ _ hd1
+      · simp only [lift, bind_ok] at hd1
+        obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
+        have listen := listen_again_state iR iM eR eM _ _ hd0
+        split at hd1 <;> (rw [← ok_inj hd1]; exact listen)
   · have hsb : s = y.incarnation.state ∧ b = false := by
       cases hst : y.incarnation.state <;> simp only [hst] at hs hsr
       all_goals first | contradiction | (have e := Prod.mk.inj (ok_inj hs); exact ⟨e.1.symm, e.2.symm⟩)
