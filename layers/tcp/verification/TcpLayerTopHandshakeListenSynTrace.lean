@@ -2139,7 +2139,8 @@ private theorem start_sending_listen_readback {B E : Type}
     s1.retrans.retransmissions = 0#u8 ∧ s1.agreed.ecn = conn.Ecn.Off ∧
     s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms) ∧ s1.settings = c.settings ∧
     s1.incarnation.tw_at_far = c.incarnation.tw_at_far ∧ s1.send_cold.active_ts_offer = .Current ∧
-    s1.recv_cold.early_fin = seq.FAR := by
+    s1.recv_cold.early_fin = seq.FAR ∧ s1.retrans.probe_seen = false ∧
+    s1.retrans.first_handoff = c.retrans.first_handoff := by
   unfold user.Conn.start_sending at hs1
   obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -2197,7 +2198,7 @@ private theorem start_sending_listen_readback {B E : Type}
     (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
     (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
     (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY],
-    by simp [conn.RecvCold.EMPTY]⟩
+    by simp [conn.RecvCold.EMPTY], rfl, rfl⟩
 
 theorem accept_syn_with_estimator_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -2297,7 +2298,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     have same := ok_inj run
     subst actual
     exact empty
-  obtain ⟨hs1_facts, s1_settings, s1_far, _, initialMarker⟩ :=
+  obtain ⟨hs1_facts, s1_settings, s1_far, _, initialMarker, _, _⟩ :=
     start_sending_listen_readback bR bM eR eM lw prepared s1 hlis hs1
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
@@ -2591,6 +2592,47 @@ theorem accept_syn_full_spec {B E : Type}
        | .Off => 0) := by
   exact (accept_syn_with_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now hlis h).1
 
+/-- Accepting a SYN clears the listener's probe mark and keeps its first handoff. -/
+theorem accept_syn_probe_seen_clear {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (listen : c.state = .Listen)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    c'.retrans.probe_seen = false ∧ c'.retrans.first_handoff = c.retrans.first_handoff := by
+  unfold user.Conn.accept_syn at run
+  iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
+  obtain ⟨facts, _, _, _, _, cleared, handoff⟩ :=
+    start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
+  obtain ⟨_, _, _, _, _, iss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, karn, urgent, _⟩ := facts
+  obtain ⟨capacity, _, run⟩ := bind_ok_inv run
+  obtain ⟨shift, shiftRead, shiftBound, _⟩ := shift_for_spec capacity
+  rw [shiftRead, bind_ok] at run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨irs, _, run⟩ := bind_ok_inv run
+  obtain ⟨next, _, run⟩ := bind_ok_inv run
+  obtain ⟨agreed, agreeRun, run⟩ := bind_ok_inv run
+  let beforeAgree : conn.Conn B E :=
+    { initial with
+      incarnation.last_ack_sent := next,
+      incarnation.recv := { initial.recv with next, edge := next, irs, urgent := next },
+      incarnation.recv_cold := { initial.recv_cold with consumed := next } }
+  obtain ⟨_, _, _, _, _, _, retrans, _⟩ :=
+    agree_full_spec bR bM eR eM beforeAgree agreed mss ws seg.stamps sack shift iss shiftBound karn urgent agreeRun
+  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨masked, maskRun, run⟩ := bind_ok_inv run
+  obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
+  obtain rfl := ok_inj run
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ masked maskRun
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ offered offerRun
+  change agreed.retrans.probe_seen = false ∧ agreed.retrans.first_handoff = c.retrans.first_handoff
+  rw [retrans]
+  exact ⟨cleared, handoff⟩
+
 /-- The native accepted row has zero send MSS when its incoming MSS cannot
 cover the header and the listener's negotiated Timestamp options. -/
 theorem accept_syn_zero_of_header {B E : Type}
@@ -2606,7 +2648,7 @@ theorem accept_syn_zero_of_header {B E : Type}
   unfold user.Conn.accept_syn at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
-  obtain ⟨_, settings, _, current, _⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
+  obtain ⟨_, settings, _, current, _, _, _⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
   have offer : TcpLayerUser.connSynTimestampOffer initial = c.settings.offer_timestamps := by
     unfold TcpLayerUser.connSynTimestampOffer
     rw [current]
@@ -2713,6 +2755,7 @@ theorem listen_zero_mss_readback {B E : Type}
   all_goals first | exact ordinaryAfter | exact noSaved
 
 #print axioms accept_syn_with_estimator_spec
+#print axioms accept_syn_probe_seen_clear
 #print axioms accept_syn_zero_of_header
 #print axioms listen_zero_mss_readback
 
