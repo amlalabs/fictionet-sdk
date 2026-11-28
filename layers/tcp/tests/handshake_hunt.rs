@@ -1550,3 +1550,63 @@ fn passive_syn_received_in_window_syn_returns_to_listen_without_reply() {
     let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 }
+
+/// RFC 9293 section 3.10.2, SEND in SYN-RECEIVED: "Queue the data for
+/// transmission after entering ESTABLISHED state"; section 3.10.7.4,
+/// second check, SYN-RECEIVED: a reset returns a connection from a passive
+/// OPEN to LISTEN, and "The user need not be informed". The octets SEND
+/// queued are dropped with that incarnation, so the user is told the
+/// connection was reset (`Report::Aborted`), and the report waits through
+/// the next connection attempt on the listener until the user takes it.
+/// The shape of DST seed 34012 (lwIP peer): our SYN,ACK is lost, the
+/// application writes, the peer's SYN again gets the first check's ACK,
+/// and the peer, still in SYN-SENT, resets at RCV.NXT.
+#[test]
+fn passive_syn_received_reset_reports_queued_send() {
+    let mut b = passive_b();
+    let irs: u32 = 1_419_372_320;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let lost = drain(&mut b, 0);
+    assert_eq!(lost.len(), 1);
+    assert_eq!(lost[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    assert_eq!(b.rows[0].send(&[7u8; 4096]), Ok(4096));
+    let again = from_a(irs, 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &again, Syns::Taken, 2_750_000);
+    let _ = drain(&mut b, 2_750_000);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 2_750_262);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert_eq!(b.rows[0].send_buffer.len, 0, "the queued octets are dropped");
+    assert!(b.rows[0].reports.pending);
+    // A new connection attempt reaches the listener before the user looks.
+    let next = from_a(irs.wrapping_add(5000), 0, F_SYN, Summary::absent());
+    assert_eq!(
+        b.take(&A_TO_B, &next, Syns::Taken, 2_750_300),
+        Arrived::Row(0)
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(
+        b.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
+    );
+    assert_eq!(b.rows[0].take_report(), None);
+}
+
+/// RFC 9293 section 3.10.7.4, second check, SYN-RECEIVED, passive OPEN:
+/// with no SEND queued nothing is lost, and the user is not told ("The user
+/// need not be informed").
+#[test]
+fn passive_syn_received_reset_without_queued_send_reports_nothing() {
+    let mut b = passive_b();
+    let irs: u32 = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let _ = drain(&mut b, 0);
+    let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 10);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert!(!b.rows[0].reports.pending);
+    assert_eq!(b.rows[0].take_report(), None);
+}
