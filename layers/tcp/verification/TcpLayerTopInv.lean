@@ -443,12 +443,17 @@ def RoundLast (a : Agreed) (tr : List (Entry Msg)) (seq at_ : Nat) : Prop :=
 
 /-- The episode `ep`'s rounds against the native count `sent` and budget
 `budget`: from every send of the episode that still occupies a position in
-`[una, max)` and whose round is open, the counted sends are at most both. -/
+`[una, max)` and whose round is open, the counted sends are at most both.
+The episode is identified by its trace position, not by its record: the
+send is in the episode running at the log's end exactly when an episode
+runs at every prefix from the send on (a timeout can end an episode and a
+later loss reopen one with an identical record). -/
 def RoundSync (a : Agreed) (tr : List (Entry Msg)) (ep : LossEpisode)
     (una max sent budget : Nat) : Prop :=
   ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
     streamSend a (proj (tr.take i)) s.seg = true →
     (lossEpisode a (tr.take i)).1 = some ep →
+    (∀ k, i ≤ k → k ≤ tr.length → (lossEpisode a (tr.take k)).1.isSome = true) →
     (∃ y : Nat, una ≤ y ∧ y < max ∧ occupies s.seg (UInt32.ofNat y) = true) →
     RoundOpen a tr i → roundCount a tr i ≤ sent ∧ roundCount a tr i ≤ budget
 
@@ -568,6 +573,15 @@ theorem RoundLast.append_iff (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq
     RoundLast a (tr ++ es) seq at_ ↔ RoundLast a tr seq at_ :=
   ⟨RoundLast.of_append hes, RoundLast.append hes⟩
 
+/-- An episode running at every prefix of `tr ++ es` from `i` on runs at every
+prefix of `tr` from `i` on. -/
+theorem RoundSync.cont_of_append {i : Nat}
+    (h : ∀ k, i ≤ k → k ≤ (tr ++ es).length → (lossEpisode a ((tr ++ es).take k)).1.isSome = true) :
+    ∀ k, i ≤ k → k ≤ tr.length → (lossEpisode a (tr.take k)).1.isSome = true := by
+  intro k hik hk
+  have hk' := h k hik (by rw [List.length_append]; omega)
+  rwa [List.take_append_of_le_length hk] at hk'
+
 /-- The rounds across entries that send nothing, with SND.UNA not lowered, SND.MAX
 not raised, and the count and budget not lowered. -/
 theorem RoundSync.append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {ep : LossEpisode}
@@ -575,7 +589,7 @@ theorem RoundSync.append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {ep : Lo
     (h : RoundSync a tr ep una max sent budget) (hu : una ≤ una') (hm : max' ≤ max)
     (hs : sent ≤ sent') (hb : budget ≤ budget') :
     RoundSync a (tr ++ es) ep una' max' sent' budget' := by
-  intro i s n hi hget hss hep hocc hopen
+  intro i s n hi hget hss hep hcont hocc hopen
   have hit : i < tr.length := by
     by_contra hn
     rw [List.getElem?_append_right (Nat.le_of_not_lt hn)] at hget
@@ -583,7 +597,8 @@ theorem RoundSync.append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {ep : Lo
   rw [List.getElem?_append_left hit] at hget
   rw [List.take_append_of_le_length (Nat.le_of_lt hit)] at hss hep
   obtain ⟨y, hy1, hy2, hy3⟩ := hocc
-  obtain ⟨c1, c2⟩ := h i s n hit hget hss hep ⟨y, by omega, by omega, hy3⟩ hopen.of_append
+  obtain ⟨c1, c2⟩ := h i s n hit hget hss hep (RoundSync.cont_of_append hcont)
+    ⟨y, by omega, by omega, hy3⟩ hopen.of_append
   rw [roundCount_append hes]
   exact ⟨by omega, by omega⟩
 
@@ -594,7 +609,7 @@ theorem RoundSync.ended {tr' : List (Entry Msg)} {ep : LossEpisode}
     (hold : ∀ i s n, i < tr'.length → tr'[i]? = some (.sent s n) → i < tr.length ∧
       ∃ j, i < j ∧ j < tr'.length ∧ roundEnds a tr' i j = true) :
     RoundSync a tr' ep una max sent budget := by
-  intro i s n hi hget _ _ _ hopen
+  intro i s n hi hget _ _ _ _ hopen
   obtain ⟨-, j, hij, hj, hend⟩ := hold i s n hi hget
   rw [hopen j hij hj] at hend
   cases hend

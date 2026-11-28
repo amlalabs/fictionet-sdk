@@ -1721,7 +1721,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         rw [← ok_inj h7]; exact ⟨rfl, rfl⟩
       · rw [← ok_inj h7]; exact ⟨rfl, rfl⟩
     obtain ⟨a1, -, -⟩ :=
-      TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo (by rw [e7.2]; exact s6)
+      TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo (by rw [e7.2]; exact Or.inl s6)
     exact a1.trans (e7.1.trans (e6.trans e5))
   rcases hentry.2 with rfl | hsec
   · rw [hrest]; exact ⟨hcw3, hss3⟩
@@ -3268,13 +3268,6 @@ theorem est_same_ack_third_procOut_of_cut_clock {s s' : Tcp M Bf Rn Rw Ow} {cs :
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
       c'.send_cold.ep_seg_budget.val ≤
         max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1)
-    (hfresh_ep :
-      let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
-      ∀ i ep, i ≤ (entries inc.log).length →
-        (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-        (lossEpisode inc.agreed ((entries inc.log ++ [Entry.received x m]) ++
-          [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)])).1 ≠ some ep)
     (hclock : eceCut c sg → c.now.val + c.rtt.rto.val < seq.FAR.val) :
     let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
@@ -3422,7 +3415,7 @@ theorem est_same_ack_third_procOut_of_cut_clock {s s' : Tcp M Bf Rn Rw Ow} {cs :
     TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_third (bufLaw laws) (runsLaw laws)
       env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack
       hgo hrun hest hrfin hnoKept hfin hverd hbytes oldSynAcked rfl hak hthird (ecnOn c) hnewreno
-      hbudget hfresh_ep
+      hbudget
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     show Fld.karn_sync.holds _ _ _ _ _ (procInc inc (Entry.received x m :: lossSuffix c c' c.now.val (ecnOn c)))
     rw [← hc2]
@@ -4065,7 +4058,7 @@ theorem est_adv_procOut_of_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg) (reduced := false)
     hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
     hverd hbytes rfl hlift hadv huna'
-    (fun hent => absurd hent hno_ent) (fun hent => absurd hent hno_ent)).1 hno_ent
+    (fun hent => absurd hent hno_ent)).1 hno_ent
   have hecn := adv_ecn_sync_slice_nocut_of_hold_clock
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -4639,10 +4632,6 @@ structure DataQuietGoLeafResidual : Prop where
       (1 < c'.send_cold.ep_seg_budget.val →
         c'.send_cold.ep_seg_budget.val ≤
           max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1) ∧
-      (∀ i ep, i ≤ (entries inc.log).length →
-        (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-        (lossEpisode inc.agreed ((entries inc.log ++ [Entry.received x m]) ++
-          [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)])).1 ≠ some ep) ∧
       (eceCut c sg → c.now.val + c.rtt.rto.val < seq.FAR.val)
   /-- Remaining open-data `.Go` sub-cases, excluding the full `established_adv_accept` slice
   without the redundant `ep_seg_sent` condition. -/
@@ -4778,7 +4767,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
     · by_cases hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val
       · by_cases hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
             TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
-        · obtain ⟨hbudget_gt, hfresh_ep, hclock⟩ :=
+        · obtain ⟨hbudget_gt, hclock⟩ :=
             leaf.established_same_third hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow
               hseg hnet hrr hest hrfin hnoKept hverd hurg hrst hsyn hack hfin hak hgo hrun hthird
           subst hbts
@@ -4786,7 +4775,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
             hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
             hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin hurg hest
             hrfin hnoKept hverd hak hgo hrun hthird hs_le hc_le (third_budget_of_gt_one hbudget_gt)
-            hfresh_ep hclock
+            hclock
           exact ⟨ce && ecnOn c, _, none, _, _, none, hout⟩
         · by_cases hsame_kept : c2.congestion.recovery = c.congestion.recovery ∧
               c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent
