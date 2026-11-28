@@ -1581,9 +1581,12 @@ theorem tcp_meets_rfc_plus_minimal_leaves
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
 <<<<<<< HEAD
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+<<<<<<< HEAD
 =======
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1782,10 +1785,13 @@ theorem tcp_meets_rfc_plus_minimal_leaves
 <<<<<<< HEAD
     arrive_phase_one_records_joined plusRecords hprepTotal rowReads htickSound synSentFirstNoFast
       synSentUnsent pathRoom synRecvUnsentDue synRecvDueTwNoRoom
+<<<<<<< HEAD
 =======
     arrive_phase_one_records_joined plusRecords hprepTotal rowReads htickSound
       synSentUnsent react synRecvUnsentDue
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+>>>>>>> rebuild/claude-tcp-16-plug-synack
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
