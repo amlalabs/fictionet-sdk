@@ -257,7 +257,9 @@ theorem ResentSync.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg
     (bit : (timerResentPosition inc.agreed (entries inc.log) 0).1 = false)
     (recovery : row.congestion.recovery ≠ .Timeout) : ResentSync row inc :=
   fun _ => ⟨fun pos start finish _ => absurd (Nat.lt_of_le_of_lt start finish) (by omega), bound,
-    unsent, ⟨fun on => by rw [bit] at on; cases on, fun t => absurd t recovery⟩,
+    unsent, Iff.intro (fun on => by
+      rw [bit] at on
+      cases on) (fun t => absurd t recovery),
     fun t => absurd t recovery⟩
 
 /-- A fresh row: nothing outstanding, the native end zero (`SendCold::EMPTY`),
@@ -1022,7 +1024,6 @@ theorem timerResentPosition_bit_append_reaction (a : Agreed) (y : UInt32) :
     · rw [timerResentPosition_snoc_quiet a tr e hq y]; exact h
     · unfold timerResentPosition
       rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      all_goals rfl
 
 /-- A fresh log of quiet entries then one received segment: no timeout bit. -/
 theorem timerResentPosition_bit_quiet_received (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
