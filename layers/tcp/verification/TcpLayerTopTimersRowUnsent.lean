@@ -5985,7 +5985,8 @@ structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
   sent_obl : ∀ net, TcpProtoSpec.HostForm.network inc.pair = some net →
     TcpLayerTopTimersSendEndpoint.SentEndpointObl net (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (TcpProtoSpec.entries inc.log) tx more
-  timestamp_ok : tx.seg.isSynAck = true → TcpProtoSpec.passiveOpen inc.proto = true →
+  timestamp_ok : tx.seg.isSynAck = true →
+    (TcpProtoSpec.ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, TcpProtoSpec.peerInitialSyn inc.proto = some syn →
       (!tx.seg.tsValues.isEmpty) =
         (match (TcpProtoSpec.txs inc.proto).find? (fun tx0 => tx0.seg.isSynAck) with
@@ -6286,6 +6287,18 @@ private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       hmatch0.not_ended hmatch0.no_abort_call
       (by rw [← hinc_entries]; exact hvalid2)
       (hcond.sent_obl net hnet) hcond.timestamp_ok
+      (by
+        have read := hreads'.1 nm hmatch0.in_names
+        rw [hcs_nm] at read
+        have rowNetwork : net = TcpLayerTopTimersRowEmit.rowNet row.ends.network := by
+          have pair := hmatch0.pair_eq hready.live
+          rw [← pair] at hnet
+          cases h : row.ends.network <;>
+            simp [endsToPair, TcpProtoSpec.HostForm.network, TcpLayerTopTimersRowEmit.rowNet, h] at hnet ⊢ <;>
+            exact hnet.symm
+        exact TcpLayerTopTimersRowEmit.openedActively_of_initial_send hmatch0 hready.live read
+          (show (init ++ [inc])[init.length]? = some inc by simp)
+          (by rw [← rowNetwork, ← hinc_entries]; exact hvalid2))
   have hok2 : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨net, hnet, fun e he => ?_, hendp2.1⟩
     simp only [inc2, Inc.appendOwn, List.mem_append, List.mem_singleton] at he
