@@ -5,6 +5,7 @@ import TcpLayerTopRowsInvPlusAccept
 import TcpLayerTopRowReadsAwaited
 import TcpLayerTopHandshakeSynRecvCrossingRowArm
 import TcpLayerTopRowDeferredOriginRx
+import TcpProtoSpec.Progress
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
@@ -1122,19 +1123,13 @@ theorem selected_crossing_row_reads {B E : Type}
   have probeAnswered : after.probe_answered = row.probe_answered := kept .probeAnswered (by decide)
   have ece := kept .ecnState (by decide)
   simp only [Part.Same] at ece
-  have noPeerAck : crossingAckSeen (inc.proto ++ [.received x]) = false := by
-    unfold crossingAckSeen
-    split
-    · rfl
-    · apply List.any_eq_false.mpr
-      intro r member hit
-      simp only [Bool.and_eq_true] at hit
-      have isAck := hit.1.1
+  have noPeerAck : crossingAckSeen (inc.proto ++ [.received x]) = false :=
+    TcpProtoSpec.Progress.crossingAckSeen_false_of _ (fun r member hpr => by
       rw [TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx, List.mem_append] at member
       rcases member with oldRx | current
-      · simp [beq_false_of_ne (noProc r oldRx)] at isAck
+      · exact absurd hpr (noProc r oldRx)
       · obtain rfl := List.mem_singleton.mp current
-        simp [ack] at isAck
+        exact ack)
   refine
     { ka_off_probes := fun _ off => ?_
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_not_tw hnTw
@@ -1184,7 +1179,12 @@ theorem selected_crossing_row_reads {B E : Type}
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]
-        exact conn.State.noConfusion) }
+        exact conn.State.noConfusion)
+      synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
+      seat_reads := TcpLayerTopRowReads.seatReads_of_sent (by
+        intro he
+        have hv := congrArg UScalar.val he
+        omega) }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8

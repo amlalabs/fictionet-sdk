@@ -14,8 +14,8 @@ import TcpLayerTopHandshakeSynSentDropSpec
 /-! # Carried arrivals
 
 The arrivals that keep the row table and their relation's witness: the path
-probe notice, the decoded group arrival, the segment that does not decode and the
-ICMP error that matches no connection, together with the bad-checksum fast-path
+probe notice, the decoded group arrival and the segment that does not decode
+(the ICMP error is `TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus`), together with the bad-checksum fast-path
 drop, ignored SYN, closed-port stateless reset, listener non-SYN / full-queue /
 zero-MSS / passive-SYN accept, and the top-level `recordsPreserved_arrive_of_leaves`
 router.
@@ -242,32 +242,6 @@ theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_transport_group_records now eff proto dg src dst net bytes input seg H.toRel effVal
       hostTime arrived group inputBytes localAddress pairNet below wire reads rows notBefore due
-
-/-! ## An ICMP error that matches no connection -/
-
-theorem arrive_icmp_unmatched_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (hRel : TcpTopRel mem laws config key s l h)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key).clock l now) (tcpErroredOf e)]))
-    (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff })
-    {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) :=
-  arriveOblRecords_of_rowsKept
-    (arrive_icmp_unmatched_with now p e hRel icmp hrep hreads hrows hnb hdue)
-
-theorem arrive_icmp_unmatched_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (H : TcpTopInvPlus mem laws config key s l h)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key).clock l now) (tcpErroredOf e)]))
-    (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff }) :
-    ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e)) :=
-  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
-    arrive_icmp_unmatched_records now p e H.toRel icmp hrep reads rows notBefore due
 
 /-! ## Named-record `RecordsInv` step helpers and closed/listen slot discharges -/
 
@@ -798,7 +772,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
-    id rfl rfl rfl rfl id rfl rfl
+    id rfl rfl rfl rfl id rfl rfl rfl rfl
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
@@ -3389,6 +3363,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mss ws sack_perm sg ends eff = ok row')
+    (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
@@ -3413,7 +3388,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   obtain ⟨_, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, hprb0,
       _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _,
+      _, _, _, hred0, _, _, _, _, _, _,
       _, _, _, _, hpa_no, _⟩ := acceptedFacts
   have noInitial : (ourSyns inc'.proto).any (·.isInitialSyn) = false := by
     rw [hproto']; simp [ourSyns, txs, Event.tx?]
@@ -3459,7 +3434,10 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
         rw [hproto']
         exact TcpLayerTopRowSynUnacked.head_single_received _ _)
       shift_off := fun _ _ off => hshiftOff off
-      closing_no_text := closingNoText_of_not_closing (by change row'.state ≠ .Closing; rw [hst]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by change row'.state ≠ .Closing; rw [hst]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_max (by change row'.send.max = row'.send.iss; rw [hmax, hiss])
+      seat_reads := seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
+        (by change row'.retrans.first_handoff = .None; exact hhandoff) }
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -3483,7 +3461,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     RowRecords (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' :=
   ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
-   rowReads_accept_syn laws hlis hacc hprobe_seen hproto' hece_off hchal_win hchal_cnt,
+   rowReads_accept_syn laws hlis hacc hhandoff hprobe_seen hproto' hece_off hchal_win hchal_cnt,
    rowPathCong_accept_syn laws hacc hproto',
    rowSackCong_accept_syn hacc⟩
 
@@ -3580,6 +3558,111 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
   rw [hid, hcs'_nm]
   exact lastRecords_accept_syn hlis hftw hacc hhandoff hprobe_seen hent_ok hproto0 hlog' hproto'
     hece_off hchal_win hchal_cnt
+
+/-- Taken-branch `listenSynUsable` leaf over `TcpTopInvPlus`:
+a unicast, admitted, pure-SYN segment with usable MSS matching a `LISTEN` row is accepted
+and preserves `TcpTopInvPlus`. -/
+def ListenSynAcceptPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+  ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+    TcpTopInvPlus mem laws config key s l h →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+    SlotSome mem s slot row → row.state = .Listen →
+    (Flags.ofNat decoded.fields.flags.val).rst = false →
+    (Flags.ofNat decoded.fields.flags.val).ack = false →
+    (Flags.ofNat decoded.fields.flags.val).syn = true →
+    ListenSynMssUsable row decoded →
+    ∃ s' es,
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
+      TcpTopInvPlus mem laws config key s' (l ++ es)
+        (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
+      (tcpHostForm config.receive_bytes key).At
+        ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es
+        ((tcpHostForm config.receive_bytes key).clock l now)
+        ((tcpHostForm config.receive_bytes key).clock l now)
+
+/-- Turn the selected native listener acceptance into a carried arrival. -/
+theorem listenSynAcceptPlus :
+    ListenSynAcceptPlus mem laws config key := by
+  intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
+    decode unicast syns admission find selected listens rst ack syn usable
+  obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
+  obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=
+    arrive_transport_listen_syn_decoded_with_records now proto dg H.toRel addresses network datagram
+      syns decode admission find selected listens unicast rst ack syn usable
+      (cs := cs) ⟨reads, rows.1, nb, due⟩
+  obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
+    installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, _, _⟩ :=
+    facts
+  have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted sg ends eff listens run).1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    challenge, _, ece, _⟩ := runFields
+  obtain ⟨probe, marker⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_seen_clear
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted sg ends eff listens run
+  have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
+    rw [challenge]
+    simp [conn.ChallengeLimit.DEFAULT]
+  have challengeZero : accepted.challenge.count = 0#u32 := by
+    rw [challenge]
+    unfold conn.ChallengeLimit.DEFAULT <;> rfl
+  have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
+    otherCS run marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
+  exact ⟨after, events, arrived,
+    ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', ⟨rows', records'⟩, nb', due'⟩,
+      rel.no_wire_close, rel.open_first⟩, atTime, onTime⟩
+
+/-- The `LISTEN` usable-SYN arrival over the carried relation: the accepted
+child's records step, as the arrival obligation. -/
+theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn)
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (unicast : (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (syns : syns_of dg = ok sy)
+    (admission : syn_ignored decoded.fields.flags sy net = ok false)
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (selected : SlotSome mem s slot row) (listens : row.state = .Listen)
+    (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
+    (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
+    (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (usable : ListenSynMssUsable row decoded) :
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨after, events, arrived, plus, atTime, onTime⟩ :=
+    listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
+      datagram decode unicast syns admission find selected listens rst ack syn usable
+  exact ⟨.Done, after, arrived, trivial, Or.inl ⟨events, plus, atTime, onTime,
+    (fun held => by cases held), (fun _ up => by cases up)⟩⟩
 
 /-! ## Non-process-drop (`SYN-SENT` `dropSilent`) records preservation -/
 
@@ -3756,6 +3839,10 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh)
     (fun _ => TcpLayerTopRowReads.shiftOff_of_synSent hss)
     (fun oldN => TcpLayerTopRowReads.closingNoText_of_same oldN rfl rfl rfl rfl)
+    (fun _ => TcpLayerTopRowReads.synAckAck_of_state (by
+      change ¬ TcpLayerTopRowReads.SynUnackedState row.state
+      rw [hss]; rintro (e | e | e) <;> cases e))
+    (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -4274,8 +4361,6 @@ end
 #print axioms arrive_transport_discarded_same_plus
 #print axioms arrive_transport_group_records
 #print axioms arrive_transport_group_plus
-#print axioms arrive_icmp_unmatched_records
-#print axioms arrive_icmp_unmatched_plus
 #print axioms recordsInv_step_named
 #print axioms recordsInv_gone_named
 #print axioms recordsInv_of_closed_or_listen
@@ -4316,6 +4401,8 @@ end
 #print axioms rowRecords_accept_syn
 #print axioms lastRecords_accept_syn
 #print axioms recordsInv_accept_syn
+#print axioms listenSynAcceptPlus
+#print axioms arrive_listen_syn_usable_plus
 #print axioms rowRecovery_synSent_drop
 #print axioms rowReads_synSent_drop
 #print axioms rowRecords_synSent_drop

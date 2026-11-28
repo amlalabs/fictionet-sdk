@@ -237,7 +237,9 @@ theorem lastSend_noProc (p : RtoProfile) {q : List (Entry Message)} (h : NoProc 
   have h1 : NoProc (proj r) := noProc_pe1 h hpe
   have h2 : NoProc (proj (r ++ [e])) := noProc_pe h hpe
   cases e <;> simp only [streamSend_noProc a a' h1, rtoAfter_noProc a a' p h1,
-    rtoAfter_noProc a a' p h2]
+    rtoAfter_noProc a a' p h2, synRtoReinit,
+    TcpLayerTopDataAgreedIndep.established_agreed_indep a a']
+  rfl
 
 /-! ## RFC 5681: duplicate ACKs, fast recovery and loss recovery -/
 

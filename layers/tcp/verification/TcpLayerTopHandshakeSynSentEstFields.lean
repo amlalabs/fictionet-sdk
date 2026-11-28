@@ -858,10 +858,11 @@ theorem rtoRecoveryPoint_snoc_received_none {M : Type} (a : Agreed) (tr : List (
     simp only [List.foldl_cons, List.foldl_nil, hc, ↓reduceIte]
 
 theorem congestionNow_snoc_ne {M : Type} (tr : List (Entry M)) (e : Entry M)
-    (he : ∀ t c, e ≠ .congestion t c) : congestionNow (tr ++ [e]) = congestionNow tr := by
+    (he : ∀ t c, e ≠ .congestion t c) (hr : ∀ t c, e ≠ .idleRestart t c) :
+    congestionNow (tr ++ [e]) = congestionNow tr := by
   unfold congestionNow
   rw [List.reverse_append, List.filterMap_append]
-  cases e <;> first | exact absurd rfl (he _ _) | simp
+  cases e <;> first | exact absurd rfl (he _ _) | exact absurd rfl (hr _ _) | simp
 
 /-- Entries that are no reduction keep the offset of the last congestion
 reduction (RFC 3168 section 6.1.2). -/
@@ -894,7 +895,7 @@ theorem lastReductionOffset_estBurst {M : Type} (a : Agreed) (tr : List (Entry M
     lastReductionOffset_snoc_keep a tr _ (fun _ h => by cases h) (fun _ h => by cases h)
       (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   have hcr : congestionNow (tr ++ [.received x m]) = none := by
-    rw [congestionNow_snoc_ne _ _ (fun _ _ h => by cases h), hcn]
+    rw [congestionNow_snoc_ne _ _ (fun _ _ h => by cases h) (fun _ _ h => by cases h), hcn]
   have hrep : ∀ (q : List (Entry M)) (n : Nat),
       lastReductionOffset a (q ++ [.report x.t (.urgent n)]) = lastReductionOffset a q :=
     fun q _ => lastReductionOffset_snoc_keep a q _ (fun _ h => by cases h) (fun _ h => by cases h)
@@ -921,7 +922,7 @@ theorem lastReductionOffset_estBurst {M : Type} (a : Agreed) (tr : List (Entry M
       rw [lastReductionOffset_snoc_keep a _ _ (fun _ h => by cases h) (fun _ h => by cases h)
         (fun _ _ h => by cases h) (fun _ _ h => by cases h), hr]
     have hcrt : congestionNow (tr ++ [.received x m] ++ [.rtt x.t r]) = none := by
-      rw [congestionNow_snoc_ne _ _ (fun _ _ h => by cases h), hcr]
+      rw [congestionNow_snoc_ne _ _ (fun _ _ h => by cases h) (fun _ _ h => by cases h), hcr]
     have hc : lastReductionOffset a (tr ++ [.received x m] ++ [.rtt x.t r] ++
         [.congestion x.t cg]) = lastReductionOffset a tr := by
       rw [lastReductionOffset_snoc_keep a _ _ (fun _ h => by cases h) (fun _ h => by cases h)

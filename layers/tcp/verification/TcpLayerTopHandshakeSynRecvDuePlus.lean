@@ -433,6 +433,27 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
       exact fun hfo => TcpLayerTopRowReads.finAckOwed_of_same hfo (hst1.trans hsr.symm) hrecvFin
         (by rw [hrow1, hack_s.2, hackI_timer])
         (fun ho => by rw [hrow1, hack_s.1, hackI_owed]; exact ho)
+  have hackm : row.ack_owed = true → row1.ack_owed = true :=
+    TcpLayerTopRowReads.tickAck_mono hackI_owed hack_s (by rw [hrow1])
+  have hsynack : TcpLayerTopRowReads.SynAckAckOwed row inc →
+      TcpLayerTopRowReads.SynAckAckOwed row1 inc := fun o =>
+    TcpLayerTopRowReads.synAckAck_of_step o (hst1.trans hsr.symm) id
+      (by
+        rw [hrow1]
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+      (by
+        rw [hrow1]
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+      hackm
+      (by
+        rw [hrow1]
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
   subst hrow1
   rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
   all_goals try rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
@@ -445,6 +466,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
     | exact hle_now
     | exact fun st => absurd st hnss
     | exact hfinAck
+    | exact hsynack
     | exact id
     | simp
 
@@ -493,6 +515,12 @@ private theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
   · exact ⟨Or.inr ⟨t, rfl⟩, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
+
+private theorem synAck_mem_cw {cr : Bool} {t : Nat} {a : Agreed} {p : List Event}
+    (h : Reply.synAck ∈ owedReplies a (cwOpt cr t p)) : Reply.synAck ∈ owedReplies a p := by
+  cases cr with
+  | false => exact h
+  | true => exact TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.cwndReduced t) rfl h
 
 private theorem synAckHeadLog_cw (cr : Bool) (t : Nat) (a : Agreed) (p : List Event)
     (old : TcpLayerTopRowSynUnacked.SynAckHeadLog a p) :
@@ -799,7 +827,11 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw))
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
-          (by rw [hstSr]; exact conn.State.noConfusion) }
+          (by rw [hstSr]; exact conn.State.noConfusion)
+        synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
+          (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss hack_mono huna
+        seat_reads := TcpLayerTopRowReads.seatReads_of_sent
+          (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -1200,7 +1232,9 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         rw [hag1] at off ⊢
         exact savedRec.shift_off off
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
-        (by rw [htw1]; exact conn.State.noConfusion) }
+        (by rw [htw1]; exact conn.State.noConfusion)
+      synack_ack := TcpLayerTopRowReads.synAckAck_of_tw htw1
+      seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1 }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
 
@@ -1453,6 +1487,19 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold hstate hagRow)
       (fun _ => TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [hstSr]; exact conn.State.noConfusion))
+      (fun _ => TcpLayerTopRowReads.synAckAck_of_max (by rw [hsend]; exact hmaxIss))
+      (fun hold => TcpLayerTopRowReads.seatReads_of_same hold hstate (by rw [hsend])
+        (by rw [hsend]) (by
+          rw [hrow1, hr2]
+          rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+          · rfl
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+        (by
+          rw [hrow1, hr2]
+          rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+          · rfl
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+        (congrArg (·.first_handoff) hretrans))
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)
@@ -2418,11 +2465,6 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
     (hmaxIss : row.send.max = row.send.iss)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
     (htick : Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after))
-    (hheldEce : row.ecn.timer_hold = true → row.retrans.first_handoff = .Deferred →
-      (row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) →
-      ¬ DeferredDeadlineDue row eff →
-      ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
-        TcpLayerTopTimersTickHeldFuture.NoUnansweredOneSmssEce inc)
     (hdefDue :
       ((row.ecn.timer_hold = false ∧
           row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) ∨
@@ -2457,7 +2499,9 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
             current.send = row.send ∧ current.ends = row.ends ∧
             ¬ (current.timers.wake.val ≤ eff.val ∧ current.timers.wake < seq.FAR) ∧
             current.incarnation.tw_at_far = false) ∧
-        (TickHeldDeferred row eff ∧ ¬ DeferredDeadlineDue row eff → events = []) := by
+        (TickHeldDeferred row eff ∧ ¬ DeferredDeadlineDue row eff →
+          events = [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row)
+            (endsToPair row.ends) (.ecnHoldReleased eff.val)]) := by
   subst hclk
   have hRows := hRowsPlus.1
   have hRec := hRowsPlus.2
@@ -2543,29 +2587,19 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
             fun branch => (branch.2 hdd).elim⟩
         · -- 3. `heldFuture` (`TickHeldDeferred ∧ ¬ DeferredDeadlineDue`).
           have hheld : TickHeldDeferred row s0.clock := ⟨hecnBr, hhf⟩
-          have hresSlot : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
-              TcpLayerTopTimersTickHeldFuture.HeldFutureResidual row inc s0.clock :=
-            fun inc hlast =>
-              TcpLayerTopTimersTickHeldFuture.heldFutureResidual_of_rowReads
-                (hRowsPlus.reads hslot hlast)
-                (fun _ future => hheldEce hhold hhf hret future inc hlast)
-          obtain ⟨out, kept, _, rows', nb', due', recStep, _, _, _⟩ :=
+          have notTimeWait : row.state ≠ .TimeWait := by rw [hsr]; intro eq; cases eq
+          let events := [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row)
+            (endsToPair row.ends) (.ecnHoldReleased s0.clock.val)]
+          obtain ⟨out, _, kept, atNow, _, timed, cs', reads', rows', nb', due', _, recStep, _, _, _⟩ :=
             TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last
-              hRel hR hRows hNB hDue rfl hslot hmut hheld hdd hresSlot hrun_bumped htick
-          have hrec' : RecordsInv laws after cs := recStep hRec
-          have hplus' : TcpTopInvPlus mem laws config key after (l ++ []) h := by
-            simpa only [List.append_nil] using
-              (⟨kept.kept, kept.clock_inv, kept.host_queue,
-                ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩ :
-                TcpTopInvPlus mem laws config key after l h)
-          exact ⟨out, [], cs, hplus',
-            by simpa only [List.append_nil] using hR,
-            ⟨by simpa only [List.append_nil] using rows', hrec'⟩,
-            by simpa only [List.append_nil] using nb',
-            by simpa only [List.append_nil] using due',
-            fun _ h0 => absurd h0 List.not_mem_nil,
-            fun hr => by simpa only [List.append_nil] using hr,
-            fun no => (no hret).elim, fun _ => rfl⟩
+              hRel hR hRows hNB hDue rfl hslot hmut hheld hdd notTimeWait hrun_bumped htick
+          have records : RowsInvPlus mem laws config key after cs' (l ++ events) :=
+            ⟨rows', recStep hRec⟩
+          have plus : TcpTopInvPlus mem laws config key after (l ++ events) h :=
+            ⟨kept.kept, kept.clock_inv, kept.host_queue, ⟨cs', reads', records, nb', due'⟩,
+              kept.no_wire_close, kept.open_first⟩
+          exact ⟨out, events, cs', plus, reads', records, nb', due', atNow, timed,
+            (fun no => (no hret).elim), fun _ => rfl⟩
   · -- 4. Calm tick (`events = []`).
     have hcalm : TcpLayerTopTimersTickCalm.TickCalm
         { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
@@ -4356,7 +4390,6 @@ theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
       row.timers.retransmit.val < seq.FAR.val) := by rwa [clock]
   obtain ⟨out, events, _, afterInv, _, _, _, _, atTick, onTimeTick, calm, _⟩ :=
     synRecv_unsent_due_tick_plus rel reads rows nb due clock0 selected state maxIss wake tick
-      (fun _ _ reached => (noRto reached).elim)
       (fun deferred _ => by
         rcases deferred with ⟨_, reached⟩ | ⟨_, _, _, reached⟩ <;> exact (noRto reached).elim)
   obtain ⟨closedFalse, _, stays⟩ := calm noRto
@@ -4643,14 +4676,7 @@ theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (noUnansweredEce : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l0 : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} (clock : U64),
-      TcpTopRel mem laws config key s0 l0 h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs →
-      RowsInvPlus mem laws config key s0 cs l0 → SlotSome mem s0 i row →
-      (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s0 clock) → ¬ DeferredDeadlineDue row (effNow s0 clock) →
-      TcpLayerTopTimersTickHeldFuture.NoUnansweredOneSmssEce inc) :
+    :
     SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -4658,22 +4684,15 @@ theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
         ¬ DeferredDeadlineDue row (effNow s now)) := by
-  have clock : (effNow s now).val = max now.val s.clock.val :=
-    TcpLayerTopTimersChosen.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
   intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
     ⟨retry, hold, handoff, future⟩
+  have clock : (effNow s now).val = max now.val s.clock.val :=
+    TcpLayerTopTimersChosen.effNow_val s now
   have release := synRecv_unsent_release_of_due rel rows.1 nb due selected state maxIss wake
     (by rwa [clock]) hold
-  have held : TickHeldDeferred row (effNow s now) := ⟨release, handoff⟩
-  have effective : effNow s0 (effNow s now) = effNow s now := by
-    change (if effNow s now > s0.clock then effNow s now else s0.clock) = effNow s now
-    simp only [clock0, ite_self]
   obtain ⟨out, events, _, afterInv, _, afterRows, afterNb, _, atTick, onTimeTick, _, _⟩ :=
     synRecv_unsent_due_tick_plus rel reads rows nb due clock0 selected state maxIss wake tick
-      (fun _ _ _ _ inc last =>
-        noUnansweredEce (effNow s now) rel reads rows selected last
-          (by rw [effective]; exact held) (by rw [effective]; exact future))
       (fun deferred _ => by
         rcases deferred with ⟨unheld, _⟩ | ⟨_, _, expired, _⟩
         · rw [hold] at unheld
@@ -4711,7 +4730,6 @@ theorem arrive_synRecv_unsent_paced_plus {M Bf Rn Rw Ow : Type}
     (by rwa [clock]) hold
   obtain ⟨out, events, _, afterInv, _, afterRows, afterNb, _, atTick, onTimeTick, _, _⟩ :=
     synRecv_unsent_due_tick_plus rel reads rows nb due clock0 selected state maxIss wake tick
-      (fun _ deferred _ _ _ _ => by rw [handoff] at deferred; cases deferred)
       (fun deferred _ => by
         rcases deferred with ⟨unheld, _⟩ | ⟨_, retained, _, _⟩
         · rw [hold] at unheld

@@ -26,6 +26,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowDeferred
 
+/-- A row whose ISS is no longer to be chosen: `plan_row` seats the ISS of a row
+whose first SYN is still to go (`syn_unsent`) before it plans, so the row it
+answers with a segment is not one. -/
+abbrev SynSeated {B E : Type} (c : conn.Conn B E) : Prop :=
+  c.isn = .Due → (c.state = .SynSent ∨ c.state = .SynReceived) → c.send.max ≠ c.send.iss
+
 section Helpers
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -96,7 +102,7 @@ private theorem plan_row_result_live {B E : Type}
     (built built' : output.Built) (now : U64) (flags : U8)
     (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
     flags = 0#u8 ∨
-      (flags = 1#u8 ∧ now.val ≤ after.now.val ∧ after.state ≠ .Closed) ∨
+      (flags = 1#u8 ∧ now.val ≤ after.now.val ∧ after.state ≠ .Closed ∧ SynSeated after) ∨
       flags = PLAN_AGAIN := by
   have chooseClock (current : conn.Conn B E) (clock : U64)
       (selected : (if now > current.now then ok now else ok current.now) = ok clock) :
@@ -108,8 +114,26 @@ private theorem plan_row_result_live {B E : Type}
       obtain rfl := ok_inj selected
       exact Nat.le_of_not_gt later
   unfold plan_row at run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨selected, _, run⟩ := bind_ok_inv run
+  obtain ⟨b, hb, run⟩ := bind_ok_inv run
+  obtain ⟨selected, hsel, run⟩ := bind_ok_inv run
+  have selectedSeated : SynSeated selected := by
+    have hbv := ok_inj ((TcpLayerTopTimersEmitRow.syn_unsent_spec bR bM eR eM row).symm.trans hb)
+    cases b with
+    | true =>
+      simp only [↓reduceIte] at hsel
+      obtain ⟨_, _, seated, hSeatRun, _, _, _, _, _, hSeatEq⟩ :=
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM row key now
+      rw [hSeatRun] at hsel
+      obtain rfl := ok_inj hsel
+      intro hd
+      rw [hSeatEq] at hd
+      have hs : conn.Isn.Seated = conn.Isn.Due := hd
+      cases hs
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hsel
+      obtain rfl := ok_inj hsel
+      intro hd hst heq
+      exact (decide_eq_false_iff_not.mp hbv) ⟨hd, hst, heq⟩
   obtain ⟨plan, planned, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
@@ -139,6 +163,7 @@ private theorem plan_row_result_live {B E : Type}
       have unchanged : restarted = selected := rfl
       rw [← unchanged] at run
       have restartedLive : restarted.state ≠ .Closed := selectedLive
+      have restartedSeated : SynSeated restarted := selectedSeated
     case' pos =>
       rw [ite_eq_left hasText] at run
       obtain ⟨idle, _, run⟩ := bind_ok_inv run
@@ -150,6 +175,7 @@ private theorem plan_row_result_live {B E : Type}
         have unchanged : restarted = selected := rfl
         rw [← unchanged] at run
         have restartedLive : restarted.state ≠ .Closed := selectedLive
+        have restartedSeated : SynSeated restarted := selectedSeated
       case' pos =>
         rw [ite_eq_left idleDue] at run
         obtain ⟨⟨again, restarted⟩, restartRun, run⟩ := bind_ok_inv run
@@ -162,6 +188,14 @@ private theorem plan_row_result_live {B E : Type}
           simp only [uncurry_apply_pair] at restartRun
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
           exact selectedLive
+        have restartedSeated : SynSeated restarted := by
+          unfold output.Conn.restart_after_idle at restartRun
+          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
+          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
+          obtain ⟨⟨_, _⟩, _, restartRun⟩ := bind_ok_inv restartRun
+          simp only [uncurry_apply_pair] at restartRun
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          exact selectedSeated
         by_cases retry : again = true
         case' neg =>
           rw [ite_eq_right retry] at run
@@ -171,7 +205,7 @@ private theorem plan_row_result_live {B E : Type}
           exact Or.inr (Or.inr rfl)
     all_goals
       have builtFacts (current : conn.Conn B E) (clock : U64)
-          (live : current.state ≠ .Closed)
+          (live : current.state ≠ .Closed) (seated : SynSeated current)
           (clockOk : now.val ≤ clock.val) (chosen : output.Plan)
           (builtRun : (do
             let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
@@ -180,7 +214,7 @@ private theorem plan_row_result_live {B E : Type}
             | some out => ok (1#u8, { current with now := clock }, out)) =
               ok (flags, after, built')) :
           flags = 0#u8 ∨
-            (flags = 1#u8 ∧ now.val ≤ after.now.val ∧ after.state ≠ .Closed) ∨
+            (flags = 1#u8 ∧ now.val ≤ after.now.val ∧ after.state ≠ .Closed ∧ SynSeated after) ∨
             flags = PLAN_AGAIN := by
         obtain ⟨output, _, finished⟩ := bind_ok_inv builtRun
         cases output with
@@ -189,7 +223,7 @@ private theorem plan_row_result_live {B E : Type}
           exact Or.inl rfl
         | some output =>
           obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-          exact Or.inr (Or.inl ⟨rfl, clockOk, live⟩)
+          exact Or.inr (Or.inl ⟨rfl, clockOk, live, seated⟩)
       split at run
       · simp only [lift, bind_ok] at run
         split at run
@@ -204,11 +238,15 @@ private theorem plan_row_result_live {B E : Type}
             cases allow with
             | false => rw [(denied rfl).2]; exact restartedLive
             | true => rw [(allowed rfl).1]; exact restartedLive
+          have checkedSeated : SynSeated checked := by
+            cases allow with
+            | false => rw [(denied rfl).2]; exact restartedSeated
+            | true => rw [(allowed rfl).1]; exact restartedSeated
           cases allow with
           | true =>
             simp only [↓reduceIte] at run
             obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-            exact builtFacts checked clock checkedLive
+            exact builtFacts checked clock checkedLive checkedSeated
               (chooseClock checked clock time) plan finished
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at run
@@ -222,11 +260,11 @@ private theorem plan_row_result_live {B E : Type}
             | some ack =>
               obtain ⟨clock, time, finished⟩ := bind_ok_inv finished
               exact builtFacts { checked with incarnation.timers := timers } clock
-                checkedLive (chooseClock checked clock time) ack finished
+                checkedLive checkedSeated (chooseClock checked clock time) ack finished
         · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-          exact builtFacts restarted clock restartedLive (chooseClock restarted clock time) plan finished
+          exact builtFacts restarted clock restartedLive restartedSeated (chooseClock restarted clock time) plan finished
       · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-        exact builtFacts restarted clock restartedLive (chooseClock restarted clock time) plan finished
+        exact builtFacts restarted clock restartedLive restartedSeated (chooseClock restarted clock time) plan finished
 
 private theorem offer_after_tick_self1_local
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
@@ -292,7 +330,7 @@ private theorem offerTail_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val) := by
+          (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
   unfold offerTail at h
   cases howes : row.owes with
   | false =>
@@ -320,16 +358,18 @@ private theorem offerTail_row_deferred_facts
         simp only [hfl_f, Bool.false_eq_true, ↓reduceIte] at h
         have ready (code : U8) (cand : conn.Conn Bf Rn)
             (result : code = 0#u8 ∨
-              (code = 1#u8 ∧ (effNow s now).val ≤ cand.now.val ∧ cand.state ≠ .Closed) ∨
+              (code = 1#u8 ∧ (effNow s now).val ≤ cand.now.val ∧ cand.state ≠ .Closed ∧
+                SynSeated cand) ∨
               code = PLAN_AGAIN)
             (sent : code = 1#u8) :
-            (effNow s now).val ≤ cand.now.val ∧ cand.state ≠ .Closed := by
+            (effNow s now).val ≤ cand.now.val ∧ cand.state ≠ .Closed ∧ SynSeated cand := by
           subst code
-          rcases result with empty | ⟨_, clock, live⟩ | retry
+          rcases result with empty | ⟨_, clock, live, seated⟩ | retry
           · exact False.elim ((by decide : (1#u8 : U8) ≠ 0#u8) empty)
-          · exact ⟨clock, live⟩
+          · exact ⟨clock, live, seated⟩
           · exact False.elim ((by unfold PLAN_AGAIN; decide : (1#u8 : U8) ≠ PLAN_AGAIN) retry)
-        have hsel : (effNow s now).val ≤ selected.now.val ∧ selected.state ≠ .Closed := by
+        have hsel : (effNow s now).val ≤ selected.now.val ∧ selected.state ≠ .Closed ∧
+            SynSeated selected := by
           change offerReplanLocal mem s (effNow s now) c b3 res = ok (b4, selected, flags) at replanned
           unfold offerReplanLocal at replanned
           split at replanned
@@ -351,7 +391,7 @@ private theorem offerTail_row_deferred_facts
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread1⟩ := hRows.2.1 s.rows at_ row back hmut selected
-        refine Or.inr ⟨rfl, rfl, rfl, rfl, selected, ?_, hsel.2, hsel.1⟩
+        refine Or.inr ⟨rfl, rfl, rfl, rfl, selected, ?_, hsel.2.1, hsel.1, hsel.2.2⟩
         change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some selected)) at_ = ok (some selected)
         rw [hread1 at_]; simp
     | false =>
@@ -372,7 +412,7 @@ private theorem offer_after_tick_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val) := by
+          (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
   unfold Tcp.offer_after_tick at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -395,10 +435,10 @@ private theorem offer_after_tick_row_deferred_facts
   have heff1 : effNow self1 now = effNow s now :=
     effNow_of_clock_eq_effNow s self1 now (hclk1.trans heff)
   rcases offerTail_row_deferred_facts mem hRows self1 s1 at_ now len r1 back1 hmut1 h with
-    hres | ⟨hprep, hclk2, hdm2, hda2, c, hc, hlive, hnow⟩
+    hres | ⟨hprep, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
   · exact Or.inl hres
   · rw [heff1] at hclk2 hnow
-    exact Or.inr ⟨hprep, hclk2, hdm2.trans hdm1, hda2.trans hda1, c, hc, hlive, hnow⟩
+    exact Or.inr ⟨hprep, hclk2, hdm2.trans hdm1, hda2.trans hda1, c, hc, hlive, hnow, hseat⟩
 
 private theorem offer_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
@@ -411,7 +451,7 @@ private theorem offer_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val) := by
+          (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
   unfold Tcp.offer at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -453,7 +493,7 @@ private theorem choose_rows_cold_loop_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val := by
+          (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
   intro fuel
   induction fuel with
   | zero =>
@@ -482,26 +522,26 @@ private theorem choose_rows_cold_loop_row_deferred_facts
         obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
         have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
         split at hloop
-        · obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow⟩ :=
+        · obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
             ih s2 s1 now count 0#usize seen1 o (by omega) (fun h => h) hloop ridx len ho
           rw [heff2] at hclk3 hnow
-          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow⟩
+          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow, hseat⟩
         · rename_i hne_cnt
           have hat1_ne : at1.val ≠ count.val := fun he => hne_cnt (UScalar.eq_of_val_eq he)
-          obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow⟩ :=
+          obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
             ih s2 s1 now count at1 seen1 o (by omega) (fun _ => by omega) hloop ridx len ho
           rw [heff2] at hclk3 hnow
-          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow⟩
+          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow, hseat⟩
       | some len0 =>
         rcases offer_row_deferred_facts mem hRows s s2 at_ now len0 hoff with
-          hres | ⟨hprep, hclk2, hdm2, hda2, c, hc, hlive, hnow⟩
+          hres | ⟨hprep, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
         · simp only [hres] at hloop
           obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
           rw [← hnone] at ho; cases ho
         · simp only [hprep] at hloop
           obtain ⟨hsome, rfl⟩ := Prod.mk.inj (ok_inj hloop)
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hsome.trans ho))
-          exact ⟨hat_lt, hclk2, hdm2, hda2, c, hc, hlive, hnow⟩
+          exact ⟨hat_lt, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
     · have hge : ¬ (seen < count) := hlt
       simp only [hge, ↓reduceIte] at hloop
       obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
@@ -521,7 +561,7 @@ private theorem choose_len_loop0_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val := by
+          (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
   intro fuel
   induction fuel with
   | zero =>
@@ -544,10 +584,10 @@ private theorem choose_len_loop0_row_deferred_facts
         obtain ⟨_, hs_eq⟩ := Prod.mk.inj (ok_inj hloop)
         subst hs_eq
         rcases offer_row_deferred_facts mem hRows s s2 at_ now len0 hoff with
-          hres | ⟨hpr, hclk2, hdm2, hda2, c, hc, hlive, hnow⟩
+          hres | ⟨hpr, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
         · rw [hprep] at hres; cases hres
         · rw [hprep] at hpr; obtain rfl := Prepared.Row.inj hpr
-          exact ⟨hat_lt, hclk2, hdm2, hda2, c, hc, hlive, hnow⟩
+          exact ⟨hat_lt, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
       | none =>
         obtain ⟨hclk1, hclk2, _, hdm2, hda2, _, _, _, _⟩ :=
           offer_none_facts mem hRows s s2 at_ now hoff
@@ -558,16 +598,16 @@ private theorem choose_len_loop0_row_deferred_facts
         obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
         have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
         split at hloop
-        · obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow⟩ :=
+        · obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
             ih s2 s1 now count 0#usize seen1 o (by omega) (fun h => h) hloop ridx hprep
           rw [heff2] at hclk3 hnow
-          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow⟩
+          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow, hseat⟩
         · rename_i hne_cnt
           have hat1_ne : at1.val ≠ count.val := fun he => hne_cnt (UScalar.eq_of_val_eq he)
-          obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow⟩ :=
+          obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
             ih s2 s1 now count at1 seen1 o (by omega) (fun _ => by omega) hloop ridx hprep
           rw [heff2] at hclk3 hnow
-          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow⟩
+          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow, hseat⟩
     · have hge : ¬ (seen < count) := hlt
       simp only [hge, ↓reduceIte] at hloop
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
@@ -584,7 +624,7 @@ private theorem choose_len_row_deferred_facts
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = effNow s now) ∧
     ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
       c.state ≠ .Closed ∧
-      (effNow s now).val ≤ c.now.val := by
+      (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
   unfold Tcp.choose_len at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
@@ -638,13 +678,13 @@ private theorem choose_len_row_deferred_facts
         | some p =>
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain rfl := Prepared.Row.inj hprep
-          obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow⟩ :=
+          obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
             choose_rows_cold_loop_row_deferred_facts mem hRows count.val s2 s3
               (effNow s now) count at0 0#usize (some p) (by simp) hat0_lt hcold p.1 p.2 rfl
           have heff_s2 : effNow s2 (effNow s now) = effNow s now :=
             effNow_self_of_clock_eq s2 (effNow s now) hs2_clk
           rw [heff_s2] at hclk3 hnow
-          exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow⟩
+          exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow, hseat⟩
       · have hdo_f : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = false := Bool.eq_false_iff.mpr hdo
         simp only [hdo_f, Bool.false_eq_true, ↓reduceIte] at hcl
         obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
@@ -666,13 +706,13 @@ private theorem choose_len_row_deferred_facts
         split at hat0
         · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
         · obtain rfl := ok_inj hat0; exact hpos
-      obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow⟩ :=
+      obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
         choose_len_loop0_row_deferred_facts mem hRows count.val s2 s1 now count at0 0#usize o
           (by simp) hat0_lt hcl ridx hprep
       have heff_s2 : effNow s2 now = effNow s now :=
         effNow_of_clock_eq_effNow s s2 now hs2_clk
       rw [heff_s2] at hclk3 hnow
-      exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow⟩
+      exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow, hseat⟩
   · have hcond_f : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false :=
       Bool.eq_false_iff.mpr hcond
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hcnt, bind_ok] at hcl
@@ -687,10 +727,10 @@ private theorem choose_len_row_deferred_facts
       · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
       · obtain rfl := ok_inj hat0; exact hpos
     rw [choose_len_loop1_eq_loop0 mem s now count at0 0#usize] at hcl
-    obtain ⟨hridx_lt, hclk1, hdm1, _, c, hc, hlive, hnow⟩ :=
+    obtain ⟨hridx_lt, hclk1, hdm1, _, c, hc, hlive, hnow, hseat⟩ :=
       choose_len_loop0_row_deferred_facts mem hRows count.val s s1 now count at0 0#usize o
         (by simp) hat0_lt hcl ridx hprep
-    exact ⟨hridx_lt, hclk1, fun hne => absurd (hdm1.trans hdm0) hne, c, hc, hlive, hnow⟩
+    exact ⟨hridx_lt, hclk1, fun hne => absurd (hdm1.trans hdm0) hne, c, hc, hlive, hnow, hseat⟩
 
 end Helpers
 
@@ -712,7 +752,7 @@ theorem prepare_row_deferred_facts
     (s'.deferred_mask ≠ 0#u8 → s'.deferred_at = effNow s' now) ∧
     ∃ c, SlotSome mem s' at_ c ∧
       c.state ≠ .Closed ∧
-      (effNow s' now).val ≤ c.now.val := by
+      (effNow s' now).val ≤ c.now.val ∧ SynSeated c := by
   obtain ⟨_, _, hRows, _, _⟩ := rel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
@@ -752,12 +792,12 @@ theorem prepare_row_deferred_facts
         rw [hs'_eq] at selected ⊢
         rw [hp] at selected
         obtain rfl := Prepared.Row.inj selected
-        obtain ⟨hridx_lt, hclk1, hda1, c, hc, hlive, hnow⟩ :=
+        obtain ⟨hridx_lt, hclk1, hda1, c, hc, hlive, hnow, hseat⟩ :=
           choose_len_row_deferred_facts mem laws.rows s s1 now (some len) count ridx hcnt hcl hp
         have heff1 : effNow s1 now = effNow s now :=
           effNow_of_clock_eq_effNow s s1 now hclk1
         rw [heff1]
-        exact ⟨hda1, c, ⟨count, hcnt1, hridx_lt, hc⟩, hlive, hnow⟩
+        exact ⟨hda1, c, ⟨count, hcnt1, hridx_lt, hc⟩, hlive, hnow, hseat⟩
 
 /-- Discharges the `timerRowDeferred` hypothesis of
 `TcpLayerTopAssemblyDischarges.prepareStep_live` and
@@ -777,7 +817,7 @@ theorem timerRowDeferred_live
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
   intro m r
-  obtain ⟨hdef_at, row, hslot, hlive, hclk_le⟩ := prepare_row_deferred_facts rel prep selected
+  obtain ⟨hdef_at, row, hslot, hlive, hclk_le, _⟩ := prepare_row_deferred_facts rel prep selected
   obtain ⟨s'', es', hdef, hRel'', hAt, hOn, _, _, _⟩ :=
     TcpLayerTopTimersReset.deferred_row_rel now at_ row rel' selected hslot hlive hclk_le hdef_at
   exact ⟨s'', es', hdef, hRel'', hAt, hOn⟩

@@ -318,8 +318,7 @@ structure CloseGoLogFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
 
 /-- **The log-observer fields of the processed CLOSING or LAST-ACK row**
 (`CloseGoLogFields`), CLOSING -> TIME-WAIT included, against the record's new
-last log, for any call log `l'` that extends `l`. `hsettled` is
-`CloseGoInputs`' settled crossing options while SND.UNA is ISS. -/
+last log, for any call log `l'` that extends `l`. -/
 theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l r : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -337,9 +336,7 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
-    (hes : ∀ e ∈ es, ReactEntry e)
-    (hsettled : c.send.una = c.send.iss →
-      crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) :
+    (hes : ∀ e ∈ es, ReactEntry e) :
     CloseGoLogFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
@@ -469,31 +466,12 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     exact hm.agreed_scaling_sync hft hnss
   · dsimp only [Fld.holds]
     intro _ _
-    have hack_seen := TcpLayerTopDataGeneralGoAdvRow.cwnd_list crossingAckSeen
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
     rw [k.agreed, k.ends, hagreed, hproto]
-    obtain ⟨hmss, hrcv, hsnd, hts, hpaws, hsettled0⟩ := hm.agreed_sync hft hnss
-    refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun _ hc => ?_⟩
-    rw [TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ hws, hcrossing] at hc
-    have ho : crossingOptionsSettled inc.proto = true := by
-      by_cases hui : c.send.una = c.send.iss
-      · exact hsettled hui hc
-      · have hsa : c.send.iss.val < c.send.una.val := by
-          have := env.iss_le_una
-          have hne : c.send.una.val ≠ c.send.iss.val := fun e => hui (UScalar.eq_of_val_eq e)
-          omega
-        have hs := (hm.snd_sync hft (Nat.lt_of_lt_of_le hsa env.una_le_max)).2.2.2.1
-        apply hsettled0 _ hc
-        unfold established
-        rw [env.peer_syn, hs, decide_eq_true hsa]
-        rfl
-    unfold crossingOptionsSettled at ho ⊢
-    rw [hack_seen, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, o_pss, hours, hpeer_syns]
-    rcases Bool.or_eq_true_iff.mp ho with h | h
-    · exact Bool.or_eq_true_iff.mpr
-        (Or.inl (TcpLayerTopDataProcSnd.crossingAckSeen_mono_snoc_rx inc.proto x h))
-    · exact Bool.or_eq_true_iff.mpr (Or.inr h)
+    obtain ⟨hmss, hrcv, hsnd, hts, hpaws, -⟩ := hm.agreed_sync hft hnss
+    refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun hest' hc => ?_⟩
+    unfold crossingOptionsSettled
+    rw [TcpProtoSpec.crossingAckSeen_of_established _ hest' hc]
+    rfl
   · exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go hes hact (by rw [hxseg]; exact hack)
       k.has_rx_ack_window k.last_rx_ack_window (by rw [hxseg]; exact hseg.window)
   · intro _

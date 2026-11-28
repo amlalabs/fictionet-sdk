@@ -225,9 +225,6 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
     -- the fields of the processed row not proved here, one by one
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
-    (hnxt : sg.text ≠ 0#usize → ∀ n, TcpProtoSpec.Reply.ack n ∈ owedReplies inc.agreed inc.proto →
-      le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true)
     (halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc')
@@ -262,7 +259,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
       hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet hfar hroute hgo hrun
       hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg hak
       hce_back hnet m hlocal hret samp hsamp hfits hfresh hquietc hmay hrecKept hsentKept hstep
-      hx hinc' hl' hb hlatch hoff hclock hnxt halive hretrans hrtimer_armed
+      hx hinc' hl' hb hlatch hoff hclock halive hretrans hrtimer_armed
   exact ⟨at_, _, _, take, by simpa only [prelude, ↓reduceIte, List.append_nil] using related,
     atTime, by simpa only [prelude, ↓reduceIte, List.append_nil, t, r] using onTime⟩
 

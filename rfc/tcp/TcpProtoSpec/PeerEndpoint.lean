@@ -217,7 +217,7 @@ theorem peerWit_keepAlive : KeepAliveOk ecfg peerAgreed peerWit := by
   unfold KeepAliveOk
   peer_rule
 
-theorem peerWit_congestion : CongestionRecordsOk (peerCfgOf 0) peerNet peerAgreed peerWit := by
+theorem peerWit_congestion : CongestionRecordsOk (peerCfgOf 0) ecfg.rto peerNet peerAgreed peerWit := by
   unfold CongestionRecordsOk CongestionStepOk
   refine ⟨?_, fun i t h => by peer_at i h, ?_, fun i t n h => by peer_at i h⟩
   · peer_rule
