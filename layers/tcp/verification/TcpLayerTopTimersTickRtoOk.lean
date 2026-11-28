@@ -1522,9 +1522,10 @@ theorem timer_resend_cursor_of_write_chosen
       s s' now out out' i old prepared observed writes run
   obtain ⟨endSeq, cursor, kept⟩ :=
     timer_resend_cursor_of_sent (old := TcpLayerTopTimersBurst.rowAtClock
-      (TcpLayerTopTimersChosen.effNow s now) old) prior sound planned planCursor permitted sent
+      (TcpLayerTopTimersChosen.effNow s now) old) prior sound (planned.at_clock _)
+      (planCursor.at_clock _) permitted sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
-  refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, kept⟩
+  refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor.before_clock, kept⟩
   · rw [rows]
     exact sameCount.trans counted
   · rw [rows, readBack]

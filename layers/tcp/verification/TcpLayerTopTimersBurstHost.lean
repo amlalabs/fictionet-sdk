@@ -2820,7 +2820,7 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       (fun row' hsent => sent_burst_lt _ _ _ _ (effNow s' now) (rowAtClock (effNow s' now) row) row' s'.built
         (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
         hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok
-        hready.plan_facts hsent)
+        (hready.plan_facts.at_clock (effNow s' now)) hsent)
       hemit) hb
 
 /-- A too-large refusal checks the selected row against the path MTU `pmtu`.
@@ -2929,7 +2929,8 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
       checkedCount bound checkedRead
       (fun next sent => ⟨sent_burst_lt _ _ _ _ (effNow mid now) (rowAtClock (effNow mid now) checked) next mid.built
         (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
-        ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok planFacts sent,
+        ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok
+        (planFacts.at_clock (effNow mid now)) sent,
         sent_next_le_max _ _ _ _ (effNow mid now) (rowAtClock (effNow mid now) checked) next mid.built ready.next_max sent⟩) tail
     refine ⟨retryBurst_lt_of_burst mem (terminal.trans_le (le_of_eq unchanged)), Or.inr ?_⟩
     intro occupied

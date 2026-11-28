@@ -595,7 +595,8 @@ theorem timer_row_unsent_plus_of_minimal
     have hbuilt_ref : s_ref.built = s'.built := rfl
     change (match s_ref.prepared with | _ => _) = _
     rw [hprep_ref]
-    simp only [hrows_ref, hmut, bind_ok, uncurry_apply_pair, hbuilt_ref, heff_ref, heff_eq, hsent]
+    simp only [hrows_ref, hmut, bind_ok, uncurry_apply_pair, hbuilt_ref, heff_ref, heff_eq,
+      TcpLayerTopTimersBurst.rowAtClock_result_same hrow_now0, hsent]
     simp only [TcpLayerTopTimersBurst.refused_after_sent_eq, hnext_turn, bind_ok]
     have countBack : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
         (back (some (TcpLayerTopTimersBurst.unsentAfterSent row after))) = ok cnt := hcnt_t_back
