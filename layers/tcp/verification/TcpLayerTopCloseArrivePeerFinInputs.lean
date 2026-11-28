@@ -2148,7 +2148,8 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
   have hdup_f : isDuplicateAck inc.agreed inc.proto x = false :=
     peerFin_isDuplicateAck_false inc.agreed inc.proto x hfin
   obtain ⟨k1, k2, k3, k4, k5⟩ := ColdKeep.trans hkeep_c2 (ColdKeep.of_eq htk.send_cold)
-  refine same_ack_cong_sync_quiet (ur := []) hmatch0 hft hestL rfl hack hnew
+  refine same_ack_cong_sync_quiet (ur := []) (rq := quietReaction c c' x.t reduced) hmatch0 hft hestL
+    rfl hack hnew
     (by rw [htk.send, una2]) (by rw [htk.send, max2]) (by rw [htk.agreed, agr2])
     (by rw [htk.ends, ends2]) (by rw [htk.congestion, heq_c2]; exact fmss)
     (by rw [htk.congestion, heq_c2]; exact frec)
