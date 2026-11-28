@@ -732,14 +732,11 @@ def FinHeldBoard (lwE : PoolProofs.Lawful eR eM) (c0 c' : conn.Conn B E) (at_ ed
             n.val = index.val + 1 ∧
             (lwE.view tbl).val =
               (lwE.view c0.early.rows).val.set index.val { run with «end» := fin } ∧
-            c' = { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
-              early.rows := tbl, early.len := n }) ∨
+            c' = { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin, early.rows := tbl, early.len := n }) ∨
           (at_ ≤ run.start.val ∧ ∃ mask : U8,
             conn.Conn.refresh_cold_mask iR iM eR eM
-              { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := seq.FAR,
-                early.len := index } = ok c' ∧
-            c' = { c0 with incarnation.ack_owed := ao, incarnation.cold_mask := mask,
-              incarnation.recv_cold.early_fin := seq.FAR, early.len := index })))
+              { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := seq.FAR, early.len := index } = ok c' ∧
+            c' = { c0 with incarnation.ack_owed := ao, incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR, early.len := index })))
 
 /-- **The FIN tail, by case.** The FIN step on a row `Y` that is `c0` (the
 row the same segment without FIN leaves, `hwT`/`hwF` saying where its text
@@ -1001,8 +998,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           obtain ⟨X, hX⟩ : ∃ X : conn.Conn B E, X = { c1 with
               incarnation.ack_owed := ao, changed := true, incarnation.cold_mask := c1.cold_mask,
               incarnation.timers := tm,
-              incarnation.recv := { c1.recv with next := nxt',
-                unacknowledged := core.num.U8.saturating_add c1.recv.unacknowledged 1#u8 },
+              incarnation.recv := { c1.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c1.recv.unacknowledged 1#u8 },
               recv_buffer := buf', early := c1.early, incarnation.recv_cold := c1.recv_cold } :=
             ⟨_, rfl⟩
           rw [← hX] at htake
