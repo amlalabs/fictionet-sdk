@@ -205,10 +205,12 @@ theorem connected_synSent_plus_joined
       RowsInv mem laws config key s0 cs l0 →
       SlotSome mem s0 i row →
       TcpLayerTopTimersOfferRowResidual.OfferRowGap row ((cs (slotRecordId i row)).getLast?)
-        (effNow s0 now0)) :
+        (effNow s0 now0))
+    (seatNoHandoff : TcpLayerTopHandshakeSynSentPlusJoin.SeatNoHandoff mem laws config key) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynSent :=
   TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unheld offerGap
+    seatNoHandoff
     (fun _ _ _ hR hRowsPlus hslot _ =>
       TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now H.toRel hR hRowsPlus
         hslot (tickCore hR hRowsPlus hslot))
@@ -403,6 +405,7 @@ theorem arrive_phase_one_plus
       SlotSome mem s0 i row →
       TcpLayerTopTimersOfferRowResidual.OfferRowGap row ((cs (slotRecordId i row)).getLast?)
         (effNow s0 now0))
+    (seatNoHandoff : TcpLayerTopHandshakeSynSentPlusJoin.SeatNoHandoff mem laws config key)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key)
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
@@ -427,7 +430,7 @@ theorem arrive_phase_one_plus
         now H.toRel pos (prepareTotalPlus now H))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
       (connected_synSent_plus_joined now H prepareTotalPlus (fun reads rows slot => tickCore now H reads rows slot)
-        unheld offerGap)
+        unheld offerGap seatNoHandoff)
       (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
         (fun reads rows slot => tickCore now H reads rows slot)
         deferred (synRecvUnsentDue now H)
@@ -1936,7 +1939,7 @@ theorem tcp_meets_rfc_discharged
   have hPhase1 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=
-    arrive_phase_one_plus hprepTotalPlus htickCore unheld offerGap hTickDefPlus
+    arrive_phase_one_plus hprepTotalPlus htickCore unheld offerGap seatNoHandoff hTickDefPlus
       (fun now H => TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_deferred_r2_plus H
         (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
           now H.toRel pos (hprepTotalPlus now H))
