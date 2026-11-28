@@ -179,6 +179,7 @@ def user.Conn.open_active
                   urgent := false,
                   icmp := conn.IcmpReport.NONE,
                   r1 := false,
+                  abandoned := 0#u64,
                   pending := false
               },
             reopen := conn.ReopenState.NONE
