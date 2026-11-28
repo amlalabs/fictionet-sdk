@@ -39,7 +39,8 @@ namespace TcpLayerTopDataGeneralGoAdvEcn
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerTopDataGeneralGoSameAckFields (eceBlock eceGuard eceCut tailEcnCe tailEcnCe_cwr
-  handle_ece_hold ece_bit after_ack_established)
+  ece_bit after_ack_established)
+open TcpLayerTopCloseArriveAckSpec (handle_ece_hold)
 open TcpLayerTopDataGeneralGoAdvEcnRow
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 

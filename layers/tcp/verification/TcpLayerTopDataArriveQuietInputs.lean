@@ -648,7 +648,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       self2.ecn.timer_hold = true := by
     by_cases hb : (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) = true
     · simp only [hb, ↓reduceIte] at h2
-      obtain ⟨-, ho2, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.handle_ece_hold h2
+      obtain ⟨-, ho2, -⟩ := TcpLayerTopCloseArriveAckSpec.handle_ece_hold h2
       obtain ⟨_, _, _, _, _, hrun, hwf', -, hsnd, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM self1 hwf1
       rw [hrun] at h2
