@@ -4260,10 +4260,10 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst { current with now := eff' } sg' bytes sack sackLen ce' =
               ok (reply', c'') := by rw [← hgen_eq]; exact hopen'
-        obtain ⟨hseq', hack', hflags', hwin', _, _, htext', hstamp'⟩ := F.sg_fields
+        obtain ⟨hseq', hack', hflags', hwin', hurg', _, htext', hstamp'⟩ := F.sg_fields
         have hsegRel' := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg' bytes wireSeg
           (netOf net) hrec_raw hseg_hdr (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
-          hseq' hack' hflags' hwin' htext' hstamp' F.text_limit
+          hseq' hack' hflags' hwin' hurg' htext' hstamp' F.text_limit
         have hrecvR' : Received (netSwap (netOf net)) input.bytes
             (.accept (arrOf src dst input wireSeg).arrival.segment) := by
           rw [inputBytes]; exact received_swap _ _ _ hrec_raw

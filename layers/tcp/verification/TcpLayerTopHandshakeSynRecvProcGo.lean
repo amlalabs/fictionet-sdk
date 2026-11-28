@@ -117,6 +117,8 @@ def SynRecvGoStep : Prop :=
         sg sack sack_len ack = ok (step, c2) ∧
       step = .Go) →
     reply = .None →
+    -- the segment as the row reads it
+    TcpLayerTopDataGeneralRxBridge.SegRel sg seg →
     ∃ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
       (inc' : Inc Msg) (urg : Option Nat),
       ProcOut mem laws config key
@@ -195,7 +197,7 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
-    wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep
+    wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hseg
   have hRows := hRowsPlus.rows
   obtain ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hng, hg⟩ := hstep
   by_cases hgoS : step = .Go
@@ -203,6 +205,7 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm
       hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd
       hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
+      hseg
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
     -- The take writes the processed row back.
     have harr := htake_arr _ _ (synRecv_take_none F hsr wr hrw hnot hopen hout.not_listen)

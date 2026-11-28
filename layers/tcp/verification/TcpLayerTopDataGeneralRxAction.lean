@@ -41,11 +41,11 @@ theorem rstEchoAccepted_local (rb : Usize) (key : Std.Array U8 32#usize)
   · rfl
   · split <;> rfl
 
-/-- In a synchronized state other than TIME-WAIT, `ActionOk` is the cascade of
-the first checks. -/
+/-- In SYN-RECEIVED or a synchronized state other than TIME-WAIT, `ActionOk` is
+the cascade of the first checks (`ActionOk` reads both phases in one branch). -/
 theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
-    (hph : phase a p = .synchronized) (htw : timeWait a p = false) :
+    (hph : phase a p = .synchronized ∨ phase a p = .synReceived) (htw : timeWait a p = false) :
     ActionOk (tcpLocalConfigOf rb key) a p x ↔
       (if x.d.verdict = .rejectSendAck then x.d.action = .replyAck
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
@@ -63,15 +63,16 @@ theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
            SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action)) := by
   have hecho := rstEchoAccepted_local rb key a p x
   unfold ActionOk
-  simp only [hph, hecho, htw, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-    false_and, false_or]
+  rcases hph with hph | hph <;>
+    simp only [hph, hecho, htw, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+      false_and, false_or]
 
 theorem actionOk_reject (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized) (htw : timeWait a p = false)
     (hv : x.d.verdict = .rejectSendAck) (hact : x.d.action = .replyAck) :
     ActionOk (tcpLocalConfigOf rb key) a p x := by
-  rw [actionOk_sync_iff rb key a p x hph htw]
+  rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv, ↓reduceIte, hact]
 
 theorem actionOk_missing (rb : Usize) (key : Std.Array U8 32#usize)
@@ -79,7 +80,7 @@ theorem actionOk_missing (rb : Usize) (key : Std.Array U8 32#usize)
     (hph : phase a p = .synchronized) (htw : timeWait a p = false)
     (hv : x.d.verdict = .dropMissingTs) (hact : x.d.action = .dropSilent) :
     ActionOk (tcpLocalConfigOf rb key) a p x := by
-  rw [actionOk_sync_iff rb key a p x hph htw]
+  rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv, reduceCtorEq, ↓reduceIte, hact]
 
 /-- Not acceptable, not an <RST>, and no zero-window allowance: an ACK is owed. -/
@@ -92,7 +93,7 @@ theorem actionOk_outside (rb : Usize) (key : Std.Array U8 32#usize)
       x.seg.header.seq = x.d.rcvNxt ∧ x.seg.header.flags.urg = true))
     (hact : x.d.action = .replyAck) :
     ActionOk (tcpLocalConfigOf rb key) a p x := by
-  rw [actionOk_sync_iff rb key a p x hph htw]
+  rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv1, hv2, hrst, hin, ↓reduceIte, Bool.false_eq_true, false_and, false_or]
   simp only [hzw, ↓reduceIte]
   exact Or.inl hact
@@ -109,7 +110,7 @@ theorem actionOk_synced (rb : Usize) (key : Std.Array U8 32#usize)
           (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1))))
     (hs : SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action) :
     ActionOk (tcpLocalConfigOf rb key) a p x := by
-  rw [actionOk_sync_iff rb key a p x hph htw]
+  rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   have h5961 : (tcpLocalConfigOf rb key).rfc5961Rst = true := rfl
   simp only [hv1, hv2, ↓reduceIte, h5961, and_true]
   by_cases hr : x.seg.header.flags.rst = true

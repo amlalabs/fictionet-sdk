@@ -2628,6 +2628,8 @@ def SynRecvProcArmTakenPlus : Prop :=
       (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
         c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
       (step = .Go → reply = .None)) →
+    -- the segment as the row reads it
+    SegRel sg seg →
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- `TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn` is impossible: RFC 5961 SYN check
@@ -2660,7 +2662,7 @@ theorem synRecvProcArmTakenPlus_of_go
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
-    wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep
+    wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hseg
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   obtain ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, _, hg⟩ := hstep
@@ -2669,6 +2671,7 @@ theorem synRecvProcArmTakenPlus_of_go
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm
       hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd
       hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
+      hseg
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
     have harr := htake_arr _ _
       (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen hout.not_listen)
@@ -3107,7 +3110,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
   | process hverd hflags hact hstep _ hcross =>
     exact hprocTaken F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
-      hnet_pair htake_arr wr hrw hnot env hcross hopen hce' hgen hverd hflags hact hstep
+      hnet_pair htake_arr wr hrw hnot env hcross hopen hce' hgen hverd hflags hact hstep hsegrel
 
 /-- Named post-tick continuations for `arrive_synRecv_due_sent_plus` over
 `TcpTopInvPlus` — eliminating `twStay`, `hco`, `hnc`, and `hchallenge` from
@@ -3601,10 +3604,10 @@ private theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
         TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
           { current with now := eff' } decoded sg' bytes ends' ce eff' hsr1 timedSlot'
           F.text_fit F.text_limit
-      obtain ⟨hseq', hack', hflags', hwin', _, _, htext', hstamp'⟩ := F.sg_fields
+      obtain ⟨hseq', hack', hflags', hwin', hurg', _, htext', hstamp'⟩ := F.sg_fields
       have hsegRel' := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg' bytes
         wireSeg (netOf net) hrec_raw hseg_hdr (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
-        hseq' hack' hflags' hwin' htext' hstamp' F.text_limit
+        hseq' hack' hflags' hwin' hurg' htext' hstamp' F.text_limit
       have hrecvR' : Received (netSwap (netOf net)) input.bytes
           (.accept (arrOf src dst input wireSeg).arrival.segment) := by
         rw [inputBytes]; exact received_swap _ _ _ hrec_raw
@@ -3910,10 +3913,10 @@ private theorem synRecv_unsent_quiet_selected {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =
           ok (reply, c') := by rw [← hgen_eq]; exact hopen
-    obtain ⟨hseq, hack, hflags, hwin, _, _, htext, hstamp⟩ := F.sg_fields
+    obtain ⟨hseq, hack, hflags, hwin, hurg, _, htext, hstamp⟩ := F.sg_fields
     have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes wireSeg
       (netOf net) hrec_raw hseg_hdr (TcpLayerTopDataGeneralGoHost.takeSeg_spec decode).2
-      hseq hack hflags hwin htext hstamp F.text_limit
+      hseq hack hflags hwin hurg htext hstamp F.text_limit
     have hrecvR : Received (netSwap (netOf net)) input.bytes
         (.accept (arrOf src dst input wireSeg).arrival.segment) := by
       rw [inputBytes]; exact received_swap _ _ _ hrec_raw

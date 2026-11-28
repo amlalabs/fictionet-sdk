@@ -172,7 +172,11 @@ theorem advancing_post_una
     (lift : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (ackMax : ack.val ≤ c.send.max.val) :
     (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
-    acksNew inc.agreed inc.proto x = true := by
+    acksNew inc.agreed inc.proto x = true ∧
+    -- SYN-RECEIVED (SND.UNA = ISS): the ACK acknowledges our SYN (section 3.10.7.4,
+    -- fifth check, "If SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED state")
+    (c.send.una = c.send.iss →
+      (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true) := by
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hU : 4294967296 ≤ c.send.una.val := by omega
@@ -201,10 +205,14 @@ theorem advancing_post_una
     rw [hupd]
     simp only [adv32, ↓reduceIte]
     exact hxack
-  refine ⟨postUna, ?_⟩
-  unfold acksNew
-  rw [una, postUna]
-  exact serial_lt _ _ advancing (by omega)
+  refine ⟨postUna, ?_, fun hui => ?_⟩
+  · unfold acksNew
+    rw [una, postUna]
+    exact serial_lt _ _ advancing (by omega)
+  · have hissUna : (sndState inc.agreed inc.proto).iss = some (sndState inc.agreed inc.proto).una := by
+      rw [iss, una, hui]
+    rw [hupd]
+    simp only [hissUna, adv32, beq_self_eq_true, Bool.and_self, Bool.or_true]
 
 #print axioms advancing_post_una
 
@@ -354,9 +362,10 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       acksNew inc.agreed inc.proto x = true := by
     intro x hxa hact hadv
     have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
-    exact advancing_post_una matched four cyc issUna unaMax lim flight
+    have h := advancing_post_una matched four cyc issUna unaMax lim flight
       (by rw [hxseg]; exact decode.ack) hact (by rw [hxseg]; exact isAck) lift hadv
       (inRange hadv)
+    exact ⟨h.1, h.2.1⟩
   refine ⟨?_, ?_⟩
   · intro bytes ceHon queued sample hs
     have hadv : c.send.una.val < ack.val := by

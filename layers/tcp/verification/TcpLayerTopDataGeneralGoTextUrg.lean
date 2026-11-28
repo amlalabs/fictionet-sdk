@@ -11,15 +11,19 @@ the user that the remote side has urgent data if the urgent pointer (RCV.UP)
 is in advance of the data consumed." `arrive_text`'s `note_urgent` does it on
 a row before the peer's FIN (`ArriveTextOpenPost`'s urgent part).
 
+`urgent_report_log`: the urgent report the run queued, `urgentReport c c6 sg`
+(`some n` when `note_urgent` signalled on `c`, with `n =
+reports.urgent_remaining`), is the one `proc_rx_react_burst_ok` takes: its
+`hurg_ok` (a report is owed) and `hurg_new` (an owed report is queued) hold,
+given the remaining count `note_urgent` leaves (RCV.UP less the octets
+consumed). It reads no text, FIN or verdict.
+
 `text_urgent_open`: from the row `c` `arrive_text` starts from to the row
-`c6` it leaves,
+`c6` it leaves, on a segment without FIN,
 
 * `c6` meets `RxUrgentAt` (`RowMatchesInc.rx_urgent_sync`) against the log
   with the arrival appended;
-* the urgent report the run queued, `urgentReport c c6 sg` (`some n` when
-  `note_urgent` signalled, with `n = reports.urgent_remaining`), is the one
-  `proc_rx_react_burst_ok` takes: its `hurg_ok` (a report is owed) and
-  `hurg_new` (an owed report is queued) hold;
+* the remaining count of the report is the one `urgent_report_log` reads;
 * the report fields are `UrgentSet` (`note_urgent` signalled) or unchanged;
 * the two row facts the proof uses carry over to `c6`.
 
@@ -68,6 +72,153 @@ when `note_urgent` signalled. -/
 def urgentReport {B E : Type} (c c6 : conn.Conn B E) (sg : arrive.Seg) : Option Nat :=
   if urgentNotify c sg then some c6.reports.urgent_remaining.val else none
 
+/-- **The urgent report against the log** (RFC 9293 section 3.10.7.4, sixth
+check): the report `urgentReport c c6 sg` of a run whose `note_urgent`, on the
+row `c`, leaves `c6`'s remaining count at RCV.UP (`max` of the old RCV.UP and
+SEG.UP) less the octets consumed (`hrem`), is the one `proc_rx_react_burst_ok`
+takes: its `hurg_ok` (a report is owed) and `hurg_new` (an owed report is
+queued) hold. It reads no text, no FIN and no verdict. -/
+theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
+    {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
+    (hseg : SegRel sg x.seg)
+    (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
+    (hph : phase a p ≠ .synSent)
+    (hest : established a (p ++ [.received x]) = true)
+    (hpfin : (peerFinSeq a p).isNone = true)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hnxt_rcvd : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p)
+    (hrcvd : rcvdData a p = dl + c.recv_buffer.len.val)
+    (hold : RxUrgentAt c a p dl)
+    (hsig : c.recv_cold.urgent_signaled = false → ∀ v, rcvUpOffset a p = some v → v ≤ dl)
+    (hrem : urgentNotify c sg = true → c6.reports.urgent_remaining.val =
+      max c.recv.urgent.val (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+        (c.recv.next.val - c.recv_buffer.len.val)) :
+    (∀ n, urgentReport c c6 sg = some n →
+      established a (p ++ [.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
+      ∃ uOff, rxUrgentOffset a p x = some uOff ∧ dl < uOff ∧
+        (match rcvUpOffset a p with
+         | none => true
+         | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧
+        n = uOff - dl) ∧
+    (established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+      ∀ uOff, rxUrgentOffset a p x = some uOff → dl < uOff →
+      (match rcvUpOffset a p with
+       | none => true
+       | some v => decide (v ≤ dl) || decide (v < uOff)) = true →
+      ∃ n, urgentReport c c6 sg = some n ∧ n = uOff - dl) := by
+  -- The run's URG test is the decoded flag.
+  have hurg_eq : ((sg.flags &&& arrive.URG) != 0#u8) = x.seg.header.flags.urg := by
+    rw [bne_zero_eq_flag (TcpLayerArrive.has_urg sg.flags), ← hseg.flags]
+  -- The urgent pointer in sequence numbers.
+  have hu : (x.seg.header.seq + UInt32.ofNat x.seg.header.urgent.toNat).toNat =
+      (sg.seq.val + sg.urgent.val) % 4294967296 := by
+    simp only [UInt32.toNat_add, hseg.seq_toNat, ofNat32, hurgp, Nat.reducePow]
+    omega
+  have hrx : rxUrgentOffset a p x =
+      if x.seg.header.flags.urg then
+        some (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296) -
+          (c.recv.irs.val + 1))
+      else none := by
+    rw [rxUrgentOffset_open a p x c.recv.irs.val c.recv.next.val hph hnxt hnxt_rcvd]
+    simp only [hu]
+  have hnot : urgentNotify c sg =
+      (x.seg.header.flags.urg &&
+        decide (c.recv.next.val - c.recv_buffer.len.val <
+          lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) &&
+        ((!c.recv_cold.urgent_signaled) ||
+          decide (c.recv.urgent.val <
+            lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)))) := by
+    unfold urgentNotify; simp only [hurg_eq]
+  have hcons_eq : c.recv.next.val - c.recv_buffer.len.val = c.recv.irs.val + 1 + dl := by omega
+  generalize hLg : lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296) = L
+    at hrx hnot hrem
+  generalize hNg : urgentNotify c sg = nt at hnot hrem
+  have hrep_t : nt = true → urgentReport c c6 sg = some c6.reports.urgent_remaining.val := by
+    intro ht; unfold urgentReport; simp [hNg, ht]
+  have hrep_f : nt = false → urgentReport c c6 sg = none := by
+    intro ht; unfold urgentReport; simp [hNg, ht]
+  obtain ⟨hold1, hold2⟩ := hold
+  -- RCV.UP before the arrival, in stream positions.
+  have hU0 : (rcvUpOffset a p = none → c.recv.urgent.val = c.recv.irs.val + 1 ∧
+        c.recv_cold.urgent_signaled = false) ∧
+      (∀ v0, rcvUpOffset a p = some v0 → c.recv.urgent.val = c.recv.irs.val + 1 + v0) := by
+    refine ⟨fun h => ?_, fun v0 h => (hold2 v0 h).1⟩
+    obtain ⟨h1, h2⟩ := hold1 h
+    exact ⟨by omega, h1⟩
+  cases hg : x.seg.header.flags.urg with
+  | false =>
+    rw [hg] at hrx hnot
+    simp only [Bool.false_eq_true, ↓reduceIte] at hrx
+    simp only [Bool.false_and] at hnot
+    subst hnot
+    have hr0 := hrep_f rfl
+    exact ⟨fun n hn => (by rw [hr0] at hn; cases hn),
+      fun _ _ uOff hx => (by rw [hrx] at hx; cases hx)⟩
+  | true =>
+    rw [hg] at hrx hnot
+    simp only [↓reduceIte] at hrx
+    simp only [Bool.true_and] at hnot
+    have hrxs : rxUrgentOffset a p x = some (L - (c.recv.irs.val + 1)) := hrx
+    -- When `note_urgent` signals, RCV.UP was at most the new pointer.
+    have hmax : nt = true → c.recv.irs.val + 1 + dl < L ∧ c.recv.urgent.val ≤ L := by
+      intro ht
+      rw [ht] at hnot
+      have hn2 := hnot.symm
+      simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true'] at hn2
+      obtain ⟨hlt, hsg⟩ := hn2
+      refine ⟨by omega, ?_⟩
+      rcases hsg with hs | hs
+      · cases ho : rcvUpOffset a p with
+        | none => have := (hU0.1 ho).1; omega
+        | some v0 => have := hU0.2 v0 ho; have := hsig hs v0 ho; omega
+      · omega
+    refine ⟨?_, ?_⟩
+    · -- `hurg_ok`
+      intro n hn
+      cases ht : nt
+      · rw [hrep_f ht] at hn; cases hn
+      · rw [hrep_t ht] at hn
+        obtain rfl := Option.some.inj hn
+        obtain ⟨hlt, hle⟩ := hmax ht
+        have hrm := hrem ht
+        rw [Nat.max_eq_right hle] at hrm
+        refine ⟨hest, hpfin, L - (c.recv.irs.val + 1), hrxs, by omega, ?_, by omega⟩
+        rw [ht] at hnot
+        have hn2 := hnot.symm
+        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true'] at hn2
+        obtain ⟨-, hsg⟩ := hn2
+        cases ho : rcvUpOffset a p with
+        | none => rfl
+        | some v0 =>
+          have hu0 := hU0.2 v0 ho
+          rcases hsg with hs | hs
+          · have := hsig hs v0 ho
+            simp [this]
+          · have : v0 < L - (c.recv.irs.val + 1) := by omega
+            simp [this]
+    · -- `hurg_new`
+      intro _ _ uOff hx hlt hm
+      rw [hrxs] at hx
+      obtain rfl := Option.some.inj hx
+      have hnt : nt = true := by
+        rw [hnot]
+        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true']
+        refine ⟨by omega, ?_⟩
+        cases ho : rcvUpOffset a p with
+        | none => exact Or.inl (hU0.1 ho).2
+        | some v0 =>
+          rw [ho] at hm
+          simp only [Bool.or_eq_true, decide_eq_true_eq] at hm
+          rcases hm with hm | hm
+          · exact Or.inl ((hold2 v0 ho).2 hm)
+          · have := hU0.2 v0 ho; exact Or.inr (by omega)
+      obtain ⟨-, hle⟩ := hmax hnt
+      have hrm := hrem hnt
+      rw [Nat.max_eq_right hle] at hrm
+      refine ⟨c6.reports.urgent_remaining.val, hrep_t hnt, by omega⟩
+
+#print axioms urgent_report_log
+
 theorem text_urgent_open {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -88,19 +239,9 @@ theorem text_urgent_open {B E : Type}
     (hlo : c.recv.irs.val + 1 ≤ c.recv.urgent.val)
     (hsig : c.recv_cold.urgent_signaled = false → ∀ v, rcvUpOffset a p = some v → v ≤ dl) :
     RxUrgentAt c6 a (p ++ [.received x]) dl ∧
-    (∀ n, urgentReport c c6 sg = some n →
-      established a (p ++ [.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
-      ∃ uOff, rxUrgentOffset a p x = some uOff ∧ dl < uOff ∧
-        (match rcvUpOffset a p with
-         | none => true
-         | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧
-        n = uOff - dl) ∧
-    (established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
-      ∀ uOff, rxUrgentOffset a p x = some uOff → dl < uOff →
-      (match rcvUpOffset a p with
-       | none => true
-       | some v => decide (v ≤ dl) || decide (v < uOff)) = true →
-      ∃ n, urgentReport c c6 sg = some n ∧ n = uOff - dl) ∧
+    (urgentNotify c sg = true → c6.reports.urgent_remaining.val =
+      max c.recv.urgent.val (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+        (c.recv.next.val - c.recv_buffer.len.val)) ∧
     (∀ n, urgentReport c c6 sg = some n →
       c6.reports =
         { c.reports with urgent := true, urgent_remaining := c6.reports.urgent_remaining, pending := true } ∧
@@ -112,6 +253,18 @@ theorem text_urgent_open {B E : Type}
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, hU6, -, -, hS6, hN1, hN2, -⟩ := hpost
   have hirs6 : c6.recv.irs = c.recv.irs := by rw [heq]
+  -- The remaining count `note_urgent` reports, when it signals.
+  have hrem : urgentNotify c sg = true → c6.reports.urgent_remaining.val =
+      max c.recv.urgent.val (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+        (c.recv.next.val - c.recv_buffer.len.val) := by
+    intro ht
+    have hon : ((sg.flags &&& arrive.URG) != 0#u8) = true := by
+      unfold urgentNotify at ht
+      simp only [Bool.and_eq_true] at ht
+      exact ht.1.1
+    rw [(hN1 ht).2, if_pos hon]
+  -- (stated before the generalizations below, which would rewrite it)
+  refine (fun (H : _ ∧ _) => ⟨H.1, hrem, H.2⟩) ?_
   -- The run's URG test is the decoded flag.
   have hurg_eq : ((sg.flags &&& arrive.URG) != 0#u8) = x.seg.header.flags.urg := by
     rw [bne_zero_eq_flag (TcpLayerArrive.has_urg sg.flags), ← hseg.flags]
@@ -164,8 +317,7 @@ theorem text_urgent_open {B E : Type}
     simp only [Bool.false_or] at hS6
     have hN2' := hN2 rfl
     have hr0 := hrep_f rfl
-    refine ⟨⟨?_, ?_⟩, fun n hn => (by rw [hr0] at hn; cases hn),
-      fun _ _ uOff hx => (by rw [hrx] at hx; cases hx),
+    refine ⟨⟨?_, ?_⟩,
       fun n hn => (by rw [hr0] at hn; cases hn), fun _ => hN2', ?_, ?_⟩
     · rw [hup', hS6, hirs6, hU6]; exact hold1
     · rw [hup', hirs6, hU6, hS6]; exact hold2
@@ -207,7 +359,7 @@ theorem text_urgent_open {B E : Type}
       have hn2 := hnot.symm
       simp only [Bool.not_false, Bool.true_or, Bool.and_true, decide_eq_false_iff_not] at hn2
       omega
-    refine ⟨⟨fun h => absurd h hsome, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨fun h => absurd h hsome, ?_⟩, ?_, ?_, ?_, ?_⟩
     · -- `rx_urgent_sync`
       intro v hv
       rw [hirs6, hU6]
@@ -238,49 +390,6 @@ theorem text_urgent_open {B E : Type}
           cases ht : nt
           · rfl
           · have := (hmax ht).1; exfalso; omega
-    · -- `hurg_ok`
-      intro n hn
-      cases ht : nt
-      · rw [hrep_f ht] at hn; cases hn
-      · rw [hrep_t ht] at hn
-        obtain rfl := Option.some.inj hn
-        obtain ⟨hlt, hle⟩ := hmax ht
-        have hrm := (hN1 ht).2
-        rw [Nat.max_eq_right hle] at hrm
-        refine ⟨hest, hpfin, L - (c.recv.irs.val + 1), hrxs, by omega, ?_, by omega⟩
-        rw [ht] at hnot
-        have hn2 := hnot.symm
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true'] at hn2
-        obtain ⟨-, hsg⟩ := hn2
-        cases ho : rcvUpOffset a p with
-        | none => rfl
-        | some v0 =>
-          have hu0 := hU0.2 v0 ho
-          rcases hsg with hs | hs
-          · have := hsig hs v0 ho
-            simp [this]
-          · have : v0 < L - (c.recv.irs.val + 1) := by omega
-            simp [this]
-    · -- `hurg_new`
-      intro _ _ uOff hx hlt hm
-      rw [hrxs] at hx
-      obtain rfl := Option.some.inj hx
-      have hnt : nt = true := by
-        rw [hnot]
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true']
-        refine ⟨by omega, ?_⟩
-        cases ho : rcvUpOffset a p with
-        | none => exact Or.inl (hU0.1 ho).2
-        | some v0 =>
-          rw [ho] at hm
-          simp only [Bool.or_eq_true, decide_eq_true_eq] at hm
-          rcases hm with hm | hm
-          · exact Or.inl ((hold2 v0 ho).2 hm)
-          · have := hU0.2 v0 ho; exact Or.inr (by omega)
-      obtain ⟨-, hle⟩ := hmax hnt
-      have hrm := (hN1 hnt).2
-      rw [Nat.max_eq_right hle] at hrm
-      refine ⟨c6.reports.urgent_remaining.val, hrep_t hnt, by omega⟩
     · -- the report fields when signalled
       intro n hn
       cases ht : nt
