@@ -310,7 +310,7 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
             env.cong env.rtt_valid env.rtt_bounded hflight
         rw [hgo] at hrun5
         obtain ⟨-, hc5⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun5)
-        obtain ⟨x, valid, cfg, began, obs⟩ := syn heq hadv
+        obtain ⟨x, valid, cfg, began, obs, -⟩ := syn heq hadv
         obtain ⟨lo, hi⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began o_rlo o_rhi
         rw [← hcr.1, hc5]
         exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg) (row := c5) obs
