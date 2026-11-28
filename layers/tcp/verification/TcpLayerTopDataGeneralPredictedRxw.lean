@@ -606,7 +606,7 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
             · rename_i hfar
               simp [hth] at hfar
             · rename_i hfar
-              simp only [hth, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+              simp only [hth, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
               split at hx2
               · rename_i hgt
                 simp only [hgt, ↓reduceIte]

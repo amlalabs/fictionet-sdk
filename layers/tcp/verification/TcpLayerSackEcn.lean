@@ -1372,8 +1372,7 @@ theorem retransmit_timeout_clears_sack_rfc
         rw [← hc', ← hr5']
         exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · by_cases waiting : c.incarnation.send.max = c.incarnation.send.una
-    · simp only [waiting, ↓reduceIte, output.Conn.backoff_waiting_first] at h
-      dsimp only at h
+    · simp only [waiting, ↓reduceIte, output.Conn.backoff_waiting_first, uncurry_apply_pair] at h
       obtain ⟨es, hes, h⟩ := bind_ok_inv h
       have hes_eq : es = { c.incarnation.ecn with reduced_until :=
           if c.incarnation.send.max = c.incarnation.send.iss then c.incarnation.ecn.reduced_until
