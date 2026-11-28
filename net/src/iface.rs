@@ -117,8 +117,9 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let stack = Stack::new(medium, address, mtu, config.nd, instant_to_ms(now))
+        let mut stack = Stack::new(medium, address, mtu, config.nd, instant_to_ms(now))
             .expect("default stack arenas fit");
+        stack.set_loopback(caps.loopback);
         Self {
             inner: Context {
                 now,

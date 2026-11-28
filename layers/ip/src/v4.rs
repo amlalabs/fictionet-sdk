@@ -121,8 +121,9 @@ impl<M: Memory> Host<M> {
     /// never a loopback address, which "MUST NOT appear outside a host"
     /// (section 3.2.1.3 (g)). A valid source: not the limited broadcast, a
     /// directed broadcast of one of the host's prefixes, a multicast group,
-    /// a loopback address or class E; {0, 0} stays valid, the source of a
-    /// host learning its address.
+    /// a loopback address or class E, or, but on a loopback link, one of
+    /// the host's own addresses; {0, 0} stays valid, the source of a host
+    /// learning its address.
     #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn addressed4(&self, source: u32, destination: u32, link: LinkCast) -> Cast4 {
@@ -143,6 +144,11 @@ impl<M: Memory> Host<M> {
             if let Some(b) = broadcast_of(cidr)
                 && b == source
             {
+                return Cast4::Not;
+            }
+            // One of this host's own addresses arrives only on a loopback
+            // (Linux fib_validate_source: a martian source elsewhere).
+            if (cidr.address == source) & !self.config.loopback {
                 return Cast4::Not;
             }
             cast = classify4(cast, cidr, destination);

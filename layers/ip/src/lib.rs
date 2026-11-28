@@ -257,6 +257,10 @@ pub struct Config {
     /// When `true`, accept non-local unicast destinations whose longest-prefix
     /// unexpired static route points to one of this host's own addresses.
     pub any_ip: bool,
+    /// Whether the link is a loopback: only there does a datagram from one
+    /// of this host's addresses arrive (Linux drops such a "martian
+    /// source" on any other device).
+    pub loopback: bool,
 }
 
 impl Config {
@@ -271,6 +275,7 @@ impl Config {
             mtu,
             reassembly_timeout_ms: 30_000,
             any_ip: false,
+            loopback: false,
         }
     }
 }

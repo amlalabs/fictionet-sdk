@@ -241,6 +241,24 @@ fn invalid_sources_and_link_broadcast_unicasts_are_dropped() {
 }
 
 #[test]
+fn a_datagram_from_our_own_address_is_dropped_except_on_a_loopback() {
+    // Linux drops a packet whose source is one of this host's addresses
+    // (fib_validate_source, a "martian source") unless it came on the
+    // loopback device.
+    let mut l = ip();
+    let p = v4(17, ME, ME, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    let p = v4(17, ME, u32::MAX, &[1; 8]);
+    assert!(matches!(
+        arrive4_as(&mut l, LinkCast::Broadcast, &p),
+        Arrival::Done
+    ));
+    l.host.config.loopback = true;
+    let p = v4(17, ME, ME, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Up(_)));
+}
+
+#[test]
 fn what_ip_says_of_a_datagram_follows_rfc_1122() {
     let mut l = ip();
     // RFC 1122 3.2.2: only a link-layer broadcast forbids an error.
