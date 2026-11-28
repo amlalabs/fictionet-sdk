@@ -462,7 +462,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           reducedThisWindow last'.agreed (tr'.take i) = false →
           ∀ c, congestionNow (tr'.take i) = some c → c.cwnd ≤ c.smss →
           (∀ j, i < j → j < tr'.length → ∀ e', tr'[j]? = some e' →
-            match e' with | .timerExpired _ => False | _ => True) →
+            e'.ecnHoldExpiry? = none) →
           row'.ecn.timer_hold = true ∧
           (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto last'.agreed tr' i ≤
             (row'.timers.retransmit.val : Rat)) ∧

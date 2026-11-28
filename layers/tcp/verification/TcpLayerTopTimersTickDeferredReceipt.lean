@@ -910,14 +910,14 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
         reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          match e' with | .timerExpired _ => False | _ => True) →
+          e'.ecnHoldExpiry? = none) →
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) →
       (∀ i r m', (tr ++ [e])[i]? = some (.received r m') → r.d.action = .process →
         r.seg.header.flags.ece = true → ecnMayMark (proj ((tr ++ [e]).take i)) = true →
         reducedThisWindow a ((tr ++ [e]).take i) = false →
         ∀ c, congestionNow ((tr ++ [e]).take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < (tr ++ [e]).length → ∀ e', (tr ++ [e])[j]? = some e' →
-          match e' with | .timerExpired _ => False | _ => True) →
+          e'.ecnHoldExpiry? = none) →
         (r.t : Rat) + rtoAtReaction cfg.rto a (tr ++ [e]) i ≤ (t : Rat)) := by
     intro hold i r m' hi ha hece hmay hred c hc hcw hno
     have hilt : i < tr.length := by
