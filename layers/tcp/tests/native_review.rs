@@ -271,3 +271,155 @@ fn a_syn_with_fin_to_a_listener_is_dropped() {
         sent.iter().map(|d| d.fields.flags).collect::<Vec<_>>()
     );
 }
+
+/// Challenge ACKs (RFC 5961 sections 3.2 and 4.2) answer an in-window RST
+/// or SYN that is not exact. Each answer is one segment out per segment
+/// in, so they need a per-connection pace; section 7 leaves its value to
+/// the implementation. Linux paces them with the same per-socket 500 ms
+/// limit as other out-of-window ACKs (tcp_send_challenge_ack calls
+/// __tcp_oow_rate_limited with sysctl_tcp_invalid_ratelimit, HZ/2; its
+/// host-wide limit, sysctl_tcp_challenge_ack_limit, is INT_MAX by default):
+/// at most 2 in one second. Here each row allows 100 a second.
+#[test]
+fn challenge_acks_are_paced_like_other_unacceptable_segment_acks() {
+    const F_RST: u8 = 0x04;
+    let (_a, mut b) = pair_at(false, 1_000);
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
+    let mut answers = [0usize; 2];
+    for (kind, flags) in [(0, F_RST), (1, F_SYN)] {
+        let start = 2_000 + 2_000 * kind as u64;
+        for i in 0..1_000u64 {
+            let probe = seg_bytes(
+                &A_TO_B,
+                &from_a(next.wrapping_add(100), 0, flags, Summary::absent()),
+                &[],
+            );
+            let _ = b.take(&A_TO_B, &probe, Syns::Taken, start + i);
+            answers[kind] += drain(&mut b, start + i).len();
+        }
+        assert_eq!(b.rows[0].incarnation.state, State::Established);
+    }
+    assert!(
+        answers[0] <= 2 && answers[1] <= 2,
+        "in one second, 1000 in-window RSTs drew {} challenge ACKs and 1000 in-window \
+         SYNs drew {} (Linux: at most 2 each)",
+        answers[0],
+        answers[1]
+    );
+}
+
+/// A SYN arriving again in SYN-RECEIVED (the client's retransmission, its
+/// SEG.SEQ the IRS) says that our SYN,ACK was lost. Linux answers it with
+/// the SYN,ACK again (tcp_check_req: "Enforce SYN-ACK according to figure
+/// 8, figure 6 of RFC793, fixed by RFC1122", inet_rtx_syn_ack, paced by
+/// tcp_oow_rate_limited), so the handshake completes at the client's
+/// retransmission. Here the duplicate SYN is answered with a bare ACK,
+/// which a client in SYN-SENT drops (RFC 9293 section 3.10.7.3: neither
+/// SYN nor RST), so the handshake waits for this end's SYN,ACK timer.
+#[test]
+fn a_retransmitted_syn_in_syn_received_draws_the_syn_ack_again() {
+    let mut b = made(1, 65536, 9);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let syn = seg_bytes(&A_TO_B, &from_a(5_000, 0, F_SYN, Summary::absent()), &[]);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 100);
+    let first = drain(&mut b, 100);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    // The SYN,ACK is lost; the client's SYN comes again 600 ms later,
+    // before this end's SYN,ACK timer (1 s) runs out.
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 700);
+    let again = drain(&mut b, 700);
+    assert!(
+        again
+            .iter()
+            .any(|d| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK),
+        "the retransmitted SYN drew {:?} (flags, seq, ack); state {:?}",
+        again
+            .iter()
+            .map(|d| (d.fields.flags, d.fields.sequence, d.fields.acknowledgment))
+            .collect::<Vec<_>>(),
+        b.rows[0].incarnation.state
+    );
+}
+
+/// B, passive on port 80 with `bytes` octet buffers and no Timestamps,
+/// established with A (64 KiB buffers) at `now`.
+fn pair_with_receiver_of(bytes: usize, now: u64) -> (Host, Host) {
+    let mut a = made(1, 65536, 1000);
+    let mut b = made(1, bytes, 900_000);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, now).unwrap();
+    a.rows[0].set_timestamps(false);
+    b.rows[0].set_timestamps(false);
+    settle(&mut a, &mut b, now);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    (a, b)
+}
+
+/// Nanoseconds per out-of-order one-octet segment at a receiver with
+/// `bytes` octet buffers whose table of held runs is full: the table is
+/// filled with a one-octet run every four octets, then each measured
+/// segment makes a new run near the bottom (the highest is evicted). The
+/// best of three passes.
+fn out_of_order_cost(bytes: usize) -> f64 {
+    let mut best = f64::MAX;
+    for _ in 0..3 {
+        let (_a, mut b) = pair_with_receiver_of(bytes, 1_000);
+        let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
+        let ack = fictionet_layer_tcp::wire(b.rows[0].incarnation.send.next);
+        let runs = runs_for(bytes) as u32;
+        let one = |offset: u32| {
+            seg_bytes(
+                &A_TO_B,
+                &from_a(next.wrapping_add(offset), ack, F_ACK, Summary::absent()),
+                &[1],
+            )
+        };
+        let mut out = vec![0u8; 70000];
+        for k in 0..runs + 8 {
+            let _ = b.take(&A_TO_B, &one(4 + 4 * k), Syns::Taken, 1_001);
+            while b.pull(&mut out, 1_001).is_some() {}
+        }
+        assert_eq!(b.rows[0].early.len, runs as usize, "the table is full");
+        let measured: Vec<Vec<u8>> = (0..4_000).map(|k| one(2 + 4 * k)).collect();
+        let t = std::time::Instant::now();
+        for s in &measured {
+            let _ = b.take(&A_TO_B, s, Syns::Taken, 1_002);
+            while b.pull(&mut out, 1_002).is_some() {}
+        }
+        best = best.min(t.elapsed().as_nanos() as f64 / measured.len() as f64);
+    }
+    best
+}
+
+/// The work an out-of-order segment costs must not grow with the receive
+/// buffer (the CVE-2018-5390 "SegmentSmack" class: a peer sending small
+/// segments out of order makes each one expensive). Linux keeps the
+/// out-of-order queue in a red-black tree (tcp_data_queue_ofo,
+/// rb_insert_color), O(log n) per segment, and charges each segment's
+/// truesize to the receive buffer, pruning the queue
+/// (tcp_prune_ofo_queue). Here the held runs are a sorted array of
+/// runs_for(bytes) = bytes / 1072 + 1 places; each segment that makes a
+/// new run scans and shifts the array (assemble.rs insert, merge_from),
+/// so its cost grows linearly with the buffer: 16 MiB buffers hold 15651
+/// runs. The test compares the cost per segment at 16 MiB with the cost
+/// at 64 KiB (62 runs); a tree would cost about log2(15651) / log2(62) =
+/// 2.3 times as much.
+#[test]
+fn out_of_order_segments_cost_does_not_grow_with_the_buffer() {
+    let small = out_of_order_cost(65_536);
+    let large = out_of_order_cost(16 << 20);
+    assert!(
+        large < 8.0 * small,
+        "an out-of-order one-octet segment costs {large:.0} ns with 16 MiB buffers \
+         ({} runs) and {small:.0} ns with 64 KiB buffers ({} runs): {:.0} times as much",
+        runs_for(16 << 20),
+        runs_for(65_536),
+        large / small
+    );
+}
