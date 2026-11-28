@@ -369,7 +369,7 @@ theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} 
               · exact ha_log ev (List.mem_of_mem_drop (List.mem_of_mem_filter h2)) ta hta
             | reopened =>
               have hc := hfol.2.2; rw [hst] at hc
-              obtain ⟨x, y, m, hlast, hcb⟩ := hc
+              obtain ⟨x, y, m, hlast, ⟨_, hcb⟩⟩ := hc
               rw [hcb, reopenCarried, List.mem_append] at hev
               rcases hev with hsetting | hreceived
               · exact ha_log ev (List.mem_of_mem_filter hsetting) ta hta
@@ -945,7 +945,7 @@ theorem phase_ne_start_of_reopen {cfg : LocalConfig} {a : Agreed} {p : List Even
   intro hph
   unfold ActionOk at h
   simp only [hph, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-  split_ifs at h <;> (rw [hre] at h; cases h)
+  split_ifs at h <;> simp [hre] at h
 
 theorem linked_last_pair (b c : Conn Msg) :
     ∀ (before : Option (Conn Msg)) (xs : List (Conn Msg)),
