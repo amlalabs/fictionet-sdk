@@ -1,5 +1,6 @@
 import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
+import TcpProtoSpec.Progress
 
 /-! # Phase 3 (close): full `call_close` (`HostQ.Close` in all states)
 
@@ -270,8 +271,8 @@ private theorem crossingSyns_snoc_closeRequested (p : List Event) (t : Nat) :
 
 private theorem crossingOptionsSettled_snoc_closeRequested (p : List Event) (t : Nat) :
     crossingOptionsSettled (p ++ [Event.closeRequested t]) = crossingOptionsSettled p := by
-  unfold crossingOptionsSettled crossingAckSeen
-  rw [txs_snoc_closeRequested, rxs_snoc_closeRequested, ourSyns_snoc_closeRequested,
+  unfold crossingOptionsSettled
+  rw [TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl, ourSyns_snoc_closeRequested,
     peerSyns_snoc_closeRequested]
 
 private theorem passiveOpen_snoc_closeRequested (p : List Event) (t : Nat) :
@@ -609,8 +610,8 @@ private theorem lastTextSendAt_snoc_close (tr : List (Entry Msg)) (t : Nat) :
   rw [proj_snoc_close_user, txs_snoc_closeRequested]
 
 private theorem crossingAckSeen_snoc_closeRequested (p : List Event) (t : Nat) :
-    crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p := by
-  unfold crossingAckSeen; rw [txs_snoc_closeRequested, rxs_snoc_closeRequested]
+    crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p :=
+  TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
 
 private theorem effProbeAny_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
     TcpLayerTopRowReads.effProbeAny a (p ++ [Event.closeRequested t]) =

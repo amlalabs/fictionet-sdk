@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeReclaim
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` snoc lemmas for live `CLOSE` and `ABORT` (Phase 3)
 
@@ -83,8 +84,8 @@ theorem agreedOk_snoc_closeRequested (v : IpVersion) (r : Nat) (p : List Event) 
     unfold crossingSyns; rw [hoss, hrxs]
   have hws : windowScaleSeen (p ++ [Event.closeRequested t]) = windowScaleSeen p := by
     unfold windowScaleSeen; rw [hpss, hoss]
-  have hcas : crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p := by
-    unfold crossingAckSeen; rw [htxs, hrxs]
+  have hcas : crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
   have hcos : crossingOptionsSettled (p ++ [Event.closeRequested t]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hcas, hoss, hpss]
   unfold AgreedOk at h ⊢
@@ -444,23 +445,8 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
       unfold crossingSyns; rw [hoss, hrxs]
     have hws : windowScaleSeen (p ++ [Event.sent tx]) = windowScaleSeen p := by
       unfold windowScaleSeen; rw [hpss, hoss]
-    have hcas : crossingAckSeen (p ++ [Event.sent tx]) = crossingAckSeen p := by
-      unfold crossingAckSeen
-      have hfind : (txs (p ++ [Event.sent tx])).find? (·.seg.isInitialSyn) =
-          (txs p).find? (·.seg.isInitialSyn) := by
-        rw [htxs, List.find?_append]
-        have hnis : tx.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hsyn]
-        simp [hnis]
-      rw [hfind, hrxs]
-      cases (txs p).find? (·.seg.isInitialSyn) with
-      | none => rfl
-      | some ours =>
-        have hflt : (txs (p ++ [Event.sent tx])).filter
-            (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq) =
-            (txs p).filter (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq) := by
-          rw [htxs, List.filter_append]
-          simp [Segment.isSyn, hsyn]
-        simp only [hflt]
+    have hcas : crossingAckSeen (p ++ [Event.sent tx]) = crossingAckSeen p :=
+      TcpProtoSpec.Progress.crossingAckSeen_snoc_sent p tx (by simp [Segment.isInitialSyn, hsyn])
     have hcos : crossingOptionsSettled (p ++ [Event.sent tx]) = crossingOptionsSettled p := by
       unfold crossingOptionsSettled; rw [hcas, hoss, hpss]
     unfold AgreedOk at hAg ⊢

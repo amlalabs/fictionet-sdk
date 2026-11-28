@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeIcmpTrace
 import TcpLayerTopRecoverable
 import TcpLayerTopTimersRtoSpecs
 import CodecMeaning
+import TcpProtoSpec.Progress
 
 /-! # Phase 1 ICMP per-function `*_spec` lemmas, quoted-header bridge, and 2-event `HostReads`
 
@@ -1706,7 +1707,8 @@ theorem pathMtuReduced_eventOk (net : Network) (cfg : LocalConfig) (a : Agreed)
   have scale : windowScaleSeen (p ++ [reduction]) = windowScaleSeen p := by
     simp [windowScaleSeen, ours, peers]
   have settled : crossingOptionsSettled (p ++ [reduction]) = crossingOptionsSettled p := by
-    simp [crossingOptionsSettled, crossingAckSeen, tx, rx, ours, peers]
+    simp [crossingOptionsSettled, TcpProtoSpec.Progress.crossingAckSeen_snoc_other p reduction rfl rfl,
+      ours, peers]
   have agreedAfter : AgreedOk net.version cfg.rcvShiftWanted (p ++ [reduction]) a := by
     unfold AgreedOk at agreed ⊢
     rw [peer, handshake, peers, ours, crossed, scale, settled]

@@ -189,12 +189,13 @@ theorem retrans_timer_ge_lastSend_of_timer_eq {B E : Type}
     (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
     (hagreed : inc'.agreed = inc.agreed)
     (hu : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
-    (htimer : c'.timers.retransmit = c.timers.retransmit) :
+    (htimer : c'.timers.retransmit = c.timers.retransmit)
+    (hno : synRtoReinit tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) = false) :
     Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c' inc' := by
   dsimp only [Fld.holds]
   intro _ running outstanding t0 r0 last
   rw [hentries, hagreed, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt
-    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial, hu] at last
+    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial hno, hu] at last
   rw [hu, hmax] at outstanding
   rw [htimer] at running ⊢
   exact hm.retrans_timer_ge_lastSend hft running outstanding t0 r0 last
@@ -2198,6 +2199,11 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
       (procInc inc [Entry.received x m]) :=
     retrans_timer_ge_lastSend_of_timer_eq hmatch0 hft
       (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax (hret_no_cut hncut)
+      (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
+        unfold established
+        rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+          decide_eq_true oldSynAcked]
+        rfl))
   have hallow1 : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
@@ -3381,10 +3387,20 @@ theorem est_same_ack_third_procOut_of_cut_clock {s s' : Tcp M Bf Rn Rw Ow} {cs :
       (procInc inc [Entry.received x m]) := by
     by_cases hcut : eceCut c sg
     · exact TcpLayerTopDataGeneralGoSameAck.same_ack_retrans_timer_ge_lastSend hmatch0 hft
+        (hno := synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
+          unfold established
+          rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+            decide_eq_true oldSynAcked]
+          rfl))
         (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer
         (same_ack_rtimer_armed_of_clock hrel hR hcs_nm hmatch0 env hnow hest oldSynAcked (hclock hcut))
     · exact retrans_timer_ge_lastSend_of_timer_eq hmatch0 hft
         (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax (hret_no_cut hcut)
+        (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
+        unfold established
+        rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+          decide_eq_true oldSynAcked]
+        rfl))
   have hallow1 : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
