@@ -344,7 +344,7 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
   obtain rfl := TcpLayerArrive.ok_inj textRun'
   have goodIn : Synced input.state = true := by
     rcases inOpen with h | h | h <;> simp [h, Synced]
-  obtain ⟨textHost, goodOut, textUrg, textQuiet⟩ :=
+  obtain ⟨textHost, goodOut, -, -⟩ :=
     TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -363,79 +363,18 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
   have notifyEq : TcpLayerTopDataGeneralGoTextUrg.urgentNotify input sg =
       TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg := by
     simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, inRecvC, inBufC, inSig]
-  have urgFlag : ((sg.flags &&& arrive.URG) != 0#u8) = (Flags.ofNat sg.flags.val).urg :=
-    TcpLayerTopDataGeneralGoTextUrg.bne_zero_eq_flag (TcpLayerArrive.has_urg sg.flags)
-  have repShape : (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
-        c'.reports =
-          { c.reports with
-            urgent := true
-            urgent_remaining := c'.reports.urgent_remaining
-            pending := true } ∧
-        c'.reports.urgent_remaining.val =
-          max c.recv.urgent.val
-            (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
-            (c.recv.next.val - c.recv_buffer.len.val)) ∧
-      (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = false → c'.reports = c.reports) := by
-    cases hu : (Flags.ofNat sg.flags.val).urg with
-    | false =>
-      have hnf : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = false := by
-        rw [← notifyEq]
-        simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, urgFlag, hu, Bool.false_and]
-      refine ⟨fun h0 => (by rw [hnf] at h0; cases h0), fun _ => ?_⟩
-      rw [outRep, textQuiet hu, inRep]
-    | true =>
-      obtain ⟨c1, hc1, out1⟩ := textUrg hu inFin inOpen
-      obtain ⟨c1', hc1', -, -, -, -, hrep_t, hrep_f⟩ :=
-        TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          input sg input.recv.next
-          (by rw [inBufC]; have := recvRing.1; have := recvRing.2.1; omega)
-          (by rw [inRecvC]; exact hB2)
-      obtain rfl := TcpLayerArrive.ok_inj (hc1.symm.trans hc1')
-      have key : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg =
-          (decide (input.recv.next.val - (input.recv_buffer.len.val +
-              if input.recv.fin = true then 1 else 0) <
-            TcpLayerAcceptable.lifted input.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) &&
-          (!input.recv_cold.urgent_signaled ||
-            decide (input.recv.urgent.val <
-              TcpLayerAcceptable.lifted input.recv.next.val
-                ((sg.seq.val + sg.urgent.val) % 4294967296)))) := by
-        rw [← notifyEq, inFin]
-        simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, urgFlag, hu, Bool.true_and,
-          Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-      refine ⟨fun ht => ?_, fun hf => ?_⟩
-      · rw [key] at ht
-        rw [outRep, out1]
-        refine ⟨(hrep_t ht).1.trans (by rw [inRep]), ?_⟩
-        rw [(hrep_t ht).2, inFin, inRecvC, inBufC]
-        simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-      · rw [key] at hf
-        rw [outRep, out1, hrep_f hf, inRep]
-  have hnone : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none →
-      c'.reports = c.reports := by
-    intro h0
-    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at h0
-    cases hn : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg
-    · exact repShape.2 hn
-    · rw [hn] at h0; simp at h0
-  have hsome : ∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-      TcpLayerTopDataGeneralGo.UrgentSet c c' n := by
-    intro n h0
-    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at h0
-    cases hn : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg
-    · rw [hn] at h0; simp at h0
-    · rw [hn] at h0
-      simp at h0
-      subst h0
-      have e := (repShape.1 hn).1
-      unfold TcpLayerTopDataGeneralGo.UrgentSet
-      exact ⟨(congrArg conn.Reports.pending e).trans rfl,
-        (congrArg conn.Reports.close e).trans rfl, (congrArg conn.Reports.icmp e).trans rfl,
-        (congrArg conn.Reports.r1 e).trans rfl, (congrArg conn.Reports.abandoned e).trans rfl,
-        (congrArg conn.Reports.urgent e).trans rfl, rfl⟩
+  obtain ⟨textSet, textKeep⟩ :=
+    TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_reports
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      textRun bounds.1 inFin inOpen
+      (by rw [inBufC]; have := recvRing.1; have := recvRing.2.1; omega) (by rw [inRecvC]; exact hB2)
+  rw [notifyEq, inRecvC, inBufC, inRep, ← outRep] at textSet
+  rw [notifyEq, inRep, ← outRep] at textKeep
+  obtain ⟨hnone, hsome⟩ :=
+    TcpLayerTopCloseArrivePeerFinGoRow.urgentReport_reports (fun ht => (textSet ht).1) textKeep
   exact ⟨((host2.trans inHost).trans textHost).trans finalHost, ncl, nls, hnone, hsome,
-    fun ht => (repShape.1 ht).2⟩
+    fun ht => (textSet ht).2⟩
 
 #print axioms synRecv_go_host
 
