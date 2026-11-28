@@ -439,9 +439,9 @@ private theorem refresh_has_report_eq {B E : Type}
     conn.Conn.refresh_has_report iR iM eR eM c =
       ok { c with reports :=
         { c.reports with pending :=
-            (((!(match c.reports.close with | .None => true | _ => false) ||
+            ((((!(match c.reports.close with | .None => true | _ => false) ||
               c.reports.urgent) || c.reports.icmp.active) || c.reports.r1) ||
-              decide (c.reports.abandoned > 0#u64) } } := by
+              decide (c.reports.abandoned > 0#u64)) } } := by
   unfold conn.Conn.refresh_has_report
   cases c.reports.close <;> simp
 
