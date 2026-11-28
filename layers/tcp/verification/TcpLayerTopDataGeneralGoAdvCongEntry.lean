@@ -747,7 +747,8 @@ theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hseg : SegRel sg x.seg) (hack : x.seg.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hest : c.state = .Established)
+    (hft : HasFourTuple c.state)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
     (view : ackView c' = ackView c2) (cold : c'.send_cold = c2.send_cold)
     (vagr : c'.agreed = c2.agreed)
     (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
@@ -764,7 +765,6 @@ theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         entryReaction c' t reduced))) := by
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hestL : established inc.agreed inc.proto = true := by
     have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
@@ -811,7 +811,7 @@ theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     omega
   obtain ⟨r0, r1, r2, r3, r4, r5, r6, r7, r8, rFast, rOpen⟩ :=
     adv_entry_row (iR := iR) (iM := iM) lwE env.sacked hlim env.cong
-      (by rw [hest]; intro no; cases no) (by rw [hest]; intro no; cases no) hiu env.next_lim
+      notSynReceived notTimeWait hiu env.next_lim
       env.send_shift hgo hlift hadv range.2 env.cold hsum hent
   -- the log
   have hnew : acksNew inc.agreed inc.proto x = true := by
@@ -914,7 +914,8 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  exact adv_cong_sync_of_ack_view_entry lwB lwE env hm hseg hack hgo hest view cold
+  exact adv_cong_sync_of_ack_view_entry lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
+    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) view cold
     agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hent hsaved hbudget
 
 #print axioms adv_cong_sync_slice_entry

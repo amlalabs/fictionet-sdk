@@ -1898,7 +1898,8 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
       obtain ⟨part, full, round⟩ := adv_fast_congestion
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
-        hest hiu hgo hlift hadv hrange.2 hF env.cold hsum hquiet
+        (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) hiu hgo hlift hadv
+        hrange.2 hF env.cold hsum hquiet
       by_cases hp : ack.val ≤ c.congestion.recover.val
       · have pa : PartialAck c c' := PartialAck.view_right (part hp) htk.congestion htk.send_cold
         have k := pa.2.2.2.2.2.2.1
