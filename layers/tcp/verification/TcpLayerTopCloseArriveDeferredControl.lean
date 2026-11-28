@@ -1,32 +1,5 @@
 import TcpLayerTopCloseArriveClosingDueClose
-import TcpLayerTopCloseArrivePeerFinDue
-import TcpLayerTopDataArriveDueClose
-import TcpLayerTopTimersTickResidual
 import TcpLayerTopRowsInvPlus
-
-/-! # Phase 3/2 (close & open-data): `controlOnly` for due deferred-RTO R2 arrivals
-
-When a non-`<RST>` segment targets a four-tuple row (`CLOSING`, `LAST-ACK`, or
-an open data row `ESTABLISHED` / `FIN-WAIT-1` / `FIN-WAIT-2` / `CLOSE-WAIT`)
-whose due tick aborts the connection via R2 on a waiting lower-layer-deferred
-first send (`ClosingDeferredDue ∧ R2Hit`, where `SND.UNA = SND.MAX` leaves
-`earliestOutstanding = none`), the updated `HostCalls.form.controlOnly`
-(`RfcFormTcpCalls.lean:776`) accepts `(earliestRtoPosition inc.agreed (entries inc.log)).isSome = true`.
-
-This module discharges the three deferred-control inputs of
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`:
-1. `closingDueDeferredControl` (`row.state = .Closing`),
-2. `TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl` (open data row, `hasFin = true`),
-3. `TcpLayerTopDataArriveDueClose.DataDeferredControl` (open data row, `hasFin = false`).
-
-Each `*_of_plus` reads only two leaves the plus-form top theorem
-(`TcpLayerTopAssemblyPhase4Join.tcp_meets_rfc_plus_joined`) already takes:
-`plusRecords` (`RowsInvPlus`, whose `RowRecovery.retrans_origin_sync` and
-`handoff_sync` give the RTO position) and `originResidual`
-(`TcpLayerTopTimersTickResidual.DeferredOriginResidual`, whose
-`unheld_deferred` says an armed retransmission timer with nothing outstanding
-and no ECN hold belongs to a waiting deferred first send).
--/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,17 +9,11 @@ open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopAssembly
 open TcpLayerTopCloseArriveUntaken TcpLayerTopCloseArrivalRoute
 open TcpLayerTopCloseArriveClosingDueClose TcpLayerTopRowsInvPlus
 open TcpLayerTopHandshakeArriveBase
-open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadlineDue)
-open TcpLayerTopTimersTickResidual (DeferredOriginResidual)
 
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveDeferredControl
-
-private theorem hasFourTuple_of_isOpenDataState {st : conn.State} (h : IsOpenDataState st) :
-    HasFourTuple st := by
-  cases st <;> simp [IsOpenDataState, HasFourTuple] at h ⊢
 
 /-- Core `controlOnly` builder for any four-tuple row with a witnessed `HostReads`
 and `(earliestRtoPosition ...).isSome = true`. -/
@@ -153,13 +120,15 @@ private theorem fourTuple_deferred_controlOnly_core {M Bf Rn Rw Ow : Type}
 /-- The RTO position of a due deferred-first-send row: with data outstanding
 `RowRecovery.retrans_origin_sync` gives `earliestRtoPosition = SND.UNA`; with
 `SND.UNA = SND.MAX` the held arm carries `first_handoff = .Deferred`, the unheld
-arm gets it from `DeferredOriginResidual.unheld_deferred`, and
+arm gets it from the deferred-origin invariant, and
 `RowRecovery.handoff_sync` then gives the deferred origin at SND.UNA. -/
-theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg} {eff : U64}
+private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg} {eff : U64}
     (four : HasFourTuple row.state)
     (unaLeMax : row.send.una.val ≤ row.send.max.val)
     (recovery : TcpLayerTopRowRecovery.RowRecovery row inc)
-    (origin : DeferredOriginResidual row inc)
+    (unheldDeferred : HasFourTuple row.state → row.send.una = row.send.max →
+      row.timers.retransmit ≠ seq.FAR → row.ecn.timer_hold = false →
+      row.retrans.first_handoff = .Deferred)
     (defDue : ClosingDeferredDue row eff) :
     (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true := by
   by_cases flight : row.send.una.val < row.send.max.val
@@ -172,36 +141,26 @@ theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
           have below := unheld.2.2.2.1.2
           rw [far] at below
           exact Nat.lt_irrefl _ below
-        exact origin.unheld_deferred four idle armed unheld.2.2.2.2.2
+        exact unheldDeferred four idle armed unheld.2.2.2.2.2
       · exact held.2
     obtain ⟨_, _, _, _, pos, _⟩ := (recovery.handoff_sync four idle).1 deferred
     rw [pos]; rfl
 
-/-- Any non-`<RST>` segment targeting a four-tuple row whose due tick closes it
-through the R2 abort of a deferred first send (`ClosingDeferredDue`) satisfies
-`controlOnly` on the pre-arrival log. The row facts come from the plus-form
-leaves of the top theorem: `plusRecords` (`RowsInvPlus`, for `RowRecovery`) and
-`originResidual` (`DeferredOriginResidual`), with the binder types of
-`TcpLayerTopAssemblyPhase4Join.tcp_meets_rfc_plus_joined`. -/
+/-- A due deferred RTO supplies the pre-arrival control position for a segment
+targeting a four-tuple row. The unheld case reads the deferred first handoff
+from the same incarnation that supplies row recovery. -/
 theorem fourTuple_deferred_controlOnly_of_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l)
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l →
-      DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {eff : U64}
-    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (unheldDeferred : SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      HasFourTuple row.state → row.send.una = row.send.max →
+      row.timers.retransmit ≠ seq.FAR → row.ecn.timer_hold = false →
+      row.retrans.first_handoff = .Deferred)
     (target : TargetsRow mem s b i row hasFin)
     (four : HasFourTuple row.state)
     (defDue : ClosingDeferredDue row eff) :
@@ -213,8 +172,6 @@ theorem fourTuple_deferred_controlOnly_of_plus {M Bf Rn Rw Ow : Type}
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  obtain ⟨cs, reads, _, notBefore, due⟩ := rel.witness
-  have rowsPlus := plusRecords rel reads
   have slot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := target
     exact slot
@@ -224,96 +181,8 @@ theorem fourTuple_deferred_controlOnly_of_plus {M Bf Rn Rw Ow : Type}
     exact Nat.le_trans unaNxt nxtMax
   refine fourTuple_deferred_controlOnly_core reads rowsPlus.1 target four (fun inc last _ => ?_)
   exact rtoPos_of_deferredDue four unaLeMax (rowsPlus.recovery slot last)
-    (originResidual rel rowsPlus notBefore due i row slot inc last) defDue
+    (unheldDeferred slot inc last) defDue
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-! ## Discharge 1: `closingDueDeferredControl` of `tcp_meets_rfc_discharged` -/
-
-/-- The `closingDueDeferredControl` input, from the plus-form leaves. -/
-theorem closingDueDeferredControl_of_plus
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l)
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l →
-      DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
-      ∀ i (row : conn.Conn Bf Rn) hasFin,
-        SelectedCloseArrival mem laws config key s l b i row hasFin →
-        row.state = .Closing →
-        ClosingDeferredDue row (effNow s now) →
-        R2Hit row (effNow s now) →
-        s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-        ∀ proto dg net bytes decoded seg,
-          b = .Upward (.Transport proto dg) →
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          arrive.seg_of decoded (Slice.len bytes) = ok seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = false →
-          (tcpHostForm config.receive_bytes key).controlOnly l
-            (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) :=
-  fun _ _ rel _ _ _ selected state defDue _ _ =>
-    fourTuple_deferred_controlOnly_of_plus plusRecords originResidual rel selected.target
-      (by rw [state]; trivial) defDue
-
-/-! ## Discharge 2: `PeerFinDeferredControl` -/
-
-/-- `TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl`, from the plus-form leaves. -/
-theorem peerFinDeferredControl_of_plus
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l)
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l →
-      DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc) :
-    TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem laws config key := by
-  intro _ _ _ _ _ _ _ rel selected openRow defDue _ _
-  exact fourTuple_deferred_controlOnly_of_plus plusRecords originResidual rel selected.target
-    (hasFourTuple_of_isOpenDataState openRow) defDue
-
-/-! ## Discharge 3: `DataDeferredControl` -/
-
-/-- `TcpLayerTopDataArriveDueClose.DataDeferredControl`, from the plus-form leaves. -/
-theorem dataDeferredControl_of_plus
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l)
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l →
-      DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc) :
-    TcpLayerTopDataArriveDueClose.DataDeferredControl mem laws config key := by
-  intro _ _ _ _ _ _ _ rel target openRow defDue _ _
-  exact fourTuple_deferred_controlOnly_of_plus plusRecords originResidual rel target
-    (hasFourTuple_of_isOpenDataState openRow) defDue
-
-#print axioms rtoPos_of_deferredDue
 #print axioms fourTuple_deferred_controlOnly_of_plus
-#print axioms closingDueDeferredControl_of_plus
-#print axioms peerFinDeferredControl_of_plus
-#print axioms dataDeferredControl_of_plus
 
 end TcpLayerTopCloseArriveDeferredControl
