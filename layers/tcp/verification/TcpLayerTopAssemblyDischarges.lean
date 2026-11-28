@@ -196,8 +196,8 @@ theorem connected_synSent_plus_joined
       .SynSent :=
   TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unheld
     (fun _ _ _ hR hRowsPlus hslot _ =>
-      TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now H.toRel hR hRowsPlus
-        hslot (tickCore hR hRowsPlus hslot))
+      TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now H.toRel hR hRowsPlus
+        hslot)
     TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus
     TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
     (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
@@ -270,8 +270,8 @@ theorem connected_synRecv_crossing_plus_joined
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) :=
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep hunsentDue
       { tickInputs := fun _ _ _ hR hRowsPlus hslot _ _ =>
-          TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel hR hRowsPlus
-            hslot (tickCore hR hRowsPlus hslot)
+          TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel hR hRowsPlus
+            hslot
         savedTwRecords := fun cs slot row sv pre prev inc hR hRowsPlus hslot hsr hftw hsav hcs =>
           TcpLayerTopHandshakeSynRecvDuePlus.savedTwRecords_of_rowsInvPlus cs slot row sv pre prev
             inc hR hRowsPlus hslot hsr hftw hsav hcs
@@ -390,10 +390,8 @@ theorem arrive_phase_one_plus
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotalPlus now H))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
-      (connected_synSent_plus_joined now H prepareTotalPlus (fun reads rows slot => tickCore now H reads rows slot)
-        unheld)
+      (connected_synSent_plus_joined now H prepareTotalPlus unheld)
       (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
-        (fun reads rows slot => tickCore now H reads rows slot)
         deferred (synRecvUnsentDue now H)
         synRecvGoInputs)
 
@@ -1141,7 +1139,7 @@ theorem prepareStepPlusHz_of_minimal
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem laws config key) :
     PrepareStepPlusHz mem laws config key := by
   have dueOffer : DueOfferReceiptPlus mem laws config key :=
-    dueOfferPlus_of_plus_inputs tickResidual tickDeferred
+    dueOfferPlus_of_plus_inputs tickDeferred
   let rowEmitPlus := rowEmitPlusResidual_of_minimal rowEmitMinimal
   intro s l h now H
   have rel := H.toRel
@@ -1210,7 +1208,7 @@ theorem phaseFourTimersPlusHz_of_minimal
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem laws config key) :
     Phase4TimersPlusHz mem laws config key :=
   phase_four_timers_plus_hz
-    (prepareStepPlusHz_of_minimal tickResidual tickDeferred idleRestart
+    (prepareStepPlusHz_of_minimal tickDeferred idleRestart
       rowEmitMinimal)
 
 end Phase4MinimalHz
@@ -1276,11 +1274,7 @@ theorem closeInputs_plus_of_duePlus
       time_wait_no_room :=
         TcpLayerTopCloseArriveTwNoRoom.time_wait_no_room now b hRelPlus.toRel h3
       closing := fun i row hasFin sel hcl => by
-        have hslot : SlotSome mem s i row := by
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
-          exact hs
         exact closing_due_arrive_plus hprep closeGoInputs b hRelPlus sel (.inl hcl)
-          (fun _ reads rowsP => tickCore now hRelPlus reads rowsP hslot)
           (fun _ => deferredPlus)
           (fun hdef _ _ =>
             TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
@@ -1289,15 +1283,8 @@ theorem closeInputs_plus_of_duePlus
                 (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus selected last).unheld_deferred)
               sel.target (by rw [hcl]; trivial) hdef)
       last_ack := fun i row hasFin sel hla => by
-        have hslot : SlotSome mem s i row := by
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
-          exact hs
         exact lastAck_due_arrive_plus hprep closeGoInputs b hRelPlus sel hla
-          (fun _ reads rowsP => tickCore now hRelPlus reads rowsP hslot)
       peer_fin := fun i row sel hopen => by
-        have hslot : SlotSome mem s i row := by
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
-          exact hs
         exact peerFin_arrival_plus_of_residuals hprep (peerFinGoInputsResidual_of_leaf peerFinLeaf)
           (by
             intro _ _ h' _ _ _ _ input selected openRow defDue _ _
@@ -1309,7 +1296,6 @@ theorem closeInputs_plus_of_duePlus
               selected.target
               (TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple openRow) defDue)
           b hRelPlus sel hopen
-          (fun _ reads rowsP => tickCore now hRelPlus reads rowsP hslot)
           (fun _ => deferredPlus) }
 
 end CloseDuePlusWire
@@ -1588,7 +1574,7 @@ theorem arriveMatchedLeaves_of_producers
           sy slot row H
           (fun now0 H0 pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
             mem now0 H0.toRel pos (prepareTotalPlus now0 H0))
-          (fun reads rowsP slot => tickCore now H reads rowsP slot) unheld
+          unheld
           a1 a2 a3 a4 a5 a6 a7 a8 hslot hst
       synReceived := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
           hslot hst =>
@@ -1780,7 +1766,6 @@ theorem tcp_meets_rfc_discharged
       heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
   have hp4Hz : Phase4TimersPlusHz mem laws config key :=
     phaseFourTimersPlusHz_of_minimal
-      (by intro _ _ _ _ now _ _ H reads rowsP slot; exact tickResidual now H reads rowsP slot)
       hTickDefPlus
       idleRestartReceiptPlus
       rowEmitMinimal
@@ -1790,20 +1775,10 @@ theorem tcp_meets_rfc_discharged
     intro s l h now H
     obtain ⟨o, s', _, run, _⟩ := hp4Hz.prepare_step now H
     exact ⟨o, s', run⟩
-  have htickCore : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopInvPlus mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now) := by
-    intro _ _ _ _ now _ _ H reads rowsP slot
-    exact tickResidual now H reads rowsP slot
   have hPhase1 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=
-    arrive_phase_one_plus hprepTotalPlus htickCore unheld hTickDefPlus
+    arrive_phase_one_plus hprepTotalPlus unheld hTickDefPlus
       (fun now H => TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_deferred_r2_plus H
         (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
           now H.toRel pos (hprepTotalPlus now H))
@@ -1812,16 +1787,16 @@ theorem tcp_meets_rfc_discharged
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
     dataArrive_plus_of_due_and_leaf
       (TcpLayerTopDataArriveDuePlus.dataDue_plus_of_residuals (laws := laws) (config := config)
-        (key := key) hprepTotalPlus htickCore (dataQuietGoPlusStep_of_leaf dataQuietLeaf)) dataQuietLeaf
+        (key := key) hprepTotalPlus (dataQuietGoPlusStep_of_leaf dataQuietLeaf)) dataQuietLeaf
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b :=
     closeInputs_plus_of_duePlus hprepTotalPlus closeGoInputs peerFinLeaf
-      htickCore (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
+      (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
     config arenas key s₀ start
-    (arriveMatchedLeaves_of_producers hPhase1 hPhase2 hPhase3 hprepTotalPlus htickCore unheld
+    (arriveMatchedLeaves_of_producers hPhase1 hPhase2 hPhase3 hprepTotalPlus unheld
       matchedArriveRecords)
     hp4Hz
 
