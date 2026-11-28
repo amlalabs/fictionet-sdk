@@ -486,7 +486,9 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           deferred_clock := fun hne => by
             rw [hda, hclk]; exact hRel.clock_inv.deferred_clock (by rwa [← hdm])
           row_now_le := fun i r hs => by
-            rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs) }
+            rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs)
+          row_ecn_hold_clock := fun i r hs => by
+            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i r ((hslot_iff i r).mp hs) }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match

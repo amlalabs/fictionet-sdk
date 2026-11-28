@@ -717,7 +717,11 @@ private theorem call_abort_tw_expired
     row_now_le := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hnow1_r]; exact hXle
-      · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle }
+      · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
+    row_ecn_hold_clock := fun j r' hsl => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+      · exact EcnHoldClock.of_closed hst1
+      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
   have hq' : HostQueueInv mem laws s' (l ++ es) := {
     owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
       fun n en hm0 => by
@@ -1505,7 +1509,11 @@ private theorem call_abort_no_sends
     row_now_le := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact hr1_now
-      · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle }
+      · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
+    row_ecn_hold_clock := fun j r' hsl => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+      · exact EcnHoldClock.of_closed hst1
+      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
   have hq' : HostQueueInv mem laws s' (l ++ es) := {
     owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
       fun n en hm0 => by
@@ -2570,7 +2578,11 @@ theorem call_abort_records
         row_now_le := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hr1_eq]; exact hXle
-          · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle }
+          · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
+        row_ecn_hold_clock := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+          · exact EcnHoldClock.of_closed hst1
+          · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
       have hq' : HostQueueInv mem laws s' (l ++ es) := by
         refine {
           owed_match := ⟨_, host', hlen, hk1, ?_, ?_, ?_⟩

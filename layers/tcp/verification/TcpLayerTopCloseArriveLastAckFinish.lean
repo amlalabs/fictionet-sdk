@@ -619,7 +619,11 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
       row_now_le := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact hclose.now_le
-        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le }
+        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le
+      row_ecn_hold_clock := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact EcnHoldClock.of_closed hclose.state
+        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le }
   -- `HostQueueInv`
   have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr

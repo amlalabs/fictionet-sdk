@@ -887,10 +887,16 @@ theorem handle_ece_hold_clock {x d : conn.Conn B E}
     (prior : EcnHoldClock x beforeClock)
     (clockMono : beforeClock.val ≤ afterClock.val)
     (rowClock : x.now.val ≤ afterClock.val) : EcnHoldClock d afterClock := by
-  intro held far
+  have state : d.state = x.state := by
+    obtain ⟨_, _, _, _, _, chosen, _⟩ :=
+      TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM x wellFormed
+    rw [run] at chosen
+    obtain rfl := ok_inj chosen
+    rfl
+  intro four live held far
   rcases TcpLayerTopCloseArriveAckSpec.handle_ece_hold_source run wellFormed held far with
     ⟨oldHeld, oldFar⟩ | allocated
-  · exact (prior oldHeld oldFar).trans clockMono
+  · exact (prior (state ▸ four) (state ▸ live) oldHeld oldFar).trans clockMono
   · exact (TcpLayerTopDataGeneralGo.rto_deadline_near_max rtoBound allocated).trans rowClock
 
 #print axioms handle_ece_hold

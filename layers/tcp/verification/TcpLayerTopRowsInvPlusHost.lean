@@ -1936,7 +1936,8 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
         owed_cap_ok := hci1.owed_cap_ok, owed_len_le := hci1.owed_len_le,
         owed_start_lt := hci1.owed_start_lt, turn_bound := hci1.turn_bound,
         deferred_clock := fun _ => by change (TcpLayerTopTimersChosen.effNow s now).val ≤ s1.clock.val; rw [hs1_clk],
-        row_now_le := hci1.row_now_le },
+        row_now_le := hci1.row_now_le
+        row_ecn_hold_clock := hci1.row_ecn_hold_clock },
       { owed_match := hq1.owed_match,
         deferred_rows_sync := fun hex => by
           have h1 := hq1.deferred_rows_sync hex
@@ -6557,7 +6558,9 @@ private theorem call_open_passive_refused_port_in_use_plus
       owed_len_le := H.clock_inv.owed_len_le, owed_start_lt := H.clock_inv.owed_start_lt,
       turn_bound := H.clock_inv.turn_bound,
       deferred_clock := fun hne => Nat.le_trans (H.clock_inv.deferred_clock hne) hclk_le,
-      row_now_le := fun j r0 hs => Nat.le_trans (H.clock_inv.row_now_le j r0 hs) hclk_le }
+      row_now_le := fun j r0 hs => Nat.le_trans (H.clock_inv.row_now_le j r0 hs) hclk_le
+      row_ecn_hold_clock := fun j r0 hs =>
+        (H.clock_inv.row_ecn_hold_clock j r0 hs).clock_mono hclk_le }
   have hQueue' : HostQueueInv mem laws s1 (l ++ [ev]) :=
     { owed_match := by rw [howed_eq]; exact H.host_queue.owed_match,
       deferred_rows_sync := H.host_queue.deferred_rows_sync,

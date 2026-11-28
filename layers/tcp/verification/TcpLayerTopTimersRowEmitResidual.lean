@@ -5711,14 +5711,23 @@ theorem ecn_hold_clock_after_emit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {row row' : conn.Conn Bf Rn}
     {b : output.Built} {beforeClock now endSeq : U64}
     (run : output.Conn.sent bR bM eR eM row b now = ok row')
-    (post : SentPost lwB row row' b now endSeq)
+    (post : SentPost lwB row row' b now endSeq) (core : SentCorePreserved row row')
     (rtoLower : 1000 ≤ row.rtt.rto.val) (rtoUpper : row.rtt.rto.val ≤ 60000)
     (prior : EcnHoldClock row beforeClock) (clockMono : beforeClock.val ≤ now.val) :
     EcnHoldClock row' now := by
   obtain ⟨_, _, timer, _, _⟩ := sent_retransmit_timer bR bM eR eM now row row' b rtoLower run
-  intro held far
+  intro four live held far
+  have beforeFour := core.hasFourTuple_iff.mp four
+  have beforeLive : row.state ≠ .TimeWait := by
+    intro waiting
+    change row.incarnation.state = .TimeWait at waiting
+    rcases core.state_step with same | ⟨transition, _⟩ | ⟨transition, _⟩ | ⟨transition, _⟩
+    · exact live (same.trans waiting)
+    · rw [waiting] at transition; cases transition
+    · rw [waiting] at transition; cases transition
+    · rw [waiting] at transition; cases transition
   rcases timer with retained | allocated
-  · exact (prior (post.ecn_hold_le held) (retained.symm.trans far)).trans clockMono
+  · exact (prior beforeFour beforeLive (post.ecn_hold_le held) (retained.symm.trans far)).trans clockMono
   · change row'.timers.retransmit.val =
       min (now.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
     rw [far] at allocated
