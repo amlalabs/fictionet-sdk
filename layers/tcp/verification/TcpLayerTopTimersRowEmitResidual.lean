@@ -7998,7 +7998,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       · exfalso
         apply nonzero
         apply UScalar.eq_of_val_eq
-        rw [masked, bit] <;> rfl
+        rw [masked, bit]; rfl
       · rfl
   have hno_rst : seg.header.flags.rst = false := hrst_bit.trans hff.no_rst
   have hnet_eq : network inc.pair = some (rowNet row.ends.network) := by
