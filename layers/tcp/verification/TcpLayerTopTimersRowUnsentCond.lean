@@ -1616,7 +1616,8 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
       pending_reset_tracked := hCDue.pending_reset_tracked }
 
 /-- `RowRecords` (`RowRecovery`, `RowReads`, `RowPathCong`, `RowSackCong`) is invariant
-under the refusal cursor and resend-frontier update. -/
+under the refusal cursor update (a refused send keeps its timer-resend frontier,
+`lib.rs` `unsent_chosen`). -/
 theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -1631,7 +1632,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
         h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
         h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
         fun f => (h.1.deferred_origin f).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
-          (by simp) (by simp), h.1.una_since_far, h.1.flight_cover⟩,
+          (by simp) (by simp), h.1.una_since_far, h.1.flight_cover, h.1.resent_sync⟩,
        { ka_off_probes := h.2.1.ka_off_probes
          tw_probes_zero := h.2.1.tw_probes_zero
          ecn_off_quiet := h.2.1.ecn_off_quiet
@@ -1667,7 +1668,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
         h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
         h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
         fun f => (h.1.deferred_origin f).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
-          (by simp) (by simp), h.1.una_since_far, h.1.flight_cover⟩,
+          (by simp) (by simp), h.1.una_since_far, h.1.flight_cover, h.1.resent_sync⟩,
        { ka_off_probes := h.2.1.ka_off_probes
          tw_probes_zero := h.2.1.tw_probes_zero
          ecn_off_quiet := h.2.1.ecn_off_quiet
