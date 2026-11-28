@@ -2349,7 +2349,8 @@ def ListenSynAcceptFacts {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
     (∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n) ∧
     (∀ e ∈ entries inc.log, ListenEntryOk row.bound e) ∧
     inc.proto = [] ∧ entries inc'.log = entries inc.log ++ [.received rx more] ∧
-    inc'.proto = [.received rx]
+    inc'.proto = [.received rx] ∧
+    (row.now.val ≤ eff.val ∧ row'.now = eff)
 
 /-- The taken listener arrival carries the exact post-step witness for the
 selected record update. -/
@@ -2977,7 +2978,8 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
   refine ⟨s2, [.host he], cs', harr, hRel2, hAt, hOnTime_of_rows hrows',
     ⟨hreads', hrows', hnb', hdue'⟩, ?_⟩
   refine ⟨row', sg, ends, eff, ts_off, init, inc, inc', rx, more, hacc, finalCount, finalOther,
-    finalSelected, hcs_nm, by simp [cs', nm], ?_, hent_ok, hls.2.2.1, ?_, hproto'⟩
+    finalSelected, hcs_nm, by simp [cs', nm], ?_, hent_ok, hls.2.2.1, ?_, hproto',
+    ⟨Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le, hr'_now⟩⟩
   · intro n different named
     simp [cs', nm, different, named]
   · show entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _
