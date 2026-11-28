@@ -679,8 +679,8 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
           obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-          obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-          simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair] at h
+          obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+          simp only [uncurry_apply_pair] at h
           obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
           simp only [hrange, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -809,10 +809,12 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
         obtain ⟨i1, _, h⟩ := bind_ok_inv h
         obtain ⟨i2, _, h⟩ := bind_ok_inv h
-        obtain ⟨i3, _, h⟩ := bind_ok_inv h
-        simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair] at h
+        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+        simp only [uncurry_apply_pair] at h
         obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-        simp only [TcpLayerArrive.crossing_recovery_readback, bind_ok] at h
+        obtain ⟨s1', hs1', h⟩ := bind_ok_inv h
+        have hsend1' : s1'.incarnation.send = s1.incarnation.send := by
+          split at hs1' <;> rw [← ok_inj hs1']
         obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -835,7 +837,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           exact Nat.mod_eq_of_lt (by have := sg.window.hBounds; simp at this; omega)
         refine ⟨.process, ?_, by simp, by simp, by simp, fun _ =>
           ⟨rfl, rfl, hwv, fun hf' => absurd hf' (by simp [hackf]), fun _ =>
-            ⟨hst3, by show s3.incarnation.send.iss = c.incarnation.send.iss; rw [hsend3]; show s2.incarnation.send.iss = c.incarnation.send.iss; rw [hsend2, hsend1, hsend0],
+            ⟨hst3, by show s3.incarnation.send.iss = c.incarnation.send.iss; rw [hsend3]; show s2.incarnation.send.iss = c.incarnation.send.iss; rw [hsend2]; show s1'.incarnation.send.iss = c.incarnation.send.iss; rw [hsend1', hsend1, hsend0],
              by simp [TcpProtoSpec.demandedReply, TcpProtoSpec.Rx.seg, hphase, hackf]⟩⟩⟩
         unfold TcpProtoSpec.ActionOk
         rw [hecho_eq, hecho]
