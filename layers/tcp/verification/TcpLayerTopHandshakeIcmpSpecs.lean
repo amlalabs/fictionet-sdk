@@ -906,14 +906,34 @@ def PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop :=
 
 private def pathMtuLower {B E : Type} (row : conn.Conn B E)
     (pathMss sendMss mss : U64) (owes : Bool) : Result (conn.Conn B E) := do
-  let cg ← match row.state with
-    | .SynReceived => congestion.Congestion.lowered_before_data row.congestion mss
-    | _ => ok { row.congestion with mss := mss }
-  ok { row with
-    owes := owes
-    incarnation.agreed := { row.agreed with send_mss := sendMss }
-    incarnation.congestion := cg
-    incarnation.send_cold := { row.send_cold with path_mss := pathMss } }
+  let (st, syn) ←
+    match row.incarnation.state with
+    | .Closed => ok (conn.State.Closed, false)
+    | .Listen => ok (conn.State.Listen, false)
+    | .SynSent => ok (conn.State.SynSent, false)
+    | .SynReceived => ok (conn.State.SynReceived, true)
+    | .Established => ok (conn.State.Established, false)
+    | .FinWait1 => ok (conn.State.FinWait1, false)
+    | .FinWait2 => ok (conn.State.FinWait2, false)
+    | .CloseWait => ok (conn.State.CloseWait, false)
+    | .Closing => ok (conn.State.Closing, false)
+    | .LastAck => ok (conn.State.LastAck, false)
+    | .TimeWait => ok (conn.State.TimeWait, false)
+  if syn then
+    let cg ← congestion.Congestion.lowered_before_data row.congestion mss
+    ok { row with
+      owes := owes
+      incarnation.state := st
+      incarnation.agreed := { row.agreed with send_mss := sendMss }
+      incarnation.congestion := cg
+      incarnation.send_cold := { row.send_cold with path_mss := pathMss } }
+  else
+    ok { row with
+      owes := owes
+      incarnation.state := st
+      incarnation.agreed := { row.agreed with send_mss := sendMss }
+      incarnation.congestion := { row.congestion with mss := mss }
+      incarnation.send_cold := { row.send_cold with path_mss := pathMss } }
 
 def PathMtuWrite {B E : Type} (row after : conn.Conn B E) (room ip options : Nat) : Prop :=
   ∃ pmss smss cmss : U64, ∃ owes : Bool,
@@ -1033,8 +1053,10 @@ private theorem path_mtu_exact_with_floor {B E : Type}
             incarnation.congestion := { row.congestion with mss := mss, cwnd := cwnd },
             incarnation.send_cold := { row.send_cold with path_mss := pmss } } := by
           unfold pathMtuLower
-          rw [conn.Conn.state, syn]
-          simp only [lowered, bind_ok]
+          rw [syn]
+          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, lowered]
+          congr 1
+          simp [syn]
         rw [hrun]
         exact ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, mssReadback,
           hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, sameMss, how_m,
@@ -1046,8 +1068,10 @@ private theorem path_mtu_exact_with_floor {B E : Type}
             incarnation.congestion := { row.congestion with mss := mss },
             incarnation.send_cold := { row.send_cold with path_mss := pmss } } := by
           unfold pathMtuLower
-          rw [conn.Conn.state, syn]
-          simp only [bind_ok]
+          rw [syn]
+          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+          congr 1
+          simp [syn]
         rw [hrun]
         exact ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, mssReadback,
           hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, sameMss, how_m,
@@ -1133,50 +1157,20 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         { row with
           owes := b, incarnation.agreed := { row.agreed with send_mss := i4 },
           incarnation.send_cold := { row.send_cold with path_mss := i3 } }) ∧
-      (∀ b i4 m i3,
-        (do
-          let (st, syn) ←
-            match row.incarnation.state with
-            | .Closed => ok (conn.State.Closed, false)
-            | .Listen => ok (conn.State.Listen, false)
-            | .SynSent => ok (conn.State.SynSent, false)
-            | .SynReceived => ok (conn.State.SynReceived, true)
-            | .Established => ok (conn.State.Established, false)
-            | .FinWait1 => ok (conn.State.FinWait1, false)
-            | .FinWait2 => ok (conn.State.FinWait2, false)
-            | .CloseWait => ok (conn.State.CloseWait, false)
-            | .Closing => ok (conn.State.Closing, false)
-            | .LastAck => ok (conn.State.LastAck, false)
-            | .TimeWait => ok (conn.State.TimeWait, false)
-          if syn then
-            let cg ← congestion.Congestion.lowered_before_data row.incarnation.congestion m
-            ok { row with
-              incarnation := { row.incarnation with
-                state := st,
-                ends := { row.incarnation.ends with network := n },
-                agreed := { row.incarnation.agreed with send_mss := i4, stamps := s },
-                congestion := cg,
-                send_cold := { row.incarnation.send_cold with path_mss := i3 } },
-              owes := b }
-          else ok { row with
-            incarnation := { row.incarnation with
-              state := st,
-              ends := { row.incarnation.ends with network := n },
-              agreed := { row.incarnation.agreed with send_mss := i4, stamps := s },
-              congestion := { row.incarnation.congestion with mss := m },
-              send_cold := { row.incarnation.send_cold with path_mss := i3 } },
-            owes := b }) =
-          pathMtuLower row i3 i4 m b) := by
+      (∀ st b i4 cg i3, ({ row with
+          owes := b, incarnation.state := st, incarnation.ends := { row.ends with network := n },
+          incarnation.agreed := { row.agreed with send_mss := i4, stamps := s },
+          incarnation.congestion := cg,
+          incarnation.send_cold := { row.send_cold with path_mss := i3 } } : conn.Conn B E) =
+        { row with
+          owes := b, incarnation.state := st,
+          incarnation.agreed := { row.agreed with send_mss := i4 },
+          incarnation.congestion := cg,
+          incarnation.send_cold := { row.send_cold with path_mss := i3 } }) := by
     intro n s hn hs
     subst hn
     subst hs
-    refine ⟨rfl, fun _ _ _ => rfl, ?_⟩
-    intro b i4 m i3
-    unfold pathMtuLower
-    cases read : row.incarnation.state <;>
-      simp only [conn.Conn.state, read, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    all_goals try (congr 1; funext cg; congr 1; simp [read])
-    all_goals try (congr 1; simp [read])
+    exact ⟨rfl, fun _ _ _ => rfl, fun _ _ _ _ _ => rfl⟩
   cases hn : row.ends.network with
   | V6 a b =>
     cases hs : row.agreed.stamps with
