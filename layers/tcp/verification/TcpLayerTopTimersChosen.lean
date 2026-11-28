@@ -69,7 +69,9 @@ theorem arm_deferred_first_spec
               if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
               else row.incarnation.retrans.probe_since } }
         let rto ← conn.Conn.rto_ms iR iM eR eM armed
-        conn.Conn.set_retransmit iR iM eR eM armed (core.num.U64.saturating_add now rto)
+        let deadline := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
+          else core.num.U64.saturating_add now rto
+        conn.Conn.set_retransmit iR iM eR eM armed deadline
       else ok row := by
   unfold output.Conn.arm_deferred_first canArmDeferredFirst
   have keepHandoff (mark : conn.FirstHandoff) (eq : row.incarnation.retrans.first_handoff = mark) :
@@ -94,7 +96,8 @@ theorem arm_deferred_first_spec
               withClock _ state] <;>
             by_cases syn : row.incarnation.send.una.val = row.incarnation.send.iss.val <;>
             by_cases window : row.incarnation.send.window = 0#u64 <;>
-            simp [syn, window, bind_ok]
+            by_cases held : row.incarnation.ecn.timer_hold = true <;>
+            simp [syn, window, held, bind_ok]
         · simp [full, timer, mark, position, bind_ok, keepHandoff _ mark]
     · simp [full, timer]
   · simp [full]
@@ -183,7 +186,8 @@ theorem arm_deferred_first_fields {B E : Type}
                 if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
                 else row.incarnation.retrans.probe_since }
             incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } ∧
-          deadline.val = min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val ∧
+          deadline.val = (if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit.val
+            else min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val) ∧
           wake.val = min deadline.val
             (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val
               (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val)))) := by
@@ -204,14 +208,18 @@ theorem arm_deferred_first_fields {B E : Type}
         else row.incarnation.retrans.probe_since }
     let arming : conn.Conn B E := { row with incarnation.retrans := retrans }
     obtain ⟨rto, call, val⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM arming
-    let deadline := core.num.U64.saturating_add now rto
+    let deadline := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
+      else core.num.U64.saturating_add now rto
     obtain ⟨wake, settle, wakeEq⟩ := TcpLayerTopTimersTickRow.timers_settle_spec { row.incarnation.timers with retransmit := deadline }
-    have deadlineEq : deadline.val = min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val := by
+    have deadlineEq : deadline.val = (if row.incarnation.ecn.timer_hold then
+        row.incarnation.timers.retransmit.val else min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val) := by
       unfold deadline
-      rw [TcpLayerTopTimersTickRow.u64_sat_add_val, val]
-      change min (now.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val =
-        min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val
-      omega
+      cases held : row.incarnation.ecn.timer_hold
+      · simp only [held, Bool.false_eq_true, ↓reduceIte, TcpLayerTopTimersTickRow.u64_sat_add_val, val]
+        change min (now.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val =
+          min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val
+        omega
+      · simp only [held, ↓reduceIte]
     have done : conn.Conn.set_retransmit bR bM eR eM arming deadline =
         ok { arming with incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } := by
       unfold conn.Conn.set_retransmit
@@ -275,9 +283,7 @@ theorem first_deferred_event_readback (at_ : Usize) (row : conn.Conn Bf Rn)
 
 end DeferredLog
 
-/-- Arming the chosen first segment retains the old ECN state. If that
-state already held the timer and its previous deadline saturated, a later
-handoff with the same RTO keeps the deadline at FAR. -/
+/-- The first handoff preserves an existing saturated pacing deadline. -/
 theorem first_deferred_ecn_frame {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -285,7 +291,7 @@ theorem first_deferred_ecn_frame {B E : Type}
     (ready : canArmDeferredFirst row plan = true)
     (run : output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed) :
     (deferRow armed).incarnation.ecn = row.incarnation.ecn ∧
-      (row.now.val ≤ now.val → seq.FAR.val ≤ row.now.val + row.incarnation.rtt.rto.val →
+      (row.incarnation.ecn.timer_hold = true →
         (deferRow armed).incarnation.timers.retransmit = seq.FAR) := by
   have guards := ready
   simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at guards
@@ -295,34 +301,14 @@ theorem first_deferred_ecn_frame {B E : Type}
   rw [eq] at casesOfArm
   rcases casesOfArm with same | ⟨_, _, deadline, wake, fields, timer, _⟩
   · rw [same]
-    exact ⟨rfl, fun _ _ => noTimer⟩
+    exact ⟨rfl, fun _ => noTimer⟩
   · rw [fields]
-    refine ⟨rfl, fun monotone saturated => ?_⟩
+    refine ⟨rfl, fun held => ?_⟩
     change deadline = seq.FAR
     apply UScalar.eq_of_val_eq
-    rw [timer, Nat.min_eq_right]
-    omega
-
-/-- A well-formed live row cannot already hold a finite ECN delay when
-the first-deferred callback arms a previously stopped retransmission timer. -/
-theorem first_deferred_ecn_clear {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
-    (ready : canArmDeferredFirst row plan = true)
-    (run : output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed)
-    (heldFinite : row.incarnation.ecn.timer_hold = true →
-      row.incarnation.timers.retransmit ≠ seq.FAR) :
-    (deferRow armed).incarnation.ecn.timer_hold = false := by
-  have frame := (first_deferred_ecn_frame bR bM eR eM row armed plan now ready run).1
-  rw [frame]
-  have guards := ready
-  simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at guards
-  have noTimer : row.incarnation.timers.retransmit = seq.FAR := by tauto
-  exact Bool.eq_false_iff.mpr (fun hold => heldFinite hold noTimer)
+    simp only [timer, held, ↓reduceIte, noTimer]
 
 #print axioms first_deferred_ecn_frame
-#print axioms first_deferred_ecn_clear
 
 theorem stepped_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     (stepped s now).clock = effNow s now := by

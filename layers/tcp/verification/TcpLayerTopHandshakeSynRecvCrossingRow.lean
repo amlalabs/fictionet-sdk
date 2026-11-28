@@ -39,6 +39,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {a' : Agreed} {x : Rx} {m : RecvMore} {eff : U64} {k : Took}
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hHoldClock : EcnHoldClock row s.clock)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (F : RowFacts (bufLaw laws) row x eff k)
@@ -124,6 +125,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     live_no_reset := fun _ => hRows.live_no_reset at_ row hslot hcl
     live_no_close_report := fun _ => hRows.live_no_close_report at_ row hslot hcl
     est_fin_none := fun h => absurd (show row.state = .Established from h) (by rw [hst]; intro h; cases h)
+    est_recv_fin := fun h => absurd (show row.state = .Established from h) (by rw [hst]; intro h; cases h)
     rx_shift_eq := hRows.rx_shift_eq at_ row hslot
     retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
     syn_una_iss_sync := fun _ => hRows.syn_una_iss_sync at_ row hslot hft
@@ -189,7 +191,8 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl rfl)
     pending_reset_tracked := fun _ => rfl
     pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h
-    from_tw_clear := hfromtw }
+    from_tw_clear := hfromtw
+    ecn_hold_clock := hHoldClock.of_frame rfl id rfl hclk }
 
 #print axioms finalRow_procRowOk
 

@@ -148,7 +148,18 @@ def alive.Conn.zwp_acked
   then
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                retrans :=
+                  { self.incarnation.retrans with probe_since := seq.FAR }
+            }
+      }
   else
     let a ←
       if self.incarnation.retrans.probe_seen

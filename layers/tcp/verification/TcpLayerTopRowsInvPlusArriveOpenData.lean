@@ -70,7 +70,6 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
 open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
-open TcpLayerTopTimersTickResidual (TickRecordSoundResidual)
 open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps TcpLayerTopRowsInvPlusArrive
@@ -708,7 +707,10 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
             (old.deferred_origin four).idle_probe_sync four' una held o (by rw [hag, hlog, hdef_eq] at ho; exact ho) }
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
-        ⟨_, hlog⟩ }
+        ⟨_, hlog⟩
+      resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl Iff.rfl hag
+        (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
+        (fun _ => by rw [hsnd]) hno_ack }
 
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
@@ -800,6 +802,11 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
         rfl rfl hack_mono rfl
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
+      fw1_syn_cong := fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+        (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
+          simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
       rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl (Nat.le_refl _) }
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
@@ -1156,6 +1163,7 @@ theorem arrive_nonProcess_step_records
       live_no_reset := hRows.live_no_reset at_ row hslot
       live_no_close_report := hRows.live_no_close_report at_ row hslot
       est_fin_none := hRows.est_fin_none at_ row hslot
+      est_recv_fin := hRows.est_recv_fin at_ row hslot
       rx_shift_eq := hRows.rx_shift_eq at_ row hslot
       retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
       syn_una_iss_sync := hRows.syn_una_iss_sync at_ row hslot
@@ -1221,7 +1229,7 @@ theorem arrive_nonProcess_step_records
         rcases hdisj with hrd | hrt | hsat
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega))
+        · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
       zwp_armed := fun b0 hpw hbuf => by
         have hpw0 : peerAckWindow inc.agreed inc.proto = some (b0, 0) := by
           unfold peerAckWindow at hpw ⊢
@@ -1232,11 +1240,11 @@ theorem arrive_nonProcess_step_records
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hp)
           · exact Or.inr (Or.inr (Or.inl hrt))
-          · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega)))
+          · exact Or.inr (Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega))))
         · rcases hz2 hlt with hrd | hrt | hsat
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hrt)
-          · exact Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega))
+          · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
       fin_queued_progress := fun hfin => by
         rcases hDue.fin_queued_progress at_ row inc hact0 hfin with hrd | hbuf | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
@@ -1253,7 +1261,9 @@ theorem arrive_nonProcess_step_records
       pending_reset_tracked := fun hrst_ne =>
         howes_mono (hDue.pending_reset_tracked at_ row hslot hrst_ne)
       pending_report_pullable := fun hnot_np => absurd hmatch'.no_pending_obl hnot_np
-      from_tw_clear := hfrom_tw }
+      from_tw_clear := hfrom_tw
+      ecn_hold_clock := (hrel.clock_inv.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl
+        (by rw [hs'_clk]; omega) }
   exact arrive_process_step_records (rest := []) (urg := none) (cs' := cs') (inc' := inc') (row' := row')
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
     (fun _ he => by cases he) (fun _ _ he => by cases he) (fun _ h0 => by cases h0)
@@ -3507,10 +3517,6 @@ theorem openData_due_arrive_plus
     (hfin : hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0))
     (hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (tickRes : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      TickRecordSoundResidual laws cs at_ row (effNow s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
@@ -3545,8 +3551,6 @@ theorem openData_due_arrive_plus
   have hrel0 := H.toRel
   have hrows0 := rowsPlus0.1
   have hrec0 := rowsPlus0.2
-  have htickRes0 : TickRecordSoundResidual laws cs0 at_ row (effNow s now) :=
-    tickRes cs0 reads0 rowsPlus0
   -- 1. Unify `ce = true` (direct) and `ce = false` (`take_route` + `fold`) into a single start state.
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
   obtain ⟨start, startNow, startRel, startReads, startRowsPlus, startNb, startDue,
@@ -3633,8 +3637,7 @@ theorem openData_due_arrive_plus
   obtain ⟨closed, after1, cT0, events1, cs1, hstep, htick, frame, curSlot, isClosed, stateOf,
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTick, onTick⟩ :=
     peerFin_due_tick_plus startNow startRel startReads startRowsPlus startNb startDue startSlot hopen
-      hwakeStart (by rw [effEq]; exact htickRes0)
-      deferred
+      hwakeStart deferred
   let clockEvents1 : List (CallsEv Msg) := if startNow > start.clock then [.clockTick startNow.val] else []
   let fullEvents : List (CallsEv Msg) := prelude ++ (clockEvents1 ++ events1)
   have hnow1_t : (effNow start startNow).val = t := by
@@ -3919,11 +3922,7 @@ theorem arrive_openData_plus
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (hslot : SlotSome mem s slot row)
-    (hopen : IsOpenDataState row.state)
-    (tickCore : ∀ {cs : Nat → List (Inc Msg)},
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      TickRecordSoundResidual laws cs slot row (effNow s now)) :
+    (hopen : IsOpenDataState row.state) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   let hasFin : Bool := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   by_cases hq : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR)
@@ -3942,7 +3941,7 @@ theorem arrive_openData_plus
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind, hslot, rfl⟩
     have four : HasFourTuple row.state := by
-      cases hs : row.state <;> rw [hs] at hopen <;> first | trivial | exact (hopen : False).elim
+      cases hs : row.state <;> rw [hs] at hopen <;> trivial
     have live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait := by
       refine ⟨fun h0 => ?_, fun h0 => ?_, fun h0 => ?_⟩ <;> rw [h0] at hopen <;> exact hopen
     have unheldDeferred : SlotSome mem s slot row → ∀ inc,
@@ -3957,7 +3956,6 @@ theorem arrive_openData_plus
       H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hopen rfl hdue
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotal now H))
-      (fun _ reads rowsP => tickCore reads rowsP)
       (fun _ => deferred)
       (fun defDue _ _ =>
         TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus reads rowsPlus

@@ -1281,7 +1281,10 @@ theorem retransmit_timeout_clears_sack_rfc
          c.incarnation.agreed.ecn = conn.Ecn.On →
          c'.incarnation.ecn.cwr_owed = true ∧ c'.incarnation.ecn.reduced_until = c.incarnation.send.max)))) ∨
     (c.incarnation.send.max = c.incarnation.send.una ∧ c'.incarnation.state = c.incarnation.state ∧ c'.sacked = c.sacked ∧
-      c'.incarnation.karn = c.incarnation.karn ∧ c'.incarnation.ecn = c.incarnation.ecn ∧ c'.incarnation.resend = c.incarnation.resend ∧
+      c'.incarnation.karn = c.incarnation.karn ∧
+      c'.incarnation.ecn = { c.incarnation.ecn with reduced_until :=
+        if c.incarnation.send.max = c.incarnation.send.iss then c.incarnation.ecn.reduced_until
+        else c.incarnation.send.max } ∧ c'.incarnation.resend = c.incarnation.resend ∧
       c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.congestion = c.incarnation.congestion) := by
   unfold output.Conn.retransmit_timeout at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
@@ -1369,7 +1372,17 @@ theorem retransmit_timeout_clears_sack_rfc
         rw [← hc', ← hr5']
         exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · by_cases waiting : c.incarnation.send.max = c.incarnation.send.una
-    · simp only [waiting, ite_true, output.Conn.backoff_waiting_first] at h
+    · simp only [waiting, ↓reduceIte, output.Conn.backoff_waiting_first, uncurry_apply_pair] at h
+      obtain ⟨es, hes, h⟩ := bind_ok_inv h
+      have hes_eq : es = { c.incarnation.ecn with reduced_until :=
+          if c.incarnation.send.max = c.incarnation.send.iss then c.incarnation.ecn.reduced_until
+          else c.incarnation.send.max } := by
+        have heq : (c.incarnation.send.una = c.incarnation.send.iss) ↔
+            (c.incarnation.send.una.val = c.incarnation.send.iss.val) :=
+          ⟨congrArg UScalar.val, UScalar.eq_of_val_eq⟩
+        by_cases hmi : c.incarnation.send.una.val = c.incarnation.send.iss.val <;>
+          simp [waiting, heq, hmi] at hes ⊢ <;> exact hes.symm
+      subst hes_eq
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
@@ -1386,7 +1399,7 @@ theorem retransmit_timeout_clears_sack_rfc
       have he' := ok_inj he
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨p1, p2⟩, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨ag, cg, b3, ru, cc', _⟩, hcong, h⟩ := bind_ok_inv h
+      obtain ⟨⟨ag, cg, b3, cc', _⟩, hcong, h⟩ := bind_ok_inv h
       obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
       obtain ⟨rtt', -, h⟩ := bind_ok_inv h
@@ -1410,14 +1423,14 @@ theorem retransmit_timeout_clears_sack_rfc
       obtain ⟨⟨e1, b4⟩, hecn, hcong⟩ := bind_ok_inv hcong
       rw [hecn_on] at hecn
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn)
-      obtain ⟨⟨b5, i3⟩, hcw, hcong⟩ := bind_ok_inv hcong
+      obtain ⟨b5, hcw, hcong⟩ := bind_ok_inv hcong
       simp only [↓reduceIte] at hcw
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcw)
+      obtain rfl := ok_inj hcw
       obtain ⟨_, -, hcong⟩ := bind_ok_inv hcong
       obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
       have hpair := ok_inj hcong
       simp only [Prod.mk.injEq] at hpair
-      exact ⟨hpair.2.2.1.symm, hpair.2.2.2.1.symm⟩
+      exact ⟨hpair.2.2.1.symm, rfl⟩
 
 /-! ## 6. `tx_tos_ecn_rfc` (RFC 3168 §6.1.4) -/
 
@@ -1539,11 +1552,11 @@ theorem handle_ece_rfc
       (c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val →
         c'.incarnation.ecn.timer_hold = true ∧
         ∃ rto, conn.Conn.rto_ms iR iM eR eM c = ok rto ∧
-          (c.incarnation.timers.retransmit = seq.FAR ∨
+          ((c.incarnation.timers.retransmit = seq.FAR ∧ c.incarnation.ecn.timer_hold = false) ∨
             (core.num.U64.saturating_add c.now rto).val > c.incarnation.timers.retransmit.val →
             c'.incarnation.timers.retransmit = core.num.U64.saturating_add c.now rto ∧
             c'.incarnation.timers.wake.val ≤ c'.incarnation.timers.retransmit.val) ∧
-          (c.incarnation.timers.retransmit ≠ seq.FAR →
+          ((c.incarnation.timers.retransmit ≠ seq.FAR ∨ c.incarnation.ecn.timer_hold = true) →
             (core.num.U64.saturating_add c.now rto).val ≤ c.incarnation.timers.retransmit.val →
             c'.incarnation.timers = c.incarnation.timers)) ∧
       (c.incarnation.congestion.mss.val < c.incarnation.congestion.cwnd.val →
@@ -1590,11 +1603,11 @@ theorem handle_ece_rfc
         rw [rto_ms_congr_rtt iR iM eR eM c _ rfl]; exact hrto
       have hst : self1.ecn.cwr_owed = true ∧ self1.ecn.reduced_until = c.incarnation.send.max ∧
           self1.ecn.timer_hold = true ∧
-          ((c.incarnation.timers.retransmit = seq.FAR ∨
+          (((c.incarnation.timers.retransmit = seq.FAR ∧ c.incarnation.ecn.timer_hold = false) ∨
               (core.num.U64.saturating_add c.now rto).val > c.incarnation.timers.retransmit.val →
               self1.timers.retransmit = core.num.U64.saturating_add c.now rto ∧
               self1.timers.wake.val ≤ self1.timers.retransmit.val) ∧
-            (c.incarnation.timers.retransmit ≠ seq.FAR →
+            ((c.incarnation.timers.retransmit ≠ seq.FAR ∨ c.incarnation.ecn.timer_hold = true) →
               (core.num.U64.saturating_add c.now rto).val ≤ c.incarnation.timers.retransmit.val →
               self1.timers = c.incarnation.timers)) := by
         split at hself1
@@ -1602,18 +1615,22 @@ theorem handle_ece_rfc
           obtain ⟨t, ht_eq, hret, hwake⟩ := set_retransmit_spec iR iM eR eM _ _ _ hself1
           rw [ht_eq]
           refine ⟨rfl, rfl, rfl, fun _ => ⟨hret, by rw [hret]; exact hwake⟩, fun hnf hle => ?_⟩
-          simp only [Bool.or_eq_true, decide_eq_true_eq] at hcond
-          rcases hcond with hfar | hgt
-          · exact absurd hfar hnf
+          simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+            Bool.not_eq_true'] at hcond
+          rcases hcond with ⟨hfar, notHeld⟩ | hgt
+          · rcases hnf with finite | held
+            · exact (finite hfar).elim
+            · exact (notHeld held).elim
           · have : c.incarnation.timers.retransmit.val < (core.num.U64.saturating_add c.now rto).val := hgt
             omega
         · rename_i hcond
           have heq := ok_inj hself1
           subst heq
-          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcond
+          simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+            Bool.not_eq_true', not_or] at hcond
           refine ⟨rfl, rfl, rfl, fun hor => ?_, fun _ _ => rfl⟩
           rcases hor with hfar | hgt
-          · exact absurd hfar hcond.1
+          · exact (hcond.1 ⟨hfar.1, by simp [hfar.2]⟩).elim
           · exact absurd (show core.num.U64.saturating_add c.now rto > c.incarnation.timers.retransmit from hgt) hcond.2
       rw [hm]
       exact ⟨hst.1, hst.2.1, fun _ => ⟨hst.2.2.1, rto, hrto_c, hst.2.2.2.1, hst.2.2.2.2⟩, fun hgt => by omega⟩
@@ -2540,7 +2557,7 @@ private theorem take_text_ecn_eq
       rw [← (Prod.mk.inj (ok_inj h)).2]
       exact ⟨h2.1.trans h1.1, (by rw [h2.2]; exact h1.2)⟩
 
-/-- `arrive_text` keeps the ECN state of a row that was not reopened from TIME-WAIT. -/
+/-- Text processing preserves ECN on a row without a saved TIME-WAIT incarnation. -/
 theorem arrive_text_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

@@ -188,23 +188,7 @@ def Tcp.unsent_chosen
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            {
-              conn1
-                with
-                incarnation :=
-                  {
-                    conn1.incarnation
-                      with
-                      send_cold :=
-                        {
-                          conn1.incarnation.send_cold
-                            with
-                            timer_resent_end :=
-                              conn.incarnation.send_cold.timer_resent_end
-                        }
-                  }
-            }
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn1
         ok (row_mut_back (some conn2))
     let next ← row + 1#usize
     let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t

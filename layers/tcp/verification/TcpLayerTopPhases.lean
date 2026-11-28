@@ -12,11 +12,8 @@ import TcpLayerTopTimersBurstHost
 
 Builds `Phase1Handshake`, `Phase2Data`, `Phase3Close` and `Phase4Timers` from
 the checked producers, and takes each producer that is not yet checked as a
-named argument. `tcp_meets_rfc_of_producers` is an INTERMEDIATE theorem: it is
-`TcpLayerTopAssembly.tcp_meets_rfc_of_phases` with the four instances below
-plugged in. It is not the public theorem. The public `TcpLayerTop.tcp_meets_rfc`
-is its statement without the named arguments, and becomes a one-line
-application once each argument below has its producer.
+named argument. The top theorem is
+`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`.
 
 Supplied here by checked producers:
 
@@ -217,63 +214,9 @@ theorem phase_four_timers (prepare : PrepareStep mem laws config key) :
 
 end Phases
 
-/-! ## Intermediate assembly (not the public theorem) -/
-
-/-- INTERMEDIATE: the public statement of `TcpLayerTop.tcp_meets_rfc`, from the
-producers that are not yet checked, each a named argument (see the module
-comment for its producer). Once they land, the public theorem is this one
-applied to them. -/
-theorem tcp_meets_rfc_of_producers {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀))
-    (icmpArrive : IcmpArrive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (handshakeTransport : HandshakeTransport mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (openActive : OpenActive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (openPassive : OpenPassive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (dataArrive : DataArrive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (closeInputs : CloseInputs mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (prepare : PrepareStep mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
-    ∃ Rel,
-      Rel s₀ [] [] ∧
-      MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-          mem)
-        ({ call := fun s now q => do
-             let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
-             ok ((ans, out'), s')
-           admits := fun _ _ => True } :
-          Api (Tcp M Bf Rn Rw Ow)
-            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-            (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
-        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
-        TcpProtoSpec.HostCalls.tcpReading
-        TcpProtoSpec.maxIpPayload
-        TcpProtoSpec.HostCalls.tcpBack
-        (fun _ _ => True)
-        Rel :=
-  tcp_meets_rfc_of_phases mem hBuf hRuns hRows hOwed config arenas key s₀ start
-    (phase_one_handshake icmpArrive handshakeTransport openActive openPassive)
-    (phase_two_data dataArrive)
-    (phase_three_close closeInputs)
-    (phase_four_timers prepare)
-
 #print axioms phase_one_handshake
 #print axioms phase_two_data
 #print axioms phase_three_close
 #print axioms phase_four_timers
-#print axioms tcp_meets_rfc_of_producers
 
 end TcpLayerTopPhases

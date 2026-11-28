@@ -1044,7 +1044,9 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
       deferred_clock := fun hne => by
         rw [hsClk_val, hsClk_da]; exact Nat.le_trans (hclk.deferred_clock (hsClk_dm ▸ hne)) ht_ge
       row_now_le := fun i row hs => by
-        rw [hsClk_val]; exact Nat.le_trans (hclk.row_now_le i row ((hslot_iff i row).mp hs)) ht_ge }
+        rw [hsClk_val]; exact Nat.le_trans (hclk.row_now_le i row ((hslot_iff i row).mp hs)) ht_ge
+      row_ecn_hold_clock := fun i row hs =>
+        (hclk.row_ecn_hold_clock i row ((hslot_iff i row).mp hs)).clock_mono (hsClk_val.symm ▸ ht_ge) }
   have hq' : HostQueueInv mem laws sClk (l ++ [.clockTick t]) :=
     { owed_match := ⟨ost, host', by rw [hsClk_olen]; exact hlen_o,
         by rw [hsClk_owed, hsClk_olen, hsClk_ost]; exact hrep_o, hnod_o,
@@ -1112,6 +1114,7 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).mp hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).mp hs)
       est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).mp hs)
+      est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).mp hs)
       rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).mp hs)
       retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).mp hs)
       syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).mp hs)
@@ -1195,7 +1198,7 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
         rcases h2 with h2 | h2 | h2
         · exact Or.inl h2
         · exact Or.inr (Or.inl h2)
-        · exact Or.inr (Or.inr (by rw [hsClk_val]; omega))
+        · exact Or.inr (Or.inr (h2.clock_mono (by rw [hsClk_val]; omega)))
       zwp_armed := fun i row inc b hact hpw hpos => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed i row inc b ((hact_iff _ _ _).mp hact) hpw hpos
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1203,11 +1206,11 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
           · exact Or.inl h
           · exact Or.inr (Or.inl h)
           · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-          · exact Or.inr (Or.inr (Or.inr (by rw [hsClk_val]; omega)))
+          · exact Or.inr (Or.inr (Or.inr (h.clock_mono (by rw [hsClk_val]; omega))))
         · rcases h2 hlt with h | h | h
           · exact Or.inl h
           · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (by rw [hsClk_val]; omega))
+          · exact Or.inr (Or.inr (h.clock_mono (by rw [hsClk_val]; omega)))
       fin_queued_progress := fun i row inc hact hfq => by
         rcases hDue.fin_queued_progress i row inc ((hact_iff _ _ _).mp hact) hfq with h | h | h | h
         · exact Or.inl h

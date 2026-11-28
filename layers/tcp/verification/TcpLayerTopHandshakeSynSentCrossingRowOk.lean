@@ -250,6 +250,51 @@ theorem crossing_hrow {B E : Type}
 
 #print axioms crossing_hrow
 
+/-- The crossing keeps the native timer-resend frontier: `heard` and `agree`
+keep the send cold state, and the crossing row writes only the crossing marker
+of it. -/
+theorem crossing_resent_end {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    after.send_cold.timer_resent_end = row.send_cold.timer_resent_end := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
+      positive hshift
+  rw [harr] at harr'
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
+  have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree
+  obtain ⟨d, hd, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec bR bM eR eM
+    { ({ row with now := clock } : conn.Conn B E) with owes := true } clock
+  rw [hheard] at hd
+  obtain rfl := ok_inj hd
+  obtain ⟨-, fsend_cold, -⟩ := fr
+  cases hid : row.incarnation.idle with
+  | Off =>
+    have e := hoff hid
+    subst e
+    simp only [conn.Conn.send_cold] at *
+    simp [*]
+  | On =>
+    obtain ⟨tm, e, -⟩ := hon hid
+    subst e
+    simp only [conn.Conn.send_cold] at *
+    simp [*]
+
+#print axioms crossing_resent_end
+
 /-! ## The kept log reads -/
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc receiveState_none_of_noProc)

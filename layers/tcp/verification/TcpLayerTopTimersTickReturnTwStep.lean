@@ -78,7 +78,8 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
     (retry : SynRetryMatches (cs := cs) at_ row)
     (hr2 : R2Hit row now)
     (hno : IdleNoClose row now)
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ pre prev inc saved net y z my,
@@ -186,7 +187,8 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hnoProbe : saved.keep_alive_owed = .No)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold : ColdMaskSound (twOf rowI saved mask))
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     (TcpTopRel mem laws config key
@@ -546,7 +548,8 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (hnoProbe : saved.keep_alive_owed = .No)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold : ColdMaskSound (twOf rowI saved mask))
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     (TcpTopRel mem laws config key
@@ -590,7 +593,8 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hnoProbe : saved.keep_alive_owed = .No)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold : ColdMaskSound (twOf rowI saved mask))
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     TcpTopRel mem laws config key

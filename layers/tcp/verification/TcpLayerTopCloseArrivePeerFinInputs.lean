@@ -350,37 +350,6 @@ private theorem add_ok {ty : UScalarTy} (x y : UScalar ty) (h : x.val + y.val �
     ∃ z : UScalar ty, x + y = ok z ∧ z.val = x.val + y.val :=
   TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := x) (y := y) h)
 
-/-- An accepted segment lies in the receive window (`rxVerd`, RFC 9293 section 3.10.7.4). -/
-theorem rxInWin_of_accept {c : conn.Conn B E} {seg : Segment}
-    (hverd : rxVerd c seg = .accept) : rxInWin c seg = true := by
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · simp [rxVerd, h0] at hverd
-  have hrej : rxPawsRej c seg = false := by
-    cases h0 : rxPawsRej c seg
-    · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  cases h0 : rxInWin c seg
-  · simp [rxVerd, hmiss, hrej, h0] at hverd
-  · rfl
-
-/-- A segment let through by the zero-window allowance (`rxVerd = .outsideWindow`) lies outside
-the receive window. -/
-theorem rxInWin_of_outside {c : conn.Conn B E} {seg : Segment}
-    (hverd : rxVerd c seg = .outsideWindow) : rxInWin c seg = false := by
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · simp [rxVerd, h0] at hverd
-  have hrej : rxPawsRej c seg = false := by
-    cases h0 : rxPawsRej c seg
-    · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  cases h0 : rxInWin c seg
-  · rfl
-  · simp [rxVerd, hmiss, hrej, h0] at hverd
-
 /-- Helper: when `rxVerd c seg = .accept`, `arrive.acceptable` returns `true`. -/
 private theorem isAcc_true_of_accept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -561,7 +530,7 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
   obtain rfl := TcpLayerArrive.ok_inj hc6
   have hncl6 : ({ c5 with incarnation.ack_owed := true } : conn.Conn Bf Rn).state ≠ .Closed := by
     change c5.state ≠ .Closed; rw [hcw5]; intro h; cases h
-  obtain ⟨_, hc'shape, hc'owed⟩ := htail hncl6
+  obtain ⟨_, hc'shape, hc'owed, -⟩ := htail hncl6
   have hcw' : c'.state = .CloseWait := by rw [hc'shape]; exact hcw5
   have hrecv' : c'.recv = c.recv := by rw [hc'shape]; exact hrecv5
   have hrep' : c'.reports = c.reports := by rw [hc'shape]; exact hrep5
@@ -575,7 +544,7 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
       (by rw [hrecv']; exact env.next_lim)
   -- The duplicate FIN owes an ACK (`arrive_text_closeWait_fin`), accepted or let through by the
   -- zero-window allowance alike, so the tail raises `owes`.
-  have howes : c'.ack_owed = true ∧ c'.owes = true := hc'owed rfl
+  have howes : c'.ack_owed = true ∧ c'.owes = true := hc'owed (Or.inl rfl)
   obtain ⟨rs1, hrs1, _, hfd1, _⟩ := hmatch0.rcv_sync hft hnss
   rw [env.rcv] at hrs1
   obtain rfl := Option.some.inj hrs1
@@ -682,7 +651,7 @@ theorem peerFin_closeWait_dup_outside_ecn {M Bf Rn Rw Ow : Type}
   have hncl6 : ({ c5 with incarnation.ack_owed := true } : conn.Conn Bf Rn).state ≠ .Closed := by
     change c5.state ≠ .Closed; rw [hcw5]; intro h; cases h
   obtain ⟨_, hc'shape, -⟩ := htail hncl6
-  have hecn5 : c'.ecn = c5.ecn := by rw [hc'shape]; try rfl
+  have hecn5 : c'.ecn = c5.ecn := by rw [hc'shape]
   have hce0 : TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg false =
       TcpLayerTopDataGeneralGo.tailEcn c2 sg := by
     unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe
@@ -749,7 +718,7 @@ theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (_hverd : rxVerd c arv.segment = .accept)
     (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -830,7 +799,7 @@ theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
   obtain ⟨hcw', -, hrep', hbuf', -, htk, -, hends', -, -, -, -, -, -, -, -, -, hacc_owes⟩ :=
     peerFin_closeWait_dup_step (bts := bts) hRows hslot hmatch0 env offers hcw hrfin hseg hrst hsyn
       hack hfin hm hpass hgo hrun none
-  obtain ⟨hack', howes'⟩ := hacc_owes hverd
+  obtain ⟨hack', howes'⟩ := hacc_owes
   have hready : RowReadyOrDeferred c' := Or.inl howes'
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -1999,7 +1968,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
     obtain ⟨r0, r1, r2, r3, r4, r5, r6, r7, r8, rFast, rOpen⟩ := adv_entry_row
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
-      hest hiu hgo hlift hadv hrange.2 env.cold hsum hent
+      (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) hiu hgo hlift hadv hrange.2 env.cold hsum hent
     have hneu : ∀ e ∈ (headEs t optRtt none : List (Entry Msg)), TcpLayerTopDataGeneralGoAdvCong.Neutral e :=
       fun e he => (headEs_quiet3 t optRtt none e he).1.neutral
     have hents : entries (procInc inc (Entry.received x m :: headEs t optRtt none)).log =
@@ -2156,7 +2125,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside ⟨hlo, Nat.le_trans hle env.una_le_max⟩
-  rw [if_neg (Nat.not_lt.mpr hle)] at una2
+  rw [ite_eq_right (Nat.not_lt.mpr hle)] at una2
   obtain ⟨cg, hframe, -, -, hnodup, -⟩ :=
     same_ack_quiet_cong (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
@@ -2168,7 +2137,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
       (hest.imp id (fun h => Or.inr (Or.inl h))) hgo hlift hle hkept
-  obtain ⟨heq_c2, hcw_le⟩ := hnodup (fun _ => hnodup_cond)
+  obtain ⟨heq_c2, hcw_le⟩ := hnodup (fun _ _ => hnodup_cond)
   obtain ⟨hre_eq, hkeep_c2⟩ := hq2 hnodup_short
   have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl
   have hnew : acksNew inc.agreed inc.proto x = false := by

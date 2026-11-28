@@ -610,6 +610,7 @@ theorem rowsInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
       live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
       est_fin_none := fun i r hs => hrows.est_fin_none i r ((hslot_iff i r).mp hs)
+      est_recv_fin := fun i r hs => hrows.est_recv_fin i r ((hslot_iff i r).mp hs)
       rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
       retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
       syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
@@ -4260,10 +4261,10 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst { current with now := eff' } sg' bytes sack sackLen ce' =
               ok (reply', c'') := by rw [← hgen_eq]; exact hopen'
-        obtain ⟨hseq', hack', hflags', hwin', _, _, htext', hstamp'⟩ := F.sg_fields
+        obtain ⟨hseq', hack', hflags', hwin', hurg', _, htext', hstamp'⟩ := F.sg_fields
         have hsegRel' := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg' bytes wireSeg
           (netOf net) hrec_raw hseg_hdr (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
-          hseq' hack' hflags' hwin' htext' hstamp' F.text_limit
+          hseq' hack' hflags' hwin' hurg' htext' hstamp' F.text_limit
         have hrecvR' : Received (netSwap (netOf net)) input.bytes
             (.accept (arrOf src dst input wireSeg).arrival.segment) := by
           rw [inputBytes]; exact received_swap _ _ _ hrec_raw

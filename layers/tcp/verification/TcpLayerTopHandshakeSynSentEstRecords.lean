@@ -346,12 +346,35 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         at ho
       rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnp']
       exact (oldRec.deferred_origin fourC).syn_prefix_sync pre hpre o ho
+    have hrecA : after.congestion.recovery = .None := by
+      obtain ⟨c1, hc1, -, -, -, -, hc1rec, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec
+        smss c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) (by omega)
+      have heq := TcpLayerArrive.ok_inj (h.opened.symm.trans hc1)
+      show after.incarnation.congestion.recovery = .None
+      rw [h.congestion]
+      split
+      · show _ = _
+        rw [heq]; exact hc1rec
+      · rw [heq]; exact hc1rec
+    have resent : TcpLayerTopRowRecovery.ResentSync after (synAckInc inc a' x m rtt cg urg) :=
+      TcpLayerTopRowRecovery.ResentSync.of_idle (Nat.le_of_eq heqA.symm)
+        (by
+          show after.incarnation.send_cold.timer_resent_end.val ≤ after.incarnation.send.max.val
+          rw [h.send_cold, h.send]
+          exact (oldRec.resent_sync fourC).2.1)
+        (fun hm => absurd (congrArg UScalar.val hm) (by rw [hmaxA, hissA]; omega))
+        (by
+          rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
+            TcpLayerTopRowRecovery.timerResentPosition_append_quiet _ _ _ tailQ,
+            TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+          simp [hacksE])
+        (by rw [hrecA]; exact fun h0 => nomatch h0)
     refine
       { newreno_sync := ?_, limited_sync := ?_, retrans_origin_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_before := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, karn_after := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
-        flight_cover := ?_ }
+        flight_cover := ?_, resent_sync := resent }
     · intro _ _
       refine ⟨fun e he => ?_, fun he => ?_⟩
       · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hendNew] at he
@@ -473,11 +496,15 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rw [hstA]
           exact conn.State.noConfusion)
+        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
+          rw [hstA]
+          exact conn.State.noConfusion)
         synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
           rw [hstA]; rintro (e | e | e) <;> cases e)
         seat_reads := TcpLayerTopRowReads.seatReads_of_state
           ⟨(by rw [hstA]; intro e; cases e), notSR⟩
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSR
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_idle (Nat.le_of_eq heqA.symm) }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by

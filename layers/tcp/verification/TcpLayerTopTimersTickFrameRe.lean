@@ -212,7 +212,8 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
         rw [hup.deferred_mask] at hm
         rw [hup.deferred_at]
         exact Nat.le_trans (hci.deferred_clock hm) hclock
-      row_now_le := fun j r hs => (hall j r hs).row_now_le }
+      row_now_le := fun j r hs => (hall j r hs).row_now_le
+      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock }
   -- HostQueueInv.
   obtain ⟨ost, host, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState (l ++ es) = some ost := by
@@ -344,6 +345,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
       est_fin_none := fun j r hs => (hall j r hs).est_fin_none
+      est_recv_fin := fun j r hs => (hall j r hs).est_recv_fin
       rx_shift_eq := fun j r hs => (hall j r hs).rx_shift_eq
       retrans_limits_wf := fun j r hs => (hall j r hs).retrans_limits_wf
       syn_una_iss_sync := fun j r hs => (hall j r hs).syn_una_iss_sync

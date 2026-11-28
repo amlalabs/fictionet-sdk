@@ -41,6 +41,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   live_no_close_report : row'.state ≠ .Closed →
     row'.reports.close = conn.CloseReport.None
   est_fin_none : row'.state = .Established → row'.send.fin = .None
+  est_recv_fin : row'.state = .Established → row'.recv.fin = false
   rx_shift_eq : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
   retrans_limits_wf : row'.retrans.r2_syn_ms = 180000#u64
@@ -196,16 +197,16 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
     row'.send.una.val < row'.send.max.val ∧
     (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
+      RtoProgressClock row' s'.clock)
   zwp_armed : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
     0 < row'.send_buffer.len.val →
     (row'.send.una = row'.send.next →
       RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
         (row'.send.una.val < row'.send.max.val ∧ row'.timers.retransmit ≠ seq.FAR) ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val) ∧
+        RtoProgressClock row' s'.clock) ∧
     (row'.send.una.val < row'.send.next.val →
       RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
+        RtoProgressClock row' s'.clock)
   fin_queued_progress : row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨
@@ -227,5 +228,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.reports.pending = true ∧ s'.reports_owed = true
   -- RowsInv.reopen_saved_sync, at slot `at_`
   from_tw_clear : row'.reopen.from_tw = false
+  -- ClockInv.row_ecn_hold_clock, at slot `at_`
+  ecn_hold_clock : EcnHoldClock row' s'.clock
 
 end TcpLayerTopDataGeneralProcRow

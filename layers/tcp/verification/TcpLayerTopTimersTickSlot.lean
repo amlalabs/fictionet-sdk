@@ -40,6 +40,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (clk : U64) (ro ao : Bool)
     (i : Usize) (row : conn.Conn Bf Rn) : Prop where
   row_now_le : row.now.val ≤ clk.val
+  row_ecn_hold_clock : EcnHoldClock row clk
   reports_owed_sound : ro = false → row.reports.pending = false
   advice_owed_sound : ao = false → row.retrans.negative_advice_owed = false
   cold_mask_sound : ColdMaskSound row
@@ -47,6 +48,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   live_no_close_report : row.state ≠ .Closed →
     row.reports.close = conn.CloseReport.None
   est_fin_none : row.state = .Established → row.send.fin = .None
+  est_recv_fin : row.state = .Established → row.recv.fin = false
   rx_shift_eq :
     tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
@@ -228,17 +230,17 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
+      RtoProgressClock row clk)
   zwp_armed : ∀ inc b, ActiveAt laws cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →
     (row.send.una = row.send.next →
       RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
         (row.send.una.val < row.send.max.val ∧ row.timers.retransmit ≠ seq.FAR) ∨
-        seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val) ∧
+        RtoProgressClock row clk) ∧
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
+        RtoProgressClock row clk)
   fin_queued_progress : ∀ inc, ActiveAt laws cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
@@ -282,12 +284,14 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} (hs : SlotSome mem s i row) :
     SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i row where
   row_now_le := hci.row_now_le i row hs
+  row_ecn_hold_clock := hci.row_ecn_hold_clock i row hs
   reports_owed_sound := fun h => hq.reports_owed_sound h i row hs
   advice_owed_sound := fun h => hq.advice_owed_sound h i row hs
   cold_mask_sound := hRows.cold_mask_sound i row hs
   live_no_reset := hRows.live_no_reset i row hs
   live_no_close_report := hRows.live_no_close_report i row hs
   est_fin_none := hRows.est_fin_none i row hs
+  est_recv_fin := hRows.est_recv_fin i row hs
   rx_shift_eq := hRows.rx_shift_eq i row hs
   retrans_limits_wf := hRows.retrans_limits_wf i row hs
   syn_una_iss_sync := hRows.syn_una_iss_sync i row hs

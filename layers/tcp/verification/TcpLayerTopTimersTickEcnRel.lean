@@ -197,7 +197,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         obtain ⟨w, _, hw⟩ := TcpLayerTopTimersTickRow.timers_settle_spec r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := []) (cs' := cs)
           (inc' := inc) bR bM eR eM hB hftI
-          hunaI (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs) (by rw [hid]; exact hcs) rfl rfl rfl rfl
+          hunaI f9 (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs) (by rw [hid]; exact hcs) rfl rfl rfl rfl
           (fun _ => rfl) hmI.no_pending_obl
           (fun mask' heq => by
             rw [List.append_nil, hid]
@@ -303,7 +303,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         exact TcpLayerTopTimersTickShared.ev_time_le_of_recReads hrec
           (fun x hx ta hta => hci.host_time_le _ (TcpLayerTopRecoverable.mem_subLog hx) ta hta)
           inc hinc_mem
-      have hretI : rowI.timers.retransmit.val ≤ now.val := by rw [f15]; exact hbr.2.2.2.1.1
+      have hretI : rowI.timers.retransmit.val ≤ now.val ∧
+          rowI.timers.retransmit.val < seq.FAR.val := by
+        rw [f15]; exact hbr.2.2.2.1
       have noRetryI : earliestRtoPosition inc.agreed (entries inc.log) = none :=
         noRetry inc (by rw [hcs]; simp)
       obtain ⟨hok', hno'⟩ :=
@@ -351,7 +353,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       obtain ⟨w, _, hw⟩ := TcpLayerTopTimersTickRow.timers_settle_spec r2.timers
       have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0])
         (cs' := csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (inc := inc) (inc' := inc')
-        bR bM eR eM hB hftI hunaI (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
+        bR bM eR eM hB hftI hunaI f9 (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
         (by rw [hid]; simp [csSnoc, hinc']) rfl hpr rfl rfl
         (fun f => by
           rw [hinc', TcpLayerTopTimersTickEcnRfc.entries_extendLast]

@@ -184,6 +184,6 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       (by exact hopen) hrecv hack hcross
   | process hverd hflags hact hstep _ hcross =>
     exact hproc F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
-      wr hrw hnot env hcross hopen hce' hgen hverd hflags hact (by exact hstep)
+      wr hrw hnot env hcross hopen hce' hgen hverd hflags hact (by exact hstep) hsegrel
 
 end TcpLayerTopHandshakeSynRecvDispatchOutcome

@@ -107,7 +107,8 @@ private theorem after_ack_retransmit_frame (c : conn.Conn B E)
     {step : arrive.Step} {final : conn.Conn B E}
     (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final))
     (notClosed : final.state ≠ .Closed) (notWait : final.state ≠ .TimeWait) :
-    final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧ final.rtt = c.rtt := by
+    final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧ final.rtt = c.rtt ∧
+      final.ecn.timer_hold = c.ecn.timer_hold := by
   obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
   rw [run] at eq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
@@ -116,10 +117,10 @@ private theorem after_ack_retransmit_frame (c : conn.Conn B E)
     by_cases isWait : c.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : c.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl⟩
+      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl⟩
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]; exact ⟨rfl, rfl, rfl⟩
+        rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩
     · by_cases isClosing : c.state = .Closing
       · obtain ⟨_, tm, same, _⟩ := closing isClosing
         exact False.elim (notWait (by rw [same]))
@@ -127,9 +128,9 @@ private theorem after_ack_retransmit_frame (c : conn.Conn B E)
         · obtain ⟨_, same⟩ := last isLast
           exact False.elim (notClosed (by rw [same]))
         · rw [(other isWait isClosing isLast).2]
-          exact ⟨rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl⟩
   · rw [(normal fin).2]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `after_ack` never writes the RTT state. -/
 private theorem after_ack_rtt (c : conn.Conn B E)
@@ -187,8 +188,9 @@ private theorem after_ack_karn (c : conn.Conn B E)
 source test and the fresh congestion guard are both needed to start a loss. -/
 def AckDuplicateOutcome (before after : conn.Conn B E) (seg : arrive.Seg)
     (ack : U64) (ece : Bool) : Prop :=
-  let duplicate := (((ack = before.send.una) && (seg.text = 0#usize)) &&
-    (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)
+  let duplicate := ((((ack = before.send.una) && (seg.text = 0#usize)) &&
+    (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)
   after.karn.seq = before.karn.seq ∧ after.karn.sent_at = before.karn.sent_at ∧
   ((duplicate ≠ true ∨ ¬ DuplicateFirstGuard before seg.window) →
     after.karn.active = before.karn.active) ∧
@@ -371,7 +373,8 @@ private theorem ack_stage_spec
       arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on
      else do
       let b5 ← arrive.has seg.flags arrive.FIN
-      if (((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b5)) && (self2.send.max > self2.send.una) then
+      if ((((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b5)) &&
+          (self2.send.max > self2.send.una)) && (self2.send.una > self2.send.iss) then
         arrive.Conn.duplicate iR iM eR eM self2 seg.window ece_on newSack
       else ok self2) = ok self3 ∧
     ColdMaskSound self3 ∧
@@ -432,7 +435,8 @@ private theorem ack_stage_spec
       self3.timers = tm2 ∧ self3.rtt = c.rtt ∧ self3.reopen = c.reopen ∧
       self3.retrans = c.retrans ∧ self3.outstanding_since = c.outstanding_since ∧
       self3.keep_alive_at = c.keep_alive_at ∧ self3.user_timeout_at = c.user_timeout_at ∧
-      self3.send_cold.urgent_active = c.send_cold.urgent_active) ∧
+      self3.send_cold.urgent_active = c.send_cold.urgent_active ∧
+      self3.ecn.timer_hold = ecn2.timer_hold) ∧
     (¬ c.send.una.val < ack.val → AckDuplicateOutcome self2 self3 seg ack ece_on) ∧
     (c.send.una.val < ack.val → ack = c.send.max →
       (self2.ecn.timer_hold = true ∨ self3.ecn.timer_hold = true) →
@@ -485,19 +489,22 @@ private theorem ack_stage_spec
     have held : self2.ecn.timer_hold = true :=
       hold.elim id (fun after => (congrArg conn.EcnState.timer_hold h_ecn3).symm.trans after)
     rcases timer full held with
-      ⟨_, _, deadline⟩ | allocated
+      ⟨_, deadline⟩ | allocated
     · exact deadline
     · rw [allocated]
   · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = false := by
       simp only [self2, self1, c0, Bool.and_eq_false_iff, decide_eq_false_iff_not]
       exact Or.inl hadv
     simp only [hcond, Bool.false_eq_true, ↓reduceIte, arrive_has_spec, bind_ok]
-    by_cases hdup : (((ack = self2.send.una) && (seg.text = 0#usize)) &&
-        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)
+    by_cases hdup : ((((ack = self2.send.una) && (seg.text = 0#usize)) &&
+        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
+        (self2.send.una > self2.send.iss)
     · have hlt_m : self2.send.una.val < self2.send.max.val := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hdup; exact hdup.2
+        have guard := hdup
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at guard
+        exact guard.1.2
       obtain ⟨cm3, rs3, cg3, ka3, ecn3, sc3, cb3, hdup_run, hwf3, hdef3, hcms3,
-        he3_1, he3_2, _, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap⟩ :=
+        he3_1, he3_2, he3_hold, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap⟩ :=
         duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window ece_on newSack hcms2 hsk1_inv
           (by change seq.CYCLE.val ≤ c.send.una.val; omega) hlt_m hmax_lim hwf2
       refine ⟨{ self2 with
@@ -513,7 +520,7 @@ private theorem ack_stage_spec
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         hu3, hpm3, htba3, htb3, hto3, he3_1.trans he2_1, he3_2.trans he2_2, h2_persist, h2_ack, h2_tw, rfl, h2_wake,
         rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl,
-        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hua3⟩, ?_, fun advancing => (hadv advancing).elim, rfl⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hua3, he3_hold⟩, ?_, fun advancing => (hadv advancing).elim, rfl⟩
       intro _
       dsimp only [AckDuplicateOutcome]
       refine ⟨rfl, rfl, ?_, fun _ guard => fresh guard, fun _ guard capped => cap guard capped⟩
@@ -528,7 +535,7 @@ private theorem ack_stage_spec
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, he2_1, he2_2, h2_persist, h2_ack, h2_tw, rfl, h2_wake,
         rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl,
-        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, fun advancing => (hadv advancing).elim, rfl⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, fun advancing => (hadv advancing).elim, rfl⟩
       intro _
       dsimp only [AckDuplicateOutcome]
       exact ⟨rfl, rfl, fun _ => rfl, fun impossible _ => False.elim (hdup impossible),
@@ -557,10 +564,15 @@ private theorem advancing_ack_stage_spec
     (flight : row.send.max.val - row.send.una.val < 2 ^ UScalarTy.Usize.numBits)
     (advancing : row.send.una.val < ack.val) :
     (ack.val < row.send.max.val → next.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ next.now.val + max 1000 next.rtt.rto.val) ∧
+      seq.FAR.val ≤ next.now.val + max 1000 next.rtt.rto.val ∨
+      (next.ecn.timer_hold = true ∧ row.ecn.timer_hold = true ∧
+        next.timers.retransmit = row.timers.retransmit)) ∧
     AckAdvancingKarn row next ack ∧
     (row.send.iss.val < row.send.una.val →
-      AckRttObservation iR iM eR eM row seg.stamps ack next.rtt valid) := by
+      AckRttObservation iR iM eR eM row seg.stamps ack next.rtt valid) ∧
+    (next.ecn.timer_hold = true → next.timers.retransmit = seq.FAR →
+      (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
+        seq.FAR.val ≤ next.now.val + max 1000 next.rtt.rto.val) := by
   have copied : min ack.val (match row.send.fin with
         | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
       max row.send.una.val (row.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits := by
@@ -571,12 +583,12 @@ private theorem advancing_ack_stage_spec
   have chosen : ((row.send.una < ack) && (ack <= row.send.max)) = true := by
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨advancing, ackMax⟩
-  obtain ⟨actual, actualRun, armed, seqEq, sentEq, active, observed⟩ := advance_una_inner_retransmit_karn
+  obtain ⟨actual, actualRun, armed, seqEq, sentEq, active, observed, holdSource⟩ := advance_una_inner_retransmit_karn
     iR iM eR eM lwB lwE row ack seg.stamps ece mask ring sack issLo issHi una advancing ackMax
     maxLim congestion valid bounded copied
   simp only [chosen, ↓reduceIte, actualRun] at run
   obtain rfl := TcpLayerArrive.ok_inj run
-  exact ⟨armed, ⟨seqEq, sentEq, active⟩, observed⟩
+  exact ⟨armed, ⟨seqEq, sentEq, active⟩, observed, holdSource⟩
 
 /-- An active Karn marker an advancing ACK does not cover stays active with Timestamps off
 (RFC 6298 section 3: no sample is taken before the timed segment is acknowledged). -/
@@ -786,6 +798,7 @@ private theorem accept_ack_stage_core
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -901,11 +914,12 @@ private theorem accept_ack_stage_core
                 max c.send.una.val (c.send.iss.val + 1)) + k)) ∧
         (¬ c.send.una.val < ack.val → r.send_buffer = c.send_buffer)) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
-        r.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ r.now.val + max 1000 r.rtt.rto.val) ∧
+        AckRtoArmed c r) ∧
       AckProbeAnswer c r ∧
       (c.send.una.val < ack.val → AckKarnKept c r ack) ∧
       (c.send.una.val < ack.val → AckAdvancingKarn c r ack) ∧
-      r.recv_buffer = c.recv_buffer ∧ r.early = c.early := by
+      r.recv_buffer = c.recv_buffer ∧ r.early = c.early ∧
+      AckHoldSource c r := by
     have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
     have hw_lt : seg.window.val < 65536 := by
       have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
@@ -985,7 +999,7 @@ private theorem accept_ack_stage_core
       · obtain ⟨cm2, tm2, cg2, ecn2, cb2, hhe, hwf2, hdef2, hcms2, hack2, htw2, hpersist, hidle2,
           hrt2, hwake2, he1, he2, hdeadline, hframe⟩ := handle_ece_total_frame_spec iR iM eR eM self1 hwf
         exact ⟨cm2, tm2, cg2, ecn2, cb2, by simp only [he, ↓reduceIte, hhe],
-          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist, hack2, htw2, hwake2, hidle2, hrt2, hdeadline, hframe,
+          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist, hack2, htw2, hwake2, hidle2, hrt2, (fun finite => hdeadline (Or.inl finite)), hframe,
           fun off => absurd (he.symm.trans off) (by decide)⟩
       · exact ⟨cm1, c.timers, c.congestion, c.ecn, c.cc.cubic,
           by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl, rfl, rfl, rfl,
@@ -1071,7 +1085,8 @@ private theorem accept_ack_stage_core
             (pa4 = self3.probe_answered ∨
               (pa4 = conn.Answered.Yes ∧ self3.retrans.probe_seen = true)))) ∧
         (¬ self3.send.iss.val < self3.send.una.val →
-          ret4 = self3.retrans ∧ os4 = self3.outstanding_since) := by
+          ret4.una_since = self3.retrans.una_since ∧
+          ret4.r1_advised = self3.retrans.r1_advised ∧ os4 = self3.outstanding_since) := by
       by_cases huw : (self2.send.una <= ack) && (ack <= self3.send.max)
       · obtain ⟨i2, hi2, _⟩ := ok_of_spec (lift_seq_spec self3.recv.next seg.seq (by rw [h3_rcv]; omega))
         have hle : c.send.una.val ≤ ack.val := by
@@ -1093,7 +1108,7 @@ private theorem accept_ack_stage_core
           refine ⟨offered, i2, ack, self3.cold_mask, self3.probe_answered, self3.outstanding_since,
             self3.retrans, by simp only [huw, ↓reduceIte, hi2, bind_ok, hk]; rfl,
             fun _ => ⟨i2, hi2', fun _ => ⟨hoff_eq, rfl, rfl⟩, fun hf => ?_⟩,
-            fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+            fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
           rw [hwl1, hwl2] at hnew
           rw [hnew] at hf; cases hf
         · simp only [hnew, Bool.false_eq_true, ↓reduceIte] at hc4
@@ -1110,7 +1125,7 @@ private theorem accept_ack_stage_core
               by simp only [huw, ↓reduceIte, hi2, bind_ok, hkept hk]; rfl,
               fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                 fun _ => ⟨by simp only [hkc.1, hkc.2, and_self, ↓reduceIte]; rw [h3_win], h3_wl1, h3_wl2⟩⟩,
-              fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+              fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
           · have hkc : ¬ (c.send.wl1 = i2 ∧ c.send.wl2 = ack) := fun h => hk ⟨hwl1 ▸ h.1, hwl2 ▸ h.2⟩
             obtain ⟨w, hwv, hnz, hz⟩ := hshr hk
             have hwv' : w.val = c.send.window.val - (ack.val - c.send.una.val) := by
@@ -1141,18 +1156,18 @@ private theorem accept_ack_stage_core
                     { s3_rx with incarnation.send := { s3_rx.send with window := w } }
                     (Nat.le_of_not_gt acked)
                 refine ⟨w, self3.send.wl1, self3.send.wl2, cm, self3.probe_answered,
-                  self3.outstanding_since, self3.retrans,
+                  self3.outstanding_since, { self3.retrans with probe_since := seq.FAR },
                   by simp only [huw, ↓reduceIte, hi2, bind_ok, hz hw0, hzwp]; rfl,
                   fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                     fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2⟩⟩,
                   fun h => absurd hle (by omega),
-                  Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, id, Or.inl rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+                  Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, id, Or.inl rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
             · refine ⟨w, self3.send.wl1, self3.send.wl2, self3.cold_mask,
                 self3.probe_answered, self3.outstanding_since, self3.retrans,
                 by simp only [huw, ↓reduceIte, hi2, bind_ok, hnz hw0]; rfl,
                 fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                   fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2⟩⟩,
-                fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+                fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
       · have hnot : ¬ c.send.una.val ≤ ack.val := by
           intro hle
           apply huw
@@ -1163,7 +1178,7 @@ private theorem accept_ack_stage_core
         exact ⟨self3.send.window, self3.send.wl1, self3.send.wl2, self3.cold_mask,
           self3.probe_answered, self3.outstanding_since, self3.retrans,
           by simp only [huw, Bool.false_eq_true, ↓reduceIte]; rfl,
-          fun h => absurd h hnot, fun _ => ⟨h3_win, h3_wl1, h3_wl2⟩, Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+          fun h => absurd h hnot, fun _ => ⟨h3_win, h3_wl1, h3_wl2⟩, Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
     obtain ⟨w4, wl1_4, wl2_4, cm4, pa4, os4, ret4, hs4_ok, h4_upd, h4_low, h4_zwp, ret4_before_syn⟩ := hs4
     let self4 : conn.Conn B E := { s3_rx with
       incarnation.send := { self3.send with window := w4, wl1 := wl1_4, wl2 := wl2_4 },
@@ -1182,8 +1197,7 @@ private theorem accept_ack_stage_core
         (ret5.probe_since = self3.retrans.probe_since ∨ ret5.probe_since = seq.FAR) ∧
         (os5 = self3.outstanding_since ∨ os5 = c.now) ∧
         (ret5.r1_advised = true → self3.retrans.r1_advised = true) ∧
-        (self4.send.iss.val < self4.send.una.val →
-          (self3.send.window = 0#u64 ∨ w4 = 0#u64) → ret5.probe_since = seq.FAR) ∧
+        ((self3.send.window = 0#u64 ∨ w4 = 0#u64) → ret5.probe_since = seq.FAR) ∧
         (pa5 = self3.probe_answered ∨ (pa5 = conn.Answered.Yes ∧ c.retrans.probe_seen = true)) ∧
         (self4.send.iss.val < self4.send.una.val →
           w4 = 0#u64 → c.retrans.probe_seen = true → pa5 = conn.Answered.Yes) := by
@@ -1215,7 +1229,7 @@ private theorem accept_ack_stage_core
               r1_advised := false },
             by simp only [hz, ↓reduceIte, hzwp], hdef5.trans (hdef4.trans h3_def), hcms5,
             hret4.1, hret4.2.1, hret4.2.2, Or.inr h3_now, Or.inr rfl, Or.inr h3_now,
-            (fun h => by cases h), fun _ _ => rfl, ?_, ?_⟩
+            (fun h => by cases h), fun _ => rfl, ?_, ?_⟩
           · have hseen4 : self4.retrans.probe_seen = c.retrans.probe_seen := hret4.2.1
             cases hc : c.retrans.probe_seen
             · rw [hseen4, hc]
@@ -1231,13 +1245,13 @@ private theorem accept_ack_stage_core
             simp
         · obtain ⟨cm5, hzwp, hdef5, hcms5⟩ :=
             zwp_acked_before_syn_ack iR iM eR eM self4 (Nat.le_of_not_gt acked)
-          have ⟨ret4_eq, os4_kept⟩ := ret4_before_syn acked
-          exact ⟨cm5, pa4, os4, ret4, by simp only [hz, ↓reduceIte, hzwp],
+          obtain ⟨unaKept, r1Kept, osKept⟩ := ret4_before_syn acked
+          exact ⟨cm5, pa4, os4, { ret4 with probe_since := seq.FAR },
+            by simp only [hz, ↓reduceIte, hzwp]; rfl,
             hdef5.trans (hdef4.trans h3_def), hcms5, hret4.1, hret4.2.1, hret4.2.2,
-            Or.inl (congrArg conn.RetransLimits.una_since ret4_eq),
-            Or.inl (congrArg conn.RetransLimits.probe_since ret4_eq), Or.inl os4_kept,
-            by rw [ret4_eq]; exact id, fun h => (acked h).elim, hpa4,
-            fun h => (acked h).elim⟩
+            Or.inl unaKept, Or.inr rfl, Or.inl osKept,
+            by change ret4.r1_advised = true → _; rw [r1Kept]; exact id,
+            fun _ => rfl, hpa4, fun h => (acked h).elim⟩
       · have hw4_nz : self4.send.window ≠ 0#u64 := by
           simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hz; exact hz.2
         rcases h4_zwp with ⟨e1, e2, e3, e4⟩ | ⟨hw0, -⟩
@@ -1248,7 +1262,7 @@ private theorem accept_ack_stage_core
           exact ⟨self3.cold_mask, self3.probe_answered, self4.outstanding_since, self3.retrans,
             by simp only [hz, Bool.false_eq_true, ↓reduceIte]; rfl,
             h3_def, hcms4, h3_r2sm, h3_ps, h3_nao, Or.inl rfl, Or.inl rfl, Or.inl rfl,
-            id, fun _ h => (hz (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact h)).elim,
+            id, fun h => (hz (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact h)).elim,
             Or.inl rfl, fun _ h => absurd h hw4_nz⟩
         · exact absurd hw0 hw4_nz
     obtain ⟨cm5, pa5, os5, ret5, hs5_ok, h5_def, h5_cms, h5_r2sm, h5_ps, h5_nao,
@@ -1292,8 +1306,9 @@ private theorem accept_ack_stage_core
     let self6 : conn.Conn B E := { self5 with incarnation.timers := tm6, incarnation.keep_alive_at := ka6, incarnation.user_timeout_at := ut6 }
     have recvStorage : self6.recv_buffer = c.recv_buffer ∧ self6.early = c.early := by
       exact TcpLayerArrive.una_step_receive_storage iR iM eR eM self2 seg ack _
-        (fun fin => (((ack = self2.send.una) && (seg.text = 0#usize)) && !fin) &&
-          (self2.send.max > self2.send.una)) ece_on learned acked hs3_ok
+        (fun fin => ((((ack = self2.send.una) && (seg.text = 0#usize)) && !fin) &&
+          (self2.send.max > self2.send.una)) && (self2.send.una > self2.send.iss))
+        ece_on learned acked hs3_ok
     -- Step 7: after_ack
     obtain ⟨step, c', haa, hna, hfa⟩ := after_ack_spec iR iM eR eM self6
     have hrun_all : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') := by
@@ -1386,7 +1401,7 @@ private theorem accept_ack_stage_core
           self6.user_timeout_at = userTimeoutVal self6 ∧
           self6.timers.idle.val = min (keepAliveVal self6).val (userTimeoutVal self6).val) := by
       intro hnadv
-      obtain ⟨s_tm, s_rtt, s_ro, s_ret, s_os, s_ka, s_ut, s_urg⟩ := h3_same hnadv
+      obtain ⟨s_tm, s_rtt, s_ro, s_ret, s_os, s_ka, s_ut, s_urg, _⟩ := h3_same hnadv
       have hid5 : self5.idle = c.idle := h3_id
       refine ⟨s_rtt, s_ro, ⟨h3_scu, keptActive.trans s_urg⟩, ?_, ?_, ?_, ?_, fun hoff => ?_, fun hon => ?_⟩
       · change (tm6.retransmit = _ ∨ tm6.retransmit = _) ∧
@@ -1416,7 +1431,7 @@ private theorem accept_ack_stage_core
       exact h3_duplicate hnadv
     have advancingObservation (data : c.send.iss.val < c.send.una.val) (adv : c.send.una.val < ack.val) :
         AckAdvancingKarn c self6 ack ∧ AckRttObservation iR iM eR eM c seg.stamps ack self6.rtt hvalid :=
-      ⟨(advanceStage adv).2.1, (advanceStage adv).2.2 data⟩
+      ⟨(advanceStage adv).2.1, (advanceStage adv).2.2.1 data⟩
     have fullHeldDeadline (adv : c.send.una.val < ack.val) (full : ack = c.send.max)
         (hold : (ece_on = false ∧ c.ecn.timer_hold = true) ∨ self6.ecn.timer_hold = true) :
         (core.num.U64.saturating_add self6.now (connRtoU64 self6)).val ≤ self6.timers.retransmit.val := by
@@ -1483,10 +1498,7 @@ private theorem accept_ack_stage_core
           rw [u]; exact t_ut
       · intro hw
         show ret5.probe_since = seq.FAR
-        apply h5_probe _ (Or.inr hw)
-        change self3.send.iss.val < self3.send.una.val
-        rw [h3_iss, h3_una, if_pos adv]
-        omega
+        exact h5_probe (Or.inr hw)
     have hfa' (acked : (match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false) = true) :
@@ -1497,13 +1509,54 @@ private theorem accept_ack_stage_core
       | None => simp [hf] at h1
       | Queued => simp [hf] at h1
       | Sent at' => simpa [hf] using h1
+    have eceHoldSource (held : self2.ecn.timer_hold = true) (far : self2.timers.retransmit = seq.FAR) :
+        EcnHoldSource c := by
+      by_cases seen : ece_on
+      · have ece : arrive.Conn.handle_ece iR iM eR eM self1 = ok self2 := by
+          simpa only [seen, ↓reduceIte] using hs2_ok
+        have hwf1 : CongestionWf self1.congestion self1.cc.cubic := hwf
+        rcases handle_ece_hold_source ece hwf1 held far with ⟨h1, h2⟩ | h3
+        · exact Or.inl ⟨h1, h2⟩
+        · right
+          have hnow : self1.now = c.now := rfl
+          have hrto : self1.rtt.rto = c.rtt.rto := rfl
+          change core.num.U64.saturating_add self1.now
+            (if self1.rtt.rto > UScalar.cast .U128 seq.FAR then seq.FAR else UScalar.cast .U64 self1.rtt.rto) = seq.FAR at h3
+          rw [hnow, hrto] at h3
+          exact h3
+      · obtain ⟨timer, state⟩ := h2_off (Bool.eq_false_iff.mpr seen)
+        change ecn2.timer_hold = true at held
+        change tm2.retransmit = seq.FAR at far
+        have sameDeadline := congrArg conn.Timers.retransmit timer
+        exact Or.inl ⟨by rw [← state]; exact held, sameDeadline.symm.trans far⟩
     have stageArmed (adv : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val) :
-        self6.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ self6.now.val + max 1000 self6.rtt.rto.val := by
+        AckRtoArmed c self6 := by
+      unfold AckRtoArmed
       change tm6.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ self3.now.val + max 1000 self3.rtt.rto.val
+        seq.FAR.val ≤ acked.now.val + max 1000 acked.rtt.rto.val ∨
+        (acked.ecn.timer_hold = true ∧ EcnHoldSource c)
       rw [h6_rt]
-      exact (advanceStage adv).1 notFull
+      change acked.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ acked.now.val + max 1000 acked.rtt.rto.val ∨
+        (acked.ecn.timer_hold = true ∧ EcnHoldSource c)
+      by_cases far : acked.timers.retransmit = seq.FAR
+      · rcases ((advanceStage adv).1 notFull).resolve_left (fun finite => finite far)
+          with allocated | ⟨held, oldHeld, kept⟩
+        · exact Or.inr (Or.inl allocated)
+        · exact Or.inr (Or.inr ⟨held, eceHoldSource oldHeld (kept.symm.trans far)⟩)
+      · exact Or.inl far
+    have stageHold : AckHoldSource c self6 := by
+      unfold AckHoldSource
+      change acked.ecn.timer_hold = true → tm6.retransmit = seq.FAR →
+        EcnHoldSource c ∨ seq.FAR.val ≤ acked.now.val + max 1000 acked.rtt.rto.val
+      rw [h6_rt]
+      intro held far
+      by_cases adv : c.send.una.val < ack.val
+      · have source := (advanceStage adv).2.2.2 held far
+        exact source.imp (fun ⟨oldHeld, oldFar⟩ => eceHoldSource oldHeld oldFar) id
+      · obtain ⟨s_tm, _, _, _, _, _, _, _, s_hold⟩ := h3_same adv
+        exact Or.inl (eceHoldSource (s_hold.symm.trans held)
+          ((congrArg conn.Timers.retransmit s_tm).symm.trans far))
     have stageProbe : AckProbeAnswer c self6 := by
       refine ⟨?_, fun acked hw hs => h5_zero acked hw hs⟩
       rcases h5_pa with h | h
@@ -1527,7 +1580,7 @@ private theorem accept_ack_stage_core
         hvalid hbound hflight_usize adv
     exact ⟨step, c', self6, ⟨hrun_all, h3_st, h3_now, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
       basePersist, ⟨baseTw, h3_twf, baseWake⟩, sameAck,
-      (fun hnadv => ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, h2_frame,
+      (fun hnadv => ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, rfl, h2_frame,
         duplicateAfter hnadv⟩),
       advancingObservation, fullHeldDeadline, advancingTimers,
       fun unacked => hna (hna' unacked), fun acked waiting => (hfa (hfa' acked)).1 (h3_st.trans waiting),
@@ -1542,7 +1595,8 @@ private theorem accept_ack_stage_core
       h3_e1, h3_e2, rfl, rfl,
       ⟨fun hle => h4_upd hle, fun hlt => h4_low hlt, fun hadv => h3_buf_adv hadv,
         fun hn => h3_buf_keep hn⟩,
-      stageArmed, stageProbe, stageKept, fun adv => (advanceStage adv).2.1, recvStorage⟩
+      stageArmed, stageProbe, stageKept, fun adv => (advanceStage adv).2.1,
+      recvStorage.1, recvStorage.2, stageHold⟩
 
 /-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
 `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`) for an ACK inside
@@ -1641,8 +1695,7 @@ private theorem accept_ack_sync_detail_spec
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
-        c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val) ∧
+        AckRtoArmed c c') ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       -- The delayed-ACK timer: kept, except where CLOSING and LAST-ACK clear it above.
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
@@ -1725,6 +1778,7 @@ private theorem accept_ack_sync_detail_spec
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -1745,7 +1799,9 @@ private theorem accept_ack_sync_detail_spec
       (c.state = .Established → c'.timers.persist = c.timers.persist) ∧
       AckProbeAnswer c c' ∧
       (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
-        c.send.una.val < ack.val → AckKarnKept c c' ack) := by
+        c.send.una.val < ack.val → AckKarnKept c c' ack) ∧
+      (c'.state ≠ .Closed → c'.state ≠ .TimeWait →
+        AckHoldSource c c') := by
     obtain ⟨step, c', r, ⟨hrun_all, h3_st, -, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
         basePersist, ⟨baseTw, h3_twf, baseWake⟩, stageSame, stageDuplicate, stageObservation,
         stageHeld, stageTimers, -⟩,
@@ -1757,10 +1813,11 @@ private theorem accept_ack_sync_detail_spec
       h3_r1m, h3_r2m, h5_r2sm, h5_ps, h5_nao, h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto,
       h3_e1, h3_e2, h_rx1, h_rx2,
       ⟨h4_upd, h4_low, h3_buf_adv, h3_buf_keep⟩,
-      stageArmed, stageProbe, stageKept, -, recvStorage⟩ :=
+      stageArmed, stageProbe, stageKept, -, bufferStorage, earlyStorage, stageHold⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms hsend_buf
         hsacked hiss_lo hiss_hi huna_ge _huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
         hflight_usize
+    have recvStorage := And.intro bufferStorage earlyStorage
     obtain ⟨step', c'', haa', hna, hfa⟩ := after_ack_spec iR iM eR eM r
     rw [haa] at haa'
     obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj haa')
@@ -1872,11 +1929,18 @@ private theorem accept_ack_sync_detail_spec
         rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     have armedFinal (adv : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
         (notClosed : c'.state ≠ .Closed) (notWait : c'.state ≠ .TimeWait) :
-        c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val := by
-      obtain ⟨timer, clock, rtt⟩ := after_ack_retransmit_frame iR iM eR eM r haa notClosed notWait
-      rw [timer, clock, rtt]
+        AckRtoArmed c c' := by
+      obtain ⟨timer, clock, rtt, hold⟩ := after_ack_retransmit_frame iR iM eR eM r haa notClosed notWait
+      unfold AckRtoArmed
+      rw [timer, clock, rtt, hold]
       exact stageArmed adv notFull
+    have holdFinal
+        (notClosed : c'.state ≠ .Closed) (notWait : c'.state ≠ .TimeWait) :
+        AckHoldSource c c' := by
+      obtain ⟨timer, clock, rtt, hold⟩ := after_ack_retransmit_frame iR iM eR eM r haa notClosed notWait
+      unfold AckHoldSource
+      rw [timer, clock, rtt, hold]
+      exact stageHold
     -- `after_ack` writes neither probe mark: the answer is the one `zwp_acked` left.
     have probeAfter : c'.probe_answered = r.probe_answered := by
       by_cases fin : (match r.send.fin with
@@ -1917,7 +1981,7 @@ private theorem accept_ack_sync_detail_spec
         rw [establishedRow established] at hold ⊢; exact stageHeld adv full hold),
       (fun established adv => by rw [establishedRow established]; exact stageTimers adv),
       establishedPersist, probeAnswer,
-      (fun hn1 hnc hnl adv => by rw [ordinaryAfterAckRow hn1 hnc hnl]; exact stageKept adv)⟩
+      (fun hn1 hnc hnl adv => by rw [ordinaryAfterAckRow hn1 hnc hnl]; exact stageKept adv), holdFinal⟩
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
       refine ⟨pos, hpos, fun h => ?_, fun h => ?_⟩
@@ -2398,7 +2462,7 @@ theorem arrive_ack_with_karn_kept
     exact Nat.lt_irrefl _ synAcked
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
-  obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept⟩ :=
+  obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
       (by rcases hstate with h | h
           · exact Or.inl h
@@ -2508,8 +2572,7 @@ theorem accept_ack_sync_retransmit_spec
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
-        c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val) ∧
+        AckRtoArmed c c') ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 after `take_window` (taken from the
       -- segment when SND.UNA ≤ SEG.ACK and it is newer than the last update; else
@@ -2548,6 +2611,66 @@ theorem accept_ack_sync_retransmit_spec
       hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
       huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   exact ⟨step, final, run, facts, armed, persist, window⟩
+
+/-- The live ACK result records where a saturated held deadline was allocated. -/
+theorem accept_ack_sync_hold_source
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ (step : arrive.Step) (c' : conn.Conn B E),
+      arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
+      (c.send.una.val < ack.val → c'.state ≠ .Closed → c'.state ≠ .TimeWait →
+        AckHoldSource c c') := by
+  obtain ⟨step, final, run, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hold⟩ :=
+    accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
+      hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
+      huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+  exact ⟨step, final, run, fun _ => hold⟩
+
+/-- The live ACK result records where a saturated held deadline was allocated,
+for any in-range ACK (advancing or non-advancing). -/
+theorem accept_ack_sync_hold_source_any
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ (step : arrive.Step) (c' : conn.Conn B E),
+      arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
+      (c'.state ≠ .Closed → c'.state ≠ .TimeWait → AckHoldSource c c') := by
+  obtain ⟨step, final, run, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hold⟩ :=
+    accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
+      hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
+      huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+  exact ⟨step, final, run, hold⟩
 
 theorem accept_ack_sync_persist_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -2778,8 +2901,7 @@ private theorem arrive_ack_with_sync_take_spec
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
-        c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val) ∧
+        AckRtoArmed c c') ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
       -- The TIME-WAIT timer and its far flag kept, and the wake time exact or the timers as
@@ -2994,8 +3116,7 @@ theorem arrive_ack_with_sync_total_detail_spec
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
-        c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val) ∧
+        AckRtoArmed c c') ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
       -- The TIME-WAIT timer and its far flag kept, and the wake time exact or the timers as
@@ -3081,6 +3202,7 @@ theorem arrive_ack_with_sync_total_detail_spec
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -3345,8 +3467,7 @@ theorem arrive_ack_with_sync_total_retransmit_spec
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
-        c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val) ∧
+        AckRtoArmed c c') ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 (taken from the segment when the ACK
       -- acknowledges our SYN, SND.UNA = ISS < SEG.ACK, as RFC 9293 section 3.10.7.4
@@ -3701,6 +3822,7 @@ theorem accept_ack_stage_detail_spec
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -3818,6 +3940,7 @@ theorem arrive_ack_with_stage_detail_spec
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -4144,6 +4267,70 @@ theorem arrive_ack_with_advancing_karn_spec
         hvalid hbound hflight_usize hacc advancing⟩
 
 #print axioms arrive_ack_with_advancing_karn_spec
+
+/-- The live `arrive_ack_with` result records where a saturated held deadline was allocated,
+for any synchronized state and any in-range ACK (advancing or non-advancing, including
+the initial ACK of our SYN). -/
+theorem arrive_ack_with_sync_hold_source
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ (step : arrive.Step) (c' : conn.Conn B E),
+      arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
+      (c'.state ≠ .Closed → c'.state ≠ .TimeWait → AckHoldSource c c') := by
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
+  have inside : ((ack < low) || (ack > c.send.max)) = false := by
+    have below : ¬ ack < low := by
+      change ¬ ack.val < low.val
+      omega
+    have above : ¬ ack > c.send.max := by
+      change ¬ c.send.max.val < ack.val
+      omega
+    simp [below, above]
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
+  obtain ⟨wrapper, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+  by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
+  · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
+    obtain ⟨wnd, hwnd, -⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+    obtain ⟨cm, -, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
+    set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
+    have hmwv : mw.val = max c.send.max_window.val wnd.val :=
+      TcpLayerTopCloseArriveAckOfSynSpec.max_if_val wnd c.send.max_window
+    have hir1 : c.send.una.val - mw.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+      have := hir.1; omega
+    obtain ⟨step, c', hacc, hold⟩ :=
+      accept_ack_sync_hold_source_any iR iM eR eM lwB lwE
+        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        seg sack sack_len ack hir1 hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
+        huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+    exact ⟨step, c', hrun.trans hacc, hold⟩
+  · obtain ⟨step, c', hacc, hold⟩ :=
+      accept_ack_sync_hold_source_any iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
+        hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+        hvalid hbound hflight_usize
+    exact ⟨step, c', (wrapper synAck).trans hacc, hold⟩
+
+#print axioms arrive_ack_with_sync_hold_source
 
 end SyncAck
 
