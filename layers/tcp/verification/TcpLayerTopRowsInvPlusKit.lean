@@ -251,6 +251,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       karnAfter
       (fun old => old.append_quiet state isn send retransmit hold (by rw [retrans]) (by rw [retrans])
         agreed log quiet)
+      (fun old => old.of_same (fun four => state ▸ four) (by rw [send]) (by rw [send])
+        (by rw [retrans]) (by rw [retrans]) retransmit)
   · exact reads.of_same state ka probes (by rw [agreedRow]) ece (by rw [retrans]) clock challenge
       agreed es log (TcpLayerTopRowReads.ecnMayMarkReady_of_same state (by rw [send]) (by rw [send]))
       mono (fun _ => synSent)
