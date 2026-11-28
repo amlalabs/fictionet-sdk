@@ -190,16 +190,20 @@ def FlightCover {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
       k < σ + row.send_cold.largest_flight_segment.val
 
 /-- The lifted outstanding interval agrees with the retransmission log at
-every position that can become SND.UNA on a later acknowledgment: a position
-was resent by a retransmission timer in its current outstanding run exactly
-when it is below the native `timer_resent_end` (RFC 5681 section 3.1). -/
-def TimerResentRange {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+every position that can become SND.UNA on a later acknowledgment and that the
+log still has outstanding: a position was resent by a retransmission timer in
+its current outstanding run exactly when it is below the native
+`timer_resent_end` (RFC 5681 section 3.1). With the row matched to the log
+(`RowMatchesInc`) every lifted position is outstanding, which gives
+`TcpLayerTopTimersTickRtoOk.TimerResentRange`. -/
+def ResentRange {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   ∀ pos, row.send.una.val ≤ pos → pos < row.send.max.val →
+    outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat pos) = true →
     (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat pos)).2 =
       decide (pos < row.send_cold.timer_resent_end.val)
 
 /-- The timer-resent record of a row with a four-tuple: the timer-resent range
-(`TimerResentRange`); the native `timer_resent_end` at or below SND.MAX (a send
+(`ResentRange`); the native `timer_resent_end` at or below SND.MAX (a send
 moves it to at most the old SND.MAX, `output.rs` `sent`), and zero while the SYN
 has not gone (OPEN and the incarnation start from `SendCold::EMPTY`, and only a
 send moves it), so seating the ISS keeps it below SND.MAX; the spec's timeout bit
@@ -207,7 +211,7 @@ of `timerResentPosition` on exactly when the native row is in timeout recovery;
 and timeout recovery only with data outstanding (any ACK of new data ends it). -/
 def ResentSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state →
-    TimerResentRange row inc ∧ row.send_cold.timer_resent_end.val ≤ row.send.max.val ∧
+    ResentRange row inc ∧ row.send_cold.timer_resent_end.val ≤ row.send.max.val ∧
     (row.send.max = row.send.iss → row.send_cold.timer_resent_end.val = 0) ∧
     ((timerResentPosition inc.agreed (entries inc.log) 0).1 = true ↔
       row.congestion.recovery = .Timeout) ∧
@@ -226,15 +230,17 @@ theorem ResentSync.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (positions : ∀ y, timerResentPosition inc'.agreed (entries inc'.log) y =
-      timerResentPosition inc.agreed (entries inc.log) y) :
+      timerResentPosition inc.agreed (entries inc.log) y)
+    (snd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto) :
     ResentSync row' inc' := by
   intro hf
   obtain ⟨range, bound, unsent, bit, flight⟩ := h (four hf)
-  refine ⟨fun pos start finish => ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨fun pos start finish live => ?_, ?_, ?_, ?_, ?_⟩
   · rw [positions, resentEnd]
     rw [una] at start
     rw [smax] at finish
-    exact range pos start finish
+    rw [snd] at live
+    exact range pos start finish live
   · rw [resentEnd, smax]; exact bound
   · rw [resentEnd, smax, iss]; exact unsent
   · rw [positions, recovery]; exact bit
@@ -248,7 +254,7 @@ theorem ResentSync.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg
     (unsent : row.send.max = row.send.iss → row.send_cold.timer_resent_end.val = 0)
     (bit : (timerResentPosition inc.agreed (entries inc.log) 0).1 = false)
     (recovery : row.congestion.recovery ≠ .Timeout) : ResentSync row inc :=
-  fun _ => ⟨fun pos start finish => absurd (Nat.lt_of_le_of_lt start finish) (by omega), bound,
+  fun _ => ⟨fun pos start finish _ => absurd (Nat.lt_of_le_of_lt start finish) (by omega), bound,
     unsent, ⟨fun on => by rw [bit] at on; cases on, fun t => absurd t recovery⟩,
     fun t => absurd t recovery⟩
 
@@ -826,6 +832,12 @@ theorem rto_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (q : ∀ e ∈ 
     · rw [h2, ordinaryRtoStallSince_snoc_quiet a tr e qe y hpos]
     · rw [h3, retransmissionTimeouts_snoc_quiet a tr e qe y hpos]
 
+/-- A run of quiet entries keeps the sending state. -/
+theorem sndState_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (q : ∀ e ∈ es, Quiet e) :
+    sndState a (proj (tr ++ es)) = sndState a (proj tr) :=
+  append_quiet_of_snoc (fun tr => sndState a (proj tr)) (fun tr e qe => sndState_snoc_quiet a tr e qe)
+    tr es q
+
 /-- A quiet entry is no expiry, send, receive or loss detection, so it keeps
 the timer-resent observer at every position. -/
 theorem timerResentPosition_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
@@ -897,6 +909,9 @@ theorem ResentSync.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc
     ResentSync row' inc' :=
   h.of_same four iss una smax resentEnd recovery (fun y => by
     rw [agreed, log, timerResentPosition_append_quiet _ _ _ quiet])
+    (by
+      change sndState inc'.agreed (proj (entries inc'.log)) = sndState inc.agreed (proj (entries inc.log))
+      rw [agreed, log, sndState_append_quiet _ _ _ quiet])
 
 /-- **A retransmission timer expiry, then quiet entries** (a backoff, an ECN
 hold release, a waiting first segment's backoff): the expiry records no resend
@@ -925,11 +940,15 @@ theorem ResentSync.timer {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
           !zeroWindowRegime inc.agreed (proj (entries inc.log)),
         (timerResentPosition inc.agreed (entries inc.log) y).2) := fun y => by
     rw [agreed, hlog, timerResentPosition_append_quiet _ _ _ quiet, timerResentPosition_snoc_timer]
-  refine ⟨fun pos start finish => ?_, ?_, ?_, ?_, timeoutFlight⟩
+  have snd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto := by
+    change sndState inc'.agreed (proj (entries inc'.log)) = sndState inc.agreed (proj (entries inc.log))
+    rw [agreed, hlog, sndState_append_quiet _ _ _ quiet, proj_snoc_timer]
+  refine ⟨fun pos start finish live => ?_, ?_, ?_, ?_, timeoutFlight⟩
   · rw [hpos, resentEnd]
     rw [una] at start
     rw [smax] at finish
-    exact range pos start finish
+    rw [snd] at live
+    exact range pos start finish live
   · rw [resentEnd, smax]; exact bound
   · rw [resentEnd, smax, iss]; exact unsent
   · rw [hpos]; exact bit
@@ -2279,7 +2298,7 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle]),
-    h.resent_sync.of_same four iss una smax resentEnd recovery hpositions⟩
+    h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (by rw [hp, agreed])⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by

@@ -346,7 +346,7 @@ private theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
           deferred_origin := fun f => { h1.deferred_origin f with },
           flight_cover := TcpLayerTopRowRecovery.flightCover_of_same h1.flight_cover id rfl rfl rfl
             ⟨[], (List.append_nil _).symm⟩
-          resent_sync := h1.resent_sync.of_same id rfl rfl rfl rfl rfl (fun _ => rfl) },
+          resent_sync := h1.resent_sync.of_same id rfl rfl rfl rfl rfl (fun _ => rfl) rfl },
       { h2 with
           syn_sent := fun hs => { h2.syn_sent hs with },
           syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same h2.syn_recv_fresh rfl rfl rfl rfl rfl rfl,

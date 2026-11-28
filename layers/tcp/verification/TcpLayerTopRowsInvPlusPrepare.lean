@@ -2991,7 +2991,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover hft.mp hsend
           (by rw [hscold]) rfl ⟨[], (List.append_nil _).symm⟩
         resent_sync := hrec0.resent_sync.of_same hft.mp (by rw [hsend]) (by rw [hsend]) (by rw [hsend])
-          (by rw [hscold]) (by rw [hcong]) (fun _ => rfl) }
+          (by rw [hscold]) (by rw [hcong]) (fun _ => rfl) rfl }
   · refine
       { ka_off_probes := fun hf hk => by
           rw [hpu]; rw [hkams] at hk; exact hrd0.ka_off_probes (hft.mp hf) hk
