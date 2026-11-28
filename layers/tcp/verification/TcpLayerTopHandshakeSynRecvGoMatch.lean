@@ -711,7 +711,6 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       syn_recv_passive := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       syn_recv_reopened := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       syn_recv_not_resumed := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
-      syn_recv_crossing_offer := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       syn_recv_listen_carried := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       tw_una_max := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       tw_retransmit_clear := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
@@ -2943,7 +2942,8 @@ def synRecvGoChanged : List Part :=
     .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .nagle, .ccAlgorithm,
     .retransLimits, .retransState, .userTimeoutMs, .keepAliveMs, .reportsEnabled, .tos, .hopLimit,
     .congestion, .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard,
-    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .settingsRead]
+    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .settingsRead,
+    .crossing]
 
 /-- **`RowMatchesInc` of the processed SYN-RECEIVED row** against the record's
 new last log `procInc inc (.received x m :: es)`, for any call log `l ++ r`,
