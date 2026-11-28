@@ -209,8 +209,10 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
       obtain ⟨e1, e2, e3, e4, e5, e6, e7, sound⟩ := ingest_sack_blocks_cc lwE ingested hsacked hlim
-      exact ⟨e1, e2, congrArg conn.Sending.una e3, congrArg conn.Sending.max e3, e4, e5,
-        congrArg conn.Agreed.ecn e6, e7, sound.2⟩
+      have e3u := congrArg conn.Sending.una e3
+      have e3m := congrArg conn.Sending.max e3
+      have e6e := congrArg conn.Agreed.ecn e6
+      exact ⟨e1, e2, e3u, e3m, e4, e5, e6e, e7, sound.2⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2⟩
   obtain ⟨s1Cong, s1Prev, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc, s1Rx⟩ := hself1
@@ -313,7 +315,7 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
         · exact (TcpLayerArrive.ok_inj h4).symm
       · exact (TcpLayerArrive.ok_inj h4).symm
     · exact (TcpLayerArrive.ok_inj h4).symm
-  subst e4
+  rw [e4] at hgo
   -- the window, the zero-window probe, the idle timers and the state's own steps
   obtain ⟨self5, h5, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have e5 : CcKeep self3 self5 ∧ self5.state = self3.state := by
