@@ -859,16 +859,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A passive SYN-RECEIVED row back in LISTEN (section 3.10.7.4). SENDs
     /// queued in SYN-RECEIVED (section 3.10.2) go with this connection;
     /// the user is told (`Report::Abandoned`). With none queued, "The user
-    /// need not be informed".
+    /// need not be informed". After the user's CLOSE (section 3.10.4: the
+    /// FIN queued) the row does not listen again: the user has let the
+    /// socket go, so the TCB is deleted and the user told
+    /// (`CloseReport::Aborted`).
     #[cold]
     #[inline(never)]
     pub const fn passive_back_to_listen(&mut self) {
+        if self.closed_by_user() {
+            self.reports.close = CloseReport::Aborted;
+            self.reports.pending = true;
+            self.close_flushed();
+            return;
+        }
         let queued = self.send_buffer.len as u64;
         self.listen_again();
         if queued > 0 {
             self.reports.abandoned = self.reports.abandoned.saturating_add(queued);
             self.reports.pending = true;
         }
+    }
+
+    /// Whether the user has called CLOSE on this connection (section
+    /// 3.10.4): its FIN is queued or sent.
+    #[inline]
+    pub const fn closed_by_user(&self) -> bool {
+        !matches!(self.incarnation.send.fin, Fin::None)
+    }
+
+    /// The row CLOSED with its buffers flushed.
+    #[cold]
+    #[inline(never)]
+    pub const fn close_flushed(&mut self) {
+        self.close_row();
+        self.send_buffer.clear();
+        self.recv_buffer.clear();
+        self.early.clear();
+        self.sacked.clear();
     }
 
     /// The row back in LISTEN on its port, its buffers empty.

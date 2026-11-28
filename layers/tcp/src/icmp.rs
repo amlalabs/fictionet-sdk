@@ -179,8 +179,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if abort { Effect::Abort } else { Effect::Kept }
     }
 
+    /// A hard error aborting SYN-SENT or SYN-RECEIVED (RFC 1122 4.2.3.9):
+    /// a passive SYN-RECEIVED row goes back to LISTEN (RFC 9293 section
+    /// 3.10.7.4) unless the user has called CLOSE (section 3.10.4); any
+    /// other row is CLOSED. Answers whether the row is back in LISTEN.
     pub(crate) const fn hard_icmp_close(&mut self) -> bool {
-        let passive = matches!(self.incarnation.opened, Opened::Passive);
+        let passive = matches!(self.incarnation.opened, Opened::Passive) & !self.closed_by_user();
         if passive {
             self.passive_back_to_listen();
         } else {

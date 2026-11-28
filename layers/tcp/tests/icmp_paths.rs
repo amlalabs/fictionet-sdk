@@ -579,3 +579,41 @@ fn ipv6_segments_carry_the_rfc_8200_pseudo_header_checksum() {
     let (x, y) = d.rows[0].readable();
     assert_eq!(x.len() + y.len(), 0);
 }
+
+/// RFC 9293 sections 3.10.4 and 3.10.7.4 with RFC 1122 4.2.3.9: after the
+/// user has called CLOSE in a passive SYN-RECEIVED, a hard ICMP error does
+/// not send the row back to LISTEN; it is CLOSED and the user told, as in
+/// an active SYN-RECEIVED. DST seed group A: the row went back to LISTEN
+/// with the CLOSE forgotten.
+#[test]
+fn hard_error_after_close_in_passive_syn_received_closes() {
+    let mut a = made(4096, 1000);
+    let mut b = made(4096, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    a.connect(0, ends(false), 1).unwrap();
+    let mut out = [0; 1600];
+    let (n, _) = a.pull(&mut out, 1).expect("send SYN");
+    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 1);
+    let (n, _) = b.pull(&mut out, 1).expect("send SYN and ACK");
+    let syn_ack_seq = seq_of(&out[..n]);
+    assert_eq!(b.rows[0].send(&[7u8; 300]), Ok(300));
+    assert_eq!(b.rows[0].close(), Ok(()));
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, syn_ack_seq);
+    b.report(Errored {
+        packet: &icmp_bytes,
+        start: 0,
+        upper: 28,
+        end: 36,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    assert!(b.reports_owed);
+    assert!(b.rows[0].reports.icmp.active);
+    assert_eq!(b.rows[0].reports.icmp.code, 3);
+}

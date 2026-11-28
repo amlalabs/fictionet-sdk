@@ -2008,3 +2008,82 @@ fn passive_syn_received_r2_reports_queued_send() {
     }
     assert_eq!(abandoned, Some(100));
 }
+
+/// A passive SYN-RECEIVED row whose user has sent 100 octets and called
+/// CLOSE: with a SEND pending, the FIN is queued until ESTABLISHED (section
+/// 3.10.4), so the row stays in SYN-RECEIVED. Answers the row and the IRS.
+fn closed_in_passive_syn_received() -> (Host, u32) {
+    let mut b = passive_b();
+    let irs: u32 = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let _ = drain(&mut b, 0);
+    assert_eq!(b.rows[0].send(&[7u8; 100]), Ok(100));
+    assert_eq!(b.rows[0].close(), Ok(()));
+    let _ = drain(&mut b, 0);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    (b, irs)
+}
+
+fn reports_of(b: &mut Host) -> Vec<fictionet_layer_tcp::Report> {
+    let mut got = Vec::new();
+    while let Some(r) = b.rows[0].take_report() {
+        got.push(r);
+    }
+    got
+}
+
+/// Sections 3.10.4 and 3.10.7.4, second check: after CLOSE in a passive
+/// SYN-RECEIVED, a reset does not send the row back to LISTEN (the user
+/// has let the socket go); the TCB is deleted and the user told. DST seeds
+/// 39696 and 279353: the row went back to LISTEN with the CLOSE forgotten
+/// and listened on a port no one read.
+#[test]
+fn passive_syn_received_reset_after_close_closes() {
+    let (mut b, irs) = closed_in_passive_syn_received();
+    let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 10);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    assert_eq!(
+        reports_of(&mut b),
+        vec![fictionet_layer_tcp::Report::Aborted]
+    );
+    let again = from_a(9000, 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &again, Syns::Taken, 20);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+}
+
+/// Section 3.10.7.4, fourth check: after CLOSE in a passive SYN-RECEIVED,
+/// an in-window SYN closes the row instead of sending it back to LISTEN.
+#[test]
+fn passive_syn_received_in_window_syn_after_close_closes() {
+    let (mut b, irs) = closed_in_passive_syn_received();
+    let forged = from_a(irs.wrapping_add(1000), 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 10);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    assert_eq!(
+        reports_of(&mut b),
+        vec![fictionet_layer_tcp::Report::Aborted]
+    );
+}
+
+/// Section 3.8.3, R2 for the SYN, after CLOSE in a passive SYN-RECEIVED:
+/// the row ends CLOSED, not LISTEN.
+#[test]
+fn passive_syn_received_r2_after_close_closes() {
+    let (mut b, _) = closed_in_passive_syn_received();
+    let mut now = 0;
+    while b.rows[0].incarnation.state == State::SynReceived && now < 600_000 {
+        now += 500;
+        let _ = drain(&mut b, now);
+    }
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    // R1 advised the user first (section 3.8.3 (b)); R2 closes.
+    assert_eq!(
+        reports_of(&mut b),
+        vec![
+            fictionet_layer_tcp::Report::ExcessiveRetransmission,
+            fictionet_layer_tcp::Report::Aborted
+        ]
+    );
+}
