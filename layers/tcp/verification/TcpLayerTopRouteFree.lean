@@ -26,7 +26,7 @@ namespace TcpLayerTopRouteFree
 return route, an active OPEN without a route. -/
 def RouteFreeEntry (e : Entry Msg) : Prop :=
   (∀ x m, e = .received x m → x.arrival.returnRoute = none) ∧
-  (∀ t la rb r, e = .user t (.openActive la rb r) → r = none)
+  (∀ t la rb r, e = .user t (.openActive la rb r) → la.isSome = true ∧ r = none)
 
 /-! ## What the reading reads -/
 
@@ -71,7 +71,7 @@ theorem mem_tookAbove {B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
       · exact Or.inr (by simpa using hy)
     · exact mem_tookAbove es (done ++ [e]) y hy
 
-/-- The reading's OPEN calls give an active OPEN no route. -/
+/-- The reading's OPEN calls give an active OPEN a local address and no route. -/
 theorem tcpReading_above_openActive {d : List (Told (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
       (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8) fictionet_interface_datagrams.SendRefusal)}
@@ -79,14 +79,15 @@ theorem tcpReading_above_openActive {d : List (Told (fictionet_interface_streams
       (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)}
     {la : Option AddressesRoutes.Address} {rb : Bool} {r : Option (List Nat)}
     (h : (∃ o, tcpReading.above d w = .opens o (.openActive la rb r)) ∨
-      ∃ nm, tcpReading.above d w = .call nm (.openActive la rb r)) : r = none := by
+      ∃ nm, tcpReading.above d w = .call nm (.openActive la rb r)) :
+    la.isSome = true ∧ r = none := by
   rcases h with ⟨o, h⟩ | ⟨nm, h⟩ <;>
   · simp only [tcpReading] at h
     split at h
     · rename_i rq _; exact nomatch rq
     · rename_i rq; exact nomatch rq
     · split at h <;> first
-        | (cases h; rfl)
+        | (cases h; exact ⟨rfl, rfl⟩)
         | (cases h)
         | (simp only [tcpSettingAsk] at h; split at h <;> (try split at h) <;> cases h)
     · cases h
@@ -371,25 +372,24 @@ theorem routes_of_routeFree {tr : List (Entry Msg)} (h : ∀ e ∈ tr, RouteFree
       | user t uc =>
         cases uc <;> simp at hfe
         subst hfe
-        exact (h _ he').2 _ _ _ _ rfl
+        exact ((h _ he').2 _ _ _ _ rfl).2
       | _ => simp at hfe
     unfold userRoute
     cases hl : lastCall tr (fun | .openActive _ _ r => some r | _ => none) with
     | none => rfl
     | some v => simp [key v hl]
 
-/-- **No connection log of the host carries a source route.** For a run that
-read its inputs through the TCP reading (`Kept.below`, `Kept.above`), every
-connection log of every record saves no return route and gives an active
-OPEN no route. -/
-theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+/-- For a run that read its inputs through the TCP reading (`Kept.below`,
+`Kept.above`), every entry of every connection log of every record is route
+free (`RouteFreeEntry`). -/
+theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
     (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
-    ∀ c ∈ cs nm, returnRoutes (entries c.log) = [] ∧ userRoute (entries c.log) = none := by
+    ∀ c ∈ cs nm, ∀ y ∈ entries c.log, RouteFreeEntry y := by
   obtain ⟨⟨c0, rest, hcs, _, hcar0⟩, hlink, _, hreop, _, hflat, _, htag, hok⟩ := hreads.1 nm hnm
   have hown : ∀ c ∈ cs nm, ∀ y ∈ entries c.own, RouteFreeEntry y := by
     intro c hc
@@ -404,10 +404,8 @@ theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     rw [← hx0ev]
     exact tagged_routeFree below above (TcpLayerTopRecoverable.mem_subLog hx0)
       (fun haddr => ⟨d.pair, hok_tag.2.1 haddr⟩)
-  intro c hc
-  apply routes_of_routeFree
   refine linked_routeFree (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
-    (cs nm) none hlink hreop hok hown (fun _ h => by cases h) ?_ c hc
+    (cs nm) none hlink hreop hok hown (fun _ h => by cases h) ?_
   intro c' r' heq
   rw [hcs] at heq
   cases heq
@@ -415,7 +413,38 @@ theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
   intro _ h
   cases h
 
+/-- **No connection log of the host carries a source route.** For a run that
+read its inputs through the TCP reading (`Kept.below`, `Kept.above`), every
+connection log of every record saves no return route and gives an active
+OPEN no route. -/
+theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)}
+    (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
+    (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
+    (hnm : nm ∈ names (toHostLog l)) :
+    ∀ c ∈ cs nm, returnRoutes (entries c.log) = [] ∧ userRoute (entries c.log) = none := by
+  intro c hc
+  exact routes_of_routeFree (routeFreeEntries_of_kept below above hreads hnm c hc)
+
+/-- **No connection log of the host has a wildcard active OPEN.** Every active
+OPEN the TCP reading reads names a local address. -/
+theorem noWildOpen_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)}
+    (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
+    (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
+    (hnm : nm ∈ names (toHostLog l)) :
+    ∀ c ∈ cs nm, ∀ t b r, Entry.user t (.openActive none b r) ∉ entries c.log := by
+  intro c hc t b r hm
+  have hsome := ((routeFreeEntries_of_kept below above hreads hnm c hc _ hm).2 t none b r rfl).1
+  cases hsome
+
 #print axioms routes_of_routeFree
+#print axioms routeFreeEntries_of_kept
 #print axioms routeFree_of_kept
+#print axioms noWildOpen_of_kept
 
 end TcpLayerTopRouteFree

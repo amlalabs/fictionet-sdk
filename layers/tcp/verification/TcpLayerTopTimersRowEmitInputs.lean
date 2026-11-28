@@ -1518,6 +1518,10 @@ structure RowEmitResidual {M Bf Rn Rw Ow : Type}
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
+      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
+      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+        (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
+      s'.prepared = .Row at_ →
       RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg
 
 /-- **Build verbatim `RowEmitInputs` from `RowEmitResidual`** (discharging `loc`, `aux = []`,
@@ -1531,9 +1535,9 @@ theorem rowEmitInputs_of_residual {M Bf Rn Rw Ow : Type}
   intro s' s'' cs l at_ row row' init inc hd out out' seg
     nm _net t more
     hR hRows hNB hDue hslot hslot'' hcnt hother hclk hro hao
-    ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+    ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   have hstep := res.step hR hRows hNB hDue hslot hslot'' hcnt hother hclk hro hao
-    ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+    ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   have hpair_eq := hrm0.pair_eq ready.live
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=

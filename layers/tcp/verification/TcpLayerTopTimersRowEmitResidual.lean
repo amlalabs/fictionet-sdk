@@ -9,6 +9,7 @@ import TcpLayerTopHandshakeSynRecvCrossingAgreed
 import TcpLayerTopHandshakeSynRecvRstObsEnd
 import TcpLayerTopHandshakeSynRecvRstTrace
 import TcpLayerTopTimersTickShared
+import TcpLayerTopTimersRowEmitActive
 
 /-! # `RowEmitResidual` Discharges (`TcpLayerTopTimersRowEmitResidual`)
 
@@ -7349,8 +7350,6 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
         (bytesSent (inc.proto ++ [.sent tx])) mslMs)
-    (hisn_keyed : !(ourSyns (inc.proto ++ [.sent tx])).isEmpty = true →
-      IsnKeyedOk (tcpLocalConfigOf config.receive_bytes))
     (hack_allow : bareAck inc.agreed inc.proto tx.seg = true →
       windowUpdate inc.agreed inc.proto tx.seg = false →
       0 < (ackAllowance inc.agreed inc.proto).1)
@@ -7371,7 +7370,8 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
     (tcpLocalConfigOf config.receive_bytes) key (rowNet row.ends.network) 0
     inc.agreed inc.proto tx hvu0 hports0
     (fun _ h => by cases h) ht hts
-    (fun h => ⟨isnClockOk_tcp config.receive_bytes key, hisn_keyed h⟩)
+    (fun _ => ⟨isnClockOk_tcp config.receive_bytes key,
+      TcpLayerTopTimersRowEmitActive.isnKeyedOk_tcp config.receive_bytes⟩)
     hack_allow hag' hrm0.not_ended hrm0.not_pending_abort hnla
     (fun ⟨htw, hge⟩ => absurd hge (Nat.not_le.mpr (hntw htw)))
     hsend
@@ -7692,7 +7692,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
   -- 1. Planner / wire bit facts not yet carried by `RowEmitInputs`:
-  flag_facts : PlanFlagFacts row s'.built.plan
   ack_iff : seg.header.flags.ack = true ↔ (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8
   win_le : seg.header.flags.ack = true →
     (if seg.isSyn then seg.header.window.toNat
@@ -7730,22 +7729,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val ∨
     RowReadyOrDeferred row'
   -- 3. Pre-step trace facts (`HostReads` / `ClockInv` / `RouteFree` witnesses):
-  htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
-    (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-  ht_le : ∀ y ∈ entries inc.log, y.time ≤ s'.clock.val
-  hpt_init : ∀ d ∈ init, ∀ ev ∈ d.proto, ev.time ≤ s'.clock.val
-  hports0 : ∀ y ∈ inc.proto.filterMap (fun e => match e with
-      | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
-      | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
-      | _ => none),
-    y = (seg.header.srcPort, seg.header.dstPort)
-  hno_wild : ∀ t b r, Entry.user t (.openActive none b r) ∉ entries inc.log
-  hroute_free : userRoute (entries inc.log) = none ∧ returnRoutes (entries inc.log) = []
-  hloc_cons :
-    (∀ i y n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent y n) →
-      n.localAddress = (rowNet row.ends.network).localAddress) ∧
-    (∀ i y n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.received y n) →
-      n.localAddress = (rowNet row.ends.network).localAddress)
   hfin_cursor : seg.header.flags.fin = true →
     row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
     (s'.built.plan.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
@@ -7771,13 +7754,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
       (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
       (bytesSent (inc.proto ++ [.sent tx])) mslMs
-  hisn_keyed :
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
-    !(ourSyns (inc.proto ++ [.sent tx])).isEmpty = true →
-    IsnKeyedOk (tcpLocalConfigOf config.receive_bytes)
   hack_allow : bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = false →
     0 < (ackAllowance inc.agreed inc.proto).1
@@ -7899,6 +7875,10 @@ structure RowEmitMinimalResidual {M Bf Rn Rw Ow : Type}
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
+      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
+      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+        (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
+      s'.prepared = .Row at_ →
       RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1
 
 /-- **Build `RowEmitStepResidual` from `RowEmitMinimalStep`**, composing `SentPost`, `PostSlot`,
@@ -7945,6 +7925,10 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     (hdlen : seg.data.length = s'.built.plan.text.val)
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
+    (hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h)
+    (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+      (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
+    (hsel : s'.prepared = .Row at_)
     (hmin : RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   let nm := slotRecordId at_ row
@@ -7957,19 +7941,45 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
   let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
   have hft : HasFourTuple row.state := ready.live
+  have hff : PlanFlagFacts row s'.built.plan := by
+    obtain ⟨s0, now0, hp0⟩ := hprep
+    exact prepare_row_flag_facts laws now0 hd at_ row hp0 hsel hslot
+  obtain ⟨_, hrel⟩ := hrelE
+  have hclkInv := hrel.clock_inv
+  have hroute_free : userRoute (entries inc.log) = none ∧ returnRoutes (entries inc.log) = [] := by
+    obtain ⟨hr1, hr2⟩ := TcpLayerTopRouteFree.routeFree_of_kept hrel.kept.below hrel.kept.above hR
+      hrm0.in_names inc (by rw [hcs_nm]; simp)
+    exact ⟨hr2, hr1⟩
+  have hno_wild : ∀ t b r, Entry.user t (.openActive none b r) ∉ entries inc.log :=
+    TcpLayerTopRouteFree.noWildOpen_of_kept hrel.kept.below hrel.kept.above hR
+      hrm0.in_names inc (by rw [hcs_nm]; simp)
+  have hht_le : ∀ y ∈ entries inc.log, y.time ≤ s'.clock.val :=
+    TcpLayerTopDataRelOnTime.inc_entries_time_le_of_host_le hR hclkInv.host_time_le
+      hrm0.in_names inc (by rw [hcs_nm]; simp)
+  have hpt_init : ∀ d ∈ init, ∀ ev ∈ d.proto, ev.time ≤ s'.clock.val := fun d hdm =>
+    TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le hR hclkInv.host_time_le
+      hrm0.in_names d (by rw [hcs_nm]; exact List.mem_append_left _ hdm)
   have hpair_eq := hrm0.pair_eq hft
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
-  obtain ⟨_, _, hrst_bit⟩ := emit_ports_from_pair mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  obtain ⟨hsrcP, hdstP, hrst_bit⟩ := emit_ports_from_pair mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len out out' seg inc.pair
     ready hspan hbuf hpair_eq hwr hencs
-  have hno_rst : seg.header.flags.rst = false := hrst_bit.trans hmin.flag_facts.no_rst
+  have hno_rst : seg.header.flags.rst = false := hrst_bit.trans hff.no_rst
   have hnet_eq : network inc.pair = some (rowNet row.ends.network) := by
     rw [← hpair_eq]
     unfold endsToPair rowNet network
     cases row.incarnation.ends.network <;> rfl
-  rcases hmin.htr0 with
+  have htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened := by
+    have hrec0 := hR.1 nm hrm0.in_names
+    rw [hcs_nm] at hrec0
+    obtain ⟨net0, hnet0, _, htr⟩ := hrec0.2.2.2.2.2.2.2.2 inc (by simp)
+    obtain rfl : net0 = rowNet row.ends.network := Option.some.inj (hnet0.symm.trans hnet_eq)
+    exact htr
+  rcases id htr0 with
     ⟨_, _, _, _, hvu0,
      _, _, _, _, _,
      hR1, _, _, _, _,
@@ -7979,6 +7989,46 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
      _, _, _, _, _,
      _, _, _, _, _,
      _, _, _, _, _, _, _⟩
+  have hports_mem := TcpLayerTopRecoverable.hostReads_entries_ports_localAddr hR hrm0.in_names inc
+    (by rw [hcs_nm]; simp)
+  have hports0 : ∀ y ∈ inc.proto.filterMap (fun e => match e with
+      | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
+      | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
+      | _ => none),
+      y = (seg.header.srcPort, seg.header.dstPort) := by
+    intro q hq
+    rw [hsrcP, hdstP]
+    obtain ⟨e, he, hfe⟩ := List.mem_filterMap.mp hq
+    obtain ⟨en, hen, hev⟩ := List.mem_filterMap.mp he
+    cases en with
+    | sent y n =>
+      simp [Entry.event?] at hev; subst hev
+      simp only [Option.some.injEq] at hfe
+      have h1 := hports_mem.1 y n hen; rw [← hfe, h1.1, h1.2.1]
+    | received y n =>
+      simp [Entry.event?] at hev; subst hev
+      simp only [Option.some.injEq] at hfe
+      have h1 := hports_mem.2 y n hen; rw [← hfe, h1.1, h1.2.1]
+    | wire w =>
+      simp [Entry.event?] at hev; subst hev
+      have hsh := htr0.1 (.wire w) hen
+      cases w <;> simp at hsh hfe
+    | user _ uc =>
+      cases uc <;> simp [Entry.event?] at hev
+      subst hev; simp at hfe
+    | _ => simp [Entry.event?] at hev
+  have hloc_eq : inc.pair.localSocket.address = (rowNet row.ends.network).localAddress := by
+    rw [← hpair_eq]
+    unfold endsToPair rowNet
+    cases row.incarnation.ends.network <;> rfl
+  have hloc_cons :
+      (∀ i y n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent y n) →
+        n.localAddress = (rowNet row.ends.network).localAddress) ∧
+      (∀ i y n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.received y n) →
+        n.localAddress = (rowNet row.ends.network).localAddress) := by
+    refine ⟨fun i y n _ hi => ?_, fun i y n _ hi => ?_⟩
+    · rw [← hloc_eq]; exact (hports_mem.1 y n (List.mem_of_getElem? hi)).2.2
+    · rw [← hloc_eq]; exact (hports_mem.2 y n (List.mem_of_getElem? hi)).2.2
   have ht_proto : ∀ ev ∈ inc.proto, ev.time ≤ tx.t := by
     intro ev hev
     obtain ⟨e, he, hproj⟩ := List.mem_filterMap.mp hev
@@ -7991,10 +8041,10 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         cases c <;> simp [Entry.event?] at hproj
         subst hproj; rfl
       | _ => simp [Entry.event?] at hproj
-    rw [hte]; exact hmin.ht_le e he
+    rw [hte]; exact hht_le e he
   have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
-    valid_sent_of_minimal hft hrm0 hvu0 hmin.hports0 ht_proto hmin.hts_clock hmin.hisn_keyed
+    valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hmin.hts_clock
       hmin.hack_allow hmin.hag' hmin.hntw hmin.hsend
   have hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]) := by
@@ -8006,7 +8056,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_lt hnet_eq rfl hno_rst
-      hseq hdlen hsyn hfin hR1 hLR hmin.hno_wild hmin.hroute_free hmin.hloc_cons
+      hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
       hmin.hfin_cursor hmin.hka hmin.hwu hmin.hurg_active hmin.hstream_obl
   have hsyn_ack_ts : seg.isSynAck = true → passiveOpen inc.proto = true →
       ∀ syn, peerInitialSyn inc.proto = some syn →
@@ -8015,12 +8065,12 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
            | some first => !first.seg.tsValues.isEmpty
            | none => passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened &&
                !syn.tsValues.isEmpty) :=
-    syn_ack_ts_after_emit ready hspan hrm0 hwr hencs hsyn hmin.ack_iff hmin.flag_facts
+    syn_ack_ts_after_emit ready hspan hrm0 hwr hencs hsyn hmin.ack_iff hff
       hmin.hprev_syn_ack_ts hmin.hfirst_syn_ack_ts
   have hrec := hR.1 nm hrm0.in_names
   rw [hcs_nm] at hrec
   have hreopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc2]) :=
-    reopens_ok_after_emit hrec.2.2.2.1 hrec.2.1 hrec.2.2.1 hmin.hpt_init hno_rst
+    reopens_ok_after_emit hrec.2.2.2.1 hrec.2.1 hrec.2.2.1 hpt_init hno_rst
       (fun net hnet => by rw [hnet_eq] at hnet; obtain rfl := Option.some.inj hnet; exact hvu')
       hmin.hreop_first_syn
   have hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826 := by
@@ -8032,13 +8082,13 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       omega
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 :=
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
-      hmin.flag_facts hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hmin.ack_iff hack hmin.win_le
+      hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hmin.ack_iff hack hmin.win_le
       hmin.seq_ge hend_span hmin.sr_fin_buf hmin.fin_resent_at hmin.early_fin_bound
-      hmin.htr0 hmin.ht_le hvu' hsent_obl hsyn_ack_ts
+      htr0 hht_le hvu' hsent_obl hsyn_ack_ts
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
         hmin.ack_iff) hmin.touched_res
   exact
-    { no_rst_bit := hmin.flag_facts.no_rst
+    { no_rst_bit := hff.no_rst
       valid_sent := hvalid_sent
       sent_obl := hsent_obl
       syn_ack_ts := hsyn_ack_ts
@@ -8046,7 +8096,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       touched_holds := fun f _ => TcpLayerTopFrame.rowMatchesInc_field hrm' f
       post_slot := fun hrm_in =>
         post_slot_after_emit hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan hnow hsent
-          hcore hcur hpost hmin.flag_facts hcs_nm hrm0 hrm_in hno_rst hmin.ack_iff.mpr hack
+          hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hmin.ack_iff.mpr hack
           hmin.send_ceiling hmin.closing_no_queued hmin.unacked_rx_le hmin.pure_ack_rto }
 
 /-- **Build `RowEmitResidual` directly from `RowEmitMinimalResidual`** (automatically
@@ -8059,7 +8109,7 @@ theorem rowEmitResidual_of_minimal {M Bf Rn Rw Ow : Type}
   refine { step := ?_ }
   intro s' s'' cs l at_ row row' init inc hd out out' seg nm _net
     hR hRows hNB hDue hslot hslot'' hcnt hother hclk hro hao
-    ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+    ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot
   obtain ⟨w_rb, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft0⟩ := hwf0
@@ -8071,9 +8121,9 @@ theorem rowEmitResidual_of_minimal {M Bf Rn Rw Ow : Type}
     ready (hRows.cold_mask_sound at_ row hslot) w_rb f_rsh f_ed_rm f_ed_1g f_ed_sh
     f_nxt_ed f_ed_lim hka_off hspan hsent
   have hmin := res.step hR hRows hNB hDue hslot hslot'' hcnt hother hclk hro hao
-    ready hfinOk hspan hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+    ready hfinOk hspan hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   exact rowEmitStepResidual_of_minimal hR hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan
-    hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hmin
+    hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel hmin
 
 /-- **Build `RowEmitInputs` directly from `RowEmitMinimalResidual`**. -/
 theorem rowEmitInputs_of_minimal {M Bf Rn Rw Ow : Type}
