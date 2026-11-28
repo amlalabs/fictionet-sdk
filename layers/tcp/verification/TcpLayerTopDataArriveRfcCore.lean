@@ -303,10 +303,6 @@ theorem sentAcks_snoc_rx (a : Agreed) (p : List Event) (x : Rx) :
   unfold sentAcks
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-theorem passiveOpen_snoc_rx (p : List Event) (x : Rx) :
-    passiveOpen (p ++ [.received x]) = passiveOpen p := by
-  unfold passiveOpen; rw [ourSyns_snoc_received]
-
 theorem bytesSent_snoc_rx (p : List Event) (x : Rx) (t : Nat) :
     bytesSent (p ++ [.received x]) t = bytesSent p t := by
   unfold bytesSent; rw [txs_snoc_received]
@@ -540,6 +536,12 @@ theorem peerSyn_snoc_nonProcess (p : List Event) (x : Rx) (hne : x.d.action ≠ 
   | none =>
     have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
     simp [h1]
+
+theorem passiveOpen_snoc_nonProcess (p : List Event) (x : Rx)
+    (hne : x.d.action ≠ .process) :
+    passiveOpen (p ++ [.received x]) = passiveOpen p := by
+  unfold passiveOpen
+  rw [peerSyn_snoc_nonProcess p x hne]
 
 theorem peerSyns_snoc_nonProcess (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process) (hnc : crossingSynAck p x = false) :
@@ -1204,7 +1206,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [hproto_eq, ourSyns_snoc_received, hagreed, hscold, hoffer_ts, hecn_en, hrecvBuf]
         exact hm.syn_sent_syns (hstate ▸ hss)
       syn_recv_passive := fun hsr => by
-        rw [hproto_eq, passiveOpen_snoc_rx, hopened, hreopen]
+        rw [hproto_eq, passiveOpen_snoc_nonProcess _ _ hne, hopened, hreopen]
         exact hm.syn_recv_passive (hstate ▸ hsr)
       syn_recv_reopened := fun hsr hre => by
         rw [hreopen]; exact hm.syn_recv_reopened (hstate ▸ hsr) hre
@@ -1224,6 +1226,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         (by rw [hscold])
         (by unfold TcpLayerUser.connSynTimestampOffer; rw [hscold, hoffer_ts])
         (by rw [hproto_eq, ourSyns_snoc_received])
+        (by rw [hproto_eq, passiveOpen_snoc_nonProcess _ _ hne])
       path_room := fun e he t n hpm => by
         rw [hproto_eq, List.mem_append, List.mem_singleton] at he
         rcases he with he | rfl
