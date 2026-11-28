@@ -3402,21 +3402,21 @@ outbound segment emission `.sent tx m`, handling both occupied segments (`una' <
 theorem deferredOriginRowInv_emit
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {tx : Tx} {m : SendMore}
-    {built : TcpLayerTopTimersOfferRow.OfferPlan}
+    {plan : output.Plan}
     {endSeq : U64}
     (hinv : DeferredOriginRowInv row inc)
-    (hplan_le_end : built.plan.seq.val ≤ endSeq.val)
-    (hseq_ge_una : row.send.una.val ≤ built.plan.seq.val)
-    (hcur : TcpLayerTopTimersEmitSent.SentCursorPost row row' row.send.max endSeq built.plan.seq)
+    (hplan_le_end : plan.seq.val ≤ endSeq.val)
+    (hseq_ge_una : row.send.una.val ≤ plan.seq.val)
+    (hcur : TcpLayerTopTimersBurstSent.SentCursor row plan row' endSeq)
     (hsnd_iss : row'.send.iss = row.send.iss)
     (hft_imp : HasFourTuple row'.state → HasFourTuple row.state)
     (hst_eq : row'.state = row.state)
     (hisn_eq : row'.isn = row.isn)
     (hhold_eq : row'.ecn.timer_hold = row.ecn.timer_hold)
-    (hmax_le_una_of_empty : endSeq = built.plan.seq → row'.send.max = row.send.max)
-    (hfh_kept_empty : endSeq = built.plan.seq → row'.retrans.first_handoff = row.retrans.first_handoff)
-    (hret_kept_empty : endSeq = built.plan.seq → row'.timers.retransmit = row.timers.retransmit)
-    (hprobe_kept_empty : endSeq = built.plan.seq → row'.retrans.probe_since = row.retrans.probe_since)
+    (hmax_le_una_of_empty : endSeq = plan.seq → row'.send.max = row.send.max)
+    (hfh_kept_empty : endSeq = plan.seq → row'.retrans.first_handoff = row.retrans.first_handoff)
+    (hret_kept_empty : endSeq = plan.seq → row'.timers.retransmit = row.timers.retransmit)
+    (hprobe_kept_empty : endSeq = plan.seq → row'.retrans.probe_since = row.retrans.probe_since)
     (hfh_none_occupied : row'.send.una.val < row'.send.max.val → row'.retrans.first_handoff = .None)
     (hsyn_no_ack : (sndState inc.agreed (inc.proto ++ [.sent tx])).synAcked =
       (sndState inc.agreed inc.proto).synAcked) :
@@ -3430,12 +3430,13 @@ theorem deferredOriginRowInv_emit
       deferredRtoOrigin inc.agreed (entries inc.log) :=
     deferredRtoOrigin_snoc_nonMut inc.agreed _ (.sent tx m)
       (fun _ _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-  by_cases hempty : endSeq = built.plan.seq
+  by_cases hempty : endSeq = plan.seq
   · have huna' : row'.send.una = row.send.una := hcur.una
     have hmax' : row'.send.max = row.send.max := hmax_le_una_of_empty hempty
     have hfh' : row'.retrans.first_handoff = row.retrans.first_handoff := hfh_kept_empty hempty
     have hret' : row'.timers.retransmit = row.timers.retransmit := hret_kept_empty hempty
     have hpr' : row'.retrans.probe_since = row.retrans.probe_since := hprobe_kept_empty hempty
+    have hwindow : row'.send.window = row.send.window := hcur.window
     refine
       { unheld_deferred := fun h1 h2 h3 hum hf hh => by
           rw [hfh']
@@ -3454,17 +3455,20 @@ theorem deferredOriginRowInv_emit
           · exact hinv.syn_prefix_sync pre hp o ho
           · rw [hdef_eq] at ho
             have hpr : proj (entries inc.log ++ [.sent tx m]) = inc.proto ++ [.sent tx] := by
-              simp [proj, Entry.event?]
+              change proj (entries inc.log ++ [.sent tx m]) = proj (entries inc.log) ++ [.sent tx]
+              rw [TcpLayerTopDataRfc.proj_append]
+              rfl
             rw [hpr, hsyn_no_ack]
             exact hinv.syn_prefix_sync _ (List.prefix_refl _) o ho
         idle_probe_sync := fun h4 hum hdef o ho => by
           rw [hag, hlog, hdef_eq] at ho
           rw [hfh'] at hdef
           have h0 := hinv.idle_probe_sync (hft_imp h4) (by rw [← huna', ← hmax']; exact hum) hdef o ho
-          rw [h0, huna', hsnd_iss, hcur.window, hpr'] }
-  · have hlt_end : built.plan.seq.val < endSeq.val :=
+          rw [h0, huna', hsnd_iss, hwindow, hpr'] }
+  · have hlt_end : plan.seq.val < endSeq.val :=
       Nat.lt_of_le_of_ne hplan_le_end (fun h => hempty (UScalar.eq_of_val_eq h.symm))
     have hmax_gt : row'.send.una.val < row'.send.max.val := by
+      change row'.incarnation.send.una.val < row'.incarnation.send.max.val
       rw [hcur.una, hcur.max_val]
       exact lt_max_iff.mpr (Or.inl (Nat.lt_of_le_of_lt hseq_ge_una hlt_end))
     have hfh_none := hfh_none_occupied hmax_gt
@@ -3480,7 +3484,9 @@ theorem deferredOriginRowInv_emit
           · exact hinv.syn_prefix_sync pre hp o ho
           · rw [hdef_eq] at ho
             have hpr : proj (entries inc.log ++ [.sent tx m]) = inc.proto ++ [.sent tx] := by
-              simp [proj, Entry.event?]
+              change proj (entries inc.log ++ [.sent tx m]) = proj (entries inc.log) ++ [.sent tx]
+              rw [TcpLayerTopDataRfc.proj_append]
+              rfl
             rw [hpr, hsyn_no_ack]
             exact hinv.syn_prefix_sync _ (List.prefix_refl _) o ho
         idle_probe_sync := fun _ hum _ _ _ => by
@@ -3510,7 +3516,8 @@ theorem deferredOriginRowInv_unsent
           rcases hguard with hfl | hfar | hhd | hnl
           · rw [hum] at hfl; exact absurd hfl (Nat.lt_irrefl _)
           · exact absurd hfar hf
-          · exact absurd hhd hh
+          · rw [hhd] at hh
+            cases hh
           · rcases hnl with h | h | h
             · exact absurd h h1
             · exact absurd h h2
