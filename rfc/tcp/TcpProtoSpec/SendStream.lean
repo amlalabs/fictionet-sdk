@@ -3378,13 +3378,13 @@ theorem process_ack_of_wnd_none {net : Network} {cfg : LocalConfig} {a : Agreed}
   cases hph : phase a p
   case start =>
     rw [hph] at hao; dsimp only at hao
-    refine ⟨fun h => by rcases h with h | h <;> cases h, fun hack => ?_⟩
+    refine ⟨fun h => (by rcases h with h | h <;> cases h), fun hack => ?_⟩
     exfalso
     rw [if_pos hack, hp] at hao
     split at hao <;> cases hao
   case synSent =>
     rw [hph] at hao; dsimp only at hao
-    refine ⟨fun h => by rcases h with h | h <;> cases h, fun hack => ?_⟩
+    refine ⟨fun h => (by rcases h with h | h <;> cases h), fun hack => ?_⟩
     by_cases hc : r.seg.header.flags.ack = true ∧
         (le32 r.seg.header.ack ((sndState a p).iss.getD 0) = true ∨
           lt32 (sndState a p).nxt r.seg.header.ack = true)
