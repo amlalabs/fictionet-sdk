@@ -791,14 +791,15 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (congestion : row'.congestion = row.congestion)
     (sendCold : row'.send_cold = row.send_cold)
     (sendNext : row'.send.next = row.send.next)
-    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin) :
+    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
+    (estFin : row.state = .Established → row.recv.fin = false) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -945,6 +946,27 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       simp [TcpLayerTopCloseSpec.finQueuedState] at st
+  · -- CLOSE keeps CLOSE-WAIT with the peer's FIN taken; it moves ESTABLISHED, which has
+    -- not taken it, to FIN-WAIT-1
+    constructor
+    · intro st
+      rw [recvFin]
+      rw [state] at st
+      rcases sync with h | h | h
+      · rw [h] at st
+        simp [TcpLayerTopCloseSpec.finQueuedState] at st
+      · rw [h] at st
+        simp [TcpLayerTopCloseSpec.finQueuedState] at st
+      · exact old.recv_fin_state.1 h
+    · intro st
+      rw [recvFin]
+      rw [state] at st
+      rcases sync with h | h | h
+      · rw [h] at st
+        simp [TcpLayerTopCloseSpec.finQueuedState] at st
+      · exact estFin h
+      · rw [h] at st
+        simp [TcpLayerTopCloseSpec.finQueuedState] at st
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -986,7 +1008,8 @@ private theorem rowRecords_snoc_close
     (rtTimer : row'.timers.retransmit = row.timers.retransmit)
     (finNone : row.send.fin = conn.Fin.None)
     (sendNext : row'.send.next = row.send.next)
-    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin) :
+    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
+    (estFin : row.state = .Established → row.recv.fin = false) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
@@ -997,6 +1020,7 @@ private theorem rowRecords_snoc_close
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
+      estFin
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -1408,6 +1432,11 @@ private theorem call_close_sync
       agreed_scaling_sync := fun _ _ => by
         rw [hinc1_proto, peerSyns_snoc_closeRequested, hr1_eq']
         exact hm.agreed_scaling_sync hft_r hr_ne_ss
+      agreed_sack_sync := fun _ _ _ => by
+        rw [hinc1_proto, TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h),
+          TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h), hr1_eq']
+        exact hm.agreed_sack_sync hft_r hr_ne_ss
+          (by rcases hsync_st with h | h | h <;> rw [h] <;> intro h' <;> cases h')
       live_sync := fun _ => ⟨by rw [hinc1_ent, connectionLive_snoc_close]; exact (hm.live_sync hft_r).1,
         fun hss1 => by
           exfalso; rcases hsync_st with hst | hst | hst <;> simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst] at hss1⟩
@@ -2420,7 +2449,8 @@ private theorem call_close_sync
         (fun hest hui => by
           rcases (hrows.syn_una_iss_sync nm.row r hslI (by rw [hest]; trivial)).2 hui with
             e | e | e | e <;> rw [hest] at e <;> cases e)
-        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto) hfin_none (by rw [hr1_eq']) (by rw [hr1_eq']))
+        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto) hfin_none (by rw [hr1_eq']) (by rw [hr1_eq'])
+        (hrows.est_recv_fin nm.row r hslI))
   refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl

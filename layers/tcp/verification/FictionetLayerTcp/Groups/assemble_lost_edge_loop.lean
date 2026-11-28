@@ -42,7 +42,7 @@ def assemble.lost_edge_loop
     then ok run.start
     else
       let i3 ← 2#u64 * mss
-      if above_bytes1 > i3
+      if (mss > 0#u64) && (above_bytes1 > i3)
       then ok run.start
       else assemble.lost_edge_loop rows mss dropped above_bytes1 above_runs1 i1
   else ok 0#u64

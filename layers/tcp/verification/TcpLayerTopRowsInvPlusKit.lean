@@ -259,6 +259,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (seat : TcpLayerTopRowReads.SeatReads row → TcpLayerTopRowReads.SeatReads row')
     (rtoArmed : TcpLayerTopRowReads.RtoArmed row → TcpLayerTopRowReads.RtoArmed row')
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
+    (recvFin : row'.recv.fin = row.recv.fin)
     (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
@@ -333,6 +334,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       (fun old => TcpLayerTopRowReads.fw1SynCong_of_kept old state congestion (by rw [agreedRow])
         sendCold.prev_loss (by rw [send]) (by rw [send]) (by rw [send])
         (by unfold ourSyns; rw [htx]) hrx)
+      recvFin
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board agreed log
@@ -409,7 +411,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
       reduced isn (by rw [retrans]))
     (fun old => TcpLayerTopRowReads.rtoArmed_of_same old state hold (by rw [send]) (by rw [send])
       retransmit rto clock)
-    earlyFin dropped
+    earlyFin recvFin dropped
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/
 theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :

@@ -78,7 +78,7 @@ theorem eventOk_cwndReduced_of_open {Secret : Type}
     (hend : ended p = false)
     (hrst : awaitingRstClose p = false)
     (hab : pendingAbort a p = false)
-    (hla : lastAck a p = false)
+    (hla : lastAck a p = true → ourFinAcked a p = false)
     (htw : timeWait a p = false) :
     EventOk net (cfgOf secret) a (p, .cwndReduced t) := by
   have hag := TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu
@@ -86,7 +86,7 @@ theorem eventOk_cwndReduced_of_open {Secret : Type}
     hend,
     (fun h => by rw [hrst] at h; cases h),
     (fun h => by rw [hab] at h; cases h),
-    (fun h _ => by rw [hla] at h; cases h),
+    (fun h hf => by rw [hla h] at hf; cases hf),
     (fun h _ => by rw [htw] at h; cases h),
     trivial⟩
 
@@ -301,7 +301,10 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
         (fun t0 ht0 => by obtain rfl := Entry.timerExpired.inj ht0; exact hno_ut)
       rw [← htr2_eq] at htail2
       refine endpointTraceUntimed_snoc_cwndReduced htr2 htime2 (proj_time_le_of_all htime2)
-        (by rw [hproj2]; exact eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab hla htw)
+        (by
+          rw [hproj2]
+          exact eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab
+            (fun h => by rw [hla] at h; cases h) htw)
         htail2.1 htail2.2.1 htail2.2.2.1 htail2.2.2.2.1 htail2.2.2.2.2.1 htail2.2.2.2.2.2 ?_
       refine ⟨tr.length, by simp [tr2, tr1], ?_, Or.inr (Or.inl ⟨t, by simp [tr2, tr1]⟩)⟩
       intro k hk1 hk2 t' hk

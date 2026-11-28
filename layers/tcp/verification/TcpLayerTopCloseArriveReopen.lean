@@ -1422,6 +1422,15 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           exact hrep.ws
         cases hs : decoded.options.window_scale <;> cases hv : segSpec.wsValues <;>
           simp [hs, hv] at choice ⊢
+      agreed_sack_sync := fun _ _ _ => by
+        rw [hproto_eq, hps_new, hos_new]
+        refine ⟨?_, fun _ hne => absurd rfl hne⟩
+        rw [hrf.agreed_sack]
+        have hsp : TcpSegmentRfc.isYes decoded.options.sack_permitted = segSpec.hasSackPermitted :=
+          hrep.sp
+        show _ ↔ y_syn.seg.hasSackPermitted = true
+        rw [hy_seg, ← hsp]
+        cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
       live_sync := fun _ => by
         refine ⟨?_, ?_⟩
         · unfold connectionLive

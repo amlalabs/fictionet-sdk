@@ -43,10 +43,11 @@ def synAckKept : List Fld :=
 def synAckNeeds (changed : List Part) (s' : conn.State) : List Fld :=
   Fld.all.filter (Fld.Needs changed [] synAckKept true .SynSent s')
 
-/-- The bare case: 32 fields of 62. -/
+/-- The bare case: 33 fields of 63. -/
 theorem synAckNeeds_bare :
     synAckNeeds synAckChanged .Established =
-      [.no_owed_rst, .no_pending_obl, .phase_eq, .agreed_scaling_sync, .live_sync, .snd_sync,
+      [.no_owed_rst, .no_pending_obl, .phase_eq, .agreed_scaling_sync, .agreed_sack_sync,
+        .live_sync, .snd_sync,
         .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .ts_sync, .cong_sync,
         .ecn_sync, .owed_sync, .receive_mss_ok, .alive_sync, .ack_allowance_sync,
         .ack_timer_unacked, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend,
@@ -55,7 +56,7 @@ theorem synAckNeeds_bare :
         .rx_urgent_floor, .crossing_offers] := by
   decide
 
-/-- With text or FIN (ESTABLISHED or CLOSE-WAIT) the same 32. -/
+/-- With text or FIN (ESTABLISHED or CLOSE-WAIT) the same 33. -/
 theorem synAckNeeds_text (s' : conn.State) (hs' : s' = .Established ∨ s' = .CloseWait) :
     synAckNeeds synAckTextChanged s' = synAckNeeds synAckChanged .Established := by
   rcases hs' with rfl | rfl <;> decide

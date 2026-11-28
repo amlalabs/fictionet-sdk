@@ -114,6 +114,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   syn_recv_not_resumed := h.syn_recv_not_resumed
   syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
   agreed_scaling_sync := h.agreed_scaling_sync
+  agreed_sack_sync := h.agreed_sack_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
   fin_called_iff := h.fin_called_iff

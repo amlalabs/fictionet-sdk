@@ -333,7 +333,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
       (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
-      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) rfl
+      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
@@ -343,7 +343,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
         (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
         (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
         (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
-        (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) rfl
+        (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) rfl rfl
 
 /-- **`LastRecords` across the calm-tick branch of `Conn::tick` on any `IsCloseOrOpenState` row.** -/
 theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
@@ -547,6 +547,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       synack_head := TcpLayerTopRowReads.synackHead_of_log old.2.1.synack_head hstate hagreed
         hproto
       shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
+      recv_fin_state := TcpLayerTopRowReads.recvFinState_of_same old.2.1.recv_fin_state hstate
+        (congrArg (·.fin) hrecv)
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_same old.2.1.closing_no_text
         hstate (by rw [hsend]) (by rw [hsend]) (by
           rw [hrow1, hr2]
@@ -890,6 +892,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           rw [hagreed, hlogEq]
           exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw))
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
+        recv_fin_state := TcpLayerTopRowReads.recvFinState_of_same old.2.1.recv_fin_state hstate
+          hfin_eq
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same old.2.1.closing_no_text
           hstate huna hiss (congrArg (·.len) (keptParts .sendBuffer (by decide)))
         synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate

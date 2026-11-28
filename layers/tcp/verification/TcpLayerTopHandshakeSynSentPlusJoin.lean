@@ -2177,6 +2177,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hsettled : row'.send_cold.crossing = .Settled)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true)
     (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false)
+    (hsack : row'.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true)
     (hsm : row'.agreed.send_mss.val ≤
       min a'.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
@@ -2221,7 +2222,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -2237,6 +2238,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
       hstart).2.2.2
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_scaling_sync hnp hact hsyn hscale
+  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_sack_sync hm hst hnp hact hsyn
+      hsack
   · simp only [TcpLayerTopFrame.Fld.holds]
     intro _
     refine ⟨?_, fun hs => by rw [hst'] at hs; cases hs⟩
@@ -3148,6 +3151,13 @@ private theorem crossing_row_reads_unsent {B E : Type}
         TcpLayerTopHandshakeSynSentCrossingCompose.send_shift_off_after_active_crossing
           bR bM eR eM row clock mss ws sack seg bytes shift v noAck noRst syn room positive
           shiftBound state after run
+      recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state (by
+          change after.incarnation.state ≠ conn.State.CloseWait
+          rw [st]
+          exact conn.State.noConfusion) (by
+          change after.incarnation.state ≠ conn.State.FinWait1
+          rw [st]
+          exact conn.State.noConfusion)
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]
@@ -3531,7 +3541,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       rowSeat nativeClock decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
       roomSeat positive shiftBound sb.state_eq after arrival
-  obtain ⟨rmssN, scaleN, smssN, stampsN, unackN, urgN, efinN, ecnN⟩ :=
+  obtain ⟨rmssN, scaleN, smssN, stampsN, unackN, urgN, efinN, ecnN, sackN⟩ :=
     TcpLayerTopHandshakeSynSentCrossingCompose.crossing_more_native
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -3677,6 +3687,13 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;>
       simp only [h4, h6, ↓reduceIte, Bool.false_eq_true] <;>
       exact TcpLayerTopHandshakeSynSentEstFields.sub_min_le _ _ _ _
+  have hsack : after.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true := by
+    have hsp : TcpSegmentRfc.isYes decoded.options.sack_permitted = x.seg.hasSackPermitted :=
+      optionsRep.sp
+    show after.incarnation.agreed.sack = _ ↔ _
+    rw [sackN, ← hsp]
+    cases decoded.options.sack_permitted <;>
+      simp [TcpLayerTopHandshakeSynSentEstFacts.sackOf, TcpSegmentRfc.isYes]
   have hscale : after.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false := by
     have hw : decoded.options.window_scale.map (·.val) = x.seg.wsValues.head? := optionsRep.ws
     show after.incarnation.agreed.scaling = _ ↔ _
@@ -3774,7 +3791,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans urgentClearSeat) (unackN.trans unackZeroSeat) (ackTimerAfter.trans ackFarSeat)
     hrxAck.1 hrxAck.2 rtAfter (hrow .rtt (by decide)) rmssN (hopen.trans openedSeat)
-    (htw.trans fromTwSeat) settledAfter hecn hscale hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn
+    (htw.trans fromTwSeat) settledAfter hecn hscale hsack hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn
     (hrow .offerTs (by decide))
   have hoff : ackedStreamOffset a' (inc.proto ++ [.received x]) =
       ackedStreamOffset inc.agreed inc.proto := by
