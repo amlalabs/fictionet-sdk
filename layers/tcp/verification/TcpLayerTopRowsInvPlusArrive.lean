@@ -3398,8 +3398,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, hpa_no, _⟩ := acceptedFacts
-  have hpassive : passiveOpen inc'.proto = true := by
-    rw [hproto']; simp [passiveOpen, ourSyns, txs, Event.tx?]
+  have noInitial : (ourSyns inc'.proto).any (·.isInitialSyn) = false := by
+    rw [hproto']; simp [ourSyns, txs, Event.tx?]
   have notAwaited : finalRow.incarnation.send_cold.crossing ≠ .Awaited := by
     change row'.send_cold.crossing ≠ .Awaited
     rw [hcold]; simp [conn.SendCold.EMPTY]
@@ -3421,8 +3421,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
           (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true)
         rw [hprobe_seen, hpa_no, hproto']
         exact ⟨by simp [withPrefix, withPrefixAux], fun h => by cases h⟩
-      crossing_taken := crossingTaken_of_passive hpassive
-      crossing_awaited := crossingAwaited_of_passive hpassive
+      crossing_taken := crossingTaken_of_no_initialSyn noInitial
+      crossing_awaited := crossingAwaited_of_not_awaited notAwaited
       unsent_wnd := wnd
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_awaited notAwaited

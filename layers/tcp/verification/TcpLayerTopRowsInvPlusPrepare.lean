@@ -5851,7 +5851,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (kept .probeAnswered (by decide))
           (by rw [hafter_ag, logEq]; exact effProbeAny_cw _ _ _ _))
         (fun hold_ct => TcpLayerTopRowReads.crossingTaken_of_same hold_ct state hrow_cross
-          (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.passiveOpen_cw])
+          (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ourSyns_cw])
           (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.peerSyns_cw]; exact id))
         (fun hold_ca => TcpLayerTopRowReads.crossingAwaited_of_same hold_ca state hrow_cross
           (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.passiveOpen_cw])
@@ -10568,11 +10568,11 @@ theorem path_mtu_resized_rowRecords
           simp))
       (fun hold_ct => TcpLayerTopRowReads.crossingTaken_of_same hold_ct
         (by rw [ha_shape]) (by rw [ha_shape])
-        (by unfold passiveOpen; rw [hos_eq])
+        (by rw [hos_eq])
         (by rw [hproto', TcpProtoSpec.Progress.peerSyns_quiet hq_ev]; exact id))
       (fun hold_ca => TcpLayerTopRowReads.crossingAwaited_of_same hold_ca
         (by rw [ha_shape]) (by rw [ha_shape])
-        (by unfold passiveOpen; rw [hos_eq])
+        (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
         (by rw [hproto', TcpProtoSpec.Progress.peerSyns_quiet hq_ev,
               TcpProtoSpec.Progress.crossingAckSeen_quiet hq_ev]; exact id))
       (fun hold_uw => TcpLayerTopRowReads.unsentWnd_of_same hold_uw
@@ -10580,7 +10580,7 @@ theorem path_mtu_resized_rowRecords
       (fun hold_uc => TcpLayerTopRowReads.unsentCrossing_of_same hold_uc
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
       (fun hold_as => TcpLayerTopRowReads.awaitedSyns_of_same hold_as
-        (by rw [ha_shape]) (by rw [ha_shape]) (by unfold passiveOpen; rw [hos_eq])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
         (fun s => ⟨TcpLayerTopRowReads.peerSynIrs_of_same s.1 (by rw [ha_shape])
           (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]),
           TcpLayerTopRowReads.ourSynIss_of_same s.2 (by rw [ha_shape]) (by rw [ha_shape]) htxs_eq⟩))
@@ -10593,7 +10593,7 @@ theorem path_mtu_resized_rowRecords
         (by unfold TcpLayerUser.connSynTimestampOffer; rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by unfold passiveOpen; rw [hos_eq])
+        (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
         (fun t0 => by unfold bytesSent; rw [htxs_eq])
         (by
           rw [hag', hproto']
@@ -10608,7 +10608,7 @@ theorem path_mtu_resized_rowRecords
         (TcpLayerTopRowReads.awaitedLogOk_of_eq
           (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]) htxs_eq))
       (fun hold => TcpLayerTopRowReads.awaitedQuiet_of_same hold (by rw [ha_shape])
-        (by rw [ha_shape]) (by unfold passiveOpen; rw [hos_eq]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev]) (by rw [ha_shape])
         (by unfold ectEver; rw [htxs_eq]))
       (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]))

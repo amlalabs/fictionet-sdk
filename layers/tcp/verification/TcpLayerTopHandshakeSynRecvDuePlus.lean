@@ -272,7 +272,7 @@ theorem synRecv_crossingOffers_of_match {Bf Rn : Type}
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto :=
   hm.crossing_offers (by rw [hsr]; trivial)
 
-/-- Discharge `hnc` (`(peerSyns inc.proto).any (·.isSynAck) = true` when `passiveOpen = false`
+/-- Discharge `hnc` (`(peerSyns inc.proto).any (·.isSynAck) = true` when an initial SYN was sent
 and `crossing ≠ .Awaited`) on a `SYN-RECEIVED` slot from `RowsInvPlus`. -/
 theorem synRecv_crossingTaken_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -284,9 +284,9 @@ theorem synRecv_crossingTaken_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
     (hlast : (cs (slotRecordId slot row)).getLast? = some inc)
-    (hpassive : passiveOpen inc.proto = false) :
+    (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=
-  (rowsPlus.reads hslot hlast).crossing_taken hsr hpassive hawaited
+  (rowsPlus.reads hslot hlast).crossing_taken hsr initial hawaited
 
 /-- Discharge the 3-conjunct RFC 5961 challenge bound on a `SYN-RECEIVED` slot
 from `RowsInvPlus` and `RowMatchesInc`. -/
@@ -745,7 +745,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           hprobe_seen (keptParts .probeAnswered (by decide))
           (by rw [hagreed, hproto_cw, effProbeAny_cw])
         crossing_taken := TcpLayerTopRowReads.crossingTaken_of_same old.2.1.crossing_taken
-          hstate hcrossing (by rw [hproto_cw, passiveOpen_cw])
+          hstate hcrossing (by rw [hproto_cw, ourSyns_cw])
           (by rw [hproto_cw, peerSyns_cw]; exact id)
         crossing_awaited := TcpLayerTopRowReads.crossingAwaited_of_same old.2.1.crossing_awaited
           hstate hcrossing (by rw [hproto_cw, passiveOpen_cw])
@@ -3630,13 +3630,11 @@ theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
           have ordinary : ∀ y : Rx, y.arrival = (arrOf src dst input wireSeg).arrival →
               crossingSynAck inc'.proto y = false := by
             intro y _
-            cases passive : passiveOpen inc'.proto with
+            cases initial : (ourSyns inc'.proto).any (·.isInitialSyn) with
+            | false => exact TcpLayerTopRowReads.crossingSynAck_false_of_no_initialSyn y initial
             | true =>
-              exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen
-                _ _ passive
-            | false =>
               rw [TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns,
-                synRecv_crossingTaken_of_rowsInvPlus hRowsPlus_after hslot_after hsr1 hawaited hgl' passive]
+                synRecv_crossingTaken_of_rowsInvPlus hRowsPlus_after hslot_after hsr1 hawaited hgl' initial]
               simp
           rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
               (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env' eff'.val input.bytes
