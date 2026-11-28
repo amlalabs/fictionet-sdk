@@ -138,6 +138,9 @@ private theorem inBoard_cut {l l' : List assemble.Run} {len index m fin : Nat}
     have := hbefore k hkl (by omega)
     exact ⟨⟨_, getElem_mem_take_map hkl (by omega), h1, h2⟩, by omega⟩
 
+private theorem not_offered {n f e : Nat} (h : ¬ (n ≤ f ∧ f < e)) : f < n ∨ e ≤ f := by
+  omega
+
 /-! ## The queue -/
 
 section Queue
@@ -181,12 +184,13 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   have hfl : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
   have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
   have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
-  have hdlen : x.seg.data.length ≤ 1073741824 := by have := hseg.text_le; omega
+  have hdlen : x.seg.data.length ≤ 1073741824 := by
+    rw [hlen_eq]; exact Nat.le_trans hseg.text_le (by decide)
   -- The Rust run, by case (N1).
   obtain ⟨c0, c1, -, hpost0, hnk0, hrun1, hcases⟩ :=
     TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
       hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
-      hedge hnot_at_next hbytes (by have := hseg.text_le; omega) hnoKept
+      hedge hnot_at_next hbytes (Nat.lt_of_le_of_lt hseg.text_le (by decide)) hnoKept
   have hc1 : c' = c1 := TcpLayerArrive.ok_inj (hrun.symm.trans hrun1)
   rw [hc1] at hq
   -- The receive state before.
@@ -268,14 +272,14 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
            q < lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) := by
       rw [hpos_eq, hlen_eq]
       intro q h1 h2
-      exact (hcov q h1 h2).imp id (fun h => ⟨h.1, by have := h.2; omega⟩)
+      exact (hcov q h1 h2).imp id (fun h => ⟨h.1, Nat.lt_of_lt_of_le h.2 (Nat.min_le_left _ _)⟩)
     have hstop'' : ¬ (inBoard b0 c0.recv.next.val ∨
         (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ c0.recv.next.val ∧
          c0.recv.next.val < lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length)) := by
       rw [hpos_eq, hlen_eq]
       rintro (h | ⟨h1, h2⟩)
       · exact hstop (Or.inl h)
-      · exact hstop (Or.inr ⟨h1, by omega⟩)
+      · exact hstop (Or.inr ⟨h1, Nat.lt_min.mpr ⟨h2, Nat.lt_trans h2 hhi⟩⟩)
     have hqq' : ∀ y ∈ x.d.queued, ∃ q, c0.recv.next.val ≤ q ∧
         q ≤ lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length ∧
         (inBoard b0 q ∨ max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q) ∧
@@ -305,7 +309,7 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   · -- (B) the text whole at the receive edge: the FIN at the edge, not offered.
     have hk : keptPeerFin c1 = none := by
       rw [hc1B]; exact (keptPeerFin_none_iff _).2 (fun ⟨_, lo, hi⟩ => hnk0 ⟨lo, hi⟩)
-    apply viaNofin (hnoOff (Or.inr (by omega)))
+    apply viaNofin (hnoOff (Or.inr (Nat.le_of_eq (hc0e.symm.trans hc0n))))
     rw [hq, hk, hc1B]
     exact List.append_nil _
   · -- (C), the row the FIN-free one up to its ACK bit.
@@ -324,15 +328,15 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       obtain ⟨q, h1, -, hinb, rfl⟩ := mem_boardSeqs_exists hb1_win hy
       have hqfp : q < lifted c.recv.next.val sg.seq.val + sg.text.val := by
         rcases hreason with h | h | h
-        · omega
-        · omega
+        · exact absurd h (Nat.not_le.mpr hlt)
+        · exact absurd h (Nat.not_le.mpr hoff.2)
         · exact inBoard_below h hinb
-      exact ⟨q, h1, by omega, (hb1sub q hinb).imp id (fun h => h.1), rfl⟩
-    · exact viaNofin (hnoOff (by omega)) hq1
+      exact ⟨q, h1, Nat.le_of_lt hqfp, (hb1sub q hinb).imp id (fun h => h.1), rfl⟩
+    · exact viaNofin (hnoOff (not_offered hoff)) hq1
   · -- (C), the FIN kept at the run reaching it, cut there.
     have hcond : c0.recv.fin = false ∧ c0.recv.next.val ≤ fin.val ∧
         fin.val < c0.recv.edge.val :=
-      ⟨by rw [hfin0', hfin0], by omega, by rw [hedge0]; omega⟩
+      ⟨by rw [hfin0', hfin0], by rw [hfv]; exact Nat.le_of_lt hlo, by rw [hedge0, hfv]; exact hhi⟩
     have hk : keptPeerFin c1 =
         some (UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val)) := by
       rw [hc1K]
@@ -340,7 +344,7 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         some (UInt32.ofNat fin.val) else none) = _
       rw [ite_eq_left hcond, hfv]
     rw [hk, hc1K] at hq
-    apply viaOffered (by omega) hhi hlo
+    apply viaOffered (Nat.le_trans hn_ge (Nat.le_of_lt hlo)) hhi hlo
     intro y hy
     rw [hq] at hy
     rcases List.mem_append.mp hy with hyb | hyf
@@ -350,16 +354,16 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       have hin1' := hin1
       obtain ⟨r, hr, h1, -⟩ := hin1'
       have hw := hb1_win r hr
-      exact ⟨q, by omega, by omega, (hb1sub q hin1).imp id (fun h => h.1), rfl⟩
+      exact ⟨q, Nat.le_trans hw.1 h1, Nat.le_of_lt hqfp, (hb1sub q hin1).imp id (fun h => h.1), rfl⟩
     · have hyv : y = UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val) :=
         List.mem_singleton.mp hyf
-      refine ⟨lifted c.recv.next.val sg.seq.val + sg.text.val, by omega, Nat.le_refl _,
+      refine ⟨lifted c.recv.next.val sg.seq.val + sg.text.val, Nat.le_of_lt hlo, Nat.le_refl _,
         Or.inr ?_, hyv⟩
-      exact Nat.max_le.mpr ⟨Nat.le_add_right _ _, by omega⟩
+      exact Nat.max_le.mpr ⟨Nat.le_add_right _ _, Nat.le_trans hn_ge (Nat.le_of_lt hlo)⟩
   · -- (C), the runs from the one reaching the FIN dropped, no FIN kept.
     have hk : keptPeerFin c1 = none := by rw [hc1D]; exact keptPeerFin_fresh _ rfl
     rw [hk, hc1D] at hq
-    apply viaOffered (by omega) hhi hlo
+    apply viaOffered (Nat.le_trans hn_ge (Nat.le_of_lt hlo)) hhi hlo
     intro y hy
     rw [hq] at hy
     rcases List.mem_append.mp hy with hyb | hyn
@@ -369,7 +373,7 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       have hin1' := hin1
       obtain ⟨r, hr, h1, -⟩ := hin1'
       have hw := hb1_win r hr
-      exact ⟨q, by omega, by omega, (hb1sub q hin1).imp id (fun h => h.1), rfl⟩
+      exact ⟨q, Nat.le_trans hw.1 h1, Nat.le_of_lt hqfp, (hb1sub q hin1).imp id (fun h => h.1), rfl⟩
     · simp at hyn
 
 end Queue
