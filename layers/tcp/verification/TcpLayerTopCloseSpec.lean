@@ -527,13 +527,15 @@ theorem abort_spec (c : conn.Conn B E) :
           ring.Ring.clear, assemble.Runs.clear, lift, c', r', w'])
 
 /-- How many reports a row holds: the close report, the urgent report, the
-ICMP report and the R1 report. -/
+ICMP report, the R1 report and the abandoned-SEND notice. -/
 def reportCount (r : conn.Reports) : Nat :=
   (match r.close with | .None => 0 | _ => 1) +
-  (if r.urgent then 1 else 0) + (if r.icmp.active then 1 else 0) + (if r.r1 then 1 else 0)
+  (if r.urgent then 1 else 0) + (if r.icmp.active then 1 else 0) + (if r.r1 then 1 else 0) +
+  (if 0 < r.abandoned.val then 1 else 0)
 
 /-- An R1 report queued with an abort comes first. Otherwise the close,
-urgent, ICMP and R1 reports are read in that order. -/
+urgent, ICMP and R1 reports and the abandoned-SEND notice are read in that
+order. -/
 def firstReport (r : conn.Reports) : Option conn.Report :=
   match r.close with
   | .Normal => some .ClosedNormally
@@ -619,7 +621,8 @@ theorem take_report_spec (c : conn.Conn B E) :
   · exact ⟨none, c.reports, by simp [hp], fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
   · cases hc : c.reports.close <;> cases hu : c.reports.urgent <;>
       cases hi : c.reports.icmp.active <;> cases hr : c.reports.r1 <;>
-      simp [hp, hc, hu, hi, hr, firstReport, reportCount, conn.IcmpReport.NONE]
+      by_cases ha : 0 < c.reports.abandoned.val <;>
+      simp [hp, hc, hu, hi, hr, ha, firstReport, reportCount, conn.IcmpReport.NONE]
 
 end conn
 
