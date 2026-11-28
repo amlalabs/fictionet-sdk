@@ -654,7 +654,8 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
           (arrOf srcA dstA segIn seg).arrival .process
           (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
         hsr timedSlot hm1 env.phase hrfin hnoKept hseg hflags.1 hsyn hflags.2 hgv F.text_fit
-        hlift hadvA hle hlowA hgen rfl rfl rfl rfl rfl rfl hest1: the run's report, for any
+        hlift hadvA hle hlowA hgen rfl rfl rfl rfl rfl rfl hest1
+    -- The urgent report against the log (`go_urgent_report_log`): the run's report, for any
     -- segment past the ACK check, with or without <FIN>.
     obtain ⟨hurg_ok, hurg_new⟩ := TcpLayerTopDataGeneralGo.go_urgent_report_log
       (bufLaw laws) (runsLaw laws) (c6 := c')
