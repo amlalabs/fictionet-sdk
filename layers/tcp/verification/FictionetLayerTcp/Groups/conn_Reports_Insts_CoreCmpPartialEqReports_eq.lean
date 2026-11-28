@@ -32,15 +32,18 @@ def conn.Reports.Insts.CoreCmpPartialEqReports.eq
     then
       if self.r1 = other.r1
       then
-        if self.pending = other.pending
+        if self.abandoned = other.abandoned
         then
-          let b ←
-            conn.CloseReport.Insts.CoreCmpPartialEqCloseReport.eq self.close
-              other.close
-          if b
+          if self.pending = other.pending
           then
-            conn.IcmpReport.Insts.CoreCmpPartialEqIcmpReport.eq self.icmp
-              other.icmp
+            let b ←
+              conn.CloseReport.Insts.CoreCmpPartialEqCloseReport.eq self.close
+                other.close
+            if b
+            then
+              conn.IcmpReport.Insts.CoreCmpPartialEqIcmpReport.eq self.icmp
+                other.icmp
+            else ok false
           else ok false
         else ok false
       else ok false

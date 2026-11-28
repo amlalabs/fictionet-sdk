@@ -31,6 +31,7 @@ def conn.Reports.EMPTY : conn.Reports :=
     urgent_remaining := 0#u64,
     icmp := conn.IcmpReport.NONE,
     r1 := false,
+    abandoned := 0#u64,
     pending := false
   }
 

@@ -31,6 +31,7 @@ inductive conn.Report where
 | Icmp : Bool → Std.U8 → Std.U8 → conn.Report
 | ExcessiveRetransmission : conn.Report
 | Urgent : Std.U64 → conn.Report
+| Abandoned : Std.U64 → conn.Report
 
 /-- [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Report}::clone]:
     Source: 'layers/tcp/src/conn.rs'
@@ -93,6 +94,7 @@ def conn.Report.Insts.CoreCmpPartialEqReport.eq
         else ok false
       | conn.Report.ExcessiveRetransmission => ok true
       | conn.Report.Urgent _ => ok true
+      | conn.Report.Abandoned _ => ok true
     | conn.Report.ExcessiveRetransmission => ok true
     | conn.Report.Urgent __self_0 =>
       match other with
@@ -104,6 +106,19 @@ def conn.Report.Insts.CoreCmpPartialEqReport.eq
       | conn.Report.Icmp _ _ _ => ok true
       | conn.Report.ExcessiveRetransmission => ok true
       | conn.Report.Urgent __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | conn.Report.Abandoned _ => ok true
+    | conn.Report.Abandoned __self_0 =>
+      match other with
+      | conn.Report.ClosedNormally => ok true
+      | conn.Report.Aborted => ok true
+      | conn.Report.Refused => ok true
+      | conn.Report.UserTimeout => ok true
+      | conn.Report.Closing => ok true
+      | conn.Report.Icmp _ _ _ => ok true
+      | conn.Report.ExcessiveRetransmission => ok true
+      | conn.Report.Urgent _ => ok true
+      | conn.Report.Abandoned __arg1_0 =>
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
   else ok false
 
