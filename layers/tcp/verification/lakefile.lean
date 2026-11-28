@@ -1182,3 +1182,6 @@ lean_lib TcpLayerTopCloseArrivePeerFinInputs
 
 @[default_target]
 lean_lib TcpLayerTopTimersRowUnsentCond
+
+@[default_target]
+lean_lib TcpLayerTopAssemblyRecordsJoin
