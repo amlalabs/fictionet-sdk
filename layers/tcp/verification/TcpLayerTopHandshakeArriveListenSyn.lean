@@ -1107,7 +1107,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff hlis hacc
   have keepSettings : row'.settings = row.settings := readback.2.2.1
-  have marker : row'.recv_cold.early_fin = seq.FAR := readback.2.2.2.2
+  have marker : row'.recv_cold.early_fin = seq.FAR := readback.2.2.2.2.1
   clear readback
   have hss_nil : sendStream (entries inc'.log) = [] := by
     rw [hlog']

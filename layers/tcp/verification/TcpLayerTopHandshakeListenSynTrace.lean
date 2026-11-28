@@ -1908,6 +1908,46 @@ private def netMaxMss (net : fictionet_proto_tcp.segment.Network) : Nat :=
 private def stampsOptLen (st : conn.Stamps) : Nat :=
   match st with | .On => 12 | .Off => 0
 
+/-- `agree` sets the send shift with the scaling flag: without the peer's Window
+Scale option scaling is off and the shift zero (RFC 7323 section 2.2). -/
+theorem agree_shift_off {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (stamps : Option (U32 × U32)) (sack : fictionet_proto_tcp.segment.Permitted) (shift : U8)
+    (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack shift = ok c') :
+    c'.agreed.scaling = .Off → c'.agreed.send_shift.val = 0 := by
+  unfold arrive.Conn.agree at h
+  obtain ⟨ours, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨i, i1, s⟩, hws, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b0, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b1, -, h⟩ := bind_ok_inv h
+  obtain ⟨s2, -, h⟩ := bind_ok_inv h
+  obtain ⟨i3, -, h⟩ := bind_ok_inv h
+  obtain ⟨b3, -, h⟩ := bind_ok_inv h
+  obtain ⟨repair, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨s3, b4⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b5, -, h⟩ := bind_ok_inv h
+  obtain ⟨cg, -, h⟩ := bind_ok_inv h
+  obtain ⟨cg1, -, h⟩ := bind_ok_inv h
+  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
+  intro off
+  cases ws with
+  | none =>
+    simp only [ok.injEq, Prod.mk.injEq] at hws
+    obtain ⟨rfl, rfl, rfl⟩ := hws
+    rfl
+  | some sh =>
+    dsimp only at hws
+    obtain ⟨i4, -, hws⟩ := bind_ok_inv hws
+    simp only [ok.injEq, Prod.mk.injEq] at hws
+    obtain ⟨rfl, rfl, rfl⟩ := hws
+    cases off
+
 private theorem agree_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2233,7 +2273,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
        | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
        | .Off => 0)) ∧ c'.rtt.estimate = none ∧
     c'.settings = c.settings ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-    c'.recv_cold.early_fin = seq.FAR := by
+    c'.recv_cold.early_fin = seq.FAR ∧
+    (c'.agreed.scaling = .Off → c'.agreed.send_shift.val = 0) := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -2455,10 +2496,17 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       dsimp only [s1_pre]
       cases scaling : s2.agreed.scaling <;>
         simp [scaling, shiftValue, capacityEq, Slice.len_val]⟩, ?_⟩
-  refine ⟨?_, s2_settings.trans s1_settings, s2_far.trans s1_far, agreedMarker.trans initialMarker⟩
-  change s2.rtt.estimate = none
-  rw [s2_rtt]
-  exact initialEmpty
+  have ha_ss : a.send_shift = s2.agreed.send_shift := by dsimp only [a]; split <;> rfl
+  refine ⟨?_, s2_settings.trans s1_settings, s2_far.trans s1_far, agreedMarker.trans initialMarker,
+    fun off => ?_⟩
+  · change s2.rtt.estimate = none
+    rw [s2_rtt]
+    exact initialEmpty
+  · change a.scaling = .Off at off
+    change a.send_shift.val = 0
+    rw [ha_ss]
+    rw [ha_sc] at off
+    exact agree_shift_off bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm shift hs2 off
 
 theorem accept_syn_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

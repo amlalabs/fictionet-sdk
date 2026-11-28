@@ -3056,6 +3056,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           TcpLayerTopRowReads.synRecvMaxLe_of_same hrd0.synrecv_max hstate
             (congrArg (·.iss) hsend) (congrArg (·.max) hsend)
 <<<<<<< HEAD
+<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same hrd0.awaited_open hstate
           (congrArg (·.crossing) hscold) (congrArg (·.scaling) hag)
           (congrArg (·.send_shift) hag) id
@@ -3066,6 +3067,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (congrArg (·.iss) hsend) (congrArg (·.una) hsend) (congrArg (·.probe_seen) hret)
         synack_head := TcpLayerTopRowReads.synackHead_of_log hrd0.synack_head hstate rfl rfl }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+        shift_off := TcpLayerTopRowReads.shiftOff_of_agreed hrd0.shift_off hstate hag }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
     have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by
@@ -4542,6 +4546,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm hmarked_state
           (congrArg (·.iss) hmarked_send) (congrArg (·.max) hmarked_send))
 <<<<<<< HEAD
+<<<<<<< HEAD
         (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold hmarked_state
           (congrArg (·.crossing) m_sc) (congrArg (·.scaling) m_ag)
           (congrArg (·.send_shift) m_ag) (by rw [hproto']; exact id))
@@ -4553,6 +4558,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (congrArg (·.iss) hmarked_send) (congrArg (·.una) hmarked_send) rfl)
         (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd rfl hproto')
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+        (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold hmarked_state m_ag)
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
     have hRd_after : RowReads marked inc2 :=
       { ka_off_probes := hRd_pre.ka_off_probes
         tw_probes_zero := hRd_pre.tw_probes_zero
@@ -4600,6 +4608,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         awaited_fresh := hRd_pre.awaited_fresh
         synrecv_max := hRd_pre.synrecv_max
 <<<<<<< HEAD
+<<<<<<< HEAD
         awaited_open := hRd_pre.awaited_open
         awaited_quiet := hRd_pre.awaited_quiet }
 =======
@@ -4607,6 +4616,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           TcpLayerTopRowSynUnacked.unseen_of_same (hRd_pre.syn_unseen ntw) rfl rfl rfl m_ps
         synack_head := hRd_pre.synack_head }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+        shift_off := hRd_pre.shift_off }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
     have hPath_after : RowPathCong marked inc2 := by
       have hp0 := hRec0.2.2.1
       have hv : TcpLayerTopRowPath.rowIpVersion marked = TcpLayerTopRowPath.rowIpVersion row := by
@@ -5243,6 +5255,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm g_st
             (congrArg (·.iss) g_send) (congrArg (·.max) g_send))
 <<<<<<< HEAD
+<<<<<<< HEAD
           (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold g_st
             (congrArg (·.crossing) g_sc) (congrArg (·.scaling) g_ag)
             (congrArg (·.send_shift) g_ag) (by rw [hinc'_proto]; exact id))
@@ -5253,6 +5266,9 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             (congrArg (·.una) g_send) (congrArg (·.probe_seen) g_ret))
           (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hinc'_ag hinc'_proto)
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+          (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold g_st g_ag)
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
       · -- `RowPathCong row1 inc'`
         have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
           unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
@@ -5883,6 +5899,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm state
           (kept .sendIss (by decide)) (kept .sendMax (by decide)))
 <<<<<<< HEAD
+<<<<<<< HEAD
         (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold state hrow_cross
           (congrArg (·.scaling) (kept .agreed (by decide)))
           (congrArg (·.send_shift) (kept .agreed (by decide)))
@@ -5899,6 +5916,9 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           rw [hafter_ag, logEq]
           exact synAckHeadLog_cw _ _ _ _ hd)
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+        (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold state (kept .agreed (by decide)))
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -6808,6 +6828,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_le
           (by rw [hSeatNowEq]; dsimp only; omega)
 <<<<<<< HEAD
+<<<<<<< HEAD
         awaited_open := fun hsr hc => by
           rw [hSeatNowEq] at hsr
           change seatedNow.send_cold.crossing = .Awaited at hc
@@ -6824,6 +6845,11 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         synack_head := TcpLayerTopRowReads.synackHead_of_log hrd0.synack_head
           (by rw [hSeatNowEq]) rfl rfl }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+        shift_off := fun f ns off => by
+          rw [hSeatNowEq] at f ns off ⊢
+          exact hrd0.shift_off f ns off }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
     have ho : TcpLayerTopRowPath.rowOptions seatedNow = TcpLayerTopRowPath.rowOptions row := by
@@ -7063,6 +7089,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]))
 <<<<<<< HEAD
+<<<<<<< HEAD
       (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hproto_eq]; exact id))
       (fun hold => TcpLayerTopRowReads.awaitedQuiet_of_same hold (by rw [hrest_eq])
@@ -7072,6 +7099,10 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         (by rw [hrest_eq]) (by rw [hrest_eq]))
       (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hag hproto_eq)
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+      (fun hold => TcpLayerTopRowReads.shiftOff_of_same hold (by rw [hrest_eq])
+        (by rw [hrest_eq]) (by rw [hrest_eq]))
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
   · have hv : TcpLayerTopRowPath.rowIpVersion restarted = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hrest_eq]
     have ho : TcpLayerTopRowPath.rowOptions restarted = TcpLayerTopRowPath.rowOptions row := by
@@ -10575,6 +10606,7 @@ theorem path_mtu_resized_rowRecords
       (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
 <<<<<<< HEAD
+<<<<<<< HEAD
       (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (TcpLayerTopRowReads.awaitedLogOk_of_eq
@@ -10590,6 +10622,10 @@ theorem path_mtu_resized_rowRecords
         rw [hag', hproto']
         exact TcpLayerTopRowSynUnacked.head_snoc_noRx rfl hd)
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+      (fun hold => TcpLayerTopRowReads.shiftOff_of_same hold
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
   · -- 3. `RowPathCong after inc'`
     exact TcpLayerTopRowPathNative.RowPathCong.of_write hpath0 write hroom
       (fun _ _ => by

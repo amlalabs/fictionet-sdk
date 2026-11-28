@@ -511,6 +511,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived)
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived)
       awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv
@@ -521,6 +522,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       synack_head := TcpLayerTopRowReads.synackHead_of_log old.2.1.synack_head hstate hagreed
         hproto }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+      shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) hends) (congrArg (·.path_mss) hsc) (congrArg (·.mss) hcong)
@@ -812,6 +816,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived)
 <<<<<<< HEAD
+<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived)
         awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv
@@ -824,6 +829,9 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           rw [hagreed, hlogEq]
           exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw)) }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+        shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)

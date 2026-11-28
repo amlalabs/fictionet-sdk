@@ -200,6 +200,7 @@ a FIN wait for ESTABLISHED or leave SYN-RECEIVED). -/
 def SynRecvMaxLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.max.val ≤ row.send.iss.val + 1
 
+<<<<<<< HEAD
 /-- The log of a crossing that awaits the peer's SYN,ACK: our initial SYN was
 sent (`passiveOpen p = false`), every processed arrival is an initial SYN, and
 our first SYN is an initial SYN. -/
@@ -218,6 +219,17 @@ only the crossing SYN,ACK, which leaves `Awaited`, changes them after. -/
 def AwaitedOpen {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   row.state = .SynReceived → row.incarnation.send_cold.crossing = .Awaited →
     AwaitedLogOk inc.proto ∧ (row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
+=======
+/-- A row past SYN-SENT without window scaling has send shift zero (RFC 7323
+section 2.2: with no Window Scale option on both SYNs the shift is zero). Every
+native write sets the two together: `agree` (on with the peer's shift, or off
+with zero), `crossing_syn_ack` (on with the peer's shift), the reset of a reused
+row and `Incarnation::EMPTY` (off with zero); the restore of a saved incarnation
+puts back a pair that held. -/
+def ShiftOff {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → row.state ≠ .SynSent →
+    row.agreed.scaling = .Off → row.agreed.send_shift.val = 0
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
@@ -248,6 +260,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   awaited_fresh : AwaitedFresh row inc
   synrecv_max : SynRecvMaxLe row
 <<<<<<< HEAD
+<<<<<<< HEAD
   awaited_open : AwaitedOpen row inc
   awaited_quiet : AwaitedQuiet row inc
 =======
@@ -255,6 +268,9 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   synack_head : HasFourTuple row.state → row.state ≠ .TimeWait →
     TcpLayerTopRowSynUnacked.SynAckOwedHead inc
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+  shift_off : ShiftOff row
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 section
 variable {Bf Rn : Type}
@@ -283,6 +299,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fin_ack_owed four := absurd four h
   awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+<<<<<<< HEAD
 <<<<<<< HEAD
   awaited_open st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   awaited_quiet st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
@@ -361,6 +378,46 @@ theorem synackHead_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   rw [agreed, proto]
   exact TcpLayerTopRowSynUnacked.head_append_synced inc.proto es hps (old (state ▸ four) (state ▸ ntw))
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+  shift_off four := absurd four h
+
+/-! ## `shift_off` -/
+
+theorem shiftOff_of_not_four {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.state) :
+    ShiftOff row := fun four => absurd four h
+
+theorem shiftOff_of_zero {row : conn.Conn Bf Rn} (h : row.agreed.send_shift.val = 0) :
+    ShiftOff row := fun _ _ _ => h
+
+theorem shiftOff_of_synSent {row : conn.Conn Bf Rn} (h : row.state = .SynSent) :
+    ShiftOff row := fun _ ns => absurd h ns
+
+/-- A step that keeps the state, the scaling flag and the send shift keeps
+`shift_off`. -/
+theorem shiftOff_of_same {row row' : conn.Conn Bf Rn} (old : ShiftOff row)
+    (state : row'.state = row.state)
+    (scaling : row'.agreed.scaling = row.agreed.scaling)
+    (shift : row'.agreed.send_shift = row.agreed.send_shift) : ShiftOff row' := by
+  intro f ns off
+  rw [shift]
+  rw [state] at f ns
+  exact old f ns (scaling.symm.trans off)
+
+/-- A step that keeps the agreed options and the state keeps `shift_off`. -/
+theorem shiftOff_of_agreed {row row' : conn.Conn Bf Rn} (old : ShiftOff row)
+    (state : row'.state = row.state) (agreed : row'.agreed = row.agreed) : ShiftOff row' :=
+  shiftOff_of_same old state (by rw [agreed]) (by rw [agreed])
+
+/-- **The FIN-WAIT-1 row of a simultaneous open whose SYN is not yet acknowledged**
+(SND.UNA = ISS) without window scaling has send shift zero: the agreement at the
+crossing SYN set them together (RFC 7323 section 2.2), and nothing after changes
+them apart. -/
+theorem finWait1_una_iss_send_shift_off_of_reads {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (reads : RowReads row inc) (fw1 : row.state = .FinWait1)
+    (_una : row.send.una = row.send.iss) (off : row.agreed.scaling = .Off) :
+    row.agreed.send_shift.val = 0 :=
+  reads.shift_off (by rw [fw1]; trivial) (by rw [fw1]; exact conn.State.noConfusion) off
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 /-! ## `synrecv_max` -/
 
@@ -1092,6 +1149,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
     (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
 <<<<<<< HEAD
+<<<<<<< HEAD
     (awaitedOpen : AwaitedOpen row inc → AwaitedOpen row' inc')
     (awaitedQuiet : AwaitedQuiet row inc → AwaitedQuiet row' inc') :
 =======
@@ -1100,6 +1158,9 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (head : TcpLayerTopRowSynUnacked.SynAckOwedHead inc →
       TcpLayerTopRowSynUnacked.SynAckOwedHead inc') :
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+    (shiftOff : ShiftOff row → ShiftOff row') :
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -1121,21 +1182,29 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   awaited_fresh := awaitedFresh old.awaited_fresh
   synrecv_max := synMax old.synrecv_max
 <<<<<<< HEAD
+<<<<<<< HEAD
   awaited_open := awaitedOpen old.awaited_open
   awaited_quiet := awaitedQuiet old.awaited_quiet
 =======
   syn_unseen ntw := unseen (old.syn_unseen (state ▸ ntw))
   synack_head four ntw := head (old.synack_head (state ▸ four) (state ▸ ntw))
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+  shift_off := shiftOff old.shift_off
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
+<<<<<<< HEAD
 #print axioms TcpLayerTopRowReads.awaitedOpen_of_same
 #print axioms TcpLayerTopRowReads.awaitedLogOk_of_eq
 #print axioms TcpLayerTopRowReads.awaitedLogOk_append
+=======
+#print axioms TcpLayerTopRowReads.finWait1_una_iss_send_shift_off_of_reads
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 #print axioms TcpLayerTopRowReads.awaitedFresh_of_same
 #print axioms TcpLayerTopRowReads.unsentWnd_of_same
 #print axioms TcpLayerTopRowReads.unsentCrossing_of_same

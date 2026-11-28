@@ -586,6 +586,7 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
   synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same h.synrecv_max hst
     (by rw [hsend]) (by rw [hsend])
 <<<<<<< HEAD
+<<<<<<< HEAD
   awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same h.awaited_open hst
     (congrArg conn.SendCold.crossing hscold) (congrArg conn.Agreed.scaling hag)
     (congrArg conn.Agreed.send_shift hag) id
@@ -596,6 +597,9 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
     (by rw [hsend]) (by rw [hretrans])
   synack_head := TcpLayerTopRowReads.synackHead_of_log h.synack_head hst rfl rfl
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+  shift_off := TcpLayerTopRowReads.shiftOff_of_agreed h.shift_off hst hag
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecords (runsLaw laws) row inc)
