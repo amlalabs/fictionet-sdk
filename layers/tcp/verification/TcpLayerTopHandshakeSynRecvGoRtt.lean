@@ -144,7 +144,7 @@ theorem establishing_ack_rto_sync
       (optEntry optRtt (Entry.rtt t) ++ es2))).agreed = inc.agreed := rfl
   cases hs : ackRttSample xr stamps ack tv with
   | none =>
-    rw [hs] at native
+    simp only [hs, Option.map] at native
     subst native
     have update : row.rtt = xr.rtt := by
       have u := observation tv tsval
