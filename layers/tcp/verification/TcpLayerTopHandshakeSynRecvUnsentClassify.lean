@@ -293,7 +293,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           (arv.segment.header.seq = rxRcvNxt (offRow c) ∨
             (arv.segment.header.flags.ack = true ∧ arv.segment.header.seq = rxRcvNxt (offRow c) + 1))) :=
       Or.inr (Or.inl hin)
-    obtain ⟨htwcase, hpascase, hactcase⟩ := arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
+    obtain ⟨htwcase, hpascase, -⟩ := arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
     cases hftw : c.reopen.from_tw with
     | true =>
       have hsa := env.reopen_saved hftw
@@ -325,9 +325,10 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       | Active =>
         -- The challenge ACK (RFC 5961 section 4.2); no crossing mark, SND.MAX = ISS.
         have hpo : passiveOpen p = false := hactive_of hop hftw
-        obtain ⟨c0, hc0, hmark⟩ := crossing_challenged_run iR iM eR eM c sg env.iss_lt
-        have same : c0 = c := by
-          rcases hmark with same | ⟨_, _, _, _, _, ack, _, hlo, hhi, _⟩
+        obtain ⟨cc, hcc1, hmark⟩ := arrive_open_syn_active_run iR iM eR eM c sg hst hn hop env.iss_lt
+        have hsy2 : arrive.Conn.arrive_open_syn iR iM eR eM c sg =
+            ok (if cc.incarnation.ack_owed then { cc with owes := true } else cc) := by
+          rcases hmark with same | ⟨_, _, _, _, ⟨ack, _, hlo, hhi⟩, _⟩
           · exact same
           · exfalso
             have hl : c.incarnation.send.iss.val < ack.val := hlo
@@ -335,12 +336,10 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
             have hm : c.incarnation.send.max = c.incarnation.send.iss := env.max_iss
             rw [hm] at hh
             omega
-        subst same
-        obtain ⟨cc, hcc1, hsy2⟩ := hactcase hn hop c0 hc0
         rw [hrow] at hsy2
         have e2 := TcpLayerArrive.ok_inj hsy2
         obtain ⟨c1', howe', sent, ch, hc1, hlim, hint, hle⟩ :=
-          TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c0
+          TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c
         rw [hcc1] at howe'
         have e3 : cc = c1' := TcpLayerArrive.ok_inj howe'
         rw [e3] at e2
