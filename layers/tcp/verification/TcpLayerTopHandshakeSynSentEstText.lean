@@ -430,7 +430,6 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
         | (intro hh; exact absurd (hh accLt) (Nat.not_lt.mpr accLe))
         | (intro hh; rcases hh with hh | hh <;> omega)
   refine (bind_eq_of_ok hmasked).trans ?_
-  simp only [accepts, ↓reduceIte]
   refine (bind_eq_of_ok (v := ack) hack1).trans ?_
   refine (bind_eq_of_ok (v := next) ?_).trans ?_
   · by_cases hc : agreedRow.incarnation.send.next < ack <;> simp [next, hc]

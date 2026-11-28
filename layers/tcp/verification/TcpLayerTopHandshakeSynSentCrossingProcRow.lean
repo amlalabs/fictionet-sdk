@@ -217,7 +217,8 @@ theorem crossing_spec_sound {B E : Type}
         decide (c1.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
     · cases c1.incarnation.congestion.recovery <;> rfl
     refine (hbind hagree).trans ?_
-    rw [TcpLayerArrive.crossing_recovery_readback, bind_ok]
+    refine (hbind (v := { c2 with incarnation.congestion := cg }) ?_).trans ?_
+    · cases c1.incarnation.congestion.recovery <;> rfl
     simp only [hmk, bind_ok, hwl2, x4, x3, ag, cg, wnd]
     obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩
     obtain ⟨⟨sm, rm, ss, rs, st, sc, sk, ae⟩, hA⟩ : ∃ a, c2.incarnation.agreed = a := ⟨_, rfl⟩
