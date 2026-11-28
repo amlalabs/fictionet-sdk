@@ -687,7 +687,7 @@ theorem timer_row_unsent_plus_of_minimal
         ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCR_e
-    have h := changedRows_unsent_of_emit (old := row) hslot_emit hslot'' hft_after hgl_after
+    have h := changedRows_unsent_of_emit (_old := row) hslot_emit hslot'' hft_after hgl_after
       hrm_emit' hrm_unsent' hCR_e'
     simpa only [hrec_id_after] using h
   have hC_nb : ChangedNotBefore mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
@@ -696,7 +696,7 @@ theorem timer_row_unsent_plus_of_minimal
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
     have h := changedNotBefore_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
-      (old := row) hslot_emit hs_emit_clk.symm
+      (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCNB_e'
     simpa only [hrec_id_after] using h
   have hC_due : ChangedDue mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
@@ -709,7 +709,7 @@ theorem timer_row_unsent_plus_of_minimal
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCDue_e
     have h := changedDue_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
-      (old := row) hslot_emit hs_emit_clk.symm
+      (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCR_e' hCDue_e'
     simpa only [hrec_id_after] using h
   have hci := rel'.clock_inv
