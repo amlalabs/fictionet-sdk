@@ -2300,6 +2300,10 @@ private theorem cut_at_edge_absurd {cn o e n f : Nat} (h1 : cn = min o (e - n)) 
 def FinTextReceiveBytes (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (position next : Nat) (result : ring.Ring B) : Prop :=
+  c.recv.next.val ≤ next ∧
+  (∀ q, c.recv.next.val ≤ q → q < next →
+    inBoard (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len) q ∨
+      (max position c.recv.next.val ≤ q ∧ q < min (position + seg.text.val) c.recv.edge.val)) ∧
   RingWf lwB result ∧
   (lwB.view result.storage).length = (lwB.view c.recv_buffer.storage).length ∧
   result.start = c.recv_buffer.start ∧
@@ -2321,7 +2325,7 @@ private theorem finTextReceiveBytes_of_write (lwB : PoolProofs.Lawful iR iM)
     (room : count.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (edge : c.recv.edge.val ≤ seq.LIMIT.val) (inWindow : next ≤ c.recv.edge.val)
     (length : slice.length = count.val) (advance : next = c.recv.next.val + count.val)
-    (inOrder : position ≤ c.recv.next.val)
+    (inOrder : position ≤ c.recv.next.val) (textEnd : next = position + seg.text.val)
     (start : from_.val = seg.at.val + (c.recv.next.val - position))
     (finish : to_.val = from_.val + count.val) (withinBytes : to_.val ≤ bytes.length)
     (contents : slice.val = bytes.val.slice from_.val to_.val)
@@ -2345,7 +2349,9 @@ private theorem finTextReceiveBytes_of_write (lwB : PoolProofs.Lawful iR iM)
   subst extended
   have read (k : Nat) : ringByteAt lwB buf2 k = ringByteAt lwB buf1 k :=
     TcpLayerTopDataRunsMem.ringByteAt_of_storage_eq lwB _ _ k storage sameStart
-  refine ⟨wf, by rw [storage]; exact capacity, sameStart.trans origin, ?_, ?_, ?_⟩
+  refine ⟨by omega, ?_, wf, by rw [storage]; exact capacity, sameStart.trans origin, ?_, ?_, ?_⟩
+  · intro q lower upper
+    exact Or.inr ⟨by omega, by omega⟩
   · rw [newLen, len]
     omega
   · exact fun k hk => (read k).trans (oldBytes k hk)
@@ -2664,17 +2670,18 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
         hnxt1, arrive_has_spec, hjoin]
     obtain ⟨ao2, tm2, hrunS⟩ := hinner seg.flags _ _ _ _ _ hmid seg rfl rfl rfl
+    have textEnd : nxt1.val = position.val + seg.text.val := by
+      have := congrArg UScalar.val hhere.1
+      omega
     right
-    refine ⟨ao2, tm2, nxt1, buf2, ?_, hle, ?_, hhere.2, ?_⟩
+    refine ⟨ao2, tm2, nxt1, buf2, ?_, hle, textEnd, hhere.2, ?_⟩
     · rw [hrunS]
       have : decide (cnt = offd) = true := decide_eq_true hhere.1
       rw [this]
-    · have := congrArg UScalar.val hhere.1
-      omega
     · exact finTextReceiveBytes_of_write iR iM eR eM lwB lwE c seg bytes
         position.val nxt1.val sl fr to_ cnt buf1 buf2 hwfB hruns (hcap_win.trans hwin)
         hedge_lim (Nat.le_of_lt hhere.2) (by rw [hsl_len, htov, Nat.add_sub_cancel_left])
-        hnxt1_eq hle (by rw [hfrv, hskip_v, hdiffv]) htov
+        hnxt1_eq hle textEnd (by rw [hfrv, hskip_v, hdiffv]) htov
         (by omega) hsl_eq hwu hext
   · -- Not `fin_here`: both segments join the held runs.
     clear hsl_eq

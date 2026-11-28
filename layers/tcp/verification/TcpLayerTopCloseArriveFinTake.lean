@@ -1103,7 +1103,9 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           x.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
           x.recv.next.val < c.recv.edge.val ∧
           x.recv.edge = c.recv.edge ∧ x.recv.fin = false ∧ x.state = c.state ∧
-          c'.recv.fin = true ∧ c'.early.len = 0#usize ∧ TextFrame c x) ∨
+          c'.recv.fin = true ∧ c'.early.len = 0#usize ∧ TextFrame c x ∧
+          TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE c sg bytes
+            (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val) x.recv.next.val x.recv_buffer) ∨
         (c0.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
           c0.recv.next.val = c.recv.edge.val ∧ c' = { c0 with incarnation.ack_owed := true }) ∨
         ((TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
@@ -1139,8 +1141,13 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hpost := hpost0
   dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost
   obtain ⟨heq0, -, -, -, -, -, -, htake0⟩ := hpost
-  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at htake0
-  obtain ⟨-, -, -, -, -, hn_le0, -, hruns0, -⟩ := htake0
+  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost, finFree] at htake0
+  rw [← hposv] at htake0
+  obtain ⟨-, ring0, cap0, start0, hn_ge0, hn_le0, len0, hruns0, _, _, _, _, _, _, _, _,
+    coverage0, _, _, oldBytes0, newBytes0, _⟩ := htake0
+  have bytes0 : TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE
+      c sg bytes pos.val c0.recv.next.val c0.recv_buffer :=
+    ⟨hn_ge0, coverage0, ring0, cap0, start0, len0, oldBytes0, newBytes0⟩
   have hedge0 : c0.recv.edge = c.recv.edge := by rw [heq0]
   have hfresh0 : c0.recv.fin = false := by rw [← hfresh, heq0]
   have hst0 : c0.state = c.state := by rw [heq0]
@@ -1204,7 +1211,9 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           pos.val + sg.text.val < c.recv.edge.val → c0.recv.next.val < pos.val + sg.text.val)) ∨
       (∃ X : conn.Conn B E, textStage iR iM eR eM c1 sg bytes pos = ok (X, true) ∧
         X.recv.next.val = pos.val + sg.text.val ∧ X.recv.next.val < c.recv.edge.val ∧
-        X.recv.edge = c.recv.edge ∧ X.recv.fin = false ∧ X.state = c.state ∧ TextFrame c X) := by
+        X.recv.edge = c.recv.edge ∧ X.recv.fin = false ∧ X.state = c.state ∧ TextFrame c X ∧
+        TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE c sg bytes
+          pos.val X.recv.next.val X.recv_buffer) := by
     by_cases htx : sg.text > 0#usize
     · by_cases hopen : c1.recv.next.val < c1.recv.edge.val
       · have hts := textStage_open iR iM eR eM c1 sg bytes pos htx hopen
@@ -1218,7 +1227,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
             (by rw [hearly1, hn1, he1]; exact hinv_early) (by rw [hb1, hn1, he1]; exact hwin_le_rm)
             (by rw [hn1, he1]; exact hnext_le_edge) (by rw [he1]; omega) hseg
             (by rw [hn1]; exact hskip) hnk1 with
-          ⟨hsame, hwhole⟩ | ⟨ao, tm, nxt', buf', htake, -, hnxtv, hnxt_lt, -⟩
+          ⟨hsame, hwhole⟩ | ⟨ao, tm, nxt', buf', htake, -, hnxtv, hnxt_lt, hRing⟩
         · -- The FIN segment takes the text as the FIN-free one does.
           rw [hts0] at hrun0
           obtain ⟨⟨x, whole⟩, hswap, -⟩ := TcpLayerArrive.bind_ok_inv hrun0
@@ -1240,9 +1249,14 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           have hXe : X.recv.edge = c1.recv.edge := by rw [hX]
           have hXf : X.recv.fin = c1.recv.fin := by rw [hX]
           have hXs : X.state = c1.state := by rw [hX]
+          have hXb : X.recv_buffer = buf' := by rw [hX]
+          have hBytes : TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE c sg
+              bytes pos.val X.recv.next.val X.recv_buffer := by
+            unfold TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes at hRing ⊢
+            rwa [hb1, hearly1, hn1, he1, ← hXn, ← hXb] at hRing
           exact Or.inr ⟨X, by simp only [hts, htake, bind_ok, uncurry_apply_pair], by rw [hXn, hnxtv],
             by rw [hXn, ← he1]; exact hnxt_lt, by rw [hXe, he1], by rw [hXf, hf1]; exact hfresh,
-            by rw [hXs, hs1], by unfold TextFrame; rw [hX, hc1e]⟩
+            by rw [hXs, hs1], by unfold TextFrame; rw [hX, hc1e], hBytes⟩
       · -- A closed window: nothing taken.
         have hshut : c1.recv.edge.val ≤ c1.recv.next.val := by omega
         have hts := textStage_shut iR iM eR eM c1 sg bytes pos htx hshut
@@ -1273,12 +1287,13 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         exact Or.inl ⟨_, false, hts, rfl, (fun h => by cases h),
           fun _ => Or.inl (by show pos.val + sg.text.val ≠ c1.recv.next.val; omega),
           fun _ h1 _ => by show c1.recv.next.val < pos.val + sg.text.val; omega⟩
-  rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF, hwN⟩ | ⟨X, hts, hXn, hXlt, hXe, hXf, hXs, hXT⟩
+  rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF, hwN⟩ | ⟨X, hts, hXn, hXlt, hXe, hXf, hXs, hXT, hBytes⟩
   · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hstate0
       hfresh0 hedge0 hst0 hle0 hedge_lt hnk0 hlen0 hfin hfit hwT hwF
     refine ⟨c0, c', hrun0c, hpost0, hnk0, hlast Y whole c' hts hc', ?_⟩
     rcases hcases with ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ | hB | ⟨hne, hheld⟩
-    · exact Or.inl ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, textFrame_ack heq0 a9⟩
+    · exact Or.inl ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, textFrame_ack heq0 a9,
+        by rw [a9]; exact bytes0⟩
     · exact Or.inr (Or.inl hB)
     · refine Or.inr (Or.inr ⟨hne, fun h1 h2 => ?_, hheld⟩)
       cases whole with
@@ -1296,7 +1311,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     exact ⟨X, hfr, hXn, hXlt, hXe, hXf, hXs,
       (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM _ _ hfr).1,
       (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame (c := X) hstateX hXf
-        (by omega) hfr).2.1, hXT⟩
+        (by omega) hfr).2.1, hXT, hBytes⟩
 
 end conn
 

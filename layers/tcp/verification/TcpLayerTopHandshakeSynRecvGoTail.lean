@@ -423,7 +423,9 @@ theorem open_tail_shape_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           x.recv.next.val = TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ∧
           x.recv.next.val < c5.recv.edge.val ∧
           x.recv.edge = c5.recv.edge ∧ x.recv.fin = false ∧ x.state = c5.state ∧
-          c6.recv.fin = true ∧ c6.early.len = 0#usize ∧ TextFrame c5 x) ∨
+          c6.recv.fin = true ∧ c6.early.len = 0#usize ∧ TextFrame c5 x ∧
+          TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE c5 sg bytes
+            (TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val) x.recv.next.val x.recv_buffer) ∨
         (c0.recv.next.val = TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ∧
           c0.recv.next.val = c5.recv.edge.val ∧ c6 = { c0 with incarnation.ack_owed := true }) ∨
         ((TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
@@ -624,7 +626,7 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
               (c5.state = .FinWait1 ∧ c6.state = .Closing)) ∧ c6.recv.fin = true)) by
       exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
         both.1, (fun h => by cases h), both.2, a13⟩
-    rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, hfin, -, hxT⟩ | ⟨-, -, rfl⟩ |
+    rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, hfin, -, hxT, -⟩ | ⟨-, -, rfl⟩ |
       ⟨-, -, ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩
     · have hxst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2 := by
         rw [hxs, a6]; exact h2st
