@@ -479,9 +479,10 @@ theorem rowEmitPlusResidual_of_minimal
     dsimp only
     intro hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
       ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+      hrel hprepare hselected
     have hbase := (rowEmitResidual_of_minimal res.minimal).step hR hRowsP.1 hNB hDue
       hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
-      hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+      hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
     have hrec := res.records_after hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
       ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
     exact
@@ -577,7 +578,10 @@ theorem timer_row_unsent_plus_of_minimal
     change (match s_ref.prepared with | _ => _) = _
     rw [hprep_ref]
     simp only [hrows_ref, hmut, bind_ok, uncurry_apply_pair, hbuilt_ref, heff_ref, heff_eq, hsent]
-    simp only [TcpLayerTopTimersBurst.refused_after_sent_eq, hnext_turn, hcnt_t_back, bind_ok]
+    simp only [TcpLayerTopTimersBurst.refused_after_sent_eq, hnext_turn, bind_ok]
+    have countBack : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+        (back (some (TcpLayerTopTimersBurst.unsentAfterSent row after))) = ok cnt := hcnt_t_back
+    rw [countBack, bind_ok]
     dsimp only [s_ref, s'', turn']
     split <;> rfl
   have hr''_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows at_ = ok (some row') := by
@@ -615,7 +619,7 @@ theorem timer_row_unsent_plus_of_minimal
       hpair_eq hout'_len hwr
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot_emit hcnt_emit hother_emit
     hs_emit_clk hs_emit_ro hs_emit_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore_after
-    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin ⟨h, rel'⟩ ⟨s, now, prep⟩ selected
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
@@ -2021,9 +2025,7 @@ theorem tcp_meets_rfc_discharged
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=
     arrive_phase_one_plus hprepTotalPlus htickCore
-      synSentUnsent synRecvUnsentDue
-      synRecvDueAwaitedTaken
-      synRecvGoInputs
+      synSentUnsent synRecvUnsentDue synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
     dataArrive_plus_of_due_and_leaf dataDuePlus dataQuietLeaf
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
