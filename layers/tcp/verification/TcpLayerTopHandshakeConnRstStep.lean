@@ -130,7 +130,7 @@ theorem ackDeadlines_snoc_rst {l l' : List (CallsEv Msg)} {nm t : Nat} {a : Agre
 
 /-- A SYN-SENT or SYN-RECEIVED row's arrival answered by a queued reset
 `rstTx` (either form of `RstFormOk`), as a `TcpTopRel` step. -/
-theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
+theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -148,7 +148,7 @@ theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
     (hst : row.state = .SynSent ∨ row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hph : phase inc.agreed inc.proto ≠ .start)
+    (tcb : phase inc.agreed inc.proto ≠ .start ∨ listens inc.log = false ∧ activeOpen inc.log = true)
     (hnet : network inc.pair = some net)
     -- The arrival:
     (hact : x.d.action = .replyRst)
@@ -263,10 +263,10 @@ theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
       rw [hnone] at hiss_some; cases hiss_some
   have htime_L : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t :=
     fun e he te hte => Nat.le_trans (hclk.host_time_le e he te hte) hnow_le_t
-  obtain ⟨hR'0, -, -, hproto2⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads_rstTx
+  obtain ⟨hR'0, -, -, hproto2⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads_rstTx_of_tcb
     (stamp := stamp) (hold := hold) (more := more)
     hR hmatch0.in_names hcs_nm hnet htime_L hxt' hmatch0.not_ended hmatch0.not_awaiting_rst
-    hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl hph hflt
+    hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl tcb hflt
     hmatch0.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
     hchallenge hrecv hact hstamp htsval htsClock hnc hfits hretRoute hdispatch hhold hmore_loc hipf
@@ -480,8 +480,202 @@ theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
     hrel.no_wire_close.appendCalls noWireClose,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
+/-- The queued reset step after the connection leaves the start phase. -/
+theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
+    {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
+    {x : Rx} {m : RecvMore} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
+    {item : Owed} {tsval : UInt32}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hst : row.state = .SynSent ∨ row.state = .SynReceived)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hph : phase inc.agreed inc.proto ≠ .start)
+    (hnet : network inc.pair = some net)
+    -- The arrival:
+    (hact : x.d.action = .replyRst)
+    (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
+    (htsval : stamp.isSome = true →
+      tsval = (tcpLocalConfigOf config.receive_bytes key).tsValue net x.seg.header.dstPort
+        x.seg.header.srcPort ((tcpHostForm config.receive_bytes key).clock l now) ∨
+        (tsval = 0 ∧ tsOkNow inc.agreed inc.proto = false))
+    (htsClock : stamp.isSome = true → tsval ≠ 0 →
+      TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0 (bytesSent inc.proto) mslMs)
+    (hnc : crossingSynAck inc.proto x = false)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hb : tcpReading.below (downs h) (.record b) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
+    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    -- The reset:
+    (hhold : ∀ y, hold y = true → ∃ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q ∧
+      y ∈ q.queued ∧ q.fin ≠ some y)
+    (hmore_loc : more.localAddress = inc.pair.localSocket.address)
+    (hipf : more.ttl = ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m]) ∧
+      match userRoute (entries inc.log ++ [.received x m]) with
+      | some r => more.sourceRoute = some r
+      | none =>
+        openedPassively (entries inc.log ++ [.received x m]) = true →
+          returnRoutes (entries inc.log ++ [.received x m]) ≠ [] →
+          ∃ r ∈ returnRoutes (entries inc.log ++ [.received x m]), more.sourceRoute = some r)
+    -- The host after `owe_with_ts`:
+    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_start : s'.owed_start = s.owed_start)
+    (hs'_cap : ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length)
+    (hs'_len : s'.owed_len.val = s.owed_len.val + 1)
+    (hs'_lt : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (hs'_old : ∀ k, k < s.owed_len.val →
+      ((owedLaw laws).view s'.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]? =
+        ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]?)
+    (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
+      ((owedLaw laws).view s.owed).length]? = some item)
+    (hitem : OwedItemMatches item (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
+      (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold (tsval := tsval)) more))
+    (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
+    (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
+    (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
+    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
+    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+      ok (some { row with now := n', owes := ow }))
+    (how : row.owes = true → ow = true)
+    -- The state-specific match of the row against its log after the arrival and the reset:
+    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
+        inc.pair x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold (tsval := tsval))
+        more])
+      (slotRecordId at_ row) { row with now := n' }
+      (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
+        stamp hold (tsval := tsval)) more)) :
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let tx := rstTx net x.seg t stamp hold (tsval := tsval)
+    let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
+    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    r.At t [ev] ∧
+    OnTime r l [ev] t t :=
+  connRst_step_rel_rstTx_of_tcb (s' := s') (now := now) (b := b) (ow := ow)
+    (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
+    (item := item) (tsval := tsval) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
+    hnet hact hstamp htsval htsClock hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold
+    hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn
+    hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
+
+#print axioms connRst_step_rel_rstTx_of_tcb
+
 /-- A SYN-SENT or SYN-RECEIVED row's bad ACK and its queued reset, as a
 `TcpTopRel` step. -/
+theorem connRst_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
+    {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
+    {x : Rx} {m : RecvMore} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
+    {item : Owed}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hst : row.state = .SynSent ∨ row.state = .SynReceived)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (tcb : phase inc.agreed inc.proto ≠ .start ∨ listens inc.log = false ∧ activeOpen inc.log = true)
+    (hnet : network inc.pair = some net)
+    -- The arrival:
+    (hact : x.d.action = .replyRst)
+    (hack : x.seg.header.flags.ack = true)
+    (hoff : stamp.isSome = true → tsOkNow inc.agreed inc.proto = false)
+    (hnc : crossingSynAck inc.proto x = false)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hb : tcpReading.below (downs h) (.record b) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
+    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    -- The reset:
+    (hhold : ∀ y, hold y = true → ∃ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q ∧
+      y ∈ q.queued ∧ q.fin ≠ some y)
+    (hmore_loc : more.localAddress = inc.pair.localSocket.address)
+    (hipf : more.ttl = ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m]) ∧
+      match userRoute (entries inc.log ++ [.received x m]) with
+      | some r => more.sourceRoute = some r
+      | none =>
+        openedPassively (entries inc.log ++ [.received x m]) = true →
+          returnRoutes (entries inc.log ++ [.received x m]) ≠ [] →
+          ∃ r ∈ returnRoutes (entries inc.log ++ [.received x m]), more.sourceRoute = some r)
+    -- The host after `owe_with_ts`:
+    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_start : s'.owed_start = s.owed_start)
+    (hs'_cap : ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length)
+    (hs'_len : s'.owed_len.val = s.owed_len.val + 1)
+    (hs'_lt : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (hs'_old : ∀ k, k < s.owed_len.val →
+      ((owedLaw laws).view s'.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]? =
+        ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]?)
+    (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
+      ((owedLaw laws).view s.owed).length]? = some item)
+    (hitem : OwedItemMatches item (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
+      (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold) more))
+    (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
+    (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
+    (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
+    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
+    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+      ok (some { row with now := n', owes := ow }))
+    (how : row.owes = true → ow = true)
+    -- The state-specific match of the row against its log after the arrival and the reset:
+    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
+        inc.pair x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold)
+        more])
+      (slotRecordId at_ row) { row with now := n' }
+      (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
+        stamp hold) more)) :
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let tx := replyRstTx net x.seg t stamp hold
+    let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
+    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    r.At t [ev] ∧
+    OnTime r l [ev] t t := by
+  rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
+    ((tcpHostForm config.receive_bytes key).clock l now) stamp hold hack] at hitem hmatch'
+  have step := connRst_step_rel_rstTx_of_tcb hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 tcb hnet hact (fun h => by rw [hack] at h; cases h)
+    (fun present => .inr ⟨rfl, hoff present⟩) (fun _ h => (h rfl).elim) hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
+  simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)] using step
+
+/-- The queued reset step for a bad ACK after the connection leaves start. -/
 theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -567,13 +761,15 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
-  rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
-    ((tcpHostForm config.receive_bytes key).clock l now) stamp hold hack] at hitem hmatch'
-  have step := connRst_step_rel_rstTx hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hph hnet hact (fun h => by rw [hack] at h; cases h)
-    (fun present => .inr ⟨rfl, hoff present⟩) (fun _ h => (h rfl).elim) hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
-  simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)] using step
+    OnTime r l [ev] t t :=
+  connRst_step_rel_of_tcb (s' := s') (now := now) (b := b) (ow := ow)
+    (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
+    (item := item) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
+    hnet hact hack hoff hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc
+    hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep
+    hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
 
+#print axioms connRst_step_rel_of_tcb
 #print axioms connRst_step_rel
 
 end TcpLayerTopHandshakeConnRstStep
