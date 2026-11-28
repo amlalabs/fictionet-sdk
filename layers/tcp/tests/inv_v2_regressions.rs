@@ -6588,8 +6588,9 @@ fn reg_v21c_444_retransmit_timeout_restore_time_wait_closes_if_expired() {
 
 /// v2.2 D6 (RFC 9293 §3.10.7.4 `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>`): in
 /// FIN-WAIT-1 entered from SYN-RECEIVED, the SYN,ACK and FIN are outstanding
-/// and no text is held. Three duplicate ACKs of the ISS owe a fast retransmit
-/// with no octet to send again; it must not go as a bare ACK whose SEG.SEQ is
+/// and no text is held. Three duplicate ACKs of the ISS do not cover recover,
+/// which is the ISS (RFC 6582 section 3.2 steps 1 and 2), so no fast
+/// retransmit is owed; whatever goes must not be a bare ACK whose SEG.SEQ is
 /// below SND.NXT.
 #[test]
 fn reg_v22_d6_fin_wait1_from_syn_received_dup_acks_no_bare_ack_below_snd_nxt() {
@@ -6620,7 +6621,8 @@ fn reg_v22_d6_fin_wait1_from_syn_received_dup_acks_no_bare_ack_below_snd_nxt() {
     for i in 0..4u64 {
         let _ = srv.take(&net_ba, &dup, Syns::Taken, 20 + i);
     }
-    assert_eq!(srv.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    assert_eq!(srv.rows[0].incarnation.congestion.recover, iss);
+    assert_eq!(srv.rows[0].incarnation.congestion.recovery, Recovery::None);
     let max = srv.rows[0].incarnation.send.max;
     if srv.prepare(30).is_some() {
         let p = srv.built.plan;
