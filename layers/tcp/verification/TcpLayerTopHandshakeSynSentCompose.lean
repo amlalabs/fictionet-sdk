@@ -2295,7 +2295,7 @@ structure SynSentComposeInputs {M Bf Rn Rw Ow : Type}
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-    TcpTopRel mem laws config key s l h →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
     network_of src dst = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -2366,10 +2366,10 @@ theorem synSentComposeInputs_of_process {M Bf Rn Rw Ow : Type}
     SynSentComposeInputs mem laws config key where
   pathRoom := pathRoom
   crossingRowOk := crossingOk
-  zeroMssSynAck := fun _ _ _ _ _ _ _ _ _ _ rel addresses network datagram decode unicast syns
+  zeroMssSynAck := fun _ _ _ _ _ _ _ _ _ _ H addresses network datagram decode unicast syns
       admitted find selected state sent quiet proc ackSet zero room =>
-    arrive_synSent_zeroMss_synAck_taken rel addresses network datagram decode unicast syns
-      admitted find selected state sent quiet (pathRoom rel selected state)
+    arrive_synSent_zeroMss_synAck_taken H.toRel addresses network datagram decode unicast syns
+      admitted find selected state sent quiet (pathRoom H selected state)
       ⟨ackSet, proc.2.1, proc.1, proc.2.2 ackSet, zero, room⟩
   synAckEst := fun _ _ _ _ _ _ _ _ _ _ _ rel addresses network datagram decode unicast syns
       admitted find selected state sent quiet proc ackSet room0 pos =>
@@ -2418,11 +2418,11 @@ theorem arrive_synSent_process_taken_of_arms {M Bf Rn Rw Ow : Type}
   by_cases hzero : v = 0#u64
   · subst hzero
     by_cases hack : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
-    · exact inputs.zeroMssSynAck proto dg src dst net bytes decoded sy slot row rel
+    · exact inputs.zeroMssSynAck proto dg src dst net bytes decoded sy slot row H
         addresses network datagram decode unicast syns admitted find selected state sent quiet
         proc hack hv hroom
     · exact arrive_synSent_zeroMss_bare_taken rel addresses network datagram decode unicast syns
-        admitted find selected state sent quiet (inputs.pathRoom rel selected state)
+        admitted find selected state sent quiet (inputs.pathRoom H selected state)
         ⟨Bool.eq_false_iff.mpr hack, proc.2.1, proc.1, hv, hroom⟩
         (inputs.stampsOff H selected state sent)
   · by_cases hack : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true

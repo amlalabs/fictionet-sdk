@@ -2929,6 +2929,7 @@ private theorem deferred_row_arm_step_plus
                     (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
                     (by rw [hshape]) hps
                     (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hshape]) (by rw [hshape]) (by rw [hproto]))
+<<<<<<< HEAD
                     (by rw [hshape]) (by rw [hshape])
                     (fun h => by rw [hshape]; exact h)
                     (fun _ hlt => by
@@ -2938,6 +2939,9 @@ private theorem deferred_row_arm_step_plus
                       have e1 := congrArg UScalar.val huna
                       have e2 := congrArg UScalar.val huna_iss
                       omega) hss
+=======
+                    (by rw [hshape]) (by rw [hshape]) (fun x => by rw [hshape]; exact x) hss
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
                 probe_sync := TcpLayerTopRowReads.probeSync_of_same reads0.probe_sync
                   hst_arm (by rw [hshape]) (by rw [hshape])
                   (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto])
@@ -3762,10 +3766,14 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           hstep.ecn_ece hstep.ecn_th (by rw [hproto]; exact id)
           (by rw [hpres.agreed]) hstep.retrans_probe
           (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto]))
+<<<<<<< HEAD
           (by rw [hpres.agreed]) hpres.opened
           (TcpLayerTopRowReads.recoverIss_of_same (by rw [hpres.congestion]) (by rw [hpres.send]))
           (TcpLayerTopRowReads.handoffSent_of_same (by rw [hpres.send]) (by rw [hpres.send])
             hkept.first_handoff)
+=======
+          (by rw [hpres.agreed]) hpres.opened (fun x => by rw [hpres.congestion]; exact x)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
         probe_sync := TcpLayerTopRowReads.probeSync_of_same reads0.probe_sync
           hpres.state hkept.probe_seen hstep.probe_ans_eq
           (by unfold TcpLayerTopRowReads.effProbeAny; rw [hagreed, hproto])
@@ -6513,7 +6521,8 @@ theorem open_active_records_fields {B E : Type}
     c'.send_cold.prev_loss_end = 0#u64 ∧
     c'.recv.unacknowledged = 0#u8 ∧
     c'.recv_cold.urgent_signaled = false ∧
-    c'.recv_cold.early_fin = seq.FAR := by
+    c'.recv_cold.early_fin = seq.FAR ∧
+    c'.congestion.recovery = .None := by
   unfold user.Conn.open_active at h
   rw [href, bind_ok] at h
   obtain ⟨m0, hres, -⟩ := TcpLayerTopHandshakeConnSpecs.reset_settings_spec bR bM eR eM c
@@ -6562,15 +6571,30 @@ theorem open_active_records_fields {B E : Type}
   obtain ⟨⟨rmss, smss⟩, hmss, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨cg1, hcg1, h⟩ := bind_ok_inv h
+<<<<<<< HEAD
   have hrec1 : cg1.recover = s1.incarnation.send.iss := by
     unfold congestion.Congestion.opened at hcg1
     obtain ⟨c0, -, hc⟩ := bind_ok_inv hcg1
     obtain rfl := ok_inj hc
+=======
+  have hcg1_rec : cg1.recovery = .None := by
+    unfold congestion.Congestion.opened congestion.Congestion.new at hcg1
+    obtain ⟨out, hout, hcg1⟩ := bind_ok_inv hcg1
+    obtain ⟨_, _, hout⟩ := bind_ok_inv hout
+    obtain ⟨_, _, hout⟩ := bind_ok_inv hout
+    obtain rfl := ok_inj hout
+    obtain rfl := ok_inj hcg1
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     rfl
   obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
   rw [hm2, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
+<<<<<<< HEAD
   exact ⟨hrec1, hs1_f⟩
+=======
+  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩ := hs1_f
+  exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, hcg1_rec⟩
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 /-- Every freshly active-opened `SynSent` row satisfies `RowRecords` and `SavedEst`
 against any singleton `[inc]` with `inc.carried = []` and
@@ -6599,8 +6623,13 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   obtain ⟨_, _, _, _, _, _, hr'_rto_eq, _, _, _, _, _, _, _, hr'_stamps_off, _, _, _, hr'_ps, _, _,
     hr'_prb, hr'_pa, hr'_karn, _, hr'_ecn_off, _⟩ :=
     TcpLayerTopHandshakeOpen.open_active_extra_spec bR bM eR eM lwB c row' ends eff hcl href hoa
+<<<<<<< HEAD
   obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin⟩ :=
     open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa
+=======
+  obtain ⟨hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin,
+    hr'_rec⟩ := open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
   have hent : entries inc.log = [.user t (.openActive la b rem)] := by
     show entries (inc.carried ++ inc.own) = _; rw [hcar, hown]; rfl
   have hproto : inc.proto = [] := by
@@ -6658,10 +6687,17 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
           our_syn := fun _ hfind => by rw [hproto] at hfind; cases hfind
           ecn_off := hr'_ecn_off
           active := hr'_op
+<<<<<<< HEAD
           recover_iss := hr'_rec
           handoff_sent := fun hlt => by
             change row'.send.iss.val < row'.send.max.val at hlt
             rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _) }
+=======
+          not_fast := by
+            change row'.congestion.recovery ≠ .Fast
+            rw [hr'_rec]
+            exact fun e => nomatch e }
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
       probe_sync := fun _ =>
         ⟨by change row'.retrans.probe_seen = true ↔ _; rw [hr'_pseen, hproto]; simp [withPrefix, withPrefixAux],
          fun hpa => by change row'.probe_answered = .Yes at hpa; rw [hr'_pa] at hpa; cases hpa⟩

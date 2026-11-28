@@ -585,8 +585,12 @@ theorem rowRecords_of_held_future
         our_syn := TcpLayerTopRowReads.ourSynIss_of_send holdSyn.our_syn hsend
         ecn_off := by rw [hagreed]; exact holdSyn.ecn_off
         active := by rw [hopened]; exact holdSyn.active
+<<<<<<< HEAD
         recover_iss := by rw [hcong, hsend]; exact holdSyn.recover_iss
         handoff_sent := by rw [hsend, hretrans]; exact holdSyn.handoff_sent }
+=======
+        not_fast := by rw [hcong]; exact holdSyn.not_fast }
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     rcases hack_eq with hfar | hsame
     · exact hfar
     · rw [hsame]; exact holdSyn.ack_far

@@ -795,9 +795,15 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
+<<<<<<< HEAD
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
     id rfl rfl rfl rfl
+=======
+      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id st)
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+    rfl rfl rfl rfl
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
@@ -3717,7 +3723,11 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         rfl rfl
         (fun hos => TcpLayerTopRowReads.ourSynIss_of_same hos rfl rfl
           (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]))
+<<<<<<< HEAD
         rfl rfl id id st)
+=======
+        rfl rfl id st)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     (fun hold => TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl (by
       unfold TcpLayerTopRowReads.effProbeAny
       rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]

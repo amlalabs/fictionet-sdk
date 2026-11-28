@@ -223,16 +223,26 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl rfl hle_now rfl
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
+<<<<<<< HEAD
         rfl rfl id id st)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+=======
+        rfl rfl id st)
+      rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
       rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
+<<<<<<< HEAD
           rfl rfl id id st)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+=======
+          rfl rfl id st)
+        rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
         rfl rfl rfl rfl
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
@@ -268,15 +278,6 @@ private theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
   · exact ⟨Or.inr ⟨t, rfl⟩, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
-
-/-- Once the initial SYN has been transmitted more than once, `RowRecovery.syn_resent_timeout`
-already guarantees `row.congestion.recovery = .Timeout ≠ .Fast`. -/
-theorem noFast_of_syn_resent {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rec : RowRecovery row inc) (hss : row.state = .SynSent)
-    (hresent : 1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length) :
-    row.congestion.recovery ≠ .Fast := by
-  rw [rec.syn_resent_timeout hss hresent]
-  exact fun h => nomatch h
 
 /-- Extract the three additional preserved fields (`send_cold.path_mss`,
 `retrans.probe_seen`, and `incarnation.last_send`) across a non-closing RTO
@@ -405,8 +406,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
-    (hnoFast : row.congestion.recovery ≠ .Fast) :
+        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) :
     let es := rtoEntries inc row row1.congestion clk
     RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at containsAfter ⊢
@@ -491,7 +491,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     have hecn_off1 : row1.agreed.ecn = .Off := hecn_eq.trans (old.2.1.syn_sent hss).ecn_off
     have hece_clear1 : row1.ecn.ece_owed = false := hece_eq.trans (old.2.1.syn_sent hss).ece_clear
     have hprev_loss : row1.send_cold.prev_loss_end = row.send_cold.prev_loss_end :=
-      (hloss.2.2 hnoFast).2
+      (hloss.2.2 (old.2.1.syn_sent hss).not_fast).2
     have hts : row1.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
         row1.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at :=
       keptParts .sendColdTs (by decide)
@@ -508,6 +508,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
         (fun hb => by rw [hproto_eq]; exact hb)
         hstamps_eq hprobe_since
         (fun hos => TcpLayerTopRowReads.ourSynIss_of_same hos hiss hsmax (by rw [hproto_eq]))
+<<<<<<< HEAD
         hecn_eq (keptParts .opened (by decide))
         (fun _ => by
           -- the RTO sets `recover` to SND.MAX - 1, and SYN-SENT has SND.MAX = ISS + 1
@@ -518,6 +519,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           apply UScalar.eq_of_val_eq
           omega)
         (TcpLayerTopRowReads.handoffSent_of_same hiss hsmax fields.handoff_eq)
+=======
+        hecn_eq (keptParts .opened (by decide)) (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     exact
       { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
           (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -601,8 +605,12 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
+<<<<<<< HEAD
     (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff)
     (hnoFast : row.congestion.recovery ≠ .Fast) :
+=======
+    (hinputs : TickRecordInputs laws config key cs slot row eff) :
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
@@ -788,7 +796,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
           exact ⟨openCall, time⟩
         have hnewRec : RowRecords (runsLaw laws) row1 afterInc :=
           rowRecords_synSent_rto_backoff hinv matched holdRec hss hsent hbranch hrun0
-            hretry containsAfter hnoFast
+            hretry containsAfter
         have hrec_nm : records (slotRecordId slot row) = init ++ [afterInc] := step.cs'_nm
         have hlastRec1 : LastRecords (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
           rw [recordId_of_generation fields.generation_eq, hrec_nm]
@@ -1106,12 +1114,16 @@ structure SynSentDuePlusInputs {M Bf Rn Rw Ow : Type}
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInvPlus mem laws config key s cs l →
     SlotSome mem s slot row → row.state = .SynSent →
+<<<<<<< HEAD
     TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now)
   /-- Minimal `SynSentFresh.prev_loss_zero` guard across the first SYN RTO tick
   (automatically discharged by `noFast_of_syn_resent` once `1 < ourSyns.length`). -/
   noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
     SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     row.congestion.recovery ≠ .Fast
+=======
+    TickRecordInputs laws config key cs slot row (effNow s now)
+>>>>>>> rebuild/claude-tcp-16-handshake-leaves
   /-- `Layer.prepare` totality for `0 < owed_len` on the ticked host `after`. -/
   prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
     TcpTopInvPlus mem laws config key after l' h →
@@ -1314,11 +1326,10 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
     obtain ⟨n, hn, hlt, hr⟩ := hslot
     exact ⟨n, hrowsSame0.1.trans hn, hlt, (hrowsSame0.2 slot).trans hr⟩
   have htickInputs := inputs.tickInputs cs slot row reads rowsPlus hslot hss
-  have hnoFast := inputs.noFast slot row hslot hss hsent
   obtain ⟨closed, after, current, tickEvents, cs', htick, hframe, hslot_after,
     afterPlus, afterReads, afterRowsPlus, afterNB, afterDue, atTick, onTimeTick, outcome⟩ :=
     synSent_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq hslot_s0 hss hsent
-      ⟨by rw [heff_clk]; exact hwake_le, hwake_lt⟩ htickInputs hnoFast
+      ⟨by rw [heff_clk]; exact hwake_le, hwake_lt⟩ htickInputs
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
   have hPlus_after : TcpTopInvPlus mem laws config key after (l ++ events) h := by
@@ -1567,7 +1578,6 @@ theorem synSentRemainder_of_plus {M Bf Rn Rw Ow : Type}
 #print axioms rowsInvPlus_of_rowsEquiv
 #print axioms rowRecords_synSent_calm_tick
 #print axioms lastRecords_synSent_calm_tick
-#print axioms noFast_of_syn_resent
 #print axioms rowRecords_synSent_rto_backoff
 #print axioms synSent_due_tick_plus
 #print axioms synSentTickInputs_of_residual

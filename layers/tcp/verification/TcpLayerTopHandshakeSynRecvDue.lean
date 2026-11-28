@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvConnected
+import TcpLayerTopCloseArriveTwNoRoom
 import TcpLayerTopCloseArriveTwLeaves
 import TcpLayerTopTimersTickRtoOk
 import TcpLayerTopHandshakeSynRecvBoundLocal
@@ -3663,17 +3664,6 @@ structure SynRecvDueInputs {M Bf Rn Rw Ow : Type}
     current.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
       current.incarnation.challenge.window_ms.val
-  /-- Live TIME-WAIT zero-send-room reopen with reset-ring room (`0 < owed_len` path). -/
-  twNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-    {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-    TcpTopRel mem laws config key after l' h →
-    TargetsRow mem after b slot current hasFin →
-    current.state = .TimeWait →
-    after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-    (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-      TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-      TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-    ArriveObl mem laws config key after l' h (effNow s now) b
   /-- Live TIME-WAIT `TakenArriveObl` when either `after.owed_len = 0` or the
   segment carries `RST` (in both cases no arrival can be left `.offered`;
   `arrive_phase3_timeWait`, `arrive_phase3_timeWait_stale`, and
@@ -4020,7 +4010,10 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
         TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live mem laws config key (effNow s now)
           (.Upward (.Transport proto dg)) hRel_after htarg_after htw hnot_tw_if hnot_ut_if hunicast_b
           hrtoFar hoffer_after (inputs.prepareAfter hRel_after)
-          (fun hroom hzero => inputs.twNoRoom hRel_after htarg_after htw hroom hzero)
+          (fun hroom hzero =>
+            TcpLayerTopCloseArriveTwNoRoom.arrive_phase3_timeWait_noRoom mem laws config key
+              (effNow s now) (.Upward (.Transport proto dg)) hRel_after htarg_after htw hnot_tw_if
+              hnot_ut_if hunicast_b hrtoFar hzero hroom hoffer_after)
           (fun hord =>
             TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait mem laws config key (effNow s now)
               (.Upward (.Transport proto dg)) hRel_after htarg_after htw hnot_tw_if hnot_ut_if hunicast_b
