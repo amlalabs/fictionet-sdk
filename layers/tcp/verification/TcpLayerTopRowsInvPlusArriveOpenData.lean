@@ -3935,7 +3935,7 @@ theorem arrive_openData_plus
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind, hslot, rfl⟩
     have four : HasFourTuple row.state := by
-      cases hs : row.state <;> rw [hs] at hopen <;> first | trivial | exact (hopen : False).elim
+      cases hs : row.state <;> rw [hs] at hopen <;> trivial
     have live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait := by
       refine ⟨fun h0 => ?_, fun h0 => ?_, fun h0 => ?_⟩ <;> rw [h0] at hopen <;> exact hopen
     have unheldDeferred : SlotSome mem s slot row → ∀ inc,
