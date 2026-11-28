@@ -15,7 +15,8 @@
 use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout, runs_for,
+    Arenas, COLD_TX, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
+    runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -399,6 +400,11 @@ fn closing_after_crossed_syns_then_ack_of_syn_and_fin() {
 /// must not hold the row past R2.
 #[test]
 fn same_ack_at_iss_with_zero_window_keeps_the_stall_clock() {
+    check_same_ack_at_iss_with_zero_window(0);
+    check_same_ack_at_iss_with_zero_window(65535);
+}
+
+fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
     let mut b = made();
     let mut out = [0u8; 0];
     let name = match b.host_call(
@@ -414,12 +420,20 @@ fn same_ack_at_iss_with_zero_window_keeps_the_stall_clock() {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
     };
-    let _ = b.take(&A_TO_B, &from_a_window(IRS, 0, F_SYN, 0), Syns::Taken, 0);
+    let _ = b.take(
+        &A_TO_B,
+        &from_a_window(IRS, 0, F_SYN, initial_window),
+        Syns::Taken,
+        0,
+    );
     let got = drain(&mut b, 0);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
     let iss = got[0].fields.sequence;
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
-    assert_eq!(b.rows[0].incarnation.send.window, 0);
+    assert_eq!(b.rows[0].incarnation.send.window, u64::from(initial_window));
+    if initial_window != 0 {
+        assert_eq!(b.rows[0].incarnation.cold_mask & COLD_TX, 0);
+    }
     let answer = b.host_call(
         10,
         TcpHostCall::Close {
@@ -449,6 +463,7 @@ fn same_ack_at_iss_with_zero_window_keeps_the_stall_clock() {
         b.rows[0].incarnation.send.iss
     );
     assert_eq!(b.rows[0].incarnation.send.window, 0);
+    assert_ne!(b.rows[0].incarnation.cold_mask & COLD_TX, 0);
     assert_eq!(b.rows[0].incarnation.retrans.una_since, stall);
     let _ = drain(&mut b, 20);
 
