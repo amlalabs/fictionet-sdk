@@ -36,7 +36,7 @@ theorem crossingRowOk_of_records : TcpLayerTopHandshakeSynSentCrossingArrive.Cro
 /-- **`SynSentRemainder` over the carried relation.** The unsent arm (named), the due
 arm through `synSentRemainder_of_plus` with the post-tick continuations
 `process_after_tick` and `takenEmpty_of_process`, and the quiet split
-`arrive_synSent_process`. Named inputs: `unsent`, the tick record inputs, `noFast`
+`arrive_synSent_process`. Named inputs: `unsent`, the tick record inputs
 (`SynSentDuePlusInputs`), `pathRoom`, `react` and `text`. -/
 theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -70,16 +70,12 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row (effNow s now))
-    (noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      row.congestion.recovery ≠ .Fast)
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk) :
     SynSentRemainder mem laws config key s l h now :=
   TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare unsent
     { tickInputs := tickInputs
-      noFast := noFast
       prepareAfter := fun Ha pos => prepareAfter Ha.toRel pos
       processOwedPos := fun proto dg src dst net bytes decoded sy slot current _ Ha clock
           addresses network datagram decode unicast syns admitted find selected state _ sent quiet
@@ -137,9 +133,6 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row (effNow s now))
-    (noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      row.congestion.recovery ≠ .Fast)
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk) :
@@ -170,7 +163,7 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         (effNow s now) hRel hpos (prepareTotal (effNow s now) hRel)
   exact connected_synSent_of_remainder H.toRel prepare
-    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text)
+    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs pathRoom react text)
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 

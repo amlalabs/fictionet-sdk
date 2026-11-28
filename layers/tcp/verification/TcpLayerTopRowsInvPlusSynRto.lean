@@ -51,9 +51,10 @@ theorem rtoEntries_proto (inc : Inc Msg) (r : conn.Conn Bf Rn) (c' : congestion.
 
 /-- **`SynSentFresh` after the RTO backoff of a SYN-SENT row.** The row after
 `output.Conn.tick` in the branch `TickRtoBackoff`, with the log grown by the
-backoff's entries, keeps `SynSentFresh`, given that the row was not in fast
-recovery (`notFast`: a SYN-SENT row has had no loss episode; with one, the timeout
-would record its end as the previous loss end, RFC 6582 section 4). -/
+backoff's entries, keeps `SynSentFresh`: the row was not in fast recovery
+(`SynSentFresh.not_fast`; with a loss episode, the timeout would record its end as
+the previous loss end, RFC 6582 section 4), and the backoff leaves it in timeout
+recovery or none. -/
 theorem synSentFresh_after_rto
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -62,13 +63,12 @@ theorem synSentFresh_after_rto
     (slot : SlotInv laws config key cs l clk ro ao i r)
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick bR bM eR eM r clk = ok row)
-    (old : r.state = .SynSent → SynSentFresh r inc)
-    (notFast : r.congestion.recovery ≠ .Fast) :
+    (old : r.state = .SynSent → SynSentFresh r inc) :
     row.state = .SynSent →
       SynSentFresh row (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)) := by
   obtain ⟨_, _, shape⟩ := tick_rto_shape_with_estimate bR bM eR eM slot rfl branch run
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, probeSince, _, ackTimer, _, _, _,
-    _, ecn, _, loss, host, _, _, unchanged⟩ := shape
+    _, ecn, cong, loss, host, _, _, unchanged⟩ := shape
   have state : row.state = r.state := unchanged .state (by decide)
   intro st
   have st0 : r.state = .SynSent := state.symm.trans st
@@ -99,12 +99,12 @@ theorem synSentFresh_after_rto
     (fun owed => by rw [proto, appendOwn_agreed, owedReplies_cw]; exact owed)
     tsKept.1 tsKept.2
     (by rw [host.clock_eq]; exact slot.row_now_le)
-    (notFastLoss notFast).2 eceSame (holdOff.trans fresh.hold_clear.symm)
+    (notFastLoss fresh.not_fast).2 eceSame (holdOff.trans fresh.hold_clear.symm)
     (fun zero => by rw [proto, bytesSent_cw]; exact zero)
     (congrArg conn.Agreed.stamps (unchanged .agreed (by decide)))
     probeSince ourSyn
     (congrArg conn.Agreed.ecn (unchanged .agreed (by decide)))
-    (unchanged .opened (by decide)) st
+    (unchanged .opened (by decide)) (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast cong) st
 
 end
 

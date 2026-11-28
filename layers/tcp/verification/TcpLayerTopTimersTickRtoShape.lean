@@ -87,6 +87,18 @@ def CongestionBackoff {B E : Type} (row : conn.Conn B E) (after : congestion.Con
     after.ssthresh.val = (if row.send.una < row.send_cold.timer_resent_end then row.congestion.ssthresh.val
       else lossThresholdFor cubic (row.send.max.val - row.send.una.val) row.congestion.mss.val))
 
+/-- A timeout leaves no fast recovery: the row is in timeout recovery, or none
+when probing a zero window. -/
+theorem CongestionBackoff.not_fast {B E : Type} {row : conn.Conn B E}
+    {after : congestion.Congestion} (h : CongestionBackoff row after) :
+    after.recovery ≠ .Fast := by
+  intro e
+  have hr := h.2.2.2.1
+  rw [e] at hr
+  split at hr
+  · exact nomatch hr
+  · exact nomatch hr
+
 private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
     (after : congestion.Congestion) (cubicAfter : congestion.Cubic)
     (mss : row.congestion.mss.val ≤ 65535)

@@ -212,7 +212,8 @@ theorem synSentFresh_of_open {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (tsBytes : row.send_cold.ts_bytes.val = 0) (tsAt : row.send_cold.ts_bytes_at = row.now)
     (prevLoss : row.send_cold.prev_loss_end = 0#u64) (ecnState : row.ecn = conn.EcnState.OFF)
     (stamps : row.agreed.stamps = .Off) (probeSince : row.retrans.probe_since = seq.FAR)
-    (agreedEcn : row.agreed.ecn = .Off) (opened : row.opened = .Active) :
+    (agreedEcn : row.agreed.ecn = .Off) (opened : row.opened = .Active)
+    (recovery : row.congestion.recovery = .None) :
     SynSentFresh row inc where
   ack_far := ack
   unacked_zero := unacked
@@ -231,6 +232,7 @@ theorem synSentFresh_of_open {row : conn.Conn Bf Rn} {inc : Inc Msg}
   our_syn := ourSynIss_of_noInitialSyn (by rw [proto]; intro t ht; simp [txs] at ht)
   ecn_off := agreedEcn
   active := opened
+  not_fast := by rw [recovery]; exact fun e => nomatch e
 
 /-- The SYN-SENT row facts `CrossingSynSentExtra` (`TcpLayerTopHandshakeSynSentCrossingCompose`)
 names, from the row's `SynSentFresh`: Timestamps and ECN not agreed, no zero-window probe

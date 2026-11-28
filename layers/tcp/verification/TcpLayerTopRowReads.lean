@@ -37,8 +37,9 @@ that `RowMatchesInc` does not carry:
   episode end, no ECE owed or ECN timer hold, no FIN marker
   (`early_fin = FAR`), no data octets sent, Timestamps not yet agreed and no
   zero-window probe stall (`probe_since = FAR`), our first initial SYN with the ISS, its copies spanning at most
-  SND.MAX - ISS (`our_syn`, `OurSynIss`), ECN not agreed (`ecn_off`) and the
-  open active (`active`);
+  SND.MAX - ISS (`our_syn`, `OurSynIss`), ECN not agreed (`ecn_off`), the
+  open active (`active`) and no fast recovery (`not_fast`: OPEN starts with no
+  recovery and only an ACK in a synchronized state enters fast recovery);
 * outside TIME-WAIT, once the peer's FIN is taken a running delayed-ACK timer
   has its ACK owed (`fin_ack_owed`): `arrive_fin` owes the ACK, the timer is
   armed only for text (`text_taken_delayed`), and every write that clears the
@@ -91,6 +92,7 @@ structure SynSentFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   our_syn        : OurSynIss row inc.proto
   ecn_off        : row.agreed.ecn = .Off
   active         : row.opened = .Active
+  not_fast       : row.congestion.recovery ≠ .Fast
 
 /-- An actively opened SYN-RECEIVED row whose crossing marker is not `Awaited` has a
 SYN,ACK among the peer's SYNs in its log (RFC 9293 section 3.5, figure 7: the marker settles
@@ -528,15 +530,17 @@ theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (stamps : row'.agreed.stamps = row.agreed.stamps)
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since)
     (ourSyn : OurSynIss row inc.proto → OurSynIss row' inc'.proto)
-    (agreedEcn : row'.agreed.ecn = row.agreed.ecn) (opened : row'.opened = row.opened) :
+    (agreedEcn : row'.agreed.ecn = row.agreed.ecn) (opened : row'.opened = row.opened)
+    (notFast : row.congestion.recovery ≠ .Fast → row'.congestion.recovery ≠ .Fast) :
     row'.state = .SynSent → SynSentFresh row' inc' := by
   intro st
-  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op⟩ := old (state ▸ st)
+  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, nf⟩ := old (state ▸ st)
   exact ⟨by rw [ack]; exact a, by rw [unack]; exact u, by rw [urgent]; exact g,
     by rw [next, edge, fin]; exact f, owed o, by rw [tsBytes]; exact tb,
     by rw [tsAt]; omega, by rw [prevLoss]; exact pl, by rw [ece]; exact ec,
     by rw [hold]; exact ho, by rw [fin]; exact ef, bytes bz, by rw [stamps]; exact so,
-    by rw [probeSince]; exact pf, ourSyn os, by rw [agreedEcn]; exact ae, by rw [opened]; exact op⟩
+    by rw [probeSince]; exact pf, ourSyn os, by rw [agreedEcn]; exact ae, by rw [opened]; exact op,
+    notFast nf⟩
 
 /-- A step that keeps the send sequence keeps `OurSynIss` against the same log. -/
 theorem ourSynIss_of_send {row row' : conn.Conn Bf Rn} {p : List Event} (old : OurSynIss row p)
