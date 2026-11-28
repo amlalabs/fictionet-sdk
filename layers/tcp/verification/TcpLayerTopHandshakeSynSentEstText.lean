@@ -409,10 +409,13 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
   refine (bind_eq_of_ok hheard).trans ?_
   refine (bind_eq_of_ok hirs).trans ?_
   refine (bind_eq_of_ok hnxt).trans ?_
-  rw [TcpLayerArrive.syn_recovery_readback heardRow.incarnation.congestion.recovery,
-    bind_ok, uncurry_apply_pair]
+  refine (bind_eq_of_ok
+    (v := (heardRow.incarnation.congestion.recovery,
+      decide (heardRow.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
+  · cases heardRow.incarnation.congestion.recovery <;> rfl
   refine (bind_eq_of_ok hagree).trans ?_
-  simp only [accepts, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  simp only [accepts, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true,
+    ↓reduceIte, bind_ok]
   refine (bind_eq_of_ok (v := (agreedRow.incarnation.ecn.enabled,
     match agreedRow.incarnation.ecn.enabled with | .On => true | .Off => false)) ?_).trans ?_
   · cases agreedRow.incarnation.ecn.enabled <;> rfl
@@ -427,7 +430,6 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
         | (intro hh; exact absurd (hh accLt) (Nat.not_lt.mpr accLe))
         | (intro hh; rcases hh with hh | hh <;> omega)
   refine (bind_eq_of_ok hmasked).trans ?_
-  simp only [accepts, ↓reduceIte]
   refine (bind_eq_of_ok (v := ack) hack1).trans ?_
   refine (bind_eq_of_ok (v := next) ?_).trans ?_
   · by_cases hc : agreedRow.incarnation.send.next < ack <;> simp [next, hc]

@@ -697,7 +697,8 @@ theorem crossingRowOk_of
     (inc' := crossingInc inc a' x m) matched state
     stateAfter hsame ⟨rfl, rfl⟩ hkept hrest
   exact TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_procRowOk rows notBefore slot list
-    matched state sent oldClock noAck noRst synSet room positive harr hmatch
+    matched state sent oldClock noAck noRst synSet room positive harr
+    (hecnState.2.2.2.trans fx.hold_clear) hmatch
 
 #print axioms crossingRowOk_of
 

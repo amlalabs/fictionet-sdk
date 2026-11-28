@@ -161,7 +161,8 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
-      (procInc inc (Entry.received x m :: es))) :
+      (procInc inc (Entry.received x m :: es)))
+    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inr hcl
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
@@ -200,7 +201,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       rto_sync := rest.rto_sync
       retrans_timer_ge_lastSend := rest.retrans_timer_ge_lastSend
       last_send_rto := rest.last_send_rto
-      karn_sync := rest.karn_sync }
+      karn_sync := rest.karn_sync } hecn_hold_clock
 
 #print axioms close_go_procRowOk_reads
 

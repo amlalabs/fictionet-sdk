@@ -1973,7 +1973,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       karnClearEvidence →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc') ∧
-    (s.clock.val ≤ s'.clock.val →
+    (s.clock.val ≤ s'.clock.val → final.now.val ≤ s'.clock.val →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' →
       ProcRowOk mem laws config key s' l' at_ final inc' ∧
       ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
@@ -2033,7 +2033,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
     (segment.flags ▸ noUrg)
   obtain ⟨retransmit, _, _, wake, finalSend, tailNow, _, rtt, _, retrans, outstandingSince, reopen,
-    tailIdle, tailKeepAlive, tailTimeout, tailAgreed, sendCold, ackView, karnTail, _, rowSettings, idleOff, idleOn,
+    tailIdle, tailKeepAlive, tailTimeout, tailAgreed, sendCold, ackView, karnTail, ackState, rowSettings, idleOff, idleOn,
     tailHasAckWindow, tailLastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
@@ -2203,6 +2203,16 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded nativeFlight
       afterAck establishedRow synAcked advancing sent liftAck selectedAck
+  have ackRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨(Nat.sub_le _ _).trans advancing.le, sent⟩
+  obtain ⟨step, ackRow, selectedHold, holdSource⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_hold_source _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sacks sackLen ack liftAck ackRange env.state
+      env.cold env.send_buf env.sacked env.iss_lo
+      (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
+      env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
+      env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded nativeFlight
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (selectedHold.symm.trans selectedAck))
   have finalRto : TcpLayerTopCloseSpec.connRtoU64 final = TcpLayerTopCloseSpec.connRtoU64 afterAck := by
     unfold TcpLayerTopCloseSpec.connRtoU64
     rw [rtt]
@@ -2597,6 +2607,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     simp at outstanding
   have reopenClear : final.reopen.from_tw = false := by rw [reopen]; exact leftTimeWait
   have processedRow (clockProgress : s.clock.val ≤ s'.clock.val)
+      (nowLe : final.now.val ≤ s'.clock.val)
       (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc') :
       ProcRowOk mem laws config key s' l' at_ final inc' := by
     obtain ⟨sackCapacity, sackBoard, delayedAck, challenge, window, maxWindow, tx, congestion, sendRing,
@@ -2645,7 +2656,22 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       active_open_syn_due := by simp [finalState]
       ack_deadline_armed := fun _ _ _ _ _ => ⟨by simp [finalState], by simp [finalState],
         by simp [finalState], Or.inl ⟨ackOwed, owes⟩⟩
-      unacked_rto_armed := unackedArmed
+      ecn_hold_clock := by
+        have ackClock := TcpLayerTopDataGeneralGo.ack_hold_source_at_host
+          (holdSource (by rw [ackState]; exact conn.State.noConfusion)
+            (by rw [ackState]; exact conn.State.noConfusion))
+          (relation.clock_inv.row_ecn_hold_clock at_ c slot) connected oldNotTimeWait
+          oldCap (by rw [← rtt]; exact rtoRange.2) clockProgress
+          (by rw [← finalNow]; exact nowLe) (by rw [← tailNow]; exact nowLe)
+        have sameHold : final.ecn.timer_hold = afterAck.ecn.timer_hold := by
+          simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at ackView
+          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, held⟩ := ackView
+          exact held
+        exact ackClock.of_frame (finalState.trans ackState.symm)
+          (fun held => sameHold.symm.trans held) retransmit le_rfl
+      unacked_rto_armed := fun t active => by
+        obtain ⟨outstanding, ready⟩ := unackedArmed t active
+        exact ⟨outstanding, ready.imp id (fun alternative => alternative.imp id Or.inl)⟩
       zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl sendReady, fun _ => Or.inl sendReady⟩
       fin_queued_progress := fun _ => Or.inl sendReady
       fin_queued_ready := fun _ _ _ => sendReady
@@ -2844,8 +2870,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     listening, finCalled, finSent, sentNow, receiveMss, synWindows, scalingSync, agreedSync, pathRoom,
     earlyAbove, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent, (fun _ _ _ => urgentFloor),
-    clear, rttSync, karnSync, matchRow, fun progress matched =>
-      let row := processedRow progress matched
+    clear, rttSync, karnSync, matchRow, fun progress nowLe matched =>
+      let row := processedRow progress nowLe matched
       ⟨row, out row⟩, out⟩
 
 #print axioms goStep_adv_pending_fin
