@@ -897,7 +897,8 @@ private theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok resu
 /-- The pre-data path reduction also caps the initial congestion window. -/
 def PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop :=
   if row.state = .SynReceived ∧ mss < row.congestion.mss then
-    (row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd = mss) ∧
+    (row.congestion.cwnd.val ≤ row.congestion.mss.val →
+      cwnd.val = min row.congestion.cwnd.val mss.val) ∧
     (row.congestion.mss.val < row.congestion.cwnd.val →
       cwnd.val = min row.congestion.cwnd.val (initialWindow mss.val))
   else cwnd = row.congestion.cwnd
