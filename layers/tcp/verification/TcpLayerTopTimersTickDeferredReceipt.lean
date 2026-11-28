@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickRtoOk
+import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowRecovery
 import TcpLayerTopRowsInvPlusTimers
 import TcpLayerTopRowsInvPlusReturns
@@ -141,66 +142,6 @@ variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-
-/-- With nothing outstanding (`una = max`), `synAcked = false` iff `una = iss`. -/
-theorem synAcked_false_iff_una_eq_iss {Secret : Type} {cfgOf : Secret → LocalConfig}
-    {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
-    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
-    (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened) :
-    (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss := by
-  by_cases hsyn : row.send.una = row.send.iss
-  · constructor
-    · intro _; exact hsyn
-    · intro _
-      have hmax : row.send.max.val = row.send.iss.val := by rw [← huna, hsyn]
-      have hnosyn := hrm.unsent_syn_no_syns hft hmax
-      have hiss_n := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil
-        inc.agreed inc.proto hnosyn
-      exact (TcpProtoSpec.SendStream.noIss_inv inc.proto htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
-        hiss_n).synAcked
-  · have hlt : row.send.iss.val < row.send.una.val := by
-      have hne : row.send.una.val ≠ row.send.iss.val := fun h => hsyn (UScalar.eq_of_val_eq h)
-      omega
-    have hltMax : row.send.iss.val < row.send.max.val := by rw [← huna]; exact hlt
-    have hsnd := hrm.snd_sync hft hltMax
-    have hack : (sndState inc.agreed inc.proto).synAcked = true := by
-      rw [hsnd.2.2.2.1]; exact decide_eq_true hlt
-    constructor
-    · intro hf; rw [hack] at hf; cases hf
-    · intro heq; exact (hsyn heq).elim
-
-/-- After our SYN is acknowledged, outside `TIME-WAIT`, `zeroWindowRegime` matches
-`row.send.window = 0`. -/
-theorem zeroWindowRegime_iff_window_zero {l : List (CallsEv Msg)} {nm : Nat}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
-    (hntw : row.state ≠ .TimeWait)
-    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
-    (hnotSyn : row.send.una ≠ row.send.iss) :
-    zeroWindowRegime inc.agreed inc.proto = true ↔ row.send.window = 0#u64 := by
-  have hlt : row.send.iss.val < row.send.una.val := by
-    have hne : row.send.una.val ≠ row.send.iss.val := fun h => hnotSyn (UScalar.eq_of_val_eq h)
-    omega
-  have hltMax : row.send.iss.val < row.send.max.val := by rw [← huna]; exact hlt
-  have hsnd := hrm.snd_sync hft hltMax
-  have hack : (sndState inc.agreed inc.proto).synAcked = true := by
-    rw [hsnd.2.2.2.1]; exact decide_eq_true hlt
-  have hwnd := TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked inc.agreed inc.proto hack
-  obtain ⟨⟨wl1, wl2, wnd⟩, hw⟩ := Option.isSome_iff_exists.mp hwnd
-  have heff := (hsnd.2.2.2.2.2 hntw wl1 wl2 wnd hw).2.2
-  unfold zeroWindowRegime adoptedZero effectiveWindow
-  dsimp only
-  rw [hack, hw]
-  simp only [Bool.true_and, Option.map_some, Option.any_some]
-  rw [heff]
-  constructor
-  · intro h
-    have hv : row.send.window.val = 0 := by simpa using h
-    exact UScalar.eq_of_val_eq hv
-  · intro h; rw [h]; rfl
 
 private theorem not_outstanding_of_earliest_none (a : Agreed) (p : List Event) (y : UInt32)
     (hnone : earliestOutstanding a p = none) :

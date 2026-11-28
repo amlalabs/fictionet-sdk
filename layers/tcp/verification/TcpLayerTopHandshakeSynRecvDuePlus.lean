@@ -440,6 +440,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
   all_goals try rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
   all_goals apply rowRecords_of_append_finAckOwed (es := []) old
   all_goals first
+    | exact fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)
     | rfl
     | exact SendColdKept.of_eq rfl
     | exact hle_now

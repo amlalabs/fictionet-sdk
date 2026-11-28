@@ -323,13 +323,15 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl rfl hle_now rfl
       (fun hss => absurd hss hco.ne_synSent)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id rfl rfl rfl
+      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
+      (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp))
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun hss => absurd hss hco.ne_synSent)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id rfl rfl rfl
+        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
+      (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp))
 
 /-- **`LastRecords` across the calm-tick branch of `Conn::tick` on any `IsCloseOrOpenState` row.** -/
 theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
