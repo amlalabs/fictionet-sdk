@@ -3549,9 +3549,9 @@ theorem crossing_arrived_run {B E : Type} (iR : core.convert.AsRef B (Slice U8))
 nothing. -/
 theorem crossing_syn_ack_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (stamps : Option (U32 × U32))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
     (windowScale : Option U8) (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
-    arrive.Conn.crossing_syn_ack iR iM eR eM c stamps windowScale = ok c := by
+    arrive.Conn.crossing_syn_ack iR iM eR eM c sg windowScale = ok c := by
   unfold arrive.Conn.crossing_syn_ack
   cases hc : c.incarnation.send_cold.crossing
   case Arrived => exact absurd hc unmarked
