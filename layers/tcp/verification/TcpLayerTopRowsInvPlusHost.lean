@@ -3065,7 +3065,11 @@ private theorem deferred_row_arm_step_plus
                 shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hst_arm
                   (by rw [hshape]) (by rw [hshape])
                 closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
-                  hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) }
+                  hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hst_arm rfl
+                  hproto (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                seat_reduced := TcpLayerTopRowReads.seatReduced_of_same reads0.seat_reduced hst_arm
+                  (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) }
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
               (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
               hent (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3900,7 +3904,12 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hpres.state
           (by rw [hpres.agreed]) (by rw [hpres.agreed])
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
-          hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send_buffer]) }
+          hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send_buffer])
+        synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hpres.state hagreed
+          hproto (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.ack_owed])
+          (by rw [hpres.send])
+        seat_reduced := TcpLayerTopRowReads.seatReduced_of_same reads0.seat_reduced hpres.state
+          (by rw [hpres.send]) (by rw [hpres.send]) hstep.ecn_red }
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -6786,7 +6795,11 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         rw [hproto]
         exact TcpLayerTopRowSynUnacked.head_nil _)
       shift_off := TcpLayerTopRowReads.shiftOff_of_synSent hrts_st
-      closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by rw [hrts_st]; simp) }
+      closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by rw [hrts_st]; simp)
+      synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
+        rw [hrts_st]; rintro (e | e | e) <;> cases e)
+      seat_reduced := TcpLayerTopRowReads.seatReduced_of_zero (by
+        change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF]) }
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=

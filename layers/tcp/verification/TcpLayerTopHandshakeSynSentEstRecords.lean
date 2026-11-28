@@ -443,7 +443,11 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
           | some sh => cases off
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rw [hstA]
-          exact conn.State.noConfusion) }
+          exact conn.State.noConfusion)
+        synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
+          rw [hstA]; rintro (e | e | e) <;> cases e)
+        seat_reduced := TcpLayerTopRowReads.seatReduced_of_state
+          ⟨(by rw [hstA]; intro e; cases e), notSR⟩ }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
         have hset : after.settings = c.settings := h.settings

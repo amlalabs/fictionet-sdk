@@ -1183,7 +1183,12 @@ theorem selected_crossing_row_reads {B E : Type}
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]
-        exact conn.State.noConfusion) }
+        exact conn.State.noConfusion)
+      synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
+      seat_reduced := TcpLayerTopRowReads.seatReduced_of_sent (by
+        intro he
+        have hv := congrArg UScalar.val he
+        omega) }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8
