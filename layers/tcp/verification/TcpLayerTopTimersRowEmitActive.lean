@@ -4134,7 +4134,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     HasFourTuple row'.state →
       (ectEver inc2.proto = true → row'.agreed.ecn = .On) ∧
       (ecnMayMark inc2.proto = true → row'.agreed.ecn = .On) ∧
-      (ecnRequired inc2.proto = true → row'.agreed.ecn = .On) ∧
+      (ecnRequired inc2.proto = true → (peerSyn inc2.proto).isSome = true → row'.agreed.ecn = .On) ∧
       (eceOn inc2.proto = true ↔ row'.ecn.ece_owed = true) ∧
       (cwrPending inc2.agreed inc2.proto = true → row'.ecn.cwr_owed = true) ∧
       (row'.ecn.cwr_owed = true → ectEver inc2.proto = true →
@@ -4226,16 +4226,18 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       List.any_append, List.any_append]
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff,
       List.any_cons, List.any_nil, Bool.or_false]
-    rintro ⟨⟨hsetup | htx_setup, hpeer⟩, hno_non, _⟩
-    · exact hmm0 (by unfold ecnMayMark; simp [hsetup, hpeer, hno_non])
+    rintro ⟨⟨⟨hsetup | htx_setup, hpeer⟩, hno_non, _⟩, hpeer_no_non⟩
+    · exact hmm0 (by unfold ecnMayMark; simp [hsetup, hpeer, hno_non, hpeer_no_non])
     · exact hecn_setup_ecn htx_setup (Or.inl hpeer)
-  have h3 : ecnRequired (inc.proto ++ [.sent tx]) = true → row.agreed.ecn = .On := by
+  have h3 : ecnRequired (inc.proto ++ [.sent tx]) = true →
+      (peerSyn (inc.proto ++ [.sent tx])).isSome = true → row.agreed.ecn = .On := by
+    rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
     unfold ecnRequired
     rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent, List.any_append]
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.any_cons, List.any_nil,
       Bool.or_false]
-    rintro ⟨hsetup | htx_setup, hpeer⟩
-    · exact hreq0 (by unfold ecnRequired; simp [hsetup, hpeer])
+    rintro ⟨hsetup | htx_setup, hpeer⟩ hpeer_seen
+    · exact hreq0 (by unfold ecnRequired; simp [hsetup, hpeer]) hpeer_seen
     · exact hecn_setup_ecn htx_setup (Or.inr (by simp [hpeer]))
   have h4 : eceOn (inc.proto ++ [.sent tx]) = true ↔ row.ecn.ece_owed = true := by
     rw [TcpLayerTopTimersSendRfc.eceOn_snoc_sent]; exact hece0
