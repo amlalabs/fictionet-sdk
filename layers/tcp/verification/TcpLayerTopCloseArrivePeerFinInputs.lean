@@ -350,6 +350,37 @@ private theorem add_ok {ty : UScalarTy} (x y : UScalar ty) (h : x.val + y.val �
     ∃ z : UScalar ty, x + y = ok z ∧ z.val = x.val + y.val :=
   TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := x) (y := y) h)
 
+/-- An accepted segment lies in the receive window (`rxVerd`, RFC 9293 section 3.10.7.4). -/
+theorem rxInWin_of_accept {c : conn.Conn B E} {seg : Segment}
+    (hverd : rxVerd c seg = .accept) : rxInWin c seg = true := by
+  have hmiss : rxMissing c seg = false := by
+    cases h0 : rxMissing c seg
+    · rfl
+    · simp [rxVerd, h0] at hverd
+  have hrej : rxPawsRej c seg = false := by
+    cases h0 : rxPawsRej c seg
+    · rfl
+    · simp [rxVerd, hmiss, h0] at hverd
+  cases h0 : rxInWin c seg
+  · simp [rxVerd, hmiss, hrej, h0] at hverd
+  · rfl
+
+/-- A segment let through by the zero-window allowance (`rxVerd = .outsideWindow`) lies outside
+the receive window. -/
+theorem rxInWin_of_outside {c : conn.Conn B E} {seg : Segment}
+    (hverd : rxVerd c seg = .outsideWindow) : rxInWin c seg = false := by
+  have hmiss : rxMissing c seg = false := by
+    cases h0 : rxMissing c seg
+    · rfl
+    · simp [rxVerd, h0] at hverd
+  have hrej : rxPawsRej c seg = false := by
+    cases h0 : rxPawsRej c seg
+    · rfl
+    · simp [rxVerd, hmiss, h0] at hverd
+  cases h0 : rxInWin c seg
+  · rfl
+  · simp [rxVerd, hmiss, hrej, h0] at hverd
+
 /-- Helper: when `rxVerd c seg = .accept`, `arrive.acceptable` returns `true`. -/
 private theorem isAcc_true_of_accept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -363,18 +394,7 @@ private theorem isAcc_true_of_accept {lwB : PoolProofs.Lawful iR iM} {lwE : Pool
     have := env.next_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · simp [rxVerd, h0] at hverd
-  have hrej : rxPawsRej c seg = false := by
-    cases h0 : rxPawsRej c seg
-    · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  have hin : rxInWin c seg = true := by
-    cases h0 : rxInWin c seg
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
-    · rfl
+  have hin : rxInWin c seg = true := rxInWin_of_accept hverd
   obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
   rw [hW] at hW'
   obtain rfl := TcpLayerArrive.ok_inj hW'
@@ -489,7 +509,7 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
         ok (arrive.Reply.None, c'))
     (samp : Option UInt32) :
-    let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
+    let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     c'.state = .CloseWait ∧ c'.recv = c.recv ∧ c'.reports = c.reports ∧
     c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ FinTailKeep c2 c' ∧
     c'.generation = c.generation ∧ c'.ends = c.ends ∧
@@ -574,6 +594,102 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
   unfold peerFinSeq
   rw [hrs2, env.rcv]
   simp [hd2, hfd0, hf2]
+
+/-- **The ECN state a `CloseWait` duplicate `<FIN>` leaves through the zero-window allowance**
+(`rxVerd = .outsideWindow`): the segment is not acceptable, so the tail takes the `<CWR>` step and
+no CE step (RFC 3168 section 6.1.5: a CE mark on an out-of-window segment is not honored), and the
+row's ECN state is `tailEcnCe c2 sg false`. -/
+theorem peerFin_closeWait_dup_outside_ecn {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hcw : c.state = .CloseWait) (hrfin : c.recv.fin = true)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false)
+    (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hfin : arv.segment.header.flags.fin = true)
+    (hout : rxVerd c arv.segment = .outsideWindow)
+    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
+        ok (arrive.Reply.None, c')) :
+    c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg false := by
+  have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hcw]
+  have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
+  have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
+  have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
+  have hfin' : (Flags.ofNat sg.flags.val).fin = true := by rw [← hfl]; exact hfin
+  have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
+    have h1 := TcpLayerArrive.has_fin sg.flags
+    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    exact (TcpLayerArrive.ok_inj h1).trans hfin'
+  obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+  have hwf := slotWf_of_rowsInv hRows hslot
+  obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
+    open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo
+  have hcw2 : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
+  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
+    aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hm hpass hsyn' hack' hgo
+  -- The segment is not acceptable (`acceptable` reads `rxInWin`).
+  have hA : isAcc = false := by
+    have hB2 : c.recv.next.val < 2 ^ 62 := by
+      have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+      exact this
+    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq _ _ _ _ c
+    rw [hW] at hW'
+    obtain rfl := TcpLayerArrive.ok_inj hW'
+    rw [TcpLayerTopDataGeneralRxBridge.acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL
+      hWv hacc]
+    exact rxInWin_of_outside hout
+  -- No timestamp step and no CE step: `c4 = c3` and `c5` takes the `<CWR>` step only.
+  have hc4 : c4 = c3 := hc4b (fun h => by rw [hA] at h; cases h)
+  have hc5 := hc5b (fun h => by rw [hA] at h; cases h)
+  -- `heard` keeps the agreement and the ECN state.
+  obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec _ _ _ _ c2 c2.now
+  rw [hc3] at hc3'
+  obtain rfl := TcpLayerArrive.ok_inj hc3'
+  have h3agr : c3.agreed = c2.agreed := by rw [hc3eq]
+  have h3ecn : c3.ecn = c2.ecn := by rw [hc3eq]
+  have htail3 : TcpLayerTopDataGeneralGo.tailEcn c3 sg = TcpLayerTopDataGeneralGo.tailEcn c2 sg := by
+    unfold TcpLayerTopDataGeneralGo.tailEcn; rw [h3agr, h3ecn]
+  -- The duplicate `<FIN>` text step only owes an ACK, and the tail keeps the ECN state.
+  obtain ⟨hc5shape, -⟩ := pre_text_shape_any (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b
+    hc5a hc5b
+  have hcw5 : c5.state = .CloseWait := by rw [hc5shape]; exact hcw2
+  have hrecv5 : c5.recv = c.recv := by rw [hc5shape]; exact hrecv2
+  have htext := arrive_text_closeWait_fin
+    (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
+    (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    c5 sg bytes hcw5 (by rw [hrecv5]; exact hrfin) hfin_u8 (by rw [hrecv5]; exact env.next_lim)
+  rw [htext] at hc6
+  obtain rfl := TcpLayerArrive.ok_inj hc6
+  have hncl6 : ({ c5 with incarnation.ack_owed := true } : conn.Conn Bf Rn).state ≠ .Closed := by
+    change c5.state ≠ .Closed; rw [hcw5]; intro h; cases h
+  obtain ⟨_, hc'shape, -⟩ := htail hncl6
+  have hecn5 : c'.ecn = c5.ecn := by rw [hc'shape]; try rfl
+  have hce0 : TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg false =
+      TcpLayerTopDataGeneralGo.tailEcn c2 sg := by
+    unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe
+    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  rw [hecn5, hc5, hce0]
+  change TcpLayerTopDataGeneralGo.tailEcn c4 sg = _
+  rw [hc4, htail3]
 
 /-- Unconditional `Fld.snd_sync` on `CloseWait` duplicate `<FIN>` via `go_snd_sync_open`. -/
 theorem peerFin_closeWait_dup_snd_sync {M Bf Rn Rw Ow : Type}
@@ -2234,7 +2350,8 @@ structure PeerFinGoInputsResidual : Prop where
   /-- Duplicate `<FIN>` on `CloseWait` with `c.recv.fin = true`: `q = []`, `optUrg = none`,
   `ReceiveQueueOk`, `CrossingAckCompatible`, all 4 urgent/report conjuncts, all 7 host fields,
   `c'.state = .CloseWait`, `FinTailKeep c2 c'`, `Fld.snd_sync`, and (when `rxVerd = .accept`)
-  `c'.owes = true` + all `peerFin_closeWait_dup_row_clauses` are already discharged. -/
+  `c'.owes = true` + all `peerFin_closeWait_dup_row_clauses` are already discharged. The CE mark
+  is honored only on an in-window segment (`rxInWin`, RFC 3168 section 6.1.5). -/
   closeWait_dup :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2306,7 +2423,8 @@ structure PeerFinGoInputsResidual : Prop where
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
+        let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
+          samp
         let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
         let rest : List (CallsEv Msg) :=
           advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -2809,9 +2927,11 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have finish (q : List UInt32) (samp : Option UInt32) (optRtt optUrg : Option Nat)
+  have finish (ce : Bool) (hce : ce = true → arv.ce = true)
+      (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
+      (q : List UInt32) (samp : Option UInt32) (optRtt optUrg : Option Nat)
       (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)) :
-    let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
     let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) :=
       advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
@@ -2871,7 +2991,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
       rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
     have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
       TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
-        hrecv rfl hdisc hv2 hrst hsyn hack arv.ce (fun h0 => h0) (fun h0 _ => h0)
+        hrecv rfl hdisc hv2 hrst hsyn hack ce hce hce_back
         (fun h0 => (hmatch0.ecn_sync hft).2.2.1 h0 env.peer_syn) q samp (hact _ _ _) hrq hsamp
     have hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
       intro hla_true
@@ -2899,7 +3019,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
       (connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩) htimeH
       (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩
       hdispatch hreact hrs hstep
-    exact ⟨arv.ce && ecnOn c, q, samp, _, _, optUrg,
+    exact ⟨ce && ecnOn c, q, samp, _, _, optUrg,
       TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
         (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
         hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok⟩
@@ -2919,10 +3039,15 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
     obtain ⟨_, _, _, _, _, hpf, -⟩ := hmatch0.rcv_sync hft hnss
     obtain ⟨hurg_ok, hurg_new, hurg_set⟩ :=
       peerFin_no_urg_clauses (c := c) (c' := c')
-        (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv))
+        (x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
+          (sampOf c sg.stamps ack tv))
         (Or.inr (hpf.trans hrfin))
-    exact finish [] (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs
-      hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) [] sample hs) hcompat
+    exact finish (arv.ce && rxInWin c arv.segment)
+      (fun h0 => by simp only [Bool.and_eq_true] at h0; exact h0.1)
+      (fun h0 hacc _ => by simp [h0, rxInWin_of_accept hacc])
+      [] (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs
+      hrq (fun sample hs => hsamp bts (arv.ce && rxInWin c arv.segment && ecnOn c) [] sample hs)
+      hcompat
       hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
       hrep_none hurg_set hok
   · by_cases hbare : (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) ∧
@@ -2954,7 +3079,8 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
             env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hverd
             hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift hadv_ack hhi
             htv hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-        exact finish [] (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs
+        exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
+          (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs
           hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) [] sample hs) hcompat
           hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
           hrep_none hurg_set hok
@@ -2969,8 +3095,8 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
               hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc
               hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift
               hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-          exact finish [] none none none optCong emitCwndRed rs
-            hrq
+          exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] none none none optCong
+            emitCwndRed rs hrq
             (fun sample hs => by cases hs) hcompat hurg_ok hurg_new hreact hrs hstep
             hgen hends hncl' hnl' hnow' hdef' hadv' hrep_none hurg_set hok
         · have hold_est : c.state = .Established → ack.val < c.send.una.val := by
@@ -2985,7 +3111,8 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
               hsrc hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun
               hlift hlo hhi htv hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt
               hother hat
-          exact finish [] (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs
+          exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
+            (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs
             hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) [] sample hs) hcompat
             hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
             hrep_none hurg_set hok
@@ -3003,7 +3130,8 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
       obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
         peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
           hok hfour'
-      exact finish q (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed rs
+      exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) q (sampOf c sg.stamps ack tv)
+        (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed rs
         hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) q sample hs) hcompat
         hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
         hrep_none hurg_set hok
