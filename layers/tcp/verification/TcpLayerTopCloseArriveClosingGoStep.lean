@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveClosingGo
 import TcpLayerTopDataGeneralGoAdvReact
+import TcpLayerTopDataGeneralGoRttInputs
 
 /-! # Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check
 
@@ -963,10 +964,12 @@ open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 /-- What the Phase 2 Go machinery leaves named on an acceptable CLOSING or
 LAST-ACK arrival past the ACK check, as on ESTABLISHED
 (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`), the segment acceptable or
-outside the window with the zero-window allowance: the RTT sample of the
-decision and its timestamp witness, the
-receive's own reactions with their RFC justifications and the reactions after them, and
-the processed row's `ProcRowOk` against the log they make. -/
+outside the window with the zero-window allowance: the receive's own
+reactions with their RFC justifications (no reaction after them: `rs = []`),
+and the processed row's `ProcRowOk` against the log they make. The decision's
+RTT sample is the run's (`TcpLayerTopDataGeneralGoRttInputs.sampOf` at the
+lifted ACK `ack` and the run's TSval `tv`), whose timestamp witness is
+`TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs`. -/
 def CloseGoInputs : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1023,25 +1026,23 @@ def CloseGoInputs : Prop :=
     (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
-    ∃ (samp : Option UInt32) (optRtt : Option Nat) (optCong : Option CongestionVars)
-      (emitCwndRed : Bool) (rs : List (Entry Msg)),
+    -- the ACK as the run lifts it and the run's TSval: the decision's RTT sample is the run's
+    -- (`TcpLayerTopDataGeneralGoRttInputs.sampOf`, RFC 7323 section 4.1)
+    ∀ (ack : U64) (tv : U32), seq.lift_seq c.send.una sg.ack = ok ack →
+    conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
+    ∃ (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool),
+      let samp := TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv
       let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
-      let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+      -- no reaction after the receive's own (`no_further_reactions`)
+      let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ []
       let rest : List (CallsEv Msg) :=
-        advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+        advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed []
       let inc' := procInc inc (Entry.received x m :: es)
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-      (∀ sample, samp = some sample →
-        tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
-        ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
-          sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net
-            arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         x m optRtt none optCong emitCwndRed ∧
-      (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed)
-        rs ∧
       ProcRowOk mem laws config key s' l' at_ c' inc'
 
 /-- **The producer of `CloseGoStep`** from the named inputs
@@ -1061,10 +1062,23 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   have hRows := hRowsP.rows
   have hoff : TcpLayerTopRowReads.ShiftOff c :=
     (hRowsP.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off
-  obtain ⟨samp, optRtt, optCong, emitCwndRed, rs, hsamp, hreact, hrs, hstep, hok⟩ :=
+  -- The ACK as the run lifts it, and the run's TSval.
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  obtain ⟨ack, hlift, -⟩ := ok_of_spec (lift_seq_spec c.send.una sg.ack
+    (by have h1 := env.una_le_max; have h2 := env.max_lim; rw [limit] at h2; omega))
+  obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
+  obtain ⟨optRtt, optCong, emitCwndRed, hreact, hok⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
-      hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+      hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat ack tv hlift htv
+  -- The decision's RTT sample is the run's; its timestamp witness is `open_rtt_inputs`
+  -- (RFC 7323 section 4.1: the echoed timestamp, at an ACK of new data).
+  have hseg : SegRel sg arv.segment :=
+    (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep).1
+  have hrtt := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config) (key := key)
+    hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
   -- the ACK deadlines of the old log, from the recoverable log
   have hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
         ((tcpHostForm config.receive_bytes key).clock l now) →
@@ -1097,7 +1111,12 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     | dropMissingTs => exact absurd hv hv2
   obtain ⟨-, -, hout⟩ := close_go_procOut (s' := s') (m := m) hrel hR hRows hslot hst hcs_nm hmatch0
     env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv2 hrst hsyn hack hingress hact
-    hgo hrun hverd samp hsamp hfresh hoff optRtt optCong emitCwndRed hreact rs hrs hstep
+    hgo hrun hverd (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)
+    (hrtt.1 bts (arv.ce && rxInWin c arv.segment && ecnOn c) []) hfresh hoff
+    optRtt optCong emitCwndRed hreact [] (fun _ he => nomatch he)
+    -- no reaction after the receive's own (`no_further_reactions`)
+    (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
+      inc.start.isReopened _)
   exact ⟨_, _, _, _, _, _, hout hok⟩
 
 #print axioms closeGoStep_of_inputs
