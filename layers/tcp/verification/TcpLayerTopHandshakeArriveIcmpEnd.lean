@@ -4694,6 +4694,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       incarnation.agreed := { row.agreed with send_mss := smss },
       incarnation.send_cold := { row.send_cold with path_mss := pmss },
       incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+    (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hag' : inc'.agreed = inc.agreed)
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
     (hpath' : TcpLayerTopRowPath.RowPathCong after inc') :
@@ -4858,7 +4859,34 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           (by unfold TcpLayerTopRowRecovery.lastTextSendAt; change ((txs inc'.proto).filter _).getLast?.map _ = _; rw [htxs_eq]; rfl)
         karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun) }
+          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
+        deferred_origin := fun f => by
+          have hd2 : deferredRtoOrigin inc.agreed (entries inc.log ++ [e]) =
+              deferredRtoOrigin inc.agreed (entries inc.log) := by
+            rw [← hent']; exact hdef_eq
+          have hs2 : sndState inc.agreed (proj (entries inc.log ++ [e])) =
+              sndState inc.agreed (proj (entries inc.log)) := by
+            rw [← hent']; exact hsnd_eq
+          subst ha_shape
+          have o0 := hrec0.deferred_origin f
+          refine
+            { unheld_deferred := fun h1 h2 h3 h4 h5 h6 => o0.unheld_deferred h1 h2 h3 h4 h5 h6
+              flight_no_handoff := fun hfl => o0.flight_no_handoff hfl
+              non_live_no_handoff := fun hnl => o0.non_live_no_handoff hnl
+              syn_prefix_sync := ?_
+              idle_probe_sync := fun h4 huna hd o ho => by
+                rw [hag', hdef_eq] at ho
+                exact o0.idle_probe_sync h4 huna hd o ho }
+          rw [hag', hent']
+          intro pre hpre o ho
+          rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
+          · exact o0.syn_prefix_sync pre hp o ho
+          · rw [hd2] at ho
+            rw [hs2]
+            exact o0.syn_prefix_sync _ (List.prefix_refl _) o ho
+        una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_same hrec0.una_since_far
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) }
   · -- 2. `RowReads after inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
@@ -4960,6 +4988,12 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (fun hold => TcpLayerTopRowReads.seatReads_of_same hold (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]))
+      (fun hold => by
+        -- the path-MTU write lowers the send MSS and the congestion MSS together
+        subst ha_shape
+        intro st
+        have h := hold st
+        exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero⟩)
       (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])))
@@ -6351,6 +6385,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                             split <;> rfl
                           have finalRowShape :
                               ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool),
+                                (row.agreed.send_mss = row.congestion.mss → sendMss = congestionMss) ∧
                                 row1 = { row with
                                   owes := owes,
                                   incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -6358,14 +6393,14 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                   incarnation.congestion := { row.congestion with
                                     cwnd := congestionWindow, mss := congestionMss } } := by
                             obtain ⟨pathMss, sendMss, congestionMss, owes,
-                              _, _, _, _, _, _, _, _, _, shape⟩ := written
+                              _, _, _, _, _, _, mssEq, _, _, shape⟩ := written
                             split at capped
                             · obtain ⟨congestionWindow, _, changed⟩ := capped
-                              refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, ?_⟩
+                              refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, ?_⟩
                               rw [changed, shape]
-                            · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, ?_⟩
+                            · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq, ?_⟩
                               rw [capped, shape]
-                          obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, rowShape⟩ :=
+                          obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, rowShape⟩ :=
                             finalRowShape
                           have unchangedParts (part : TcpLayerTopFrame.Part)
                               (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
@@ -7176,7 +7211,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (incAfterReduction reported) :=
                               rowRecords_of_path_cut (t := t)
                                 (n := reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
-                                notedRecords rowShape rfl
+                                notedRecords rowShape mssEq rfl
                                 (by rw [incAfterReductionEntries, notedLog]; simp [reductionLog])
                                 (pathRowAfterReduction reported written (incAfterReduction reported) []
                                   (by rw [incAfterReductionEntries, List.append_nil]) (by simp))

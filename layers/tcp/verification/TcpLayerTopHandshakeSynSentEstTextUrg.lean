@@ -602,7 +602,9 @@ theorem arrive_synSent_synAck_urgPast_records {M Bf Rn Rw Ow : Type}
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after }
+          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
+          deferred_origin := fx.recovery.deferred_origin,
+          una_since_far := fx.recovery.una_since_far }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
@@ -819,7 +821,8 @@ theorem arrive_synSent_synAck_urgPast_records {M Bf Rn Rw Ow : Type}
   -- The native row, and its match against the new log given the nine fields.
   obtain ⟨-, stateA, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO, hedge,
       hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK, hkaK,
-      hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, hfinA, matchedOf⟩ :=
+      hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, hfinA, hisnK, hrtxK,
+      matchedOf⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_urg_run_rowMatchesInc (lwB := bufLaw laws)
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid
@@ -969,7 +972,7 @@ theorem arrive_synSent_synAck_urgPast_records {M Bf Rn Rw Ow : Type}
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
         hf.state (Or.inl stateA) hsendK hcongK hretK hscK hagK hendsK hkaK hprK hecnK hnowK
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_not_fin hfinA)
-        (by dsimp only [conn.Conn.send]; rw [hf.send]; exact ackVal.trans maxEq.symm))
+        hisnK hrtxK)
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         rw [stateA]; intro e'; cases e'))
   rw [clock] at atTime onTime
@@ -1312,7 +1315,9 @@ theorem arrive_synSent_synAck_urgFinIn_records {M Bf Rn Rw Ow : Type}
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after }
+          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
+          deferred_origin := fx.recovery.deferred_origin,
+          una_since_far := fx.recovery.una_since_far }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
@@ -1543,7 +1548,8 @@ theorem arrive_synSent_synAck_urgFinIn_records {M Bf Rn Rw Ow : Type}
   let urg := synAckUrg sg.urgent.val
   obtain ⟨-, closeWait, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
       hedgeO, hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK,
-      hkaK, hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, haoK, matchOf⟩ :=
+      hkaK, hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, haoK, hisnK, hrtxK,
+      matchOf⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_urgFin_run_rowMatchesInc (lwB := bufLaw laws)
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) (x := x) (a' := a')
@@ -1681,7 +1687,7 @@ theorem arrive_synSent_synAck_urgFinIn_records {M Bf Rn Rw Ow : Type}
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
         hf.state (Or.inr closeWait) hsendK hcongK hretK hscK hagK hendsK hkaK hprK hecnK hnowK
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK)
-        (by dsimp only [conn.Conn.send]; rw [hf.send]; exact ackVal.trans maxEq.symm))
+        hisnK hrtxK)
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         rw [closeWait]; intro e'; cases e'))
   rw [clock] at atTime onTime
