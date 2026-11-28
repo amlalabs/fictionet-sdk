@@ -112,7 +112,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
     have h := (claim heldRow 0 ⟨by simp [heldRow], by simp [heldRow]⟩ (by simp [heldRow])).1
     simp only [heldRow, Sockets.afterCommand] at h
     exact absurd h (by simp))
-  (pin := 104046048472544736)
+  (pin := 5886851272412386419)
 
 #rfc_acceptance TcpLayerUser.calls_rfc
   (witness := ⟨Unit, Unit, Unit, closedRow, .ipv4 0 0, testAgreed, [], 0, no_refusals _ _, fun _ => by decide,
@@ -152,7 +152,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 18291981027065679602)
+  (pin := 14305974734488442063)
 /-! ## The arrival -/
 
 /-- The send and receive buffers of the example rows: slices. -/
@@ -856,7 +856,7 @@ theorem lost_hypothesis_holds (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) :
     revert hs
     simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 16825913440236207494)
+  (pin := 14100147052806537126)
 
 /-! ## The host (`TcpLayerHost`) -/
 
@@ -1099,7 +1099,7 @@ theorem listen_ack_reply :
     have hcl := hnone rfl
     simp [TcpProtoSpec.ClosedOk, TcpProtoSpec.discardsSyn, plainAckArr, emptyAck] at hcl
     exact absurd hcl (by decide))
-  (pin := 2862110479015885380)
+  (pin := 4186633180832286327)
 
 private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ackSegR := by
   have offset : (UScalar.cast .Usize (5#u8) : Usize) = 5#usize := by
@@ -1151,7 +1151,7 @@ theorem testHost_count : testMem.fictionet_corelayerRowsSelf_RowsConnInst.count 
       have : (TcpProtoSpec.Flags.ofNat 4).rst = true := by decide
       simp [this])
     exact hd.1 (by simp [row]))
-  (pin := 17697236049174951696)
+  (pin := 7256452295223441776)
 
 /-! ## SYN-SENT arrival (`TcpLayerSynSent`) -/
 
@@ -2404,7 +2404,7 @@ theorem witness_arrive_open_with :
       rfl).1 (Or.inl (by decide))
     have hcw := congrArg (fun c => c.incarnation.congestion.cwnd) h
     simp [eceGuardedRow, testCubicCong] at hcw)
-  (pin := 754769820615248997)
+  (pin := 4205252387768868919)
 
 #rfc_acceptance TcpLayerSackEcn.ecn_syn_flags_rfc
   (witness := by
@@ -2753,7 +2753,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 6257007877430824379)
+  (pin := 17325990973395888605)
 
 theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
     ∃ c_wr, user.Conn.send_written_urgent asRef asMut asRefRuns asMutRuns
@@ -2934,7 +2934,7 @@ theorem soft_icmp_error_wit :
             ends := { row.incarnation.ends with local_port := 80#u16 } } }).1
       (fun hc => by cases hc)
     simp at h)
-  (pin := 13588027020656463661)
+  (pin := 12882434412125764525)
 
 def chalThrottledRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with
