@@ -3388,7 +3388,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  obtain ⟨acceptedFacts, _, _, _, _⟩ :=
+  obtain ⟨acceptedFacts, _, _, _, _, hshiftOff⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -3431,6 +3431,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
       synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega)
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_awaited notAwaited
       awaited_quiet := awaitedQuiet_of_not_awaited notAwaited }
 =======
@@ -3440,6 +3441,9 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
         rw [hproto']
         exact TcpLayerTopRowSynUnacked.head_single_received _ _) }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+      shift_off := fun _ _ off => hshiftOff off }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -3728,6 +3732,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv)
 <<<<<<< HEAD
+<<<<<<< HEAD
     (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv)
 =======
@@ -3737,6 +3742,9 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       rw [hag, hproto]
       exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh)
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+    (fun _ => TcpLayerTopRowReads.shiftOff_of_synSent hss)
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

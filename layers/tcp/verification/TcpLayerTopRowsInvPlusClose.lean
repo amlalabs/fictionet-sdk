@@ -614,12 +614,17 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
 =======
       syn_unseen := synUnseen_of_tw (hst_eq.trans htw)
       synack_head := synackHead_of_tw (hst_eq.trans htw) }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+      shift_off := shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
+        (by rw [stay.agreed]) (by rw [stay.agreed]) }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1303,12 +1308,17 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
 =======
       syn_unseen := synUnseen_of_tw (hst_eq.trans htw)
       synack_head := synackHead_of_tw (hst_eq.trans htw) }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+      shift_off := shiftOff_of_same old.shift_off hst_eq
+        (by rw [R.agreed]) (by rw [R.agreed]) }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1768,6 +1778,7 @@ theorem rowReads_tw_reopen
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
       synrecv_max := synRecvMaxLe_of_le (by rw [facts.send_max, facts.send_iss]; omega)
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_awaited notAwaited
       awaited_quiet := awaitedQuiet_of_not_awaited notAwaited }
 =======
@@ -1777,6 +1788,11 @@ theorem rowReads_tw_reopen
         rw [hproto]
         exact TcpLayerTopRowSynUnacked.head_single_received _ _) }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+      shift_off := fun _ _ => by
+        rw [facts.agreed_send_shift, facts.agreed_scaling]
+        cases decoded.options.window_scale <;> simp }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -2231,6 +2247,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hprobes_on_or_off : c'.probes_unanswered = 0#u8 ∨
       (row.keep_alive_ms = seq.FAR ∧ c'.probes_unanswered = row.probes_unanswered))
     (hagreed_ecn : c'.agreed.ecn = row.agreed.ecn)
+    (hshift : ShiftOff row → ShiftOff c')
     (hece_off : row.agreed.ecn = conn.Ecn.Off → c'.ecn.ece_owed = row.ecn.ece_owed)
     (hmay : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
@@ -2296,12 +2313,16 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
 =======
       syn_unseen := synUnseen_of_tw htw
       synack_head := synackHead_of_tw htw }
 >>>>>>> rebuild/claude-tcp-16-close-go
+=======
+      shift_off := hshift old.shift_off }
+>>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside
@@ -2338,6 +2359,7 @@ theorem rowRecords_closing_to_timeWait
     (hprobes_on_or_off : c'.probes_unanswered = 0#u8 ∨
       (row.keep_alive_ms = seq.FAR ∧ c'.probes_unanswered = row.probes_unanswered))
     (hagreed_ecn : c'.agreed.ecn = row.agreed.ecn)
+    (hshift : ShiftOff row → ShiftOff c')
     (hece_off : row.agreed.ecn = conn.Ecn.Off → c'.ecn.ece_owed = row.ecn.ece_owed)
     (hmay : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (hnow_le : row.now.val ≤ c'.now.val)
@@ -2356,7 +2378,7 @@ theorem rowRecords_closing_to_timeWait
     RowRecords lwE c' inc' :=
   ⟨rowRecovery_closing_to_timeWait old.1 hcl htw hiss hsmax huna_max' hadv hflight
       hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact,
-   rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hece_off
+   rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog,
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait hsacked (huna_max'.trans hsmax.symm)⟩
