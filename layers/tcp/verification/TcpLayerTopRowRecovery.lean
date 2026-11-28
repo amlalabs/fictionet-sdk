@@ -1,6 +1,7 @@
 import TcpLayerTopInv
 import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopTimersTickRtoRmiQuiet
+import TcpLayerTopDataProcRetransObs
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -188,6 +189,79 @@ def FlightCover {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
       s.seg.header.seq = UInt32.ofNat σ ∧ σ ≤ k ∧ k < σ + s.seg.segLen ∧
       k < σ + row.send_cold.largest_flight_segment.val
 
+/-- The lifted outstanding interval agrees with the retransmission log at
+every position that can become SND.UNA on a later acknowledgment: a position
+was resent by a retransmission timer in its current outstanding run exactly
+when it is below the native `timer_resent_end` (RFC 5681 section 3.1). -/
+def TimerResentRange {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  ∀ pos, row.send.una.val ≤ pos → pos < row.send.max.val →
+    (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat pos)).2 =
+      decide (pos < row.send_cold.timer_resent_end.val)
+
+/-- The timer-resent record of a row with a four-tuple: the timer-resent range
+(`TimerResentRange`); the native `timer_resent_end` at or below SND.MAX (a send
+moves it to at most the old SND.MAX, `output.rs` `sent`); the spec's timeout bit
+of `timerResentPosition` on exactly when the native row is in timeout recovery;
+and timeout recovery only with data outstanding (any ACK of new data ends it). -/
+def ResentSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state →
+    TimerResentRange row inc ∧ row.send_cold.timer_resent_end.val ≤ row.send.max.val ∧
+    ((timerResentPosition inc.agreed (entries inc.log) 0).1 = true ↔
+      row.congestion.recovery = .Timeout) ∧
+    (row.congestion.recovery = .Timeout → row.send.una.val < row.send.max.val)
+
+/-- A row without a four-tuple. -/
+theorem ResentSync.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : ResentSync row inc := fun f => absurd f h
+
+/-- The record carries over to a row and log that keep every part it reads. -/
+theorem ResentSync.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : ResentSync row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (positions : ∀ y, timerResentPosition inc'.agreed (entries inc'.log) y =
+      timerResentPosition inc.agreed (entries inc.log) y) :
+    ResentSync row' inc' := by
+  intro hf
+  obtain ⟨range, bound, bit, flight⟩ := h (four hf)
+  refine ⟨fun pos start finish => ?_, ?_, ?_, ?_⟩
+  · rw [positions, resentEnd]
+    rw [una] at start
+    rw [smax] at finish
+    exact range pos start finish
+  · rw [resentEnd, smax]; exact bound
+  · rw [positions, recovery]; exact bit
+  · rw [recovery, una, smax]; exact flight
+
+/-- A row with nothing outstanding, the native end at or below SND.MAX, the
+timeout bit off and no timeout recovery. -/
+theorem ResentSync.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (idle : row.send.max.val ≤ row.send.una.val)
+    (bound : row.send_cold.timer_resent_end.val ≤ row.send.max.val)
+    (bit : (timerResentPosition inc.agreed (entries inc.log) 0).1 = false)
+    (recovery : row.congestion.recovery ≠ .Timeout) : ResentSync row inc :=
+  fun _ => ⟨fun pos start finish => absurd (Nat.lt_of_le_of_lt start finish) (by omega), bound,
+    ⟨fun on => by rw [bit] at on; cases on, fun t => absurd t recovery⟩,
+    fun t => absurd t recovery⟩
+
+/-- A step that leaves nothing outstanding and keeps the native recovery state
+of a row that had nothing outstanding, with the timeout bit unchanged. -/
+theorem ResentSync.not_timeout {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ResentSync row inc) (four : HasFourTuple row.state)
+    (idle : row.send.max.val ≤ row.send.una.val) : row.congestion.recovery ≠ .Timeout :=
+  fun t => absurd ((h four).2.2.2 t) (by omega)
+
+/-- The timeout bit of a row with nothing outstanding is off. -/
+theorem ResentSync.bit_off {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ResentSync row inc) (four : HasFourTuple row.state)
+    (idle : row.send.max.val ≤ row.send.una.val) :
+    (timerResentPosition inc.agreed (entries inc.log) 0).1 = false := by
+  cases hb : (timerResentPosition inc.agreed (entries inc.log) 0).1
+  · rfl
+  · exact absurd ((h four).2.2.1.mp hb) (h.not_timeout four idle)
+
 /-- The loss-recovery facts of the live row `row` against its incarnation
 `inc`.
 
@@ -217,7 +291,8 @@ def FlightCover {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 * `karn_after`: `KarnAfter`.
 * `deferred_origin`: with a four-tuple, `DeferredOriginRowInv`.
 * `una_since_far`: `UnaSinceFar`.
-* `flight_cover`: `FlightCover`. -/
+* `flight_cover`: `FlightCover`.
+* `resent_sync`: `ResentSync`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -261,6 +336,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   deferred_origin : HasFourTuple row.state → DeferredOriginRowInv row inc
   una_since_far : UnaSinceFar row
   flight_cover : FlightCover row inc
+  resent_sync : ResentSync row inc
 
 /-! ## `flight_cover` producers -/
 
@@ -720,6 +796,133 @@ theorem rto_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (q : ∀ e ∈ 
     · rw [h2, ordinaryRtoStallSince_snoc_quiet a tr e qe y hpos]
     · rw [h3, retransmissionTimeouts_snoc_quiet a tr e qe y hpos]
 
+/-- A quiet entry is no expiry, send, receive or loss detection, so it keeps
+the timer-resent observer at every position. -/
+theorem timerResentPosition_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) (y : UInt32) :
+    timerResentPosition a (tr ++ [e]) y = timerResentPosition a tr y := by
+  unfold timerResentPosition
+  refine fold_snoc_quiet _ _ tr e q (fun acc hs hr => ?_)
+  obtain ⟨_, ht, _, hl⟩ := q
+  cases e with
+  | sent x m => exact absurd rfl (hs x m)
+  | received x m => exact absurd rfl (hr x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | lossDetected t z => exact absurd rfl (hl t z)
+  | _ => rfl
+
+theorem timerResentPosition_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Quiet e) (y : UInt32) :
+    timerResentPosition a (tr ++ es) y = timerResentPosition a tr y :=
+  append_quiet_of_snoc (fun tr => timerResentPosition a tr y)
+    (fun tr e qe => timerResentPosition_snoc_quiet a tr e qe y) tr es q
+
+/-- The empty log: no timeout bit, nothing resent. -/
+theorem timerResentPosition_nil (a : Agreed) (y : UInt32) :
+    timerResentPosition a ([] : List (Entry Msg)) y = (false, false) := by
+  simp [timerResentPosition, prefixes, prefixesAux]
+
+/-- An expiry sets the timeout-recovery bit from the oldest outstanding
+position and the zero-window regime, and records no resend. -/
+theorem timerResentPosition_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (y : UInt32) :
+    timerResentPosition a (tr ++ [.timerExpired t]) y =
+      ((earliestOutstanding a (proj tr)).isSome && !zeroWindowRegime a (proj tr),
+        (timerResentPosition a tr y).2) := by
+  unfold timerResentPosition
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- An entry that is no expiry, send, receive or loss detection (a CLOSE call,
+a lower-layer deferral, a closed record) keeps the timer-resent observer. -/
+theorem timerResentPosition_snoc_other (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (y : UInt32) (ht : ∀ t, e ≠ .timerExpired t) (hs : ∀ x m, e ≠ .sent x m)
+    (hr : ∀ x m, e ≠ .received x m) (hl : ∀ t z, e ≠ .lossDetected t z) :
+    timerResentPosition a (tr ++ [e]) y = timerResentPosition a tr y := by
+  unfold timerResentPosition
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e with
+  | timerExpired t => exact absurd rfl (ht t)
+  | sent x m => exact absurd rfl (hs x m)
+  | received x m => exact absurd rfl (hr x m)
+  | lossDetected t z => exact absurd rfl (hl t z)
+  | _ => rfl
+
+/-- A received segment that acknowledges nothing new keeps the timeout bit. -/
+theorem timerResentPosition_snoc_received_bit (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
+    (m : RecvMore) (y : UInt32) (noAck : acksNew a (proj tr) x = false) :
+    (timerResentPosition a (tr ++ [.received x m]) y).1 = (timerResentPosition a tr y).1 := by
+  rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+  simp [noAck]
+
+/-- **The quiet frame of the timer-resent record.** -/
+theorem ResentSync.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : ResentSync row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    ResentSync row' inc' :=
+  h.of_same four una smax resentEnd recovery (fun y => by
+    rw [agreed, log, timerResentPosition_append_quiet _ _ _ quiet])
+
+/-- **A retransmission timer expiry, then quiet entries** (a backoff, an ECN
+hold release, a waiting first segment's backoff): the expiry records no resend
+and sets the timeout bit as `bit` says; the step keeps SND.UNA, SND.MAX and the
+native end. -/
+theorem ResentSync.timer {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)} (h : ResentSync row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
+    (quiet : ∀ e ∈ es, Quiet e)
+    (bit : ((earliestOutstanding inc.agreed (proj (entries inc.log))).isSome &&
+        !zeroWindowRegime inc.agreed (proj (entries inc.log))) = true ↔
+      row'.congestion.recovery = .Timeout)
+    (timeoutFlight : row'.congestion.recovery = .Timeout → row'.send.una.val < row'.send.max.val) :
+    ResentSync row' inc' := by
+  intro hf
+  obtain ⟨range, bound, _, _⟩ := h (four hf)
+  have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
+    rw [log]; simp
+  have hpos : ∀ y, timerResentPosition inc'.agreed (entries inc'.log) y =
+      ((earliestOutstanding inc.agreed (proj (entries inc.log))).isSome &&
+          !zeroWindowRegime inc.agreed (proj (entries inc.log)),
+        (timerResentPosition inc.agreed (entries inc.log) y).2) := fun y => by
+    rw [agreed, hlog, timerResentPosition_append_quiet _ _ _ quiet, timerResentPosition_snoc_timer]
+  refine ⟨fun pos start finish => ?_, ?_, ?_, timeoutFlight⟩
+  · rw [hpos, resentEnd]
+    rw [una] at start
+    rw [smax] at finish
+    exact range pos start finish
+  · rw [resentEnd, smax]; exact bound
+  · rw [hpos]; exact bit
+
+/-- **An expiry with nothing outstanding** (an ECN hold release, the backoff of a
+first segment held below TCP): the timeout bit stays off and the native recovery
+state is kept, so it is not timeout recovery. -/
+theorem ResentSync.timer_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)} (h : ResentSync row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (idle : row.send.max.val ≤ row.send.una.val)
+    (none : earliestOutstanding inc.agreed (proj (entries inc.log)) = none)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
+    (quiet : ∀ e ∈ es, Quiet e) :
+    ResentSync row' inc' := by
+  intro hf
+  have notT := h.not_timeout (four hf) idle
+  refine h.timer four una smax resentEnd agreed log quiet ?_ ?_ hf
+  · rw [none, recovery]
+    exact ⟨fun on => by simp at on, fun t => absurd t notT⟩
+  · intro t; rw [recovery] at t; exact absurd t notT
+
 theorem established_append_quiet (a : Agreed) (tr es : List (Entry Msg))
     (q : ∀ e ∈ es, Quiet e) : established a (proj (tr ++ es)) = established a (proj tr) :=
   append_quiet_of_snoc (fun tr => established a (proj tr)) (established_snoc_quiet a) tr es q
@@ -961,11 +1164,13 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (karnAfter : KarnAfter row inc → KarnAfter row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
-    (flightCover : FlightCover row inc → FlightCover row' inc') :
+    (flightCover : FlightCover row inc → FlightCover row' inc')
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
-    sinceFar h.una_since_far, flightCover h.flight_cover⟩
+    sinceFar h.una_since_far, flightCover h.flight_cover,
+    h.resent_sync.append_quiet four una smax resentEnd recovery agreed log quiet⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -1039,13 +1244,14 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (karnAfter : KarnAfter row inc → KarnAfter row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
-    (flightCover : FlightCover row inc → FlightCover row' inc') :
+    (flightCover : FlightCover row inc → FlightCover row' inc')
+    (resent : ResentSync row inc → ResentSync row' inc') :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four' f)),
-    sinceFar h.una_since_far, flightCover h.flight_cover⟩
+    sinceFar h.una_since_far, flightCover h.flight_cover, resent h.resent_sync⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -1118,10 +1324,10 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1)
     (karnBefore : KarnBefore row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (karnAfter : KarnAfter row inc) (origin : DeferredOriginRowInv row inc)
-    (sinceFar : UnaSinceFar row) :
+    (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) :
     RowRecovery row inc := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter, fun _ => origin, sinceFar,
-    flightCover_of_idle idle⟩
+    flightCover_of_idle idle, resent⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -1968,15 +2174,22 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
     (karnAfter : KarnAfter row inc → KarnAfter row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
-    (sinceFar : UnaSinceFar row → UnaSinceFar row') :
+    (sinceFar : UnaSinceFar row → UnaSinceFar row')
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [log, proj_snoc_lowerDeferred]
   have hf : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
+  have hpositions : ∀ y, timerResentPosition inc'.agreed (entries inc'.log) y =
+      timerResentPosition inc.agreed (entries inc.log) y := fun y => by
+    rw [agreed, log]
+    exact timerResentPosition_snoc_other _ _ _ _ (fun _ h => by cases h) (fun _ _ h => by cases h)
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
-    sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle])⟩
+    sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle]),
+    h.resent_sync.of_same four una smax resentEnd recovery hpositions⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
