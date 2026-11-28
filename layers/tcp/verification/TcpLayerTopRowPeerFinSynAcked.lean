@@ -115,8 +115,8 @@ theorem activeClose_of_ourFin (a : Agreed) (tr : List Event)
     cases e with
     | sent t' =>
       cases het
-      obtain ⟨q, hq⟩ := TcpProtoSpec.ResetProgress.withPrefixAux_mem [] tr (.sent t') he
-      have hnone := List.find?_eq_none.mp hf (q, .sent t') hq
+      obtain ⟨q, hq⟩ := TcpProtoSpec.ResetProgress.withPrefixAux_mem [] tr (.sent t) he
+      have hnone := List.find?_eq_none.mp hf (q, .sent t) hq
       exact hnone hp
     | _ => cases het
 

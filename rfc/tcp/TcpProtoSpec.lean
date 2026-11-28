@@ -6614,9 +6614,22 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
       and return.
 -/
 
+/- RFC 9293 §3.10.7.2 (LISTEN STATE, third check), verbatim:
+
+        -  Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ, and any other
+           control or text should be queued for processing later.  ISS
+           should be selected and a SYN segment sent of the form:
+
+              <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
+
+   A <SYN,ACK> acknowledges RCV.NXT: the peer's ISN + 1 until RCV.NXT moves,
+   which before our SYN is acknowledged happens only in FIN-WAIT-1 entered
+   by a CLOSE in SYN-RECEIVED (`receiveArrival`).
+-/
+
   (f.syn = true → f.ack = true →
       (peerSyn p).isSome = true ∧ (sndState a p).synAcked = false ∧
-      ∀ ps, peerSyn p = some ps → s.header.ack = ps.seg.header.seq + 1) ∧
+      RcvNxtOk a p s.header.ack) ∧
   (f.syn = false → f.rst = false →
       synced a p = true ∧ f.ack = true ∧ le32 s.header.seq st.nxt = true ∧
       (s.segLen = 0 → keepAliveForm st s = false → s.header.seq = st.nxt) ∧
