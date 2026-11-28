@@ -444,7 +444,6 @@ theorem arrive_text_stages (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice
   have htpe : tp = pos := UScalar.eq_of_val_eq (by rw [htpv, h0]; rfl)
   rw [htp, bind_ok, htpe]
   simp only [TcpLayerArrive.has_urg, TcpLayerArrive.has_fin, bind_ok]
-  try rfl
 
 /-- With no URG, the URG step leaves the row as it was. -/
 theorem urgStep_no_urg (c : conn.Conn B E) (seg : arrive.Seg)
@@ -452,7 +451,6 @@ theorem urgStep_no_urg (c : conn.Conn B E) (seg : arrive.Seg)
     urgStep iR iM eR eM c seg = ok c := by
   unfold urgStep
   simp only [TcpLayerArrive.has_urg, hurg, bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  try rfl
 
 /-- The URG step changes only the urgent fields: RCV.NXT, the window's edge,
 the receive ring, the held runs, the FIN taken, the state and the kept FIN
@@ -512,7 +510,6 @@ theorem finStep_whole (c2 : conn.Conn B E) (seg : arrive.Seg) (pos : U64)
       finTail iR iM eR eM c2 := by
   unfold finStep limitStep finTail
   simp only [TcpLayerArrive.has_fin, hfin, bind_ok, Bool.and_self, ↓reduceIte]
-  try rfl
 
 /-- The FIN step after text not taken whole offers the FIN at the end of the
 segment to `hold_fin`. -/
@@ -592,8 +589,8 @@ theorem textStage_bare (c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8
   unfold textStage
   simp only [hnt, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   by_cases hp : pos = c1.incarnation.recv.next
-  · simp only [hp, ↓reduceIte, bind_ok]
-  · simp only [hp, ↓reduceIte, bind_ok, TcpLayerArrive.has_fin]
+  · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair]
+  · simp only [hp, ↓reduceIte, bind_ok, TcpLayerArrive.has_fin, uncurry_apply_pair]
     cases (TcpProtoSpec.Flags.ofNat seg.flags.val).fin <;>
       cases decide (pos > c1.incarnation.recv.next) <;> simp
 
@@ -606,6 +603,7 @@ theorem textStage_shut (c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8
     intro h
     have : 0 < w.val := h
     change c1.recv.edge.val ≤ c1.recv.next.val at hshut
+    have hwv' : w.val = c1.recv.edge.val - c1.recv.next.val := hwv
     omega
   unfold textStage
   simp only [htext, decide_true, Bool.and_self, ↓reduceIte, hw, bind_ok, hw0]
@@ -620,6 +618,7 @@ theorem textStage_open (c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8
   have hw0 : w > 0#u64 := by
     change 0 < w.val
     change c1.recv.next.val < c1.recv.edge.val at hopen
+    have hwv' : w.val = c1.recv.edge.val - c1.recv.next.val := hwv
     omega
   unfold textStage
   simp only [htext, decide_true, Bool.and_self, ↓reduceIte, hw, bind_ok, hw0]
@@ -662,6 +661,7 @@ theorem arrive_text_fin_after_text (c c1 c2 : conn.Conn B E) (seg : arrive.Seg) 
     arrive.Conn.arrive_text iR iM eR eM c seg bytes = finTail iR iM eR eM c2 := by
   rw [arrive_text_stages iR iM eR eM c seg bytes pos hstate hsyn hpos, hurg, bind_ok,
     textStage_open iR iM eR eM c1 seg bytes pos htext hopen, htake, bind_ok]
+  simp only [uncurry_apply_pair, bind_ok]
   exact finStep_whole iR iM eR eM c2 seg pos hfin
 
 /-- **The FIN step `arrive_text` runs is `arrive_fin`**: on a row whose peer
@@ -989,8 +989,8 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
             hsame.trans htk0
           obtain ⟨hwT, hwF, hxle⟩ := hwhole whole x htk
           have hxle' : x.recv.next.val ≤ c.recv.edge.val := by rw [← he1]; exact hxle
-          obtain rfl := hzero x whole (by simp only [hts0, htk0, bind_ok]) hxle'
-          exact Or.inl ⟨c0, whole, by simp only [hts, htk, bind_ok], rfl, hwT,
+          obtain rfl := hzero x whole (by simp only [hts0, htk0, bind_ok, uncurry_apply_pair]) hxle'
+          exact Or.inl ⟨c0, whole, by simp only [hts, htk, bind_ok, uncurry_apply_pair], rfl, hwT,
             fun h => by rw [← he1]; exact hwF h⟩
         · -- `fin_here`: the FIN is in order right after the text.
           obtain ⟨X, hX⟩ : ∃ X : conn.Conn B E, X = { c1 with incarnation.ack_owed := ao, changed := true, incarnation.cold_mask := c1.cold_mask, incarnation.timers := tm, incarnation.recv := { c1.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c1.recv.unacknowledged 1#u8 }, recv_buffer := buf', early := c1.early, incarnation.recv_cold := c1.recv_cold } :=
@@ -1000,7 +1000,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           have hXe : X.recv.edge = c1.recv.edge := by rw [hX]
           have hXf : X.recv.fin = c1.recv.fin := by rw [hX]
           have hXs : X.state = c1.state := by rw [hX]
-          exact Or.inr ⟨X, by simp only [hts, htake, bind_ok], by rw [hXn, hnxtv],
+          exact Or.inr ⟨X, by simp only [hts, htake, bind_ok, uncurry_apply_pair], by rw [hXn, hnxtv],
             by rw [hXn, ← he1]; exact hnxt_lt, by rw [hXe, he1], by rw [hXf, hf1]; exact hfresh,
             by rw [hXs, hs1]⟩
       · -- A closed window: nothing taken.
@@ -1028,7 +1028,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       · rw [ite_eq_right hp] at hts hts0
         have hpv : pos.val ≠ c1.recv.next.val := fun h => hp (UScalar.eq_of_val_eq h)
         obtain rfl := hzero _ false hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
-        exact Or.inl ⟨_, false, hts, rfl, fun h => by cases h,
+        exact Or.inl ⟨_, false, hts, rfl, (fun h => by cases h),
           fun _ => Or.inl (by show pos.val + sg.text.val ≠ c1.recv.next.val; omega)⟩
   rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF⟩ | ⟨X, hts, hXn, hXlt, hXe, hXf, hXs⟩
   · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hstate0
