@@ -1413,9 +1413,8 @@ theorem est_adv_saved_loss_flight {cs : Nat → List (Inc Msg)} {l : List (Calls
   · omega
 
 /-- Discharged wrapper around `TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_slice_any`
-for both `¬ advEntered` and `advEntered` (`entryReaction`), discharging `hsaved` from
-`est_adv_saved_loss_flight` and reducing `c'.send_cold.ep_seg_sent` to `c2.send_cold.ep_seg_sent`
-via `go_slice_cold_kept`. -/
+for both `¬ advEntered` and `advEntered` (`entryReaction`), using the validity of
+the selected active log to recover the round's saved loss-flight bound. -/
 theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -1444,8 +1443,6 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (hact : x.d.action = .process)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
-    (hsent : c.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val →
-      c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hbudget : advEntered c c2 ack → c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
         (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1)
@@ -1472,20 +1469,16 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     by_contra hge
     have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
     rcases hne heq with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
-  have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
-  have hestL : established inc.agreed inc.proto = true := by
-    unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
-  obtain ⟨hcold, -, -, -⟩ :=
-    TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept (arv := x.arrival)
-      (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+  have hmem : inc ∈ cs (slotRecordId at_ c) := by
+    rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
+  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+    (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
   exact TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_slice_any
     (l' := l') (nm' := slotRecordId at_ c') (m := m) (t := t) (optRtt := optRtt)
     (optUrg := optUrg) (reduced := reduced)
-    (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
+    (laws := laws) env hmatch0 valid hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv
-    huna' (fun hF hp => by rw [hcold]; exact hsent hF hp)
-    (est_adv_saved_loss_flight hR hcs_nm hmatch0 hft hestL) hbudget hfresh
+    huna' hbudget hfresh
 
 private theorem adv_open_fields {P : Fld → Prop}
     (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync) (h4 : P .alive_sync)
@@ -1568,8 +1561,6 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hno_ent : ¬ advEntered c c2 ack)
-    (hsent : c.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val →
-      c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hncut : ¬ eceCut c sg)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     -- Remaining slice sub-obligations:
@@ -1772,7 +1763,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
     (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg) (reduced := false)
     hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
-    hverd hbytes rfl hlift hadv huna' hsent
+    hverd hbytes rfl hlift hadv huna'
     (fun hent => absurd hent hno_ent) (fun hent => absurd hent hno_ent)).1 hno_ent
   have hecn := TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_sync_slice_nocut
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
@@ -2961,7 +2952,7 @@ theorem dataQuietGoPlusStep_of_residual (res : DataQuietGoResidual) : DataQuietG
       obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
         hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hurg hest hrfin
-        hnoKept hverd hgo hrun hlift hadv htv hno_ent hsent hncut hs_le hc_le hreact hnxt hclock
+        hnoKept hverd hgo hrun hlift hadv htv hno_ent hncut hs_le hc_le hreact hnxt hclock
       exact ⟨ce && ecnOn c, _, _, _, _, _, hout⟩
     · by_cases hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val
       · by_cases hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧

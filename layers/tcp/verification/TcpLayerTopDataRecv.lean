@@ -248,7 +248,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
               dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
                 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-                rfl rfl rfl rfl rfl rfl rfl rfl
+                rfl rfl rfl rfl rfl rfl rfl rfl rfl
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
@@ -670,6 +670,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (by rw [hrow'_eq])
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
             have urgentOffset : urgentEndOffset (entries last.log ++ [ent]) = urgentEndOffset (entries last.log) := by
               unfold urgentEndOffset
