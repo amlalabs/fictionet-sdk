@@ -2382,16 +2382,16 @@ theorem retrans_obs_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UI
     (hes : ∀ e ∈ es, QuietReact e)
     (hout : outstanding (sndState a (proj tr)) y = true) :
     stalledSince a (tr ++ es) y = stalledSince a tr y ∧
-    probeTransmissions a (tr ++ es) y = probeTransmissions a tr y := by
+    rtoProbeSince a (tr ++ es) y = rtoProbeSince a tr y := by
   have hquiet : ∀ e ∈ es, TcpLayerTopTimersTickRtoRmiLog.StallQuiet e := by
     intro e he
     have h := hes e he
     refine ⟨quietReact_nonTxRx h, fun _ _ eq => ?_, fun _ _ eq => ?_, fun _ _ _ eq => ?_⟩
     all_goals
       rcases h with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases eq
-  obtain ⟨_, hstall, hprobe, _⟩ :=
+  obtain ⟨_, hstall, _, _⟩ :=
     TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig a y 0 es tr hquiet hout
-  exact ⟨hstall, hprobe⟩
+  exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet a y es tr hquiet hout⟩
 
 /-- Appending quiet reactions preserves the same stall through the end of the log. -/
 theorem sameStall_append_quiet (a : Agreed) (tr es : List (Entry Msg))
@@ -3043,7 +3043,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rwa [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
   obtain ⟨hstall_rs, hprobe_rs⟩ :=
     retrans_obs_append_quiet inc.agreed (entries inc.log ++ [Entry.received x m]) rs y hrs hout1'
-  obtain ⟨_, hstall_rx, hprobe_rx, _, _⟩ :=
+  obtain ⟨_, hstall_rx, _, _, _⟩ :=
     TcpLayerTopDataProcRetransObs.retrans_obs_snoc_received inc.agreed (entries inc.log) x m
   rw [hagreed, hentries, hy']
   by_cases hz : c.send.window = 0#u64 ∨ c'.send.window = 0#u64
@@ -3054,7 +3054,13 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       rcases hz with h0 | h1
       · simp [h0]
       · simp [h1]
-    rw [hstall_rs, hprobe_rs, hstall_rx y, hprobe_rx y]
+    have hzw : (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m])))) = true := by
+      rw [hack_x, hact_x, hzeroNow]
+      all_goals rfl
+    rw [hstall_rs, hprobe_rs, hstall_rx y,
+      TcpLayerTopInv.rtoProbeSince_snoc_received_zw inc.agreed (entries inc.log) x m y hzw]
     rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx] at hzeroNow
     simp only [hout1, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
       hack_x, hact_x, beq_self_eq_true, Bool.true_and, hzeroNow, Bool.or_true]

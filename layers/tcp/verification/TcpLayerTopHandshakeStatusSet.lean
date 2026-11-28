@@ -2531,7 +2531,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hinc'_entries, hpres.send]
           refine ⟨by rw [stalledSince_snoc_user _ _ _ _ _ hnc_uc hout, hpres.retrans_una]; exact r1,
             fun hon => hstep.out_sync hft hlt hon,
-            by rw [probeTransmissions_snoc_user _ _ _ _ _ hnc_uc hout, hstep.retrans_probe]; exact r3,
+            by
+              rw [TcpLayerTopInv.rtoProbeSince_snoc_keep _ _ _ _ (by intro _ _ h; cases h)
+                (by intro _ _ _ h; cases h) (by intro _ _ h; cases h)
+                (probeTransmissions_snoc_user _ _ _ _ _ hnc_uc hout), hstep.retrans_probe]
+              exact r3,
             fun hadv hrep_on => ?_⟩
           have hadv0 : row.retrans.r1_advised = true := hpres.retrans_r1_adv hadv
           have hrep_row' : row'.settings.reports = conn.ReportSwitch.On := by

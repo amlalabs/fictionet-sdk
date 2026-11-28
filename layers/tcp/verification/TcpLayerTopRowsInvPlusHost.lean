@@ -4779,7 +4779,10 @@ private theorem rmi_snoc_status_or_setting
           rw [hp0, hout]; rfl
         refine ⟨by rw [hst_eq, hpres.retrans_una]; exact r1,
           fun hon => hstep.out_sync hft hlt hon,
-          by rw [hpr_eq, hstep.retrans_probe]; exact r3, fun hadv hrep_on => ?_⟩
+          by
+            rw [TcpLayerTopInv.rtoProbeSince_snoc_keep _ _ _ _ (by intro _ _ h; cases h)
+              (by intro _ _ _ h; cases h) (by intro _ _ h; cases h) hpr_eq, hstep.retrans_probe]
+            exact r3, fun hadv hrep_on => ?_⟩
         have hadv0 : row.retrans.r1_advised = true := hpres.retrans_r1_adv hadv
         have hrep_row' : row'.settings.reports = conn.ReportSwitch.On := by
           have := hset_new.2.2.2.2.2.2.1; rw [hrep_on] at this

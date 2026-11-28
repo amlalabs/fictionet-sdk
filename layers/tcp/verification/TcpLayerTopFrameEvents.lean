@@ -323,9 +323,13 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case stall =>
     obtain ⟨r1, r2, r3, -, -⟩ :=
       retrans_rto_snoc_nonProcess tcpEndpointConfig.rto inc.agreed (entries inc.log) x m hne
-    refine ⟨?_, fun y hy => ⟨r1 y hy, r2 y hy, fun k hk => r3 y k hy hk⟩⟩
-    rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received]
-    exact sndState_snoc_nonProcess _ _ _ hne
+    have hsnd : sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m])) =
+        sndState inc.agreed (proj (entries inc.log)) := by
+      rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received]
+      exact sndState_snoc_nonProcess _ _ _ hne
+    exact ⟨hsnd, fun y hy => ⟨r1 y hy,
+      TcpLayerTopInv.rtoProbeSince_snoc_received_np _ _ x m y hne hsnd (r2 y hy),
+      fun k hk => r3 y k hy hk⟩⟩
   case pfx => exact ⟨[.received x m], rfl⟩
   case karnF => exact rxQuiet_karn
   case pathRoom =>
@@ -464,7 +468,8 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact ⟨r5, r6⟩
   case stall =>
     obtain ⟨r1, r2, -, r4, -, -⟩ := hrr
-    refine ⟨?_, fun y hy => ⟨r1 y hy, r2 y hy, fun k hk => r4 y k hy hk⟩⟩
+    refine ⟨?_, fun y hy => ⟨r1 y hy, TcpLayerTopInv.rtoProbeSince_snoc_sent _ _ x m y (r2 y hy),
+      fun k hk => r4 y k hy hk⟩⟩
     rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
     exact TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ x hq
   case pfx => exact ⟨[.sent x m], rfl⟩
