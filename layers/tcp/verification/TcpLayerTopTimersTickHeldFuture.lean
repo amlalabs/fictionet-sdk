@@ -430,6 +430,144 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     exact TcpLayerTopInv.settingsReads_append_noSettings inc.agreed inc.agreed
       inc.start.isReopened inc.start.isReopened (entries inc.log) es hnoSet
 
+/-- The pacing release records the expiry while preserving the existing
+retransmission history. The selected row has no transmitted flight. -/
+theorem rmi_ecn_hold_released {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {mask : U8} {deadline : U64} {now : Nat}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (bounds : HasFourTuple row.state → RowBounds row)
+    (four : HasFourTuple row.state)
+    (emptyFlight : row.send.una = row.send.max)
+    (notTimeWait : row.state ≠ .TimeWait)
+    (clean : established inc.agreed inc.proto = true →
+      inRecovery inc.agreed (entries inc.log) = false ∧
+      (lossEpisode inc.agreed (entries inc.log)).1 = none)
+    (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ [.ecnHoldReleased now]) inc.start.isReopened) :
+    let release : Entry Msg := .ecnHoldReleased now
+    let out := { row with
+      incarnation.ecn.timer_hold := false,
+      incarnation.timers.retransmit := deadline,
+      incarnation.cold_mask := mask }
+    RowMatchesInc lwB lwE (l ++ [closeEv nm inc.pair release]) nm out
+      (Inc.appendOwn inc [.entry release]) := by
+  dsimp only
+  set release : Entry Msg := .ecnHoldReleased now
+  set inc' := Inc.appendOwn inc [Ev.entry release]
+  have logEq : entries inc'.log = entries inc.log ++ [release] := by
+    rw [appendOwn_entries]; simp [entries, release]
+  have protoEq : inc'.proto = inc.proto := by
+    unfold Conn.proto
+    rw [show inc'.toConn.log = inc'.log from rfl, show inc.toConn.log = inc.log from rfl, logEq]
+    simp [release, proj, List.filterMap_append, Entry.event?]
+  have agb : inc'.agreed = inc.agreed := rfl
+  have quiet : TcpLayerTopRowRecovery.Quiet release :=
+    ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ h => by cases h), (fun _ _ h => by cases h)⟩
+  have congEq : congestionNow (entries inc'.log) = congestionNow (entries inc.log) := by
+    unfold congestionNow
+    rw [logEq, List.reverse_append]
+    rfl
+  have dupEq : dupAcks inc'.agreed (entries inc'.log) = dupAcks inc.agreed (entries inc.log) := by
+    rw [agb, logEq]
+    exact TcpLayerTopRowRecovery.dupAcks_snoc_quiet _ _ _ quiet
+  have lossEq : lossEpisode inc'.agreed (entries inc'.log) = lossEpisode inc.agreed (entries inc.log) := by
+    rw [agb, logEq]
+    exact TcpLayerTopRowRecovery.lossEpisode_snoc_quiet _ _ _ quiet
+  have noOutstanding : ¬ row.send.una.val < row.send.max.val := by
+    rw [emptyFlight]
+    exact Nat.lt_irrefl _
+  have kept := holdRelease_log_kept nm l inc now pending
+  refine rowMatchesInc_frame hrm bounds [.ecnState, .timersRetransmit] ?_ holdReleaseKept kept ?_
+  · intro part unchanged
+    cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer] <;>
+      exact False.elim (unchanged (by decide))
+  frame_rest
+  case listen_sync =>
+    intro listens
+    change row.state = .Listen at listens
+    simpa [listens, HasFourTuple] using four
+  case syn_recv_listen_carried =>
+    intro sr hs hr
+    change row.state = .SynReceived at sr
+    have started : phase inc.agreed inc.proto ≠ .start := by
+      rw [hrm.phase_eq]
+      simp [rowPhase, sr]
+    have carried : listenCarried inc'.agreed inc'.log = listenCarried inc.agreed inc.log := by
+      change listenCarried inc.agreed (inc.log ++ [Ev.entry release]) = _
+      exact TcpLayerTopTimersTickShared.listenCarried_snoc_nonUser_nonStart _ inc.log release started
+        (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)
+    have awaits : awaitsAt nm (toHostLog (l ++ [closeEv nm inc.pair release])) =
+        awaitsAt nm (toHostLog l) := by
+      rw [toHostLog_append]
+      exact TcpLayerTopRecoverable.awaitsAt_snoc nm nm
+        ⟨some inc.pair, none, .entry release⟩ (toHostLog l) rfl
+    simpa only [carried, awaits] using hrm.syn_recv_listen_carried sr hs hr
+  case cong_sync =>
+    intro _ est'
+    have est : established inc.agreed inc.proto = true := by rwa [agb, protoEq] at est'
+    obtain ⟨_, noEpisode⟩ := clean est
+    obtain ⟨nowCong, smssLo, smssHi, dupAtLeast, dupBelow, fast, openEpisode, _, rto,
+      hasWindow, lastWindow, prev, avoid, repair⟩ := hrm.cong_sync four est
+    have recoveryEq : inRecovery inc'.agreed (entries inc'.log) = inRecovery inc.agreed (entries inc.log) := by
+      unfold inRecovery
+      rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    have rtoEq : rtoRecoveryPoint inc'.agreed (entries inc'.log) = rtoRecoveryPoint inc.agreed (entries inc.log) := by
+      unfold rtoRecoveryPoint
+      rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    refine ⟨by rw [congEq]; exact nowCong, smssLo, smssHi,
+      by rw [dupEq]; exact dupAtLeast, by rw [dupEq]; exact dupBelow,
+      by rw [recoveryEq, lossEq]; exact fast, by rw [recoveryEq, lossEq]; exact openEpisode,
+      fun ep episode => by rw [lossEq, noEpisode] at episode; cases episode,
+      by rw [rtoEq]; exact rto, by rw [protoEq]; exact hasWindow,
+      by rw [protoEq]; exact lastWindow, ?_, ?_, ?_⟩
+    · unfold rowPreviousLoss at prev ⊢
+      rw [lossEq]
+      exact prev
+    · intro i tx more hi hget hsend y hlo hhi hocc
+      exact False.elim (noOutstanding (lt_of_le_of_lt hlo hhi))
+    · exact rowRepairHistory_append [release] repair logEq agb (Nat.le_refl _) (Nat.le_refl _)
+        (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id
+        (fun j x m found => by cases j <;> simp [release] at found)
+        (fun j t cv pc found => by cases j <;> simp [release] at found)
+  case ecn_sync =>
+    intro _
+    obtain ⟨ever, mark, must, echo, cwr, owed, reduced, _, _, offset, bound⟩ := hrm.ecn_sync four
+    have sentEq : sentNew inc'.agreed (entries inc'.log) = sentNew inc.agreed (entries inc.log) := by
+      unfold sentNew
+      rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.map_append, List.sum_append]
+      simp [release]
+    have offsetEq : lastReductionOffset inc'.agreed (entries inc'.log) =
+        lastReductionOffset inc.agreed (entries inc.log) := by
+      unfold lastReductionOffset
+      rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    refine ⟨by rw [protoEq]; exact ever, by rw [protoEq]; exact mark,
+      by rw [protoEq]; exact must, by rw [protoEq]; exact echo,
+      by rw [protoEq]; exact cwr, by rw [protoEq]; exact owed, ?_, (fun _ h => by cases h), ?_, ?_, bound⟩
+    · unfold reducedThisWindow at reduced ⊢
+      rw [offsetEq, sentEq, show proj (entries inc'.log) = inc.proto from protoEq]
+      exact reduced
+    · intro _ tr i x m hi _ _ _ _ _ _ _ noExpiry
+      have beforeRelease : i < (entries inc.log).length := by
+        dsimp only [tr] at hi
+        rw [logEq] at hi
+        exact TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hi (fun h => by cases h)
+      have contradiction := noExpiry (entries inc.log).length beforeRelease
+        (by dsimp only [tr]; rw [logEq]; simp) release
+        (by dsimp only [tr]; rw [logEq]; simp)
+      cases contradiction
+    · rw [offsetEq, sentEq, protoEq]
+      exact offset
+  case agreed_sync =>
+    rw [protoEq]
+    exact hrm.agreed_sync
+  case retrans_sync => exact fun _ hlt => False.elim (noOutstanding hlt)
+  case retrans_timer_ge_lastSend => exact fun _ _ hlt => False.elim (noOutstanding hlt)
+  case tw_retransmit_clear => exact fun tw => False.elim (notTimeWait tw)
+
 /-- Releasing the ECN timer hold while re-arming `timers.retransmit := deadline` on a row
 with `send.una = send.max` preserves `RowMatchesInc` against the same incarnation `inc`
 provided `deadline = seq.FAR` in `TIME-WAIT` and `NoUnansweredOneSmssEce inc` outside
