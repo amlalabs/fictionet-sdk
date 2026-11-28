@@ -1438,6 +1438,36 @@ fn a_trailing_invalid_mtu_option_does_not_overwrite_a_valid_one() {
 }
 
 #[test]
+fn ipv6_advertised_mtu_is_bounded_by_the_device() {
+    let mut link = Link::new_with_mtu(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        source(7),
+        9000,
+    )
+    .expect("the default layout");
+    assert_eq!(link.nd.link_mtu, 9000);
+
+    let mut message = ra(64, 1800, 0, 0, Some(PEER), Some(8000));
+    message.extend_from_slice(&[5, 1, 0, 0]);
+    message.extend_from_slice(&9001u32.to_be_bytes());
+    let frame = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &message);
+    link.arrive(0, Wire { bytes: &frame });
+    assert_eq!(link.nd.link_mtu, 8000);
+
+    let mut request = hop(ALL_NODES);
+    request.bytes = 8000;
+    assert!(matches!(link.header(&request), Sending::Now(_)));
+    request.bytes += 1;
+    assert!(matches!(
+        link.header(&request),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+}
+
+#[test]
 fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
     let mut l = assigned();
     let adv = icmp6(

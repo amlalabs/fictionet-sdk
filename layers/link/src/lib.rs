@@ -42,7 +42,7 @@ pub const HEADER: usize = 14;
 /// the Ethernet minimum frame size"; 64 octets with the four of the FCS
 /// (IEEE 802.3 clause 4.4.2).
 pub const MIN_FRAME: usize = 60;
-/// The longest IP datagram an Ethernet frame carries (RFC 894: "the
+/// The default Ethernet IP MTU (RFC 894: "the
 /// maximum length of an IP datagram sent over an Ethernet is 1500
 /// octets").
 pub const MTU: u32 = 1500;
@@ -232,6 +232,8 @@ const EMPTY_PACKET: [u8; 0] = [];
 pub struct Link<M: Memory> {
     /// What it carries.
     pub medium: Medium,
+    /// Maximum IP datagram size supported by the device.
+    device_mtu: u32,
     /// This interface's Ethernet address.
     pub address: [u8; 6],
     /// The IPv4 addresses it answers ARP for, first `addresses_len`.
@@ -349,6 +351,19 @@ impl<M: Memory> Link<M> {
         address: [u8; 6],
         source: fictionet_core::NdSource,
     ) -> Option<Self> {
+        Self::new_with_mtu(config, arenas, medium, address, source, MTU)
+    }
+
+    /// Constructs a link with the device's IP MTU, excluding the link header.
+    #[must_use]
+    pub fn new_with_mtu(
+        config: &Config,
+        arenas: Arenas<M>,
+        medium: Medium,
+        address: [u8; 6],
+        source: fictionet_core::NdSource,
+        device_mtu: u32,
+    ) -> Option<Self> {
         if !arenas.fit(&layout(config)) {
             return None;
         }
@@ -369,6 +384,7 @@ impl<M: Memory> Link<M> {
         } = arenas;
         let mut link = Self {
             medium,
+            device_mtu,
             address,
             addresses,
             addresses_len: 0,
@@ -388,7 +404,18 @@ impl<M: Memory> Link<M> {
             arp_due: u64::MAX,
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
+        link.nd.link_mtu = device_mtu;
         Some(link)
+    }
+
+    /// The link MTU for the address family of the next hop.
+    #[must_use]
+    #[inline]
+    pub const fn mtu_for(&self, next_hop: &Address) -> u32 {
+        match next_hop {
+            Address::V4(_) => self.device_mtu,
+            Address::V6(_) => self.nd.link_mtu,
+        }
     }
 
     /// Sets the IPv4 addresses the link answers ARP for to the first of
@@ -1541,11 +1568,7 @@ impl<M: Memory> Layer for Link<M> {
     /// cannot resolve (RFC 4291 section 2.5.2, RFC 4861 section 7.2.2).
     #[inline]
     fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
-        let mtu = match request.next_hop {
-            Address::V4(_) => MTU,
-            Address::V6(_) => self.nd.link_mtu,
-        };
-        if request.bytes > mtu {
+        if request.bytes > self.mtu_for(&request.next_hop) {
             return Sending::Never(SendRefusal::TooLarge);
         }
         if matches!(self.medium, Medium::Ip) {

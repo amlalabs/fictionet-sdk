@@ -8,9 +8,8 @@ use fictionet_proto_link::ndp;
 
 use crate::nd::{
     self, ALL_NODES, ALL_ROUTERS, Actions, DELAY_FIRST_PROBE_TIME_MS, Entry, Event, IsRouter,
-    MAX_ETHERNET_MTU, MAX_RTR_SOLICITATION_DELAY_MS, MAX_RTR_SOLICITATIONS, MIN_LINK_MTU,
-    NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS,
-    Reach, Routers, Solicit, Verdict,
+    MAX_RTR_SOLICITATION_DELAY_MS, MAX_RTR_SOLICITATIONS, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6,
+    Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS, Reach, Routers, Solicit, Verdict,
 };
 use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read, TargetLink};
 use crate::{Link, Medium, Memory, Owed, When};
@@ -48,13 +47,16 @@ impl<M: Memory> Link<M> {
         {
             return true;
         }
-        let Some(read) = ndwire::read(
+        // Keep accepting standard Ethernet advertisements on smaller devices.
+        // The advertised value is clamped to the device below.
+        let Some(read) = ndwire::read_with_mtu(
             p,
             &envelope,
             self.nd.owned(),
             &self.nd.dests,
             self.nd.cache.as_ref(),
             self.nd.routers.as_ref(),
+            self.device_mtu.max(crate::MTU),
         ) else {
             return true;
         };
@@ -287,8 +289,8 @@ impl<M: Memory> Link<M> {
             self.nd.retrans_ms = clamp_ms(retrans_timer, u64::from(u32::MAX));
         }
         let timing_changed = reachable_changed | (retrans_timer != 0);
-        if (read.mtu >= MIN_LINK_MTU) & (read.mtu <= MAX_ETHERNET_MTU) {
-            self.nd.link_mtu = read.mtu;
+        if read.mtu != 0 {
+            self.nd.link_mtu = read.mtu.min(self.device_mtu);
         }
         if (self.nd.cur_hop_limit != old_hop) | (self.nd.link_mtu != old_mtu) {
             let _ = self.owe_up(crate::OwedUp::Parameters(self.parameters()));

@@ -158,14 +158,16 @@ const fn addresses_hash(addresses: &UdpAddresses) -> u64 {
 fn link_layer(
     medium: LinkMedium,
     address: [u8; 6],
+    mtu: u32,
     nd: fictionet_core::NdSource,
 ) -> Option<Link<LinkArrays>> {
-    Link::new(
+    Link::new_with_mtu(
         &LinkConfig::DEFAULT,
         LinkArenas::arrays(),
         medium,
         address,
         nd,
+        mtu,
     )
 }
 
@@ -267,12 +269,8 @@ impl Stack {
         nd: fictionet_core::NdSource,
         initial_now_ms: u64,
     ) -> Option<Self> {
-        let Some(link) = link_layer(medium, address, nd) else {
-            return None;
-        };
-        let Some(ip) = ip_layer(mtu) else {
-            return None;
-        };
+        let ip = ip_layer(mtu)?;
+        let link = link_layer(medium, address, u32::try_from(mtu).ok()?, nd)?;
         let mut stack = Self {
             last_now: initial_now_ms,
             link_due: u64::MAX,

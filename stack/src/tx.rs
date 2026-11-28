@@ -418,7 +418,7 @@ impl Stack {
                 return TcpEthStep::Retry;
             }
         };
-        if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
+        if ip_hdr.requested.bytes > self.link.mtu_for(&ip_hdr.requested.next_hop) {
             tcp.unsent(now, SendRefusal::TooLarge);
             return TcpEthStep::Retry;
         }
@@ -590,7 +590,7 @@ impl Stack {
                 return UdpEthStep::Retry;
             }
         };
-        if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
+        if ip_hdr.requested.bytes > self.link.mtu_for(&ip_hdr.requested.next_hop) {
             udp.unsent(now, SendRefusal::TooLarge);
             drain_udp_pulls(udp, now);
             return UdpEthStep::Retry;
