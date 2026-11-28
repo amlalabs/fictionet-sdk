@@ -169,6 +169,22 @@ theorem awaitedFresh_of_crossing {Bf Rn : Type} {row after : conn.Conn Bf Rn} {i
 
 #print axioms awaitedFresh_of_crossing
 
+/-- `hours` of `awaitedFresh_of_crossing` from the SYN-SENT row's match
+(`RowMatchesInc.syn_sent_syns`: every SYN of ours carries a TSopt exactly when
+the row's offer is on) and a SYN of ours on the log, with the offer kept by
+the crossing SYN. -/
+theorem crossing_ours_of_synSent {Bf Rn : Type} {row after : conn.Conn Bf Rn} {p : List Event}
+    (hsyns : ∀ s ∈ ourSyns p, (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row)
+    (hsent : ourSyns p ≠ [])
+    (hoffer : TcpLayerUser.connSynTimestampOffer after = TcpLayerUser.connSynTimestampOffer row) :
+    TcpLayerUser.connSynTimestampOffer after = true →
+      (ourSyns p).any (fun s => !s.tsValues.isEmpty) = true := by
+  intro hon
+  obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hsent
+  exact List.any_eq_true.mpr ⟨s, hs, by rw [hsyns s hs, ← hoffer, hon]⟩
+
+#print axioms crossing_ours_of_synSent
+
 /-! ## `ProcRowOk` of the arm's final row -/
 
 /-- `TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run`
