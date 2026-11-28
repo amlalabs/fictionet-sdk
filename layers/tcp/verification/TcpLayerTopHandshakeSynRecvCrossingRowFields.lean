@@ -51,6 +51,7 @@ structure Took where
   st : conn.Stamps
   sc : conn.Scaling
   cmss : U64
+  ccwnd : U64
   kact : Bool
   tsat : U64
   ecn : conn.Ecn
@@ -69,7 +70,7 @@ def finalRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U64) (k : Took) : con
       agreed := { row.incarnation.agreed with
         send_mss := k.sm, send_shift := k.ss, receive_shift := k.rsh, stamps := k.st,
         scaling := k.sc, ecn := k.ecn }
-      congestion := { row.incarnation.congestion with mss := k.cmss }
+      congestion := { row.incarnation.congestion with mss := k.cmss, cwnd := k.ccwnd }
       karn := { row.incarnation.karn with active := k.kact }
       ecn := { row.incarnation.ecn with ece_owed := k.ece }
       recv_cold := { row.incarnation.recv_cold with ts_recent_at := k.tsat }

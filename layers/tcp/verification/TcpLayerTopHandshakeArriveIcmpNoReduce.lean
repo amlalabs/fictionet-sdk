@@ -1617,6 +1617,10 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog
         (fun _ _ => nofun))
+      (fun old => old.append_quiet (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog quiet)
+      (fun old => old.of_same (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
   · exact reads.of_same (row' := row') (inc' := inc') (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       hag [.icmp t ie] hlog
@@ -1666,6 +1670,10 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]))
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]))
+      (fun old => TcpLayerTopRowReads.synAckAck_of_same old (by rw [hshape]) hag hproto
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
+      (fun old => TcpLayerTopRowReads.seatReads_of_same old (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 

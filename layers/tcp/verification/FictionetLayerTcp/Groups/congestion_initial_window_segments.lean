@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -54,7 +55,8 @@ def congestion.Congestion.lowered_before_data
   Result congestion.Congestion
   := do
   if self.cwnd <= self.mss
-  then ok { self with cwnd := mss, mss }
+  then let i ← seq.min64 self.cwnd mss
+       ok { self with cwnd := i, mss }
   else
     let segments ← congestion.initial_window_segments mss
     let i ← self.cwnd / segments
