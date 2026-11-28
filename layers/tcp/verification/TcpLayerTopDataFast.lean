@@ -161,18 +161,21 @@ theorem assemble_lost_edge_spec {E : Type}
   have h0s : (0#usize).val = 0 := rfl
   have hloop : ∀ (fuel : Nat) (i : Usize) (ab ar : U64),
       i.val ≤ r.len.val → i.val ≤ fuel →
-      ar.val ≤ 2 → ab.val ≤ 2 * mss.val →
+      ar.val ≤ 2 →
+      (∀ j (hj : j < r.len.val), j = i.val →
+        ab.val + (rows.val[j]'(Nat.lt_of_lt_of_le hj hok.le_len)).start.val ≤ hi) →
+      (i.val = r.len.val → ab.val = 0) →
       ∃ e : U64, assemble.lost_edge_loop rows mss r.dropped ab ar i = ok e ∧ e.val ≤ hi := by
     intro fuel
     induction fuel with
     | zero =>
-      intro i ab ar hi_le hfuel _ _
+      intro i ab ar hi_le hfuel _ _ _
       unfold assemble.lost_edge_loop
       have h0 : ¬ (i > 0#usize) := fun h => by have : 0 < i.val := h; omega
       simp only [h0, ↓reduceIte]
       exact ⟨0#u64, rfl, Nat.zero_le _⟩
     | succ fuel ih =>
-      intro i ab ar hi_le hfuel har hab
+      intro i ab ar hi_le hfuel har hab hab0
       unfold assemble.lost_edge_loop
       by_cases hgt : i > 0#usize
       · have hgtv : 0 < i.val := hgt
@@ -181,6 +184,15 @@ theorem assemble_lost_edge_spec {E : Type}
         obtain ⟨run, hrun, hrunv⟩ := ok_of_spec (Slice.index_usize_spec rows i1 (by have := hok.le_len; omega))
         have hrb := hok.bounds i1.val (by omega)
         rw [← hrunv] at hrb
+        -- the octets counted so far lie above this run (the runs are apart)
+        have habEnd : ab.val + run.«end».val ≤ hi := by
+          by_cases hil : i.val < r.len.val
+          · have hap := hok.apart i1.val (by omega)
+            rw [← hrunv] at hap
+            have hnext := hab (i1.val + 1) (by omega) (by omega)
+            omega
+          · have := hab0 (by omega)
+            omega
         obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (UScalar.sub_spec (x := run.«end») (y := run.start) (by omega))
         obtain ⟨ab1, hab1, hab1v⟩ := ok_of_spec
           (UScalar.add_spec (x := ab) (y := d) (by rw [u64_scalar_max_val]; omega))
@@ -197,20 +209,23 @@ theorem assemble_lost_edge_spec {E : Type}
         · simp only [hge3, ↓reduceIte]
           exact ⟨run.start, rfl, by omega⟩
         · simp only [hge3, ↓reduceIte]
-          obtain ⟨m2, hm2, hm2v⟩ := ok_of_spec
+          obtain ⟨m2, hm2, -⟩ := ok_of_spec
             (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [h2u, u64_scalar_max_val]; omega))
           rw [hm2, bind_ok]
-          by_cases hgt2 : ab1 > m2
+          by_cases hgt2 : (mss > 0#u64) && (ab1 > m2)
           · simp only [hgt2, ↓reduceIte]
             exact ⟨run.start, rfl, by omega⟩
           · simp only [hgt2, ↓reduceIte]
             have har1_le : ar1.val ≤ 2 := by have : ¬ 3 ≤ ar1.val := hge3; omega
-            have hab1_le : ab1.val ≤ 2 * mss.val := by
-              have : ¬ m2.val < ab1.val := hgt2; rw [hm2v, h2u] at this; omega
-            exact ih i1 ab1 ar1 (by omega) (by omega) har1_le hab1_le
+            refine ih i1 ab1 ar1 (by omega) (by omega) har1_le (fun j hj hji => ?_)
+              (fun _ => by omega)
+            subst hji
+            rw [← hrunv]
+            omega
       · simp only [hgt, ↓reduceIte]
         exact ⟨0#u64, rfl, Nat.zero_le _⟩
-  exact hloop r.len.val r.len 0#u64 0#u64 (Nat.le_refl _) (Nat.le_refl _) (by omega) (by omega)
+  exact hloop r.len.val r.len 0#u64 0#u64 (Nat.le_refl _) (Nat.le_refl _) (by omega)
+    (fun _ _ hji => by omega) (fun _ => h0u)
 
 theorem assemble_hole_pipe_spec (from_ to_ edge rxt : U64)
     (hle : from_.val ≤ to_.val) (hspan : to_.val - from_.val ≤ 2 ^ 31) :
