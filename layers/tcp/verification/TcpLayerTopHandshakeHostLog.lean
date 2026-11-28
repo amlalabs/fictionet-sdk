@@ -71,7 +71,7 @@ private theorem linked_no_wire_close {M : Type} {t : Nat} :
           | .fresh => next.carried = []
           | .listen => next.carried = listenCarried first.agreed first.log
           | .reopened => ∃ x y m, first.log.getLast? = some (.entry (.received x m)) ∧
-              next.carried = reopenCarried first.log y m
+              y.d.action = .process ∧ next.carried = reopenCarried first.log y m
           | .resumed r => ∃ b, previous = some b ∧ next.carried = resumeCarried b.log first.own ∧
               next.agreed = b.agreed ∧ r = b.start.isReopened) at follows
         apply ih (some first.toConn) linked.2
@@ -89,7 +89,7 @@ private theorem linked_no_wire_close {M : Type} {t : Nat} :
           · exact firstClean (List.mem_of_mem_drop (List.mem_of_mem_filter after))
         | reopened =>
           rw [start] at follows
-          obtain ⟨x, y, m, _, shape⟩ := follows
+          obtain ⟨x, y, m, _, _, shape⟩ := follows
           rw [shape, reopenCarried] at bad
           rcases List.mem_append.mp bad with hsettings | hsyn
           · exact firstClean (List.mem_of_mem_filter hsettings)
