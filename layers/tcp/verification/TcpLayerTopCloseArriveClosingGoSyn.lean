@@ -205,8 +205,8 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · exact TcpLayerTopCloseArriveClosingGoRest.close_fin_flight hR hRows hslot hcs_nm hmatch0
         (Or.inr (Or.inl h))
   have hurg := TcpLayerTopCloseArriveClosingGoReplies.close_go_urgent_sync (l' := l ++ r)
-    (nm' := slotRecordId at_ c) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst hrfin hseg hrst
-    hsyn hack hverd hxa hact hgo hrun hes hiss_max hshift (hRows.send_max_le_buf at_ c hslot hft)
+    (nm' := slotRecordId at_ c) (x := x) (m := m) (es := es) (bufLaw laws) (runsLaw laws) htr env
+    hmatch0 hst hrfin hseg hrst hsyn hack hverd hxa hact hgo hrun hes hiss_max hshift (hRows.send_max_le_buf at_ c hslot hft)
     hfinpos hfin_flight
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
     hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hcw_rto hreads
