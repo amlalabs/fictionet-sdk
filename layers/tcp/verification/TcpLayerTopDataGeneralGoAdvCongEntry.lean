@@ -601,6 +601,7 @@ theorem adv_cong_sync_entry
         TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
     · rw [TcpLayerTopDataProcBurst.optCwnd_true,
         TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+          (fun _ _ h => by cases h)
           (fun _ _ h => by cases h),
         TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
   have hrxs : (rxs (inc.proto ++ [.received x] ++ proj (hs ++ ld :: q))).filter

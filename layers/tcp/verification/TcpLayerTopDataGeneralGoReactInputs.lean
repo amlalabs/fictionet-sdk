@@ -233,7 +233,7 @@ def RecordRepairClause {Message : Type} (a : Agreed) (tr : List (Entry Message))
       lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
     (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr3 i ≤ k →
            ∀ pc', congestionNow (tr3.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -267,7 +267,7 @@ theorem repair_old_open {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
     (hrep : repairs inc.agreed ((entries inc.log).take ir) x0 = true)
     (hprem : ∀ k, ir < k → k < (entries inc.log).length → ∀ e', (entries inc.log)[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd (entries inc.log) ir ≤ k →
            ∀ pc', congestionNow ((entries inc.log).take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -413,7 +413,7 @@ theorem record_repair_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Law
     rw [htr3, List.take_append_of_le_length (Nat.le_of_lt hi'L)] at hss; exact hss
   have hprem' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
