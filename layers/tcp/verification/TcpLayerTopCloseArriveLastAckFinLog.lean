@@ -167,12 +167,12 @@ private theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m 
     (tr ++ [Entry.received x m]) ++ headEs t optRtt optUrg by simp,
     congestionNow_append_noCong, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong]
   all_goals first
-    | (intro t c h; cases h)
+    | (intro t c h; cases h; done)
     | (intro e he t' c h
        subst h
        have := headEs_noCong (M := M) t optRtt optUrg
        rw [List.any_eq_false] at this
-       exact absurd rfl (this _ he))
+       exact absurd rfl (this _ he); done)
     | (intro e he t' c h
        subst h
        simp only [headEs, List.mem_append] at he

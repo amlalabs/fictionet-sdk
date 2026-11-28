@@ -1050,8 +1050,8 @@ theorem restart_after_idle_gap {B E : Type}
       have hlt : c2'.cwnd.val < row.incarnation.congestion.cwnd.val := by
         simpa [decide_eq_true_eq] using hred.symm
       by_contra hng
-      rw [hcwnd, if_neg hng] at hlt
-      exact Nat.lt_irrefl _ hlt
+      rw [hcwnd] at hlt
+      simp [hng] at hlt
     | Cubic =>
       obtain ⟨c2', cb2', hc2', hcwnd, -⟩ :=
         TcpLayerTopTimersEmitSent.cubic_idle_restart_spec row.incarnation.congestion
@@ -1061,8 +1061,8 @@ theorem restart_after_idle_gap {B E : Type}
       have hlt : c2'.cwnd.val < row.incarnation.congestion.cwnd.val := by
         simpa [decide_eq_true_eq] using hred.symm
       by_contra hng
-      rw [hcwnd, if_neg hng] at hlt
-      exact Nat.lt_irrefl _ hlt
+      rw [hcwnd] at hlt
+      simp [hng] at hlt
   have hfar : seq.FAR.val = 18446744073709551615 := by
     simp [seq.FAR, core.num.U64.MAX, U64.rMax]
   have hnow : now.val < 2 ^ 64 := now.hBounds
@@ -1397,8 +1397,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
         rw [hsum_zero _ (by
           simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
             List.getElem?_cons_zero, List.take_append_of_le_length (Nat.le_refl _),
-            List.take_length]
-          cases congestionNow tr <;> rfl), Nat.add_zero]
+            List.take_length]), Nat.add_zero]
         have hflt : (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length)) =
             (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length - 1)) := by
           apply List.filter_congr
@@ -1746,8 +1745,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
           rw [hsum_zero _ (by
             simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
               List.getElem?_cons_zero, List.take_append_of_le_length (Nat.le_refl _),
-              List.take_length]
-            cases congestionNow tr <;> rfl), Nat.add_zero]
+              List.take_length]), Nat.add_zero]
           have hflt : (List.range tr.length).filter (fun k => decide (i' < k ∧ k ≤ tr.length)) =
               (List.range tr.length).filter (fun k => decide (i' < k ∧ k ≤ tr.length - 1)) := by
             apply List.filter_congr
@@ -2384,7 +2382,6 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
         lastReductionOffset inc.agreed (entries inc.log) := by
       unfold lastReductionOffset
       rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      rfl
     have hred_imp : reducedThisWindow inc.agreed (entries inc.log) = true →
         reducedThisWindow inc.agreed (entries inc.log ++ [eIdle]) = true := by
       intro hred
@@ -2577,7 +2574,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
         rw [hframe.send] at hy1 hy2
         have hcold := havoid k s0 n0 hkL hget hss_s y hy1 hy2 hocc
         have sums := TcpLayerTopTimersTickRtoRmiLog.avoidance_sum_snoc_zero inc.agreed (entries inc.log)
-          eIdle k (by dsimp only [eIdle]; cases congestionNow (entries inc.log) <;> rfl)
+          eIdle k (by dsimp only [eIdle])
         rw [hlog_eq, hagr]
         dsimp only at sums
         constructor
