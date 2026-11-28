@@ -1139,6 +1139,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingDueSurvive
 -- The crossing SYN offers of a CLOSING or FIN-WAIT-1 row with SND.UNA = ISS (unaIssCrossingOffers).
 @[default_target] lean_lib TcpLayerTopCloseArriveUnaIssOffers
+@[default_target] lean_lib TcpLayerTopCloseArriveDeferredControl
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFin
 @[default_target] lean_lib TcpLayerTopDataArriveDue
 @[default_target] lean_lib TcpLayerTopDataArriveDueClose

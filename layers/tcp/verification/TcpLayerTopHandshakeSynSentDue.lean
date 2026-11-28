@@ -128,7 +128,10 @@ theorem synSent_sent_controlOnly {M Bf Rn Rw Ow : Type}
     have h0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four (by rw [unaEqIss])
       (Nat.le_of_lt unaLtMax) hdiff
     simpa only [unaLtMax, ↓reduceIte] using h0
-  have eoSome : (earliestOutstanding inc.agreed inc.proto).isSome = true := by rw [eo]; rfl
+  have eoSome : (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true := by
+    unfold earliestRtoPosition
+    change ((earliestOutstanding inc.agreed inc.proto).or _).isSome = true
+    rw [eo]; rfl
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last
   obtain ⟨localPort, remotePort, directions⟩ :=
     find_for_conn_ends mem s net
