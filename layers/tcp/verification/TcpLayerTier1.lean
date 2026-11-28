@@ -329,26 +329,26 @@ private theorem hold_fin_loop_cases {B E : Type}
       have : i.val < c.early.len.val := h
       omega
     unfold holdFinLoop arrive.Conn.hold_fin_loop at run
-    rw [if_neg done] at run
+    rw [ite_eq_right done] at run
     exact Or.inl (ok_inj run).symm
   | succ fuel ih =>
     intro i c' left run
     unfold holdFinLoop arrive.Conn.hold_fin_loop at run
     by_cases live : i < c.early.len
-    · rw [if_pos live] at run
+    · rw [ite_eq_left live] at run
       have below : i.val < c.early.len.val := live
       obtain ⟨_, -, run⟩ := bind_ok_inv run
       obtain ⟨r, -, run⟩ := bind_ok_inv run
       by_cases reach : r.end >= at_
-      · rw [if_pos reach] at run
+      · rw [ite_eq_left reach] at run
         by_cases starts : r.start < at_
-        · rw [if_pos starts] at run
+        · rw [ite_eq_left starts] at run
           obtain ⟨⟨_, _⟩, -, run⟩ := bind_ok_inv run
           obtain ⟨⟨_, _⟩, -, run⟩ := bind_ok_inv run
           obtain ⟨j, step, run⟩ := bind_ok_inv run
           have next : j.val = i.val + 1 := add_ok_val step
           exact Or.inr (Or.inl ⟨_, j, (ok_inj run).symm, by omega, by omega⟩)
-        · rw [if_neg starts] at run
+        · rw [ite_eq_right starts] at run
           have run' : conn.Conn.refresh_cold_mask iR iM eR eM
               { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := i } = ok c' := run
           obtain ⟨mask, refreshed⟩ := refresh_cold_mask_eq iR iM eR eM
@@ -356,11 +356,11 @@ private theorem hold_fin_loop_cases {B E : Type}
           have same := run'
           rw [refreshed] at same
           exact Or.inr (Or.inr ⟨i, mask, run', (ok_inj same).symm, below⟩)
-      · rw [if_neg reach] at run
+      · rw [ite_eq_right reach] at run
         obtain ⟨j, step, run⟩ := bind_ok_inv run
         have next : j.val = i.val + 1 := add_ok_val step
         exact ih j c' (by omega) run
-    · rw [if_neg live] at run
+    · rw [ite_eq_right live] at run
       exact Or.inl (ok_inj run).symm
 
 /-- The scan read exactly, from index `i` with every earlier active run
@@ -403,7 +403,7 @@ private theorem hold_fin_loop_exact {B E : Type}
       omega
     refine ⟨c, ?_, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
     unfold holdFinLoop arrive.Conn.hold_fin_loop
-    rw [if_neg done]
+    rw [ite_eq_right done]
     try rfl
   | succ fuel ih =>
     intro i left before
@@ -430,7 +430,7 @@ private theorem hold_fin_loop_exact {B E : Type}
               back (Slice.set (lwE.view c.early.rows) i { r with «end» := at_ }), j, index, ?_, rfl⟩⟩⟩
           · unfold holdFinLoop arrive.Conn.hold_fin_loop
             simp only [live, reach, starts, ↓reduceIte, lwE.as_ref, bind_ok, hr, hmut,
-              Slice.index_mut_usize, step]
+              uncurry_apply_pair, Slice.index_mut_usize, step]
             try rfl
           · rw [hback _ (Slice.set_length _ _ _), Slice.set_val_eq]
         · have starts' : at_.val ≤ r.start.val := by
@@ -461,7 +461,7 @@ private theorem hold_fin_loop_exact {B E : Type}
     · have done : ¬ i.val < c.early.len.val := live
       refine ⟨c, ?_, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
       unfold holdFinLoop arrive.Conn.hold_fin_loop
-      rw [if_neg live]
+      rw [ite_eq_right live]
       try rfl
 
 /-- `hold_fin`'s outcomes, by shape: the row unchanged; the FIN kept at `at_`

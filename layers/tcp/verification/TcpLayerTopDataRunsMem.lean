@@ -543,24 +543,24 @@ theorem sliceRunsOk_cut {l : List assemble.Run} {n lo hi : Nat} (h : SliceRunsOk
     dsimp only
     rw [List.getElem_set]
     by_cases same : index = i
-    · rw [if_pos same]
+    · rw [ite_eq_left same]
       have hb := h.bounds index hidx
       dsimp only at hb
       rw [hrun] at hb
       exact ⟨hb.1, hstart, Nat.le_trans hend hb.2.2⟩
-    · rw [if_neg same]
+    · rw [ite_eq_right same]
       exact h.bounds i (by omega)
   · intro i hi
     have ha := h.apart i (by omega)
     have ne : index ≠ i := by omega
-    rw [List.getElem_set, List.getElem_set, if_neg ne]
+    rw [List.getElem_set, List.getElem_set, ite_eq_right ne]
     by_cases same : index = i + 1
-    · rw [if_pos same]
+    · rw [ite_eq_left same]
       have next : l[i + 1]? = some run := by rw [← same]; exact hget
       rw [List.getElem?_eq_getElem (by omega)] at next
       rw [Option.some.inj next] at ha
       exact ha
-    · rw [if_neg same]
+    · rw [ite_eq_right same]
       exact ha
 
 #print axioms sliceRunsOk_cut
