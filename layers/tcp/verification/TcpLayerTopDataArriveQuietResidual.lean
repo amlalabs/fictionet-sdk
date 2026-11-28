@@ -246,7 +246,10 @@ theorem est_adv_honce_of_karn_or_sample {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   rcases hkarn_or_samp with hsamp | ⟨hoff, hkarn⟩
   · exact Or.inr (Option.isSome_iff_exists.mp hsamp)
-  · rcases hkarn with hact_false | hcov
+  · have hne : c.state ≠ .SynSent := by rw [hest]; exact conn.State.noConfusion
+    have hTsOff : inc.agreed.tsOk = false := by
+      simpa only [hoff] using (hmatch0.agreed_sync hft hne).2.2.2.1
+    rcases hkarn with hact_false | hcov
     · have hfl : c.send.max.val - c.send.una.val < 4294967296 := by
         have := env.flight_le; omega
       obtain ⟨yN, hy1, hy2, hyEq⟩ :=
@@ -257,20 +260,16 @@ theorem est_adv_honce_of_karn_or_sample {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
         hrtt | ⟨k, e, hik, hkl, hk, he⟩
       · exact Or.inl hrtt
       · exfalso
-        have htake_full : ((entries inc.log ++ [Entry.received xq m]).take (entries inc.log).length) =
-            entries inc.log := by simp
         have htsFalse : tsOkNow inc.agreed
-            (proj ((entries inc.log ++ [Entry.received xq m]).take (entries inc.log).length)) = false := by
-          rw [htake_full]
-          change tsOkNow inc.agreed inc.proto = false
-          rw [env.ts_now]
-          simp [rxTsOn, hoff]
+            (proj ((entries inc.log ++ [Entry.received xq m]).take ((entries inc.log).length + 1))) =
+              false := by
+          simp [tsOkNow, hTsOff]
         have hk_app : (entries inc.log ++ [Entry.received xq m])[k]? = some e := by
           rw [List.getElem?_append_left hkl]; exact hk
         have htake_app : ((entries inc.log ++ [Entry.received xq m]).take k) =
             (entries inc.log).take k :=
           List.take_append_of_le_length (Nat.le_of_lt hkl)
-        have hnot := (hposs.1 htsFalse).2 k e hik hkl hk_app
+        have hnot := (hposs.1 htsFalse).2.1 k e hik hkl hk_app
         rw [htake_app] at hnot
         cases e <;> simp_all
     · by_cases hact : c.karn.active = true
@@ -297,20 +296,16 @@ theorem est_adv_honce_of_karn_or_sample {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
           hrtt | ⟨k, e, hik, hkl, hk, he⟩
         · exact Or.inl hrtt
         · exfalso
-          have htake_full : ((entries inc.log ++ [Entry.received xq m]).take (entries inc.log).length) =
-              entries inc.log := by simp
           have htsFalse : tsOkNow inc.agreed
-              (proj ((entries inc.log ++ [Entry.received xq m]).take (entries inc.log).length)) = false := by
-            rw [htake_full]
-            change tsOkNow inc.agreed inc.proto = false
-            rw [env.ts_now]
-            simp [rxTsOn, hoff]
+              (proj ((entries inc.log ++ [Entry.received xq m]).take ((entries inc.log).length + 1))) =
+                false := by
+            simp [tsOkNow, hTsOff]
           have hk_app : (entries inc.log ++ [Entry.received xq m])[k]? = some e := by
             rw [List.getElem?_append_left hkl]; exact hk
           have htake_app : ((entries inc.log ++ [Entry.received xq m]).take k) =
               (entries inc.log).take k :=
             List.take_append_of_le_length (Nat.le_of_lt hkl)
-          have hnot := (hposs.1 htsFalse).2 k e hik hkl hk_app
+          have hnot := (hposs.1 htsFalse).2.1 k e hik hkl hk_app
           rw [htake_app] at hnot
           cases e <;> simp_all
 
