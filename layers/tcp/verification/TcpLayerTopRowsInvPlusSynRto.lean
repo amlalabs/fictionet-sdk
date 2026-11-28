@@ -106,7 +106,6 @@ theorem synSentFresh_after_rto
     (congrArg conn.Agreed.stamps (unchanged .agreed (by decide)))
     probeSince ourSyn
     (congrArg conn.Agreed.ecn (unchanged .agreed (by decide)))
-<<<<<<< HEAD
     (unchanged .opened (by decide))
     (fun _ => by
       -- the RTO sets `recover` to SND.MAX - 1; SYN-SENT has SND.UNA = ISS < SND.MAX ≤ ISS + 1
@@ -120,10 +119,8 @@ theorem synSentFresh_after_rto
       apply UScalar.eq_of_val_eq
       omega)
     (TcpLayerTopRowReads.handoffSent_of_same (unchanged .sendIss (by decide))
-      (unchanged .sendMax (by decide)) host.handoff_eq) st
-=======
-    (unchanged .opened (by decide)) (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast cong) st
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+      (unchanged .sendMax (by decide)) host.handoff_eq)
+    (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast cong) st
 
 end
 

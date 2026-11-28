@@ -508,12 +508,9 @@ private theorem synSentFresh_of_unchanged {row row' : conn.Conn Bf Rn} {inc : In
   our_syn := by unfold OurSynIss; rw [hsend]; exact h.our_syn
   ecn_off := by rw [hag]; exact h.ecn_off
   active := by rw [hopen]; exact h.active
-<<<<<<< HEAD
   recover_iss := by rw [hcong, hsend]; exact h.recover_iss
   handoff_sent := by rw [hsend, hretrans]; exact h.handoff_sent
-=======
   not_fast := by rw [hcong]; exact h.not_fast
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowReads row inc)
@@ -537,11 +534,8 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
     (hack : row'.ack_owed = row.ack_owed)
     (hlastAck : row'.last_ack_sent = row.last_ack_sent)
     (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
-<<<<<<< HEAD
-    (hcong : row'.congestion = row.congestion) :
-=======
+    (hcong : row'.congestion = row.congestion)
     (hbuf : row'.send_buffer = row.send_buffer) :
->>>>>>> rebuild/claude-tcp-16-idle-restart
     RowReads row' inc where
   ka_off_probes := fun four hfar => by
     rw [hst] at four; rw [hka] at hfar; rw [hprobes]; exact h.ka_off_probes four hfar
@@ -593,26 +587,17 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
       (by rw [hnow]) rfl (fun _ => rfl) rfl rfl
   synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same h.synrecv_max hst
     (by rw [hsend]) (by rw [hsend])
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
   awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same h.awaited_open hst
     (congrArg conn.SendCold.crossing hscold) (congrArg conn.Agreed.scaling hag)
     (congrArg conn.Agreed.send_shift hag) id
   awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same h.awaited_quiet hst
     (congrArg conn.SendCold.crossing hscold) rfl hece rfl
-=======
   syn_unseen := TcpLayerTopRowReads.synUnseen_of_same h.syn_unseen hst (by rw [hsend])
     (by rw [hsend]) (by rw [hretrans])
   synack_head := TcpLayerTopRowReads.synackHead_of_log h.synack_head hst rfl rfl
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
   shift_off := TcpLayerTopRowReads.shiftOff_of_agreed h.shift_off hst hag
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
   closing_no_text := TcpLayerTopRowReads.closingNoText_of_same h.closing_no_text hst
     (by rw [hsend]) (by rw [hsend]) (by rw [hbuf])
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecords (runsLaw laws) row inc)
@@ -646,11 +631,7 @@ private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc 
     RowRecords (runsLaw laws) row' inc :=
   ⟨rowRecovery_of_unchanged h.1 hst hag hsend hscold hretrans hcong hkarn hrtt hlastSend,
     rowReads_of_unchanged h.2.1 hst hka hprobes hag hece hhold hretrans hnow hchal hackT hsend
-<<<<<<< HEAD
-      hscold hrecv hrcold hpa hopen hpent hack hlastAck hoffer hcong,
-=======
-      hscold hrecv hrcold hpa hopen hpent hack hlastAck hoffer hbuf,
->>>>>>> rebuild/claude-tcp-16-idle-restart
+      hscold hrecv hrcold hpa hopen hpent hack hlastAck hoffer hcong hbuf,
     h.2.2.1.of_same (fun f l => ⟨hst ▸ f, hst ▸ l⟩) (congrArg conn.Ends.network hends)
       (congrArg conn.SendCold.path_mss hscold) (congrArg congestion.Congestion.mss hcong)
       (congrArg conn.Agreed.stamps hag) (fun _ => rfl),

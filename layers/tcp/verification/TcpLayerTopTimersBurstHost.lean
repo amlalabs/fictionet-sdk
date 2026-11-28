@@ -2830,7 +2830,6 @@ private theorem too_large_chosen_row_readback {M Bf Rn Rw Ow : Type}
     {now : U64} {pmtu : U32} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (selected : s.prepared = .Row i)
-    (peek : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
     (run : Tcp.too_large_chosen mem s now pmtu = ok after) :
     ∃ checked,
@@ -2842,22 +2841,10 @@ private theorem too_large_chosen_row_readback {M Bf Rn Rw Ow : Type}
       else Tcp.unsent_chosen mem { s with rows := back (some checked) } now) = ok after := by
   unfold Tcp.too_large_chosen at run
   rw [selected] at run
-<<<<<<< HEAD
-  dsimp only at run
-  unfold Tcp.link_mtu_of Tcp.too_large_chosen at run
-  rw [selected] at run
-  simp only [peek, read, bind_ok, uncurry_apply_pair] at run
-  cases family : row.incarnation.ends.network <;> cases sizes : s.link_mtu with
-  | mk v4 v6 =>
-    simp only [family, sizes, bind_ok, uncurry_apply_pair] at run ⊢
-    simp only [selected]
-    exact bind_ok_inv run
-=======
   simp only [read, bind_ok, uncurry_apply_pair] at run
   obtain ⟨checked, mtu, run⟩ := bind_ok_inv run
   refine ⟨checked, mtu, ?_⟩
   simpa only [selected] using run
->>>>>>> rebuild/claude-fix-pmtu-repair
 
 /-- A resized refusal keeps the send and retransmit state available for a retry.
 A terminal refusal runs the same logical send bookkeeping as before. -/
@@ -2884,11 +2871,7 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
   obtain ⟨o, back, read, edit⟩ := storage.1 s.rows i
   rw [observed] at read
   obtain rfl := ok_inj read
-<<<<<<< HEAD
-  obtain ⟨checked, mtu, tail⟩ := refused_chosen_row_readback selected observed edit run
-=======
   obtain ⟨checked, mtu, tail⟩ := too_large_chosen_row_readback selected edit run
->>>>>>> rebuild/claude-fix-pmtu-repair
   obtain ⟨candidate, calculated, shape⟩ :=
     TcpLayerTopHandshakeIcmpSpecs.path_mtu_spec _ _ _ _ old _ _ _
   obtain rfl := ok_inj (calculated.symm.trans mtu)
