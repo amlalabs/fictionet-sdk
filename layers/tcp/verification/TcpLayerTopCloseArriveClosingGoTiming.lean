@@ -1097,16 +1097,11 @@ theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
 
 #print axioms close_go_retrans_sync_adv
 
-/-- **`retrans_sync` of the processed CLOSING or LAST-ACK row after an ACK of
-nothing new** (`ack`, SEG.ACK ≤ SND.UNA), our SYN acknowledged (ISS < SND.UNA).
-The ACK stage is the shared same-ACK walk
-(`TcpLayerTopDataArriveQuietResidual.same_ack_retrans_walk`): with the send
-window zero before or after, `zwp_acked` restarts the stall at now (RFC 9293
-section 3.8.6.1, MUST-37), otherwise the retransmission state and the
-outstanding time are the old row's; the receive tail keeps both and the send
-record (`close_tail_keep`). The row stays out of TIME-WAIT: SND.UNA does not
-pass our FIN (`hfin_flight`). The spec side is
-`TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row`. -/
+/-- A CLOSING or LAST-ACK row preserves its retransmission stall after an ACK
+that leaves SND.UNA at ISS. Once the SYN is acknowledged, a zero window
+before or after the ACK restarts the stall (RFC 9293 section 3.8.6.1).
+The receive tail keeps the ACK stage's timers and send record. SND.UNA
+does not pass the local FIN, so the row stays out of TIME-WAIT. -/
 theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1126,7 +1121,6 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       ok (reply, c'))
     (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : ¬ c.send.una.val < ack.val)
-    (hiu : c.send.iss.val < c.send.una.val)
     (hes2 : ∀ e ∈ es2, ReactEntry e)
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
@@ -1134,6 +1128,8 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2)))) :
     Fld.retrans_sync.holds lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
+  dsimp only [Fld.holds]
+  intro _ flight
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hntw : c.state ≠ .TimeWait := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep lwB lwE env hst hrfin hseg hrst
@@ -1157,7 +1153,7 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     rcases hst with h | h
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
-  obtain ⟨w_zero, w_nz, _⟩ :=
+  obtain ⟨w_zero, w_nz, w_preSyn⟩ :=
     TcpLayerTopDataArriveQuietResidual.same_ack_retrans_walk lwE env.sacked
       (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) hopen hgo hlift (Nat.le_of_not_lt hadv)
   -- SND.UNA stays below our FIN, so the row stays out of TIME-WAIT
@@ -1174,37 +1170,47 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     intro h1 h2
     have h := hsnd h1 h2
     rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m _ (split_react hes2)] at h
-  have hiu' : c'.send.iss.val < c'.send.una.val := by rw [k.iss, k_una]; exact hiu
-  have hum' : c'.send.una.val ≤ c'.send.max.val := k.una_le
-  have hss1 := hsnd1 hft' (Nat.lt_of_lt_of_le hiu' hum')
+  have hiu' : c'.send.iss.val ≤ c'.send.una.val := by
+    rw [k.iss, k_una]
+    exact env.iss_le_una
+  have hss1 := hsnd1 hft' (Nat.lt_of_le_of_lt hiu' flight)
   have hp1 : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
     rw [proto_procInc inc x m []]; exact List.append_nil _
   have ha1 : (procInc inc [Entry.received x m]).agreed = inc.agreed := rfl
   rw [hp1, ha1] at hss1
-  have hsa1 : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
-    rw [hss1.2.2.2.1]; exact decide_eq_true hiu'
+  have hsa1 : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked =
+      decide (c.send.iss.val < c.send.una.val) := by
+    rw [hss1.2.2.2.1, k.iss, k_una]
   have huna1 : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       UInt32.ofNat c.send.una.val := by
     rw [hss1.2.1, k_una]
   have hzw1 : zeroWindowRegime inc.agreed (inc.proto ++ [.received x]) =
-      decide (c'.send.window = 0#u64) := by
-    have hadz := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' r_tw hiu' hum'
-    unfold zeroWindowRegime
-    rw [hsa1, Bool.true_and, Bool.eq_iff_iff, decide_eq_true_eq]
-    exact hadz
+      (decide (c.send.iss.val < c.send.una.val) && decide (c'.send.window = 0#u64)) := by
+    by_cases acked : c.send.iss.val < c.send.una.val
+    · have afterAcked : c'.send.iss.val < c'.send.una.val := by rwa [k.iss, k_una]
+      have adopted := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync
+        hsnd1 hft' r_tw afterAcked k.una_le
+      unfold zeroWindowRegime
+      simpa only [hsa1, decide_eq_true acked, Bool.true_and,
+        Bool.eq_iff_iff, decide_eq_true_eq] using adopted
+    · simp only [zeroWindowRegime, hsa1, decide_eq_false acked, Bool.false_and]
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true; rw [hxa]; exact hack
   have hsyn_x : x.seg.header.flags.syn = false := by
     show x.arrival.segment.header.flags.syn = false; rw [hxa]; exact hsyn
-  exact TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row hm hft hntw hiu
-    env.una_le_max env.flight_le k_una k.max (s_idle) hsa1 huna1 hzw1 hack_x hsyn_x hact hxt
-    (split_react hes2)
-    (fun hz => by
+  have synced := TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row hm hft hntw
+    env.iss_le_una env.una_le_max env.flight_le k_una k.max s_idle hsa1 huna1 hzw1
+    hack_x hsyn_x hact hxt (split_react hes2)
+    (fun acked hz => by
       rw [e_retrans, e_os]
-      exact w_zero hiu (by rwa [e_send] at hz))
+      exact w_zero acked (by rwa [e_send] at hz))
     (fun h0 h1 => by
       rw [e_retrans, e_os]
       exact w_nz h0 (by rwa [e_send] at h1))
+    (fun early => by
+      rw [e_retrans, e_os, e_send]
+      exact w_preSyn early)
+  exact synced hft' flight
 
 #print axioms close_go_retrans_sync_stay
 
@@ -2247,14 +2253,13 @@ yet: `ts_sync` (`close_go_ts_sync`), `rto_sync` and the estimator containment
 `last_send_rto` (`close_go_last_send_rto`), `retrans_timer_ge_lastSend`
 (`close_go_retrans_timer`, `close_go_retrans_timer_synack`, `close_go_retrans_timer_syn`),
 after an ACK of new data `retrans_sync` (`close_go_retrans_sync_adv`) and `karn_sync`
-(`close_go_karn_sync_adv`), and after an ACK of nothing new `retrans_sync` with our SYN
-acknowledged (`close_go_retrans_sync_stay`) and `karn_sync` (`close_go_karn_sync_stay`, at a
+(`close_go_karn_sync_adv`), and after an ACK of nothing new `retrans_sync`
+(`close_go_retrans_sync_stay`) and `karn_sync` (`close_go_karn_sync_stay`, at a
 third duplicate ACK `close_go_karn_sync_third`). `hshape` is the old log's `ShapeOk` (its endpoint trace),
 `hiss_max` the old row's ISS < SND.MAX. Named inputs as `goStep_adv_procRowOk` takes them
 (the run's sample `w_rtt_native` / `w_rtt_stay`, `w_karn_covered`, `htime`,
-the old row's containment `contained` = `RowRecovery.rto_est_sync`), on an
-ACK of nothing new `retrans_sync` while SND.UNA = ISS (`hretransStay`), and
-at a third duplicate ACK the reaction entries `es2` are the urgent report and
+the old row's containment `contained` = `RowRecovery.rto_est_sync`).
+At a third duplicate ACK the reaction entries `es2` are the urgent report and
 `lossSuffix` (`hes2_third`, the loss reaction `karn_sync` reads through
 `close_go_karn_sync_third`). `hsnd` is the processed row's
 `snd_sync`, `hfin_flight` the old row's `close_fin_flight`. -/
@@ -2300,10 +2305,6 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
     (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))))
-    (hretransStay : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
-      ¬ c.send.una.val < ack.val → c.send.una = c.send.iss →
-      Fld.retrans_sync.holds lwB lwE l' nm' c'
-        (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))))
     (hes2_third : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       ¬ c.send.una.val < ack.val →
       (ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
@@ -2374,10 +2375,8 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   · by_cases hadv : c.send.una.val < ack.val
     · exact close_go_retrans_sync_adv lwB lwE env hm hst hrfin hseg hrst hsyn hack (Or.inl hverd)
         hxa hact hxt hgo hrun hlift hadv hes2 hfin_flight hsnd
-    · by_cases hsa : c.send.iss.val < c.send.una.val
-      · exact close_go_retrans_sync_stay lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hxa
-          hact hxt hgo hrun hnotw hlift hadv hsa hes2 hfin_flight hsnd
-      · exact hretransStay ack hlift hadv (hui_of hsa)
+    · exact close_go_retrans_sync_stay lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hxa
+        hact hxt hgo hrun hnotw hlift hadv hes2 hfin_flight hsnd
   · by_cases hadv : c.send.una.val < ack.val
     · exact close_go_karn_sync_adv lwB lwE env hm hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo
         hrun hlift hadv hes2 htime w_rtt_native w_karn_covered
