@@ -46,6 +46,7 @@ public import FictionetStack.Groups.Stack_impl_sources
 public import FictionetStack.Groups.Stack_impl_addresses
 public import FictionetStack.Groups.Stack_impl_sizes
 public import FictionetStack.Groups.Stack_link_mtu
+public import FictionetStack.Groups.Stack_path_mtu
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.Stack_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms
@@ -86,7 +87,7 @@ public import FictionetStack.Groups.tx_Stack_emit_link
 public import FictionetStack.Groups.tx_Stack_prepare_ip_loop
 public import FictionetStack.Groups.tx_Stack_emit_ip
 public import FictionetStack.Groups.tx_Stack_drain_tcp_advice_loop
-public import FictionetStack.Groups.tx_Stack_prepare_tcp_ip
+public import FictionetStack.Groups.tx_Stack_tcp_unsent
 public import FictionetStack.Groups.tx_Stack_emit_tcp_ip
 public import FictionetStack.Groups.tx_Stack_defer_tcp_eth
 public import FictionetStack.Groups.tx_Stack_emit_tcp_eth

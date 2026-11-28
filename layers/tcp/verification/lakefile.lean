@@ -1211,3 +1211,18 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 
 @[default_target]
 lean_lib TcpLayerTopRecordsPreservedNonArrive
+
+@[default_target]
+lean_lib TcpLayerTopRecordsPreservedArriveJoin
+
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinResidual
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvDuePlus
+
+@[default_target]
+lean_lib TcpLayerTopTimersRowEmitActive
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvGoCong
