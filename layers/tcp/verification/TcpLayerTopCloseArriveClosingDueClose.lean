@@ -271,17 +271,25 @@ theorem idle_close_control_guard {M Bf Rn Rw Ow : Type}
   · exact .inl hfar.2.2.2.2.2.1
 
 /-- A non-reset segment targeting a `CLOSING` or `LAST-ACK` row is `controlOnly`
-on the pre-arrival log whenever `SND.UNA < SND.MAX` or both user-timeout and
-keep-alive are configured. -/
-theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
+on the pre-arrival log whenever the row's current incarnation has an RTO
+position (`earliestRtoPosition ... .isSome = true`, covering both wire-outstanding
+data/FIN and a lower-layer-deferred first send) or has both user-timeout and
+keep-alive configured. -/
+theorem closing_due_controlOnly_of_log {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (state : row.state = .Closing ∨ row.state = .LastAck)
-    (guard : row.send.una.val < row.send.max.val ∨
-      (row.user_timeout_ms ≠ seq.FAR ∧ row.keep_alive_ms ≠ seq.FAR))
+    (guard : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l →
+      ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+        RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+        (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
+        ((userTimeoutNow (entries inc.log)).isSome = true ∧
+         (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -297,7 +305,7 @@ theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hflight, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, inc, last, matched, _⟩ :=
     (rows.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
@@ -355,23 +363,10 @@ theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
           (phase inc.agreed (proj (entries inc.log)) = .start ∧ activeOpen inc.log = true)) ∧
         (parseHeader input.bytes).flags.ack = true) ∨
        timeWait inc.agreed (proj (entries inc.log)) = true ∨
-       (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true ∨
+       (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
        ((userTimeoutNow (entries inc.log)).isSome = true ∧
-        (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true)) := by
-    rcases guard with hlt | ⟨hut, hka⟩
-    · have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four
-        hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) hflight
-      change earliestOutstanding inc.agreed (proj (entries inc.log)) =
-        if row.send.una.val < row.send.max.val then some (UInt32.ofNat row.send.una.val) else none at heo
-      rw [ite_eq_left hlt] at heo
-      exact Or.inr (Or.inr (Or.inl (by rw [heo]; rfl)))
-    · have hut_some : (userTimeoutNow (entries inc.log)).isSome = true := by
-        rw [matched.settings_sync.2.2.2.1, ite_eq_right hut]
-        rfl
-      have hka_true : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true := by
-        rw [matched.settings_sync.2.2.2.2.1]
-        exact bne_iff_ne.mpr hka
-      exact Or.inr (Or.inr (Or.inr ⟨hut_some, hka_true⟩))
+        (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true)) :=
+    Or.inr (Or.inr (guard cs reads rows inc last matched))
   rw [belowEq]
   exact ⟨cs, reads, Or.inr (Or.inr ⟨by rw [headerEq]; exact rstFalse,
     nm, matched.in_names, inc, inc.log, currentRow, matched.not_ended,
@@ -379,6 +374,86 @@ theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
     by rw [headerEq, ← pair, header]; unfold endsToPair; rw [localPort],
     by rw [headerEq, ← pair, header]; unfold endsToPair; rw [remotePort],
     reason⟩)⟩
+
+/-- A non-reset segment targeting a `CLOSING` or `LAST-ACK` row is `controlOnly`
+on the pre-arrival log whenever `SND.UNA < SND.MAX` or both user-timeout and
+keep-alive are configured. -/
+theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (rel : TcpTopRel mem laws config key s l h)
+    (state : row.state = .Closing ∨ row.state = .LastAck)
+    (guard : row.send.una.val < row.send.max.val ∨
+      (row.user_timeout_ms ≠ seq.FAR ∧ row.keep_alive_ms ≠ seq.FAR))
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (addr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
+    (selected : SlotSome mem s i row)
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
+    (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  refine closing_due_controlOnly_of_log rel state (fun _ _ rows0 inc0 _ matched0 => ?_)
+    addr network data decode segment find selected noReset
+  have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
+  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hflight, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
+    (rows0.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+  rcases guard with hlt | ⟨hut, hka⟩
+  · have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched0 four
+      hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) hflight
+    change earliestOutstanding inc0.agreed (proj (entries inc0.log)) =
+      if row.send.una.val < row.send.max.val then some (UInt32.ofNat row.send.una.val) else none at heo
+    rw [ite_eq_left hlt] at heo
+    exact .inl (by unfold earliestRtoPosition; rw [heo]; rfl)
+  · have hut_some : (userTimeoutNow (entries inc0.log)).isSome = true := by
+      rw [matched0.settings_sync.2.2.2.1, ite_eq_right hut]
+      rfl
+    have hka_true : (keepAliveNow tcpEndpointConfig (entries inc0.log)).1 = true := by
+      rw [matched0.settings_sync.2.2.2.2.1]
+      exact bne_iff_ne.mpr hka
+    exact .inr ⟨hut_some, hka_true⟩
+
+/-- A non-reset segment targeting a `CLOSING` or `LAST-ACK` row whose current
+incarnation satisfies `TimerCloseCond ... .r2Timeout` (including a `CLOSING` row
+whose deferred first send reached R2) is `controlOnly` on the pre-arrival log,
+using the exact `earliestRtoPosition` origin witnessed inside `TimerCloseCond`. -/
+theorem closing_due_controlOnly_of_timerCloseCond {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {t : Nat}
+    (rel : TcpTopRel mem laws config key s l h)
+    (state : row.state = .Closing ∨ row.state = .LastAck)
+    (r2Cond : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+        TcpLayerTopTimersCloseRfc.TimerCloseCond tcpEndpointConfig inc.agreed
+          (entries inc.log) t .r2Timeout)
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (addr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
+    (selected : SlotSome mem s i row)
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
+    (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  refine closing_due_controlOnly_of_log rel state (fun cs reads _ inc last _ => ?_)
+    addr network data decode segment find selected noReset
+  obtain ⟨_, ⟨y, _, _, origin, _, _, _⟩, _⟩ := r2Cond cs reads inc last
+  exact .inl (by rw [origin]; rfl)
 
 /-- `R2RetryMatches` depends on `l` only through `toHostLog l`. -/
 theorem r2RetryMatches_of_same_host {M Bf Rn Rw Ow : Type}
@@ -1560,7 +1635,9 @@ theorem arrive_closing_due_closed {M Bf Rn Rw Ow : Type}
 #print axioms closing_public_take_general
 #print axioms lastAck_una_lt_max
 #print axioms idle_close_control_guard
+#print axioms closing_due_controlOnly_of_log
 #print axioms closing_due_controlOnly
+#print axioms closing_due_controlOnly_of_timerCloseCond
 #print axioms r2RetryMatches_of_same_host
 #print axioms closing_after_closing_tick_lookup
 #print axioms finish_closing_after_closing_tick

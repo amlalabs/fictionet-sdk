@@ -241,9 +241,9 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The `controlOnly` of a full-reset-ring arrival after the due tick closed an
 open data row through the R2 abort of a deferred first send (`SND.UNA =
 SND.MAX`, `ClosingDeferredDue`): the data-arrival form of
-`TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl`. On this base
-`controlOnly` reads `earliestOutstanding`, which a deferred first send leaves
-empty. -/
+`TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl`. `controlOnly` reads
+`earliestRtoPosition`, which holds the deferred first send's origin;
+`TcpLayerTopCloseArriveDeferredControl.dataDeferredControl_of_plus` proves it. -/
 def DataDeferredControl : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
