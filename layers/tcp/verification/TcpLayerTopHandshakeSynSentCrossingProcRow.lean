@@ -419,6 +419,7 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } mss ws sack seg bytes
       row.agreed.receive_shift = ok (.None, after))
     -- the new row's match
+    (hhold : after.ecn.timer_hold = false)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after (crossingInc inc a' x m)) :
@@ -705,7 +706,8 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       · exfalso
         have h1 := (hRows.reopen_saved_sync at_ row inc hact h).1
         rw [hst] at h1
-        cases h1 }
+        cases h1
+    ecn_hold_clock := fun _ _ h _ => by rw [hhold] at h; cases h }
 
 #print axioms crossing_procRowOk
 
