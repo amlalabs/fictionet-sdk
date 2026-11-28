@@ -184,7 +184,7 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
             ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
           Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
-            ends r1 tos hop present 0#u32 ecr = ok s4 →
+            ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           (if ce then Tcp.take_with_ce mem s net bytes syns true now
             else Tcp.take mem s net bytes syns now) = ok (.Row at_, s4))) := by
   rw [F.take_eq]

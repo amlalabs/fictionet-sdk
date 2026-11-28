@@ -171,6 +171,7 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
         (effNow s now) hRel hpos (prepareTotal (effNow s now) hRel)
   exact connected_synSent_of_remainder H.toRel prepare
     (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text)
+    (TcpLayerTopHandshakeSynSentProcess.synSent_stamps_off H)
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 

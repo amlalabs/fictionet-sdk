@@ -134,7 +134,8 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   obtain ⟨s4, howe, rowsEq, keyEq, turnEq, _, _, reportsEq, adviceEq, maskEq, atEq, startEq,
     hcap4, _, hsome4⟩ :=
     TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3' hcap_pos hcap_ok hstart_lt hlen_lt ends
-      (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present 0#u32 ecr
+      (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present
+      (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
   have hsome4' := hsome4 (fun h0 => by cases h0)
   dsimp only at hsome4'
   obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hseqf⟩ := hsome4'
@@ -245,7 +246,11 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       simp only [hce0, hpr, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
     rw [h0]
     exact (hm.ecn_sync hft).2.2.2.1
-  have hitem := owedItem_replyRst item x segIn.ip ((tcpHostForm config.receive_bytes key).clock l now)
+  -- The reset's TSval: the row's timestamp clock with Timestamps in use, else 0.
+  have htsv := resetTsval_ok (c := c1') (t := (tcpHostForm config.receive_bytes key).clock l now)
+    hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetR hfits.1 hfits.2.1 rfl rfl rfl
+    F.clock_eq.symm
+  have hitem := owedItem_replyRst_ts item x segIn.ip ((tcpHostForm config.receive_bytes key).clock l now)
     present ecr (TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x]))
     hm hft hnetR (by rw [hie]; exact F.row_ends.symm) hit hih hip hiv hiec
     (by
@@ -257,7 +262,9 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hstep := TcpLayerTopHandshakeSynRecvRstArm.arrive_replyRst_synRecv_step_rel
     (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
-    hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack hnc hq hxt hb hfits
+    (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
+    hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack
+    (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2) hnc hq hxt hb hfits
     hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff hn (Nat.le_of_eq (by rw [h4clk])) hts hece rfl
     hipf
     (by rw [h4clk]; exact F.eff_eq) h4start hcap4 hlen4 hroom hold4 hnew4 hitem
