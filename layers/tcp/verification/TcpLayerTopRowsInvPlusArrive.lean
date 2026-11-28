@@ -3705,6 +3705,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun oldFA => TcpLayerTopRowReads.finAckOwed_of_same oldFA rfl rfl rfl id)
     (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv)
+    (fun _ => TcpLayerTopRowReads.shiftOff_of_synSent hss)
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
