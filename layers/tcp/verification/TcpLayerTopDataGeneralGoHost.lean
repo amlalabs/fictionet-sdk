@@ -2405,7 +2405,8 @@ open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoTextSpec (RcvSyncAt RecvBufAt RecvEarlyAt) in
 open TcpLayerSackInv (boardOf) in
 open TcpLayerTopDataRunsMem (boardSeqs) in
-/-- The same-ACK projection retains the original unchanged sender facts. -/
+/-- The same-ACK projection retains the original unchanged sender facts. The
+reports keep the close report, and all of them on a segment without URG. -/
 theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -2433,7 +2434,6 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
-    (hurg : arv.segment.header.flags.urg = false)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -2449,7 +2449,10 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     c'.state = .Established ∧ c'.agreed = c.agreed ∧
     c'.reset = c.reset ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
-    c'.ends = c.ends ∧ c'.reports = c.reports ∧ c'.generation = c.generation ∧
+    c'.ends = c.ends ∧
+    (c'.reports.close = c.reports.close ∧
+      (arv.segment.header.flags.urg = false → c'.reports = c.reports)) ∧
+    c'.generation = c.generation ∧
     ((bufLaw laws).view c'.recv_buffer.storage).length =
       ((bufLaw laws).view c.recv_buffer.storage).length ∧
     (c'.send.fin ≠ conn.Fin.None → c'.owes = true) ∧
@@ -2483,7 +2486,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept
       hfin hverd hak hbytes hwf.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.1
       hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 outstanding
-  exact ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports.2 hurg, generation,
+  exact ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
     capacity, finOwes, textOwes, unaNext, nextMax, now, fin, hasWindow, window,
     iss, una, maxSeq, buffer, rtt, settings, urgent, received⟩
 
@@ -2916,7 +2919,6 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hurg : arv.segment.header.flags.urg = false)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce' = true)
     (m : RecvMore)
@@ -2939,13 +2941,13 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
-  obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg hrecv0 hrep0
+  obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   obtain ⟨-, t_st, t_agr, -, -, -, -, t_ends, -, t_gen, -,
     -, -, t_un, t_nm, t_now, t_fin_eq, t_has, t_window, t_iss, t_una, t_max, t_send_buf,
     t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hak
-    hurg hce_back hbytes hdata samp hsamp
+    hce_back hbytes hdata samp hsamp
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
   have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] := by
@@ -2997,9 +2999,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [t_est]
     rfl
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro impossible; cases impossible
-  obtain ⟨urgentKept, finalNoKept, finalSettings⟩ :
-      (c'.recv.irs = c.recv.irs ∧ c'.recv.urgent = c.recv.urgent ∧
-        c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled) ∧
+  obtain ⟨finalNoKept, finalSettings⟩ :
       (¬ TcpLayerArrive.KeptFin c') ∧ c'.settings = c.settings := by
     obtain ⟨preText, text, textRun, stage, _, textFacts, _, tail⟩ :=
       goStep_slice_recv hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
@@ -3009,24 +3009,10 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
       rw [post.1]
       exact stage.2.2.2.1
     obtain ⟨unsent, _, rowEq⟩ := tail (by rw [stateText]; intro impossible; cases impossible)
-    have mask : (sg.flags &&& arrive.URG) = 0#u8 :=
-      TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
-        (by rw [← hseg.flags]; exact hurg)
     dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at post
-    obtain ⟨shape, pointer, _, _, signaled, _, _, _⟩ := post
-    have pointerEq : text.recv.urgent = preText.recv.urgent := by
-      apply UScalar.eq_of_val_eq
-      simpa only [mask, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] using pointer
-    have signaledEq : text.recv_cold.urgent_signaled = preText.recv_cold.urgent_signaled := by
-      simpa only [mask, bne_self_eq_false, Bool.false_and, Bool.false_or] using signaled
+    obtain ⟨shape, _, _, _, _, _, _, _⟩ := post
     rw [rowEq]
-    refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
-    · change text.recv.irs = c.recv.irs
-      rw [shape, stage.1]
-    · change text.recv.urgent = c.recv.urgent
-      rw [pointerEq, stage.1]
-    · change text.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled
-      rw [signaledEq, stage.2.1]
+    refine ⟨?_, ?_⟩
     · obtain ⟨recv, _, _, state, _, _, _, _, _, _, _, _, _, _, _, _, _, ring, runs, marker⟩ := stage
       have wf := hRows.slot_wf at_ c hslot
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, le, -, -, edge, -, -, -, -, -, -, -, -, -, -,
@@ -3055,30 +3041,37 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     · change text.settings = c.settings
       rw [shape]
       exact stage.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have urgentObserver : rcvUpOffset inc'.agreed inc'.proto = rcvUpOffset inc.agreed inc.proto := by
-    have noPeerFin : (peerFinSeq inc.agreed inc.proto).isNone = true := by
-      obtain ⟨_, _, _, _, _, finSync, _⟩ := hmatch0.rcv_sync hft hnss
-      rw [hrfin] at finSync
-      cases fin : peerFinSeq inc.agreed inc.proto with
-      | none => rfl
-      | some seq => rw [fin] at finSync; cases finSync
-    have noUrgFlag : x.seg.header.flags.urg = false := by rw [hx]; exact hurg
-    have noUrgent : rxUrgentOffset inc.agreed inc.proto x = none := by
-      simp only [rxUrgentOffset, rxUrgent, noUrgFlag, Bool.false_eq_true, ↓reduceIte]
-    rw [hagreed, hproto,
-      TcpLayerTopDataProcRfc.rcvUpOffset_snoc_process_open inc.agreed inc.proto x hact
-        (by rw [hx]; exact t_est) noPeerFin, noUrgent]
+  -- RCV.UP and the urgent signal of the processed row against the log after the arrival
+  -- (`go_slice_text_urgent`, with or without URG)
+  have urgentAfter :
+      TcpLayerTopDataGeneralGoTextSpec.RxUrgentAt c' inc.agreed (inc.proto ++ [.received x])
+        (receivedStream (entries inc.log)).length ∧
+      c'.recv.irs.val + 1 ≤ c'.recv.urgent.val ∧
+      (c'.recv_cold.urgent_signaled = false →
+        ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v →
+          v ≤ (receivedStream (entries inc.log)).length) := by
+    obtain ⟨_, _, _, stage, _, textFacts, _, tail⟩ :=
+      goStep_slice_recv hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
+        hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
+    obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
+      go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest hrfin
+        stage textFacts.2.2.2.2.2 (by rw [hx]; exact hseg) (by rw [hx]; exact hurgp) hact
+        (by rw [hx]; exact t_est) (by rw [hx]; rfl) tail
+    exact ⟨hur, hlo, hsignal⟩
+  have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
+      rcvUpOffset inc.agreed (inc.proto ++ [.received x]) := by
+    rw [hagreed, hproto]
   have h_rx_urgent_sync : Fld.rx_urgent_sync.holds (bufLaw laws) (runsLaw laws)
       l' (slotRecordId at_ c') c' inc' := by
     intro _ _ _
     dsimp only
-    rw [urgentObserver, hdelivered, urgentKept.1, urgentKept.2.1, urgentKept.2.2]
-    exact hmatch0.rx_urgent_sync hft hnss hrfin
+    rw [urgentObserver, hdelivered]
+    exact urgentAfter.1
   have h_rx_urgent_floor : Fld.rx_urgent_floor.holds (bufLaw laws) (runsLaw laws)
       l' (slotRecordId at_ c') c' inc' := by
     intro _ _ _
-    rw [urgentObserver, hdelivered, urgentKept.1, urgentKept.2.1, urgentKept.2.2]
-    exact hmatch0.rx_urgent_floor hft hnss hrfin
+    rw [urgentObserver, hdelivered]
+    exact urgentAfter.2
   obtain ⟨h_no_recv_fin, h_early_above, h_slot_wf⟩ :=
     go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
     hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hce_back hbytes hdata
