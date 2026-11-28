@@ -109,7 +109,6 @@ theorem CongestionBackoff.cwnd_le_mss {B E : Type} {row : conn.Conn B E}
   have hz : (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = false := by
     simp [hui]
   rw [(hopen hz).1, hmss]
-  exact Nat.le_refl _
 
 private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
     (after : congestion.Congestion) (cubicAfter : congestion.Cubic)
