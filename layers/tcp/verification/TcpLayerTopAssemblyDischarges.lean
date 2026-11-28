@@ -254,7 +254,8 @@ theorem connected_synSent_live
     (urgZero : TcpLayerTopHandshakeSynSentEstTextCompose.SynAckLeafArriveOk
       TcpLayerTopHandshakeSynSentEstTextCompose.urgZeroLeaf)
     (urgFin : TcpLayerTopHandshakeSynSentEstTextCompose.SynAckLeafArriveOk
-      TcpLayerTopHandshakeSynSentEstTextCompose.urgFinLeaf) :
+      TcpLayerTopHandshakeSynSentEstTextCompose.urgFinLeaf)
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -282,7 +283,7 @@ theorem connected_synSent_live
       TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
       TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records)
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react
-    (synAckTextArriveOk_live react procRow finZero urgText urgZero urgFin)
+    (synAckTextArriveOk_live react procRow finZero urgText urgZero urgFin) stampsOff
 
 /-- Direct checked export of `TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare`
 (`b006c59a42`: quiet sent `SYN-SENT` bare `<SYN,ACK>` arrival moving the row to

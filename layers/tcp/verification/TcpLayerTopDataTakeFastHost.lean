@@ -226,14 +226,15 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row1 0#u64 0#u64 arrive.RST
-    have hxv : ∃ tos' hop', x =
-        (back2 (some row1), arrive.Reply.None, row1.reports.pending, tos', hop', false) := by
+    have hxv : ∃ tos' hop' tsval, x =
+        (back2 (some row1), arrive.Reply.None, row1.reports.pending, tos', hop', tsval, false) := by
       simp only [uncurry_apply_pair] at hx
       cases hcs : row1.incarnation.state <;>
-        simp only [hcs, htos, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        simp only [hcs, htos, TcpLayerTopCloseSpec.reset_tsval_spec,
+          bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
           Bool.false_and] at hx <;>
-        exact ⟨_, _, (ok_inj hx).symm⟩
-    obtain ⟨tos', hop', rfl⟩ := hxv
+        exact ⟨_, _, _, (ok_inj hx).symm⟩
+    obtain ⟨tos', hop', tsval, rfl⟩ := hxv
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok] at htg
     obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
     have hrows : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some row1)) =

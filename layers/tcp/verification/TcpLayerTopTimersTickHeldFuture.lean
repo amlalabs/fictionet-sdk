@@ -584,7 +584,9 @@ theorem rowRecords_of_held_future
         probe_far := by rw [hretrans]; exact holdSyn.probe_far
         our_syn := TcpLayerTopRowReads.ourSynIss_of_send holdSyn.our_syn hsend
         ecn_off := by rw [hagreed]; exact holdSyn.ecn_off
-        active := by rw [hopened]; exact holdSyn.active }
+        active := by rw [hopened]; exact holdSyn.active
+        recover_iss := by rw [hcong, hsend]; exact holdSyn.recover_iss
+        handoff_sent := by rw [hsend, hretrans]; exact holdSyn.handoff_sent }
     rcases hack_eq with hfar | hsame
     · exact hfar
     · rw [hsame]; exact holdSyn.ack_far
@@ -632,6 +634,10 @@ theorem rowRecords_of_held_future
         exact old)
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => hstate ▸ four)
         hrtt rfl)
+      (fun old => by
+        unfold TcpLayerTopRowRecovery.KarnAfter at old ⊢
+        rw [hstate, hagreed, hkarn, hsend]
+        exact old)
       hlastSend (by rw [hsacked]) rfl (by simp) (by simp) (by simp) id
       (by rw [hrecv]) (by rw [hrecv]) (by rw [hrecv]) (by rw [hreopen]) hfinAckOwed
       hlastAck hoffer (congrArg conn.SendCold.ts_bytes hsendCold)

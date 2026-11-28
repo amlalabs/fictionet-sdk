@@ -1060,12 +1060,12 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
         hrm1, state1, hrow1_tw]
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+        simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
         hrm1, state1, hrow1_tw]
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+        simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
   | some p =>
     rcases p with ⟨v, e⟩
     have hso : ({ seg with stamps := some (v, e) } : arrive.Seg) = seg := by rw [← hsp]
@@ -1076,12 +1076,12 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
         hrm1, state1, hrow1_tw]
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+        simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
         hrm1, state1, hrow1_tw]
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+        simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
 
 /-- The ordinary receive uses the shared live TIME-WAIT row walk. -/
 theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}

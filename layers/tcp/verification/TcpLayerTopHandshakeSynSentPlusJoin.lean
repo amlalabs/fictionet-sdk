@@ -37,7 +37,8 @@ theorem crossingRowOk_of_records : TcpLayerTopHandshakeSynSentCrossingArrive.Cro
 arm through `synSentRemainder_of_plus` with the post-tick continuations
 `process_after_tick` and `takenEmpty_of_process`, and the quiet split
 `arrive_synSent_process`. Named inputs: `unsent`, the tick record inputs, `noFast`
-(`SynSentDuePlusInputs`), `pathRoom`, `react` and `text`. -/
+(`SynSentDuePlusInputs`), `pathRoom`, `react`, `text` and `stampsOff` (the ticked
+SYN-SENT row's Timestamps off, `SynSentStampsOff`). -/
 theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -75,7 +76,8 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
       row.congestion.recovery ≠ .Fast)
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
-    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk) :
+    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk)
+    (stampsOff : SynSentStampsOff mem laws config key) :
     SynSentRemainder mem laws config key s l h now :=
   TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare unsent
     { tickInputs := tickInputs
@@ -95,6 +97,7 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
           TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react text proto dg src dst
           net bytes decoded sy slot current empty Ha clock addresses network datagram decode
           unicast syns admitted find selected state currentNow sent quiet process }
+    stampsOff
     (fun _ _ _ _ _ _ _ _ _ _ addresses network datagram decode unicast syns admitted find selected
         state sent quiet process =>
       TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process H prepare pathRoom
@@ -142,7 +145,8 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       row.congestion.recovery ≠ .Fast)
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
-    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk) :
+    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk)
+    (stampsOff : SynSentStampsOff mem laws config key) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -170,7 +174,9 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         (effNow s now) hRel hpos (prepareTotal (effNow s now) hRel)
   exact connected_synSent_of_remainder H.toRel prepare
-    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text)
+    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text
+      stampsOff)
+    stampsOff
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 

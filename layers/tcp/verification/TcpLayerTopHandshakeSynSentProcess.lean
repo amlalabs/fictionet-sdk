@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynSentDue
 import TcpLayerTopHandshakeSynSentZeroMssAbort
 import TcpLayerTopHandshakeSynSentEstArrive
+import TcpLayerTopHandshakeSynSentEstArriveRecords
 
 /-! # SYN-SENT arrivals that process a peer SYN (RFC 9293 3.10.7.3, fourth check)
 
@@ -403,6 +404,42 @@ def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key s l h → SlotSome mem s slot row → row.state = .SynSent →
     12 < row.send_cold.path_mss.val
 
+/-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
+has no Timestamps in use: its `SynSentFacts` against its record's last log, from
+the records of the witness, carry `agreed.stamps = Off`. -/
+theorem stampsOff_of_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {at_ : Usize} {row : conn.Conn Bf Rn} (facts : SynSentFactsOk)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
+    (sent : row.send.iss.val < row.send.max.val) :
+    row.agreed.stamps = .Off := by
+  obtain ⟨cs, reads, rows, _, _, records⟩ := H.witness_records
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
+  obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
+  exact (facts H.toRel reads rows records slot state sent list matched).1.stamps_off
+
+/-- `SynSentStampsOff` from the records of every witness (`records`): a quiet SYN-SENT
+row's `SynSentFacts` against its record's last log carry `agreed.stamps = Off`. -/
+theorem synSentStampsOff_of_records {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize} (facts : SynSentFactsOk)
+    (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l →
+      TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
+    SynSentStampsOff mem laws config key := by
+  intro base l h cs at_ row rel reads rows slot state sent
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
+  obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
+  exact (facts rel reads rows (records rel reads rows) slot state sent list matched).1.stamps_off
+
 /-! ## The split -/
 
 /-- The leaves' `controls` premise from the one decoded segment: every
@@ -497,6 +534,7 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
           (pathRoom rel selected state)
           (controls (fun _ d => SynSentZeroBareGuard laws s row d)
             ⟨Bool.eq_false_iff.mpr ackSet, noRst, synSet, mssRead, room⟩)
+          (stampsOff_of_plus facts H selected state sent)
     · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length :=
         Nat.le_antisymm rel.clock_inv.owed_len_le (Nat.le_of_not_gt room)
       exact arrive_synSent_zeroMss_full rel prepare addresses network datagram decode unicast syns
@@ -635,7 +673,8 @@ structure SynSentAfterTickOk {M Bf Rn Rw Ow : Type}
 
 /-- `SynSentRemainder` (TcpLayerTopHandshakeSynSentFolded): the unsent arm
 (named), case e through `arrive_synSent_due` with its tick inputs and the two
-post-tick continuations (`SynSentAfterTickOk`, named), and the quiet split
+post-tick continuations (`SynSentAfterTickOk`, named) and the ticked row's
+Timestamps off (`SynSentStampsOff`, named), and the quiet split
 `arrive_synSent_process` on the carried relation. -/
 theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -671,13 +710,15 @@ theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (afterTick : SynSentAfterTickOk mem laws config key s h now)
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
-    (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk) :
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk)
+    (stampsOff : SynSentStampsOff mem laws config key) :
     SynSentRemainder mem laws config key s l h now := by
   have inputs : SynSentDueInputs mem laws config key s l h now :=
     { tickInputs := tickInputs
       prepareAfter := prepareAfter
       processOwedPos := afterTick.processOwedPos
-      processTakenEmptyQueue := afterTick.processTakenEmptyQueue }
+      processTakenEmptyQueue := afterTick.processTakenEmptyQueue
+      stampsOff := stampsOff }
   have due := arrive_synSent_due H.toRel prepare unsent inputs
   unfold SynSentRemainder
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
@@ -698,6 +739,8 @@ theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
         unicast syns admitted find selected state (Nat.le_of_not_gt sent)
 
 #print axioms send_mss_for_total
+#print axioms stampsOff_of_plus
+#print axioms synSentStampsOff_of_records
 #print axioms arrive_synSent_zeroMss_full
 #print axioms arrive_synSent_process
 #print axioms process_after_tick

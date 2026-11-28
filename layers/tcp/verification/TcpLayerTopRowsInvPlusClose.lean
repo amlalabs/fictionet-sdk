@@ -549,7 +549,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         (by rw [hag, hent, rtoAfter_estimate_snoc _ _ _ _ (fun _ _ h => by cases h)
               (fun _ h => by cases h)])
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
-        (fun t0 ht0 => Or.inl (by rw [hent, lastTextSendAt_snoc_received] at ht0; exact ht0)) }
+        (fun t0 ht0 => Or.inl (by rw [hent, lastTextSendAt_snoc_received] at ht0; exact ht0))
+      karn_after := karnAfter_snoc old.karn_after (fun _ => h4t) (by rw [stay.agreed]) stay.karn
+        stay.send_una stay.send_max hag hent (fun _ _ h => by cases h) }
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
@@ -1210,6 +1212,8 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
       syn_resent_timeout := fun hss => absurd hss (by rw [R.state]; exact conn.State.noConfusion)
       karn_before := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
+      karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
+        rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) R.rtt
         (by rw [hag, rstInc_entries, rtoAfter_estimate_append _ _ _ _
               (fun e he => by
@@ -1706,6 +1710,7 @@ theorem rowRecovery_tw_reopen
     (karnBefore_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
     hrtoEst
     hlastSend
+    (karnAfter_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
 
 /-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window
 and the ECN admission premise before a SYN,ACK carrying ECE is emitted. -/
@@ -2156,6 +2161,8 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
         exact ⟨(fun h => by cases h), fun _ => hdef'⟩
       syn_resent_timeout := fun hss => absurd hss (by rw [htw]; exact conn.State.noConfusion)
       karn_before := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
+        rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
+      karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
       rto_est_sync := hrtoEst
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
