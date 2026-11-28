@@ -271,7 +271,7 @@ theorem ended_and_owed_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
     rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     change TcpProtoSpec.owedStep a (owedReplies a p) (p, .received x) = owedReplies a p
     unfold TcpProtoSpec.owedStep demandedReply
-    simp [hact, hph, hverd]
+    simp [hact, hph, hverd, settleOwed_of_phase]
 
 theorem state_flags_snoc_process_open_nofin (a : Agreed) (p : List Event) (x : Rx)
     (hno_syn : x.seg.header.flags.syn = false)

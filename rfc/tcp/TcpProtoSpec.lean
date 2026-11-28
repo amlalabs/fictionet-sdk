@@ -5738,6 +5738,140 @@ def removeAnsweredRst (s : Segment) : List Reply → Option (List Reply)
     else (removeAnsweredRst s rest).map (.rst orig :: ·)
   | r :: rest => (removeAnsweredRst s rest).map (r :: ·)
 
+/-- The arrival `x`, processed after the log `p`, takes the connection out
+of SYN-RECEIVED into ESTABLISHED: the log is in SYN-RECEIVED and is
+established once `x` is on it, so `x` acknowledged our SYN (§3.10.7.4 fifth
+check). -/
+def entersEstablished (a : Agreed) (p : List Event) (x : Rx) : Bool :=
+  phase a p == .synReceived && established a (p ++ [.received x])
+
+/-- An owed reply once our SYN is acknowledged: a <SYN,ACK> still owed is
+owed as the ACK of the peer's SYN, `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>`
+(§3.10.7.3), with RCV.NXT as `n`; every other reply is unchanged. -/
+def Reply.settled (n : UInt32) : Reply → Reply
+  | .synAck => .ack n
+  | r => r
+
+/-- The owed replies after the arrival `x` enters ESTABLISHED from
+SYN-RECEIVED (`entersEstablished`): the peer has acknowledged our SYN, so a
+<SYN,ACK> still owed (the reply to a crossing SYN not yet sent) is owed as
+the ACK of the peer's SYN (`Reply.settled`, RCV.NXT as `x` found it); the
+other owed replies, and their order, are kept. Otherwise `o` as it is. -/
+def settleOwed (a : Agreed) (p : List Event) (x : Rx) (o : List Reply) : List Reply :=
+  if entersEstablished a p x then o.map (Reply.settled x.d.rcvNxt) else o
+
+theorem map_settled_of_no_synAck (n : UInt32) :
+    ∀ o : List Reply, Reply.synAck ∉ o → o.map (Reply.settled n) = o
+  | [], _ => rfl
+  | r :: rest, h => by
+    have h1 : r ≠ .synAck := by rintro rfl; exact h (by simp)
+    have h2 : Reply.synAck ∉ rest := fun m => h (by simp [m])
+    rw [List.map_cons, map_settled_of_no_synAck n rest h2]
+    cases r with
+    | synAck => exact absurd rfl h1
+    | ack _ | ackData | rst _ => rfl
+
+/-- Outside SYN-RECEIVED nothing is settled. -/
+theorem settleOwed_of_phase {a : Agreed} {p : List Event} (x : Rx) (o : List Reply)
+    (h : phase a p ≠ .synReceived) : settleOwed a p x o = o := by
+  have hne : (phase a p == .synReceived) = false := by
+    cases hp : phase a p <;> simp_all
+  simp [settleOwed, entersEstablished, hne]
+
+/-- Before the peer's SYN is processed nothing is settled. -/
+theorem settleOwed_of_peerSyn_none {a : Agreed} {p : List Event} (x : Rx) (o : List Reply)
+    (h : peerSyn p = none) : settleOwed a p x o = o := by
+  apply settleOwed_of_phase
+  unfold phase established
+  rw [h]
+  simp only [Option.isSome_none, Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+  split <;> simp
+
+theorem settleOwed_of_not_enters {a : Agreed} {p : List Event} {x : Rx} (o : List Reply)
+    (h : entersEstablished a p x = false) : settleOwed a p x o = o := by
+  simp [settleOwed, h]
+
+private theorem sndState_snoc_settle (a : Agreed) (p : List Event) (e : Event) :
+    sndState a (p ++ [e]) = sndStep a (sndState a p) (p, e) := by
+  have aux : ∀ acc l, withPrefixAux acc (l ++ [e]) = withPrefixAux acc l ++ [(acc ++ l, e)] := by
+    intro acc l
+    induction l generalizing acc with
+    | nil => simp [withPrefixAux]
+    | cons x l ih => simp [withPrefixAux, ih, List.append_assoc]
+  simp [sndState, withPrefix, aux]
+
+/-- Only a processed arrival settles: our SYN's acknowledgment latch moves
+only on a processed ACK. -/
+theorem settleOwed_of_not_process {a : Agreed} {p : List Event} {x : Rx} (o : List Reply)
+    (h : x.d.action ≠ .process) : settleOwed a p x o = o := by
+  unfold settleOwed entersEstablished
+  cases hph : (phase a p == .synReceived)
+  · rfl
+  · simp only [beq_iff_eq] at hph
+    have key : established a p = false ∧ (peerSyn p).isSome = true := by
+      unfold phase at hph
+      cases h1 : established a p
+      · cases h2 : (peerSyn p).isSome
+        · simp only [h1, h2, Bool.false_or, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hph
+          split at hph <;> cases hph
+        · exact ⟨rfl, rfl⟩
+      · simp only [h1, Bool.true_or, ↓reduceIte] at hph
+        cases hph
+    have hsa : (sndState a p).synAcked = false := by
+      have := key.1
+      unfold established at this
+      rw [key.2, Bool.true_and] at this
+      exact this
+    have hb : (x.d.action == .process) = false := by simpa using h
+    have hsame : (sndState a (p ++ [.received x])).synAcked = (sndState a p).synAcked := by
+      rw [sndState_snoc_settle]
+      simp only [sndStep, hb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    have hest : established a (p ++ [.received x]) = false := by
+      unfold established
+      rw [hsame, hsa, Bool.and_false]
+    simp [hest]
+
+/-- Before our first SYN no arrival settles an owed reply: our SYN cannot be
+acknowledged yet. -/
+theorem settleOwed_of_ourSyns_nil {a : Agreed} {p : List Event} (x : Rx) (o : List Reply)
+    (h : ourSyns p = []) : settleOwed a p x o = o := by
+  apply settleOwed_of_not_enters
+  have hrx : ourSyns (p ++ [.received x]) = ourSyns p := by
+    unfold ourSyns txs
+    rw [List.filterMap_append]
+    simp [Event.tx?]
+  have hsa := sndState_synAcked_false_of_ourSyns_nil a (p ++ [.received x]) (by rw [hrx]; exact h)
+  simp [entersEstablished, established, hsa]
+
+/-- With no <SYN,ACK> owed, nothing is settled. -/
+theorem settleOwed_of_no_synAck (a : Agreed) (p : List Event) (x : Rx) {o : List Reply}
+    (h : Reply.synAck ∉ o) : settleOwed a p x o = o := by
+  unfold settleOwed
+  split
+  · exact map_settled_of_no_synAck _ o h
+  · rfl
+
+/-- What settling leaves owed: each reply was owed before, or is the ACK an
+owed <SYN,ACK> became. -/
+theorem mem_settleOwed {a : Agreed} {p : List Event} {x : Rx} {l : List Reply} {q : Reply}
+    (h : q ∈ settleOwed a p x l) : q ∈ l ∨ (q = .ack x.d.rcvNxt ∧ Reply.synAck ∈ l) := by
+  unfold settleOwed at h
+  split at h
+  · obtain ⟨q0, hq0, rfl⟩ := List.mem_map.1 h
+    cases q0 with
+    | synAck => exact .inr ⟨rfl, hq0⟩
+    | ack _ | ackData | rst _ => exact .inl hq0
+  · exact .inl h
+
+theorem mem_settleOwed_rst {a : Agreed} {p : List Event} {x : Rx} {l : List Reply} {o : Segment}
+    (h : Reply.rst o ∈ settleOwed a p x l) : Reply.rst o ∈ l := by
+  rcases mem_settleOwed h with h | ⟨h, _⟩
+  · exact h
+  · cases h
+
+@[simp] theorem settleOwed_nil (a : Agreed) (p : List Event) (x : Rx) : settleOwed a p x [] = [] :=
+  settleOwed_of_no_synAck a p x (by simp)
+
 /-- One entry's effect on the owed replies. A sent RST matching any owed
 `.rst orig` via `RstFormOk` answers and removes that `.rst orig` while keeping
 the order of remaining owed replies; otherwise a sent segment discharges the
@@ -5748,15 +5882,18 @@ it: §3.10.7.4 "send a reset, ... all segment queues should be flushed, ...
 enter the CLOSED state", so that reset is the one reply still owed. Likewise,
 a received segment that ends the incarnation (`.reset`, `.toListen`, `.reopen`)
 flushes all queued replies (§3.10.7.4: "All segment queues should be flushed",
-"Enter the CLOSED state, delete the TCB, and return"), just as `.closed` does. -/
+"Enter the CLOSED state, delete the TCB, and return"), just as `.closed` does.
+A processed arrival that enters ESTABLISHED from SYN-RECEIVED turns an owed
+<SYN,ACK> into the ACK of the peer's SYN (`settleOwed`, §3.10.7.4 fifth
+check). -/
 def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Reply :=
   match pe.2 with
   | .received x =>
     if x.d.action == .reset || x.d.action == .toListen || x.d.action == .reopen then []
     else
       match demandedReply a pe.1 x with
-      | some r => if x.d.action == .rstClose then [r] else o ++ [r]
-      | none => o
+      | some r => if x.d.action == .rstClose then [r] else settleOwed a pe.1 x o ++ [r]
+      | none => settleOwed a pe.1 x o
   | .sent x =>
     if x.seg.header.flags.rst then
       match removeAnsweredRst x.seg o with
@@ -7928,6 +8065,22 @@ private def exHole : List Event :=
 #guard consumePositions 3 0xffffffff [0xffffffff, 0, 1] == 2
 #guard remainingWindow 105 (100, 10) == some (105, 5)
 #guard remainingWindow 110 (100, 10) == none
+
+/-- RFC 9293 §3.10.7.3 and §3.10.7.4 fifth check, the crossing run: our
+<SYN> (ISS 1000), the peer's crossing <SYN> without ACK, which owes the
+<SYN,ACK>, then, before it goes out, a bare ACK of ISS+1. The connection is
+ESTABLISHED and owes the ACK of the peer's SYN, no longer the <SYN,ACK>. -/
+private def exCrossSynThenAck : List Event :=
+  [.sent (exTx (exSegment 1000 0 2)),
+   .received (exRx (exSegment 2000 0 2) 0),
+   .received (exRx (exSegment 2001 1001 16) 2001)]
+#guard phase exAgreed (exCrossSynThenAck.take 2) == .synReceived
+#guard owedReplies exAgreed (exCrossSynThenAck.take 2) == [.synAck]
+#guard established exAgreed exCrossSynThenAck
+#guard owedReplies exAgreed exCrossSynThenAck == [.ack 2001]
+-- Without the crossing ACK's establishment (an ACK below ISS+1), the <SYN,ACK> stays owed.
+#guard owedReplies exAgreed ((exCrossSynThenAck.take 2) ++
+  [.received (exRx (exSegment 2001 1000 16) 2001)]) == [.synAck]
 
 private def exFlight : List Event := exOpen ++ [.sent (exTx (exSegment 1001 2001 16 [1, 2, 3, 4]))]
 private def exPartialAck : List Event :=

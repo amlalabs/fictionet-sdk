@@ -1058,6 +1058,7 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
       rw [ResetProgress.owedReplies_append]
       unfold owedStep
       simp only
+      rw [settleOwed_of_ourSyns_nil r _ hn.syns]
       intro hm
       split at hm
       · cases hm
@@ -1090,6 +1091,7 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
       rw [ResetProgress.owedReplies_append]
       unfold owedStep
       simp only [hclrf, Bool.false_eq_true, ↓reduceIte]
+      rw [settleOwed_of_ourSyns_nil r _ hn.syns]
       cases hd : demandedReply a p r with
       | none =>
         simp only
@@ -2258,7 +2260,8 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                 match demandedReply a pre r with
                 | some rep => if r.d.action == .rstClose then [rep] else owedReplies a pre ++ [rep]
                 | none => owedReplies a pre := by
-              rw [owedReplies_snoc]; unfold TcpProtoSpec.owedStep; simp [hend_step]; rfl
+              rw [owedReplies_snoc]; unfold TcpProtoSpec.owedStep; dsimp only
+              rw [settleOwed_of_ourSyns_nil r _ h5]; simp [hend_step]; rfl
             rcases h6 hev_ok.2.1 hpa_pre with ⟨hps0, hall_rst⟩ | ⟨hrc0, _⟩ | ⟨rsts, tail, hall_rst, how0⟩
             · by_cases hact : r.d.action = .process
               · have hsyn_r := isSyn_of_process_of_peerSyn_none hev_ok (by rw [hps0]; simp) hact
