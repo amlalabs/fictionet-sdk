@@ -5,6 +5,7 @@ import TcpProtoSpec.SendStream
 import TcpLayerTopFrameReads
 import TcpLayerTopFrameHost
 import TcpLayerTopCloseHelpers
+import TcpLayerTopRowSack
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoRmiLog`): the endpoint log after an RTO backoff
 
@@ -1083,5 +1084,22 @@ theorem onTime_backoff_of_step {M Bf Rn Rw Ow : Type}
 #print axioms sameStall_append
 #print axioms report_stall_backoff
 #print axioms listenCarried_append
+
+/-- An RTO backoff empties the SACK history (RFC 2018 section 5.1: the
+`.timerExpired` clears it, and the entries after it are no arrival). -/
+theorem sackedBlocks_rtoBackoff {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    sackedBlocksSinceRto a (tr ++ rtoBackoffEntries t cong cr na rep) = [] := by
+  have hq : ∀ e ∈ (backoffRest t cong cr na rep : List (Entry M)), ∀ t', e ≠ .timerExpired t' := by
+    intro e he t' h
+    rcases restKind_of_mem he with ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases h
+  have hr : ∀ e ∈ (backoffRest t cong cr na rep : List (Entry M)), ∀ x m,
+      e = .received x m → x.d.action ≠ .process := by
+    intro e he x m h
+    rcases restKind_of_mem he with ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases h
+  rw [append_backoff_eq, TcpLayerTopRowSack.sackedBlocks_append a _ _ hq hr,
+    TcpLayerTopRowSack.sackedBlocks_timeout]
+
+#print axioms sackedBlocks_rtoBackoff
 
 end TcpLayerTopTimersTickRtoRmiLog

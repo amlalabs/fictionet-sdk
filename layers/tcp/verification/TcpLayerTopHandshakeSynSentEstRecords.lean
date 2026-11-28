@@ -572,12 +572,46 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     · rw [hsc]
       exact oldPath.path_floor fourC ntwC
   -- RowSackCong
-  -- the SYN-SENT history is empty (`NoProc`), so the old board holds no octet
+  -- the SYN-SENT history is empty (`NoProc`), so the old board holds no octet; the
+  -- SYN-ACK adds no block (SACK is not agreed before the peer's SYN), and the
+  -- reactions after it are no arrival
+  have hps : peerSyn (proj (entries inc.log)) = none :=
+    List.find?_eq_none.mpr (fun r hr hp => by
+      simp only [Bool.and_eq_true, beq_iff_eq] at hp
+      exact hnpE r hr hp.2)
+  have hsa : sackAgreed (proj (entries inc.log)) = false := by
+    unfold sackAgreed
+    rw [hps]
+    simp
+  have hsplit : entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg =
+      (entries inc.log ++ [Entry.received x m]) ++
+        TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg := by
+    simp [TcpLayerTopHandshakeEstRxTrace.estBurst, TcpLayerTopHandshakeEstRxTrace.estTail,
+      List.append_assoc]
+  have hnil' : sackedBlocksSinceRto a'
+      (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) = [] := by
+    rw [hsplit, TcpLayerTopRowSack.sackedBlocks_append a' _ _
+      (fun e he t heq => by
+        subst heq
+        cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at he)
+      (fun e he x' m' heq => by
+        subst heq
+        cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at he),
+      sackedBlocksSinceRto_snoc,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.sackedBlocksSinceRto_nil a' hnpE]
+    unfold sackHistStep
+    dsimp only
+    rw [hsa]
+    split
+    · simp
+    · rfl
   have sackA : TcpLayerTopRowSack.RowSackCong lwE after (synAckInc inc a' x m rtt cg urg) :=
-    { sack_board := fun _ => by
-        rw [show after.sacked = c.sacked from h.sacked]
-        exact (oldSack.sack_board fourC).of_nil
-          (TcpLayerTopHandshakeSynSentAgreedCongFns.sackedBlocksSinceRto_nil inc.agreed hnpE) }
+    oldSack.of_hist_nil (fun _ => fourC) (by rw [show after.sacked = c.sacked from h.sacked])
+      (fun _ => TcpLayerTopHandshakeSynSentAgreedCongFns.sackedBlocksSinceRto_nil inc.agreed hnpE)
+      (fun _ => by
+        rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+          TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+        exact hnil')
   exact ⟨recovery, reads, path, sackA⟩
 
 end

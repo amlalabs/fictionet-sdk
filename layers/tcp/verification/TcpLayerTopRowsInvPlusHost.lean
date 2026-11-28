@@ -6876,6 +6876,10 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
     TcpLayerTopRowSack.RowSackCong.of_empty (by change row'.sacked.len.val = 0; rw [hr'_sl]; rfl)
+      (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
+        change sackAgreed inc.proto = false
+        rw [hproto]
+        rfl))
   exact LastRecords.snoc (init := []) ⟨hrec, hreads, hpath, hsack⟩
     (SavedEst.of_not_synReceived (by rw [hrts_st]; simp))
 

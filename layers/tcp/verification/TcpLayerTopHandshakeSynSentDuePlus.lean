@@ -591,6 +591,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
   -- 4. `RowSackCong (runsLaw laws) row1 afterInc`
   have hSack1 : RowSackCong (runsLaw laws) row1 afterInc :=
     RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)
+      (fun _ => by
+        rw [hagreed, hentries]
+        exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-! ## Section 4: Four-branch Phase 4 due-tick dispatch carrying `RowsInvPlus` and `TcpTopInvPlus` -/

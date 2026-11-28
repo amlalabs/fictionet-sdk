@@ -85,6 +85,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   syn_prefix : ∀ pre, pre <+: entries prev.log.dropLast → ∀ o,
     deferredRtoOrigin prev.agreed pre = some o → o.syn = !(sndState prev.agreed (proj pre)).synAcked
   shift_off : sv.agreed.scaling = .Off → sv.agreed.send_shift.val = 0
+  /-- The SACK history of the TIME-WAIT log is empty (SND.UNA = SND.MAX there). -/
+  sack_nil : sackedBlocksSinceRto prev.agreed (entries prev.log.dropLast) = []
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

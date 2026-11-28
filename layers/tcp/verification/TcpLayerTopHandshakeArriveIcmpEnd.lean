@@ -5006,6 +5006,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' hent'
       (fun x hx _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
       (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
+      (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])) (by rw [ha_shape])
 
 set_option maxHeartbeats 600000 in
 theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
