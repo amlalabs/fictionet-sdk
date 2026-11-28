@@ -1,4 +1,3 @@
-import TcpLayerTopAssemblyDischarges
 import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopTimersRetransmit
 
@@ -62,7 +61,6 @@ open TcpLayerTopTimersOfferRowInputs (OfferRowResidual)
 open TcpLayerTopTimersPrepareCompose (prepareStep_of_plus_inputs send_written_urgent_zero_inactive)
 open TcpLayerTopTimersTickRto (retransmit_timeout_spec rtoExpiryCount rtoExpiryCount_of_eligible
   clearLimitedTransmit)
-open TcpLayerTopAssemblyDischarges (tcp_meets_rfc_plus_discharged)
 
 set_option autoImplicit false
 
@@ -455,135 +453,6 @@ theorem prepareStep_of_offerGap_plus
       obtain ⟨cs, hreads, hrows, _, _⟩ := rel.witness
       exact offerRowResidual_of_gap mem hrows slot (offerGap now rel hreads hrows slot))
     rowEmitInputs timerRowUnsent
-
-/-- Top-level `MeetsRfc` composer substituting `OfferRowGap` for
-`OfferRowResidual` in `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus_discharged`. -/
-theorem tcp_meets_rfc_plus_of_offerGap
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀))
-    (icmpArrive : TcpLayerTopPhases.IcmpArrive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (handshakeTransport : TcpLayerTopPhases.HandshakeTransport mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      HasFourTuple row.state →
-      RowMatchesInc (bufLaw ⟨hBuf, hRuns, hRows, hOwed⟩)
-        (runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩) L nm row inc →
-      RowReads row inc)
-    (dataDeferredControl : TcpLayerTopDataArriveDueClose.DataDeferredControl mem
-      ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (dataQuietGoInputs : TcpLayerTopDataArriveQuiet.DataQuietGoInputs)
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
-    (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
-    (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      ∀ i (row : conn.Conn Bf Rn) hasFin,
-        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem ⟨hBuf, hRuns, hRows, hOwed⟩
-          config key s l b i row hasFin →
-        row.state = .Closing →
-        TcpLayerTopCloseArriveClosingDueClose.ClosingDeferredDue row (effNow s now) →
-        TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
-        s.owed_len = Slice.len ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view s.owed) →
-        ∀ proto dg net bytes decoded seg,
-          b = .Upward (.Transport proto dg) →
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          arrive.seg_of decoded (Slice.len bytes) = ok seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = false →
-          (tcpHostForm config.receive_bytes key).controlOnly l
-            (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem
-      ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l)
-    (timerTickRecordResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRecordInputs.TickRecordResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
-        (effNow s now))
-    (timerDeferredHostInputs : ∀ (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
-      (l : List (CallsEv Msg)) (h : List LayerEv),
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l →
-      NotBeforeInv mem ⟨hBuf, hRuns, hRows, hOwed⟩ s cs l →
-      DueInv mem ⟨hBuf, hRuns, hRows, hOwed⟩ s cs l →
-      TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs mem s cs)
-    (timerHeldFuture : TcpLayerTopTimersTickRtoOk.SelectedTickReceipt
-      ⟨hBuf, hRuns, hRows, hOwed⟩ config key
-      (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
-        ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t,
-        TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es))
-    (timerIdleRestart :
-      TcpLayerTopTimersOfferRow.IdleRestartReceipt mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (offerGap : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l →
-      SlotSome mem s i row →
-      OfferRowGap row ((cs (slotRecordId i row)).getLast?) (effNow s now))
-    (timerRowEmitResidual :
-      TcpLayerTopTimersRowEmitInputs.RowEmitResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (at_ : Usize),
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      m.LayerInst.prepare s now = ok (some hd, s') →
-      s'.prepared = .Row at_ →
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s' (l ++ es) h →
-      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s'' (l ++ es ++ es')
-          (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))
-    (records : TcpLayerTopAssemblyDischarges.RecordsPreserved mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
-    ∃ Rel,
-      Rel s₀ [] [] ∧
-      MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-          mem)
-        ({ call := fun s now q => do
-             let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
-             ok ((ans, out'), s')
-           admits := fun _ _ => True } :
-          Api (Tcp M Bf Rn Rw Ow)
-            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-            (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
-        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
-        TcpProtoSpec.HostCalls.tcpReading
-        TcpProtoSpec.maxIpPayload
-        TcpProtoSpec.HostCalls.tcpBack
-        (fun _ _ => True)
-        Rel :=
-  tcp_meets_rfc_plus_discharged mem hBuf hRuns hRows hOwed config arenas key s₀ start
-    icmpArrive handshakeTransport rowReads dataDeferredControl dataQuietGoInputs closeGoInputs
-    peerFinGoInputs closingDueDeferredControl peerFinDeferredControl plusRecords
-    timerTickRecordResidual timerDeferredHostInputs timerHeldFuture timerIdleRestart
-    (by
-      intro _ _ _ now _ _ rel slot
-      obtain ⟨cs, hreads, hrows, _, _⟩ := rel.witness
-      exact offerRowResidual_of_gap mem hrows slot (offerGap now rel hreads hrows slot))
-    timerRowEmitResidual timerRowUnsent records
 
 end MinimalGap
 
@@ -1889,7 +1758,6 @@ end NativeCounterexamples
 #print axioms denied_syn_next_of_post_syn_state
 #print axioms offerRowResidual_of_gap
 #print axioms prepareStep_of_offerGap_plus
-#print axioms tcp_meets_rfc_plus_of_offerGap
 #print axioms rto_gap_obstructed_of_owes
 #print axioms rto_gap_obstructed_of_not_four
 #print axioms seat_reduced_obstructed_of_inv
