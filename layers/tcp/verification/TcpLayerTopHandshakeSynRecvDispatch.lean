@@ -222,6 +222,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (hcrossing : row.incarnation.send_cold.crossing = .Awaited → SynRecvCrossingArm)
     -- The row reads of a row awaiting the crossing SYN,ACK against its last log.
     (hreads : row.incarnation.send_cold.crossing = .Awaited → ∀ inc : Inc Msg,
+      (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopRowReads.RowReads row inc)
     (hchallenge : ∀ inc : Inc Msg,
@@ -365,7 +366,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           hloc_eq hret hbelow_eq hnet_pair htake_arr
           wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hgl hm)
       · -- Marked: `crossing_syn_ack` takes the SYN,ACK's options.
-        exact hcrossing pending F hRel hR hRows hNB hDue hslot hsr hcs_nm hm (hreads pending inc hm)
+        exact hcrossing pending F hRel hR hRows hNB hDue hslot hsr hcs_nm hm (hreads pending inc hgl hm)
           haddr hnet_of hbytes hsyns hce hce_eq
           (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
           wr hrw hU env hseg hrep hopen hce' hgen crossing hfin (hchallenge inc hgl hm)
