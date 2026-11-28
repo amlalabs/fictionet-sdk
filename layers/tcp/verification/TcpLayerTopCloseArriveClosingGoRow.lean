@@ -318,7 +318,7 @@ outside FIN-WAIT-1, CLOSING and LAST-ACK, `arrive_ack_with_sync_total_spec`,
 and the tail keeps a raised `owes` and the deferred bit, `close_tail_any`),
 when text is not yet sent (SND.NXT - SND.UNA below the octets buffered), and
 on a segment outside the window, whose ACK the tail owes (RFC 9293 section
-3.10.7.4, first check). The row stays in CLOSE-WAIT. -/
+3.10.7.4, first check). The row stays in CLOSE-WAIT and keeps its reports. -/
 theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
@@ -338,7 +338,7 @@ theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     c'.state = .CloseWait ∧ c2.state = .CloseWait ∧
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
     (c'.send.next.val - c'.send.una.val < c'.send_buffer.len.val → c'.owes = true) ∧
-    (rxInWin c s = false → c'.owes = true) := by
+    (rxInWin c s = false → c'.owes = true) ∧ c'.reports = c.reports := by
   have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inl hcw
   obtain ⟨-, -, k_st, -, -, -, -, -, k_send, -, -, -, -, -, -, -, -, hshape, -, -, -, -, hdef, -,
     -, -, -, howes, hunsent, hout⟩ :=
@@ -367,23 +367,25 @@ theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ := hin2 hrange
   -- Outside FIN-WAIT-1, CLOSING and LAST-ACK the ACK check keeps the state and `owes`.
-  have hfa2 : c2.state = c.state ∧ c2.owes = c.owes := by
+  have hfa2 : c2.state = c.state ∧ c2.owes = c.owes ∧ c2.reports = c.reports := by
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false) (fun h => ?_) (fun h => ?_)
-    · obtain ⟨-, hs, ho, -⟩ := hfa.1 h
-      exact ⟨hs, ho⟩
-    · obtain ⟨-, hs, ho, -⟩ := (hfa.2 h).2.2.2 (by rw [hcw]; intro h0; cases h0)
+    · obtain ⟨-, hs, ho, -, hr, -⟩ := hfa.1 h
+      exact ⟨hs, ho, hr⟩
+    · obtain ⟨-, hs, ho, -, hr, -⟩ := (hfa.2 h).2.2.2 (by rw [hcw]; intro h0; cases h0)
         (by rw [hcw]; intro h0; cases h0) (by rw [hcw]; intro h0; cases h0)
-      exact ⟨hs, ho⟩
+      exact ⟨hs, ho, hr⟩
   have h2st : c2.state = .CloseWait := hfa2.1.trans hcw
   have hdef' : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hdef, hdef2, h2st]
   have hsb : c'.send_buffer = c2.send_buffer := by rw [hshape]
-  refine ⟨k_st.trans h2st, h2st, ?_, fun hu => hunsent (by rw [← k_send, ← hsb]; exact hu), hout⟩
+  have hrep : c'.reports = c2.reports := by rw [hshape]
+  refine ⟨k_st.trans h2st, h2st, ?_, fun hu => hunsent (by rw [← k_send, ← hsb]; exact hu), hout,
+    hrep.trans hfa2.2.2⟩
   rintro (ho | hd)
-  · exact Or.inl (howes (hfa2.2.trans ho))
+  · exact Or.inl (howes (hfa2.2.1.trans ho))
   · exact Or.inr (by rw [hdef']; exact hd)
 
 #print axioms closeWait_go_ready

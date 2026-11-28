@@ -2460,7 +2460,7 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     peerFin_sent_before_go htr env hmatch0 hft hiss_max hsmb hfinpos hrange.2 hiss' hmax'
       huna' hlen' hes hsnd⟩
 
-private theorem burstEs_react {t : Nat} {optRtt : Option Nat} {optCong : Option CongestionVars}
+theorem burstEs_react {t : Nat} {optRtt : Option Nat} {optCong : Option CongestionVars}
     {emitCwndRed : Bool} {rs : List (Entry Msg)} (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = t) :
     ∀ e ∈ burstEs t optRtt none optCong emitCwndRed ++ rs, ReactEntry e := by
   intro e he

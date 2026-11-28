@@ -1455,9 +1455,11 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hcw_ready : c.state = .CloseWait →
       (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
       (c'.send.next.val - c'.send.una.val < c'.send_buffer.len.val → c'.owes = true) ∧
-      (rxInWin c arv.segment = false → c'.owes = true) := fun hcw =>
-    (TcpLayerTopCloseArriveClosingGoRow.closeWait_go_ready (bufLaw laws) (runsLaw laws) env hcw
-      hrfin hseg hrst hsyn hack hverd hgo hrun).2.2
+      (rxInWin c arv.segment = false → c'.owes = true) := fun hcw => by
+    obtain ⟨-, -, hr, hu, hout, -⟩ :=
+      TcpLayerTopCloseArriveClosingGoRow.closeWait_go_ready (bufLaw laws) (runsLaw laws) env hcw
+        hrfin hseg hrst hsyn hack hverd hgo hrun
+    exact ⟨hr, hu, hout⟩
   have h_rto : c'.send.una.val < c'.send.max.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
     intro hlt
