@@ -248,9 +248,10 @@ pub struct Config {
     pub mtu: usize,
     /// The IPv4 reassembly timeout, in milliseconds: a fixed value (RFC
     /// 1122 section 3.3.2: "There MUST be a reassembly timeout. The
-    /// reassembly timeout value SHOULD be a fixed value ... It is
-    /// recommended that the value lie between 60 seconds and 120
-    /// seconds"). IPv6's is RFC 8200 section 4.5's sixty seconds.
+    /// reassembly timeout value SHOULD be a fixed value"), by default
+    /// Linux's thirty seconds (`ipfrag_time`), which holds memory a set of
+    /// fragments takes half as long as RFC 1122's suggested sixty. IPv6's
+    /// is RFC 8200 section 4.5's sixty seconds, as Linux's.
     pub reassembly_timeout_ms: u64,
     /// When `true`, accept non-local unicast destinations whose longest-prefix
     /// unexpired static route points to one of this host's own addresses.
@@ -258,8 +259,8 @@ pub struct Config {
 }
 
 impl Config {
-    /// No addresses, no routes, a hop limit of 64, the MTU `mtu`, a
-    /// reassembly timeout of sixty seconds, and `any_ip` disabled.
+    /// No addresses, no routes, a hop limit of 64, the MTU `mtu`, an IPv4
+    /// reassembly timeout of thirty seconds, and `any_ip` disabled.
     #[must_use]
     pub const fn new(mtu: usize) -> Self {
         Self {
@@ -267,7 +268,7 @@ impl Config {
             gateway6: 0,
             hop_limit: 64,
             mtu,
-            reassembly_timeout_ms: 60_000,
+            reassembly_timeout_ms: 30_000,
             any_ip: false,
         }
     }

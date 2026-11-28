@@ -376,9 +376,10 @@ fn an_ipv4_reassembly_that_times_out_sends_time_exceeded_if_fragment_zero_came()
     let first = frag4(17, 13, 0, true, 0, &counting(16));
     l.arrive(1000, v4in(&first));
     l.arrive(1000, v4in(&frag4(17, 14, 2, false, 0, &[1; 8])));
-    assert_eq!(l.wake(), 61_000);
-    assert!(drain(&mut l, 60_999).is_empty());
-    let out = drain(&mut l, 61_000);
+    // Linux's ipfrag_time: thirty seconds.
+    assert_eq!(l.wake(), 31_000);
+    assert!(drain(&mut l, 30_999).is_empty());
+    let out = drain(&mut l, 31_000);
     assert_eq!(out.len(), 1, "for the one whose fragment zero came");
     let m = &out[0];
     let h = header4(m).unwrap();
@@ -663,7 +664,7 @@ fn a_fragment_after_the_deadline_never_completes_the_old_datagram() {
         "Time Exceeded for the datagram that timed out"
     );
     assert_eq!((out[0][20], out[0][21]), (11, 1));
-    assert_eq!(l.wake(), 180_000, "the new slot's own deadline");
+    assert_eq!(l.wake(), 150_000, "the new slot's own deadline");
 }
 
 #[test]

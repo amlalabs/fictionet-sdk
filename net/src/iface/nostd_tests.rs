@@ -261,9 +261,9 @@ fn facade_helpers_and_wire_exports() {
     assert_eq!(iface.hardware_addr(), HardwareAddress::Ethernet(mac2));
 
     // Reassembly timeout default (60s) and mutation.
-    assert_eq!(iface.reassembly_timeout(), Duration::from_secs(60));
-    iface.set_reassembly_timeout(Duration::from_secs(30));
     assert_eq!(iface.reassembly_timeout(), Duration::from_secs(30));
+    iface.set_reassembly_timeout(Duration::from_secs(60));
+    assert_eq!(iface.reassembly_timeout(), Duration::from_secs(60));
 
     // IPv4 & IPv6 addresses and source selection.
     let v4_a = Ipv4Address::new(10, 0, 1, 10);
