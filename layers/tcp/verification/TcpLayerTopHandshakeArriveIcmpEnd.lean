@@ -6084,7 +6084,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · unfold listens
                                 rw [lastCallRead]
                               · rw [entriesRead, List.any_append]
-                                exact Bool.or_false _
+                                cases current <;> simp [suffix, congestionTail, Entry.closeCall]
                               · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
                                   reportsOn, diffservNow, ttlNow, openedPassively, lastCallRead, policy, and_self]
                             · change awaitsAt (slotRecordId at_ row)
@@ -6182,7 +6182,10 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             obtain ⟨record, selectedRecord⟩ := recordExists
                             have recordLog : entries next.log = entries incPath.log ++
                                 [.icmp t (tcpErroredOf e), .wire pathEvent, .congestion t record] := by
-                              rw [entriesRead, suffix, selectedRecord]
+                              rw [entriesRead]
+                              change entries incPath.log ++
+                                ([.icmp t (tcpErroredOf e), .wire pathEvent] ++ congestionTail current) = _
+                              rw [selectedRecord]
                               rfl
                             have keeps : TcpLayerTopFrame.Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
