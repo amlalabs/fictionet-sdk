@@ -1,9 +1,10 @@
 //! Restart after idle (RFC 5681 section 4.1) right after an event the
-//! endpoint log counts as a trigger, with nothing logged in between.
+//! endpoint log counts as a trigger, with no other call in between.
 //!
-//! The run behind the IdleRestartStepResidual QUESTION: the last event before
-//! the restart's congestion record is an ICMP Source Quench that the row
-//! discards (RFC 9293 section 3.9.2.2, MUST-55), and the restart lowers cwnd.
+//! The restart is its own record in the endpoint log (`Entry.idleRestart`),
+//! so it answers none of these triggers: an ICMP Source Quench that the row
+//! discards (RFC 9293 section 3.9.2.2, MUST-55), a zero-window timeout that
+//! keeps cwnd, and a repair ACK that sets cwnd to ssthresh.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_interface_datagrams::{Errored, Specific};
