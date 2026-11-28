@@ -1292,6 +1292,13 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           · rfl
           · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
         (congrArg (·.first_handoff) hretrans))
+      (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow
+        (congrArg (·.prev_loss_end) hsendCold)
+        (by
+          rw [hrow1, hr2]
+          rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+          · rfl
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
         (by rw [hsend]; exact Nat.le_of_not_lt hbr.2.2.2.2.1))
       (fun hold => TcpLayerTopRowReads.synRecvLost_of_same hold hstate (by rw [hcong])
@@ -1338,7 +1345,7 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
     (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff)
-    (hsavedTwRec : row.reopen.from_tw = true → ∀ sv pre prev inc,
+    (_hsavedTwRec : row.reopen.from_tw = true → ∀ sv pre prev inc,
       row.reopen.saved = some sv →
       cs (slotRecordId slot row) = pre ++ [prev, inc] →
       SavedTwRecords sv prev row.now.val) :
@@ -1495,7 +1502,7 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
               obtain ⟨_, hcons⟩ := List.append_inj' (hL.symm.trans hcs0) rfl
               obtain rfl := (List.cons.inj hcons).1
               exact rowRecords_restore_time_wait (mem := mem) (laws := laws) hbody0 savedEst
-                (hsavedTwRec hsaved.1 sv pre prev inc hsv hL) hsr hsaved.1 hsv hL
+                ((hRec slot row hslot).saved hsr hsaved.1 sv pre prev inc hsv hL).2 hsr hsaved.1 hsv hL
                 (by rw [hnowR1]; exact hle_now) hrow1Eq
             have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
@@ -2388,7 +2395,7 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
           have notTimeWait : row.state ≠ .TimeWait := by rw [hsr]; intro eq; cases eq
           let events := [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row)
             (endsToPair row.ends) (.ecnHoldReleased s0.clock.val)]
-          obtain ⟨out, _, kept, atNow, _, timed, cs', reads', rows', nb', due', _, recStep, _, _, _⟩ :=
+          obtain ⟨out, _, kept, atNow, _, timed, ⟨cs', reads', rows', nb', due', _, recStep⟩, -, -, -⟩ :=
             TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last
               hRel hR hRows hNB hDue rfl hslot hmut hheld hdd notTimeWait hrun_bumped htick
           have records : RowsInvPlus mem laws config key after cs' (l ++ events) :=
@@ -2528,7 +2535,7 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
       fun _ h0 => absurd h0 List.not_mem_nil,
       fun hr => by simpa only [List.append_nil] using hr,
       fun _ => ⟨closedFalse, rfl, frame.clock, row1, currentSlot, state',
-        now', send', hendsEq, quiet, far'⟩, fun _ => rfl⟩
+        now', send', hendsEq, quiet, far'⟩, fun branch => (hret branch.1.1.2.2.2.1).elim⟩
 
 /-! ## Section 6: Specialized `TickRecordInputs` producers for sent `SYN-RECEIVED` rows -/
 
