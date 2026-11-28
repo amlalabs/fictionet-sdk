@@ -643,7 +643,7 @@ theorem timer_row_unsent_plus_of_minimal
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
-  obtain ⟨hsrcPort, hdstPort, hrst_bit⟩ :=
+  obtain ⟨hsrcPort, hdstPort, hrst_bit, _⟩ :=
     emit_ports_from_pair
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
