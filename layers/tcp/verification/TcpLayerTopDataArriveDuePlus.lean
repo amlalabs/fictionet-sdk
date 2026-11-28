@@ -360,6 +360,7 @@ private theorem rowRecords_open_calm_tick
           shift_off := shiftOff_of_agreed old.2.1.shift_off stEq agEq
           closing_no_text := closingNoText_of_openData (stEq ▸ openRow)
           syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr
+          syn_recv_lost := synRecvLost_of_not_synRecv hnotSr
           reopened_settled := reopenedSettled_of_not_synRecv hnotSr
           fin_ack_owed := finAckOwed_of_tail (r2 := rowI) old.2.1.fin_ack_owed
             (by rw [hrow1]) r2stEq (by rw [hrow1]) r2finEq r2ackEq r2owedEq hack_s
@@ -657,6 +658,7 @@ private theorem rowRecords_open_rto_backoff
         (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss howed_mono huna
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
+      syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -836,6 +838,7 @@ private theorem rowRecords_open_ecn_release
         shift_off := shiftOff_of_agreed old.2.1.shift_off hst1 hag1
         closing_no_text := closingNoText_of_openData (hst1 ▸ openRow)
         syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
+        syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
         reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
         fin_ack_owed := finAckOwed_of_tail old.2.1.fin_ack_owed
           (by rw [hrow1]) (by rw [hr2eq]; exact stEq) (by rw [hrow1]) (by rw [hr2eq]; exact rfinEq)
@@ -1470,6 +1473,7 @@ private theorem rowRecords_open_deferred_backoff
         (fun h => by rw [hagreed, hproto] at h; exact h) hmax1 hiss1 hwf.ack_owed_mono huna1
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
+      syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna) }
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)

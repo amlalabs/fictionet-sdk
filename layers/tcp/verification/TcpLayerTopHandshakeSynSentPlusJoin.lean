@@ -3122,10 +3122,21 @@ private theorem crossing_row_reads_unsent {B E : Type}
       synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
       seat_reads := fun _ _ => ?_
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
-        ⟨opened.1, by rw [opened.2]; intro h; cases h,
-          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero⟩
+        ⟨opened.1, by rw [opened.2.1]; intro h; cases h,
+          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1⟩
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max
-        (by rw [una, maxRead, unaIss, maxIss]) }
+        (by rw [una, maxRead, unaIss, maxIss])
+      syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_fresh
+        (by simp [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto,
+          TcpLayerTopDataRfcRx.ourSyns_snoc_received, noSyns])
+        (by
+          rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
+          cases hl : synLost (inc.proto ++ [.received x])
+          · rfl
+          · have many := TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc
+              (fun s hs => by rw [noSyns] at hs; cases hs) hl
+            rw [noSyns] at many
+            simp at many) }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8
