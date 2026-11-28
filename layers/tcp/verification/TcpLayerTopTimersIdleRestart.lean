@@ -3968,6 +3968,30 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
       exact hPlus.2 j r' hslot0
   exact ⟨esIdle, cs', hRel', hR', ⟨hRows', hrecInv'⟩, hnb', hdue', hAt, hOnTime⟩
 
+/-- Minimal `IdleRestartStepResidual` hypothesis on the `PLAN_AGAIN` (`plan.text > 0`)
+branch under `RowsInvPlus` (`smssCap` is discharged unconditionally). -/
+def IdleRestartPlusResidual {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+  ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row restarted : conn.Conn Bf Rn} {plan : output.Plan} {now : U64}
+    {inc : Inc Msg},
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l →
+    SlotSome mem s i row →
+    output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) →
+    plan.text > 0#u64 →
+    output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow s now) =
+        ok (true, restarted) →
+    (cs (slotRecordId i row)).getLast? = some inc →
+    IdleRestartStepResidual inc.agreed (entries inc.log)
+
 end ReceiptAndPlus
 
 #print axioms plan_text_pos_open_state
