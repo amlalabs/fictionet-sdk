@@ -20,7 +20,7 @@ and `TcpLayerTopTimersSendEndpoint.SentEndpointObl` across all emitted row segme
      (`receiveState a (p ++ [.sent tx]) = receiveState a p`) unconditionally across all
      8 send kinds (initial SYN, SYN-ACK, pure ACK, keep-alive, fresh data, retransmit,
      FIN, ZWP).
-   * `outgoing_ports_and_rst_bit`, `write_ports_rst_and_data`, `emit_ports_from_pair`:
+   * `outgoing_ports_and_flags`, `write_ports_rst_and_data`, `emit_ports_from_pair`:
      read back `seg.header.srcPort = inc.pair.localSocket.port`,
      `seg.header.dstPort = inc.pair.remoteSocket.port`,
      `seg.header.flags.rst = s'.built.plan.flags.val.testBit 2`, and the exact ring-buffer
@@ -195,9 +195,9 @@ theorem emitSendLocal_window_nonSyn {B E : Type} (a : Agreed) (p : List Event)
       seg.header.window.toNat := Nat.mul_div_cancel _ hpos
   exact ⟨hdiv, by omega⟩
 
-/-- `output.Conn.outgoing` preserves the row's local and remote ports and bit 2 (`RST`)
+/-- `output.Conn.outgoing` preserves the row's local and remote ports and the RST and ACK bits
 of `pl.flags`. -/
-theorem outgoing_ports_and_rst_bit {B E : Type}
+theorem outgoing_ports_and_flags {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan) (win : U16)
@@ -205,10 +205,13 @@ theorem outgoing_ports_and_rst_bit {B E : Type}
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
     o.source_port = c.incarnation.ends.local_port ∧
     o.destination_port = c.incarnation.ends.remote_port ∧
-    o.flags.val.testBit 2 = pl.flags.val.testBit 2 := by
-  have hece : arrive.ECE.val.testBit 2 = false := by simp only [arrive.ECE]; decide
-  have hcwr : arrive.CWR.val.testBit 2 = false := by simp only [arrive.CWR]; decide
-  have hurg : arrive.URG.val.testBit 2 = false := by simp only [arrive.URG]; decide
+    ∀ bit, bit = 2 ∨ bit = 4 → o.flags.val.testBit bit = pl.flags.val.testBit bit := by
+  have hece (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.ECE.val.testBit bit = false := by
+    rcases hbit with rfl | rfl <;> decide
+  have hcwr (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.CWR.val.testBit bit = false := by
+    rcases hbit with rfl | rfl <;> decide
+  have hurg (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.URG.val.testBit bit = false := by
+    rcases hbit with rfl | rfl <;> decide
   unfold output.Conn.outgoing at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
@@ -221,38 +224,40 @@ theorem outgoing_ports_and_rst_bit {B E : Type}
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, fl0⟩, hfl0, h⟩ := bind_ok_inv h
-  have hfl0_b : fl0.val.testBit 2 = pl.flags.val.testBit 2 := by
-    have hececwr : (arrive.ECE ||| arrive.CWR).val.testBit 2 = false := by
-      rw [UScalar.val_or, Nat.testBit_or, hece, hcwr]; rfl
+  have hfl0_b (bit : Nat) (hbit : bit = 2 ∨ bit = 4) :
+      fl0.val.testBit bit = pl.flags.val.testBit bit := by
+    have hececwr : (arrive.ECE ||| arrive.CWR).val.testBit bit = false := by
+      rw [UScalar.val_or, Nat.testBit_or, hece bit hbit, hcwr bit hbit]; rfl
     split at hfl0
     · obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
       split at hi3
-      · rw [← ok_inj hi3]; exact TcpLayerSegmentOut.or_preserves_bit _ _ 2 hececwr
+      · rw [← ok_inj hi3]; exact TcpLayerSegmentOut.or_preserves_bit _ _ bit hececwr
       · split at hi3
-        · rw [← ok_inj hi3]; exact TcpLayerSegmentOut.or_preserves_bit _ _ 2 hece
+        · rw [← ok_inj hi3]; exact TcpLayerSegmentOut.or_preserves_bit _ _ bit (hece bit hbit)
         · rw [← ok_inj hi3]
     · split at hfl0
       · obtain ⟨fl_a, hfla, hfl0⟩ := bind_ok_inv hfl0
-        have hfla_b : fl_a.val.testBit 2 = pl.flags.val.testBit 2 := by
+        have hfla_b : fl_a.val.testBit bit = pl.flags.val.testBit bit := by
           split at hfla
-          · rw [← ok_inj hfla]; exact TcpLayerSegmentOut.or_preserves_bit _ _ 2 hece
+          · rw [← ok_inj hfla]; exact TcpLayerSegmentOut.or_preserves_bit _ _ bit (hece bit hbit)
           · rw [← ok_inj hfla]
         obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
         obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
         split at hi3
-        · rw [← ok_inj hi3, TcpLayerSegmentOut.or_preserves_bit _ _ 2 hcwr, hfla_b]
+        · rw [← ok_inj hi3, TcpLayerSegmentOut.or_preserves_bit _ _ bit (hcwr bit hbit), hfla_b]
         · rw [← ok_inj hi3, hfla_b]
       · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0); rfl
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨fl1, _⟩, hfl1, h⟩ := bind_ok_inv h
-  have hfl1_b : fl1.val.testBit 2 = pl.flags.val.testBit 2 := by
+  have hfl1_b (bit : Nat) (hbit : bit = 2 ∨ bit = 4) :
+      fl1.val.testBit bit = pl.flags.val.testBit bit := by
     split at hfl1
     · obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
       obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
       obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1)
-      rw [TcpLayerSegmentOut.or_preserves_bit _ _ 2 hurg, hfl0_b]
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1); exact hfl0_b
+      rw [TcpLayerSegmentOut.or_preserves_bit _ _ bit (hurg bit hbit), hfl0_b bit hbit]
+    · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1); exact hfl0_b bit hbit
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   rw [← ok_inj h, hc1_eq]
@@ -514,6 +519,7 @@ theorem write_ports_rst_and_data {B E : Type}
     seg.header.srcPort = UInt16.ofNat c.ends.local_port.val ∧
     seg.header.dstPort = UInt16.ofNat c.ends.remote_port.val ∧
     seg.header.flags.rst = b.plan.flags.val.testBit 2 ∧
+    seg.header.flags.ack = b.plan.flags.val.testBit 4 ∧
     (b.plan.flags.val.testBit 1 = true → seg.header.window = UInt16.ofNat b.window.val) ∧
     ∃ st, iR.as_ref c.send_buffer.storage = ok st ∧
       seg.data = tcpOcts (((st.val ++ st.val).drop
@@ -575,7 +581,7 @@ theorem write_ports_rst_and_data {B E : Type}
     unfold output.Conn.begin_syn at hbeg
     obtain ⟨o, ho, hbeg⟩ := bind_ok_inv hbeg
     simp only [lift, bind_ok] at hbeg
-    obtain ⟨osrc, odst, orst⟩ := outgoing_ports_and_rst_bit iR iM eR eM c b.plan b.window o ho
+    obtain ⟨osrc, odst, oflags⟩ := outgoing_ports_and_flags iR iM eR eM c b.plan b.window o ho
     have hemp : ((Std.Array.empty U8).to_slice).val = [] := by simp [Std.Array.empty]
     obtain ⟨r0, hr0, hp0⟩ := ok_of_spec (TcpSegmentRfc.begin_spec c.ends.network o
       (Std.Array.empty U8).to_slice s1' text)
@@ -589,12 +595,15 @@ theorem write_ports_rst_and_data {B E : Type}
     have hseg_eq : seg = TcpProtoSpec.WireRoundTrip.sent (rowNet c.ends.network) s :=
       Except.ok.inj (hencs.1.symm.trans hencs_s.1)
     subst hseg_eq
-    refine ⟨?_, ?_, ?_, ?_, st, hst, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, st, hst, ?_⟩
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hsp, osrc]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hdp, odst]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
         TcpProtoSpec.Flags.ofNat]
-      exact orst
+      exact oflags 2 (Or.inl rfl)
+    · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
+        TcpProtoSpec.Flags.ofNat]
+      exact oflags 4 (Or.inr rfl)
     · intro _
       rw [(TcpProtoSpec.WireRoundTrip.sent_same _ s).2.2.2.2.2.2.2.1, hwin,
         outgoing_window iR iM eR eM c b.plan b.window o ho]
@@ -654,9 +663,11 @@ theorem write_ports_rst_and_data {B E : Type}
     have hseg_eq : seg = TcpProtoSpec.WireRoundTrip.sent (rowNet c.ends.network) s :=
       Except.ok.inj (hencs.1.symm.trans hencs_s.1)
     subst hseg_eq
-    refine ⟨?_, ?_, ?_, fun hbit => (hnoSyn hbit).elim, st, hst, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, fun hbit => (hnoSyn hbit).elim, st, hst, ?_⟩
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hsp]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hdp]
+    · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
+        TcpProtoSpec.Flags.ofNat]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
         TcpProtoSpec.Flags.ofNat]
     · simp only [TcpProtoSpec.WireRoundTrip.sent]
@@ -687,11 +698,12 @@ theorem emit_ports_from_pair {B E : Type}
     (hencs : TcpProtoSpec.Encodes (rowNet c.ends.network) seg (tcpOcts out'.val)) :
     seg.header.srcPort = pair.localSocket.port ∧
     seg.header.dstPort = pair.remoteSocket.port ∧
-    seg.header.flags.rst = b.plan.flags.val.testBit 2 := by
-  obtain ⟨hsrc, hdst, hrst, _⟩ :=
+    seg.header.flags.rst = b.plan.flags.val.testBit 2 ∧
+    seg.header.flags.ack = b.plan.flags.val.testBit 4 := by
+  obtain ⟨hsrc, hdst, hrst, hack, _⟩ :=
     write_ports_rst_and_data iR iM eR eM c b len out out' seg ready hspan hbuf hwr hencs
   rw [← hpair]
-  cases c.ends.network <;> simp [endsToPair, hsrc, hdst, hrst]
+  cases c.ends.network <;> simp [endsToPair, hsrc, hdst, hrst, hack]
 
 /-- `output.Conn.build` keeps the window `window_field` computes for the plan's flags. -/
 theorem build_window {B E : Type}
@@ -772,7 +784,7 @@ theorem emit_syn_window {B E : Type}
     (hsyn : b.plan.flags.val.testBit 1 = true)
     (hring : RingWf lw c.recv_buffer) (hempty : c.recv_buffer.len.val = 0) :
     seg.header.window.toNat = min (lw.view c.recv_buffer.storage).length 65535 := by
-  obtain ⟨-, -, -, hwin, -⟩ :=
+  obtain ⟨-, -, -, -, hwin, -⟩ :=
     write_ports_rst_and_data iR iM eR eM c b len out out' seg ready hspan hbuf hwr hencs
   have hw := window_field_syn iR iM eR eM lw c b.plan.flags b.window hsyn hring hempty
     (build_window iR iM eR eM c b.plan b ready.built_ok)
@@ -1542,7 +1554,7 @@ theorem rowEmitInputs_of_residual {M Bf Rn Rw Ow : Type}
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
-  obtain ⟨hsrcPort, hdstPort, hrst_bit⟩ :=
+  obtain ⟨hsrcPort, hdstPort, hrst_bit, _⟩ :=
     emit_ports_from_pair mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1663,7 +1675,7 @@ end ResidualAndAssembly
 #print axioms emitSendLocal_receiveState_snoc
 #print axioms emitSendLocal_window_syn
 #print axioms emitSendLocal_window_nonSyn
-#print axioms outgoing_ports_and_rst_bit
+#print axioms outgoing_ports_and_flags
 #print axioms write_ports_rst_and_data
 #print axioms emit_ports_from_pair
 #print axioms outgoing_window
