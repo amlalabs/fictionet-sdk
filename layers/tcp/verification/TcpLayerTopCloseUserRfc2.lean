@@ -881,7 +881,10 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
   -- LossDetectedOk
   · exact forall_prefixes_snoc hLossDet trivial
   -- SynRequiresOpenOk
-  · exact forall_prefixes_snoc hSynReq trivial
+  · apply forall_prefixes_snoc hSynReq
+    intro initial
+    rw [his_false] at initial
+    cases initial
   -- UserTimeoutOk
   · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
