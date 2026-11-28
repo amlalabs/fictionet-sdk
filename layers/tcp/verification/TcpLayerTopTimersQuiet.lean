@@ -2374,11 +2374,14 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (PLAN_AGAIN, after, result)) :
     ∃ selected,
-      (selected = row ∨ ∃ start sendCold,
+      ((selected = row ∧ user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false) ∨ ∃ start sendCold,
         (row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) ∧
         selected = { row with
           incarnation.send := { row.incarnation.send with
             iss := start, una := start, next := start, max := start, wl2 := start },
+          incarnation.congestion := { row.incarnation.congestion with recover := start },
           incarnation.isn := .Seated, incarnation.send_cold := sendCold }) ∧
       output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -2396,16 +2399,20 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
   unfold plan_row at run
   obtain ⟨seat, unsent, run⟩ := bind_ok_inv run
   obtain ⟨selected, selection, run⟩ := bind_ok_inv run
-  have selectedFrame : selected = row ∨ ∃ start sendCold,
+  have selectedFrame : (selected = row ∧ user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false) ∨
+      ∃ start sendCold,
       (row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) ∧
       selected = { row with
         incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
+        incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := .Seated, incarnation.send_cold := sendCold } := by
     cases seat with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at selection
-      exact Or.inl (ok_inj selection).symm
+      exact Or.inl ⟨(ok_inj selection).symm, unsent⟩
     | true =>
       simp only [↓reduceIte] at selection
       rw [TcpLayerTopTimersEmitRow.syn_unsent_spec] at unsent
@@ -2504,7 +2511,7 @@ theorem plan_row_idle_guard (row after : conn.Conn Bf Rn) (key : Array U8 32#usi
     plan_row_retry_source mem row after key built result now run
   have clocks : selected.incarnation.last_send = row.incarnation.last_send ∧
       selected.incarnation.rtt = row.incarnation.rtt := by
-    rcases seated with rfl | ⟨_, _, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
+    rcases seated with ⟨rfl, -⟩ | ⟨_, _, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
   rw [clocks.1] at idleRun
   have before : idle.val = now.val - row.incarnation.last_send.val := sub0_val idleRun
   have strict : rto.val < idle.val := due
@@ -2528,7 +2535,7 @@ private theorem plan_row_retry_facts (eff now : U64) (row after : conn.Conn Bf R
       (TickedQuiet mem eff row → TickedQuiet mem eff after) := by
   obtain ⟨selected, seated, retry, _⟩ := plan_row_retry_source mem row after key built result now run
   obtain ⟨cwnd, cc, limit, frame, window, cap, reduced⟩ := idle_retry_frame mem selected after now retry
-  rcases seated with rfl | ⟨start, sendCold, synState, rfl⟩
+  rcases seated with ⟨rfl, -⟩ | ⟨start, sendCold, synState, rfl⟩
   · rw [frame]
     exact ⟨limit, window, rfl, rfl, cap, reduced, fun quiet => quiet⟩
   · rw [frame]
@@ -3244,10 +3251,31 @@ private theorem offer_none_owed
     · simp only [hwfar, ↓reduceIte] at h
       exact offerTail_none_owed mem hRows s s1 at_ now row back0 h
 
+/-- A retry leaves no initial `<SYN>` unsent: the first planner seated it or
+had none to seat. -/
+private theorem plan_row_again_seated (row after : conn.Conn Bf Rn) (key : Array U8 32#usize)
+    (built result : output.Built) (now : U64)
+    (run : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (PLAN_AGAIN, after, result)) :
+    user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst after = ok false := by
+  obtain ⟨selected, seated, retry, _⟩ := plan_row_retry_source mem row after key built result now run
+  obtain ⟨cwnd, cc, limit, frame, _, _, _⟩ := idle_retry_frame mem selected after now retry
+  rw [frame, TcpLayerTopTimersEmitRow.syn_unsent_spec]
+  rcases seated with ⟨rfl, unsent⟩ | ⟨start, sendCold, _, rfl⟩
+  · rw [TcpLayerTopTimersEmitRow.syn_unsent_spec] at unsent
+    exact unsent
+  · simp
+
 private def PlanRowRetains (after row : conn.Conn Bf Rn) (code : U8) : Prop :=
   after.incarnation.ecn = row.incarnation.ecn ∧
     after.incarnation.cold_mask = row.incarnation.cold_mask ∧
-    (code ≠ PLAN_AGAIN → after.incarnation.congestion = row.incarnation.congestion)
+    (code ≠ PLAN_AGAIN → user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false →
+      after.incarnation.congestion = row.incarnation.congestion)
 
 private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
     (key : Array U8 32#usize) (built built' : output.Built) (now : U64) (res : U8)
@@ -3256,7 +3284,7 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
     PlanRowRetains row3 row res := by
   unfold plan_row at hplan
-  obtain ⟨bsyn, _, hplan⟩ := bind_ok_inv hplan
+  obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row_p, hrow_p, hplan⟩ := bind_ok_inv hplan
   have hcmp : PlanRowRetains row_p row res := by
     split at hrow_p
@@ -3264,9 +3292,11 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
         TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ row key now
       obtain rfl := ok_inj (seatedRun.symm.trans hrow_p)
       rw [seatedEq]
-      exact ⟨rfl, rfl, fun _ => rfl⟩
+      refine ⟨rfl, rfl, fun _ unsent => ?_⟩
+      cases ok_inj (hbsyn.symm.trans unsent)
+      contradiction
     · obtain rfl := ok_inj hrow_p
-      exact ⟨rfl, rfl, fun _ => rfl⟩
+      exact ⟨rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨p, _, hplan⟩ := bind_ok_inv hplan
   cases p with
   | Segment plan =>
@@ -3297,7 +3327,7 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
           idle_plan_frame mem row_p planned now again restart
         have hcmpPlanned : PlanRowRetains planned row res := by
           rw [frame]
-          refine ⟨hcmp.1, hcmp.2.1, fun noRepeat => ?_⟩
+          refine ⟨hcmp.1, hcmp.2.1, fun noRepeat unsent => ?_⟩
           by_cases retry : again = true
           · rw [ite_eq_left retry] at hplan
             exact (noRepeat (Prod.mk.inj (ok_inj hplan)).1.symm).elim
@@ -3307,7 +3337,7 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
             have retained : cwnd = row_p.incarnation.congestion.cwnd :=
               UScalar.eq_of_val_eq (by omega)
             rw [retained]
-            exact hcmp.2.2 noRepeat
+            exact hcmp.2.2 noRepeat unsent
         by_cases retry : again = true
         case' neg => rw [ite_eq_right retry] at hplan
         case' pos =>
@@ -3422,6 +3452,7 @@ theorem plan_row_idle_record_readback (now : U64) (row restarted after : conn.Co
   have firstFrame := plan_row_readback mem row restarted key built retryBuilt now PLAN_AGAIN first
   have finalFrame := plan_row_readback mem restarted after key retryBuilt finalBuilt now flags second
   have congestion := finalFrame.2.2 final
+    (plan_row_again_seated mem row restarted key built retryBuilt now first)
   refine ⟨final, finalFrame.1.trans firstFrame.1, congestion, ?_⟩
   rw [congestion]
   exact ⟨mss, threshold, reduced, atLimit.trans (by
