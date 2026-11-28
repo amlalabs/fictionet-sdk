@@ -2482,7 +2482,10 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
           (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)
           ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
-        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1]; exact howe)
+        have listenZero : TcpLayerTopCloseSpec.resetTimestampValue row1 = 0#u32 := by
+          unfold TcpLayerTopCloseSpec.resetTimestampValue
+          rw [show row1.incarnation.state = .Listen from hlis]
+        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1, listenZero]; exact howe)
       have harr := htake_arr (.Row at_) s2 htake_ok
       have hitem_pair : endsToPair item.ends = arr.pair := by
         rw [hitem_ends, hpair_eq]

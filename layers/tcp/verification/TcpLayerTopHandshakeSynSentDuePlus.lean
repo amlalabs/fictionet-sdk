@@ -224,7 +224,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
         rfl rfl st)
-      rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+      rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
@@ -232,7 +232,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl st)
-        rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+        rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
         rfl rfl rfl rfl
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
@@ -479,6 +479,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun _ => TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn_false)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
+      (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -831,6 +832,8 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
               cases x <;> simp [TcpLayerTopTimersTickCloseLog.closeEv] at same)).2.2
         have hnowEq : row1.now = s0.clock := fields.clock_eq
         have hendsEq : row1.ends = row.ends := keptParts .ends (by decide)
+        have hstampEq : row1.agreed.stamps = row.agreed.stamps :=
+          congrArg (·.stamps) (keptParts .agreed (by decide))
         have hsent1 : row1.send.iss.val < row1.send.max.val := by
           have hissEq : row1.send.iss = row.send.iss := keptParts .sendIss (by decide)
           have hmaxEq : row1.send.max = row.send.max := keptParts .sendMax (by decide)
@@ -883,7 +886,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
             ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
         exact ⟨false, installed, row1, evs, records, hselectedTick, hframe, currentSlot,
           hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime',
-          .synSent row1 hstSs hnowEq hsent1 hendsEq hnotWake hnotFar⟩
+          .synSent row1 hstSs hnowEq hsent1 hendsEq hstampEq hnotWake hnotFar⟩
     · -- Branch 4: Calm tick (stays `.SynSent`, logs `[]`).
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm
           { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
@@ -962,6 +965,9 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
           (fun old => by
             rw [recordId_of_generation hgenEq]
             exact lastRecords_synSent_calm_tick old hss hstSs hle_now hk hack_s hrow1_tail)
+      have hstampEq : row1.agreed.stamps = row.agreed.stamps := by
+        rw [hrow1_tail]
+        exact TcpLayerTopHandshakeSynSentDue.idleKept_stamps hk
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by
@@ -1012,7 +1018,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
         by simpa only [List.append_nil] using due',
         fun _ h0 => absurd h0 List.not_mem_nil,
         fun hr => by simpa only [List.append_nil] using hr,
-        .synSent row1 hstSs hnowEq hsent1 hendsEq hnotWake hnotFar⟩
+        .synSent row1 hstSs hnowEq hsent1 hendsEq hstampEq hnotWake hnotFar⟩
 
 /-! ## Section 5: `SynSentDuePlusInputs`, `arrive_synSent_due_sent_plus`, `synSent_due_arrive_plus`, and `synSentRemainder_of_plus` -/
 
@@ -1320,7 +1326,7 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
       (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0Rows
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hRel_after hAt hOT hpublic
-  | synSent _ hss1 hnowEq hsent1 hends hnotWake hnotFar =>
+  | synSent _ hss1 hnowEq hsent1 hends _ hnotWake hnotFar =>
     have hfour_ss1 : HasFourTuple current.state := by rw [hss1]; trivial
     have hfind_after := find_for_after_same_ends hRows_after hslot_s0 hfour_s hslot_after hfour_ss1
       hends hfind_s0
@@ -1347,10 +1353,14 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
         ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec,
           hsy, hign, hfind_after, hslot_after, rfl⟩
       obtain ⟨action, outcomeQuiet⟩ := quiet.2.2
+      obtain ⟨record, last, _, _⟩ :=
+        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows_after hslot_after hfour_ss1
+      have stampsOff : current.agreed.stamps = .Off :=
+        (((afterRowsPlus.2 slot current hslot_after).last record last).2.1.syn_sent hss1).stamps_off
       have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
-        refine arrive_synSent_quiet_taken (outcome := action) hRel_after htarg_after hss1 hsent1
-          (by rw [hclkAfter]; exact hnotWake) ?_
+        refine arrive_synSent_quiet_taken_of_stamps_off (outcome := action)
+          hRel_after htarg_after hss1 hsent1 (by rw [hclkAfter]; exact hnotWake) ?_ stampsOff
         intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
         have sameDatagram : dg' = dg := by cases transport; rfl
         subst dg'

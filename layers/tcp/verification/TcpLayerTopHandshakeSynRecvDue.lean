@@ -863,11 +863,11 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
         (do
           let (o, row_mut_back) ←
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after1.rows slot
-          let (t, reply, reported, rst_tos, rst_hop, relisten) ←
+          let (t, reply, reported, rst_tos, rst_hop, rst_ts_val, relisten) ←
             match o with
             | none =>
               let t1 := row_mut_back none
-              ok (t1, arrive.Reply.None, false, 0#u8, none, false)
+              ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32, false)
             | some row =>
               let (st, was_syn_recv) ←
                 match row.incarnation.state with
@@ -903,8 +903,8 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
                 | conn.State.Closing => ok (conn.State.Closing, false)
                 | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              let (s2, tos, hop) ←
-                if b2 then ok (row1.settings, 0#u8, none)
+              let (s2, tos, hop, ts_val) ←
+                if b2 then ok (row1.settings, 0#u8, none, 0#u32)
                 else do
                   let i2 ← conn.Conn.tx_tos
                     mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -912,7 +912,13 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
                     mem.coreconvertAsRefSelf_RunsSliceRunInst
                     mem.coreconvertAsMutSelf_RunsSliceRunInst
                     row1 0#u64 0#u64 arrive.RST
-                  ok (row1.settings, i2, row1.settings.hop_limit)
+                  let i3 ← conn.Conn.reset_tsval
+                    mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                    mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                    mem.coreconvertAsRefSelf_RunsSliceRunInst
+                    mem.coreconvertAsMutSelf_RunsSliceRunInst
+                    row1
+                  ok (row1.settings, i2, row1.settings.hop_limit, i3)
               let b3 ←
                 match st1 with
                 | conn.State.Closed => ok false
@@ -927,7 +933,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
                 | conn.State.LastAck => ok false
                 | conn.State.TimeWait => ok false
               let t1 := row_mut_back (some { row1 with settings := s2 })
-              ok (t1, r1, row1.reports.pending, tos, hop, was_syn_recv && b3)
+              ok (t1, r1, row1.reports.pending, tos, hop, ts_val, was_syn_recv && b3)
           let self3 ←
             if relisten then do
               let (_, self4) ← Tcp.settle_listen mem { after1 with rows := t } slot
@@ -944,17 +950,17 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
           if b2 then ok (Arrived.Row slot, self4)
           else do
             let ends ← ends_of net decoded.fields.source_port decoded.fields.destination_port
-            let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop p_ts 0#u32 e_ts
+            let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop p_ts rst_ts_val e_ts
             ok (Arrived.Row slot, self5)) = ok (res, final_after) →
         ∃ final_s0,
           (do
             let (o, row_mut_back) ←
               mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after.rows slot
-            let (t, reply, reported, rst_tos, rst_hop, relisten) ←
+            let (t, reply, reported, rst_tos, rst_hop, rst_ts_val, relisten) ←
               match o with
               | none =>
                 let t1 := row_mut_back none
-                ok (t1, arrive.Reply.None, false, 0#u8, none, false)
+                ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32, false)
               | some row =>
                 let (st, was_syn_recv) ←
                   match row.incarnation.state with
@@ -990,8 +996,8 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
                   | conn.State.Closing => ok (conn.State.Closing, false)
                   | conn.State.LastAck => ok (conn.State.LastAck, false)
                   | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-                let (s2, tos, hop) ←
-                  if b2 then ok (row1.settings, 0#u8, none)
+                let (s2, tos, hop, ts_val) ←
+                  if b2 then ok (row1.settings, 0#u8, none, 0#u32)
                   else do
                     let i2 ← conn.Conn.tx_tos
                       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -999,7 +1005,13 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
                       mem.coreconvertAsRefSelf_RunsSliceRunInst
                       mem.coreconvertAsMutSelf_RunsSliceRunInst
                       row1 0#u64 0#u64 arrive.RST
-                    ok (row1.settings, i2, row1.settings.hop_limit)
+                    let i3 ← conn.Conn.reset_tsval
+                      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                      mem.coreconvertAsRefSelf_RunsSliceRunInst
+                      mem.coreconvertAsMutSelf_RunsSliceRunInst
+                      row1
+                    ok (row1.settings, i2, row1.settings.hop_limit, i3)
                 let b3 ←
                   match st1 with
                   | conn.State.Closed => ok false
@@ -1014,7 +1026,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
                   | conn.State.LastAck => ok false
                   | conn.State.TimeWait => ok false
                 let t1 := row_mut_back (some { row1 with settings := s2 })
-                ok (t1, r1, row1.reports.pending, tos, hop, was_syn_recv && b3)
+                ok (t1, r1, row1.reports.pending, tos, hop, ts_val, was_syn_recv && b3)
             let self3 ←
               if relisten then do
                 let (_, self4) ← Tcp.settle_listen mem { after with rows := t } slot
@@ -1031,7 +1043,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
             if b2 then ok (Arrived.Row slot, self4)
             else do
               let ends ← ends_of net decoded.fields.source_port decoded.fields.destination_port
-              let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop p_ts 0#u32 e_ts
+              let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop p_ts rst_ts_val e_ts
               ok (Arrived.Row slot, self5)) = ok (res, final_s0) ∧
           TcpRowsEquiv mem final_s0 final_after := by
       intro p_ts e_ts hrun1
@@ -1048,7 +1060,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
       subst hoEq
       rw [hmutA, bind_ok]; simp only [uncurry_apply_pair]
       have hfinish : ∀ {tA t1 : Rw} {reply : arrive.Reply} {reported : Bool}
-          {rst_tos : U8} {rst_hop : Option U8} {relisten : Bool},
+          {rst_tos : U8} {rst_hop : Option U8} {rst_ts_val : U32} {relisten : Bool},
           TcpRowsEquiv mem { after with rows := tA } { after1 with rows := t1 } →
           (do
             let self3 ←
@@ -1067,7 +1079,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
             if b2 then ok (Arrived.Row slot, self4)
             else do
               let ends ← ends_of net decoded.fields.source_port decoded.fields.destination_port
-              let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop p_ts 0#u32 e_ts
+              let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop p_ts rst_ts_val e_ts
               ok (Arrived.Row slot, self5)) = ok (res, final_after) →
           ∃ final_s0 : Tcp M Bf Rn Rw Ow,
             (do
@@ -1087,10 +1099,10 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
               if b2 then ok (Arrived.Row slot, self4)
               else do
                 let ends ← ends_of net decoded.fields.source_port decoded.fields.destination_port
-                let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop p_ts 0#u32 e_ts
+                let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop p_ts rst_ts_val e_ts
                 ok (Arrived.Row slot, self5)) = ok (res, final_s0) ∧
             TcpRowsEquiv mem final_s0 final_after := by
-        intro tA t1 reply reported rst_tos rst_hop relisten hobsT htail
+        intro tA t1 reply reported rst_tos rst_hop rst_ts_val relisten hobsT htail
         obtain ⟨self3_1, hself3_1, htail⟩ := bind_ok_inv htail
         obtain ⟨self3_A, hself3_A, hobs3⟩ :
             ∃ self3_A, (if relisten then do
@@ -1138,14 +1150,14 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
           obtain ⟨ends, hends, htail⟩ := bind_ok_inv htail
           obtain ⟨s5_1, howe1, htail⟩ := bind_ok_inv htail
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htail)
-          obtain ⟨s5_A, howeA, hobs5⟩ := owe_with_ts_equiv hobs4 ends (.Reset seq) rst_tos rst_hop p_ts 0#u32 e_ts howe1
+          obtain ⟨s5_A, howeA, hobs5⟩ := owe_with_ts_equiv hobs4 ends (.Reset seq) rst_tos rst_hop p_ts rst_ts_val e_ts howe1
           exact ⟨s5_A, by rw [hends, bind_ok, howeA, bind_ok], hobs5⟩
         | ResetAck ack =>
           simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at htail ⊢
           obtain ⟨ends, hends, htail⟩ := bind_ok_inv htail
           obtain ⟨s5_1, howe1, htail⟩ := bind_ok_inv htail
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htail)
-          obtain ⟨s5_A, howeA, hobs5⟩ := owe_with_ts_equiv hobs4 ends (.ResetAck ack) rst_tos rst_hop p_ts 0#u32 e_ts howe1
+          obtain ⟨s5_A, howeA, hobs5⟩ := owe_with_ts_equiv hobs4 ends (.ResetAck ack) rst_tos rst_hop p_ts rst_ts_val e_ts howe1
           exact ⟨s5_A, by rw [hends, bind_ok, howeA, bind_ok], hobs5⟩
       cases oA with
       | none =>
@@ -1157,7 +1169,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
         rw [hba, hb1]; exact hobsA
       | some row =>
         dsimp only at hrun1 ⊢
-        obtain ⟨⟨t1_out, r1_out, rep1_out, tos1_out, hop1_out, relis1_out⟩, hmatch1, hrun1⟩ :=
+        obtain ⟨⟨t1_out, r1_out, rep1_out, tos1_out, hop1_out, ts1_out, relis1_out⟩, hmatch1, hrun1⟩ :=
           bind_ok_inv hrun1
         simp only [uncurry_apply_pair] at hrun1
         obtain ⟨⟨st, was_sr⟩, hst, hmatch1⟩ := bind_ok_inv hmatch1
@@ -1166,12 +1178,12 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
         simp only [uncurry_apply_pair] at hmatch1
         obtain ⟨⟨st1, b2⟩, hst1, hmatch1⟩ := bind_ok_inv hmatch1
         simp only [uncurry_apply_pair] at hmatch1
-        obtain ⟨⟨s2, tos, hop⟩, hs2, hmatch1⟩ := bind_ok_inv hmatch1
+        obtain ⟨⟨s2, tos, hop, tsv⟩, hs2, hmatch1⟩ := bind_ok_inv hmatch1
         simp only [uncurry_apply_pair] at hmatch1
         obtain ⟨b3, hb3, hmatch1⟩ := bind_ok_inv hmatch1
         have h0 := ok_inj hmatch1
         simp only [Prod.mk.injEq] at h0
-        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := h0
+        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := h0
         have hmatchA : (do
             let (st, was_syn_recv) ←
               match row.incarnation.state with
@@ -1207,8 +1219,8 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
               | conn.State.Closing => ok (conn.State.Closing, false)
               | conn.State.LastAck => ok (conn.State.LastAck, false)
               | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-            let (s2, tos, hop) ←
-              if b2 then ok (row1.settings, 0#u8, none)
+            let (s2, tos, hop, ts_val) ←
+              if b2 then ok (row1.settings, 0#u8, none, 0#u32)
               else do
                 let i2 ← conn.Conn.tx_tos
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1216,7 +1228,13 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
                   mem.coreconvertAsRefSelf_RunsSliceRunInst
                   mem.coreconvertAsMutSelf_RunsSliceRunInst
                   row1 0#u64 0#u64 arrive.RST
-                ok (row1.settings, i2, row1.settings.hop_limit)
+                let i3 ← conn.Conn.reset_tsval
+                  mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                  mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                  mem.coreconvertAsRefSelf_RunsSliceRunInst
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst
+                  row1
+                ok (row1.settings, i2, row1.settings.hop_limit, i3)
             let b3 ←
               match st1 with
               | conn.State.Closed => ok false
@@ -1231,8 +1249,8 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
               | conn.State.LastAck => ok false
               | conn.State.TimeWait => ok false
             let t1 := backA (some { row1 with settings := s2 })
-            ok (t1, r1, row1.reports.pending, tos, hop, was_syn_recv && b3)) =
-            ok (backA (some { row1 with settings := s2 }), r1, row1.reports.pending, tos, hop,
+            ok (t1, r1, row1.reports.pending, tos, hop, ts_val, was_syn_recv && b3)) =
+            ok (backA (some { row1 with settings := s2 }), r1, row1.reports.pending, tos, hop, tsv,
               was_sr && b3) := by
           rw [hst, bind_ok]; simp only [uncurry_apply_pair]
           rw [hkey_eq, harr, bind_ok]; simp only [uncurry_apply_pair]
@@ -2712,7 +2730,13 @@ theorem finish_synRecv_due_listen_case {M Bf Rn Rw Ow : Type}
         have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
           ⟨fun _ => ⟨rfl, rfl⟩, fun st => absurd hlistens st.2⟩
         have run := (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready 0#u8 none answered marks).2
-          final (fun h0 => by cases h0) enqueue
+          final (fun h0 => by cases h0)
+          (by
+            have listenZero : TcpLayerTopCloseSpec.resetTimestampValue ready = 0#u32 := by
+              unfold TcpLayerTopCloseSpec.resetTimestampValue
+              rw [show ready.incarnation.state = .Listen from hlistens]
+            rw [listenZero]
+            exact enqueue)
         have arrived := hpublic _ _ run
         have finalClock : final.clock = eff :=
           (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock enqueue).trans hafter_clk
@@ -3455,7 +3479,8 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         (by show ((owedLaw laws).view s2.owed).length ≤ Usize.max / 2; rw [F.owed]; exact hclk.owed_cap_ok)
         (by show s2.owed_start.val < ((owedLaw laws).view s2.owed).length; rw [F.owed, F.owed_start]; exact hclk.owed_start_lt)
         (by show s2.owed_len.val < ((owedLaw laws).view s2.owed).length; rw [F.owed, F.owed_len]; exact hroom)
-        ends (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present 0#u32 ecr
+        ends (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present
+        (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
     obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hiseq, hiack, hifl⟩ :=
       hsome4 (fun h0 => by cases h0)
     have hnot_full : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ false = true) :=
@@ -3532,7 +3557,11 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         simp only [show x.d.ceHonored = false from rfl, show (x.d.action == RxAction.process) = false from rfl,
           Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       rw [h0]; exact (hm.ecn_sync hft).2.2.2.1
-    have hitem := TcpLayerTopHandshakeSynRecvArmRstItem.owedItem_replyRst item x segIn.ip
+    have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok (c := c1')
+      (t := (tcpHostForm config.receive_bytes key).clock l now)
+      hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetI hfits.1 hfits.2.1 rfl rfl rfl
+      F.clock_eq.symm
+    have hitem := TcpLayerTopHandshakeSynRecvArmRstItem.owedItem_replyRst_ts item x segIn.ip
       ((tcpHostForm config.receive_bytes key).clock l now) present ecr
       (TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x]))
       hm hft hnetI (by rw [hie]; exact F.row_ends.symm) hit hih hip hiv hiec
@@ -3545,7 +3574,9 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       (stamp := TcpLayerTopHandshakeSynRecvArmRstItem.rstStamp present ecr)
       (more := TcpLayerTopHandshakeSynRecvArmRstItem.rstMore inc x segIn.ip)
       (item := item) (b := .Upward (.Transport proto dg))
-      hRel hR hRows hNB hDue hslot hsr hcs_nm hm hnetI rfl hack (hnc x rfl) hq hxt hb hfits
+      (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
+      hRel hR hRows hNB hDue hslot hsr hcs_nm hm hnetI rfl hack (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2)
+      (hnc x rfl) hq hxt hb hfits
       hretRoute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff hn
       (Nat.le_of_eq (by rw [h4clk])) hts hece rfl hipf (by rw [h4clk]; exact F.eff_eq)
       (startEq.trans F.owed_start) hcap4 hlen4 hroom hold4 hnew4 hitem

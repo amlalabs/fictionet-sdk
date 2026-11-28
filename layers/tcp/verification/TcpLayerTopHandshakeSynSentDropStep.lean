@@ -439,7 +439,8 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
     (capPos : 0 < ((owedLaw laws).view s.owed).length)
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
-    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (stampsOff : row.agreed.stamps = .Off) :
     ∃ after rowsFinal ends present ecr tos item,
       Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
       after = { s with
@@ -542,8 +543,15 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
     have len := congrArg UScalar.val full
     rw [Slice.len_val] at len
     omega
+  -- A SYN-SENT row has no Timestamps in use, so its reset carries TSval 0.
+  have resetZero : TcpLayerTopCloseSpec.resetTimestampValue replyRow = 0#u32 := by
+    have state : replyRow.incarnation.state = .SynSent := hst
+    have stamps : replyRow.incarnation.agreed.stamps = .Off := stampsOff
+    unfold TcpLayerTopCloseSpec.resetTimestampValue TcpLayerTopCloseSpec.negotiatedResetTimestampValue
+    rw [state, stamps]
   have took := (take.2 notFull
     (.Reset sg.ack) replyRow tos row.hop_limit arrived marks).2 after nonempty (by
+      rw [resetZero]
       simpa only [s3, replyRow, stepped, ← Bool.or_assoc, Bool.or_self] using owe)
   obtain ⟨finalCount, finalRows⟩ := laws.rows.2.1 rowsTick i stepped back rowMut replyRow
   refine ⟨after, back (some replyRow), ends, present, ecr, tos, item, took, frame,

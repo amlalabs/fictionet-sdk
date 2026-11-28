@@ -200,7 +200,7 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
     simp only [hwo, listenerGate, synSentGuard, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok,
       uncurry_apply_pair, nativeState, hcst, hrw]
     cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-      simp [htos, hcs, hp, bind_ok, uncurry_apply_pair]
+      simp [htos, TcpLayerTopCloseSpec.reset_tsval_spec, hcs, hp, bind_ok, uncurry_apply_pair]
 
 
 #print axioms take_general_write_open_row

@@ -739,7 +739,11 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     matched.no_pending_obl phaseStarted flightBound matched.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
       netSwap, TcpSegmentRfc.netOf]) rfl
-    challenge receive rfl stampEcho notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+    challenge receive rfl stampEcho
+    (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
+      (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched)⟩)
+      (fun _ h => (h rfl).elim)
+    notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
   have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst_rstTx
     (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
     (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl pendingAtUna noPending
@@ -770,7 +774,11 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     (s' := sMid) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (more := more) (item := item) (ow := true)
     baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
-    rfl stampEcho notCrossing clock.symm reading ports returnRoute dispatch challenge receive
+    rfl stampEcho
+    (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
+      (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched)⟩)
+      (fun _ h => (h rfl).elim)
+    notCrossing clock.symm reading ports returnRoute dispatch challenge receive
     (rstHeld_ok _ _) rfl ip clockAtMax rfl cap len room
     older queuedItem (by rw [timeEq]; exact itemMatches) rfl rfl rfl rfl rfl rfl
     midCnt midOther nativeClock oldClock (Nat.le_refl _) midAt

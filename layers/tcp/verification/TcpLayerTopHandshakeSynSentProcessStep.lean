@@ -283,7 +283,8 @@ theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
     (capPos : 0 < ((owedLaw laws).view s.owed).length)
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
-    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (stampsOff : row.agreed.stamps = .Off) :
     ∃ after rowsFinal ends present ecr tos item reply,
       Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
       after = { s with
@@ -363,8 +364,15 @@ theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
   have notFull : ¬ (s.owed_len = Slice.len ((owedLaw laws).view s.owed) ∧ false = true) := by
     rintro ⟨_, impossible⟩
     cases impossible
+  -- A SYN-SENT row has no Timestamps in use, so its reset carries TSval 0.
+  have resetZero : TcpLayerTopCloseSpec.resetTimestampValue replyRow = 0#u32 := by
+    have state : replyRow.incarnation.state = .SynSent := hst
+    have stamps : replyRow.incarnation.agreed.stamps = .Off := stampsOff
+    unfold TcpLayerTopCloseSpec.resetTimestampValue TcpLayerTopCloseSpec.negotiatedResetTimestampValue
+    rw [state, stamps]
   have took := (take.2 notFull
     (.ResetAck reply) replyRow tos row.hop_limit rowWith marks).2 after nonempty (by
+      rw [resetZero]
       simpa only [s3, replyRow, stepped, ← Bool.or_assoc, Bool.or_self] using owe)
   obtain ⟨finalCount, finalRows⟩ := laws.rows.2.1 rowsTick i stepped back rowMut replyRow
   refine ⟨after, back (some replyRow), ends, present, ecr, tos, item, reply, took, frame,
@@ -453,16 +461,16 @@ theorem take_general_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     rw [hst]
     intro impossible
     cases impossible
-  obtain ⟨closed, resetRun, reported⟩ : ∃ closed,
+  obtain ⟨closed, resetRun, reported, closedState⟩ : ∃ closed,
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { stepped with owes := true } = ok closed ∧
-      closed.reports.pending = true := by
+      closed.reports.pending = true ∧ closed.incarnation.state = .Closed := by
     obtain ⟨_, native, _, _⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { stepped with owes := true } notSynReceived
-    exact ⟨_, native, rfl⟩
+    exact ⟨_, native, rfl, rfl⟩
   have rowWith := arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -511,8 +519,13 @@ theorem take_general_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
   have notFull : ¬ (s.owed_len = Slice.len ((owedLaw laws).view s.owed) ∧ false = true) := by
     rintro ⟨_, impossible⟩
     cases impossible
+  -- The reset row is CLOSED, so its reset carries TSval 0.
+  have resetZero : TcpLayerTopCloseSpec.resetTimestampValue closed = 0#u32 := by
+    unfold TcpLayerTopCloseSpec.resetTimestampValue
+    rw [closedState]
   have took := (take.2 notFull
     (.Reset sg.ack) closed tos hop rowWith marks).2 after nonempty (by
+      rw [resetZero]
       simpa only [s3, reported, Bool.true_or] using owe)
   obtain ⟨finalCount, finalRows⟩ := laws.rows.2.1 rowsTick i stepped back rowMut closed
   refine ⟨after, closed, back (some closed), ends, present, ecr, tos, hop, item, resetRun, reported,
