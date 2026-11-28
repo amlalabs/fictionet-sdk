@@ -3070,7 +3070,7 @@ theorem take_listener_zero_mss_with_room
     obtain ⟨c', run', facts⟩ := TcpLayerTopHandshakeConnOps.accept_syn_spec bR bM eR eM (bufLaw laws)
       atClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
     rw [acceptedRun] at run'
-    cases run'
+    rw [TcpLayerArrive.ok_inj run']
     exact facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
       keepEnds, _, listenerWake, cold, _, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=

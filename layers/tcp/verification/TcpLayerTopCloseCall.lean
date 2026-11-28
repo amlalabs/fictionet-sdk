@@ -2252,7 +2252,8 @@ private theorem call_close_sync
     rw [hcs_eq] at old
     rw [hid1, hcs'_nm]
     refine old.of_snoc
-      (fun st ftw => ⟨hsr1 st, by rw [hr1_eq'] at ftw; exact ftw, by rw [hr1_eq']⟩)
+      (fun st ftw => ⟨hsr1 st, by rw [hr1_eq'] at ftw; exact ftw, by rw [hr1_eq'],
+        by rw [hr1_eq']; exact hX.1⟩)
       (fun rr => rowRecords_snoc_close rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
