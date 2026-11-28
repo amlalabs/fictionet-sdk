@@ -519,27 +519,34 @@ theorem r2RetryMatches_last_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
 
 /-! ## 4. Sound core residual & `TickRecordInputsCs` / `TickRecordInputs` assembly -/
 
-/-- Exact 4-field sound per-row residual separating `RowsInvPlus` from `TickRecordInputsCs`:
-eliminates `backoff_since_lt_far`, `zwp_probe_since_ne_far`, `r2_idle_syn`, `r2_guarded`,
-and `r2_all_logs` completely. -/
+/-- If our SYN is unacknowledged after the whole log, it is unacknowledged after
+every prefix (`synAcked` only turns on). -/
+theorem synAcked_prefix_false (a : Agreed) {pre tr : List (Entry Msg)}
+    (hpfx : pre <+: tr) (hfalse : (sndState a (proj tr)).synAcked = false) :
+    (sndState a (proj pre)).synAcked = false := by
+  obtain ⟨suf, rfl⟩ := hpfx
+  rw [TcpLayerTopDataRfc.proj_append] at hfalse
+  cases h : (sndState a (proj pre)).synAcked with
+  | false => rfl
+  | true =>
+    have ht := TcpProtoSpec.SendStream.sndState_synAcked_append a (proj pre) (proj suf) h
+    rw [ht] at hfalse
+    cases hfalse
+
+/-- The per-row facts a due retransmission tick reads that the row records do not
+carry yet: the timer-resent range and the zero-window probe clock of the deferred
+origin. -/
 structure TickRecordCoreResidual {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} (_laws : TcpStorageLaws mem)
     (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop where
   resent_range : TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
     TimerResentRange r inc
-  non_zwp_una_since_ne_far : TickRtoBackoff r clk → rtoZwp r = false → r.retrans.una_since ≠ seq.FAR
   deferred_probe_sync :
     (TickRtoBackoff r clk ∨ (HasFourTuple r.state ∧ r.send.una.val < r.send.max.val ∧ RtoR2Hit r clk)) →
     ∀ init inc, cs (slotRecordId i r) = init ++ [inc] → rtoZwp r = true →
       let p := ((deferredRtoOrigin inc.agreed (entries inc.log)).filter
         (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)
       p = none ∨ (r.retrans.probe_since ≠ seq.FAR ∧ p = some r.retrans.probe_since.val)
-  deferred_syn_sync : TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
-    ((deferredRtoOrigin inc.agreed (entries inc.log)).any (·.syn) = true →
-      r.send.una = r.send.iss) ∧
-    (r.send.una = r.send.iss → ∀ pre, pre <+: entries inc.log →
-      earliestOutstanding inc.agreed (proj pre) = none →
-      ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true)
 
 /-- Assemble `TickRecordInputsCs` directly from `TcpTopRel`, `HostReads`, `RowsInvPlus`, and
 `TickRecordCoreResidual` (discharging Branch 2 `SynRetryMatches` + `R2RetryMatchesCs` on in-flight
@@ -563,11 +570,37 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     have flight : r.send.una.val < r.send.max.val := branch.2.2.2.2.1
     obtain ⟨issUna, _, flightLe, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
     have hrec : RowRecovery r inc := rowsPlus.recovery slot last
+    have hsince : r.retrans.una_since ≠ seq.FAR := fun hs => by
+      have hlt := branch.2.2.2.1.2
+      rw [hrec.una_since_far four (Or.inl flight) hs] at hlt
+      exact Nat.lt_irrefl _ hlt
     have hstall := rtoStallSince_of_zwp_deferred_sync rmi hrec four issUna flight
-      (res.non_zwp_una_since_ne_far branch)
+      (fun _ => hsince)
       (res.deferred_probe_sync (Or.inl branch) init inc hcs)
     have hcnt := rtoExpiryCount_after_timeout clk rmi hrec four issUna flight flightLe hstall
-    obtain ⟨hsyn1, hsyn2⟩ := res.deferred_syn_sync branch init inc hcs
+    have hsynIff := TcpLayerTopTimersTickRtoCond.synAcked_false_iff rmi four issUna flight
+    have hsyn1 : (deferredRtoOrigin inc.agreed (entries inc.log)).any (·.syn) = true →
+        r.send.una = r.send.iss := by
+      intro hany
+      cases ho : deferredRtoOrigin inc.agreed (entries inc.log) with
+      | none => rw [ho] at hany; cases hany
+      | some o =>
+        rw [ho] at hany
+        have hos : o.syn = true := by simpa using hany
+        have hpre := hrec.deferred_origin.syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
+        rw [hos] at hpre
+        apply hsynIff.mp
+        change (sndState inc.agreed (proj (entries inc.log))).synAcked = false
+        cases h : (sndState inc.agreed (proj (entries inc.log))).synAcked
+        · rfl
+        · rw [h] at hpre; cases hpre
+    have hsyn2 : r.send.una = r.send.iss → ∀ pre, pre <+: entries inc.log →
+        earliestOutstanding inc.agreed (proj pre) = none →
+        ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true := by
+      intro hsyn pre hpre _ origin horigin
+      have hpf := synAcked_prefix_false inc.agreed hpre (hsynIff.mpr hsyn)
+      rw [hrec.deferred_origin.syn_prefix_sync pre hpre origin horigin, hpf]
+      rfl
     exact ⟨res.resent_range branch init inc hcs,
       hcnt, hstall, hsyn1, hsyn2,
       smss_le_smssCap_of_rowsInvPlus rel reads rowsPlus slot four flight last⟩
