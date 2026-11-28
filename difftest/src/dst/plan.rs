@@ -1,0 +1,780 @@
+//! The seeded scenario generator.
+//!
+//! One seed fixes the whole run (the connections and what each application
+//! does when, the link's
+//! impairments, the segments and ICMP errors the network injects, and the
+//! UDP datagrams), drawn with weighted choices. Not coverage-guided.
+
+use std::fmt;
+
+use super::frames::Checksum;
+use crate::app::Mode;
+use crate::link::Direction;
+use crate::stack::{AckDelay, Congestion, TcpOptions, TcpSetting, TcpState};
+
+/// `SplitMix64`: the generator's (and the link's) draws.
+#[derive(Debug, Clone)]
+pub struct Rng(u64);
+
+impl Rng {
+    /// A generator from `seed`.
+    #[must_use]
+    pub const fn new(seed: u64) -> Self {
+        Self(seed ^ 0x6a09_e667_f3bc_c909)
+    }
+
+    /// The next 64 random bits.
+    pub const fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    /// A number in `lo..=hi`.
+    pub const fn range(&mut self, lo: u64, hi: u64) -> u64 {
+        if hi <= lo {
+            lo
+        } else {
+            lo + self.next() % (hi - lo + 1)
+        }
+    }
+
+    /// True with chance `percent` in 100.
+    pub const fn chance(&mut self, percent: u64) -> bool {
+        self.next() % 100 < percent
+    }
+
+    /// A number in `lo..=hi`, spread evenly over its orders of magnitude.
+    pub fn log(&mut self, lo: u64, hi: u64) -> u64 {
+        let (l, h) = ((lo.max(1) as f64).ln(), (hi.max(1) as f64).ln());
+        let x = l + (h - l) * (self.next() % 1_000_000) as f64 / 1_000_000.0;
+        (x.exp() as u64).clamp(lo, hi)
+    }
+
+    /// An index drawn by `weights`.
+    pub fn weighted(&mut self, weights: &[u64]) -> usize {
+        let total: u64 = weights.iter().sum();
+        let mut pick = self.next() % total.max(1);
+        for (i, w) in weights.iter().enumerate() {
+            if pick < *w {
+                return i;
+            }
+            pick -= w;
+        }
+        weights.len() - 1
+    }
+
+    /// One of `items`.
+    pub const fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+        items[(self.next() % items.len() as u64) as usize]
+    }
+}
+
+/// How a connection opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Open {
+    /// The stack under test connects; the peer listens.
+    SubjectConnects,
+    /// The stack under test listens; the peer connects.
+    SubjectListens,
+    /// Both connect to each other (RFC 9293 3.5, figure 7).
+    Simultaneous,
+    /// The stack under test connects to a port nobody listens on.
+    ClosedPort,
+}
+
+/// When an application action runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum When {
+    /// At this scenario time (µs).
+    At(i64),
+    /// This long (µs) after the stack under test's socket first enters the
+    /// state.
+    OnState(TcpState, i64),
+}
+
+/// What the stack under test's application does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    /// Writes this many more octets of its stream (as the buffer takes them).
+    Send(u64),
+    /// Stops reading for this many ms (the receive window closes).
+    PauseRead(u64),
+    /// Reads at most this many octets each time it runs.
+    ReadChunk(usize),
+    /// CLOSE (RFC 9293 3.10.4).
+    Close,
+    /// ABORT (RFC 9293 3.10.5).
+    Abort,
+    /// Changes a setting of its socket.
+    Set(TcpSetting),
+}
+
+/// An action and when it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Action {
+    /// When.
+    pub when: When,
+    /// What.
+    pub act: Act,
+}
+
+/// The peer's application on one connection (what the Linux guest's
+/// `tcp listen` / `tcp connect` modes do, and [`crate::app::App`] in-process).
+#[derive(Debug, Clone, Copy)]
+pub struct PeerApp {
+    /// Its mode.
+    pub mode: Mode,
+    /// Its socket.
+    pub tcp: TcpOptions,
+    /// Linux: the MSS it announces.
+    pub mss: Option<u16>,
+    /// Ends with a reset.
+    pub close_rst: bool,
+}
+
+/// Which options a middlebox removes from SYNs (written over with NOPs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Strip {
+    /// RFC 7323 timestamps.
+    pub timestamps: bool,
+    /// RFC 7323 window scale.
+    pub wscale: bool,
+    /// RFC 2018 SACK-permitted.
+    pub sack: bool,
+}
+
+/// One TCP connection.
+#[derive(Debug, Clone)]
+pub struct Conn {
+    /// IPv6 or IPv4.
+    pub v6: bool,
+    /// How it opens.
+    pub open: Open,
+    /// The stack under test's port.
+    pub subject_port: u16,
+    /// The peer's port.
+    pub peer_port: u16,
+    /// When the stack under test opens (µs).
+    pub open_at: i64,
+    /// When the peer connects (µs; it listens from the start).
+    pub peer_at: i64,
+    /// The stack under test's socket.
+    pub tcp: TcpOptions,
+    /// The peer.
+    pub peer: PeerApp,
+    /// The stream seed.
+    pub seed: u64,
+    /// The stack under test's actions.
+    pub actions: Vec<Action>,
+    /// Options a middlebox strips from the SYN (without ACK) going this way.
+    pub strip: Option<(Direction, Strip)>,
+}
+
+/// A segment the network injects into a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Forge {
+    /// RST at the receiver's `RCV.NXT` as the wire shows it.
+    RstExact,
+    /// RST this far inside the receive window.
+    RstInWindow(u32),
+    /// RST 2^30 octets below `RCV.NXT` (outside any window).
+    RstBelow,
+    /// RST `0x6000_0000` above `RCV.NXT` (outside any window).
+    RstAbove,
+    /// SYN with an in-window sequence number (RFC 5961 4).
+    Syn,
+    /// An ACK of data never sent (RFC 9293 3.10.7.4 fifth check).
+    AckUnsent,
+    /// An old segment, as sent this many segments earlier, again.
+    Replay(u32),
+}
+
+/// An ICMP error the network sends about a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Icmp {
+    /// Destination unreachable with this code (IPv4 codes, mapped for
+    /// IPv6: 0 net -> 0, 1 host -> 3, 2 protocol -> param problem 1,
+    /// 3 port -> 4, 5 source route -> 5, 13 admin -> 1).
+    Unreachable(u8),
+    /// Fragmentation needed / Packet Too Big with this MTU.
+    TooBig(u16),
+    /// Time exceeded in transit.
+    TimeExceeded,
+    /// Parameter problem.
+    ParameterProblem,
+    /// Source quench (IPv4 only; RFC 6633: MUST be ignored).
+    SourceQuench,
+}
+
+/// A network event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Net {
+    /// Every frame either way (or one way) lost for this long (µs).
+    Outage(Option<Direction>, i64),
+    /// The path MTU becomes this (oversized packets: DF set, dropped with
+    /// a Packet Too Big; DF clear, fragmented).
+    Mtu(u16),
+    /// An ICMP error about connection `conn`, toward the sender `dir`
+    /// names (`Out`: toward the stack under test, about what it sent).
+    Icmp(usize, Direction, Icmp),
+    /// A forged segment into connection `conn`, toward the stack under
+    /// test (`In`) or toward the peer (`Out`).
+    Forge(usize, Direction, Forge),
+}
+
+/// A timed network event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Event {
+    /// When (µs).
+    pub at: i64,
+    /// What.
+    pub net: Net,
+}
+
+/// The link's random impairments, while the chaos lasts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Chaos {
+    /// One-way delay (µs).
+    pub delay_us: i64,
+    /// Extra delay per frame, drawn in `0..=jitter_us` (it reorders).
+    pub jitter_us: i64,
+    /// Loss, per million frames.
+    pub loss_ppm: u32,
+    /// Duplication, per million.
+    pub dup_ppm: u32,
+    /// Holding back by `hold_us`, per million.
+    pub hold_ppm: u32,
+    /// How long a held frame waits.
+    pub hold_us: i64,
+    /// When the chaos ends (µs); the link is clean after it.
+    pub until: i64,
+}
+
+/// How an inbound datagram is cut into fragments and delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fragments {
+    /// Octets per fragment (a multiple of 8).
+    pub size: usize,
+    /// The order: 0 in order, 1 reversed, else shuffled by this seed.
+    pub order: u64,
+    /// This fragment sent twice.
+    pub duplicate: Option<usize>,
+    /// This fragment never sent.
+    pub missing: Option<usize>,
+    /// An extra fragment overlapping this one by half, with the same
+    /// octets (`true`) or other octets.
+    pub overlap: Option<(usize, bool)>,
+    /// This fragment sent this long (µs) after the others.
+    pub late: Option<(usize, i64)>,
+    /// A non-last fragment whose length is not a multiple of 8.
+    pub odd_middle: bool,
+}
+
+/// A UDP item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Udp {
+    /// A datagram the network delivers to the stack under test.
+    Inbound {
+        /// IPv6 or IPv4.
+        v6: bool,
+        /// Payload octets.
+        size: usize,
+        /// Whether a socket is bound to its port.
+        open: bool,
+        /// Its checksum.
+        checksum: Checksum,
+        /// Its fragments, if fragmented.
+        fragments: Option<Fragments>,
+    },
+    /// A datagram the stack under test sends to the peer.
+    Outbound {
+        /// IPv6 or IPv4.
+        v6: bool,
+        /// Payload octets.
+        size: usize,
+        /// Whether the peer has a socket on the port.
+        open: bool,
+    },
+}
+
+/// A timed UDP item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UdpItem {
+    /// When (µs).
+    pub at: i64,
+    /// What.
+    pub udp: Udp,
+}
+
+/// One whole run, fixed by its seed.
+#[derive(Debug, Clone)]
+pub struct Scenario {
+    /// The seed.
+    pub seed: u64,
+    /// Drawn to run against Linux too: what the guest can do, in a few
+    /// seconds of real time.
+    pub linux: bool,
+    /// The link.
+    pub chaos: Chaos,
+    /// Network events.
+    pub events: Vec<Event>,
+    /// TCP connections.
+    pub conns: Vec<Conn>,
+    /// UDP datagrams.
+    pub udp: Vec<UdpItem>,
+    /// When the applications stop their scripts and close (µs).
+    pub finish_at: i64,
+    /// When the run is given up (µs).
+    pub limit: i64,
+}
+
+const STATES: [TcpState; 10] = [
+    TcpState::Listen,
+    TcpState::SynSent,
+    TcpState::SynReceived,
+    TcpState::Established,
+    TcpState::FinWait1,
+    TcpState::FinWait2,
+    TcpState::CloseWait,
+    TcpState::Closing,
+    TcpState::LastAck,
+    TcpState::TimeWait,
+];
+
+fn setting(r: &mut Rng, linux: bool) -> TcpSetting {
+    let ms = |r: &mut Rng, lo, hi| Some(r.log(lo, hi));
+    match r.weighted(&[3, 2, 2, 2, 2, 2, 2]) {
+        0 => TcpSetting::Nagle(r.chance(50)),
+        1 => TcpSetting::KeepAlive(if r.chance(30) {
+            None
+        } else {
+            ms(r, 50, if linux { 2000 } else { 20_000 })
+        }),
+        2 => TcpSetting::Timeout(if r.chance(30) {
+            None
+        } else {
+            ms(r, 200, 60_000)
+        }),
+        3 => TcpSetting::AckDelay(match r.weighted(&[1, 1, 1]) {
+            0 => AckDelay::Default,
+            1 => AckDelay::Off,
+            _ => AckDelay::Ms(r.range(1, 500)),
+        }),
+        4 => TcpSetting::HopLimit(if r.chance(30) {
+            None
+        } else {
+            Some(r.range(1, 255) as u8)
+        }),
+        5 => TcpSetting::Congestion(if r.chance(50) {
+            Congestion::Reno
+        } else {
+            Congestion::Cubic
+        }),
+        _ => TcpSetting::Timestamps(r.chance(50)),
+    }
+}
+
+fn tcp_options(r: &mut Rng, linux: bool) -> TcpOptions {
+    let buffer = |r: &mut Rng| r.log(256, 1 << 20) as usize;
+    TcpOptions {
+        rx_bytes: buffer(r),
+        tx_bytes: buffer(r),
+        timestamps: r.chance(50),
+        nagle: r.chance(70),
+        keep_alive_ms: r
+            .chance(15)
+            .then(|| r.log(50, if linux { 2000 } else { 20_000 })),
+        timeout_ms: r.chance(10).then(|| r.log(500, 60_000)),
+        ack_delay: match r.weighted(&[6, 2, 2]) {
+            0 => AckDelay::Default,
+            1 => AckDelay::Off,
+            _ => AckDelay::Ms(r.range(1, 500)),
+        },
+        congestion: if r.chance(50) {
+            Congestion::Reno
+        } else {
+            Congestion::Cubic
+        },
+        hop_limit: r.chance(20).then(|| r.range(1, 255) as u8),
+    }
+}
+
+fn peer_mode(r: &mut Rng, linux: bool) -> Mode {
+    let bytes = |r: &mut Rng| r.log(1, if linux { 200_000 } else { 2_000_000 });
+    let hold = |r: &mut Rng| r.log(1, if linux { 1500 } else { 15_000 });
+    match r.weighted(&[25, 15, 20, 15, 5, 5, 5, 4, 6]) {
+        0 => Mode::Sink,
+        1 => Mode::Echo,
+        2 => Mode::Duplex(bytes(r)),
+        3 => Mode::Source(bytes(r)),
+        4 => Mode::Hold(hold(r)),
+        5 => Mode::Shut,
+        6 => Mode::Idle(hold(r)),
+        7 => Mode::Rst,
+        _ => Mode::Trickle(r.log(1, 20_000), r.log(1, 1500)),
+    }
+}
+
+fn action(r: &mut Rng, open_at: i64, until: i64, linux: bool) -> Action {
+    let when = if r.chance(55) {
+        When::At(open_at + r.log(1, (until - open_at).max(2) as u64) as i64)
+    } else {
+        When::OnState(r.pick(&STATES), r.log(1, 20_000) as i64 - 1)
+    };
+    let act = match r.weighted(&[40, 8, 5, 6, 3, 28]) {
+        0 => Act::Send(r.log(1, if linux { 300_000 } else { 3_000_000 })),
+        1 => Act::PauseRead(r.log(1, if linux { 1000 } else { 10_000 })),
+        2 => Act::ReadChunk(r.log(1, 65_536) as usize),
+        3 => Act::Close,
+        4 => Act::Abort,
+        _ => Act::Set(setting(r, linux)),
+    };
+    Action { when, act }
+}
+
+fn conn(r: &mut Rng, index: usize, base_port: u16, until: i64, linux: bool) -> Conn {
+    let v6 = r.chance(30);
+    let open = match r.weighted(&[45, 35, 10, 10]) {
+        0 => Open::SubjectConnects,
+        1 => Open::SubjectListens,
+        2 => Open::Simultaneous,
+        _ => Open::ClosedPort,
+    };
+    let open_at = if r.chance(40) {
+        0
+    } else {
+        r.log(1, until.max(2) as u64) as i64
+    };
+    let peer_at = match open {
+        // Listening first, mostly; sometimes the peer comes first.
+        Open::SubjectListens => {
+            if r.chance(10) {
+                (open_at - r.log(1, 5000) as i64).max(0)
+            } else {
+                open_at + r.log(1, 20_000) as i64
+            }
+        }
+        // Within a few one-way delays of each other.
+        Open::Simultaneous => open_at + r.range(0, 3000) as i64,
+        _ => 0,
+    };
+    let mut peer_tcp = tcp_options(r, linux);
+    peer_tcp.keep_alive_ms = None;
+    peer_tcp.timeout_ms = None;
+    let n_actions = r.weighted(&[10, 20, 20, 15, 10, 10, 5, 5, 5]) as u64 * 2;
+    let actions = (0..r.range(0, n_actions))
+        .map(|_| action(r, open_at, until, linux))
+        .collect();
+    let strip = (open != Open::Simultaneous && r.chance(12)).then(|| {
+        let dir = if r.chance(50) {
+            Direction::Out
+        } else {
+            Direction::In
+        };
+        let mut s = Strip::default();
+        while s == Strip::default() {
+            s = Strip {
+                timestamps: r.chance(50),
+                wscale: r.chance(50),
+                sack: r.chance(50),
+            };
+        }
+        (dir, s)
+    });
+    Conn {
+        v6,
+        open,
+        subject_port: base_port + 2 * index as u16,
+        peer_port: base_port + 2 * index as u16 + 1,
+        open_at,
+        peer_at,
+        tcp: tcp_options(r, linux),
+        peer: PeerApp {
+            mode: peer_mode(r, linux),
+            tcp: peer_tcp,
+            mss: (linux && r.chance(15)).then(|| r.pick(&[88, 536, 1000, 1220, 1400])),
+            close_rst: r.chance(5),
+        },
+        seed: r.next() >> 16,
+        actions,
+        strip,
+    }
+}
+
+fn icmp(r: &mut Rng) -> Icmp {
+    match r.weighted(&[30, 25, 10, 10, 10]) {
+        0 => Icmp::Unreachable(r.pick(&[0, 1, 2, 3, 5, 13])),
+        1 => Icmp::TooBig(r.pick(&[68, 296, 576, 1000, 1280, 1400, 1492, 9000])),
+        2 => Icmp::TimeExceeded,
+        3 => Icmp::ParameterProblem,
+        _ => Icmp::SourceQuench,
+    }
+}
+
+fn forge(r: &mut Rng) -> Forge {
+    match r.weighted(&[10, 15, 10, 10, 10, 10, 20]) {
+        0 => Forge::RstExact,
+        1 => Forge::RstInWindow(r.log(1, 60_000) as u32),
+        2 => Forge::RstBelow,
+        3 => Forge::RstAbove,
+        4 => Forge::Syn,
+        5 => Forge::AckUnsent,
+        _ => Forge::Replay(r.range(1, 40) as u32),
+    }
+}
+
+fn event(r: &mut Rng, conns: usize, until: i64) -> Event {
+    let at = r.log(1, until.max(2) as u64) as i64;
+    let dir = |r: &mut Rng| {
+        if r.chance(60) {
+            Direction::In
+        } else {
+            Direction::Out
+        }
+    };
+    let net = match r.weighted(&[10, 15, 35, 40]) {
+        0 => Net::Outage(
+            match r.weighted(&[2, 1, 1]) {
+                0 => None,
+                1 => Some(Direction::Out),
+                _ => Some(Direction::In),
+            },
+            r.log(1000, 3_000_000) as i64,
+        ),
+        1 => Net::Mtu(r.pick(&[576, 1000, 1280, 1400, 1492, 1500])),
+        2 if conns > 0 => Net::Icmp(r.range(0, conns as u64 - 1) as usize, dir(r), icmp(r)),
+        _ if conns > 0 => Net::Forge(r.range(0, conns as u64 - 1) as usize, dir(r), forge(r)),
+        _ => Net::Mtu(1500),
+    };
+    Event { at, net }
+}
+
+/// A fragment plan for a datagram of `size` payload octets, cut in two or
+/// more pieces (none if it is too small to cut).
+fn fragments(r: &mut Rng, size: usize) -> Option<Fragments> {
+    let total = size + 8;
+    let sizes: Vec<usize> = [8, 16, 64, 256, 512, 1000, 1232, 1448]
+        .into_iter()
+        .filter(|p| *p < total)
+        .collect();
+    if sizes.is_empty() {
+        return None;
+    }
+    let piece = r.pick(&sizes);
+    let count = total.div_ceil(piece);
+    // At most one of: a fragment missing, an overlapping one (three pieces
+    // or more, so it is never a whole copy), a middle one of odd length.
+    let defect = match r.weighted(&[73, 10, 12, 5]) {
+        2 | 3 if count < 3 => 0,
+        d => d,
+    };
+    let index = |r: &mut Rng| r.range(0, count as u64 - 1) as usize;
+    Some(Fragments {
+        size: piece,
+        order: match r.weighted(&[5, 2, 3]) {
+            0 => 0,
+            1 => 1,
+            _ => r.next() | 2,
+        },
+        duplicate: r.chance(15).then(|| index(r)),
+        missing: (defect == 1).then(|| index(r)),
+        overlap: (defect == 2).then(|| (index(r), r.chance(50))),
+        late: r.chance(8).then(|| {
+            (
+                index(r),
+                r.pick(&[1_000_000, 20_000_000, 45_000_000, 130_000_000]),
+            )
+        }),
+        odd_middle: defect == 3,
+    })
+}
+
+fn udp(r: &mut Rng, until: i64, linux: bool) -> UdpItem {
+    let v6 = r.chance(40);
+    let max = if v6 { 65_527 - 8 } else { 65_507 };
+    let size = match r.weighted(&[20, 30, 20, 20, 10]) {
+        0 => r.range(0, 8) as usize,
+        1 => r.log(9, 1472) as usize,
+        2 => r.range(1400, 3000) as usize,
+        3 => r.log(3000, max as u64) as usize,
+        _ => max,
+    };
+    let at = r.log(1, until.max(2) as u64) as i64;
+    let udp = if r.chance(65) {
+        let checksum = match r.weighted(&[70, 10, 10, 10]) {
+            0 => Checksum::Right,
+            1 => Checksum::Bad,
+            2 => Checksum::Zero,
+            _ => Checksum::OnesForZero,
+        };
+        let mtu_room = if v6 { 1500 - 40 - 8 } else { 1500 - 20 - 8 };
+        let fragmented = size > mtu_room || r.chance(30);
+        let mut f = if fragmented { fragments(r, size) } else { None };
+        if linux && let Some(f) = f.as_mut() {
+            f.late = None;
+        }
+        Udp::Inbound {
+            v6,
+            size,
+            open: r.chance(80),
+            checksum,
+            fragments: f,
+        }
+    } else {
+        Udp::Outbound {
+            v6,
+            size,
+            open: r.chance(85),
+        }
+    };
+    UdpItem { at, udp }
+}
+
+/// The scenario of `seed`; `linux_every` is how often (one seed in so many)
+/// a seed is drawn to run against Linux too.
+#[must_use]
+#[allow(clippy::too_many_lines, reason = "the whole draw in its fixed order")]
+pub fn generate(seed: u64, linux_every: u64) -> Scenario {
+    let linux = linux_every > 0 && seed.is_multiple_of(linux_every);
+    let mut r = Rng::new(seed);
+    let until = if linux {
+        r.log(200_000, 3_000_000) as i64
+    } else {
+        r.log(50_000, 20_000_000) as i64
+    };
+    let chaos = if r.chance(35) {
+        Chaos {
+            delay_us: r.log(20, 2000) as i64,
+            jitter_us: 0,
+            loss_ppm: 0,
+            dup_ppm: 0,
+            hold_ppm: 0,
+            hold_us: 0,
+            until,
+        }
+    } else {
+        Chaos {
+            delay_us: r.log(20, 30_000) as i64,
+            jitter_us: if r.chance(40) {
+                r.log(1, 10_000) as i64
+            } else {
+                0
+            },
+            loss_ppm: if r.chance(70) {
+                r.log(1000, 250_000) as u32
+            } else {
+                0
+            },
+            dup_ppm: if r.chance(30) {
+                r.log(1000, 100_000) as u32
+            } else {
+                0
+            },
+            hold_ppm: if r.chance(30) {
+                r.log(1000, 200_000) as u32
+            } else {
+                0
+            },
+            hold_us: r.log(100, 50_000) as i64,
+            until,
+        }
+    };
+    let n_conns = [0, 1, 1, 2, 2, 3, 4, 6][r.weighted(&[6, 30, 0, 25, 0, 20, 10, 9])];
+    let n_conns = if linux { n_conns.min(3) } else { n_conns };
+    // Against Linux, each run of a batch has ports of its own: the guest
+    // keeps a connection's state (TIME-WAIT, a half-open one) across runs.
+    let block = if linux {
+        (seed / linux_every) % 2000
+    } else {
+        seed.wrapping_mul(97) % 2000
+    };
+    let base_port = 20_000 + block as u16 * 16;
+    let conns: Vec<Conn> = (0..n_conns)
+        .map(|i| conn(&mut r, i, base_port, until, linux))
+        .collect();
+    let events = (0..r.weighted(&[40, 20, 15, 10, 8, 7]))
+        .map(|_| event(&mut r, conns.len(), until))
+        .collect();
+    let n_udp = if n_conns == 0 {
+        r.range(1, 8)
+    } else if r.chance(30) {
+        r.range(1, 4)
+    } else {
+        0
+    };
+    let udp = (0..n_udp).map(|_| udp(&mut r, until, linux)).collect();
+    let limit = if linux {
+        until + 25_000_000
+    } else {
+        until + 300_000_000
+    };
+    Scenario {
+        seed,
+        linux,
+        chaos,
+        events,
+        conns,
+        udp,
+        finish_at: until,
+        limit,
+    }
+}
+
+impl fmt::Display for Scenario {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let c = &self.chaos;
+        writeln!(
+            f,
+            "seed {}{}: link delay {} us, jitter {} us, loss {} ppm, dup {} ppm, hold {} ppm by {} us, until {} us; scripts end at {} us, limit {} us",
+            self.seed,
+            if self.linux { " (drawn for Linux)" } else { "" },
+            c.delay_us,
+            c.jitter_us,
+            c.loss_ppm,
+            c.dup_ppm,
+            c.hold_ppm,
+            c.hold_us,
+            c.until,
+            self.finish_at,
+            self.limit
+        )?;
+        for (i, k) in self.conns.iter().enumerate() {
+            writeln!(
+                f,
+                "  conn {i}: {} {:?} subject:{} peer:{} open at {} us (peer at {} us), stream seed {}",
+                if k.v6 { "IPv6" } else { "IPv4" },
+                k.open,
+                k.subject_port,
+                k.peer_port,
+                k.open_at,
+                k.peer_at,
+                k.seed
+            )?;
+            writeln!(f, "    subject socket {:?}", k.tcp)?;
+            writeln!(
+                f,
+                "    peer {:?} socket {:?}{}{}",
+                k.peer.mode,
+                k.peer.tcp,
+                k.peer.mss.map(|m| format!(" mss {m}")).unwrap_or_default(),
+                if k.peer.close_rst { " close=rst" } else { "" }
+            )?;
+            if let Some((d, s)) = k.strip {
+                writeln!(f, "    SYNs going {d:?} lose options {s:?}")?;
+            }
+            for a in &k.actions {
+                writeln!(f, "    {:?}: {:?}", a.when, a.act)?;
+            }
+        }
+        for e in &self.events {
+            writeln!(f, "  at {} us: {:?}", e.at, e.net)?;
+        }
+        for u in &self.udp {
+            writeln!(f, "  at {} us: UDP {:?}", u.at, u.udp)?;
+        }
+        Ok(())
+    }
+}

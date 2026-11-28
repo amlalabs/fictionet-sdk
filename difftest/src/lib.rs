@@ -26,6 +26,7 @@
 pub mod app;
 pub mod configs;
 pub mod dnswire;
+pub mod dst;
 #[cfg(feature = "freertos")]
 pub mod freertos;
 #[cfg(any(feature = "lwip", feature = "freertos"))]
@@ -45,6 +46,28 @@ pub mod stack;
 pub mod suite;
 pub mod vm;
 pub mod wire;
+
+/// Names the TCP hosts of ours this thread makes from here on, for the
+/// clause checker's recorder (feature `trace`; otherwise nothing).
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "with the trace feature it calls the recorder"
+)]
+pub fn trace_label(name: &str) {
+    #[cfg(feature = "trace")]
+    fictionet_layer_tcp::trace::label(Some(name));
+    #[cfg(not(feature = "trace"))]
+    let _ = name;
+}
+
+/// Runs `f` with the clause checker's recorder off on this thread (a search
+/// over seeds, not a run).
+pub fn untraced<R>(f: impl FnOnce() -> R) -> R {
+    #[cfg(feature = "trace")]
+    return fictionet_layer_tcp::trace::quiet(f);
+    #[cfg(not(feature = "trace"))]
+    f()
+}
 
 /// Fictionet's stack (`fictionet-net`) as a [`stack::Stack`].
 pub mod ours {

@@ -15,6 +15,10 @@ workspace = true
 # bytes of state it keeps in every connection are gone.
 cubic = []
 default = ["cubic"]
+# The clause checker's recorder (`trace`, see src/trace.rs): every call on
+# a host's entry points written to CLAUSE_TRACE_DIR. Off, the source the
+# compiler and the translation read is unchanged.
+trace = ["dep:fictionet-layer-tcp-trace-derive"]
 # Inline hints stop forcing inlining, for the smallest code.
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-proto-tcp/small"]
 
@@ -24,6 +28,7 @@ fictionet-core = { path = "../../core" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 fictionet-interface-streams = { path = "../../interfaces/streams" }
 fictionet-proto-tcp = { path = "../../protocols/tcp" }
+fictionet-layer-tcp-trace-derive = { path = "trace-derive", optional = true }
 
 [dev-dependencies]
 fictionet-bench-support = { path = "../../bench-support" }
