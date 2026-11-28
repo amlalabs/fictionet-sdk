@@ -598,7 +598,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   have hts := go_slice_ts_sync (bufLaw laws) (runsLaw laws) (l' := l') (nm' := slotRecordId at_ c')
     (bts := bts)
     env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack
-    hgo hrun hest hrfin hnoKept hfin hverd hbytes (ce && ecnOn c)
+    hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes (ce && ecnOn c)
     (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp m
   obtain ⟨a1, a2⟩ := goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm hmatch0 env hrecv
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp

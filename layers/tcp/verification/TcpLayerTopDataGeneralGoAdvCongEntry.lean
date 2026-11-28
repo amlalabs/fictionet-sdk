@@ -891,7 +891,7 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
@@ -908,10 +908,10 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
         entryReaction c' t reduced))) := by
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_entry lwB lwE env hm hseg hack hgo hest view cold
     agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hent hsaved hbudget
 
@@ -968,7 +968,7 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
@@ -997,7 +997,7 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
       unfold established; rw [env.peer_syn, hsynA]; rfl
     exact TcpLayerTopTimersTickRtoOk.saved_flight_from_log hm valid hft hestL hF
   refine ⟨fun hno => ?_, fun hent => adv_cong_sync_slice_entry (bufLaw laws) (runsLaw laws) env hm
-    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu
+    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu
     hact hlift hadv huna' hent hsaved (hbudget hent)⟩
   have quiet : c2.congestion.recovery = .Fast →
       c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val := by
@@ -1006,15 +1006,15 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
     exact hno ⟨h2, hn⟩
   by_cases hF : c.congestion.recovery = .Fast
   · exact adv_cong_sync_slice_fast (bufLaw laws) (runsLaw laws) env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna'
+      hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hact hlift hadv huna'
       hF (fun h => (quiet h).2) (hsaved hF)
   have quiet' : c2.congestion.recovery ≠ .Fast := fun h => hF (quiet h).1
   by_cases hE : c.agreed.ecn = .On ∧ x.seg.header.flags.ece = true
   · exact adv_cong_sync_slice_ece (bufLaw laws) (runsLaw laws) env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna'
+      hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hact hlift hadv huna'
       hF hE.1 hE.2 quiet'
   · refine adv_cong_sync_slice_cc (bufLaw laws) (runsLaw laws) env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna'
+      hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hact hlift hadv huna'
       hF ?_ quiet'
     cases hk : c.agreed.ecn
     · exact Or.inl rfl
