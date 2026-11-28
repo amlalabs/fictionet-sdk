@@ -1540,7 +1540,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       cong_sync := fun _ hest => by rw [hproto_eq, hest_new] at hest; cases hest
       ecn_sync := fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una, hrf.send_max]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [ectEver, hno_sent]
         · simp [ecnMayMark, hno_sent]
         · simp [ecnRequired, hno_sent]
@@ -1548,7 +1548,6 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         · simp [cwrPending, withPrefix, withPrefixAux]
         · simp [conn.EcnState.OFF]
         · simp [conn.EcnState.OFF, seq.CYCLE]
-        · simp [conn.EcnState.OFF]
         · intro _
           dsimp only
           intro j r more read _ _ mark
@@ -2401,7 +2400,12 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
       row_now_le := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrf.now_eq]
-        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le }
+        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le
+      row_ecn_hold_clock := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · intro _ _ held
+          simp [hrf.ecn, conn.EcnState.OFF] at held
+        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le }
   -- Prove `HostQueueInv` on `s'`, `l'`
   have howed_l' : owedState l' = owedState l := by
     unfold owedState
@@ -2893,8 +2897,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           by
             rw [hdl_ent, sendKept, reducedKept]
             exact ⟨fun reduced => ⟨oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
-              (oldEcn.2.2.2.2.2.2.2.2.2.1 (Or.inr reduced)).imp fun _ h => ⟨h.1, h.2.2 reduced⟩⟩,
-              oldEcn.2.2.2.2.2.2.2.2.2.2⟩,
+              (oldEcn.2.2.2.2.2.2.2.2.1 (Or.inr reduced)).imp fun _ h => ⟨h.1, h.2.2 reduced⟩⟩,
+              oldEcn.2.2.2.2.2.2.2.2.2⟩,
           by rw [hdl_ent, hdl_proto, sendKept, sendColdKept]; exact hrmi.urgent_sync h4t,
           by rw [rttKept]; exact (by
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, bounded, _⟩ := connected h4t
@@ -3062,13 +3066,13 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           have hs0 := sndState_init_of_ourSyns_nil aNew [.received y_syn] hos_new
           rw [hs0] at heo; simp [SndState.init, le32] at heo
         · obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 hact0 heo
-          exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+          exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => h3.clock_mono hclk_le))⟩
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_buffer] at hbuf; simp at hbuf
         · obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 hact0 hpw hbuf
-          exact ⟨fun h => (h1 h).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))),
-            fun h => (h2 h).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+          exact ⟨fun h => (h1 h).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => h''.clock_mono hclk_le))),
+            fun h => (h2 h).imp id (fun h' => h'.imp id (fun h'' => h''.clock_mono hclk_le))⟩
       fin_queued_progress := fun j r' c0 hact' hfq => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_fin] at hfq; cases hfq

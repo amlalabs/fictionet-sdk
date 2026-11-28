@@ -729,10 +729,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
     cases agreedRow.incarnation.ecn.enabled <;>
       cases ((seg.flags &&& arrive.ECE) != 0#u8) <;>
       cases ((seg.flags &&& arrive.CWR) != 0#u8) <;>
-      simp <;>
-      first
-        | (intro hh; exact absurd (hh accLt) (Nat.not_lt.mpr accLe))
-        | (intro hh; rcases hh with hh | hh <;> omega)
+      simp
   refine (bind_eq_of_ok hmasked).trans ?_
   refine (bind_eq_of_ok (v := ack) hack1).trans ?_
   refine (bind_eq_of_ok (v := next) ?_).trans ?_

@@ -2377,7 +2377,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
     dsimp only [Fld.holds] at h ⊢
     simp only [appendOwn_agreed, appendOwn_entries, entries, hproto] at h ⊢
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := h hft
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := h hft
     have hsn_s : sentNew inc.agreed (entries inc.log ++ [eIdle]) = sentNew inc.agreed (entries inc.log) :=
       TcpLayerTopTimersTickRtoRmiLog.sentNew_append_noSent inc.agreed [eIdle] (entries inc.log)
         (fun e he => by obtain rfl := List.mem_singleton.mp he; exact fun _ _ h => by dsimp only [eIdle] at h; cases h)
@@ -2391,7 +2391,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       unfold reducedThisWindow at hred ⊢
       rw [hproj_eq, hsn_s, hlro]
       exact hred
-    refine ⟨e1, e2, e3, e4, e5, e6, fun hred => hred_imp (e7 hred), e8, ?_, ?_⟩
+    refine ⟨e1, e2, e3, e4, e5, e6, fun hred => hred_imp (e7 hred), ?_, ?_⟩
     · intro hntw i x m hi hact hece hmay hred c hc hcw hmid
       have hilt : i < (entries inc.log).length :=
         lt_of_getElem?_snoc_ne_local hi (fun h0 => by dsimp only [eIdle] at h0; cases h0)
@@ -2400,12 +2400,12 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       have hmid' : ∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
           (e'.ecnHoldExpiry? = none) :=
         fun j hij hjl e' hj => hmid j hij (by simp; omega) e' (by rwa [List.getElem?_append_left hjl])
-      obtain ⟨h1, h2⟩ := e9 hntw i x m hi hact hece hmay hred c hc hcw hmid'
+      obtain ⟨h1, h2⟩ := e8 hntw i x m hi hact hece hmay hred c hc hcw hmid'
       refine ⟨h1, ?_⟩
       rw [rtoAtReaction_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv hilt]
       exact h2
     · rw [hlro, hsn_s]
-      exact ⟨e10, e11⟩
+      exact ⟨e9, e10⟩
   case karnF =>
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
     dsimp only [Fld.holds] at h ⊢
@@ -2675,6 +2675,8 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
       by rw [hframe.recover]; exact hwf.2.2⟩
   refine
     { row_now_le := by rw [hframe.now]; exact hold.row_now_le
+      row_ecn_hold_clock := hold.row_ecn_hold_clock.of_frame (by rw [hframe.state])
+        (fun h => by rw [hframe.ecn] at h; exact h) (by rw [hframe.timers]) le_rfl
       reports_owed_sound := fun h0 => by rw [hframe.reports]; exact hold.reports_owed_sound h0
       advice_owed_sound := fun h0 => by rw [hframe.retrans]; exact hold.advice_owed_sound h0
       cold_mask_sound := by
@@ -2824,12 +2826,12 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         rw [hagr', hproto'] at heo
         simpa only [hframe.send, RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.timers,
-          hframe.rtt] using hold.unacked_rto_armed inc t0 ha_old heo
+          hframe.rtt, RtoProgressClock, hframe.ecn] using hold.unacked_rto_armed inc t0 ha_old heo
       zwp_armed := fun inc0 b ha hpaw hlen => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         rw [hagr', hproto'] at hpaw
         simpa only [hframe.send, hframe.send_buffer, RowReadyOrDeferred, hframe.owes,
-          hframe.cold_mask, hframe.timers, hframe.rtt] using
+          hframe.cold_mask, hframe.timers, hframe.rtt, RtoProgressClock, hframe.ecn] using
           hold.zwp_armed inc b ha_old hpaw (by rw [← hframe.send_buffer]; exact hlen)
       fin_queued_progress := fun inc0 ha hfin => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha

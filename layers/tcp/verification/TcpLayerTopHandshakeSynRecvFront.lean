@@ -135,6 +135,8 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   -- The host form's reading of the arrival.
   source_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA)
   accepted : (arrOf srcA dstA segIn seg).Accepted
+  /-- The host form reads the octets the row decodes (`tcpReading.below`). -/
+  bytes_eq : segIn.bytes = tcpOcts bytes.val
   disc : TcpProtoSpec.discardsSyn (arrOf srcA dstA segIn seg).arrival = false
   pair_eq : (arrOf srcA dstA segIn seg).pair = endsToPair row.ends
   dispatch : ∀ cs,
