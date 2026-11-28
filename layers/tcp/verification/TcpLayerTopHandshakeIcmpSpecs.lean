@@ -896,18 +896,19 @@ private theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok resu
 
 /-- The pre-data path reduction also caps the initial congestion window. -/
 def PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop :=
-  if row.state = .SynReceived ∧ mss < row.congestion.mss then
+  (row.state = .SynReceived ∧ mss < row.congestion.mss →
     (row.congestion.cwnd.val ≤ row.congestion.mss.val →
       cwnd.val = min row.congestion.cwnd.val mss.val) ∧
     (row.congestion.mss.val < row.congestion.cwnd.val →
-      cwnd.val = min row.congestion.cwnd.val (initialWindow mss.val))
-  else cwnd = row.congestion.cwnd
+      cwnd.val = min row.congestion.cwnd.val (initialWindow mss.val))) ∧
+  (¬ (row.state = .SynReceived ∧ mss < row.congestion.mss) →
+    cwnd = row.congestion.cwnd)
 
 private def pathMtuLower {B E : Type} (row : conn.Conn B E)
     (pathMss sendMss mss : U64) (owes : Bool) : Result (conn.Conn B E) := do
-  let cg ← if row.state = .SynReceived then
-    congestion.Congestion.lowered_before_data row.congestion mss
-  else ok { row.congestion with mss := mss }
+  let cg ← match row.state with
+    | .SynReceived => congestion.Congestion.lowered_before_data row.congestion mss
+    | _ => ok { row.congestion with mss := mss }
   ok { row with
     owes := owes
     incarnation.agreed := { row.agreed with send_mss := sendMss }
@@ -1023,17 +1024,19 @@ private theorem path_mtu_exact_with_floor {B E : Type}
       have sameMss (same : row.agreed.send_mss = row.congestion.mss) : smss = mss := by
         simp [smss, same, hcm]
       unfold pathMtuLower
-      by_cases syn : row.state = .SynReceived
-      · obtain ⟨cwnd, lowered, one, many⟩ :=
+      cases syn : row.incarnation.state with
+      | SynReceived =>
+        obtain ⟨cwnd, lowered, one, many⟩ :=
           TcpLayerCongestion.lowered_before_data_spec row.congestion mss
-        simp only [syn, ↓reduceIte, lowered, bind_ok]
+        simp only [conn.Conn.state, syn, lowered, bind_ok]
         exact ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, mssReadback,
           hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, sameMss, how_m,
-          by simpa [PathMtuWindow, syn, hcm] using And.intro one many, rfl⟩
-      · simp only [syn, ↓reduceIte, bind_ok]
+          by simpa [PathMtuWindow, conn.Conn.state, syn, hcm] using And.intro one many, rfl⟩
+      | _ =>
+        simp only [conn.Conn.state, syn, bind_ok]
         exact ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, mssReadback,
           hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, sameMss, how_m,
-          by simp [PathMtuWindow, syn], rfl⟩
+          by simp [PathMtuWindow, conn.Conn.state, syn], rfl⟩
     · simp only [hcm, ↓reduceIte]
       refine ⟨_, rfl, pmss, smss, row.congestion.mss, ow, pathRead, sendRead, ?_,
         hsm_le, Nat.le_refl _, fun hle => Nat.le_trans hsm_le hle, ?_, how_m,
@@ -1154,9 +1157,9 @@ private theorem path_mtu_exact_with_floor {B E : Type}
     intro b i4 m i3
     unfold pathMtuLower
     change _ = (do
-      let cg ← if row.incarnation.state = .SynReceived then
-        congestion.Congestion.lowered_before_data row.congestion m
-      else ok { row.congestion with mss := m }
+      let cg ← match row.incarnation.state with
+        | .SynReceived => congestion.Congestion.lowered_before_data row.congestion m
+        | _ => ok { row.congestion with mss := m }
       ok { row with
         owes := b
         incarnation.agreed := { row.agreed with send_mss := i4 }
