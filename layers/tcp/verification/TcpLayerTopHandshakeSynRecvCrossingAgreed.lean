@@ -401,6 +401,7 @@ theorem crossing_syn_ack_agreed (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn
           simp only [Bool.and_self, ↓reduceIte] at h6
           obtain ⟨j2, -, h6⟩ := bind_ok_inv h6
           obtain ⟨j3, -, h6⟩ := bind_ok_inv h6
+          obtain ⟨c2, -, h6⟩ := bind_ok_inv h6
           simp only [ok.injEq, Prod.mk.injEq] at h6
           obtain ⟨-, -, rfl, -⟩ := h6
           simp

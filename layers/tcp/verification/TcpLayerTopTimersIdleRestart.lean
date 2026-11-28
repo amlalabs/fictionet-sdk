@@ -3236,7 +3236,13 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hent']; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ hquiet_rec))
           (fun oldKarn => TcpLayerTopRowRecovery.karnAfter_snoc oldKarn
             (by rw [hframe.state]; exact id) (by rw [hframe.agreed]) (by rw [hframe.eq])
-            (by rw [hframe.send]) (by rw [hframe.send]) hagr' hent' (fun _ _ h => by cases h)),
+            (by rw [hframe.send]) (by rw [hframe.send]) hagr' hent' (fun _ _ h => by cases h))
+          (fun oldOrigin => oldOrigin.append_quiet hframe.state hframe.send
+            (by rw [hframe.eq]) (by rw [hframe.ecn]) (by rw [hframe.retrans])
+            (by rw [hframe.retrans]) hagr' hent' hquiet_rec)
+          (fun oldSince => oldSince.of_same (by rw [hframe.state]; exact id) (by rw [hframe.send])
+            (by rw [hframe.send]) (by rw [hframe.retrans]) (by rw [hframe.retrans])
+            (by rw [hframe.eq])),
         TcpLayerTopRowReads.RowReads.of_same hOldRec.2.1 hframe.state hframe.keep_alive_ms
           hframe.probes_unanswered (by rw [hframe.agreed]) (by rw [hframe.ecn])
           (by rw [hframe.retrans]) (by rw [hframe.now]) hframe.challenge hagr'
@@ -3267,7 +3273,12 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           (fun old => TcpLayerTopRowReads.shiftOff_of_same old hframe.state (by rw [hframe.agreed])
             (by rw [hframe.agreed]))
           (fun old => TcpLayerTopRowReads.closingNoText_of_same old hframe.state
-            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.send_buffer])),
+            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.send_buffer]))
+          (fun old => TcpLayerTopRowReads.synAckAck_of_same old hframe.state hagr' hproto'
+            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq]) (by rw [hframe.send]))
+          (fun old => TcpLayerTopRowReads.seatReads_of_same old hframe.state
+            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.ecn]) (by rw [hframe.eq])
+            (by rw [hframe.retrans])),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])

@@ -146,14 +146,21 @@ at most one SMSS, and otherwise the smaller of cwnd and the initial window of
 theorem lowered_before_data_spec (c : congestion.Congestion) (mss : U64) :
     ∃ cw : U64, congestion.Congestion.lowered_before_data c mss =
         ok { c with cwnd := cw, mss := mss } ∧
-      (c.cwnd.val ≤ c.mss.val → cw = mss) ∧
+      (c.cwnd.val ≤ c.mss.val → cw.val = min c.cwnd.val mss.val) ∧
       (c.mss.val < c.cwnd.val →
         cw.val = min c.cwnd.val (TcpProtoSpec.initialWindow mss.val)) := by
   unfold congestion.Congestion.lowered_before_data
   by_cases h : c.cwnd.val ≤ c.mss.val
   · have h' : c.cwnd <= c.mss := h
     simp only [h', ↓reduceIte]
-    exact ⟨mss, rfl, fun _ => rfl, fun h2 => absurd h (by omega)⟩
+    unfold seq.min64
+    by_cases hlt : c.cwnd.val < mss.val
+    · have hlt' : c.cwnd < mss := hlt
+      simp only [hlt', ↓reduceIte, bind_ok]
+      exact ⟨c.cwnd, rfl, fun _ => by omega, fun h2 => absurd h (by omega)⟩
+    · have hlt' : ¬ (c.cwnd < mss) := hlt
+      simp only [hlt', ↓reduceIte, bind_ok]
+      exact ⟨mss, rfl, fun _ => by omega, fun h2 => absurd h (by omega)⟩
   · have h' : ¬ (c.cwnd <= c.mss) := h
     simp only [h', ↓reduceIte]
     obtain ⟨k, hk, hkv⟩ := initial_window_segments_spec mss

@@ -4858,7 +4858,34 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           (by unfold TcpLayerTopRowRecovery.lastTextSendAt; change ((txs inc'.proto).filter _).getLast?.map _ = _; rw [htxs_eq]; rfl)
         karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun) }
+          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
+        deferred_origin := fun f => by
+          have hd2 : deferredRtoOrigin inc.agreed (entries inc.log ++ [e]) =
+              deferredRtoOrigin inc.agreed (entries inc.log) := by
+            rw [← hent']; exact hdef_eq
+          have hs2 : sndState inc.agreed (proj (entries inc.log ++ [e])) =
+              sndState inc.agreed (proj (entries inc.log)) := by
+            rw [← hent']; exact hsnd_eq
+          subst ha_shape
+          have o0 := hrec0.deferred_origin f
+          refine
+            { unheld_deferred := fun h1 h2 h3 h4 h5 h6 => o0.unheld_deferred h1 h2 h3 h4 h5 h6
+              flight_no_handoff := fun hfl => o0.flight_no_handoff hfl
+              non_live_no_handoff := fun hnl => o0.non_live_no_handoff hnl
+              syn_prefix_sync := ?_
+              idle_probe_sync := fun h4 huna hd o ho => by
+                rw [hag', hdef_eq] at ho
+                exact o0.idle_probe_sync h4 huna hd o ho }
+          rw [hag', hent']
+          intro pre hpre o ho
+          rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
+          · exact o0.syn_prefix_sync pre hp o ho
+          · rw [hd2] at ho
+            rw [hs2]
+            exact o0.syn_prefix_sync _ (List.prefix_refl _) o ho
+        una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_same hrec0.una_since_far
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) }
   · -- 2. `RowReads after inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
@@ -4951,6 +4978,15 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
       (fun hold_cn => TcpLayerTopRowReads.closingNoText_of_same hold_cn
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+      (fun hold => TcpLayerTopRowReads.synAckAck_of_step hold (by rw [ha_shape])
+        (fun h => by
+          rw [hag', hproto'] at h
+          exact TcpLayerTopRowSynUnacked.mem_snoc_noRx rfl h)
+        (by rw [ha_shape]) (by rw [ha_shape]) (fun h => by rw [ha_shape]; exact h)
+        (by rw [ha_shape]))
+      (fun hold => TcpLayerTopRowReads.seatReads_of_same hold (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]))
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`

@@ -1680,6 +1680,64 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     assert_eq!(row.incarnation.send.max, position);
 }
 
+/// A deferred first send whose zero window opens at the clock's last value:
+/// the arrival first ticks the row (every armed timer is due at u64::MAX),
+/// and the rearm saturates to FAR, so when `zwp_acked` restarts the stall at
+/// u64::MAX (`una_since` = FAR) no retransmission timer is left armed. No
+/// later tick reads a stall clock of FAR (the invariant `una_since = FAR ->
+/// retransmit = FAR` the Lean records carry).
+#[test]
+fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
+    use fictionet_core::layer::Layer;
+    use fictionet_layer_tcp::FirstHandoff;
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.run(1100, &mut never);
+
+    let handoff = w.now + 1;
+    w.a.rows[0].send(&[3; 10]).unwrap();
+    w.a.prepare(handoff).expect("first data offer");
+    w.a.deferred(handoff);
+    let row = &w.a.rows[0];
+    let position = row.incarnation.send.una;
+    assert_eq!(row.incarnation.send.max, position);
+    assert_eq!(
+        row.incarnation.retrans.first_handoff,
+        FirstHandoff::Deferred
+    );
+    assert_ne!(row.incarnation.timers.retransmit, FAR);
+    let ack = |row: &Conn<Vec<u8>, Vec<Run>>, window: u16| {
+        let segment = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: row.incarnation.recv.next as u32,
+            acknowledgment: position as u32,
+            flags: 0x10,
+            window,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let header = encode(&BA, &segment, &[]).unwrap();
+        header.bytes[..usize::from(header.len)].to_vec()
+    };
+    let shut = ack(&w.a.rows[0], 0);
+    w.a.take(&BA, &shut, Syns::Taken, handoff + 1);
+    assert_eq!(w.a.rows[0].incarnation.send.window, 0);
+    assert_ne!(w.a.rows[0].incarnation.timers.retransmit, FAR);
+    let open = ack(&w.a.rows[0], 4096);
+    w.a.take(&BA, &open, Syns::Taken, FAR);
+    let row = &w.a.rows[0];
+    assert_ne!(row.incarnation.send.window, 0);
+    assert_eq!(row.incarnation.retrans.una_since, FAR, "stall restarted at u64::MAX");
+    assert_eq!(
+        row.incarnation.timers.retransmit, FAR,
+        "the due timer fired before the ACK and its rearm saturated"
+    );
+}
+
 /// DQ-4: the ECE hold's deadline saturates at the clock's far edge. An ACK
 /// carrying ECE at cwnd = 1 SMSS in a new window arrives when
 /// `now + RTO > u64::MAX`; `handle_ece` sets `timer_hold` and arms the
