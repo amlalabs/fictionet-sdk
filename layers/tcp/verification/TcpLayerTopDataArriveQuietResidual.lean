@@ -3564,7 +3564,7 @@ theorem adv_ecn_walk_nocut {B E : Type}
   obtain ⟨d1, _, d3⟩ := advance_una_inner_hold lwB lwE h3 e1cms
     (by rw [e1buf]; exact hsend_buf) e1runs
     (by rw [e1iss]; exact hiss_lo) (by rw [e1iss]; omega)
-    (by rw [e1iss, e1una]; exact hiu) (by rw [e1una]; exact hadv)
+    (by rw [e1iss, e1una]; exact Nat.le_of_lt hiu) (by rw [e1una]; exact hadv)
     (by rw [e1max]; exact hle) (by rw [e1max]; omega) hwf1
     (by rw [e1cfg]; exact hvalid) (by rw [e1rtt]; exact hbound)
     (by omega)
