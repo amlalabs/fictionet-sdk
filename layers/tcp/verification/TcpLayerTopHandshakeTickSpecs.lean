@@ -991,7 +991,9 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         split
         · rename_i hc
           exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
-        · apply bind_ok_congr (a := rtt1)
+        · unfold output.Conn.backoff_waiting_first
+          simp only [hfl, huna', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          apply bind_ok_congr (a := rtt1)
           · simpa [huna'] using hrtt1
           apply bind_ok_congr (a := rto)
           · exact hrto

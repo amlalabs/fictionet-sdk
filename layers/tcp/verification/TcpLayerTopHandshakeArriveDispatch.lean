@@ -763,7 +763,7 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
             rcases hdisj with h1 | h2 | h3
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
-            · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+            · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -771,11 +771,11 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
+              · exact Or.inr (Or.inr (Or.inr (a3.of_frame (le_refl _) id (by rw [hs'_clk]; omega))))
             · rcases h2 hlt with a1 | a2 | a3
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+              · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
           fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
           fin_queued_progress := fun i row inc ha hq => by
             rcases hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hq with a1 | a2 | a3 | a4
@@ -821,7 +821,12 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
               exact Nat.le_trans (hRel.clock_inv.deferred_clock (by rwa [hs'_dmask] at hne)) hclk_le
             row_now_le := fun i row hslot => by
               rw [hs'_clk]
-              exact Nat.le_trans (hRel.clock_inv.row_now_le i row ((hslot_iff i row).mp hslot)) hclk_le }
+              exact Nat.le_trans (hRel.clock_inv.row_now_le i row ((hslot_iff i row).mp hslot)) hclk_le
+            row_ecn_hold_clock := fun i row hslot four notTw hold far => by
+              rw [hs'_clk]
+              exact Nat.le_trans
+                (hRel.clock_inv.row_ecn_hold_clock i row ((hslot_iff i row).mp hslot) four notTw hold far)
+                hclk_le }
         host_queue :=
           { owed_match := by
               refine ⟨{ ost with replies := ost.replies ++ [.reply arr r_seg bs] }, howed',
@@ -1115,7 +1120,7 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             rcases hdisj with h1 | h2 | h3
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
-            · exact Or.inr (Or.inr (by dsimp only [s1]; omega))
+            · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1123,11 +1128,11 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (by dsimp only [s1]; omega)))
+              · exact Or.inr (Or.inr (Or.inr (a3.of_frame (le_refl _) id (by dsimp only [s1]; omega))))
             · rcases h2 hlt with a1 | a2 | a3
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (by dsimp only [s1]; omega))
+              · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
           fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
           fin_queued_progress := fun i row inc ha hq => by
             rcases hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hq with a1 | a2 | a3 | a4
@@ -1690,7 +1695,11 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           row_now_le := fun j r hs => by
             rcases hslot_cases j r hs with ⟨hja, hr2e, -⟩ | ⟨-, hsb⟩
             · subst j; subst r; rw [h_ca]
-            · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_now_le j r hsb }
+            · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_now_le j r hsb
+          row_ecn_hold_clock := fun j r hs four notTw hold far => by
+            rcases hslot_cases j r hs with ⟨hja, hr2e, -⟩ | ⟨-, hsb⟩
+            · subst j; subst r; exact False.elim (noPair four)
+            · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_ecn_hold_clock j r hsb four notTw hold far }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hR.host_queue.owed_match
