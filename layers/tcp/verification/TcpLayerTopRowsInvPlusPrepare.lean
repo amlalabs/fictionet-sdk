@@ -5957,12 +5957,12 @@ def ReturnTwRecordsInput (laws : TcpStorageLaws mem)
     SavedEst r (cs (slotRecordId i r)) →
     RowRecords (runsLaw laws) r' (TcpLayerTopHandshakeSynRecvResumed.resumedNext prev inc)
 
-/-- `TickRecordResidual` extended with the two `RowRecords` sub-obligations on due ticks:
+/-- `TickRecordCoreResidual` extended with the two `RowRecords` sub-obligations on due ticks:
 1. `backoff_synSent_no_fast`: `SynSent` rows never enter `.Fast` loss recovery (`prev_loss_zero`).
 2. `return_tw_records`: restored `TIME-WAIT` row records on R2 return from reopened `SynReceived`. -/
 structure TickRecordPlusResidual (laws : TcpStorageLaws mem)
     (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop
-    extends TcpLayerTopTimersTickRecordInputs.TickRecordResidual laws cs i r clk where
+    extends TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i r clk where
   backoff_synSent_no_fast :
     TcpLayerTopTimersTickRtoShape.TickRtoBackoff r clk → r.state = .SynSent →
       r.congestion.recovery ≠ .Fast
@@ -6102,8 +6102,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
     TickRowRecordsPlus laws config key s' cs l h (slotRecordId i r) s.clock := by
-  have inputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputs_of_rowsInvPlus
-    rel reads rows present res.toTickRecordResidual
+  have inputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
+    rel reads rows present res.toTickRecordCoreResidual
   have calmOut (calm : TcpLayerTopTimersTickCalm.TickCalm
       { r with now := if s.clock > r.now then s.clock else r.now } s.clock) :
       TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
@@ -6250,16 +6250,16 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
               by_cases saved : r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true
               · have hH := TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_with_timing_records
                   rel reads rows.1 notBefore dueBefore rfl present ⟨returnDue, saved⟩
-                  (inputs.2.1 hit).1 tick
-                obtain ⟨out, es, kept, atNow, own, _, cs', postReads, postRows, postNb, postDue,
+                  (inputs.2.1 four outstanding hit).1 tick
+                obtain ⟨out, es, kept, atNow, own, _, cs', postReads, postReadsRows, postNb, postDue,
                   off, _, timed⟩ :=
                   TcpLayerTopRowsInvPlusReturns.tick_row_out_return_tw_with_timing_plus
                     present hH rows.2 res.return_tw_records
-                exact ⟨out, es, kept, atNow, own, cs', postReads, postRows, postNb, postDue, off, timed⟩
+                exact ⟨out, es, kept, atNow, own, cs', postReads, postReadsRows, postNb, postDue, off, timed⟩
               · by_cases passive : r.opened = conn.Opened.Passive
                 · have hH := TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
                     rel reads rows.1 notBefore dueBefore rfl present ⟨returnDue, saved, passive⟩
-                    (inputs.2.1 hit).1 tick
+                    (inputs.2.1 four outstanding hit).1 tick
                   have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
                     intro r' hslot'
                     have hrow_st : row.state = .Listen := hr2_listen_st synReceived saved passive
@@ -6313,9 +6313,9 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                     TcpLayerTopRowsInvPlusTimers.tick_row_out_return_listen_with_timing_plus
                       present hH rows.2 hgone
                   exact ⟨out, es, kept, atNow, own, rest⟩
-                · have hH := TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
+                · have hH := TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
                     reads rows.1 notBefore dueBefore rel rfl present wake noIdle retransmit outstanding hit
-                    ((inputs.2.1 hit).2 l)
+                    (inputs.2.1 four outstanding hit).2
                     (by rintro ⟨_, savedOrPassive⟩; exact savedOrPassive.elim saved passive) tick
                   have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
                     intro r' hslot'
@@ -6341,9 +6341,9 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                     rw [hrow_st]; exact id
                   exact TcpLayerTopRowsInvPlusTimers.tick_row_out_r2_with_timing_plus
                     present hH rows.2 hgone
-            · have hH := TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
+            · have hH := TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
                 reads rows.1 notBefore dueBefore rel rfl present wake noIdle retransmit outstanding hit
-                ((inputs.2.1 hit).2 l)
+                (inputs.2.1 four outstanding hit).2
                 (by rintro ⟨same, _⟩; exact synReceived same) tick
               have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
                 intro r' hslot'
