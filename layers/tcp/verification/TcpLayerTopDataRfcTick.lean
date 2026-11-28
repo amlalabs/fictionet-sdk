@@ -1539,13 +1539,13 @@ theorem lossEpisode_snoc_negativeAdvice (a : Agreed) (tr : List (Entry Message))
     lossEpisode a (tr ++ [.negativeAdvice t]) = lossEpisode a tr := by
   unfold lossEpisode; rw [prefixes_snoc, List.foldl_append]; rfl
 
-theorem sackedBlocksSinceRto_snoc_timerExpired (tr : List (Entry Message)) (t : Nat) :
-    sackedBlocksSinceRto (tr ++ [.timerExpired t]) = [] := by
-  unfold sackedBlocksSinceRto; rw [List.foldl_append]; rfl
+theorem sackedBlocksSinceRto_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
+    sackedBlocksSinceRto a (tr ++ [.timerExpired t]) = [] := by
+  rw [sackedBlocksSinceRto_snoc]; rfl
 
-theorem sackedBlocksSinceRto_snoc_negativeAdvice (tr : List (Entry Message)) (t : Nat) :
-    sackedBlocksSinceRto (tr ++ [.negativeAdvice t]) = sackedBlocksSinceRto tr := by
-  unfold sackedBlocksSinceRto; rw [List.foldl_append]; rfl
+theorem sackedBlocksSinceRto_snoc_negativeAdvice (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
+    sackedBlocksSinceRto a (tr ++ [.negativeAdvice t]) = sackedBlocksSinceRto a tr := by
+  rw [sackedBlocksSinceRto_snoc]; rfl
 
 theorem congestionNow_snoc_timerOrAdvice (tr : List (Entry Message)) (e : Entry Message)
     (he : IsTimerOrAdvice e) :

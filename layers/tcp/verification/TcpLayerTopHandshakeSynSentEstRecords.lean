@@ -572,14 +572,12 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     · rw [hsc]
       exact oldPath.path_floor fourC ntwC
   -- RowSackCong
+  -- the SYN-SENT history is empty (`NoProc`), so the old board holds no octet
   have sackA : TcpLayerTopRowSack.RowSackCong lwE after (synAckInc inc a' x m rtt cg urg) :=
-    oldSack.of_append (fun _ => fourC) (by rw [show after.sacked = c.sacked from h.sacked])
-      (TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries)
-      (fun e he t => by
-        rw [TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons, List.mem_cons] at he
-        rcases he with rfl | he
-        · intro h0; cases h0
-        · exact (tailQ e he).2.1 t)
+    { sack_board := fun _ => by
+        rw [show after.sacked = c.sacked from h.sacked]
+        exact (oldSack.sack_board fourC).of_nil
+          (TcpLayerTopHandshakeSynSentAgreedCongFns.sackedBlocksSinceRto_nil inc.agreed hnpE) }
   exact ⟨recovery, reads, path, sackA⟩
 
 end

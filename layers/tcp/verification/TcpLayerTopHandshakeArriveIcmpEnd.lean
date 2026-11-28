@@ -5003,8 +5003,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
     exact TcpLayerTopRowSack.RowSackCong.of_append hsack0
-      (by rw [ha_shape]; exact id) (by rw [ha_shape]) hent'
+      (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' hent'
       (fun x hx _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
+      (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
 
 set_option maxHeartbeats 600000 in
 theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
