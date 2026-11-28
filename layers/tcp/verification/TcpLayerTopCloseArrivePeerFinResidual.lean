@@ -16,15 +16,6 @@ obligations inside `TcpLayerTopCloseArrivePeerFinInputs.PeerFinGoInputsResidual`
 peer-`<FIN>` arrivals (`CloseWait` duplicate `<FIN>`, `Established` bare in-order `<FIN>` on
 advancing/same/old ACK, `FinWait2 → TimeWait`, and `FinWait1 → Closing / TimeWait`):
 
-1. **Formal obstruction witness for `finWait1_una_iss_send_shift_off`**:
-   - Proves `windowScaleSeen_take_false`, `sndShiftNow_mut_eq`, `sndState_mut_eq`,
-     `agreedOk_mut_finWait1_unsettled`, and `finWait1_una_iss_send_shift_off_obstructed`:
-     on an unsettled simultaneous-open `FinWait1` row (`SND.UNA = ISS`, `crossingSyns = true`,
-     `windowScaleSeen = false`, `crossingOptionsSettled = false`, `c.agreed.scaling = .Off`),
-     mutating `c.agreed.send_shift := 1#u8` and `inc.agreed.sndShift := 1` preserves `AgreedOk`,
-     `sndShiftNow` on every prefix, `sndState`, `slot_wf` shift bounds,
-     `RowMatchesInc.agreed_sync`, `RowMatchesInc.agreed_scaling_sync`, and
-     `RowMatchesInc.crossing_offers` while falsifying `c.agreed.send_shift.val = 0`.
 2. **Unified open-data peer-`<FIN>` `ProcRowOk` & `RowMatchesInc` infrastructure**:
    - `peerFin_slot_rows`, `peerFin_send_window`, `peerFin_send_max_le_buf_and_fin_wf`:
      discharges all 13 ACK-stage `slot_wf` clauses, send window bound, `send_max_le_buf`,
@@ -74,9 +65,8 @@ advancing/same/old ACK, `FinWait2 → TimeWait`, and `FinWait1 → Closing / Tim
      `TwExactAt`) via `finWait1_fin_closing` and `finWait1_fin_timeWait`.
 4. **Minimal `PeerFinGoLeafResidual` & drop-in `peerFin_arrival_plus_of_leaf`**:
    - Exports `PeerFinGoLeafResidual`, `peerFinGoInputsResidual_of_leaf`,
-     `peerFinGoInputs_of_leaf`, `peerFinGoStep_of_leaf`, `peerFinGoPlusStep_of_leaf`,
-     `peerFin_arrival_quiet_plus_of_leaf`, `peerFin_arrival_plus_of_leaf`, and
-     `peerFin_arrival_of_rowReads_and_leaf`.
+     `peerFinGoPlusStep_of_leaf`, `peerFin_arrival_quiet_plus_of_leaf`, and
+     `peerFin_arrival_plus_of_leaf`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -117,214 +107,6 @@ open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
-
-/-! ## Section 1: Formal obstruction witness for `finWait1_una_iss_send_shift_off` -/
-
-section SendShiftObstruction
-
-private theorem withPrefixAux_take_prefix (acc xs : List Event) (k : Nat) :
-    withPrefixAux acc (xs.take k) <+: withPrefixAux acc xs := by
-  induction xs generalizing acc k with
-  | nil => simp [withPrefixAux]
-  | cons e rest ih =>
-    cases k with
-    | zero => simp [withPrefixAux]
-    | succ k' =>
-      simp only [List.take_succ_cons, withPrefixAux]
-      obtain ⟨suf, hsuf⟩ := ih (acc ++ [e]) k'
-      exact ⟨suf, by simp [hsuf]⟩
-
-private theorem peerSyns_take_ws_false (p : List Event) (k : Nat)
-    (h : (peerSyns p).any (fun o => !o.wsValues.isEmpty) = false) :
-    (peerSyns (p.take k)).any (fun o => !o.wsValues.isEmpty) = false := by
-  rw [List.any_eq_false] at h ⊢
-  intro o ho
-  unfold peerSyns at ho
-  rw [List.mem_filterMap] at ho
-  obtain ⟨opt, hopt, hsome⟩ := ho
-  simp only [id_eq] at hsome
-  subst hsome
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hopt
-  rcases hopt with h1 | h2
-  · have hpref : rxs (p.take k) <+: rxs p := by
-      refine ⟨rxs (p.drop k), ?_⟩
-      unfold rxs
-      rw [← List.filterMap_append, List.take_append_drop]
-    have hfind : ((rxs (p.take k)).find?
-        (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg) = some o := h1.symm
-    rw [Option.map_eq_some_iff] at hfind
-    obtain ⟨r, hr, rfl⟩ := hfind
-    obtain ⟨suf, hsuf⟩ := hpref
-    have hfp : (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) = some r := by
-      rw [← hsuf, List.find?_append, hr]; rfl
-    exact h r.seg (by
-      unfold peerSyns
-      rw [List.mem_filterMap]
-      exact ⟨some r.seg, by simp [hfp], rfl⟩)
-  · obtain ⟨suf, hsuf⟩ := withPrefixAux_take_prefix [] p k
-    have hfind_p : (withPrefix p).findSome? (fun pe =>
-        match pe.2 with
-        | .received r =>
-          if (r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r)) = true then
-            some r.seg
-          else none
-        | _ => none) = some o := by
-      have h2' : (withPrefixAux [] (p.take k)).findSome? (fun pe =>
-          match pe.2 with
-          | .received r =>
-            if (r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r)) = true then
-              some r.seg
-            else none
-          | _ => none) = some o := h2.symm
-      show (withPrefixAux [] p).findSome? _ = some o
-      rw [← hsuf, List.findSome?_append, h2']
-      rfl
-    exact h o (by
-      unfold peerSyns
-      rw [List.mem_filterMap]
-      refine ⟨some o, ?_, rfl⟩
-      rw [List.mem_cons, List.mem_singleton]
-      exact Or.inr hfind_p.symm)
-
-/-- `windowScaleSeen` is monotone across prefixes: if `windowScaleSeen p = false`, then
-`windowScaleSeen (p.take k) = false` for every prefix length `k`. -/
-theorem windowScaleSeen_take_false (p : List Event) (k : Nat)
-    (h : windowScaleSeen p = false) :
-    windowScaleSeen (p.take k) = false := by
-  unfold windowScaleSeen at h ⊢
-  rcases Bool.and_eq_false_iff.mp h with h1 | h2
-  · have hsub : ∀ x ∈ ourSyns (p.take k), x ∈ ourSyns p := by
-      intro x hx
-      unfold ourSyns at hx ⊢
-      rw [List.mem_filter] at hx ⊢
-      obtain ⟨hmem, hsyn⟩ := hx
-      refine ⟨?_, hsyn⟩
-      rw [List.mem_map] at hmem ⊢
-      obtain ⟨t, ht, rfl⟩ := hmem
-      refine ⟨t, ?_, rfl⟩
-      unfold txs at ht ⊢
-      rw [List.mem_filterMap] at ht ⊢
-      obtain ⟨e, he, het⟩ := ht
-      exact ⟨e, List.mem_of_mem_take he, het⟩
-    have h1' : (ourSyns (p.take k)).any (fun s => !s.wsValues.isEmpty) = false := by
-      rw [List.any_eq_false] at h1 ⊢
-      intro x hx; exact h1 x (hsub x hx)
-    rw [h1']; rfl
-  · rw [peerSyns_take_ws_false p k h2, Bool.and_false]
-
-/-- Whenever `windowScaleSeen p = false`, mutating `a.sndShift` leaves `sndShiftNow` identical
-on every prefix `p.take k`. -/
-theorem sndShiftNow_mut_eq (a : Agreed) (p : List Event) (k s : Nat)
-    (h : windowScaleSeen p = false) :
-    sndShiftNow { a with sndShift := s } (p.take k) = sndShiftNow a (p.take k) := by
-  unfold sndShiftNow
-  rw [windowScaleSeen_take_false p k h, Bool.and_false]
-  rfl
-
-/-- Whenever `windowScaleSeen p = false`, mutating `a.sndShift` leaves `sndState` completely
-unchanged (since `sndStep` reads `a` only through `sndShiftNow` on prefixes of `p`). -/
-theorem sndState_mut_eq (a : Agreed) (p : List Event) (s : Nat)
-    (h : windowScaleSeen p = false) :
-    sndState { a with sndShift := s } p = sndState a p := by
-  have hfold : ∀ (acc xs : List Event) (st : SndState),
-      acc ++ xs = p →
-      (withPrefixAux acc xs).foldl (sndStep { a with sndShift := s }) st =
-      (withPrefixAux acc xs).foldl (sndStep a) st := by
-    intro acc xs
-    induction xs generalizing acc with
-    | nil => intro _ _; rfl
-    | cons e rest ih =>
-      intro st hcat
-      simp only [withPrefixAux, List.foldl_cons]
-      have hacc : acc = p.take acc.length := by
-        rw [← hcat, List.take_left]
-      have hstep : sndStep { a with sndShift := s } st (acc, e) = sndStep a st (acc, e) := by
-        unfold sndStep
-        cases e with
-        | received r =>
-          dsimp only
-          rw [hacc, sndShiftNow_mut_eq a p acc.length s h]
-        | _ => rfl
-      rw [hstep]
-      exact ih (acc ++ [e]) (sndStep a st (acc, e)) (by simpa [List.append_assoc] using hcat)
-  unfold sndState withPrefix
-  exact hfold [] p SndState.init (by simp)
-
-/-- On an unsettled simultaneous-open trace (`crossingSyns = true`, `windowScaleSeen = false`,
-`crossingOptionsSettled = false`), mutating `a.sndShift` preserves `AgreedOk`. -/
-theorem agreedOk_mut_finWait1_unsettled (v : IpVersion) (r : Nat) (p : List Event)
-    (a : Agreed) (s : Nat)
-    (hcross : crossingSyns p = true) (hws : windowScaleSeen p = false)
-    (hunset : crossingOptionsSettled p = false)
-    (hok : AgreedOk v r p a) :
-    AgreedOk v r p { a with sndShift := s } := by
-  obtain ⟨h1, h2⟩ := hok
-  refine ⟨h1, fun hhs => ?_⟩
-  obtain ⟨_, hts⟩ := h2 hhs
-  refine ⟨?_, hts⟩
-  simp only [hcross, ↓reduceIte, hws, Bool.false_eq_true, hunset]
-
-/-- **Formal obstruction witness for `PeerFinGoInputsResidual.finWait1_una_iss_send_shift_off`**:
-on any unsettled simultaneous-open `FinWait1` row (`SND.UNA = ISS`, `c.agreed.scaling = .Off`,
-`crossingSyns inc.proto = true`, `windowScaleSeen inc.proto = false`,
-`crossingOptionsSettled inc.proto = false`), mutating `c.agreed.send_shift := 1#u8` and
-`inc.agreed.sndShift := 1` preserves `c.state = .FinWait1`, `c.send.una = c.send.iss`,
-`c.agreed.scaling = .Off`, `c.agreed.send_shift.val ≤ 14`, `AgreedOk`, `sndShiftNow` on every
-prefix, `sndState`, `RowMatchesInc.agreed_sync`, `RowMatchesInc.agreed_scaling_sync`, and
-`RowMatchesInc.crossing_offers` — while falsifying `c.agreed.send_shift.val = 0`. -/
-theorem finWait1_una_iss_send_shift_off_obstructed {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    {v : IpVersion} {r : Nat}
-    (hfw1 : c.state = .FinWait1) (hui : c.send.una = c.send.iss)
-    (hoff : c.agreed.scaling = .Off)
-    (hcross : crossingSyns inc.proto = true)
-    (hws : windowScaleSeen inc.proto = false)
-    (hunset : crossingOptionsSettled inc.proto = false)
-    (hagOk : AgreedOk v r inc.proto inc.agreed)
-    (hm : RowMatchesInc lwB lwE l nm c inc) :
-    let c' : conn.Conn Bf Rn := { c with incarnation.agreed := { c.agreed with send_shift := 1#u8 } }
-    let inc' : Inc Msg := { inc with agreed := { inc.agreed with sndShift := 1 } }
-    c'.state = .FinWait1 ∧ c'.send.una = c'.send.iss ∧ c'.agreed.scaling = .Off ∧
-    c'.agreed.send_shift.val ≤ 14 ∧
-    AgreedOk v r inc'.proto inc'.agreed ∧
-    (∀ k, sndShiftNow inc'.agreed (inc'.proto.take k) = sndShiftNow inc.agreed (inc.proto.take k)) ∧
-    sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto ∧
-    Fld.agreed_sync.holds lwB lwE l nm c' inc' ∧
-    Fld.agreed_scaling_sync.holds lwB lwE l nm c' inc' ∧
-    Fld.crossing_offers.holds lwB lwE l nm c' inc' ∧
-    c'.agreed.send_shift.val ≠ 0 := by
-  intro c' inc'
-  have hft : HasFourTuple c.state := by rw [hfw1]; trivial
-  have hnss : c.state ≠ .SynSent := by rw [hfw1]; intro h; cases h
-  have hss_eq : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto :=
-    sndState_mut_eq inc.agreed inc.proto 1 hws
-  refine ⟨hfw1, hui, hoff, (by change (1#u8).val ≤ 14; decide),
-    agreedOk_mut_finWait1_unsettled v r inc.proto inc.agreed 1 hcross hws hunset hagOk,
-    fun k => sndShiftNow_mut_eq inc.agreed inc.proto k 1 hws,
-    hss_eq, ?_, ?_, ?_, (by change (1#u8).val ≠ 0; decide)⟩
-  · intro _ _
-    obtain ⟨h1, h2, _, h4, h5, h6⟩ := hm.agreed_sync hft hnss
-    refine ⟨h1, h2, rfl, h4, h5, fun hest hc => ?_⟩
-    have hest0 : established inc.agreed inc.proto = true := by
-      unfold established at hest ⊢
-      change ((peerSyn inc'.proto).isSome && (sndState inc'.agreed inc'.proto).synAcked) = true at hest
-      rw [hss_eq] at hest
-      exact hest
-    exact h6 hest0 hc
-  · intro _ _
-    exact hm.agreed_scaling_sync hft hnss
-  · intro _ hne hc hu
-    have hne0 : established inc.agreed inc.proto = false := by
-      unfold established at hne ⊢
-      change ((peerSyn inc'.proto).isSome && (sndState inc'.agreed inc'.proto).synAcked) = false at hne
-      rw [hss_eq] at hne
-      exact hne
-    exact hm.crossing_offers hft hne0 hc hu
-
-end SendShiftObstruction
 
 /-! ## Section 2: Unified open-data peer-`<FIN>` `ProcRowOk` & `RowMatchesInc` infrastructure -/
 
@@ -5580,24 +5362,38 @@ end PerSlice
 
 section LeafResidual
 
+/-- A row with keep-alive and user timeout off has no unanswered probes: the slot
+invariant reads `idle = Off` as both off, and the row reads keep the probe count at
+zero with keep-alive off (`RowReads.ka_off_probes`). -/
+theorem peerFin_hpr_off {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (four : HasFourTuple c.state) (hrec : RowRecords (runsLaw laws) c inc) :
+    c.idle = .Off → c.probes_unanswered = 0#u8 := by
+  intro hid
+  have wf0 := slotWf_of_rowsInv hRows hslot
+  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, o_iff, -⟩ := wf0
+  exact hrec.2.1.ka_off_probes four (o_iff.mp hid).1
+
 /-- **Minimal leaf residual for `PeerFinGoInputsResidual`**: replaces the monolithic 34-outer +
 59-`RowMatchesInc` `ProcRowOk` obligations on `closeWait_dup`, `est_bare_adv`, `est_bare_same_ack`,
 and `bare_in_order_fw` (`FinWait2 → TimeWait`, `Established` old-ACK) with only the narrow
-unproved leaf fields:
-- `finWait1_una_iss_send_shift_off`: formally witnessed independent of `RowsInv` + `RowRecords` +
-  `AgreedOk` on unsettled simultaneous opens by `finWait1_una_iss_send_shift_off_obstructed`;
+unproved leaf fields (`hpr_off` comes from `peerFin_hpr_off` over the `RowRecords` premise):
 - `closeWait_dup_non_accept`: narrow zero-window outside-window `CloseWait` dup (`rxVerd ≠ .accept`);
 - `closeWait_dup_accept_leaf`: only `cong_sync`, `ecn_sync`, `retrans_sync`, `retrans_timer_ge_lastSend`,
-  `hpr_off`, `hzwp`, `ReactionStep` (+ `rto/last/karn/urgent` when advancing) — `owed_sync` is
+  `hzwp`, `ReactionStep` (+ `rto/last/karn/urgent` when advancing) — `owed_sync` is
   100% unconditional, and `AdvReactionOk` + `rto/last/karn/urgent` are discharged on non-advancing;
 - `est_bare_adv_leaf`: only `AdvReactionOk`, `ReactionStep`, `cong_sync`, `ecn_sync`, `rto_sync`,
-  `karn_sync`, `hnxt`, `hpr_off`, `hzwp` — `urgent_sync`, `retrans_sync`, `last_send_rto`, and
+  `karn_sync`, `hnxt`, `hzwp` — `urgent_sync`, `retrans_sync`, `last_send_rto`, and
   `retrans_timer_ge_lastSend` are 100% discharged;
 - `est_bare_same_ack_leaf` & `est_bare_old_ack_leaf`: only `cong_sync`, `ecn_sync`, `retrans_sync`,
-  `retrans_timer_ge_lastSend`, `hnxt`, `hpr_off`, `hzwp`, `ReactionStep` — `AdvReactionOk` (on
+  `retrans_timer_ge_lastSend`, `hnxt`, `hzwp`, `ReactionStep` — `AdvReactionOk` (on
   `optCong = none, emitCwndRed = false`), `rto_sync`, `last_send_rto`, `karn_sync`, and
   `urgent_sync` are 100% discharged;
-- `finWait2_bare_leaf`: only `cong_sync`, `ecn_sync`, `hnxt`, `hpr_off`, `ReactionStep` —
+- `finWait2_bare_leaf`: only `cong_sync`, `ecn_sync`, `hnxt`, `ReactionStep` —
   `c.send.una = c.send.max`, `AdvReactionOk`, `rto_sync`, `last_send_rto`, `karn_sync`,
   `urgent_sync`, `retrans_sync`, `retrans_timer_ge_lastSend`, `time_wait_exact`, `tw_una_max`,
   `tw_probe_clear`, `tw_retransmit_clear` are ALL discharged (57/59 `RowMatchesInc` fields!);
@@ -5605,17 +5401,6 @@ unproved leaf fields:
   already discharging `StateSyncAt` and `TwExactAt` on `c.send.iss < c.send.una`);
 - `other_fin`: remaining non-bare / non-`CloseWait`-dup peer-`<FIN>` `.Go` sub-cases. -/
 structure PeerFinGoLeafResidual : Prop where
-  /-- Formally witnessed obstructed under current `RowsInv`/`RowRecords`/`AgreedOk` on unsettled
-  simultaneous opens (see `finWait1_una_iss_send_shift_off_obstructed`). -/
-  finWait1_una_iss_send_shift_off :
-    ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-      {config : memory.Config} {key : Std.Array U8 32#usize}
-      {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-      {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg},
-      RowsInv mem laws config key s cs l → SlotSome mem s at_ c →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-      c.state = .FinWait1 → c.send.una = c.send.iss →
-      c.agreed.scaling = .Off → c.agreed.send_shift.val = 0
   /-- Narrow outside-window zero-window-allowance `CloseWait` duplicate `<FIN>` (`rxVerd ≠ .accept`). -/
   closeWait_dup_non_accept :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -5632,6 +5417,7 @@ structure PeerFinGoLeafResidual : Prop where
       SlotSome mem s at_ c → c.state = .CloseWait → c.recv.fin = true →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+      RowRecords (runsLaw laws) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
       c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
@@ -5715,6 +5501,7 @@ structure PeerFinGoLeafResidual : Prop where
       SlotSome mem s at_ c → c.state = .CloseWait → c.recv.fin = true →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+      RowRecords (runsLaw laws) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
       c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
@@ -5756,7 +5543,6 @@ structure PeerFinGoLeafResidual : Prop where
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
-      (c.idle = .Off → c.probes_unanswered = 0#u8) ∧
       ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
         (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
           TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto) = true) ∧
@@ -5799,6 +5585,7 @@ structure PeerFinGoLeafResidual : Prop where
       ¬ TcpLayerArrive.KeptFin c → c.recv.next < c.recv.edge →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+      RowRecords (runsLaw laws) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
       c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
@@ -5845,7 +5632,6 @@ structure PeerFinGoLeafResidual : Prop where
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
-      (c.idle = .Off → c.probes_unanswered = 0#u8) ∧
       (∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
         le32 n (UInt32.ofNat c.recv.next.val) = true →
         le32 n (UInt32.ofNat (c.recv.next.val + 1)) = true) ∧
@@ -5886,6 +5672,7 @@ structure PeerFinGoLeafResidual : Prop where
       ¬ TcpLayerArrive.KeptFin c → c.recv.next < c.recv.edge →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+      RowRecords (runsLaw laws) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
       c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
@@ -5925,7 +5712,6 @@ structure PeerFinGoLeafResidual : Prop where
       established inc.agreed
         (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true →
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
-      (c.idle = .Off → c.probes_unanswered = 0#u8) ∧
       (∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
         le32 n (UInt32.ofNat c.recv.next.val) = true →
         le32 n (UInt32.ofNat (c.recv.next.val + 1)) = true) ∧
@@ -5966,6 +5752,7 @@ structure PeerFinGoLeafResidual : Prop where
       ¬ TcpLayerArrive.KeptFin c → c.recv.next < c.recv.edge →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+      RowRecords (runsLaw laws) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
       c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
@@ -6005,7 +5792,6 @@ structure PeerFinGoLeafResidual : Prop where
       established inc.agreed
         (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true →
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
-      (c.idle = .Off → c.probes_unanswered = 0#u8) ∧
       (∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
         le32 n (UInt32.ofNat c.recv.next.val) = true →
         le32 n (UInt32.ofNat (c.recv.next.val + 1)) = true) ∧
@@ -6041,6 +5827,7 @@ structure PeerFinGoLeafResidual : Prop where
       ¬ TcpLayerArrive.KeptFin c → c.recv.next < c.recv.edge →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+      RowRecords (runsLaw laws) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
       c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
@@ -6127,6 +5914,7 @@ structure PeerFinGoLeafResidual : Prop where
       SlotSome mem s at_ c → IsOpenDataState c.state →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+      RowRecords (runsLaw laws) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
       c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
@@ -6229,36 +6017,37 @@ structure PeerFinGoLeafResidual : Prop where
 /-- **Drop-in discharge of `PeerFinGoInputsResidual`** from the minimal `PeerFinGoLeafResidual`. -/
 theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     PeerFinGoInputsResidual where
-  finWait1_una_iss_send_shift_off := leaf.finWait1_una_iss_send_shift_off
   closeWait_dup := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
-      bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 env offers hnow
+      bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 hrec env offers hnow
       hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
       hchecks hingress hact hgo hrun hlift hlo hhi htv hclk howed hstart hlen hkey hturn hrepo hadvo
       hdm hda hcnt hother hat
     by_cases hverd : rxVerd c arv.segment = .accept
     · have hclk_le : s.clock.val ≤ s'.clock.val := by
         rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
-      obtain ⟨hpr_off, hzwp, hsub⟩ := leaf.closeWait_dup_accept_leaf (s' := s') hrel hR hRows hNB hDue hslot hcw
-        hrfin hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst
+      have hpr_off := peerFin_hpr_off hRows hslot (by rw [hcw]; trivial) hrec
+      obtain ⟨hzwp, hsub⟩ := leaf.closeWait_dup_accept_leaf (s' := s') hrel hR hRows hNB hDue hslot hcw
+        hrfin hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst
         hsrc hret hverd hrst hsyn hack hfin hchecks hingress hact hgo hrun hlift hlo hhi htv
       exact peerFin_closeWait_dup_procRowOk hrel hR hRows hNB hslot hcw hrfin hcs_nm hmatch0 env
         offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin hchecks hact
         hgo hrun hlift htv hclk_le hpr_off hzwp hsub
-    · exact leaf.closeWait_dup_non_accept hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 env
+    · exact leaf.closeWait_dup_non_accept hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 hrec env
         offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hverd hv1 hv2
         hrst hsyn hack hfin hchecks hingress hact hgo hrun hlift hlo hhi htv hclk howed hstart hlen
         hkey hturn hrepo hadvo hdm hda hcnt hother hat
   est_bare_adv := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
-      bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hest hfresh hnoKept hroom hcs_nm hmatch0
+      bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hest hfresh hnoKept hroom hcs_nm hmatch0 hrec
       env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hverd hrst hsyn
       hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift hadv hack_le htv hready hclk
       _ _ _ _ _ _ _ _ _ _ _ _
     have hclk_le : s.clock.val ≤ s'.clock.val := by
       rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
-    obtain ⟨hpr_off, hnxt, hzwp, hsub⟩ := leaf.est_bare_adv_leaf (s' := s') hrel hR hRows hNB hDue hslot hest
-      hfresh hnoKept hroom hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet
+    have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
+    obtain ⟨hnxt, hzwp, hsub⟩ := leaf.est_bare_adv_leaf (s' := s') hrel hR hRows hNB hDue hslot hest
+      hfresh hnoKept hroom hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet
       hloc hdst hsrc hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun
       hlift hadv hack_le htv hready
     exact peerFin_est_bare_adv_procRowOk hrel hR hRows hNB hslot hest hfresh hnoKept hroom hcs_nm
@@ -6266,14 +6055,15 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       htext0 hpos hchecks hact hgo hrun hlift hadv hack_le htv hready hclk_le hpr_off hnxt hzwp hsub
   est_bare_same_ack := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
-      bytes netR decoded hrel hR hRows hNB hDue hslot hest hfresh hnoKept hroom hcs_nm hmatch0
+      bytes netR decoded hrel hR hRows hNB hDue hslot hest hfresh hnoKept hroom hcs_nm hmatch0 hrec
       env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hverd hrst hsyn
       hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift hready hclk
       _ _ _ _ _ _ _ _ _ _ _ _
     have hclk_le : s.clock.val ≤ s'.clock.val := by
       rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
-    obtain ⟨hpr_off, hnxt, hzwp, hsub⟩ := leaf.est_bare_nonAdv_leaf (s' := s') hrel hR hRows hNB hDue hslot hest
-      hfresh hnoKept hroom hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet
+    have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
+    obtain ⟨hnxt, hzwp, hsub⟩ := leaf.est_bare_nonAdv_leaf (s' := s') hrel hR hRows hNB hDue hslot hest
+      hfresh hnoKept hroom hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet
       hloc hdst hsrc hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun
       hlift (Nat.lt_irrefl _) hready
     exact peerFin_est_bare_nonAdv_procRowOk hrel hR hRows hNB hslot hest hfresh hnoKept hroom hcs_nm
@@ -6282,7 +6072,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
   bare_in_order_fw := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hst3 hest_old hfresh hnoKept hroom
-      hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret
+      hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret
       hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift hlo hack_le htv
       hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
     have hclk_le : s.clock.val ≤ s'.clock.val := by
@@ -6293,14 +6083,15 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       have hr0 : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
       rw [hs0] at hready
       rw [hs0, hr0]
-      obtain ⟨hpr_off, hnxt, hzwp, hsub⟩ := leaf.est_bare_nonAdv_leaf (s' := s') hrel hR hRows hNB hDue hslot hest
-        hfresh hnoKept hroom hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc
+      have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
+    obtain ⟨hnxt, hzwp, hsub⟩ := leaf.est_bare_nonAdv_leaf (s' := s') hrel hR hRows hNB hDue hslot hest
+        hfresh hnoKept hroom hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc
         hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo
         hrun hlift hnadv hready
       exact peerFin_est_bare_nonAdv_procRowOk hrel hR hRows hNB hslot hest hfresh hnoKept hroom
         hcs_nm hmatch0 env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
         hurg htext0 hpos hchecks hact hgo hrun hlift hnadv hready hclk_le hpr_off hnxt hzwp hsub
-    · exact leaf.finWait1_bare hrel hR hRows hNB hDue hslot hfw1 hfresh hnoKept hroom hcs_nm hmatch0
+    · exact leaf.finWait1_bare hrel hR hRows hNB hDue hslot hfw1 hfresh hnoKept hroom hcs_nm hmatch0 hrec
         env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hverd hrst
         hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift hlo hack_le htv hready
         hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -6310,22 +6101,15 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       have hready0 : established inc.agreed
           (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true := by
         rwa [hs0] at hready
-      obtain ⟨hpr_off, hnxt, hsub⟩ := leaf.finWait2_bare_leaf (s' := s') (tv := tv) hrel hR hRows hNB hDue hslot
-        hfw2 hfresh hnoKept hroom hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hseg hdisc
+      have hpr_off := peerFin_hpr_off hRows hslot (by rw [hfw2]; trivial) hrec
+      obtain ⟨hnxt, hsub⟩ := leaf.finWait2_bare_leaf (s' := s') (tv := tv) hrel hR hRows hNB hDue hslot
+        hfw2 hfresh hnoKept hroom hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc
         hnc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact
         hgo hrun hlift hack_le hready0
       exact peerFin_finWait2_procRowOk hrel hR hRows hNB hslot hfw2 hfresh hnoKept hroom hcs_nm
         hmatch0 env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin hurg
         htext0 hpos hchecks hact hgo hrun hlift hack_le hready hclk_le hpr_off hnxt hsub
   other_fin := leaf.other_fin
-
-/-- Drop-in `PeerFinGoInputs` from `PeerFinGoLeafResidual`. -/
-theorem peerFinGoInputs_of_leaf (leaf : PeerFinGoLeafResidual) : PeerFinGoInputs :=
-  peerFinGoInputs_of_inputsResidual (peerFinGoInputsResidual_of_leaf leaf)
-
-/-- Drop-in `PeerFinGoStep` from `PeerFinGoLeafResidual`. -/
-theorem peerFinGoStep_of_leaf (leaf : PeerFinGoLeafResidual) : PeerFinGoStep :=
-  peerFinGoStep_of_inputsResidual (peerFinGoInputsResidual_of_leaf leaf)
 
 /-- Drop-in `PeerFinGoPlusStep` from `PeerFinGoLeafResidual`. -/
 theorem peerFinGoPlusStep_of_leaf (leaf : PeerFinGoLeafResidual) : PeerFinGoPlusStep :=
@@ -6360,42 +6144,8 @@ theorem peerFin_arrival_plus_of_leaf {M Bf Rn Rw Ow : Type}
     ArriveObl mem laws config key s l h now b :=
   peerFin_arrival_plus now b relPlus selected openRow (peerFinGoPlusStep_of_leaf leaf) onDue
 
-/-- Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopRel` from `RowReads` and
-`PeerFinGoLeafResidual`. -/
-theorem peerFin_arrival_of_rowReads_and_leaf {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
-    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      HasFourTuple row.state →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      RowReads row inc)
-    (leaf : PeerFinGoLeafResidual)
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
-        (TcpLayerTopTimersChosen.effNow s now))
-    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem laws config key)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
-    {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)
-    (openRow : IsOpenDataState row.state) :
-    ArriveObl mem laws config key s l h now b :=
-  peerFin_arrival_of_rowReads_and_inputsResidual total rowReads (peerFinGoInputsResidual_of_leaf leaf)
-    timerTickRecordInputs timerTickDeferredReceipt peerFinDeferredControl now b rel selected openRow
-
 end LeafResidual
 
-#print axioms windowScaleSeen_take_false
-#print axioms sndShiftNow_mut_eq
-#print axioms sndState_mut_eq
-#print axioms agreedOk_mut_finWait1_unsettled
-#print axioms finWait1_una_iss_send_shift_off_obstructed
 #print axioms peerFin_slot_rows
 #print axioms peerFin_send_max_le_buf_and_fin_wf
 #print axioms peerFin_ack_stage_timers
@@ -6417,12 +6167,10 @@ end LeafResidual
 #print axioms peerFin_est_bare_nonAdv_procRowOk
 #print axioms peerFin_closeWait_dup_procRowOk
 #print axioms peerFin_finWait1_bare_state_sync
+#print axioms peerFin_hpr_off
 #print axioms peerFinGoInputsResidual_of_leaf
-#print axioms peerFinGoInputs_of_leaf
-#print axioms peerFinGoStep_of_leaf
 #print axioms peerFinGoPlusStep_of_leaf
 #print axioms peerFin_arrival_quiet_plus_of_leaf
 #print axioms peerFin_arrival_plus_of_leaf
-#print axioms peerFin_arrival_of_rowReads_and_leaf
 
 end TcpLayerTopCloseArrivePeerFinResidual

@@ -45,9 +45,7 @@ theorem (`tcp_meets_rfc_plus_only_arrive_records`):
    * Wires `TcpLayerTopAssemblyRecordsJoin.arrive_phase_one_records_joined`
      (`icmpArrive` and `handshakeTransport` gone),
      `TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual`,
-     `TcpLayerTopAssemblyDischarges.closeInputs_plus_of_rowReads_live` with
-     `TcpLayerTopCloseArrivePeerFinInputs.peerFinGoInputs_of_inputsResidual`
-     (`PeerFinGoInputs` reduced to `PeerFinGoInputsResidual`),
+     `TcpLayerTopAssemblyDischarges.closeInputs_plus_of_rowReads_live`,
      `phaseFourTimersPlusHz_of_plus_inputs` with `offerRowPlusResidual_of_gap`,
      `idleRestartReceiptPlus_of_residual`, `heldFuturePlus_of_noUnansweredEce`,
      and `timer_row_unsent_plus_of_emitPlusResidual` (`hostLinkMtuZero` and
@@ -1278,8 +1276,6 @@ producers together:
 - **`hostLinkMtuZero` is GONE** (`meetsRfc_pair_hostLinkMtuZero`);
 - **`timerRowUnsentCond` is GONE** (`timer_row_unsent_plus_of_emitPlusResidual`);
 - **`timerOfferRowResidual` is reduced to `OfferRowGap`** (`offerRowPlusResidual_of_gap`);
-- **`peerFinGoInputs` is reduced to `PeerFinGoInputsResidual`**
-  (`peerFinGoInputs_of_inputsResidual`);
 - **`RecordsPreserved` (13 fields) is reduced to ONLY `ArriveRecordsPreserved` (1 field)** —
   discharging all 5 Phase-4 fields (`prepare`, `emit`, `unsent`, `deferred`, `unblocked`) via
   `Phase4TimersPlusHz` and all 7 non-Phase-4 non-`arrive` fields (`release`, `refused`, `pull`,
@@ -1415,9 +1411,9 @@ theorem tcp_meets_rfc_plus_only_arrive_records
       (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
       ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now b)
     (dataQuietResidual : TcpLayerTopDataArriveQuietInputs.DataQuietGoResidual)
-    -- Phase 3 (`PeerFinGoInputs` reduced to `PeerFinGoInputsResidual`)
+    -- Phase 3
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
-    (peerFinGoInputsResidual : TcpLayerTopCloseArrivePeerFinInputs.PeerFinGoInputsResidual)
+    (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
     (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       {h : List LayerEv} (now : U64) (b : Bl),
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1560,8 +1556,7 @@ theorem tcp_meets_rfc_plus_only_arrive_records
       generalKeepsAwaited crossingInputs synRecvGoInputs)
     (TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual dataDuePlus
       dataQuietResidual)
-    (closeInputs_plus_of_rowReads_live hprepTotal rowReads closeGoInputs
-      (TcpLayerTopCloseArrivePeerFinInputs.peerFinGoInputs_of_inputsResidual peerFinGoInputsResidual)
+    (closeInputs_plus_of_rowReads_live hprepTotal rowReads closeGoInputs peerFinGoInputs
       htickInputs htickDeferred closingDueDeferredControl peerFinDeferredControl)
     hp4Hz
     arriveRecords
