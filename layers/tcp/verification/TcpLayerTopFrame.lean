@@ -572,6 +572,15 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     rw [hft] at hf'
     have e := h hf'
     cases hst : row.state <;> cases hst' : row'.state <;> simp_all [StateNeutral]
+  case ecn_sync =>
+    have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide) (by decide)
+    have emax : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
+    have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
+      TcpLayerTier1.eceDataEnd_congr efin emax
+    simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+      forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
+      not_false_eq_true, true_implies, true_and, and_true] at hs
+    simpa only [Fld.holds, ede, hs, hft, htw, ne_eq] using h
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -601,6 +610,15 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     rw [hft] at hf'
     have e := h hf'
     cases hst : row.state <;> cases hst' : row'.state <;> simp_all [CrossingStates]
+  case ecn_sync =>
+    have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide) (by decide)
+    have emax : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
+    have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
+      TcpLayerTier1.eceDataEnd_congr efin emax
+    simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+      forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
+      not_false_eq_true, true_implies, true_and, and_true] at hs
+    simpa only [Fld.holds, ede, hs, hft, htw, ne_eq] using h
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
