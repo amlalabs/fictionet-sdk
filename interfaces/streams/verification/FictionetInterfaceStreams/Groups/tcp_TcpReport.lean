@@ -32,6 +32,7 @@ inductive tcp.TcpReport where
 | Icmp : Bool → Std.U8 → Std.U8 → tcp.TcpReport
 | ExcessiveRetransmission : tcp.TcpReport
 | Urgent : Std.U64 → tcp.TcpReport
+| Abandoned : Std.U64 → tcp.TcpReport
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpReport}::clone]:
     Source: 'interfaces/streams/src/tcp.rs'
@@ -94,6 +95,7 @@ def tcp.TcpReport.Insts.CoreCmpPartialEqTcpReport.eq
         else ok false
       | tcp.TcpReport.ExcessiveRetransmission => ok true
       | tcp.TcpReport.Urgent _ => ok true
+      | tcp.TcpReport.Abandoned _ => ok true
     | tcp.TcpReport.ExcessiveRetransmission => ok true
     | tcp.TcpReport.Urgent __self_0 =>
       match other with
@@ -105,6 +107,19 @@ def tcp.TcpReport.Insts.CoreCmpPartialEqTcpReport.eq
       | tcp.TcpReport.Icmp _ _ _ => ok true
       | tcp.TcpReport.ExcessiveRetransmission => ok true
       | tcp.TcpReport.Urgent __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | tcp.TcpReport.Abandoned _ => ok true
+    | tcp.TcpReport.Abandoned __self_0 =>
+      match other with
+      | tcp.TcpReport.ClosedNormally => ok true
+      | tcp.TcpReport.Aborted => ok true
+      | tcp.TcpReport.Refused => ok true
+      | tcp.TcpReport.UserTimeout => ok true
+      | tcp.TcpReport.Closing => ok true
+      | tcp.TcpReport.Icmp _ _ _ => ok true
+      | tcp.TcpReport.ExcessiveRetransmission => ok true
+      | tcp.TcpReport.Urgent _ => ok true
+      | tcp.TcpReport.Abandoned __arg1_0 =>
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
   else ok false
 
