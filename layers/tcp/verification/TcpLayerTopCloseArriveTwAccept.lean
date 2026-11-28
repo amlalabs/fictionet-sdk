@@ -685,6 +685,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have receivedLog : entries inc'.log = entries inc.log ++ [.received rx more] := by
     change entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _
     rw [← List.append_assoc, TcpLayerTopTimersTickRfc.entries_snoc_entry]
+    rfl
   have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -705,7 +706,8 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     unfold conn.ChallengeLimit.DEFAULT <;> rfl
   refine ⟨[.host he], hRel2, hAt, hOnTime_of_rows hrows',
     cs', hreads', hrows', hnb', hdue', fun old => ?_⟩
-  exact TcpLayerTopRowsInvPlusArrive.recordsInv_accept_syn old hrows finalCount finalOther hslot hlis
+  exact TcpLayerTopRowsInvPlusArrive.recordsInv_accept_syn (init := init) old hrows finalCount
+    finalOther hslot hlis
     finalSelected (by simp [cs', nm]) (fun n ne named => by simp [cs', nm, ne, named])
     hacc marker probe hent_ok hclean.1 receivedLog hproto' (fun _ => ece) window challengeZero
 
