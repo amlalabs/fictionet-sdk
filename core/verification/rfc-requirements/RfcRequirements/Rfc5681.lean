@@ -101,7 +101,7 @@ in `rfc/texts/rfc5681.txt`, then the rfc/ rules that state it, `missing`, or
   "When the next ACK arrives that acknowledges previously unacknowledged data, a TCP MUST set cwnd to ssthresh (the value set in step 2)." => stated TcpProtoSpec.CongestionStepOk TcpProtoSpec.CongestionRecordsOk
 
 #rfc_requirement "RFC 5681" "§4.1 s13"
-  "Therefore, a TCP SHOULD set cwnd to no more than RW before beginning transmission if the TCP has not sent data in an interval exceeding the retransmission timeout." => stated TcpProtoSpec.IdleRestartOk
+  "Therefore, a TCP SHOULD set cwnd to no more than RW before beginning transmission if the TCP has not sent data in an interval exceeding the retransmission timeout." => stated TcpProtoSpec.IdleRestartOk TcpProtoSpec.IdleRestartStepOk
 
 -- partial: AckDeadlinesOk and AckPromptOk state the bounds of the delayed ACK algorithm; that delayed ACKs are used (SHOULD) is not stated
 #rfc_requirement "RFC 5681" "§4.2 s1"

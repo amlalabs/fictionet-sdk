@@ -4678,7 +4678,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep
     have hprem0 : ∀ k, i < k → k < (entries inc.log).length → ∀ e', (entries inc.log)[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd (entries inc.log) i ≤ k →
              ∀ pc', congestionNow ((entries inc.log).take k) = some pc' → pc'.cwnd ≤ c'.cwnd

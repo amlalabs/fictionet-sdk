@@ -692,9 +692,9 @@ def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) :
         (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1))
 
 /-- The growth budget after a repair (RFC 5681 section 4.3: after the repair,
-congestion avoidance), over outstanding segments sent after it: while no loss
-or timeout follows the repair and no record after its reaction burst lowers
-cwnd, ssthresh is at most cwnd outside TIME-WAIT, and the cwnd growth recorded since a later
+congestion avoidance), over outstanding segments sent after it: while no loss,
+timeout or restart after idle follows the repair and no record after its
+reaction burst lowers cwnd, ssthresh is at most cwnd outside TIME-WAIT, and the cwnd growth recorded since a later
 send is zero at or past `round_end` and at most the largest SMSS since the
 send before it. -/
 def rowRepairHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
@@ -703,7 +703,7 @@ def rowRepairHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pr
     repairs inc.agreed (tr.take i) x0 = true →
     (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1052,7 +1052,7 @@ theorem rowRepairHistory_append {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc
     rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep; exact hrep
   have hprem' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

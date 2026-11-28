@@ -229,7 +229,7 @@ theorem congestion_burst_ok {Secret : Type}
       reactionEnd tr i < tr.length →
       cubicOn tr = false →
       (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-        (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+        (match e' with | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False | _ => True)) →
       ∀ pc, congestionNow tr = some pc → c.cwnd ≤ pc.cwnd + c.smss)
     (hlrec5 : ∀ i j s n x m, i < tr.length → tr[i]? = some (.received x m) →
       repairs a (tr.take i) x = true →
@@ -241,7 +241,7 @@ theorem congestion_burst_ok {Secret : Type}
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd tr i ≤ k →
              ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

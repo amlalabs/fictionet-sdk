@@ -788,7 +788,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
           rw [List.take_append_of_le_length (by omega)] at hcub hpc
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
               (match e' with
-               | .lossDetected _ _ | .timerExpired _ => False
+               | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
                | .congestion _ c' => reactionEnd tr i ≤ j → ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
                | _ => True) := by
             intro j hij hjk e' hj
@@ -828,7 +828,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         rw [range_filter_snoc_false tr.length _ (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' => reactionEnd tr i ≤ k → ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
              | _ => True) := by
           intro k hik hkh e' hk
