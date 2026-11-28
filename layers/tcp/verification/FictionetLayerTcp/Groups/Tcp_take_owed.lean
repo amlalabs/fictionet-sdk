@@ -6,7 +6,6 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.icmp_plateau_below
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
@@ -195,102 +194,5 @@ def Tcp.pull
       let (self2, s1) ← Tcp.write_chosen memoryMemoryInst self1 now s
       let out1 := index_mut_back s1
       ok (o, self2, out1)
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::unsent_chosen]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.unsent_chosen
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  := do
-  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
-  match self1.prepared with
-  | Prepared.Nothing => ok self1
-  | Prepared.Reset =>
-    let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
-    ok { self2 with prepared := Prepared.Nothing }
-  | Prepared.Row row =>
-    let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-        self1.rows row
-    let t ←
-      match o with
-      | none => ok (row_mut_back none)
-      | some conn =>
-        do
-        let conn1 ←
-          output.Conn.sent
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-            self1.built now1
-        ok (row_mut_back (some
-          {
-            conn1
-              with
-              incarnation :=
-                {
-                  conn1.incarnation
-                    with
-                    send_cold :=
-                      {
-                        conn1.incarnation.send_cold
-                          with
-                          timer_resent_end :=
-                            conn.incarnation.send_cold.timer_resent_end
-                      }
-                }
-          }))
-    let next ← row + 1#usize
-    let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
-    if next < i
-    then
-      ok { self1 with rows := t, turn := next, prepared := Prepared.Nothing }
-    else
-      ok
-        { self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing }
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::too_large_chosen]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.too_large_chosen
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (mtu : Std.U32) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  := do
-  match self.prepared with
-  | Prepared.Nothing => Tcp.unsent_chosen memoryMemoryInst self now
-  | Prepared.Reset => Tcp.unsent_chosen memoryMemoryInst self now
-  | Prepared.Row row =>
-    let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-        self.rows row
-    match o with
-    | none =>
-      let t := row_mut_back none
-      Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now
-    | some conn =>
-      let conn1 ←
-        icmp.Conn.path_mtu
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn mtu 0#u16
-          0#u16
-      if conn1.incarnation.agreed.send_mss < conn.incarnation.agreed.send_mss
-      then
-        let t := row_mut_back (some conn1)
-        ok { self with rows := t, prepared := Prepared.Nothing }
-      else
-        let t := row_mut_back (some conn1)
-        Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now
 
 end fictionet_layer_tcp
