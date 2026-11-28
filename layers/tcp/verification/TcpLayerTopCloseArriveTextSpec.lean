@@ -2323,8 +2323,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         ok (true, { c with
           incarnation.ack_owed := ao, changed := true, incarnation.cold_mask := c.cold_mask,
           incarnation.timers := tm,
-          incarnation.recv := { c.recv with next := nxt',
-            unacknowledged := core.num.U8.saturating_add c.recv.unacknowledged 1#u8 },
+          incarnation.recv := { c.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c.recv.unacknowledged 1#u8 },
           recv_buffer := buf', early := c.early, incarnation.recv_cold := c.recv_cold }) ∧
       position.val ≤ c.recv.next.val ∧ nxt'.val = position.val + seg.text.val ∧
       nxt'.val < c.recv.edge.val := by
@@ -3903,8 +3902,8 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
           rw [e]
           refine ⟨h2_nle, TcpLayerSackInv.sliceRunsOk_to_runsInv ?_⟩
           exact ⟨hidx.le.trans old.le_len,
-            fun i hi => old.bounds i (by omega),
-            fun i hi => old.apart i (by omega)⟩
+            fun i hi => old.bounds i (by have hi' : i < index.val := hi; omega),
+            fun i hi => old.apart i (by have hi' : i + 1 < index.val := hi; omega)⟩
       · have hhf' : ((seg.flags &&& arrive.FIN) != 0#u8) = false := Bool.eq_false_iff.mpr hhf
         refine ⟨s2, by simp only [hhf', Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte], h2_nc, h2_nsr, h2_cms, h2_def,
           h2_bwf, h2_bcap, by rw [h2_sbuf], h2_ecap, by rw [h2_sk], h2_ed, ⟨h2_nle, hear2⟩⟩

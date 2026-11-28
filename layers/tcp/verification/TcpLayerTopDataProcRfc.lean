@@ -432,8 +432,7 @@ theorem receiveArrival_open_fin_offered (a : Agreed) (p : List Event) (r : Rx) (
   have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
     ofNat32_lifted_eq nxt r.seg.header.seq hnxt_ge
   have hpos_bd := lifted_bounds nxt r.seg.header.seq.toNat hnxt_ge r.seg.header.seq.toBitVec.isLt
-  generalize lifted nxt r.seg.header.seq.toNat = pos at hadd hpos_mod hpos_bd hfin_lo hfin_hi
-    hnxt'_lt hcov hstop ⊢
+  generalize lifted nxt r.seg.header.seq.toNat = pos at hadd hpos_mod hpos_bd hfin_lo hfin_hi hnxt'_lt hcov hstop ⊢
   have hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) =
       UInt32.ofNat (pos + r.seg.data.length) := by
     rw [hsl, Nat.add_sub_cancel, ← hpos_mod, ofNat32_add_eq]
@@ -483,7 +482,7 @@ theorem receiveArrival_open_fin_offered (a : Agreed) (p : List Event) (r : Rx) (
     have e : qs = (rs.queued ++ receivePositions a p r).filter (fun y =>
         le32 rs.next y && le32 y (UInt32.ofNat (pos + r.seg.data.length))) := by
       show (rs.queued ++ receivePositions a p r).filter (fun y =>
-        le32 rs.next y && (match cand with | none => true | some f => le32 y f)) = _
+        le32 rs.next y && (match (generalizing := false) cand with | none => true | some f => le32 y f)) = _
       simp only [hcand]
     rw [e]
     simp only [List.mem_filter, List.mem_append, hq0, hadd, hrn, Bool.and_eq_true]
@@ -810,7 +809,7 @@ theorem receiveArrival_open_fin_taken (a : Agreed) (p : List Event) (r : Rx) (rs
     have e : qs = (rs.queued ++ receivePositions a p r).filter (fun y =>
         le32 rs.next y && le32 y (UInt32.ofNat (pos + r.seg.data.length))) := by
       show (rs.queued ++ receivePositions a p r).filter (fun y =>
-        le32 rs.next y && (match cand with | none => true | some f => le32 y f)) = _
+        le32 rs.next y && (match (generalizing := false) cand with | none => true | some f => le32 y f)) = _
       simp only [hcand]
     rw [e] at hy
     simp only [List.mem_filter, List.mem_append, hq0, hadd, hrn, Bool.and_eq_true] at hy
@@ -830,7 +829,7 @@ theorem receiveArrival_open_fin_taken (a : Agreed) (p : List Event) (r : Rx) (rs
     have e : qs = (rs.queued ++ receivePositions a p r).filter (fun y =>
         le32 rs.next y && le32 y (UInt32.ofNat (pos + r.seg.data.length))) := by
       show (rs.queued ++ receivePositions a p r).filter (fun y =>
-        le32 rs.next y && (match cand with | none => true | some f => le32 y f)) = _
+        le32 rs.next y && (match (generalizing := false) cand with | none => true | some f => le32 y f)) = _
       simp only [hcand]
     rw [e]
     simp only [List.mem_filter, List.mem_append, hq0, hadd, hrn, Bool.and_eq_true]

@@ -587,9 +587,7 @@ theorem textStage_bare (c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8
       if pos = c1.incarnation.recv.next then
         ok ({ c1 with incarnation := { c1.incarnation with ack_owed := c1.incarnation.ack_owed } }, true)
       else
-        ok ({ c1 with incarnation := { c1.incarnation with ack_owed :=
-          ((TcpProtoSpec.Flags.ofNat seg.flags.val).fin && decide (pos > c1.incarnation.recv.next)) ||
-            c1.incarnation.ack_owed } }, false) := by
+        ok ({ c1 with incarnation := { c1.incarnation with ack_owed := ((TcpProtoSpec.Flags.ofNat seg.flags.val).fin && decide (pos > c1.incarnation.recv.next)) || c1.incarnation.ack_owed } }, false) := by
   have hnt : ¬ (seg.text > 0#usize) := by rw [htext]; intro h; exact absurd h (by decide)
   unfold textStage
   simp only [hnt, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
@@ -995,11 +993,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           exact Or.inl ⟨c0, whole, by simp only [hts, htk, bind_ok], rfl, hwT,
             fun h => by rw [← he1]; exact hwF h⟩
         · -- `fin_here`: the FIN is in order right after the text.
-          obtain ⟨X, hX⟩ : ∃ X : conn.Conn B E, X = { c1 with
-              incarnation.ack_owed := ao, changed := true, incarnation.cold_mask := c1.cold_mask,
-              incarnation.timers := tm,
-              incarnation.recv := { c1.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c1.recv.unacknowledged 1#u8 },
-              recv_buffer := buf', early := c1.early, incarnation.recv_cold := c1.recv_cold } :=
+          obtain ⟨X, hX⟩ : ∃ X : conn.Conn B E, X = { c1 with incarnation.ack_owed := ao, changed := true, incarnation.cold_mask := c1.cold_mask, incarnation.timers := tm, incarnation.recv := { c1.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c1.recv.unacknowledged 1#u8 }, recv_buffer := buf', early := c1.early, incarnation.recv_cold := c1.recv_cold } :=
             ⟨_, rfl⟩
           rw [← hX] at htake
           have hXn : X.recv.next = nxt' := by rw [hX]
