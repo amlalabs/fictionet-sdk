@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.tx_Stack_ip_head_waits_on_link
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,6 +24,9 @@ namespace fictionet_stack
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.has_ip_owed (self : Stack) : Result Bool := do
-  ok (self.ip.host.icmp.len > 0#usize)
+  if self.ip.host.icmp.len > 0#usize
+  then let b ← tx.Stack.ip_head_waits_on_link self
+       ok (¬ b)
+  else ok false
 
 end fictionet_stack
