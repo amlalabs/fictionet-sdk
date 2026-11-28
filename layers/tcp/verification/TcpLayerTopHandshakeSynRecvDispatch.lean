@@ -473,8 +473,10 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     cs hR hRows hNB hDue
     hnet_of hdec hsyns hign hfind hslot hsr hwake hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq
     hnet_pair haddr hbytes hce hce_eq hbelow_eq hloc_eq hret hprep hsent sendMax hco (fun _ inc _ => hnc inc) hproc
-    (fun pending => (inactive pending).elim) (fun _ => inactive) (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
-    (fun inc _ => hchallenge inc)
+    (fun pending => (inactive pending).elim) (fun _ => inactive)
+    (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
+    (hreads := fun pending => (inactive pending).elim)
+    (fun inc _ matched => hchallenge inc matched)
 
 #print axioms synRecv_dispatch_crossing
 #print axioms synRecv_dispatch
