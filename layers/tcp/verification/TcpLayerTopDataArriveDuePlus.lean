@@ -1,5 +1,6 @@
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
+import TcpLayerTopDataCloseDueCompose
 import TcpLayerTopCloseArriveOpenDueClose
 import TcpLayerTopTimersTickResidual
 import TcpLayerTopTimersTickHeldFuture
@@ -92,12 +93,9 @@ theorem tickRecordSoundResidual_of_audit {M Bf Rn Rw Ow : Type}
     (audit : TickRecordAuditResidual laws cs i r clk) :
     TickRecordSoundResidual laws cs i r clk where
   resent_range := audit.resent_range
-  zwp_probe_since_ne_far := audit.zwp_probe_since_ne_far
   non_zwp_una_since_ne_far := audit.non_zwp_una_since_ne_far
   deferred_probe_sync := fun br init inc hcs hzwp => Or.inl (audit.deferred_probe_none br init inc hcs hzwp)
   deferred_syn_sync := audit.deferred_syn_sync
-  r2_guarded := audit.r2_guarded
-  r2_all_logs := audit.r2_all_logs
 
 /-- `RowSackCong` on any row with empty flight (`send.una = send.max`) given `SackBoardInv`
 on a pre-row whose `sacked.len` is kept. -/
@@ -154,7 +152,7 @@ private theorem ecnMayMark_cwOpt (cr : Bool) (t : Nat) (p : List Event) :
     ecnMayMark (cwOpt cr t p) = ecnMayMark p :=
   TcpLayerTopTimersTickRtoRmiQuiet.ecnMayMark_cw cr t p
 
-private theorem closingNoText_of_openData {row : conn.Conn Bf Rn}
+private theorem closingNoText_of_openData {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (h : IsOpenDataState row.state) : ClosingNoText row := by
   intro st
   rw [st] at h
@@ -2612,14 +2610,15 @@ theorem open_data_due_tick_plus
           have heffC : effNow clocked clocked.clock = clocked.clock := by
             unfold effNow; simp
           rw [heffC] at htickSound
-          have hretry : TcpLayerTopTimersTickCloseR2.R2RetryMatches laws (l ++ clockEvents) at_ row clocked.clock :=
-            htickSound.r2_all_logs hr2 (l ++ clockEvents)
+          have hinputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
+            steppedRel steppedReads steppedRowsPlus steppedSlot htickSound
+          have hretry := (hinputs.2.1 hft hout hr2).2
           obtain ⟨_, _, _, _, _, _, hrow1_cl, _, _, _, _, _, _, _, _⟩ :=
-            TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing
+            TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
               steppedRel steppedReads steppedRows steppedNB steppedDue rfl steppedSlot hmut
               hrun_bumped hdueClock hnoIdle hretDue hout hr2 hretry hdirect
           obtain ⟨out, events, hrelAfter, hatEv, _, _, _, _, _, _, _, hotEv⟩ :=
-            TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
+            TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
               steppedReads steppedRows steppedNB steppedDue steppedRel rfl steppedSlot
               hdueClock hnoIdle hretDue hout hr2 hretry hdirect htick0
           exact finishClosed out hrelAfter hatEv hotEv (hclosed_iff_eq hrow1_cl)
@@ -2918,7 +2917,7 @@ theorem open_data_due_tick_plus
                   have hclRto : rowRto.state = .Closed := by rw [hrtoEq, hrs]
                   have hcl1 : row1.state = .Closed := by rw [hafter', hclRto]
                   exact hclosed_iff_eq hcl1
-                exact finishClosed out hrelAfter hatEv hotEv hclT
+                exact finishClosed out hrelAfter hatEv hotEv.1 hclT
               · obtain ⟨_, _, _, rowI, ready, rowRto, ack, ackAt, persist, wake,
                   hready, hrtoRun, hack, hpers, hwake, hrow1Eq⟩ :=
                   tick_deferred_heldExpiry_shape inv rfl ⟨hheld, hdead⟩ hrun0
@@ -3031,7 +3030,7 @@ theorem open_data_due_tick_plus
               have hclRto : rowRto.state = .Closed := by rw [hrtoEq, hrs]
               have hcl1 : row1.state = .Closed := by rw [hafter', hclRto]
               exact hclosed_iff_eq hcl1
-            exact finishClosed out hrelAfter hatEv hotEv hclT
+            exact finishClosed out hrelAfter hatEv hotEv.1 hclT
           · obtain ⟨_, _, _, rowI, ready, rowRto, ack, ackAt, persist, wake,
               hready, hrtoRun, hack, hpers, hwake, hrow1Eq⟩ :=
               tick_deferred_unheld_shape inv rfl hdefDue hrun0
@@ -3934,7 +3933,8 @@ theorem dataDue_plus_of_residuals
   cases closed with
   | true =>
     rcases branch with ⟨_, curCl, keptRel⟩ | ⟨hf, _⟩
-    · exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel total offerRead openRow
+    · exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel
+        (TcpLayerTopCloseArrivalInputs.prepare_owed total now rel) offerRead openRow
         unicast startRel observed startTarget publicRun step tick frame currentSlot curCl keptRel
         atTime onTime (fun defDue reached full =>
           deferredControl now b rel ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb, addresses,
