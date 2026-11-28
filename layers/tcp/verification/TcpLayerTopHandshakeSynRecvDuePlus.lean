@@ -3767,7 +3767,10 @@ private theorem synRecv_unsent_quiet_selected {M Bf Rn Rw Ow : Type}
     (row.send.max.val ≤ row.send.iss.val ∧
       ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) →
     (TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key s l h now (.Upward (.Transport proto dg)) ∨
-      (0 < s.owed_len.val ∧ ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))) := by
+      (0 < s.owed_len.val ∧
+       (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
+       (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
+       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state ⟨unsent, wake⟩
   have hRel := H.toRel
@@ -3837,11 +3840,9 @@ private theorem synRecv_unsent_quiet_selected {M Bf Rn Rw Ow : Type}
     have hmax_lt := hwf.2.2.2.2.1
     have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.2.2.1 hwf.2.2.2.1
     omega
-  obtain ⟨wr, hwr_ok⟩ : ∃ wr, Tcp.row_would_owe_reset mem s2 slot sg = ok wr := by
-    obtain ⟨b, hb, _⟩ :=
-      TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_row_would_owe_reset_spec
-        mem s2 slot { row with now := eff } sg F.at2 state huna
-    exact ⟨b, hb⟩
+  obtain ⟨wr, hwr_ok, resetFlags⟩ :=
+    TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_row_would_owe_reset_spec
+      mem s2 slot { row with now := eff } sg F.at2 state huna
   have hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 slot sg = ok wr := fun _ => hwr_ok
   by_cases hU : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true
@@ -3851,9 +3852,12 @@ private theorem synRecv_unsent_quiet_selected {M Bf Rn Rw Ow : Type}
       rw [Slice.len_val, F.owed_len, F.owed] at len
       rw [len]
       exact hRel.clock_inv.owed_cap_pos
-    refine Or.inr ⟨positive, ?_⟩
-    exact TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_arm_untaken F hRel selected state
-      prepare hfull hwr_ok hrec_raw hseg_hdr inputBytes below htake_arr
+    obtain ⟨notReset, ack⟩ := resetFlags rfl
+    refine Or.inr ⟨positive, ?_, ?_, ?_⟩
+    · rw [← F.sg_fields.2.2.1]; exact notReset
+    · rw [← F.sg_fields.2.2.1]; exact ack
+    · exact TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_arm_untaken F hRel selected state
+        prepare hfull hwr_ok hrec_raw hseg_hdr inputBytes below htake_arr
   · have hn : row.now.val ≤ eff.val := by
       rw [F.eff_eq]
       exact Nat.le_trans (hRel.clock_inv.row_now_le slot row selected) (Nat.le_max_right _ _)
@@ -3909,7 +3913,7 @@ theorem synRecv_unsent_quiet_route_plus {M Bf Rn Rw Ow : Type}
     syns ignore find selected state quiet
   exact (synRecv_unsent_quiet_selected H prepare proto dg src dst net bytes decoded sy slot row
     addresses network datagram decode unicast syns ignore find selected state quiet).elim
-    TcpLayerTopCloseArriveCommon.TimeWaitTaken.toArriveObl And.right
+    TcpLayerTopCloseArriveCommon.TimeWaitTaken.toArriveObl (fun offered => offered.2.2.2)
 
 /-- **Unsent `SYN-RECEIVED` route over `TcpTopInvPlus`:** upgrades
 `TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_route` to `TcpTopInvPlus`,
@@ -4080,7 +4084,7 @@ private theorem arrive_synRecv_unsent_quiet_tick_plus {M Bf Rn Rw Ow : Type}
     proto dg src dst net bytes decoded sy slot current haddr hnet hbytes hdec
     hunicast hsy hign findAfter selected state
     ⟨by rw [send]; exact unsent, by rw [clockAfter, Nat.max_self]; exact quiet⟩
-  rcases quietArrival with taken | ⟨positive, offered⟩
+  rcases quietArrival with taken | ⟨positive, _, _, offered⟩
   · exact arriveObl_of_open_tick_taken hs0_clk clockAfter heff_clk
       haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
       hfind_s0 tick findAfter selected (by rw [state]; exact conn.State.noConfusion)
