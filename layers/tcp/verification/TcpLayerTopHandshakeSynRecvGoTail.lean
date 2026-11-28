@@ -588,7 +588,7 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       TailFrame c5 c6 ∧
-      (s.header.flags.fin = false → c6.state = c5.state) ∧
+      (s.header.flags.fin = false → c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∧
       ((c5.state = .Established ∨ c5.state = .FinWait1) →
         (c6.send.fin = .None ∨ c6.send.fin = .Queued) →
         (c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∨
@@ -606,7 +606,7 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     have hstate := congrArg (fun row : conn.Conn B E => row.state) post.1
     have hrecvFin := congrArg (fun row : conn.Conn B E => row.recv.fin) post.1
     exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
-      TcpLayerTopCloseArriveFinTake.textFrame_tail post.1, fun _ => hstate,
+      TcpLayerTopCloseArriveFinTake.textFrame_tail post.1, fun _ => ⟨hstate, hrecvFin⟩,
       fun _ _ => Or.inl ⟨hstate, hrecvFin⟩, a13⟩
   · obtain ⟨hreply, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, -, a11, -, post0,
       -, hcase, a13⟩ :=
