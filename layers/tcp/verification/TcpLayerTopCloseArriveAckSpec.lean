@@ -1089,7 +1089,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
        tm = c.incarnation.timers) ∧
       ecn'.enabled = c.incarnation.ecn.enabled ∧ ecn'.ece_owed = c.incarnation.ecn.ece_owed ∧
-      (c.incarnation.timers.retransmit ≠ seq.FAR →
+      (c.incarnation.timers.retransmit ≠ seq.FAR ∨ c.incarnation.ecn.timer_hold = true →
         c.incarnation.timers.retransmit.val ≤ tm.retransmit.val) ∧ EceAckFrame c.incarnation.congestion cg := by
   have hmss : c.incarnation.congestion.mss.val ≤ 65535 := hwf.1
   have heta_c :
@@ -1115,7 +1115,8 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       simp only [hrto, bind_ok, lift]
       set at_ := core.num.U64.saturating_add c.now (connRtoU64 c_ecn)
       have hself1 : ∃ tm : conn.Timers,
-          (if (c.incarnation.timers.retransmit = seq.FAR) || (at_ > c.incarnation.timers.retransmit)
+          (if ((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
+            (at_ > c.incarnation.timers.retransmit)
            then conn.Conn.set_retransmit iR iM eR eM c_ecn at_ else ok c_ecn) =
           ok { c_ecn with incarnation.timers := tm } ∧
           tm.ack = c.incarnation.timers.ack ∧ tm.time_wait = c.incarnation.timers.time_wait ∧
@@ -1123,9 +1124,10 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
           (tm.retransmit = c.incarnation.timers.retransmit ∨ tm.retransmit = at_) ∧
           (tm.wake.val = min tm.retransmit.val
             (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.incarnation.timers) ∧
-          (c.incarnation.timers.retransmit ≠ seq.FAR →
+          (c.incarnation.timers.retransmit ≠ seq.FAR ∨ c.incarnation.ecn.timer_hold = true →
             c.incarnation.timers.retransmit.val ≤ tm.retransmit.val) := by
-        by_cases hrt : ((c.incarnation.timers.retransmit = seq.FAR) || (at_ > c.incarnation.timers.retransmit)) = true
+        by_cases hrt : (((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
+            (at_ > c.incarnation.timers.retransmit)) = true
         · obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.incarnation.timers with retransmit := at_ }
           refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
             Or.inr rfl, Or.inl hwv, ?_⟩
@@ -1133,10 +1135,15 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
             unfold conn.Conn.set_retransmit
             dsimp only [c_ecn]
             simp only [hw, bind_ok]
-          · intro hfinite
-            have hlt := (Bool.or_eq_true _ _).mp hrt |>.resolve_left
-              (fun h => hfinite (of_decide_eq_true h))
-            exact Nat.le_of_lt (of_decide_eq_true hlt)
+          · intro running
+            simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+              Bool.not_eq_true'] at hrt
+            rcases hrt with ⟨far, notHeld⟩ | later
+            · rcases running with finite | held
+              · exact (finite far).elim
+              · rw [held] at notHeld
+                cases notHeld
+            · exact Nat.le_of_lt later
         · refine ⟨c.incarnation.timers, ?_, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl,
             fun _ => Nat.le_refl _⟩
           simp only [hrt, Bool.false_eq_true, ↓reduceIte]
@@ -1278,7 +1285,7 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
   obtain ⟨cm, tm, cg, ecn', cb, hrun, hwf', hdef, hmask, hack, htw, hpersist,
     hidle, hrt, hwake, he1, he2, hdeadline, _⟩ := handle_ece_total_frame_spec iR iM eR eM c hwf
   exact ⟨cm, tm, cg, ecn', cb, hrun, hwf', hdef, hmask, hack, htw, hpersist,
-    hidle, hrt, hwake, he1, he2, hdeadline⟩
+    hidle, hrt, hwake, he1, he2, fun finite => hdeadline (Or.inl finite)⟩
 
 end AeneasSpecs
 

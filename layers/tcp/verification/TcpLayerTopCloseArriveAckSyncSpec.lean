@@ -485,7 +485,7 @@ private theorem ack_stage_spec
     have held : self2.ecn.timer_hold = true :=
       hold.elim id (fun after => (congrArg conn.EcnState.timer_hold h_ecn3).symm.trans after)
     rcases timer full held with
-      ⟨_, _, deadline⟩ | allocated
+      ⟨_, deadline⟩ | allocated
     · exact deadline
     · rw [allocated]
   · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = false := by
@@ -985,7 +985,7 @@ private theorem accept_ack_stage_core
       · obtain ⟨cm2, tm2, cg2, ecn2, cb2, hhe, hwf2, hdef2, hcms2, hack2, htw2, hpersist, hidle2,
           hrt2, hwake2, he1, he2, hdeadline, hframe⟩ := handle_ece_total_frame_spec iR iM eR eM self1 hwf
         exact ⟨cm2, tm2, cg2, ecn2, cb2, by simp only [he, ↓reduceIte, hhe],
-          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist, hack2, htw2, hwake2, hidle2, hrt2, hdeadline, hframe,
+          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist, hack2, htw2, hwake2, hidle2, hrt2, (fun finite => hdeadline (Or.inl finite)), hframe,
           fun off => absurd (he.symm.trans off) (by decide)⟩
       · exact ⟨cm1, c.timers, c.congestion, c.ecn, c.cc.cubic,
           by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl, rfl, rfl, rfl,
