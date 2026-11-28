@@ -2167,6 +2167,7 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
     (htick : Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after))
     (hheldEce : row.ecn.timer_hold = true → row.retrans.first_handoff = .Deferred →
+      (row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) →
       ¬ DeferredDeadlineDue row eff →
       ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
         TcpLayerTopTimersTickHeldFuture.NoUnansweredOneSmssEce inc)
@@ -2285,7 +2286,7 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
             fun inc hlast =>
               TcpLayerTopTimersTickHeldFuture.heldFutureResidual_of_rowReads
                 (hRowsPlus.reads hslot hlast)
-                (fun h1 h2 => hheldEce h1.1.2.2.2.2.2 h1.2 h2 inc hlast)
+                (fun _ future => hheldEce hhold hhf hret future inc hlast)
           obtain ⟨out, kept, _, rows', nb', due', recStep, _, _, _⟩ :=
             TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last
               hRel hR hRows hNB hDue rfl hslot hmut hheld hdd hresSlot hrun_bumped htick
