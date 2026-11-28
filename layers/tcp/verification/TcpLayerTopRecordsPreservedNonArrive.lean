@@ -1405,7 +1405,6 @@ theorem tcp_meets_rfc_plus_only_arrive_records
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
           after l' h (effNow s now) (.Upward (.Transport proto dg)))
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
-    (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`TcpTopInvPlus` data path)
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1557,7 +1556,7 @@ theorem tcp_meets_rfc_plus_only_arrive_records
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads htickSound synSentFirstNoFast
       synSentUnsent pathRoom facts crossingExtra react synRecvUnsentDue synRecvDueTwNoRoom
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
-      generalKeepsAwaited crossingInputs synRecvGoInputs)
+      generalKeepsAwaited synRecvGoInputs)
     (TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual dataDuePlus
       dataQuietResidual)
     (closeInputs_plus_of_rowReads_live hprepTotal rowReads closeGoInputs

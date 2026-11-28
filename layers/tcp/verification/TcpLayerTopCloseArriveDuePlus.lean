@@ -496,6 +496,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived)
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
+        (by rw [hstate]; exact hco.ne_synReceived)
+      awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
@@ -782,6 +784,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived)
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
+          (by rw [hstate]; exact hco.ne_synReceived)
+        awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=

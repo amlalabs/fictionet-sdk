@@ -5163,7 +5163,17 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         exact hrr0.reopened_settled (hst_synRecv hsr') hftw0
       fin_ack_owed := hfin_ack
       awaited_fresh := hawaited_fresh
-      synrecv_max := hsynrecv_max }
+      synrecv_max := hsynrecv_max
+      awaited_open := by
+        intro hsr' haw'
+        obtain ⟨hlog, hshift⟩ := hrr0.awaited_open (hst_synRecv hsr') (hcrossing_eq ▸ haw')
+        refine ⟨?_, ?_⟩
+        · rw [hproto2]
+          exact TcpLayerTopRowReads.awaitedLogOk_append [.sent tx] (by simp [rxs, Event.rx?]) hlog
+        · change row'.incarnation.agreed.scaling = .Off →
+            row'.incarnation.agreed.send_shift.val = 0
+          rw [hcore.agreed_eq]
+          exact hshift }
 
 end OwedCongSendRulesAndRowReads
 

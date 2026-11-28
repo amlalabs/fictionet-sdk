@@ -3425,7 +3425,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       reopened_settled := reopenedSettled_of_not_awaited notAwaited
       fin_ack_owed := finAckOwed_of_not_fin (by change row'.recv.fin = false; exact hfin0)
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
-      synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega) }
+      synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega)
+      awaited_open := awaitedOpen_of_not_awaited notAwaited }
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -3682,7 +3683,14 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   exact old.of_same rfl rfl rfl rfl rfl rfl hle rfl hag [.received x m] hlog
     (fun hm => by
       rw [hproto]
-      exact TcpLayerTopRowReads.ecnMayMark_append inc.proto [.received x] (by simp [txs, Event.tx?]) hm)
+      have hnc : crossingSynAck inc.proto x = false := by
+        apply TcpProtoSpec.crossingSynAck_false_of_tests
+        unfold TcpProtoSpec.crossingSynAckTests
+        split
+        · simp [hact]
+        · rfl
+      rw [(TcpLayerTopHandshakeSynSentDropSpec.ecn_snoc_np (by rw [hact]; decide) hnc inc.agreed).2.1]
+      exact hm)
     (fun oldF st =>
       TcpLayerTopRowReads.synSent_of_same oldF rfl rfl rfl rfl rfl rfl rfl
         (fun ho => by rw [howed]; exact ho) rfl rfl hle rfl rfl rfl
@@ -3704,6 +3712,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun oldFA => TcpLayerTopRowReads.finAckOwed_of_same oldFA rfl rfl rfl id)
     (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv)
+    (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv)
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
