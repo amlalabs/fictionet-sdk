@@ -642,7 +642,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.arrive_open(seg, bytes)
         };
         if crossing {
-            self.crossing_syn_ack(seg.stamps, decoded.options.window_scale);
+            self.crossing_syn_ack(&seg, decoded.options.window_scale);
         }
         reply
     }
@@ -1130,20 +1130,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
     }
 
-    /// The options of the first crossed SYN,ACK, `stamps` and
+    /// The options of the first crossed SYN,ACK `seg`, its Timestamps and
     /// `window_scale`, when the segment just taken was one (`Crossing::
     /// Arrived`), taken where the peer's SYN left them off (RFC 7323
     /// sections 2.2 and 3.2): Timestamps when this end's SYN offered them,
-    /// window scaling with the shift this end's SYN offered.
+    /// window scaling with the shift this end's SYN offered. A SYN,ACK that
+    /// is not ECN-setup (ECE set, CWR clear) turns ECN off (RFC 3168
+    /// section 6.1.1: a host that received a non-ECN-setup SYN-ACK SHOULD
+    /// NOT set ECT). Only a SYN,ACK marks the row `Arrived`; the SYN test
+    /// states that here.
     #[cold]
     #[inline(never)]
-    fn crossing_syn_ack(&mut self, stamps: Option<(u32, u32)>, window_scale: Option<u8>) {
+    fn crossing_syn_ack(&mut self, seg: &Seg, window_scale: Option<u8>) {
         if !matches!(self.incarnation.send_cold.crossing, Crossing::Arrived) {
             return;
         }
         self.incarnation.send_cold.crossing = Crossing::Settled;
+        if has(seg.flags, SYN) & !(has(seg.flags, ECE) & !has(seg.flags, CWR)) {
+            self.incarnation.agreed.ecn = Ecn::Off;
+            self.incarnation.ecn.ece_owed = false;
+        }
         if self.syn_timestamp_offer() & matches!(self.incarnation.agreed.stamps, Stamps::Off)
-            && let Some((value, _)) = stamps
+            && let Some((value, _)) = seg.stamps
         {
             self.incarnation.agreed.stamps = Stamps::On;
             self.incarnation.ts_recent = value;
