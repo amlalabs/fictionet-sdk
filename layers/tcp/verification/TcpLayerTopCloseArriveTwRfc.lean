@@ -1555,8 +1555,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         by rwa [getElem?_snoc_lt_tw (by omega)], hfin⟩
     | aborted =>
       rcases hrs with ⟨j, xr, mr, hir, hj, hact⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-        ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩ |
-        ⟨j, xq, mq, hir, hj, hactq, hrstq, hqq⟩
+        ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
       · have hji := lt_of_inResponse_tw hir
         exact Or.inl ⟨j, xr, mr, by rwa [inResponse_snoc_le_tw tr e (by omega)],
           by rwa [getElem?_snoc_lt_tw (by omega)], hact⟩
@@ -1570,12 +1569,8 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [inResponse_snoc_le_tw tr e (by omega)],
           by rwa [getElem?_snoc_lt_tw (by omega)]⟩)))
       · have hji := lt_of_inResponse_tw hir
-        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, trc, by rwa [inResponse_snoc_le_tw tr e (by omega)],
-          by rwa [getElem?_snoc_lt_tw (by omega)]⟩))))
-      · have hji := lt_of_inResponse_tw hir
-        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j, xq, mq, by rwa [inResponse_snoc_le_tw tr e (by omega)],
-          by rwa [getElem?_snoc_lt_tw (by omega)], hactq, hrstq,
-        by rwa [take_snoc_le_tw tr e (by omega)]⟩))))
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le_tw tr e (by omega)],
+          by rwa [getElem?_snoc_lt_tw (by omega)]⟩)))
     | refused =>
       obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
       have hji := lt_of_inResponse_tw hir
@@ -2488,8 +2483,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
             by rwa [getElem?_snoc_lt_tw (by omega)], hfin⟩
         | aborted =>
           rcases hrs with ⟨j, xr, mr, hir, hj, hact⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩ |
-            ⟨j, xq, mq, hir, hj, hactq, hrstq, hqq⟩
+            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
           · have hji := lt_of_inResponse_tw hir
             exact Or.inl ⟨j, xr, mr, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
               by rwa [getElem?_snoc_lt_tw (by omega)], hact⟩
@@ -2503,12 +2497,8 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
             exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
               by rwa [getElem?_snoc_lt_tw (by omega)]⟩)))
           · have hji := lt_of_inResponse_tw hir
-            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, trc, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)]⟩))))
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j, xq, mq, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)], hactq, hrstq,
-            by rwa [take_snoc_le_tw tr1 er (by omega)]⟩))))
+            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
+              by rwa [getElem?_snoc_lt_tw (by omega)]⟩)))
         | refused =>
           obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
           have hji := lt_of_inResponse_tw hir

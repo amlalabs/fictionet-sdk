@@ -1546,12 +1546,7 @@ fn passive_syn_received_in_window_syn_returns_to_listen_without_reply() {
             .map(|(d, _)| (d.fields.flags, d.fields.sequence, d.fields.acknowledgment))
             .collect::<Vec<_>>()
     );
-    let ack = from_a(
-        irs.wrapping_add(1),
-        iss.wrapping_add(1),
-        F_ACK,
-        Summary::absent(),
-    );
+    let ack = from_a(irs.wrapping_add(1), iss.wrapping_add(1), F_ACK, Summary::absent());
     let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 }
@@ -1583,10 +1578,7 @@ fn passive_syn_received_reset_reports_queued_send() {
     let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
     let _ = b.take(&A_TO_B, &rst, Syns::Taken, 2_750_262);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
-    assert_eq!(
-        b.rows[0].send_buffer.len, 0,
-        "the queued octets are dropped"
-    );
+    assert_eq!(b.rows[0].send_buffer.len, 0, "the queued octets are dropped");
     assert!(b.rows[0].reports.pending);
     // A new connection attempt reaches the listener before the user looks.
     let next = from_a(irs.wrapping_add(5000), 0, F_SYN, Summary::absent());

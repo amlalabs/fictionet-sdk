@@ -259,16 +259,10 @@ private theorem reset_syn_received_total (c : conn.Conn B E)
     | Passive =>
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, rebind_opened c state .Passive opened]
       obtain ⟨_, heard, _, run, _⟩ := TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM c
-      simp only [run, bind_ok, Bool.false_eq_true, ↓reduceIte]
-      by_cases queued : c.send_buffer.len > 0#usize
-      · let reported : conn.Conn B E :=
-          { heard with reports := { heard.reports with close := conn.CloseReport.Aborted, pending := true } }
-        obtain ⟨mask, finish, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM reported
-        refine ⟨{ reported with incarnation.cold_mask := mask, changed := true }, ?_⟩
-        rw [if_pos queued, bind_ok, finish, bind_ok]
-      · obtain ⟨mask, finish, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM heard
-        refine ⟨{ heard with incarnation.cold_mask := mask, changed := true }, ?_⟩
-        rw [if_neg queued, bind_ok, finish, bind_ok]
+      obtain ⟨mask, finish, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM heard
+      refine ⟨{ heard with incarnation.cold_mask := mask, changed := true }, ?_⟩
+      rw [run, bind_ok, finish]
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
     | Active =>
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
       let reported := { c with reports := { c.reports with close := conn.CloseReport.Refused, pending := true } }

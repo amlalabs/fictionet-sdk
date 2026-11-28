@@ -1063,8 +1063,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
           by rw [getElem?_snoc_lt (by omega)]; exact hj, hc⟩
       | aborted =>
         rcases hsound with ⟨j, x, m, hresp, hj, hact⟩ | ⟨j, tc, hresp, hj⟩ | ⟨j, tc, hresp, hj⟩ |
-          ⟨j, tu, hresp, hj⟩ | ⟨j, trc, hresp, hj⟩ |
-          ⟨j, xq, mq, hresp, hj, hactq, hrstq, hqq⟩
+          ⟨j, tu, hresp, hj⟩ | ⟨j, trc, hresp, hj⟩
         · have hji := lt_of_inResponse hresp
           exact Or.inl ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
             by rw [getElem?_snoc_lt (by omega)]; exact hj, hact⟩
@@ -1078,12 +1077,8 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
           exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
             by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
         · have hji := lt_of_inResponse hresp
-          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩))))
-        · have hji := lt_of_inResponse hresp
-          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j, xq, mq, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj, hactq, hrstq,
-          by rw [take_snoc_of_le (by omega)]; exact hqq⟩))))
+          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
       | refused =>
         obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hsound
         have hji := lt_of_inResponse hresp
@@ -1147,7 +1142,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
           · have hji := lt_of_inResponse hresp
             exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, hresp, by rw [getElem?_snoc_lt hji]; exact hj⟩)))
           · have hji := lt_of_inResponse hresp
-            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, trc, hresp, by rw [getElem?_snoc_lt hji]; exact hj⟩))))
+            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, hresp, by rw [getElem?_snoc_lt hji]; exact hj⟩)))
         | refused =>
           obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hs
           have hji := lt_of_inResponse hresp

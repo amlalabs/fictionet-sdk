@@ -174,31 +174,14 @@ def arrive.Conn.reset
     let self1 ←
       if b2 && b3
       then
-        do
-        let self2 ←
-          arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  { self.incarnation with state := s, opened := o }
-            }
-        if self.send_buffer.len > 0#usize
-        then
-          ok
-            {
-              self2
-                with
-                reports :=
-                  {
-                    self2.reports
-                      with
-                      close := conn.CloseReport.Aborted, pending := true
-                  }
-            }
-        else ok self2
+        arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation := { self.incarnation with state := s, opened := o }
+          }
       else
         do
         let b4 ←
