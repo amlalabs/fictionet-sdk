@@ -1103,7 +1103,7 @@ theorem unheld_deferred_not_implied_by_records {Bf Rn : Type}
         ecn_may_mark := hreads.ecn_may_mark
         tw_no_handoff := fun _ => rfl
         challenge_sync := hreads.challenge_sync
-        syn_sent := fun hss => { hreads.syn_sent hss with }
+        syn_sent := fun hss => { hreads.syn_sent hss with handoff_sent := fun _ => rfl }
         probe_sync := hreads.probe_sync
         crossing_taken := hreads.crossing_taken
         crossing_awaited := hreads.crossing_awaited
