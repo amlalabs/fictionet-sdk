@@ -633,8 +633,7 @@ theorem timer_row_unsent_plus_of_minimal
   rw [ht_row at_, hr_at] at hread_mut
   obtain rfl := (ok_inj hread_mut).symm
   let row' : conn.Conn Bf Rn :=
-    { after with incarnation.send_cold :=
-      { after.incarnation.send_cold with timer_resent_end := row.send_cold.timer_resent_end } }
+    TcpLayerTopTimersBurst.unsentAfterSent row after
   obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 t_ref at_ row back hmut row'
   have hat_add : at_.val + (1#usize).val ≤ UScalar.max .Usize := by
     have hc := cnt.hBounds
@@ -658,13 +657,10 @@ theorem timer_row_unsent_plus_of_minimal
     have hrows_ref : s_ref.rows = t_ref := rfl
     have heff_ref : effNow s_ref now = effNow s' now := rfl
     have hbuilt_ref : s_ref.built = s'.built := rfl
-    have hrow'_eta : ({ after with incarnation := { after.incarnation with send_cold :=
-        { after.incarnation.send_cold with timer_resent_end :=
-          row.incarnation.send_cold.timer_resent_end } } } : conn.Conn Bf Rn) = row' := rfl
     change (match s_ref.prepared with | _ => _) = _
     rw [hprep_ref]
     simp only [hrows_ref, hmut, bind_ok, uncurry_apply_pair, hbuilt_ref, heff_ref, heff_eq, hsent]
-    simp only [hrow'_eta, hnext_turn, hcnt_t_back, bind_ok]
+    simp only [TcpLayerTopTimersBurst.refused_after_sent_eq, hnext_turn, hcnt_t_back, bind_ok]
     dsimp only [s_ref, s'', turn']
     split <;> rfl
   have hr''_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows at_ = ok (some row') := by
@@ -688,7 +684,7 @@ theorem timer_row_unsent_plus_of_minimal
     · rename_i hlt_n; exact hlt_n
     · exact hpos
   have hcore : SentCorePreserved row row' :=
-    sentCorePreserved_with_timer_resent_end hcore_after row.send_cold.timer_resent_end
+    TcpLayerTopTimersRowUnsentCond.sentCorePreserved_unsentAfterSent hcore_after
   obtain ⟨cs, hR, hRowsP, hNB, hDue⟩ := H'.witness
   have hRows := hRowsP.1
   set nm := slotRecordId at_ row
@@ -743,10 +739,26 @@ theorem timer_row_unsent_plus_of_minimal
       ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
       (slotRecordId at_ after) after inc2 := by
     simpa only [hrec_id_after] using hrm_emit
+  have sendBounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val := by
+    obtain ⟨_, _, unaNext, nextMax, _, _⟩ :=
+      hCR_e.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_after
+    exact ⟨unaNext, nextMax⟩
+  have noSynAck : after.state ≠ .TimeWait → Reply.synAck ∉ owedReplies inc2.agreed inc2.proto := by
+    intro notTimeWait
+    have oldNotTimeWait : row.state ≠ .TimeWait := by
+      intro oldState
+      change row.incarnation.state = .TimeWait at oldState
+      rcases hcore_after.state_step with same | moved | moved | moved
+      · exact notTimeWait (same.trans oldState)
+      all_goals rw [oldState] at moved; cases moved.1
+    have oldHead := (hRowsP.reads hslot hlast_inc).synack_head ready0.live oldNotTimeWait
+    change Reply.synAck ∉ owedReplies inc.agreed (Inc.appendOwn inc sfx).proto
+    rw [appendOwn_proto inc sfx]
+    exact TcpLayerTopTimersRowUnsentCond.synAck_not_owed_after_non_rst oldHead hno_rst
   have hrm_unsent' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       ((l ++ es) ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more (tcpIpRefusalOf f)])
       (slotRecordId at_ after) row' inc2 :=
-    rowMatchesInc_unsent_of_emit hrm_emit'
+    rowMatchesInc_unsent_of_emit (old := row) hrm_emit' sendBounds noSynAck
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) ((l ++ es) ++ [ev]) nm row' inc2 := by
     simpa only [hrec_id_after] using hrm_unsent'
   have hC_rows : ChangedRows mem laws config key s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
@@ -754,7 +766,7 @@ theorem timer_row_unsent_plus_of_minimal
         ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCR_e
-    have h := changedRows_unsent_of_emit hslot_emit hslot'' hft_after hgl_after
+    have h := changedRows_unsent_of_emit (old := row) hslot_emit hslot'' hft_after hgl_after
       hrm_emit' hrm_unsent' hCR_e'
     simpa only [hrec_id_after] using h
   have hC_nb : ChangedNotBefore mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
@@ -763,17 +775,21 @@ theorem timer_row_unsent_plus_of_minimal
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
     have h := changedNotBefore_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
-      (v := row.send_cold.timer_resent_end) hslot_emit hs_emit_clk.symm
+      (old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCNB_e'
     simpa only [hrec_id_after] using h
   have hC_due : ChangedDue mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
+    have hCR_e' : ChangedRows mem laws config key s_emit cs'
+        ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
+        at_ after inc2 := by
+      simpa only [hrec_id_after] using hCR_e
     have hCDue_e' : ChangedDue mem laws s_emit cs'
         ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCDue_e
     have h := changedDue_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
-      (v := row.send_cold.timer_resent_end) hslot_emit hs_emit_clk.symm
-      hft_after hgl_after hrm_emit' hCDue_e'
+      (old := row) hslot_emit hs_emit_clk.symm
+      hft_after hgl_after hrm_emit' hCR_e' hCDue_e'
     simpa only [hrec_id_after] using h
   have hci := rel'.clock_inv
   have hq := rel'.host_queue
