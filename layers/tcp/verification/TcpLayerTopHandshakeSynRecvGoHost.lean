@@ -9,23 +9,26 @@ sixth check, ESTABLISHED STATE: "If the URG bit is set, RCV.UP <-
 max(RCV.UP,SEG.UP), and signal the user that the remote side has urgent data
 if the urgent pointer (RCV.UP) is in advance of the data consumed".
 
-`synRecv_go_host_clauses`: the urgent clauses `SynRecvGoInputs` names about
-the processed row, for the urgent report `optUrg` the text stage makes
-(`TcpLayerTopDataGeneralGoTextUrg.urgentReport`): the two urgent-report
-clauses against the log, and the reports with and without a report
-(`TcpLayerTopDataGeneralGo.go_text_urgent_open`: the steps before the text
-stage keep the receiving side, the urgent signal, the reports and the receive
-buffer, as `synRecv_go_urgent_fields` reads them). The premises are
-`synRecv_go_urgent_fields`'.
+`synRecv_go_host_clauses`: the two urgent-report clauses against the log
+that `SynRecvGoInputs` names, for the urgent report the text stage makes
+(`TcpLayerTopDataGeneralGoTextUrg.urgentReport`), on a segment without <FIN>
+in the window (`TcpLayerTopDataGeneralGo.go_text_urgent_open`: the steps
+before the text stage keep the receiving side, the urgent signal, the reports
+and the receive buffer, as `synRecv_go_urgent_fields` reads them). The
+premises are `synRecv_go_urgent_fields`'.
 
 The host-step clauses (generation, ends, not CLOSED or LISTEN, the clock,
-the deferred cold bit, the negative advice owed), for any segment past the
-ACK check, with or without <FIN>:
+the deferred cold bit, the negative advice owed) and the processed row's
+reports, for any segment past the ACK check, with or without <FIN>:
 
-* `synRecv_ack_go`: the ACK stage answers `Go` and keeps them;
-* `synRecv_go_host`: the whole run keeps them and leaves a synchronized state
-  (`TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host`; the text stage keeps
-  RCV.NXT at most the receive edge, so its closing `reset` does not run).
+* `synRecv_ack_go`: the ACK stage answers `Go` and keeps them, the receiving
+  side and the reports;
+* `synRecv_go_host`: the whole run keeps the host fields and leaves a
+  synchronized state (`TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host`;
+  the text stage keeps RCV.NXT at most the receive edge, so its closing
+  `reset` does not run); its reports are the row's with the urgent report set
+  (`UrgentSet`) when the run's report `urgentReport` is `some n`, and the
+  row's when it is `none` (`note_urgent`, `arrive_note_urgent_exact_spec`).
 
 The decision's queue (`ReceiveQueueOk`) is the first conjunct of
 `synRecv_go_recv_fields`.
@@ -105,10 +108,7 @@ theorem synRecv_go_host_clauses {M B E Rw Ow : Type}
            | none => true
            | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                decide (v < uOff)) = true →
-          ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
-      (optUrg = none →
-        c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
-      (∀ n, optUrg = some n → TcpLayerTopDataGeneralGo.UrgentSet c c' n) := by
+          ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
@@ -142,12 +142,11 @@ theorem synRecv_go_host_clauses {M B E Rw Ow : Type}
     rw [← h2rep, hc5s]
   have h5open : c5.state ≠ .Closed := by
     rw [h5st]; rcases h2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hok, hnew, hnone, hsome, -⟩ :=
+  obtain ⟨hok, hnew, -, -, -⟩ :=
     TcpLayerTopDataGeneralGo.go_text_urgent_open (bufLaw laws) (runsLaw laws) (c' := c') (x := x)
       hm hft hnss (by rw [hph]; intro h; cases h) hrfin h5recv hsig5 hrep5 h5buf h5open post
       (by rw [hxseg]; exact hseg) hurgp hact hest1 hnxt (fun _ => ⟨u, hu, hc'⟩)
-  exact ⟨TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg, hok, hnew,
-    fun hn => (hnone hn).2, hsome⟩
+  exact ⟨TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg, hok, hnew⟩
 
 #print axioms synRecv_go_host_clauses
 
@@ -182,7 +181,7 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
         mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2) ∧
       TextHostFrame c c2 ∧ ColdMaskSound c2 ∧
       (c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) ∧
-      c2.recv = c.recv := by
+      c2.recv = c.recv ∧ c2.recv_cold = c.recv_cold ∧ c2.reports = c.reports := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -232,7 +231,7 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
   subst goStep
   obtain ⟨sound2, deferred2, -, -, -, -, -, -, -, -, -, -, -, -, recv2, now2, ends2,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, gen2,
-    -, -, -, -, -, -, -, -, -, -, advice2,
+    -, -, -, cold2, -, -, -, -, -, -, advice2,
     -, -, -, -, -, -, -, -, -, afterAck⟩ := core
   dsimp only at afterAck
   have state2 : next'.state = .Established ∨ next'.state = .FinWait1 ∨
@@ -263,8 +262,20 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
     cases h2s : next'.state with
     | Closed => exact absurd h2s hncl
     | _ => exact cmDef
+  -- The reports: `accept_ack` keeps the opened row's in every case that answers `Go`, and
+  -- `synAckedRow` keeps the row's.
+  have rep2 : next'.reports = c.reports := by
+    cases done : (match opened.send.fin with
+        | .Sent at' => decide ((if opened.send.una.val < ack.val then ack.val else opened.send.una.val) > at'.val)
+        | _ => false) with
+    | false => exact (afterAck.1 done).2.2.2.2.1
+    | true =>
+      rcases openedState with established | waiting
+      · exact ((afterAck.2 done).2.2.2 (by rw [established]; nofun)
+          (by rw [established]; nofun) (by rw [established]; nofun)).2.2.2.2.1
+      · exact ((afterAck.2 done).1 waiting).2.2.2.2.2.1
   exact ⟨next', by rw [hacc]; exact run', ⟨gen2, ends2, now2, advice2, def2⟩, sound2, state2,
-    recv2⟩
+    recv2, cold2, rep2⟩
 
 #print axioms synRecv_ack_go
 
@@ -301,7 +312,10 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
-    TextHostFrame c c' ∧ c'.state ≠ .Closed ∧ c'.state ≠ .Listen := by
+    TextHostFrame c c' ∧ c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧
+      (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none → c'.reports = c.reports) ∧
+      (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
+        TcpLayerTopDataGeneralGo.UrgentSet c c' n) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -360,7 +374,7 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     · right
       exact (zeroWindowAllow_iff c hseg hlo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
   -- The ACK stage.
-  obtain ⟨c2, hgo, host2, sound2, state2, recv2⟩ :=
+  obtain ⟨c2, hgo, host2, sound2, state2, recv2, cold2, rep2⟩ :=
     synRecv_ack_go state wf sack sack_len hlift advancing ackMax ackLow
   have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -382,8 +396,8 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
       c sg bytes sack sack_len ce reply c' c hrun hr' hunsent hm' hpass ⟨hsyn', rfl⟩ hack'
   rw [hgo] at ackRun'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun')
-  obtain ⟨-, -, input, output, textRun, -, -, -, entered, finalState, -, finalRecv, -, -, -,
-    finalHost, -, -⟩ := tail rfl
+  obtain ⟨-, -, input, output, textRun, -, -, -, entered, finalState, -, finalRecv, -, -,
+    finalFields, finalHost, -, -⟩ := tail rfl
   obtain ⟨-, -, -, inRecv, inState, inBuf, inEarly, inFields, inHost, inSound⟩ :=
     entered (by rw [recv2]; exact recvLimit)
   have inRecvC : input.recv = c.recv := inRecv.trans recv2
@@ -426,14 +440,88 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
   obtain rfl := TcpLayerArrive.ok_inj textRun'
   have goodIn : Synced input.state = true := by
     rcases inOpen with h | h | h <;> simp [h, Synced]
-  obtain ⟨textHost, goodOut⟩ :=
+  obtain ⟨textHost, goodOut, textUrg, textQuiet⟩ :=
     TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       textRun goodIn bounds.1
   have goodFinal : Synced c'.state = true := by rw [finalState]; exact goodOut
   obtain ⟨ncl, nls, -⟩ := TcpLayerTopCloseArrivePeerFinGoRow.synced_ne goodFinal
-  exact ⟨((host2.trans inHost).trans textHost).trans finalHost, ncl, nls⟩
+  -- The reports (RFC 9293 section 3.10.7.4, sixth check): the steps before the text stage
+  -- keep the row's, the text stage queues the urgent report exactly when `note_urgent`
+  -- signals (`urgentNotify`, read on the text stage's input, whose receiving side, receive
+  -- buffer and urgent signal are the row's), and the final row keeps the text stage's.
+  have inRep : input.reports = c.reports := (congrArg Prod.snd inFields).trans rep2
+  have inSig : input.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled :=
+    (congrArg (fun z => z.1.2.1) inFields).trans (congrArg conn.RecvCold.urgent_signaled cold2)
+  have outRep : c'.reports = output.reports := congrArg Prod.snd finalFields
+  have inFin : input.recv.fin = false := by rw [inRecvC]; exact hrfin
+  have notifyEq : TcpLayerTopDataGeneralGoTextUrg.urgentNotify input sg =
+      TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg := by
+    simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, inRecvC, inBufC, inSig]
+  have urgFlag : ((sg.flags &&& arrive.URG) != 0#u8) = (Flags.ofNat sg.flags.val).urg :=
+    TcpLayerTopDataGeneralGoTextUrg.bne_zero_eq_flag (TcpLayerArrive.has_urg sg.flags)
+  have repShape : (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
+        c'.reports = { c.reports with urgent := true,
+          urgent_remaining := c'.reports.urgent_remaining, pending := true }) ∧
+      (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = false → c'.reports = c.reports) := by
+    cases hu : (Flags.ofNat sg.flags.val).urg with
+    | false =>
+      have hnf : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = false := by
+        rw [← notifyEq]
+        simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, urgFlag, hu, Bool.false_and]
+      refine ⟨fun h0 => by rw [hnf] at h0; cases h0, fun _ => ?_⟩
+      rw [outRep, textQuiet hu, inRep]
+    | true =>
+      obtain ⟨c1, hc1, out1⟩ := textUrg hu inFin inOpen
+      obtain ⟨c1', hc1', -, -, -, -, hrep_t, hrep_f⟩ :=
+        TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          input sg input.recv.next
+          (by rw [inBufC]; have := recvRing.1; have := recvRing.2.1; omega)
+          (by rw [inRecvC]; exact hB2)
+      obtain rfl := TcpLayerArrive.ok_inj (hc1.symm.trans hc1')
+      have key : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg =
+          (decide (input.recv.next.val - (input.recv_buffer.len.val +
+              if input.recv.fin = true then 1 else 0) <
+            TcpLayerAcceptable.lifted input.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) &&
+          (!input.recv_cold.urgent_signaled ||
+            decide (input.recv.urgent.val <
+              TcpLayerAcceptable.lifted input.recv.next.val
+                ((sg.seq.val + sg.urgent.val) % 4294967296)))) := by
+        rw [← notifyEq, inFin]
+        simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, urgFlag, hu, Bool.true_and,
+          Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+      refine ⟨fun ht => ?_, fun hf => ?_⟩
+      · rw [key] at ht
+        rw [outRep, out1]
+        exact (hrep_t ht).1.trans (by rw [inRep])
+      · rw [key] at hf
+        rw [outRep, out1, hrep_f hf, inRep]
+  have hnone : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none →
+      c'.reports = c.reports := by
+    intro h0
+    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at h0
+    cases hn : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg
+    · exact repShape.2 hn
+    · rw [hn] at h0; simp at h0
+  have hsome : ∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
+      TcpLayerTopDataGeneralGo.UrgentSet c c' n := by
+    intro n h0
+    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at h0
+    cases hn : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg
+    · rw [hn] at h0; simp at h0
+    · rw [hn] at h0
+      simp at h0
+      subst h0
+      have e := repShape.1 hn
+      unfold TcpLayerTopDataGeneralGo.UrgentSet
+      exact ⟨(congrArg conn.Reports.pending e).trans rfl,
+        (congrArg conn.Reports.close e).trans rfl, (congrArg conn.Reports.icmp e).trans rfl,
+        (congrArg conn.Reports.r1 e).trans rfl, (congrArg conn.Reports.abandoned e).trans rfl,
+        (congrArg conn.Reports.urgent e).trans rfl, rfl⟩
+  exact ⟨((host2.trans inHost).trans textHost).trans finalHost, ncl, nls, hnone, hsome⟩
 
 #print axioms synRecv_go_host
 
