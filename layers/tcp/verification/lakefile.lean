@@ -86,6 +86,9 @@ package layerTcp where
 -- Loss-recovery row facts carried next to RowMatchesInc (NewReno recover, Limited Transmit, RTO origin).
 @[default_target] lean_lib TcpLayerTopRowRecovery
 
+-- The deferred first-handoff record across received segments and closes.
+@[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
+
 -- Path row facts carried next to RowMatchesInc (path_sync, mss_path, path floor; SMSS <= smssCap).
 @[default_target] lean_lib TcpLayerTopRowPath
 @[default_target] lean_lib TcpLayerTopRowPathNative
