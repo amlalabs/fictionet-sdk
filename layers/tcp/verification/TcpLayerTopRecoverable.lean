@@ -2972,12 +2972,12 @@ theorem endpointTraceUntimed_snoc_closed_normal
         hEceTim.1 i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
       exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
         by rwa [rtoAtReaction_snoc_nonReaction cfg.rto a tr e hnr hilt]⟩
-    · have hklt := lt_of_getElem?_snoc_ne hk (by simp [e])
+    · have hklt := ecnHoldExpiry_snoc_lt hk (by simp [e, Entry.ecnHoldExpiry?])
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
       rw [take_snoc_le tr e (by omega)] at hmay hred hcv
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) :=
+          (e'.ecnHoldExpiry? = none) :=
         fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
       rw [rtoAtReaction_snoc_nonReaction cfg.rto a tr e hnr hilt]
       exact hEceTim.2 i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
@@ -3615,12 +3615,12 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
           unfold rtoAtReaction
           rw [hre_eq i hilt0, take_snoc_le tr1 rpt (by have := hre_le i hilt0; omega)]
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)], by rwa [hrt]⟩
-      · have hklt := lt_of_getElem?_snoc_ne hk (hne_tim tk).symm
+      · have hklt := ecnHoldExpiry_snoc_lt hk rfl
         rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hklt] at hk
         have hilt0 := hne_last (.received x m) (by simp) i hi
         rw [take_snoc_le tr1 rpt (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr1[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
         have hrt : rtoAtReaction cfg.rto a tr2 i = rtoAtReaction cfg.rto a tr1 i := by
           unfold rtoAtReaction
@@ -4952,12 +4952,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
           simp only [tr', List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
             List.getElem?_cons_zero, Option.some.injEq, e, Entry.sent.injEq] at hj
           obtain ⟨rfl, rfl⟩ := hj; change 0 < newOctets a _ tx.seg at hnew; rw [hno_zero] at hnew; omega
-      · have hklt := lt_of_getElem?_snoc_ne hk (hne_tim tk).symm
+      · have hklt := ecnHoldExpiry_snoc_lt hk rfl
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
         rw [take_snoc_le tr e (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
         rw [rtoAtReaction_snoc_nonReaction cfg.rto a tr e hnr hilt]
         exact hEceTim.2 i x n hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'

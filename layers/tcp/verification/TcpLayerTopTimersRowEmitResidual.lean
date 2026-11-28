@@ -47,7 +47,7 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
    * `rto_sync_after_emit`, `last_send_rto_after_emit`, `ecn_sync_after_emit` (using
      `TcpLayerTopInv.reductionWindow_send` for clauses 10 & 11), `rcv_sync_after_emit`, and
      `rowMatchesInc_after_emit_of_minimal` (discharging 45 of 62 `RowMatchesInc` fields via
-     `rowMatchesInc_frame`, isolating the 17 truly write-affected fields in `EmitTouchedResidual`).
+     `rowMatchesInc_frame`, isolating the remaining 16 write-affected fields in `EmitTouchedResidual`).
 
 5. **Section 5 (`SynAckTsAndReopens`):**
    * `options_ts_of_syn_ack`, `outgoing_ts_of_syn_ack`, `write_syn_ack_ts_iff`: unconditional
@@ -5862,7 +5862,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hmay hnotred hc
     have hnotim0 : ∀ j, i < j → j < (entries inc.log).length →
         ∀ e', (entries inc.log)[j]? = some e' →
-          match e' with | .timerExpired _ => False | _ => True := by
+          e'.ecnHoldExpiry? = none := by
       intro j hij hjl e' he'
       exact hnotim j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact he')
     obtain ⟨hth0, hle0⟩ := c9 (hntw_imp hntw') i x m hi hproc hece hmay hnotred c hc hcwnd hnotim0
@@ -6055,7 +6055,6 @@ structure EmitTouchedResidual {Bf Rn : Type}
   snd_sync : Fld.holds lwB lwE l' nm row' inc2 .snd_sync
   sent_before : Fld.holds lwB lwE l' nm row' inc2 .sent_before
   written_eq : Fld.holds lwB lwE l' nm row' inc2 .written_eq
-  owed_sync : Fld.holds lwB lwE l' nm row' inc2 .owed_sync
   ack_allowance_sync : Fld.holds lwB lwE l' nm row' inc2 .ack_allowance_sync
   cong_sync : Fld.holds lwB lwE l' nm row' inc2 .cong_sync
   ecn_sync : Fld.holds lwB lwE l' nm row' inc2 .ecn_sync
@@ -6326,7 +6325,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case snd_sync => exact htr_res.snd_sync
   case sent_before => exact htr_res.sent_before
   case written_eq => exact htr_res.written_eq
-  case owed_sync => exact htr_res.owed_sync
+  case owed_sync =>
+    exact TcpLayerTopTimersRowEmitActive.owed_sync_after_emit hft hrm0 hno_rst
+      hvu'.2.2.2.2.2.2.2.2.2.2 hack_val
   case ack_allowance_sync => exact htr_res.ack_allowance_sync
   case cong_sync => exact htr_res.cong_sync
   case ecn_sync => exact htr_res.ecn_sync

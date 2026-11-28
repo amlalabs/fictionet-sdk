@@ -171,21 +171,6 @@ theorem append_unmatched_tcp_error {l : List (CallsEv Msg)} {receiveBytes : Usiz
   obtain ⟨rfl, rfl⟩ := CallsEv.unmatchedIcmp.inj (Option.some.inj member)
   simpa using unmatched protocol pair quote cs (by simpa using reads)
 
-theorem arrive_icmp_discards_incomplete_tcp_quote {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hshort : (tcpErroredOf e).quoted.length < 8) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
-  have report := fun s' => report_discards_incomplete_tcp_quote mem s' e hshort
-  refine arrive_icmp_unmatched now p e hRel ?_ (fun _ => (report _).1)
-  apply append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1
-  intro _ _ pair
-  rw [(report s).2] at pair
-  cases pair
-
 theorem errored_original_header_spec_full (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ orig, fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok orig ∧
       tcpOcts orig.val = (tcpErroredOf e).originalHeader ∧

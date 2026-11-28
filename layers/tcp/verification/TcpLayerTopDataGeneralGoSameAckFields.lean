@@ -2329,8 +2329,7 @@ that starts fast retransmit (`hthird`), against the record's log with `lossSuffi
 receive (the loss of SND.UNA, the congestion record, `cwndReduced` when ECN
 is on). Proved here: the reaction's endpoint rules
 (`TcpLayerTopDataGeneralGoReact.go_slice_third_duplicate_step`), `cong_sync`
-(`same_ack_cong_sync_slice_third`, with its premises `hbudget` and
-`hfresh_ep`), `karn_sync` (`same_ack_karn_third`), `retrans_timer_ge_lastSend`,
+(`same_ack_cong_sync_slice_third`, with its premise `hbudget`), `karn_sync` (`same_ack_karn_third`), `retrans_timer_ge_lastSend`,
 `ack_allowance_sync`, `ecn_sync` (`same_ack_ecn_sync_third`, with `hoff` and
 `hclock`), and `owed_sync` (`same_ack_owed_sync_slice`; no text, so RCV.NXT
 stays). Named: `halive`, `hretrans`, `hrtimer_armed`, and the fresh loss's
@@ -2433,10 +2432,6 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1)
-    (hfresh_ep : ∀ i ep, i ≤ (entries inc.log).length →
-      (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-      (lossEpisode inc.agreed ((entries inc.log ++ [Entry.received x m]) ++
-        [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)])).1 ≠ some ep)
     -- the fields of the processed row not proved here, one by one
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
@@ -2584,7 +2579,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_third (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes
-      oldSynAcked rfl hak hthird (ecnOn c) hnewreno hbudget hfresh_ep
+      oldSynAcked rfl hak hthird (ecnOn c) hnewreno hbudget
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc', ← hc2]
     subst hx

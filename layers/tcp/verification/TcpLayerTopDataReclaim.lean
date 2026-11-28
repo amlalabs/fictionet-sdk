@@ -489,12 +489,14 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
         · have : (tr ++ [e]).length ≤ j := by simp; omega
           rw [List.getElem?_eq_none this] at hj; cases hj
     · intro i x m hi hact hece hecn hred c hcn hcw k t0 hik hk hno
-      obtain ⟨hltk, hk'⟩ := lt_length_of_getElem?_snoc_ne hk (rs_ne_timer he t0)
+      have hltk := ecnHoldExpiry_snoc_lt hk (by rcases he with rfl | rfl | ⟨_, rfl, _⟩ <;> rfl)
+      have hk' := hk
+      rw [getElem?_snoc_lt hltk] at hk'
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hecn hred hcn
       have hno' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) := by
+          (e'.ecnHoldExpiry? = none) := by
         intro j hj1 hj2 e' hj
         exact hno j hj1 hj2 e' (by rw [getElem?_snoc_lt (by omega)]; exact hj)
       have hdt := hEceTimer.2 i x m hi hact hece hecn hred c hcn hcw k t0 hik hk' hno'

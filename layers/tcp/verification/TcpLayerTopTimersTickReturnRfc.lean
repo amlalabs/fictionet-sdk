@@ -66,7 +66,7 @@ theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc lwB lwE l nm r
       reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
       ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-        (match e' with | .timerExpired _ => False | _ => True)) →
+        (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
         (now.val : Rat) := by
   intro i x m hi ha hece hecn hred c hc hcwnd hno_te
@@ -142,7 +142,7 @@ theorem r2ToListen_cond (now : U64)
       reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
       ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-        (match e' with | .timerExpired _ => False | _ => True)) →
+        (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
     (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
       (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val)
@@ -221,7 +221,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
       ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-        (match e' with | .timerExpired _ => False | _ => True)) →
+        (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
     (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
       (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val)

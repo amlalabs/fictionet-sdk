@@ -23,13 +23,14 @@ import TcpLayerTopRouteFree
 import TcpLayerTopTimersTickRecordInputs
 import TcpLayerTopTimersTickShared
 
-/-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
+/-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_plus`
 
 Completes the ICMP error arrival obligation (`ArriveObl` for `.Upward (.Error p e)`):
 * `arrive_icmp_abort_syn_sent`: Case 5 (hard ICMP in `SynSent`, in-flight → `user.Conn.abort`,
   appending `[.host (.conn nm .icmp), .host (.conn nm (.wire (.closed t .abort)))]`).
-* `arrive_icmp_impl`: top-level `ArriveObl mem laws config key s l h now (.Upward (.Error p e))`
-  dispatching every path of `Tcp.report` and `icmp.Conn.icmp_error`.
+* `arrive_icmp_records`: the arrival obligation at a named witness (`ArriveOblRecords`)
+  dispatching every path of `Tcp.report` and `icmp.Conn.icmp_error`, each reached state
+  a records step from the witness; `arrive_icmp_plus` is it over `TcpTopInvPlus`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -1578,7 +1579,8 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
     TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) ∧
       (tcpHostForm config.receive_bytes key).At s.clock.val logs ∧
-      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val := by
+      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ logs) := by
   intro reported logs
   let nm := slotRecordId slot row
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
@@ -1720,7 +1722,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
     noUnmatched (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie true reported lower)
-  obtain ⟨postRel, readback, postRows, _, _, otherRecords⟩ := rel'
+  obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'
   have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
     intro n member
     rw [toHostLog_append, host, TcpLayerTopRecoverable.names_append, List.mem_append] at member
@@ -1740,7 +1742,13 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]
     exact listenProto
-  refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_⟩
+  refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_,
+    ⟨final, readback, postRows, postNotBefore, postDue, fun hold =>
+      TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hold update active.1 otherRecords
+        (fun _ => TcpLayerTopRowsInvPlus.LastRecords.of_not_four (by
+          rcases outcome with ⟨_, closed⟩ | ⟨_, listening⟩
+          · rw [closed]; exact id
+          · rw [listening]; exact id))⟩⟩
   intro recoverable
   obtain ⟨oldDeadlines, _, oldFresh⟩ :=
     TcpLayerTopRecoverable.ackDeadlines_and_live_of_rel_recoverable
@@ -1989,7 +1997,8 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
     TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) ∧
       (tcpHostForm config.receive_bytes key).At s.clock.val logs ∧
-      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val := by
+      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ logs) := by
   intro reported logs
   let nm := slotRecordId slot row
   let es := openingHardIcmpEntries s.clock.val ie false reported
@@ -2070,7 +2079,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
     noUnmatched (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
-  obtain ⟨postRel, readback, postRows, _, _, otherRecords⟩ := rel'
+  obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'
   have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
     intro n member
     rw [toHostLog_append, host, TcpLayerTopRecoverable.names_append, List.mem_append] at member
@@ -2086,7 +2095,10 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       TcpLayerTopDataRfc.proj_append]
     change inc.proto ++ proj (openingHardIcmpEntries s.clock.val ie false reported) = _
     cases reported <;> rfl
-  refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_⟩
+  refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_,
+    ⟨final, readback, postRows, postNotBefore, postDue, fun hold =>
+      TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hold update active.1 otherRecords
+        (fun _ => TcpLayerTopRowsInvPlus.LastRecords.of_closed closed)⟩⟩
   refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step rel.clock_inv reads rows postRel.clock_inv
     postRel.host_queue readback postRows (Nat.le_refl _) (by rw [update.clock])
     active oldRecord finalRecord otherRecords namesBefore rfl ?_ ?_ noUnmatchedEvent
@@ -2147,7 +2159,8 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
     TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) ∧
       (tcpHostForm config.receive_bytes key).At s.clock.val logs ∧
-      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val := by
+      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ logs) := by
   have tuple : HasFourTuple row.state := by
     rcases opening with ⟨state, _⟩ | state <;> rw [state] <;> trivial
   have reset := rows.live_no_reset slot row active.1 active.2.1
@@ -3130,7 +3143,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
 
 #print axioms arrive_icmp_abort_syn_sent
 
-/-! ## Top-level ICMP Arrival Obligation (`arrive_icmp_impl`) -/
+/-! ## Top-level ICMP Arrival Obligation (`arrive_icmp_records`, `arrive_icmp_plus`) -/
 
 /-- Compose the native call's clock step with the selected ICMP report step. -/
 theorem arrive_icmp_clocked_report {M B E W O : Type}
@@ -3139,6 +3152,10 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
     {s s' : Tcp M B E W O} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (rel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (timers : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (clock : Tcp.step_clock mem s now = ok (eff, { s with clock := eff }))
     (effective : eff.val = max s.clock.val now.val)
     (report : Tcp.report mem { s with clock := eff } e = ok s')
@@ -3147,10 +3164,18 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
       let t := r.clock l now
       let clockedLog := l ++ [CallsEv.clockTick t]
       TcpTopRel mem laws config key { s with clock := eff } clockedLog h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog clockedLog) cs →
+      RowsInv mem laws config key { s with clock := eff } cs clockedLog →
+      NotBeforeInv mem laws { s with clock := eff } cs clockedLog →
+      DueInv mem laws { s with clock := eff } cs clockedLog →
         ∃ es, TcpTopRel mem laws config key s' (clockedLog ++ es)
             (h ++ [.below (.Upward (.Error p e))]) ∧
-          r.At t es ∧ OnTime r clockedLog es t t) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+          r.At t es ∧ OnTime r clockedLog es t t ∧
+          TcpLayerTopRowsInvPlus.RecordsStep mem laws config key { s with clock := eff } cs s'
+            (clockedLog ++ es)) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
+      (.Upward (.Error p e)) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   have advance : (if now > s.clock then { s with clock := now } else s) =
@@ -3162,19 +3187,25 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
     · have earlier : now.val ≤ s.clock.val := Nat.le_of_not_gt moves
       have eq : s.clock = eff := UScalar.eq_of_val_eq (by omega)
       simp only [moves, ↓reduceIte, ← eq]
-  obtain ⟨clockRel, atTick, onTick⟩ :=
-    TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
-      (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl rel
-  simp only [List.append_nil, advance] at clockRel
-  obtain ⟨es, final, atReport, onReport⟩ := reportStep clockRel
+  obtain ⟨clockRel, atTick, onTick, clockReads, clockRows, clockTimers, clockDue⟩ :=
+    TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
+      (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl rel reads rows timers due
+  simp only [List.append_nil, advance] at clockRel clockRows clockTimers clockDue
+  obtain ⟨es, final, atReport, onReport, records⟩ :=
+    reportStep clockRel clockReads clockRows clockTimers clockDue
   have ran : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := by
     simp only [tcpTakes,
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       clock, bind_ok, uncurry_apply_pair]
     rw [report, bind_ok]
-  refine ⟨.Done, s', ran, trivial, Or.inl ⟨[.clockTick t] ++ es, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · rw [← List.append_assoc]
+  have logs : l ++ ([.clockTick t] ++ es) = (l ++ [.clockTick t]) ++ es := by simp
+  refine ⟨.Done, s', ran, trivial, Or.inl ⟨[.clockTick t] ++ es, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩⟩
+  · rw [logs]
     exact final
+  · obtain ⟨cs', reads', rows', timers', due', step⟩ := records
+    rw [logs]
+    exact ⟨cs', reads', rows', timers', due', fun hold =>
+      step (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold rfl)⟩
   · intro event present stamped he
     rcases List.mem_append.mp present with tick | localReport
     · exact atTick event tick stamped he
@@ -3989,7 +4020,7 @@ theorem path_reduction_ecn_sync {B E : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt earlier)] at markable notReduced currentRecord
     have oldNoExpiry : ∀ j, i < j → j < (entries old.log).length → ∀ entry,
         (entries old.log)[j]? = some entry →
-        (match entry with | .timerExpired _ => False | _ => True) := by
+        (entry.ecnHoldExpiry? = none) := by
       intro j afterReceive within entry found
       exact noExpiry j afterReceive (by rw [List.length_append]; omega) entry
         (by rwa [List.getElem?_append_left within])
@@ -4276,13 +4307,13 @@ private theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
 
 private theorem path_reduction_queue {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s sClock final : Tcp M Bf Rn Rw Ow} {csPath csNext : Nat → List (Inc Msg)}
+    {s sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
     {l clockLog batch calls : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
     (oldQueue : HostQueueInv mem laws s l)
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
     (hslot : SlotSome mem s at_ row) (newSlot : SlotSome mem final at_ row1)
     (clockSlot : ∀ j c, SlotSome mem sClock j c ↔ SlotSome mem s j c)
@@ -4416,15 +4447,15 @@ private theorem no_new_ack_after_path_reduction {inc next : Inc Msg} {time mtu :
 
 private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {sClock final : Tcp M Bf Rn Rw Ow} {csPath csNext : Nat → List (Inc Msg)}
+    {sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
-    (pathDue : DueInv mem laws sClock csPath clockLog)
-    (oldActive : ActiveRowInc mem laws sClock csPath clockLog at_ row incPath)
+    (pathDue : DueInv mem laws sClock cs clockLog)
+    (oldActive : ActiveRowInc mem laws sClock cs clockLog at_ row incPath)
     (selectedPath : SlotSome mem sClock at_ row)
     (rowShape : row1 = { row with
       owes := owes,
@@ -4535,14 +4566,14 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
 private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {sClock final : Tcp M Bf Rn Rw Ow} {csPath csNext : Nat → List (Inc Msg)}
+    {sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
-    (pathRows : RowsInv mem laws config key sClock csPath clockLog)
+    (pathRows : RowsInv mem laws config key sClock cs clockLog)
     (rowShape : row1 = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -4653,15 +4684,15 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
 
 private theorem path_reduction_not_before_checks {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {sClock final : Tcp M Bf Rn Rw Ow} {csPath csNext : Nat → List (Inc Msg)}
+    {sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
-    (pathNotBefore : NotBeforeInv mem laws sClock csPath clockLog)
-    (oldActive : ActiveRowInc mem laws sClock csPath clockLog at_ row incPath)
+    (pathNotBefore : NotBeforeInv mem laws sClock cs clockLog)
+    (oldActive : ActiveRowInc mem laws sClock cs clockLog at_ row incPath)
     (livePath : row.state ≠ .TimeWait)
     (rowShape : row1 = { row with
       owes := owes,
@@ -4696,14 +4727,295 @@ private theorem path_reduction_not_before_checks {M Bf Rn Rw Ow : Type}
   · rw [rowShape]; exact pathNotBefore.rtt_min_floor at_ row selectedPath
   · rw [rowShape]; exact pathNotBefore.timers_wake_eq at_ row selectedPath
 
+/-- The row records across the native path-MTU cut of a matched ICMP `TooBig`: the
+row's path MSS, send MSS, congestion window and congestion MSS change, `owes` may be
+set, and the log gains `.wire (.pathMtuReduced t n)`, given the learned path of the
+new row against the new log. -/
+theorem rowRecords_of_path_cut {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row after : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool}
+    (hr0 : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
+    (ha_shape : after = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := smss },
+      incarnation.send_cold := { row.send_cold with path_mss := pmss },
+      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+    (hag' : inc'.agreed = inc.agreed)
+    (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
+    (hpath' : TcpLayerTopRowPath.RowPathCong after inc') :
+    TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
+  set e : Entry Msg := .wire (.pathMtuReduced t n)
+  set ev : Event := .pathMtuReduced t n
+  have hproto' : inc'.proto = inc.proto ++ [ev] := by
+    show proj (entries inc'.log) = proj (entries inc.log) ++ [ev]
+    rw [hent']; unfold proj; rw [List.filterMap_append]; rfl
+  have hq_ev : TcpProtoSpec.Progress.Quiet ev := ⟨rfl, rfl⟩
+  obtain ⟨hrec0, hrd0, -, hsack0⟩ := hr0
+  have hsnd_eq : sndState inc.agreed inc'.proto = sndState inc.agreed inc.proto := by
+    rw [hproto']; exact TcpProtoSpec.Progress.sndState_quiet hq_ev inc.proto inc.agreed
+  have heo_eq : earliestOutstanding inc.agreed inc'.proto = earliestOutstanding inc.agreed inc.proto := by
+    unfold earliestOutstanding; rw [hsnd_eq]
+  have htxs_eq : txs inc'.proto = txs inc.proto := by
+    rw [hproto']; exact TcpProtoSpec.Progress.txs_quiet hq_ev inc.proto
+  have hos_eq : ourSyns inc'.proto = ourSyns inc.proto := by
+    rw [hproto']; exact TcpProtoSpec.Progress.ourSyns_quiet hq_ev inc.proto
+  have hps_eq : peerSyn inc'.proto = peerSyn inc.proto := by
+    rw [hproto']; exact TcpProtoSpec.Progress.peerSyn_quiet hq_ev inc.proto
+  have hest_eq : established inc.agreed inc'.proto = established inc.agreed inc.proto := by
+    unfold established; rw [hps_eq, hsnd_eq]
+  have hdef_eq : deferredRtoOrigin inc.agreed (entries inc'.log) =
+      deferredRtoOrigin inc.agreed (entries inc.log) := by
+    rw [hent']
+    unfold deferredRtoOrigin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have herp_eq : earliestRtoPosition inc.agreed (entries inc'.log) =
+      earliestRtoPosition inc.agreed (entries inc.log) := by
+    show (earliestOutstanding inc.agreed inc'.proto).or
+      ((deferredRtoOrigin inc.agreed (entries inc'.log)).map (·.seq)) = _
+    rw [heo_eq, hdef_eq]; rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · -- 1. `RowRecovery after inc'`
+    refine
+      { newreno_sync := fun hf hsyn => by
+          rw [ha_shape] at hf hsyn ⊢
+          have hnr_eq : newRenoRecoveryEnd inc.agreed (entries inc'.log) =
+              newRenoRecoveryEnd inc.agreed (entries inc.log) := by
+            rw [hent']; unfold newRenoRecoveryEnd
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          rw [hag', hnr_eq]
+          exact hrec0.newreno_sync hf hsyn
+        limited_sync := fun hf hest hep hdup => by
+          rw [ha_shape] at hf ⊢
+          rw [hag', hest_eq] at hest
+          have hle_eq : lossEpisode inc.agreed (entries inc'.log) = lossEpisode inc.agreed (entries inc.log) := by
+            rw [hent']; unfold lossEpisode
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          have hda_eq : dupAcks inc.agreed (entries inc'.log) = dupAcks inc.agreed (entries inc.log) := by
+            rw [hent']; unfold dupAcks
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          have hls_eq : limitedSent inc.agreed (entries inc'.log) = limitedSent inc.agreed (entries inc.log) := by
+            rw [hent']; unfold limitedSent
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          rw [hag', hle_eq] at hep
+          rw [hag', hda_eq] at hdup
+          rw [hag', hls_eq]
+          exact hrec0.limited_sync hf hest hep hdup
+        retrans_origin_sync := fun hf hflight => by
+          rw [ha_shape] at hf hflight ⊢
+          obtain ⟨hpos, hsince, hcnt⟩ := hrec0.retrans_origin_sync hf hflight
+          have hq_after : sndState inc.agreed (proj (entries inc.log ++ [e])) =
+              sndState inc.agreed inc.proto := by
+            rw [← hent']; exact hsnd_eq
+          have hstalled_eq : stalledSince inc.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val) =
+              if outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val)
+              then stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)
+              else none := by
+            rw [hent']
+            unfold stalledSince
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+            dsimp only [e]
+            change (if outstanding (sndState inc.agreed (proj (entries inc.log ++ [e])))
+                (UInt32.ofNat row.send.una.val)
+              then stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)
+              else none) = _
+            rw [hq_after]; rfl
+          have hss_eq : ordinaryRtoStallSince inc.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val) =
+              ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
+            unfold ordinaryRtoStallSince
+            rw [hdef_eq, hstalled_eq]
+            cases hd0 : deferredRtoOrigin inc.agreed (entries inc.log) with
+            | some o =>
+              cases hfo : (o.seq == UInt32.ofNat row.send.una.val)
+              · simp only [Option.filter, hfo, Bool.false_eq_true, ↓reduceIte, Option.map_none, Option.none_or]
+                have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true := by
+                  cases heo0 : earliestOutstanding inc.agreed (proj (entries inc.log)) with
+                  | none =>
+                    simp only [earliestRtoPosition, heo0, hd0, Option.none_or, Option.map_some,
+                      Option.some.injEq] at hpos
+                    rw [beq_iff_eq.mpr hpos] at hfo; cases hfo
+                  | some z =>
+                    simp only [earliestRtoPosition, heo0, Option.some_or, Option.some.injEq] at hpos
+                    subst z
+                    exact TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding heo0
+                simp only [hout, ↓reduceIte]
+              · simp [Option.filter, hfo]
+            | none =>
+              simp only [Option.filter, Option.map_none, Option.none_or]
+              have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true := by
+                cases heo0 : earliestOutstanding inc.agreed (proj (entries inc.log)) with
+                | none => simp [earliestRtoPosition, heo0, hd0] at hpos
+                | some z =>
+                  simp only [earliestRtoPosition, heo0, Option.some_or, Option.some.injEq] at hpos
+                  subst z
+                  exact TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding heo0
+              simp only [hout, ↓reduceIte]
+          have hrt_eq : retransmissionTimeouts inc.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val) =
+              retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
+            rw [hent', retransmissionTimeouts_snoc_other inc.agreed (entries inc.log) _ e
+              (fun _ => nofun) (fun _ _ => nofun), ← hent', herp_eq, hpos]; simp
+          rw [hag', herp_eq, hss_eq, hrt_eq]
+          exact ⟨hpos, hsince, hcnt⟩
+        rto_sync := fun hf hsyn rp hrp => by
+          rw [ha_shape] at hf hsyn ⊢
+          have hrp_eq : rtoRecoveryPoint inc.agreed (entries inc'.log) =
+              rtoRecoveryPoint inc.agreed (entries inc.log) := by
+            rw [hent']; unfold rtoRecoveryPoint
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          rw [hag', hrp_eq] at hrp
+          exact hrec0.rto_sync hf hsyn rp hrp
+        handoff_sync := fun hf hidle => by
+          rw [ha_shape] at hf hidle ⊢
+          obtain ⟨hdef_h, hnone_h⟩ := hrec0.handoff_sync hf hidle
+          rw [hag', hdef_eq, herp_eq]
+          refine ⟨fun held => ?_, hnone_h⟩
+          obtain ⟨o, ho, hseq, htime, hpos, hcnt⟩ := hdef_h held
+          have hrt_eq : retransmissionTimeouts inc.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val) =
+              retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
+            rw [hent', retransmissionTimeouts_snoc_other inc.agreed (entries inc.log) _ e
+              (fun _ => nofun) (fun _ _ => nofun), ← hent', herp_eq, hpos]; simp
+          rw [hrt_eq]
+          exact ⟨o, ho, hseq, htime, hpos, hcnt⟩
+        syn_resent_timeout := fun hst hsyns => by
+          rw [ha_shape] at hst ⊢
+          rw [hos_eq] at hsyns
+          exact hrec0.syn_resent_timeout hst hsyns
+        karn_before := TcpLayerTopRowRecovery.karnBefore_snoc hrec0.karn_before
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
+        rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same hrec0.rto_est_sync
+          (by rw [ha_shape]; exact id) (by rw [ha_shape])
+          (by
+            have hrto_eq : rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc'.log) =
+                rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) := by
+              rw [hent']
+              unfold rtoAfter
+              rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+              dsimp only [rtoStep, e]
+              have hest_after :
+                  established inc.agreed (proj (entries inc.log ++ [Entry.wire (.pathMtuReduced t n)])) =
+                    established inc.agreed (proj (entries inc.log)) := by
+                change established inc.agreed (proj (entries inc.log ++ [e])) = established inc.agreed inc.proto
+                rw [← hent']; exact hest_eq
+              rw [hest_after, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
+              simp only [Bool.false_eq_true, ↓reduceIte]
+            rw [hag', hrto_eq])
+        last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_same hrec0.last_send_sync
+          (by rw [ha_shape]; exact id) (by rw [ha_shape])
+          (by unfold TcpLayerTopRowRecovery.lastTextSendAt; change ((txs inc'.proto).filter _).getLast?.map _ = _; rw [htxs_eq]; rfl)
+        karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun) }
+  · -- 2. `RowReads after inc'`
+    exact TcpLayerTopRowReads.RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+      (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+      (by rw [ha_shape]) hag' [e] hent'
+      (by rw [ha_shape]; exact id)
+      (fun hm => by
+        rw [hproto']
+        unfold ecnMayMark
+        rw [TcpProtoSpec.Progress.txs_quiet hq_ev, TcpProtoSpec.Progress.peerSyns_quiet hq_ev]
+        exact hm)
+      (fun hold_ss => TcpLayerTopRowReads.synSent_of_same hold_ss
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (fun ho => by
+          rw [hag', hproto']
+          unfold owedReplies
+          rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          dsimp only [TcpProtoSpec.owedStep, ev]
+          exact ho)
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (fun hb t0 => by
+          have hz := hb t0
+          unfold bytesSent at hz ⊢
+          rw [htxs_eq]; exact hz)
+        (by rw [ha_shape]) (by rw [ha_shape])
+        (fun ho => TcpLayerTopRowReads.ourSynIss_of_same ho (by rw [ha_shape]) (by rw [ha_shape]) htxs_eq)
+        (by rw [ha_shape]) (by rw [ha_shape])
+        (fun hr => by rw [ha_shape]; exact hr)
+        (fun hh => by rw [ha_shape]; exact hh)
+        (fun hn => by rw [ha_shape]; exact hn)
+        (fun _ h => by rw [ha_shape]; exact h))
+      (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by
+          unfold TcpLayerTopRowReads.effProbeAny
+          rw [hag', hproto', TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.any_append]
+          simp))
+      (fun hold_ct => TcpLayerTopRowReads.crossingTaken_of_same hold_ct
+        (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [hos_eq])
+        (by rw [hproto', TcpProtoSpec.Progress.peerSyns_quiet hq_ev]; exact id))
+      (fun hold_ca => TcpLayerTopRowReads.crossingAwaited_of_same hold_ca
+        (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
+        (by rw [hproto', TcpProtoSpec.Progress.peerSyns_quiet hq_ev,
+              TcpProtoSpec.Progress.crossingAckSeen_quiet hq_ev]; exact id))
+      (fun hold_uw => TcpLayerTopRowReads.unsentWnd_of_same hold_uw
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+      (fun hold_uc => TcpLayerTopRowReads.unsentCrossing_of_same hold_uc
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+      (fun hold_as => TcpLayerTopRowReads.awaitedSyns_of_same hold_as
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
+        (fun s => ⟨TcpLayerTopRowReads.peerSynIrs_of_same s.1 (by rw [ha_shape])
+          (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]),
+          TcpLayerTopRowReads.ourSynIss_of_same s.2 (by rw [ha_shape]) (by rw [ha_shape]) htxs_eq⟩))
+      (fun hold_rs => TcpLayerTopRowReads.reopenedSettled_of_same hold_rs
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+      (fun hold_fa => TcpLayerTopRowReads.finAckOwed_of_same hold_fa
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]; exact id))
+      (fun hold_af => TcpLayerTopRowReads.awaitedFresh_of_same hold_af
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by unfold TcpLayerUser.connSynTimestampOffer; rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
+        (fun t0 => by unfold bytesSent; rw [htxs_eq])
+        (by
+          rw [hag', hproto']
+          unfold tsState
+          rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append]
+          rfl)
+        hos_eq)
+      (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+      (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (TcpLayerTopRowReads.awaitedLogOk_of_eq
+          (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]) htxs_eq))
+      (fun hold => TcpLayerTopRowReads.awaitedQuiet_of_same hold (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev]) (by rw [ha_shape])
+        (by unfold ectEver; rw [htxs_eq]))
+      (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]))
+      (fun hd => by
+        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hd ⊢
+        rw [hag', hproto']
+        exact TcpLayerTopRowSynUnacked.head_snoc_noRx rfl hd)
+      (fun hold => TcpLayerTopRowReads.shiftOff_of_same hold
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+      (fun hold_cn => TcpLayerTopRowReads.closingNoText_of_same hold_cn
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
+  · -- 3. `RowPathCong after inc'`
+    exact hpath'
+  · -- 4. `RowSackCong lwE after inc'`
+    exact TcpLayerTopRowSack.RowSackCong.of_append hsack0
+      (by rw [ha_shape]; exact id) (by rw [ha_shape]) hent'
+      (fun x hx _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
+
 set_option maxHeartbeats 600000 in
-theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
-  have hRel := carried.toRel
+    (hRel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
+    (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
+    (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
@@ -4717,20 +5029,24 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         ∀ pair, icmpQuotedPair (tcpErroredOf e) = some pair →
           ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
             pair ∉ (held cs (toHostLog l)).tcbs) →
-      ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
+        (.Upward (.Error p e)) := by
     intro hrep unmatched
     have harr := harr_of s1 hrep
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
-    obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff
+    obtain ⟨hRel', hAt, hOT, hwit⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))])
+      now eff ev hRel heff
       rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h0 => by simp [ev] at h0)
       (append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1 unmatched)
       (by simp [ev, CallsEv.below, tookBelow, tcpReading])
       (by simp [ev, CallsEv.above, tookAbove])
       (by simp [ev, CallsEv.up, ups])
-      (by simp [ev, CallsEv.down, downs])
-    exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], hRel', hAt, hOT, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+      (by simp [ev, CallsEv.down, downs]) hreadsW hrows hnbW hdueW
+    exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_rowsKept
+      ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h0 => by cases h0),
+        (fun _ h0 => by cases h0)⟩⟩
   by_cases hpr : e.protocol != 6#u8
   · refine hnoop (by unfold Tcp.report; simp only [hpr, ↓reduceIte]) ?_
     intro hproto
@@ -4752,13 +5068,20 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         rw [Slice.len_val, Slice.length] at this; simp at this; omega
       obtain ⟨quoted, hquoted, hq_val⟩ := errored_quoted_spec e
       by_cases hlen8 : Slice.len quoted < 8#usize
-      · apply arrive_icmp_discards_incomplete_tcp_quote now p e hRel
-        obtain ⟨quote, hquote, hquote_read⟩ := errored_quoted_readback e
-        have heq := ok_inj (hquote.symm.trans hquoted)
-        rw [heq] at hquote_read
-        rw [← hquote_read]
-        have hlt : (Slice.len quoted).val < 8 := hlen8
-        simpa [Slice.len_val, Slice.length, tcpOcts] using hlt
+      · have hshort : (tcpErroredOf e).quoted.length < 8 := by
+          obtain ⟨quote, hquote, hquote_read⟩ := errored_quoted_readback e
+          have heq := ok_inj (hquote.symm.trans hquoted)
+          rw [heq] at hquote_read
+          rw [← hquote_read]
+          have hlt : (Slice.len quoted).val < 8 := hlen8
+          simpa [Slice.len_val, Slice.length, tcpOcts] using hlt
+        have report := fun s' => report_discards_incomplete_tcp_quote mem s' e hshort
+        refine TcpLayerTopRowsInvPlus.arriveOblRecords_of_rowsKept
+          (arrive_icmp_unmatched_with now p e hRel ?_ (fun _ => (report _).1) hreadsW hrows hnbW hdueW)
+        apply append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1
+        intro _ _ pair
+        rw [(report s).2] at pair
+        cases pair
       · have hq_ge8 : 8 ≤ quoted.val.length := by
           have : ¬ (Slice.len quoted).val < (8#usize).val := hlen8
           rw [Slice.len_val, Slice.length] at this; simp at this; omega
@@ -4809,7 +5132,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
               obtain ⟨i13, hi13_eq, hi13_val⟩ := quoted_be16_val b2 b3
               obtain ⟨qseq, hqseq_eq, hqseq_val⟩ := quoted_be32_val b4 b5 b6 b7
               let ends : conn.Ends := { network := net, local_port := i7, remote_port := i13 }
-              obtain ⟨cs, _, hrows, _, _⟩ := hRel.witness
               obtain ⟨cnt, hcnt, _⟩ := hrows.count_ok
               obtain ⟨o2, hconn, hconn_some, hnone⟩ := connection_spec laws.rows s1 cnt hcnt ends
               obtain ⟨hqe_len, hqe_v4, hqe_v6⟩ := hqe_spec src dst net hoqe hnet
@@ -4921,7 +5243,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                   have hrep_ok : Tcp.report mem s1 e = ok s' := by
                     dsimp only [s']; cases hp : row.reports.pending <;> simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
                   refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 row.changed row.soft_error
-                    hRel heff (harr_of s' hrep_ok) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading ?_ ?_
+                    hRel hreadsW hrows hnbW hdueW heff (harr_of s' hrep_ok) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading ?_ ?_
                   · rcases hignored with hquench | ⟨pos, hlift, houtside⟩
                     · exact Or.inl ⟨hquench, rfl, rfl⟩
                     · exact Or.inr (Or.inl ⟨qseq, pos, hqseq_spec, hlift, houtside, rfl, rfl⟩)
@@ -4995,17 +5317,16 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             rw [← una]
                             exact Nat.lt_of_le_of_lt huna_le hpos_lt
                           · exact Or.inr received
-                        apply arrive_icmp_clocked_report now eff p e hRel hclk heff reportRun
+                        apply arrive_icmp_clocked_report now eff p e hRel hreadsW hrows hnbW hdueW hclk heff
+                          reportRun
                         dsimp only
-                        intro clockedRel
-                        obtain ⟨clockedCs, clockedReads, clockedRows, clockedTimers, clockedDue⟩ :=
-                          clockedRel.witness
+                        intro clockedRel clockedReads clockedRows clockedTimers clockedDue
                         have clockedSlot : SlotSome mem s1 at_ row := hslot
                         obtain ⟨clockedInc, last, rowMatch, _⟩ :=
                           slot_tcb_inc clockedRows clockedSlot hft
-                        have active : ActiveRowInc mem laws s1 clockedCs _ at_ row clockedInc :=
+                        have active : ActiveRowInc mem laws s1 cs _ at_ row clockedInc :=
                           ⟨clockedSlot, fun hclosed => by rw [hclosed] at hft; exact hft, last, rowMatch⟩
-                        obtain ⟨relation, eventsAt, timely⟩ := active_hard_icmp_native_step (b := .Upward (.Error p e))
+                        obtain ⟨relation, eventsAt, timely, records⟩ := active_hard_icmp_native_step (b := .Upward (.Error p e))
                           clockedRel clockedReads clockedRows clockedTimers clockedDue active opening opened
                           update reportFlag adviceFlag selectedReport msg v6 (tcpErroredOf e)
                           hardReading rfl hkind_eq.symm hcode_eq.symm hproto6 hqpair_row qseq pos hqseq_spec
@@ -5013,7 +5334,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
                           change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
                           rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
-                        exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely⟩
+                        exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
                       · have passive : row.opened = .Passive := by
                           cases role : row.opened
                           · exact (opened role).elim
@@ -5074,7 +5395,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 mem.coreconvertAsMutSelf_BufferSliceU8Inst
                                 mem.coreconvertAsRefSelf_RunsSliceRunInst
                                 mem.coreconvertAsMutSelf_RunsSliceRunInst listener = ok after) :
-                            ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+                            TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
+                              (.Upward (.Error p e)) := by
                           let final := if listener.reports.pending then { s2 with reports_owed := true } else s2
                           obtain ⟨generation, ends, bound, reset, afterDeferred, afterReports, advice⟩ := frame
                           have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ after := by
@@ -5099,13 +5421,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             cases state : listener.reports.pending
                             · rfl
                             · simp [final, state] at off
-                          apply arrive_icmp_clocked_report now eff p e hRel hclk heff (reportAfter conflict s2 run)
+                          apply arrive_icmp_clocked_report now eff p e hRel hreadsW hrows hnbW hdueW hclk heff
+                            (reportAfter conflict s2 run)
                           dsimp only
-                          intro clockedRel
-                          obtain ⟨clockedCs, reads, rows, timers, due⟩ := clockedRel.witness
+                          intro clockedRel reads rows timers due
                           have clockedSlot : SlotSome mem s1 at_ row := hslot
                           obtain ⟨inc, last, matched, _⟩ := slot_tcb_inc rows clockedSlot hft
-                          have active : ActiveRowInc mem laws s1 clockedCs _ at_ row inc :=
+                          have active : ActiveRowInc mem laws s1 cs _ at_ row inc :=
                             ⟨clockedSlot, fun hclosed => by rw [hclosed] at hft; exact hft, last, matched⟩
                           have noAdvice : final.advice_owed = false → after.retrans.negative_advice_owed = false := by
                             intro off
@@ -5151,7 +5473,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               hlift ⟨huna_le, hpos_lt⟩
                           have beforeSlot := TcpLayerTopTimersTickSlot.slotInv_of_invs
                             clockedRel.clock_inv clockedRel.host_queue rows timers due clockedSlot
-                          obtain ⟨relation, eventsAt, timely⟩ :=
+                          obtain ⟨relation, eventsAt, timely, records⟩ :=
                             passive_hard_icmp_rel_of_settled_slot (b := .Upward (.Error p e))
                               clockedRel reads rows timers due active received passive update reportFlag adviceFlag
                               generation ends bound reset afterDeferred outcome pending msg v6 (tcpErroredOf e)
@@ -5170,7 +5492,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
                             change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
                             rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
-                          exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely⟩
+                          exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
                         have written := hback_of listener
                         rcases settled with ⟨blocked, back, closed, closeMut, settle, closeRun, state, _, reports⟩ |
                           ⟨free, settle⟩
@@ -5234,7 +5556,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           else { s1 with rows := row_mut_back (some r) }
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                         refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 true (some msg)
-                          hRel heff (harr_of s' (keptRun r shape)) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq
+                          hRel hreadsW hrows hnbW hdueW heff (harr_of s' (keptRun r shape)) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq
                           hreading (Or.inr (Or.inr (Or.inl ⟨ordinary, settings, rfl, rfl⟩))) ?_
                         refine ⟨by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
                           by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
@@ -5247,7 +5569,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         let s' : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some r), reports_owed := true }
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                         have hrep : Tcp.report mem s1 e = ok s' := keptRun r shape
-                        refine arrive_icmp_report_on now eff p e at_ row msg v6 (qseq, pos) (qseq, pos) hRel heff
+                        refine arrive_icmp_report_on now eff p e at_ row msg v6 (qseq, pos) (qseq, pos) hRel hreadsW hrows hnbW hdueW heff
                           (harr_of s' hrep) hslot hft
                           (sentSyn (Nat.lt_of_le_of_lt huna_le hpos_lt)) hproto6 hqpair_row hqseq_spec rfl hkind_eq
                           hcode_eq hreading ordinaryNotTooBig hnq hlift huna_le hpos_lt
@@ -5350,7 +5672,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at rejected
                             exact rejected
                         refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 row.changed row.soft_error
-                          hRel heff (harr_of final reportRun) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading
+                          hRel hreadsW hrows hnbW hdueW heff (harr_of final reportRun) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading
                           (Or.inr (Or.inr (Or.inr ⟨notSoft, noFeedback, rfl, rfl⟩))) ?_
                         have rowFrame : ({ row with changed := row.changed, incarnation.soft_error := row.soft_error } :
                             conn.Conn Bf Rn) = row := by cases row; rfl
@@ -5361,10 +5683,10 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             (hback_of row).1, (hback_of row).2⟩
                         · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl,
                             (hback_of row).1, (hback_of row).2⟩
-                      · obtain ⟨csPath, incPath, clockedRel, pathReads, pathRows, pathNotBefore, pathDue,
+                      · obtain ⟨incPath, clockedRel, pathReads, pathRows, pathNotBefore, pathDue,
                             activePath, pathCong, livePath, atTime, onTime⟩ :=
-                          TcpLayerTopRowsInvPlusSteps.clock_step_selected_path now carried hslot hft
-                            ⟨huna_le, hpos_lt⟩
+                          TcpLayerTopRowsInvPlusSteps.clock_step_selected_path now hRel hreadsW ⟨hrows, hrec⟩
+                            hnbW hdueW hslot hft ⟨huna_le, hpos_lt⟩
                         obtain ⟨selectedPath, _, lastPath, matchedPath⟩ := activePath
                         have recorded := List.mem_of_getLast? lastPath
                         have record := pathReads.1 (slotRecordId at_ row) matchedPath.in_names
@@ -5653,7 +5975,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           cases current <;> rfl
                         have reductionKeepsReopens (reported : U32) (current : Option CongestionVars)
                             (init : List (Inc Msg))
-                            (selected : csPath (slotRecordId at_ row) = init ++ [incPath])
+                            (selected : cs (slotRecordId at_ row) = init ++ [incPath])
                             (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
                               tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened) :
                             IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
@@ -5666,7 +5988,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             simp [noted, notice, reduction, extendLast, incAfterReduction, List.append_assoc]
                           have priorTimes : ∀ old ∈ init, ∀ ev ∈ old.proto, ev.time ≤ t := by
                             intro old member
-                            have read : old ∈ csPath (slotRecordId at_ row) := by
+                            have read : old ∈ cs (slotRecordId at_ row) := by
                               rw [selected]
                               exact List.mem_append_left _ member
                             have time := TcpLayerTopTimersTickShared.ev_time_le_of_recReads record
@@ -5737,7 +6059,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             (congestionTail current).map (fun entry => ⟨none, none, .entry entry⟩)
                         have reductionHostReads (reported : U32) (current : Option CongestionVars)
                             (init : List (Inc Msg))
-                            (selected : csPath (slotRecordId at_ row) = init ++ [incPath])
+                            (selected : cs (slotRecordId at_ row) = init ++ [incPath])
                             (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
                               tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened)
                             (nextOk : (incAfterReductionTail reported current).Ok
@@ -5745,7 +6067,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
                               (toHostLog (l ++ [.clockTick t]) ++ (reductionTailTags reported current).map
                                 (HostEv.conn (slotRecordId at_ row)))
-                              (Function.update csPath (slotRecordId at_ row)
+                              (Function.update cs (slotRecordId at_ row)
                                 (init ++ [incAfterReductionTail reported current])) := by
                           let tags := reductionTailTags reported current
                           let notice : Entry Msg := .icmp t (tcpErroredOf e)
@@ -5786,7 +6108,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
                               (toHostLog (l ++ [.clockTick t]) ++ tags.map
                                 (HostEv.conn (slotRecordId at_ row)))
-                              (Function.update csPath (slotRecordId at_ row) (init ++ [next]))
+                              (Function.update cs (slotRecordId at_ row) (init ++ [next]))
                           change readsOf (incAfterReductionTail reported current)
                           suffices reads : readsOf (TcpLayerTopDataOnTime.extendOwn incPath (tags.map Tagged.ev)) from
                             (congrArg readsOf shape).mp reads
@@ -5941,13 +6263,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             (cut : min reduced.send_cold.path_mss.val pathCap <
                               min row.send_cold.path_mss.val pathCap) :
                             ∃ (reported : U32) (current : Option CongestionVars) (init : List (Inc Msg)),
-                              csPath (slotRecordId at_ row) = init ++ [incPath] ∧
+                              cs (slotRecordId at_ row) = init ++ [incPath] ∧
                               PathMtuWrite row reduced reported.val
                                 (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row) ∧
                               let next := incAfterReductionTail reported current
                               HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
                                 (toHostLog (l ++ reductionTailCalls reported current))
-                                (Function.update csPath (slotRecordId at_ row) (init ++ [next])) ∧
+                                (Function.update cs (slotRecordId at_ row) (init ++ [next])) ∧
                               (tcpHostForm config.receive_bytes key).At t (reductionTailCalls reported current) ∧
                               next.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
                               TcpLayerTopRowPath.RowPathCong row1 next ∧
@@ -6056,7 +6378,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             reducedRecordTail cut
                           let sClock := if now > s.clock then { s with clock := now } else s
                           let next := incAfterReductionTail reported current
-                          let csNext := Function.update csPath (slotRecordId at_ row) (init ++ [next])
+                          let csNext := Function.update cs (slotRecordId at_ row) (init ++ [next])
                           have clockRows : sClock.rows = s.rows := by
                             unfold sClock
                             split <;> rfl
@@ -6117,7 +6439,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             · obtain ⟨entry, member, rfl⟩ := List.mem_map.mp tail
                               obtain ⟨record, _, rfl⟩ := List.mem_map.mp member
                               exact ⟨rfl, rfl⟩
-                          have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+                          have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
                               (l ++ [.clockTick t]) (reductionTailBatch reported current) t
                               at_ row row1 init incPath next := by
                             refine ⟨selectedPath, ?_, ?_, ?_, generation, selected, ?_, ?_,
@@ -6871,8 +7193,51 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
                                   (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
                                   incPath.pair current).2
+                          have tailRecords (vars : Option CongestionVars)
+                              (oldRecords : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row incPath) :
+                              TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row1
+                                (incAfterReductionTail reported vars) := by
+                            let noted : Inc Msg :=
+                              { incPath with own := incPath.own ++ [.entry (.icmp t (tcpErroredOf e))] }
+                            have notedLog : entries noted.log = entries incPath.log ++ [.icmp t (tcpErroredOf e)] := by
+                              change entries (incPath.carried ++
+                                (incPath.own ++ [Ev.entry (.icmp t (tcpErroredOf e))])) = _
+                              rw [← List.append_assoc]
+                              exact TcpLayerTopRecoverable.entries_append incPath.log
+                                [Ev.entry (.icmp t (tcpErroredOf e))]
+                            have notedRecords : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row noted :=
+                              rowRecords_of_icmp_note row.changed row.soft_error row.reports oldRecords rfl
+                                (Or.inl ⟨t, tcpErroredOf e, rfl⟩) rfl notedLog
+                            have cutRecords : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row1
+                                (incAfterReduction reported) :=
+                              rowRecords_of_path_cut (t := t)
+                                (n := reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                                notedRecords rowShape rfl
+                                (by rw [incAfterReductionEntries, notedLog]; simp [reductionLog])
+                                (pathRowAfterReduction reported written (incAfterReduction reported) []
+                                  (by rw [incAfterReductionEntries, List.append_nil]) (by simp))
+                            cases vars with
+                            | none =>
+                              have same : incAfterReductionTail reported none = incAfterReduction reported := by
+                                show ({ incAfterReduction reported with
+                                  own := (incAfterReduction reported).own ++ [] } : Inc Msg) = _
+                                rw [List.append_nil]
+                              rw [same]
+                              exact cutRecords
+                            | some vars =>
+                              exact rowRecords_of_icmp_note row1.changed row1.soft_error row1.reports cutRecords
+                                rfl (Or.inr (Or.inr ⟨t, vars, rfl⟩)) rfl
+                                (by rw [reductionTailEntries, incAfterReductionEntries]; rfl)
+                          have cutStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final
+                              (l ++ reductionTailCalls reported current) :=
+                            ⟨csNext, nextReads, postRows, postBefore, postDue, fun hold =>
+                              TcpLayerTopRowsInvPlus.recordsInv_after step
+                                (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold clockRows)
+                                (tailRecords current ((hold at_ row hslot).last incPath lastPath))
+                                (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [rowShape])
+                                  (by rw [rowShape]) (by rw [rowShape]))⟩
                           refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
-                            ⟨reductionTailCalls reported current, postRel, atCalls, ?_,
+                            ⟨reductionTailCalls reported current, ⟨postRel, cutStep⟩, atCalls, ?_,
                               (fun impossible => by cases impossible),
                               (fun _ impossible => by cases impossible)⟩⟩
                           · have newClock : final.clock.val ≤ t := by
@@ -6902,13 +7267,32 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             hf_i.2.1 (Nat.lt_of_le_of_lt huna_le hpos_lt) hf_i.2.2.2.2.1
                           have row1Read : row1 = reduced := by
                             simpa only [ite_eq_right uncapped] using capped
-                          refine (TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_plus
-                            now eff p e at_ row reduced msg v6 mtu qseq pos qtl qihl carried heff
+                          exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
+                            now eff p e at_ row reduced msg v6 mtu qseq pos qtl qihl hRel.kept hRel.clock_inv
+                            hRel.host_queue hRel.no_wire_close hRel.open_first hreadsW hrows hnbW hdueW
+                            (fun inc last => ((hrec at_ row hslot).last inc last).2.2.1) heff
                             (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
                             selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
                             (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
                             path cut (path_reduction_uncapped_frame mem s eff at_ row row1 reduced
-                              row_mut_back row1Read (hback_of row1))).toArriveObl
+                              row_mut_back row1Read (hback_of row1))
 
+/-- **The ICMP arrival over the carried relation.** Every ICMP error the layer is
+passed up reaches a state related by `TcpTopInvPlus`: the arrival at the carried
+witness, whose every reached state is a records step from it. -/
+theorem arrive_icmp_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
+    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e)) := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := carried.witness_records
+  exact TcpLayerTopArriveOver.ArriveOblOver.mono
+    (fun _ _ _ hr => TcpLayerTopRowsInvPlus.TcpTopInvPlus.of_step hr.1 hr.2 records)
+    (arrive_icmp_records now p e carried.toRel reads rows notBefore due records)
+
+#print axioms rowRecords_of_path_cut
+#print axioms arrive_icmp_records
+#print axioms arrive_icmp_plus
 
 end TcpLayerTopHandshakeArriveIcmpEnd

@@ -589,7 +589,8 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
         some (.timerExpired t) := by
       rw [List.getElem?_append_right (le_refl _), Nat.sub_self, esDef, rtoBackoffEntries_eq]
       rfl
-    exact False.elim (noExpiry _ old expiryInLog _ expiry)
+    have missing := noExpiry _ old expiryInLog _ expiry
+    cases missing
 
 open TcpLayerTopTimersTickRtoRmiLog in
 /-- The R1 report after an expiry that reached the counted R1 threshold
