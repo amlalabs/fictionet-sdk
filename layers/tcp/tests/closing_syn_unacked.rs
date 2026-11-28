@@ -191,3 +191,76 @@ fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
     );
     let _ = drain(&mut b, rto_at + 10);
 }
+
+/// RFC 6298 5.7 on the same path: the SYN,ACK timed out twice (RTO 1 s, so
+/// the RTO is 3 s once data begins), CLOSE sends our FIN at 3500 with the RTO
+/// at 4 s, the peer's FIN at ACK = ISS moves the row to CLOSING, and the
+/// peer's ACK of our SYN alone (SEG.ACK = ISS+1) re-initialises the RTO to
+/// 3 s and restarts the timer at 3700 + 3000 with our FIN outstanding.
+#[test]
+fn closing_ack_of_our_syn_after_short_syn_timeouts() {
+    let mut b = made();
+    let mut out = [0u8; 0];
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut out,
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("passive OPEN answered {other:?}"),
+    };
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let got = drain(&mut b, 0);
+    assert_eq!(flags(&got[0]), F_SYN | F_ACK);
+    let iss = got[0].fields.sequence;
+    // The SYN,ACK goes again at 1 s and at 3 s.
+    for t in [1_000u64, 3_000] {
+        let got = drain(&mut b, t);
+        assert!(
+            got.iter().any(|d| flags(d) & F_SYN != 0),
+            "SYN,ACK again at {t}"
+        );
+    }
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let answer = b.host_call(
+        3_500,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+        &[],
+        &mut out,
+    );
+    assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
+    let got = drain(&mut b, 3_500);
+    assert!(got.iter().any(|d| flags(d) == F_FIN | F_ACK));
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    let _ = b.take(
+        &A_TO_B,
+        &from_a(IRS + 1, iss, F_FIN | F_ACK),
+        Syns::Taken,
+        3_600,
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    let _ = drain(&mut b, 3_600);
+    let _ = b.take(
+        &A_TO_B,
+        &from_a(IRS + 2, iss.wrapping_add(1), F_ACK),
+        Syns::Taken,
+        3_700,
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(
+        b.rows[0].incarnation.send.una,
+        b.rows[0].incarnation.send.iss + 1
+    );
+    assert_eq!(b.rows[0].incarnation.timers.retransmit, 3_700 + 3_000);
+    let _ = drain(&mut b, 3_700);
+}
