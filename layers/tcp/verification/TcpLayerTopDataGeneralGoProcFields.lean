@@ -223,9 +223,8 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     · exact (TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
         hle hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes).2.2.1
     · exact fun _ => keptOwed kept (by
-        have zero : (0#usize).val = 0 := rfl
         show (0#usize).val < sg.text.val
-        omega)
+        exact Nat.lt_of_le_of_lt (Nat.zero_le _) hasText)
     · exact (TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
         hle hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inr third) hfin hverd hbytes).2.2.1
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
