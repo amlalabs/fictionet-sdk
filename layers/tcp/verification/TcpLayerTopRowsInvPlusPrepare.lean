@@ -8584,7 +8584,7 @@ private theorem offer_tail_single_pass_plus
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok true := by
       simpa [hSeats] using synSpec
-    obtain ⟨_, start, seated, hSeatRun, _, hStartLo, hStartHi, _, _, hSeatEq⟩ :=
+    obtain ⟨_, start, seated, hSeatRun, _, hStartLo, hStartHi, _, hSeatLt, hSeatEq⟩ :=
       TcpLayerTopTimersEmitRow.seat_syn_iss_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -8622,7 +8622,7 @@ private theorem offer_tail_single_pass_plus
       TcpLayerTopTimersOfferRow.slotInv_seat_syn_iss nextReads inv owes hSeats.2.1 hSeats.2.2
         hStartLo hStartHi (by rw [nextClock]) hRed
         (fun inc hl => ((nextRows.reads nextSlot hl).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2)
-        hUrgBase hSeatNowEq
+        hUrgBase hSeatLt hSeatNowEq
     have four : HasFourTuple seatedNow.state := by
       rw [hSeatNowEq]; exact four0
     obtain ⟨hRing, hEarly, hShift, hWnd, _, hCold, hTx⟩ := build_inputs_of_slotInv_local invSeated four

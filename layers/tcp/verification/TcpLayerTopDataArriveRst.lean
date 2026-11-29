@@ -1310,9 +1310,9 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
             obtain ⟨inc1', hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
-        obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body⟩ :=
+        obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body, bodySeat⟩ :=
           hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-        exact ⟨h1, h2, saved, pre, prev, savedRead, by rw [hcs_eq]; exact records, body⟩
+        exact ⟨h1, h2, saved, pre, prev, savedRead, by rw [hcs_eq]; exact records, body, bodySeat⟩
   -- Helper: active row in `(s', cs2, l ++ [ev1, ev2])` is strictly an untouched slot `i ≠ at_`:
   have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs2 (l ++ [ev1, ev2]) i r0 inc0 →
       i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0 := by

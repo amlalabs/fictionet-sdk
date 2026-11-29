@@ -106,7 +106,7 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, a12, a13, _, _, hF⟩ := hold.slot_wf
   obtain ⟨_, _, _, _, _, b6, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b22, _, _, _, _, _,
     _, b29, inc, hlast, hm, _⟩ := hF hft
-  obtain ⟨_, hreop, saved, pre, prev, present, hcs, hsv⟩ := hold.reopen_saved_sync inc
+  obtain ⟨_, hreop, saved, pre, prev, present, hcs, hsv, -⟩ := hold.reopen_saved_sync inc
     ⟨(by rw [hst]; exact fun h0 => by cases h0), hlast, hm⟩ hftw
   have hcs' : cs nm = (pre ++ [prev]) ++ [inc] := by rw [hcs]; simp
   have hnm : nm ∈ names (toHostLog l) := hm.in_names

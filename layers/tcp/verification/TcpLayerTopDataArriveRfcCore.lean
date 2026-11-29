@@ -1919,7 +1919,8 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           TcpProtoSpec.tsIdleLimitMs < row'.now.val - row'.recv_cold.ts_recent_at.val) ∧
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true) :
+    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
+    (hisn : row'.isn = row.isn := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -2502,9 +2503,9 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         subst hinc_eq
         have hact0 : ActiveRowInc mem laws s cs l at_ row inc :=
           ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
-        obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body⟩ :=
+        obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body, bodySeat⟩ :=
           hRows.reopen_saved_sync at_ row inc hact0 (by rw [← hreopen]; exact hftw)
-        refine ⟨by rw [hstate]; exact h1, h2, saved, pre, prev, by rw [hreopen]; exact savedRead, ?_, ?_⟩
+        refine ⟨by rw [hstate]; exact h1, h2, saved, pre, prev, by rw [hreopen]; exact savedRead, ?_, ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs bodySeat hsend hreopen hisn⟩
         · rw [hrec_id']; simp only [cs', ↓reduceIte]
           have hinit_eq : init = pre ++ [prev] := by
             have h1' : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
@@ -2536,9 +2537,9 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
             obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
-        obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body⟩ :=
+        obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body, bodySeat⟩ :=
           hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-        exact ⟨h1, h2, saved, pre, prev, savedRead, by rw [hcs_eq]; exact records, body⟩
+        exact ⟨h1, h2, saved, pre, prev, savedRead, by rw [hcs_eq]; exact records, body, bodySeat⟩
   -- Helper: active row in `(s', cs', l ++ [ev])` came from `(s, cs, l)`:
   have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by

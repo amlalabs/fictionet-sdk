@@ -1982,13 +1982,13 @@ theorem synRecv_nonProcess_step_plus
           f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp hle),
           inc', TcpLayerTopFrameHost.getLast_at H, hmatch', hg⟩⟩
     · intro _ hftw
-      obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody⟩ :=
+      obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody, oldBodySeat⟩ :=
         hRows.reopen_saved_sync at_ row inc (TcpLayerTopFrameHost.active_before H hne_cl) hftw
       have hinit : init = pre ++ [prev] :=
         List.append_cancel_right (by rw [← hcs_nm, hcs_pre]; simp)
       have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono oldBody hle
       refine ⟨state, start, saved, pre, prev, found,
-        by rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm, hinit]; simp, ?_⟩
+        by rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm, hinit]; simp, ?_, by reopen_seat oldBodySeat⟩
       obtain ⟨nag, cub, r2, user, alive, interval, reports, tos, ttl, _⟩ := hmatch'.settings_sync
       obtain ⟨nag0, cub0, r20, user0, alive0, interval0, reports0, tos0, ttl0, _⟩ := hmatch0.settings_sync
       unfold TcpLayerTopTimersTickSlot.ReopenBody at retimed ⊢

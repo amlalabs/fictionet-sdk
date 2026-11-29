@@ -181,11 +181,11 @@ theorem slotInv_ecn_release
       reopen_saved_sync := fun inc0 ha htw => by
         have equal := hinc inc0 ha
         subst inc0
-        obtain ⟨b1, b2, saved, pre0, prev, hs, hc, hb⟩ := h.reopen_saved_sync inc hact0 htw
+        obtain ⟨b1, b2, saved, pre0, prev, hs, hc, hb, hbSeat⟩ := h.reopen_saved_sync inc hact0 htw
         have hpre : pre = pre0 ++ [prev] := by
           have e : pre ++ [inc] = (pre0 ++ [prev]) ++ [inc] := by rw [← hcs, hc]; simp
           exact List.append_inj_left' e rfl
-        refine ⟨b1, hstart.trans b2, saved, pre0, prev, hs, by rw [hid, hcs', hpre]; simp, ?_⟩
+        refine ⟨b1, hstart.trans b2, saved, pre0, prev, hs, by rw [hid, hcs', hpre]; simp, ?_, by reopen_seat hbSeat⟩
         change ReopenBody config key inc' prev saved row.settings row.reopen.prev_max row.ends
           ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
         simpa only [ReopenBody, hpair, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,

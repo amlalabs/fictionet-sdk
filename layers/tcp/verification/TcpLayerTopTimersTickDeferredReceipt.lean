@@ -3007,7 +3007,7 @@ private theorem deferred_return_tw_branch
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hF⟩ := hS.slot_wf
   obtain ⟨_, hiss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b21, hus, _, _, _, _,
     _, _, hps, inc, hlast, hm, _⟩ := hF hft
-  obtain ⟨_, hreop, stored, pre, prev, found, hcs, hsv⟩ := hS.reopen_saved_sync inc
+  obtain ⟨_, hreop, stored, pre, prev, found, hcs, hsv, -⟩ := hS.reopen_saved_sync inc
     ⟨ne_closed_of_ft hft, hlast, hm⟩ hftw
   have hstoredEq : stored = saved := Option.some.inj (found.symm.trans savedRead)
   subst stored
@@ -4906,6 +4906,14 @@ private theorem deferred_backoff_branch
           (by rw [hkaSame, hafter, hkaEq]; exact hka')
           (by rw [hutSame, hafter, hutEq]; exact hut')
           (by rw [hafter, hidEq, hkaEq, hutEq]; exact hidle')
+    have hisn1 : row1.isn = row.isn := by
+      have hI : ready.incarnation.isn = row.incarnation.isn := by
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
+      have hM : marked.incarnation.isn = ready.incarnation.isn := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
+      rw [hafter]
+      rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
     have hslot1 : SlotInv laws config key cs' (l ++ es) s.clock
         (row1.reports.pending || s.reports_owed)
         (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1 := by
@@ -5007,11 +5015,11 @@ private theorem deferred_backoff_branch
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'
-          obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb⟩ := hS.reopen_saved_sync inc hact0 htw'
+          obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
           have hpre : pre = pre0 ++ [prev] := List.append_inj_left' (by rw [← hcs, hc]; simp) rfl
           refine ⟨hwf.state.trans b1, b2, sv, pre0, prev, by rw [hwf.reopen]; exact hs,
             by rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
-              TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_⟩
+              TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
           rw [hwf.settings, hwf.reopen, hwf.ends, hwf.recv_buffer, hwf.now]
           exact TcpLayerTopTimersTickSlot.reopenBody_now_mono
             (reopenBody_backoff now.val none false na rep hb) hle
@@ -5110,14 +5118,6 @@ private theorem deferred_backoff_branch
         obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
       have hM : marked.incarnation.last_send = ready.incarnation.last_send := by
-        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
-      rw [hafter]
-      rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
-    have hisn1 : row1.isn = row.isn := by
-      have hI : ready.incarnation.isn = row.incarnation.isn := by
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
-        rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
-      have hM : marked.incarnation.isn = ready.incarnation.isn := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
       rw [hafter]
       rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI

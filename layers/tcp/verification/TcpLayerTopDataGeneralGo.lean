@@ -2232,7 +2232,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     ended (proj tr) = false →
     awaitingRstClose (proj tr) = false →
     pendingAbort inc.agreed (proj tr) = false →
-    lastAck inc.agreed (proj tr) = false →
+    (lastAck inc.agreed (proj tr) = true → ourFinAcked inc.agreed (proj tr) = false) →
     timeWait inc.agreed (proj tr) = false →
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
       (tr ++ rest) inc.start.isReopened ∧
@@ -2326,7 +2326,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     · exact Or.inr ⟨rfl, hfr'⟩
     · exact Or.inl ⟨rfl, Or.inl hthree⟩
   refine TcpLayerTopDataProcBurst.loss_detected_burst_ok (optCong := some _)
-    (emitCwndRed := reduced) htr hnp htime hend hrst hab (fun h => by rw [hla] at h; cases h) htw
+    (emitCwndRed := reduced) htr hnp htime hend hrst hab hla htw
     ⟨hol, hlossOk.elim Or.inl (fun h => Or.inr (Or.inl h)), fun _ => hnor⟩ ?_
     (fun _ => ⟨_, rfl, hthreshold'⟩) ?_
   · intro v hv
@@ -4591,11 +4591,18 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
       ∃ afterFin : conn.Conn B E,
         arrive.Conn.arrive_fin iR iM eR eM beforeFin = ok afterFin ∧
         beforeFin.recv.next = c.recv_cold.early_fin ∧
-        ((sg.flags &&& arrive.URG) = 0#u8 →
-          beforeFin = { c5 with
+        (∃ u : conn.Conn B E,
+          (if ((sg.flags &&& arrive.URG) != 0#u8) = true then
+            arrive.Conn.note_urgent iR iM eR eM c5 sg c5.recv.next else ok c5) = ok u ∧
+          u = { c5 with
+            incarnation.cold_mask := u.cold_mask,
+            incarnation.recv := { c5.recv with urgent := u.recv.urgent },
+            reports := u.reports, incarnation.recv_cold := u.recv_cold } ∧
+          ((sg.flags &&& arrive.URG) = 0#u8 → u = c5) ∧
+          beforeFin = { u with
             incarnation.ack_owed := true
             incarnation.cold_mask := beforeFin.cold_mask
-            incarnation.recv := { c5.recv with next := beforeFin.recv.next },
+            incarnation.recv := { u.recv with next := beforeFin.recv.next },
             recv_buffer := beforeFin.recv_buffer, early := beforeFin.early } ∧
           (lwE.view beforeFin.early.rows).length = (lwE.view c.early.rows).length) ∧
         ∃ (ao : Bool) (tm : conn.Timers),
@@ -4637,7 +4644,10 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
   refine ⟨closed, consumed, by rw [next, stageFin], empty, by rw [finalEdge, h5recv],
     by rw [finalIrs, h5recv], owed, survives, clock, rtt, sent, congested, beforeFin, ?_, sameRing,
     afterFin, finish, atFin.trans stageFin,
-    fun noUrg => by rw [← stageRuns]; exact shapeBefore noUrg, shapeFinal⟩
+    by
+      obtain ⟨u, run, shape, same, before, rows⟩ := shapeBefore
+      exact ⟨u, run, shape, same, before, by rw [← stageRuns]; exact rows⟩,
+    shapeFinal⟩
   simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, h5recv, stageRing, stageRuns,
     stageFin] using received
 

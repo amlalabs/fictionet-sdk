@@ -415,6 +415,34 @@ fn advancing_ack_with_peer_fin_entering_sack_recovery_marks_snd_max() {
     }
 }
 
+/// Witness for `peerFin_nonAdv_entry_marker_max` (TcpLayerTopCloseArrivePeerFinResidual):
+/// an ACK that does not move SND.UNA, carries the peer's FIN and enters SACK
+/// loss recovery with ECN agreed leaves `reduced_until` at SND.MAX (RFC 3168
+/// section 6.1.2), with and without ECN-Echo on the same ACK, and SND.UNA at
+/// or below `recover`.
+#[test]
+fn duplicate_ack_with_peer_fin_entering_sack_recovery_marks_snd_max() {
+    for ece in [false, true] {
+        let mut l = Link::open(Algorithm::Reno, true);
+        let mss = l.mss();
+        l.write(64);
+        l.grow(10);
+        assert!(l.drain() >= 6);
+        let una = l.una();
+        let max = l.a.rows[0].incarnation.send.max;
+        let flags = if ece { ACK | ECE | FIN } else { ACK | FIN };
+        l.ack_flags(una, &[(una + mss, una + 5 * mss)], flags);
+        let row = &l.a.rows[0].incarnation;
+        assert_eq!(row.state, State::CloseWait, "ece {ece}");
+        assert!(row.recv.fin, "ece {ece}");
+        assert_eq!(row.send.una, una, "ece {ece}");
+        assert_eq!(row.congestion.recovery, Recovery::Fast, "ece {ece}");
+        assert_eq!(row.ecn.reduced_until, max, "ece {ece}");
+        assert!(row.ecn.cwr_owed, "ece {ece}");
+        assert!(row.send.una <= row.congestion.recover, "ece {ece}");
+    }
+}
+
 /// The data end `handle_ece` reads (`Sending::data_end`: SND.MAX, less one
 /// once our FIN is sent).
 fn data_end(l: &Link) -> u64 {

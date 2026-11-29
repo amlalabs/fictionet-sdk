@@ -3019,13 +3019,13 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           · exact hrows.unique_listen i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hja, ha0⟩
-        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body⟩ :=
+        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body, bodySeat⟩ :=
             hrows.reopen_saved_sync at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hftw
           have hinit_eq : init = pre ++ [prev] := by
             have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
               rw [← hcs_nm, hcs_eq]; simp [List.append_assoc]
             exact List.append_cancel_right h1
-          refine ⟨state, reopened, sv, pre, prev, saved, ?_, ?_⟩
+          refine ⟨state, reopened, sv, pre, prev, saved, ?_, ?_, by reopen_seat bodySeat⟩
           · simp [cs', show slotRecordId at_ row' = nm from rfl, hinit_eq, List.append_assoc]
           · change TcpLayerTopTimersTickSlot.ReopenBody config key inc' prev sv row.settings
               row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length
@@ -3060,10 +3060,10 @@ theorem arrive_icmp_path_mtu_no_reduce_records
             obtain ⟨nagle, cubic, r2, ut, ka, reports, diffserv, ttl⟩ := observers
             rw [nagle, cubic, r2, ut, ka, reports, diffserv, ttl]
             exact body
-        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body⟩ :=
+        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body, bodySeat⟩ :=
             hrows.reopen_saved_sync j rj c0 ha0 hftw
           exact ⟨state, reopened, sv, pre, prev, saved,
-            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body⟩ }
+            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body, bodySeat⟩ }
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

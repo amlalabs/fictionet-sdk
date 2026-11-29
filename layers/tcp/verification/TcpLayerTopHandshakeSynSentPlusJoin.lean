@@ -864,8 +864,9 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       pre_sync_clean := ?_
       send_max_le_buf := fun _ => by unfold textStart; dsimp only; omega
       slot_wf := ?_
-      reopen_saved_sync := fun inc active reopened =>
-        h.reopen_saved_sync inc (hback inc active) reopened
+      reopen_saved_sync := fun inc active reopened => by
+        have e := hState.symm.trans (h.reopen_saved_sync inc (hback inc active) reopened).1
+        cases e
       rto_floor := fun inc active finite => h.rto_floor inc (hback inc active) finite
       persist_floor := fun inc active finite => h.persist_floor inc (hback inc active) finite
       persist_at_una := fun _ _ _ => Or.inl rfl
