@@ -936,6 +936,7 @@ theorem output_tick_spec {B E : Type}
         · split
           · split
             · -- The hold release restores a retained deadline, then runs a due retry.
+              rw [TcpLayerTier1.eceDataEnd_read, bind_ok]
               refine bind_cont (P := fun _ : conn.FirstHandoff × Bool => True) ?_ ?_
               · cases c1.incarnation.retrans.first_handoff <;> exact ⟨_, rfl, trivial⟩
               rintro ⟨fh, pending⟩ -
@@ -944,7 +945,8 @@ theorem output_tick_spec {B E : Type}
                 · obtain ⟨r, hr⟩ := rto_ms_ok bR bM eR eM
                     ({ c1 with
                       incarnation.retrans.first_handoff := fh,
-                      incarnation.ecn.timer_hold := false } : conn.Conn B E)
+                      incarnation.ecn := { c1.ecn with
+                        timer_hold := false, reduced_until := TcpLayerTier1.eceDataEnd c1.send } } : conn.Conn B E)
                   exact ⟨_, by rw [hr, bind_ok]⟩
                 · exact ⟨_, rfl⟩
               intro deadline

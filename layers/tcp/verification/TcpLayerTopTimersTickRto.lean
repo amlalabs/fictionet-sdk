@@ -70,16 +70,14 @@ def tickEcnReleaseNative {B E : Type}
       let rto ← conn.Conn.rto_ms bR bM eR eM
         { row1 with
           incarnation.retrans.first_handoff := fh,
-          incarnation.ecn := { row1.ecn with timer_hold := false,
-          reduced_until := reduced } }
+          incarnation.ecn := { row1.ecn with timer_hold := false, reduced_until := reduced } }
       ok (core.num.U64.saturating_add row1.incarnation.retrans.una_since rto)
     else ok seq.FAR
   let ready ← conn.Conn.refresh_cold_mask bR bM eR eM
     { row1 with
       incarnation.timers.retransmit := deadline,
       incarnation.retrans.first_handoff := fh,
-      incarnation.ecn := { row1.ecn with timer_hold := false,
-          reduced_until := reduced } }
+      incarnation.ecn := { row1.ecn with timer_hold := false, reduced_until := reduced } }
   let due ← seq.reached ready.incarnation.timers.retransmit now
   if due then output.Conn.retransmit_timeout bR bM eR eM ready now else ok ready
 
