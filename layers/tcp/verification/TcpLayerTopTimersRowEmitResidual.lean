@@ -403,7 +403,7 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
         else do
           let b1 ← seq.reached c.incarnation.timers.persist c.now
-          if ((((c.incarnation.send.window = 0#u64) && b1) && (u > 0#u64)) &&
+          if (((((c.incarnation.send.window = 0#u64) && b1) && (c.incarnation.send.max = c.incarnation.send.una)) && (u > 0#u64)) &&
               (mss > 0#u64)) && (ts_room > 0#u64) then do
             let i2 ← output.Conn.fits bR bM eR eM c u mss
             let fits ← seq.min64 i2 ts_room

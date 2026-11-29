@@ -420,7 +420,7 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
         ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
       else
         let b1 ← seq.reached row.incarnation.timers.persist row.now
-        if ((((row.incarnation.send.window = 0#u64) && b1) && (unsent > 0#u64)) &&
+        if (((((row.incarnation.send.window = 0#u64) && b1) && (row.incarnation.send.max = row.incarnation.send.una)) && (unsent > 0#u64)) &&
             (mss > 0#u64)) && (tsr > 0#u64) then
           let i ← output.Conn.fits iR iM eR eM row unsent mss
           let fits ← seq.min64 i tsr
@@ -498,7 +498,7 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
         r0.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed →
         ∃ p, (do
           let b ← seq.reached row.incarnation.timers.persist row.now
-          if ((((¬ (in_fast && hold)) && b) && (unsent > 0#u64)) && (mss >
+          if (((((¬ (in_fast && hold)) && b) && (row.incarnation.send.max = row.incarnation.send.una)) && (unsent > 0#u64)) && (mss >
             0#u64)) && (tsr > 0#u64) then
             let i ← output.Conn.fits iR iM eR eM r0 unsent mss
             let fits ← seq.min64 i tsr
@@ -573,7 +573,7 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
               else ok (output.Planned.Segment { seq := s.next, text, flags })
             else
               let b ← seq.reached row.incarnation.timers.persist row.now
-              if ((((¬ (in_fast && hold)) && b) && (unsent > 0#u64)) && (mss >
+              if (((((¬ (in_fast && hold)) && b) && (row.incarnation.send.max = row.incarnation.send.una)) && (unsent > 0#u64)) && (mss >
                 0#u64)) && (tsr > 0#u64) then
                 let i ← output.Conn.fits iR iM eR eM { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } unsent mss
                 let fits ← seq.min64 i tsr
@@ -595,7 +595,7 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
         else
           do
             let b ← seq.reached row.incarnation.timers.persist row.now
-            if ((((¬ (in_fast && hold)) && b) && (unsent > 0#u64)) && (mss >
+            if (((((¬ (in_fast && hold)) && b) && (row.incarnation.send.max = row.incarnation.send.una)) && (unsent > 0#u64)) && (mss >
               0#u64)) && (tsr > 0#u64) then
               let i ← output.Conn.fits iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss
               let fits ← seq.min64 i tsr
@@ -1569,7 +1569,7 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
         ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
       else
         let b1 ← seq.reached row.incarnation.timers.persist row.now
-        if ((((row.incarnation.send.window = 0#u64) && b1) && (u > 0#u64)) &&
+        if (((((row.incarnation.send.window = 0#u64) && b1) && (row.incarnation.send.max = row.incarnation.send.una)) && (u > 0#u64)) &&
             (mss > 0#u64)) && (tsr > 0#u64) then
           let i ← output.Conn.fits iR iM eR eM row u mss
           let fits ← seq.min64 i tsr
@@ -1638,7 +1638,7 @@ private theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : 
         r0.incarnation.ack_owed = true → r0.incarnation.state ≠ .Closed → r0.incarnation.state ≠ .Listen → r0.incarnation.state ≠ .SynSent →
         (do
           let b ← seq.reached row.incarnation.timers.persist row.now
-          if ((((¬ (in_fast && hold)) && b) && (u > 0#u64)) && (mss >
+          if (((((¬ (in_fast && hold)) && b) && (row.incarnation.send.max = row.incarnation.send.una)) && (u > 0#u64)) && (mss >
             0#u64)) && (tsr > 0#u64) then
             let i ← output.Conn.fits iR iM eR eM r0 u mss
             let fits ← seq.min64 i tsr
