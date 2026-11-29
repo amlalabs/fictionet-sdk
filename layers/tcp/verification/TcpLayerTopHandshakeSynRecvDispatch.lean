@@ -324,7 +324,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       rw [hseg_hdr]
     by_cases pending : row.incarnation.send_cold.crossing = .Awaited
     · -- Awaiting the crossing SYN,ACK: `arrive_open_general_with`, then `crossing_syn_ack`.
-      obtain ⟨sack, sackLen, ce', hrun, hce'⟩ :=
+      obtain ⟨sack, sackLen, ce', hrun, hce', hceOn⟩ :=
         TcpLayerTopHandshakeSynRecvAwaited.arrive_open_with_awaited_run
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst) (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
           (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst) (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
@@ -370,13 +370,13 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
           hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
           hloc_eq hret hbelow_eq hnet_pair htake_arr
-          wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hgl hm)
+          wr hrw hU env hseg hopen hce' hceOn hgen classified hproc (hchallenge inc hgl hm)
       · -- Marked: `crossing_syn_ack` takes the SYN,ACK's options.
         exact hcrossing pending F hRel hR hRows hNB hDue hslot hsr hcs_nm hm (hreads pending inc hgl hm)
           haddr hnet_of hbytes hsyns hce hce_eq
           (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
           wr hrw hU env hseg hrep hopen hce' hgen crossing hfin (hchallenge inc hgl hm)
-    · obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
+    · obtain ⟨sack, sackLen, ce', hgen_eq, hce', hceOn⟩ :=
         TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -401,7 +401,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       · exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
           hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
           hloc_eq hret hbelow_eq hnet_pair htake_arr
-          wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hgl hm)
+          wr hrw hU env hseg hopen hce' hceOn hgen classified hproc (hchallenge inc hgl hm)
       · exact (pending crossing.awaited).elim
 
 #print axioms synRecv_dispatch_crossing
