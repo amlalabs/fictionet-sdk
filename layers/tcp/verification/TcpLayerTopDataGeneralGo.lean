@@ -715,17 +715,16 @@ theorem keptPeerFin_toList_of_not_kept {c : conn.Conn B E} (h : ¬ TcpLayerArriv
   rw [(TcpLayerTopInv.keptPeerFin_none_iff c).mpr (fun k => h ⟨k.2.1, k.2.2⟩)]
   rfl
 
-/-- Counting one more unacknowledged segment saturates at `U8.max`. -/
-theorem unack_saturating_succ (u : U8) :
-    (core.num.U8.saturating_add u 1#u8).val = min (u.val + 1) U8.max := by
+/-- `U8.saturating_add` is the sum capped at `U8.max`. -/
+theorem sat_add_u8_val (a b : U8) :
+    (core.num.U8.saturating_add a b).val = min (a.val + b.val) U8.max := by
   unfold core.num.U8.saturating_add UScalar.saturating_add
   simp only [UScalar.val, BitVec.toNat_ofNat]
-  have maxValue : UScalar.max UScalarTy.U8 = U8.max := by scalar_tac
-  rw [maxValue]
-  change min U8.max (u.val + 1) % 2 ^ UScalarTy.U8.numBits = _
-  have bounded : min U8.max (u.val + 1) < 2 ^ UScalarTy.U8.numBits := by scalar_tac
-  rw [Nat.mod_eq_of_lt bounded, Nat.min_comm]
-  rfl
+  have hmax : UScalar.max UScalarTy.U8 = U8.max := by scalar_tac
+  rw [hmax]
+  change min U8.max (a.val + b.val) % 2 ^ UScalarTy.U8.numBits = min (a.val + b.val) U8.max
+  have hlt : min U8.max (a.val + b.val) < 2 ^ UScalarTy.U8.numBits := by scalar_tac
+  rw [Nat.mod_eq_of_lt hlt, Nat.min_comm]
 
 /-- A row whose kept-FIN slot is filled keeps a FIN (`KeptFin`). -/
 theorem keptFin_of_isSome {c : conn.Conn B E} (h : (TcpLayerTopInv.keptPeerFin c).isSome = true) :
@@ -995,7 +994,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     refine ⟨?_, by rw [← h5recv]; exact ge, by omega, by rw [edgeSame, h5recv], fun h0 => ?_,
       fun _ _ => ackOwed, fun _ => ackOwed, timers.retransmit, timers.time_wait, timers.persist,
       timers.idle, timers.wake, host.deferred, geometry, fun _ => by rw [cold]; exact kept6,
-      fun _ => by rw [counted, unack_saturating_succ]; exact Nat.min_le_left _ _⟩
+      fun _ => by rw [counted, sat_add_u8_val]; exact Nat.min_le_left _ _⟩
     · refine timers.shape.trans ?_
       rw [cold, urgent, reports]
     · exfalso
@@ -5893,16 +5892,6 @@ theorem join_early_held_ack {c c' : conn.Conn B E}
   · rw [← ok_inj h]
     exact ⟨fields.1, fields.2.1⟩
 
-private theorem sat_add_u8_val' (a b : U8) :
-    (core.num.U8.saturating_add a b).val = min (a.val + b.val) U8.max := by
-  unfold core.num.U8.saturating_add UScalar.saturating_add
-  simp only [UScalar.val, BitVec.toNat_ofNat]
-  have hmax : UScalar.max UScalarTy.U8 = U8.max := by scalar_tac
-  rw [hmax]
-  change min U8.max (a.val + b.val) % 2 ^ UScalarTy.U8.numBits = min (a.val + b.val) U8.max
-  have hlt : min U8.max (a.val + b.val) < 2 ^ UScalarTy.U8.numBits := by scalar_tac
-  rw [Nat.mod_eq_of_lt hlt, Nat.min_comm]
-
 /-- `text_taken` (RFC 9293 section 3.8.6.3, RFC 5681 section 4.2): it counts
 the segment, owes an ACK now when the delay is zero or a segment was already
 unacknowledged, else arms the delayed-ACK timer at `now + ack_delay_ms`
@@ -5929,7 +5918,7 @@ theorem text_taken_arm {c d : conn.Conn B E}
     · rename_i hcond
       exfalso
       apply hcond
-      have hv := sat_add_u8_val' c.recv.unacknowledged 1#u8
+      have hv := sat_add_u8_val c.recv.unacknowledged 1#u8
       have h1 : (1#u8).val = 1 := rfl
       have hmax : U8.max = 255 := by scalar_tac
       have hge : core.num.U8.saturating_add c.recv.unacknowledged 1#u8 >= 2#u8 := by
