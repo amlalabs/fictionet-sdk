@@ -831,18 +831,14 @@ theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack)
   -- the CE mark honored: in the window, with ECN on
   have hcex : (X).d.ceHonored = ((rxInWin c arv.segment && ce) && ecnOn c) := by
     show (arv.ce && rxInWin c arv.segment && ecnOn c) = _
-    cases hon : ecnOn c
-    · simp
-    · have hon' : c.agreed.ecn = .On := by
-        unfold ecnOn at hon
-        cases he : c.agreed.ecn <;> simp_all
-      cases harv : arv.ce
-      · have hce : ce = false := by
-          cases hce : ce
-          · rfl
-          · exact absurd (H.ce_arv hce) (by simp [harv])
-        simp [hce]
-      · simp [H.ce_back harv hon']
+    unfold ecnOn
+    cases hE : c.agreed.ecn with
+    | Off => cases arv.ce <;> cases rxInWin c arv.segment <;> cases ce <;> rfl
+    | On =>
+      have hce : ce = arv.ce :=
+        Bool.eq_iff_iff.mpr ⟨fun h0 => H.ce_arv h0, fun h0 => H.ce_back h0 hE⟩
+      rw [hce]
+      cases arv.ce <;> cases rxInWin c arv.segment <;> rfl
   have hrt' : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit := by
     intro hn
     rcases htimers with h0 | h0
@@ -904,6 +900,44 @@ theorem nonadv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   exact TcpLayerTopCloseArrivePeerFinResidual.peerFin_nonAdv_advReactionOk (config := config)
     (key := key) (net := net) (m := m) H.match0 H.env hft
     (Nat.lt_of_lt_of_le hiu H.env.una_le_max) hseg H.ackf H.go H.lift hnadv
+
+/-- **The ACK check keeps the recovery state** on an ACK of nothing new (SEG.ACK ≤ SND.UNA) whose
+ACK check's row is outside fast recovery: `same_ack_congestion`'s entry split (a first duplicate
+would put the row in fast recovery, `close_go_third_fast`). -/
+theorem nonadv_recovery_kept (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+    (hle : ack.val ≤ c.send.una.val) (hnf2 : c2.congestion.recovery ≠ .Fast) :
+    c2.congestion.recovery = c.congestion.recovery := by
+  have hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
+    rcases H.st with h0 | h0 <;> simp [h0]
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim
+  have hquiet : ack = c.send.una → sg.text = 0#usize → ((sg.flags &&& arrive.FIN) != 0#u8) = false →
+      c.send.una.val < c.send.max.val →
+      ¬ TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window :=
+    fun ha ht hf hfl g => hnf2 (close_go_third_fast H hiu H.lift ⟨ha, ht, hf, hfl, g⟩)
+  -- the ACK check: the recovery state kept, the round's send count read
+  obtain ⟨cg0, -, hframe0, -, hdupq0, hnodup0, hentry0, -, -, -⟩ :=
+    TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
+      (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+      (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
+      H.env.cold (Nat.le_trans H.env.iss_lo H.env.iss_le_una) (Nat.le_of_lt H.env.max_lim) hopen
+      H.go H.lift hle
+  obtain ⟨-, f0rec, f0recov, f0dup, -, -, -⟩ := hframe0
+  rcases hentry0 with ⟨same, -⟩ | ⟨-, -, -, entered⟩
+  · rw [same]
+    by_cases hA : ack = c.send.una ∧ sg.text = 0#usize ∧
+        ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
+        c.has_rx_ack_window = true ∧ c.last_rx_ack_window = sg.window
+    · have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg0 c.send.una := by
+        rintro ⟨g1, g2, g3⟩
+        exact hquiet hA.1 hA.2.1 hA.2.2.1 hA.2.2.2.1 ⟨hA.2.2.2.2.1, hA.2.2.2.2.2,
+          by rw [← f0recov]; exact g1, by rw [← f0dup]; exact g2, by rw [← f0rec]; exact g3⟩
+      have e := congrArg congestion.Congestion.recovery (hdupq0 hA.1 hiu hA.2 hng).1
+      exact e.trans f0recov
+    · have e := congrArg congestion.Congestion.recovery
+        (hnodup0 (fun ha _ t => hA ⟨ha, t⟩)).1
+      exact e.trans f0recov
+  · exact absurd (show c2.congestion.recovery = .Fast from entered.2.2.2.2.1) hnf2
 
 /-- `ecn_sync` of the processed row after an ACK of nothing new (SEG.ACK ≤ SND.UNA), no
 ECN-Echo cut and the ACK check's row outside fast recovery: no reaction after the receive.
@@ -1023,7 +1057,7 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) := by
     rintro ⟨ha, hfin0, text, flight, guard, -⟩
     exact hnf2 (close_go_third_fast H hiu H.lift ⟨ha, text, hfin0, flight, guard⟩)
-  obtain ⟨kcwr, kru⟩ := rkeep hnc hnofirst
+  obtain ⟨kcwr, kru⟩ := rkeep hnc hnofirst (nonadv_recovery_kept H hiu hle hnf2)
   refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (rs := []) (x := X) H.match0
     hft hntw (fun h => by rw [hestL] at h; cases h)
     (fun _ => TcpLayerTopCloseArriveClosingGoTiming.established_snoc_rx inc.agreed inc.proto X
@@ -1092,29 +1126,14 @@ theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       ¬ TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window :=
     fun ha ht hf hfl g => hnf2 (close_go_third_fast H hiu H.lift ⟨ha, ht, hf, hfl, g⟩)
   -- the ACK check: the recovery state kept, the round's send count read
-  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -, quietRound⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, quietRound⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
       H.env.cold (Nat.le_trans H.env.iss_lo H.env.iss_le_una) (Nat.le_of_lt H.env.max_lim) hopen
       H.go H.lift hle
-  obtain ⟨f0mss, f0rec, f0recov, f0dup, -, -, -⟩ := hframe0
-  have hkept : c2.congestion.recovery = c.congestion.recovery := by
-    rcases hentry0 with ⟨same, -⟩ | ⟨r3, -, -, entered⟩
-    · rw [same]
-      by_cases hA : ack = c.send.una ∧ sg.text = 0#usize ∧
-          ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
-          c.has_rx_ack_window = true ∧ c.last_rx_ack_window = sg.window
-      · have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg0 c.send.una := by
-          rintro ⟨g1, g2, g3⟩
-          exact hquiet hA.1 hA.2.1 hA.2.2.1 hA.2.2.2.1 ⟨hA.2.2.2.2.1, hA.2.2.2.2.2,
-            by rw [← f0recov]; exact g1, by rw [← f0dup]; exact g2, by rw [← f0rec]; exact g3⟩
-        have e := congrArg congestion.Congestion.recovery (hdupq0 hA.1 hiu hA.2 hng).1
-        exact e.trans f0recov
-      · have e := congrArg congestion.Congestion.recovery
-          (hnodup0 (fun ha _ t => hA ⟨ha, t⟩)).1
-        exact e.trans f0recov
-    · exact absurd (show c2.congestion.recovery = .Fast from entered.2.2.2.2.1) hnf2
+  have hkept : c2.congestion.recovery = c.congestion.recovery :=
+    nonadv_recovery_kept H hiu hle hnf2
   -- cwnd and ssthresh kept
   obtain ⟨hcw2, hss2⟩ :=
     TcpLayerTopDataArriveQuietResidual.same_ack_no_eceCut_not_fast_cong_eq (runsLaw laws)
