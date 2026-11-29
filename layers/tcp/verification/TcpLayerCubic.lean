@@ -2590,6 +2590,8 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
       split at hc2
       · -- with SACK (RFC 6675)
         obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
         rw [← ok_inj hc2]
         refine ⟨fun hor => ?_, rfl, fun _ => ⟨fun hl => absurd hl hng', rfl⟩,
           fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩

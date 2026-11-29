@@ -3525,12 +3525,12 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  obtain ⟨acceptedFacts, _, _, _, earlyFar, hshiftOff, ⟨congMss, congRecovery, congWindow⟩, _⟩ :=
+  obtain ⟨acceptedFacts, _, _, _, earlyFar, hshiftOff, ⟨congMss, congRecovery, congWindow, congSs⟩, _⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row row' mss ws sack_perm sg ends eff hlis hacc
-  obtain ⟨_, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, accCongWf, _, _, _, _,
       _, _, _, _, _, _, _, _, hprb0,
       _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, hth0, hred0, _, _, _, _, _, _,
@@ -3550,6 +3550,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   states_rest
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [congRecovery]; intro h; cases h)
+  case cwnd_le_largest =>
+    exact cwndLeLargest_of_iw congWindow accCongWf.1 (by rw [congSs]; decide)
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprb0
   case ecn_off_quiet =>

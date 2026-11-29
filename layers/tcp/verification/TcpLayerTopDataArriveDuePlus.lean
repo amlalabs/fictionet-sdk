@@ -457,7 +457,7 @@ private theorem rowRecords_open_rto_backoff
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
   have hft : HasFourTuple row.state := open_four openRow
   obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    _, _, _, _, _, congWf, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
     hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, _, _,
     hecn, hcong, hloss, fields, _, _, keptParts⟩ :=
@@ -652,6 +652,9 @@ private theorem rowRecords_open_rto_backoff
           Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩
     case fast_una_le =>
       exact fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case cwnd_le_largest =>
+      exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 congWf.1 flightLe
       -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
