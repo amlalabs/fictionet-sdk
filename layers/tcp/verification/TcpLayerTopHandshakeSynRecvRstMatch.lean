@@ -195,6 +195,11 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf] at hawait
     rw [hlc, hawait]
     exact hm.syn_recv_listen_carried hsr hop hftw
+  case cubic_sync =>
+    intro _ active
+    have established := (hm.cubic_sync hft active).1
+    rw [hest0] at established
+    cases established
   case cong_sync =>
     intro _ hest
     rw [appendOwn_agreed, hp2, TcpLayerTopHandshakeSynRecvRstObs.established_snoc_quiet (hq := hqr),
