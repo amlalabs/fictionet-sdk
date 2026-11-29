@@ -91,9 +91,9 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       send_max_le_buf := h.send_max_le_buf
       slot_wf := ?_
       reopen_saved_sync := fun inc ha htw => by
-        obtain ⟨hst, hstart, saved, pre, prev, found, hcs, hb⟩ :=
+        obtain ⟨hst, hstart, saved, pre, prev, found, hcs, hb, hbSeat⟩ :=
           h.reopen_saved_sync inc (hback inc ha) htw
-        exact ⟨hst, hstart, saved, pre, prev, found, hcs, reopenBody_now_mono hb hle⟩
+        exact ⟨hst, hstart, saved, pre, prev, found, hcs, reopenBody_now_mono hb hle, by reopen_seat hbSeat⟩
       rto_floor := fun inc ha hne => by
         obtain ⟨t, ht, hm⟩ := h.rto_floor inc (hback inc ha) hne
         exact ⟨t, le_trans ht hle, hm⟩

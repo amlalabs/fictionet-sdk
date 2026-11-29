@@ -115,7 +115,7 @@ theorem urgentReportOk_same (a a' : Agreed) {tr : List (Entry Message)}
   unfold UrgentReportOk at hR ⊢
   intro i x m hi hend hproc
   have h1 := same_take h i
-  simpa only [TcpLayerTopDataAgreedIndep.established_agreed_indep a a', peerFinSeq_same a a' h1,
+  simpa only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a', peerFinSeq_same a a' h1,
       rxUrgentOffset_same a a' h1, rcvUpOffset_same a a' h1] using hR i x m hi hend hproc
 
 theorem windowUpdateBackedOk_same (a a' : Agreed) {tr : List (Entry Message)}
@@ -205,7 +205,7 @@ theorem reportSoundOk_same (cfg : EndpointConfig) (a a' : Agreed) {tr : List (En
     obtain ⟨j, x, m, hji, hie, hj, hproc, rest⟩ := this
     have h1 := same_take h j
     refine ⟨j, x, m, hji, hie, hj, hproc, ?_⟩
-    simpa only [TcpLayerTopDataAgreedIndep.established_agreed_indep a a', peerFinSeq_same a a' h1,
+    simpa only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a', peerFinSeq_same a a' h1,
       rxUrgentOffset_same a a' h1, rcvUpOffset_same a a' h1] using rest
   | _ => simpa only [hp, hq, hs, hst, hre, hth, hpa, hu, he] using this
 
@@ -250,7 +250,7 @@ theorem noPendingEndpointObligations_same (cfg : EndpointConfig) (a a' : Agreed)
   refine ⟨c1, c2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hproc
     have h1 := same_take h i
-    simpa only [TcpLayerTopDataAgreedIndep.established_agreed_indep a a', peerFinSeq_same a a' h1,
+    simpa only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a', peerFinSeq_same a a' h1,
       rxUrgentOffset_same a a' h1, rcvUpOffset_same a a' h1] using c3 i x m hi hproc
   · simpa only [hs] using c4
   · simpa only [hl, hp, hq] using c5

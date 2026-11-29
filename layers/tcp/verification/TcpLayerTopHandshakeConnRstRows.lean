@@ -236,13 +236,13 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       · exact hRows.unique_listen i j r1 r2 hne_ij h1 h2 hl1 hl2
   · intro i r0 inc0 hact_i hftw
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
-    · obtain ⟨state, start, saved, pre, prev, savedRow, oldHistory, body⟩ :=
+    · obtain ⟨state, start, saved, pre, prev, savedRow, oldHistory, body, bodySeat⟩ :=
         hRows.reopen_saved_sync i row inc (active_before H) hftw
       have hinit : init = pre ++ [prev] := by
         have h0 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
           rw [← H.cs_nm, oldHistory]; simp
         exact List.append_cancel_right h0
-      refine ⟨state, H.start_eq.trans start, saved, pre, prev, savedRow, ?_, ?_⟩
+      refine ⟨state, H.start_eq.trans start, saved, pre, prev, savedRow, ?_, ?_, by reopen_seat bodySeat⟩
       · show cs' (slotRecordId i row) = pre ++ [prev, inc0]
         rw [H.cs'_nm, hinit]; simp
       · unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
@@ -253,9 +253,9 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           H.match'.settings_sync
         exact ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl,
           body.2.2.2.2.2.2.2.2.2⟩
-    · obtain ⟨state, start, saved, pre, prev, savedRow, oldHistory, body⟩ :=
+    · obtain ⟨state, start, saved, pre, prev, savedRow, oldHistory, body, bodySeat⟩ :=
         hRows.reopen_saved_sync i r0 inc0 hact0 hftw
       exact ⟨state, start, saved, pre, prev, savedRow,
-        by rw [H.cs'_other _ (other_id_ne i r0 hne_i)]; exact oldHistory, body⟩
+        by rw [H.cs'_other _ (other_id_ne i r0 hne_i)]; exact oldHistory, body, bodySeat⟩
 
 end TcpLayerTopHandshakeConnRstRows

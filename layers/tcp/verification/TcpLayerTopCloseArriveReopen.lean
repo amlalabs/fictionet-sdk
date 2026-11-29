@@ -1478,7 +1478,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       rx_urgent_sync := fun _ _ _ => by
         rw [hproto_eq]
         have hru : rcvUpOffset aNew [.received y_syn] = none := by
-          simp [rcvUpOffset, withPrefix, withPrefixAux, hest_new]
+          simp [rcvUpOffset, withPrefix, withPrefixAux,
+            phase_ne_synchronized_of_no_fin hest_new rfl]
         rw [hru]
         refine ⟨fun _ => ⟨?_, ?_⟩, fun _ h => by cases h⟩
         · simp [hrf.recv_cold, conn.RecvCold.EMPTY]
@@ -1703,7 +1704,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       rx_urgent_floor := fun _ _ _ => by
         rw [hproto_eq]
         have hru : rcvUpOffset aNew [.received y_syn] = none := by
-          simp [rcvUpOffset, withPrefix, withPrefixAux, hest_new]
+          simp [rcvUpOffset, withPrefix, withPrefixAux,
+            phase_ne_synchronized_of_no_fin hest_new rfl]
         rw [hru]
         exact ⟨by rw [hrf.recv_urgent, hrf.recv_next, hrf.recv_irs], fun _ _ h => by cases h⟩ }
 
@@ -2828,7 +2830,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           · rw [congestionKept, agreedKept]
             exact hrmi.repair_sack_sync h4t
         have hOldAgreed : cOld'.agreed = inc.agreed := rfl
-        refine ⟨rfl, rfl, row2.incarnation, pre, cOld', rfl, by rw [hid_eq, hcs'_nm], rfl,
+        refine ⟨rfl, rfl, row2.incarnation, pre, cOld', rfl, by rw [hid_eq, hcs'_nm], ⟨rfl,
           by rw [hdl_proto]; exact oldFlags.1,
           by rw [hdl_proto]; exact hrmi.not_ended,
           by rw [hdl_proto]; exact hrmi.not_awaiting_rst,
@@ -2961,7 +2963,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).2.1,
           by rw [hdl_proto]; exact htp02.probes_le.trans (hrmi.alive_sync h4t).1,
-          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf⟩
+          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf⟩,
+          Or.inl ⟨hrf.isn, hrf.send_max.trans hrf.send_iss.symm⟩⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,
             peerFin, covered, remaining⟩

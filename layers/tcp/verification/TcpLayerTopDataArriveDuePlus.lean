@@ -2171,6 +2171,15 @@ private theorem deferred_backoff_step_plus
           (by rw [hkaSame, hrow1Eq, heq]; exact hka')
           (by rw [hutSame, hrow1Eq, heq]; exact hut')
           (by rw [hrow1Eq, heq]; exact hidle')
+  have hisn1 : row1.isn = row.isn := by
+    have hreadyIsn : ready.incarnation.isn = row.incarnation.isn := by
+      rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
+    have hmarkedIsn : marked.incarnation.isn = row.incarnation.isn := by
+      by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
+      · dsimp only [marked]; rw [hiteL _ _ _ h1c]; exact hreadyIsn
+      · dsimp only [marked]; rw [hiteR _ _ _ h1c]; exact hreadyIsn
+    rcases hidleCases with ⟨_, hrtoB⟩ | ⟨_, _, _, _, _, _, hrtoB⟩ <;>
+      rw [hrow1Eq, hrtoB] <;> exact hmarkedIsn
   have hslot1 : SlotInv laws config key cs' (l ++ es) clk
       (row1.reports.pending || s.reports_owed)
       (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1 := by
@@ -2283,11 +2292,11 @@ private theorem deferred_backoff_step_plus
       reopen_saved_sync := fun inc1 ha htw' => by
         obtain rfl := hcur inc1 ha
         rw [hwf.reopen] at htw'
-        obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb⟩ := hS.reopen_saved_sync inc hact0 htw'
+        obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
         have hpre : pre = pre0 ++ [prev] := List.append_inj_left' (by rw [← hcs, hc]; simp) rfl
         refine ⟨hwf.state.trans b1, b2, sv, pre0, prev, by rw [hwf.reopen]; exact hs,
           by rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
-            TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_⟩
+            TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
         rw [hwf.settings, hwf.reopen, hwf.ends, hwf.recv_buffer, hwf.now]
         exact reopenBody_now_mono (reopenBody_backoff clk.val none false na rep hb) hle
       rto_floor := fun _ _ hne => hrtoFloor hne
@@ -2468,15 +2477,6 @@ private theorem deferred_backoff_step_plus
     by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
     · dsimp only [marked]; rw [hiteL _ _ _ h1c]; change ready.retrans.probe_since = _; rw [hreadyRet]
     · dsimp only [marked]; rw [hiteR _ _ _ h1c]; change ready.retrans.probe_since = _; rw [hreadyRet]
-  have hisn1 : row1.isn = row.isn := by
-    have hreadyIsn : ready.incarnation.isn = row.incarnation.isn := by
-      rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
-    have hmarkedIsn : marked.incarnation.isn = row.incarnation.isn := by
-      by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
-      · dsimp only [marked]; rw [hiteL _ _ _ h1c]; exact hreadyIsn
-      · dsimp only [marked]; rw [hiteR _ _ _ h1c]; exact hreadyIsn
-    rcases hidleCases with ⟨_, hrtoB⟩ | ⟨_, _, _, _, _, _, hrtoB⟩ <;>
-      rw [hrow1Eq, hrtoB] <;> exact hmarkedIsn
   have hlast_send1 : row1.incarnation.last_send = row.incarnation.last_send := by
     have hreadyLastSend : ready.incarnation.last_send = row.incarnation.last_send := by
       rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]

@@ -882,8 +882,10 @@ theorem state_sync_after_emit {Bf Rn : Type}
     (hfin_not_tw : tx.seg.header.flags.fin = true → row.state ≠ .TimeWait ∧ row.state ≠ .FinWait2)
     (hfin_not_synSent : tx.seg.header.flags.fin = true → row.state ≠ .SynSent)
     (hfin_called : tx.seg.header.flags.fin = true → row.send.fin ≠ conn.Fin.None)
-    (hpeer_fin_iff : row.state ≠ .SynSent →
-      row.recv.fin = (match row.state with | .CloseWait | .Closing | .LastAck | .TimeWait => true | _ => false)) :
+    (hpeer_fin : tx.seg.header.flags.fin = true →
+      ((row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .FinWait1) →
+        row.recv.fin = false) ∧
+      (row.state = .CloseWait → row.recv.fin = true)) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       timeWait inc2.agreed inc2.proto = (match row'.state with | .TimeWait => true | _ => false) ∧
@@ -946,7 +948,7 @@ theorem state_sync_after_emit {Bf Rn : Type}
       show row'.incarnation.state = _; rw [hfin_step, hfin]; rfl
     have hnss : row.state ≠ .SynSent := hfin_not_synSent hfin
     obtain ⟨_, _, _, _, _, hpfin_r, _, _, _⟩ := hrm0.rcv_sync hft hnss
-    have hpfin_st := hpeer_fin_iff hnss
+    have hpfin_st := hpeer_fin hfin
     rw [hst']
     cases hrs : row.state with
     | Closed | Listen => rw [hrs] at hft; cases hft
@@ -954,16 +956,17 @@ theorem state_sync_after_emit {Bf Rn : Type}
     | FinWait2 => exact absurd hrs (hfin_not_tw hfin).2
     | TimeWait => exact absurd hrs (hfin_not_tw hfin).1
     | SynReceived | Established =>
-      rw [hrs] at hpfin_st hst0
-      have hpn : (peerFinSeq inc.agreed inc.proto).isSome = false := hpfin_r.trans hpfin_st
+      rw [hrs] at hst0
+      have hpn : (peerFinSeq inc.agreed inc.proto).isSome = false :=
+        hpfin_r.trans (hpfin_st.1 (by rw [hrs]; simp))
       refine ⟨?_, ?_, ?_, ?_⟩
       · unfold timeWait; rw [hpfin_eq, hpn]; simp
       · unfold closing; rw [hpfin_eq, hpn]; simp
       · unfold lastAck; rw [hpfin_eq, hpn]; simp
       · rw [hofa_eq]; exact hst0.2.2.2
     | CloseWait =>
-      rw [hrs] at hpfin_st hst0
-      have hps : (peerFinSeq inc.agreed inc.proto).isSome = true := hpfin_r.trans hpfin_st
+      rw [hrs] at hst0
+      have hps : (peerFinSeq inc.agreed inc.proto).isSome = true := hpfin_r.trans (hpfin_st.2 hrs)
       have hofa_f : ourFinAcked inc.agreed inc.proto = false := hst0.2.2.2
       have hcl_f : closing inc.agreed inc.proto = false := hst0.2.1
       have hac_f : activeClose inc.agreed inc.proto = false := by
@@ -974,8 +977,9 @@ theorem state_sync_after_emit {Bf Rn : Type}
       · unfold lastAck; rw [hac_eq, hac_f, hof_some, hpfin_eq, hps]; rfl
       · rw [hofa_eq, hofa_f]
     | FinWait1 =>
-      rw [hrs] at hpfin_st hst0
-      have hpn : (peerFinSeq inc.agreed inc.proto).isSome = false := hpfin_r.trans hpfin_st
+      rw [hrs] at hst0
+      have hpn : (peerFinSeq inc.agreed inc.proto).isSome = false :=
+        hpfin_r.trans (hpfin_st.1 (by rw [hrs]; simp))
       refine ⟨?_, ?_, ?_, ?_⟩
       · unfold timeWait; rw [hpfin_eq, hpn]; simp
       · unfold closing; rw [hpfin_eq, hpn]; simp
@@ -992,11 +996,13 @@ theorem state_sync_after_emit {Bf Rn : Type}
       · unfold lastAck; rw [hac_eq, hac]; simp
       · rw [hofa_eq]; exact hst0.2.2.2
     | LastAck =>
-      rw [hrs] at hpfin_st hst0
-      have hps : (peerFinSeq inc.agreed inc.proto).isSome = true := hpfin_r.trans hpfin_st
+      rw [hrs] at hst0
       have hla : lastAck inc.agreed inc.proto = true := hst0.2.2.1
-      have hac_f : activeClose inc.agreed inc.proto = false := by
-        unfold lastAck at hla; simp only [Bool.and_eq_true, Bool.not_eq_true'] at hla; exact hla.1.1
+      have hla' := hla
+      unfold lastAck at hla'
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hla'
+      have hps : (peerFinSeq inc.agreed inc.proto).isSome = true := hla'.2
+      have hac_f : activeClose inc.agreed inc.proto = false := hla'.1.1
       refine ⟨?_, ?_, ?_, ?_⟩
       · unfold timeWait; rw [hac_eq, hac_f]; simp
       · unfold closing; rw [hac_eq, hac_f]; simp
@@ -5151,7 +5157,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
     (hrecv_fin_state : TcpLayerTopRowReads.RecvFinState row')
     (hrst : tx.seg.header.flags.rst = false)
-    (hseat : TcpLayerTopRowReads.SeatReads row')
+    (hseat : TcpLayerTopRowReads.SeatReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
