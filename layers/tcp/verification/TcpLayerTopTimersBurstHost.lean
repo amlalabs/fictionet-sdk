@@ -2177,7 +2177,7 @@ private theorem offer_after_tick_burst_le
             · exact hwf.listen_wake hs
           rw [far] at finite
           exact lt_irrefl _ finite
-        · exact hft (by rw [state]; trivial)
+        · exact hft (by rw [show row.state = .TimeWait from state]; trivial)
     · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
       exact ⟨burstRowWf_mono hwf heff, (fun _ => rowBurstLe_refl _ _), le_refl _⟩
   obtain ⟨hcnt_t, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
