@@ -376,7 +376,7 @@ theorem ackedState_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       have hle : c.send.una.val ≤ at'.val :=
         (close_fin_flight hR hRows hslot hcs_nm hmatch0 (Or.inr (Or.inr hs)) at' hf).1
       show decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val) = false
-      rw [if_neg hna]
+      rw [ite_cond_eq_false _ _ (eq_false hna)]
       exact decide_eq_false (by omega)
   · exact ackedState_of_not_finWait1 hs
 
