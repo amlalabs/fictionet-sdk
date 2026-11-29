@@ -505,7 +505,23 @@ theorem kept_join_state_sync
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
     StateSyncAt inc.agreed (inc.proto ++ [.received x]) c'.state := by
-  sorry
+  intro _ _ _ x _ _ _ _
+  have hest : c.state = .Established := hslice.1
+  have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
+  have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
+  obtain ⟨-, hcw_st, -⟩ :=
+    kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+  have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
+  have hof : ourFinSeq inc.proto = none := (hmatch0.fin_sent_iff hft).2 (Or.inl hfin_none)
+  have hact_row : ActiveRowInc mem laws s cs l at_ c inc :=
+    ⟨hslot, (TcpLayerTopCloseArrivePeerFin.open_data_state_ne hopen).1, by rw [hcs_nm]; simp,
+      hmatch0⟩
+  have hncr : ∀ t, Event.closeRequested t ∉ inc.proto :=
+    TcpLayerTopRecoverable.established_no_close_requested hRows hR hact_row hest hrel
+  obtain ⟨tw1, cl1, la1, fa1⟩ :=
+    TcpLayerTopCloseArriveRfc.arrive_fin_to_closeWait inc.agreed inc.proto x hof hncr
+  rw [hcw_st]
+  exact ⟨tw1, cl1, la1, fa1⟩
 
 /-- **The receive fields of the CLOSE-WAIT row** (item 3): the processed decision's
 queue (none left: the FIN's run was the last held run), `rcv_sync`, the ring and
@@ -573,7 +589,66 @@ theorem kept_join_recv
     Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
     Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
-  sorry
+  intro samp _ _ x es _ _ inc'
+  have hest : c.state = .Established := hslice.1
+  have hkept : TcpLayerArrive.KeptFin c := hslice.2.1
+  have hverd : rxVerd c arv.segment = .accept := hslice.2.2.1
+  have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
+  have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
+  have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
+  obtain ⟨-, -, -, hrfin', hnext', hearly0, hedge', hirs', -, -, -, -, position, textPosition,
+    beforeFin, lifted, textLifted, hb, hring, -⟩ :=
+    kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+  have hne_iss := peerFin_una_ne_iss_of_not_finWait1 hRows hslot hopen (by rw [hest]; intro h; cases h)
+  have hiu : c.send.iss.val < c.send.una.val := by
+    have := env.iss_le_una
+    have hnev : c.send.una.val ≠ c.send.iss.val := fun e => hne_iss (UScalar.eq_of_val_eq e)
+    omega
+  have hestL : established inc.agreed inc.proto = true :=
+    TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked env hmatch0 hft hiu
+  have hB2 : c.recv.next.val < 2 ^ 62 := by
+    have := env.next_lim
+    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    exact this
+  have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  have noSynBit : (sg.flags &&& arrive.SYN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+      (by rw [← hfl]; exact hsyn)
+  obtain ⟨p0, run0, value0⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hB2)
+  rw [lifted] at run0
+  rw [← TcpLayerArrive.ok_inj run0] at value0
+  have hpos : textPosition.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val := by
+    rw [noSynBit] at textLifted
+    change position + 0#u64 = ok textPosition at textLifted
+    obtain ⟨sum, run, value⟩ := TcpLayerAcceptable.ok_of_spec
+      (UScalar.add_spec (x := position) (y := 0#u64) (by
+        have zero : (0#u64).val = 0 := rfl
+        rw [zero, Nat.add_zero]
+        scalar_tac))
+    rw [textLifted] at run
+    obtain rfl := TcpLayerArrive.ok_inj run
+    have zero : (0#u64).val = 0 := rfl
+    rw [value, zero, Nat.add_zero]
+    exact value0
+  have hruns := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.1
+  obtain ⟨hq, h1, h2, h3⟩ := TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row
+    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hest hestL hseg hdata hsyn hfin hverd
+    hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' (ce && ecnOn c) samp
+  have hrs : ∀ e ∈ ([] : List (Entry Msg)), Reaction e ∧ e.time = c.now.val :=
+    fun _ he => nomatch he
+  have hes : ∀ e ∈ es, ReactEntry e := burstEs_react hrs
+  have hnr : ∀ e ∈ es, ∀ y m', e ≠ .received y m' := by
+    intro e he y m' heq
+    rcases hes e he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;>
+      rw [h] at heq <;> cases heq
+  obtain ⟨r1, r2, r3⟩ := TcpLayerTopDataGeneralGoTextRecv.rx_payload_procInc (c6 := c') (c' := c')
+    (m := m) (fun e he => burstEntry_of_react (hes e he)) hnr rfl rfl rfl rfl h1 h2 h3
+  refine ⟨hq, fun _ _ => r1, fun _ _ => r2, fun _ _ => r3, ?_, ?_⟩
+  · intro _ k hk
+    rw [hearly0] at hk; simp at hk
+  · intro _ h
+    unfold keptPeerFin at h; rw [hrfin'] at h; simp at h
 
 /-- **`ts_sync` of the CLOSE-WAIT row** (item 4): the receive tail keeps the
 Timestamps state `note_timestamp` left (`ts_recent`, `recv_cold.ts_recent_at`). -/
@@ -701,7 +776,20 @@ theorem kept_join_ring
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
-  sorry
+  intro _ _ _ _ _ _ _ _
+  obtain ⟨-, -, -, -, hnext', -, hedge', -, -, -, -, -, -, -, beforeFin, -, -, hb, hring, -⟩ :=
+    kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+  obtain ⟨hwf', hlen, -, hblen, -⟩ := hb
+  have hft : HasFourTuple c.state := by rw [hslice.1]; trivial
+  obtain ⟨-, -, w_rc, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_room,
+    -⟩ := w_four hft
+  refine ⟨by rw [hring, hlen]; exact hRows.rx_shift_eq at_ c hslot, by rw [hring]; exact hwf',
+    by rw [hring, hlen]; exact w_rc, ?_⟩
+  rw [hring, hlen, hedge', hnext']
+  have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hslice.2.1.1
+  have : c.recv_cold.early_fin.val < c.recv.edge.val := hslice.2.1.2
+  omega
 
 /-- **`ProcRowOk` of the CLOSE-WAIT row after a `KeptJoinSlice` receive**: the
 processed decision with no queued position, its burst the RTT sample (if
