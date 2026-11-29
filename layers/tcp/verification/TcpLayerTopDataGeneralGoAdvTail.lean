@@ -74,15 +74,7 @@ theorem go_tail_keep {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hgeometry : (¬ TcpLayerArrive.KeptFin c) ∨
-      (TcpLayerArrive.KeptFin c ∧ (sg.flags &&& arrive.URG) = 0#u8 ∧
-        ∃ position textPosition : U64,
-          seq.lift_seq c.recv.next sg.seq = ok position ∧
-          position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
-            ok textPosition ∧
-          textPosition.val ≤ c.recv.next.val ∧
-          c.recv.next.val - textPosition.val < sg.text.val ∧
-          CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition))
+    (hgeometry : TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.timers.retransmit = c2.timers.retransmit ∧
@@ -274,7 +266,7 @@ theorem go_tail_keep {B E : Type}
         (min c6.timers.ack.val (min c6.timers.time_wait.val
           (min c6.timers.persist.val c6.timers.idle.val))) ∨ c6.timers = c5.timers) := by
     rcases hgeometry with hnoKept | ⟨kept, noUrg, position, textPosition, lifted, textLifted,
-      inOrder, hasText, cap⟩
+      inOrder, hasText, cap⟩ | third
     · obtain ⟨actual, run, post⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
         (Or.inl h5st) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
         (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
@@ -311,6 +303,12 @@ theorem go_tail_keep {B E : Type}
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
+    · obtain rfl := TcpLayerTopDataGeneralGo.kept_fin_empty_text h5recv h5st hle hedge hsyn0 hfin0
+        third hc6
+      exact ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings⟩,
+        rfl, rfl, Or.inr rfl⟩
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
