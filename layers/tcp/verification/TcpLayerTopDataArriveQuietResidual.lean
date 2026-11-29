@@ -34,10 +34,10 @@ from landed modules on `rel/main-candidate`:
    - `est_adv_reno_reaction_ok_of_no_eceCut` and `est_adv_reno_reaction_ok`: direct Reno
      `AdvReactionOk` producers for ECN on or off and any `prev_loss_end`.
    - `adv_record_ca_cubic`, `repair_old_cubic`, `record_repair_cubic`, `adv_cubic_record`,
-     `est_adv_cubic_reaction_ok_of_no_eceCut`,
-     `est_adv_cubic_reaction_ok_of_slow_start_or_no_grow`, and unified
-     `est_adv_cc_reaction_ok`: direct CUBIC and unified controller
-     `AdvReactionOk` producers outside fast recovery.
+     `est_adv_cubic_reaction_ok_of_no_eceCut` (growth bounded through
+     `RowMatchesInc.cubic_sync`, `est_adv_cubic_cw_bound`), and unified
+     `est_adv_cc_reaction_ok` (cases on the controller): direct CUBIC and unified
+     controller `AdvReactionOk` producers outside fast recovery, with no condition.
 
 3. **Advancing-ACK `Fld.ecn_sync`** uses the shared readback for an ACK
    without an ECN cut.
@@ -1556,25 +1556,20 @@ theorem est_adv_cc_reaction_ok
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hno_ent : ¬ advEntered c c2 ack)
-    (hncut : ¬ eceCut c sg)
-    (hcc_cond : c.settings.algorithm = .Reno ∨
-      (c.settings.algorithm = .Cubic ∧
-        (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-          (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-            c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))) :
+    (hncut : ¬ eceCut c sg) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false := by
-  rcases hcc_cond with hreno | ⟨hcub_alg, _⟩
-  · exact est_adv_reno_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec env
+  cases halg : c.settings.algorithm with
+  | Reno => exact est_adv_reno_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec env
       hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin htailCong htailSend htailFour hfin hverd hbytes
-      hlift hadv htv hreno hnf hno_ent hncut
-  · exact est_adv_cubic_reaction_ok_of_no_eceCut hrel hR hRows hslot hcs_nm hmatch0
+      hlift hadv htv halg hnf hno_ent hncut
+  | Cubic => exact est_adv_cubic_reaction_ok_of_no_eceCut hrel hR hRows hslot hcs_nm hmatch0
       hrec env hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin htailCong htailSend htailFour hfin hverd
-      hbytes hlift hadv htv hcub_alg hnf hno_ent hncut
+      hbytes hlift hadv htv halg hnf hno_ent hncut
       (est_adv_honce hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hdst hsrc
         hgo hrun hest hrfin htailSend htailFour hfin hverd hbytes hlift hadv htv)
 
@@ -4826,12 +4821,6 @@ abbrev KeptJoinSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
     arv.segment.header.flags.urg = false ∧
     c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg ∧
-    (c.congestion.recovery ≠ .Fast →
-      (c.settings.algorithm = .Reno ∨
-        (c.settings.algorithm = .Cubic ∧
-          (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-            (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-              c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val))))) ∧
     ∃ position textPosition : U64,
       seq.lift_seq c.recv.next sg.seq = ok position ∧
       position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
@@ -4882,12 +4871,7 @@ abbrev KeptJoinUrgSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (ack : U64) : Prop :=
   c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
     arv.segment.header.flags.urg = true ∧ ¬ eceCut c sg ∧
-    ((c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ (c.congestion.recovery ≠ .Fast →
-        (c.settings.algorithm = .Reno ∨
-          (c.settings.algorithm = .Cubic ∧
-            (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-              (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-                c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))))) ∨
+    ((c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack) ∨
       (ack.val ≤ c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧
         c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)) ∧
     ∃ position textPosition : U64,
@@ -5006,16 +4990,10 @@ theorem otherGoKeptStepOf_or3
   · exact hr hc
 
 /-- **Reduced leaf residual obligation structure for `DataQuietGoPlusStep`**:
-- On `established_adv_accept`:
-  - drops the redundant
-    `(c.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val → c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)`
-    and `sg.at.val + sg.text.val ≤ bytes.length` hypotheses;
-  - discharges `hreact` **100% automatically** on advancing ACKs in fast recovery
-    (`est_adv_fast_reaction_ok`), and outside fast recovery
-    (`c.congestion.recovery ≠ .Fast`), with or without an RTT sample, whenever either `c.settings.algorithm = .Reno` (for ECN on or off and any `prev_loss_end`) or
-    `c.settings.algorithm = .Cubic` with no `cwnd` growth or in slow start;
-  - proves `owed_sync` for every segment (`adv_owed_sync`);
-  - preserves a capped pacing deadline across the ACK.
+- The ESTABLISHED advancing ACK without SACK entry or ECN-Echo cut needs no field:
+  `AdvReactionOk` in fast recovery (`est_adv_fast_reaction_ok`) and outside it for Reno
+  and CUBIC (`est_adv_cc_reaction_ok`; CUBIC growth through `RowMatchesInc.cubic_sync`),
+  `owed_sync` for every segment (`adv_owed_sync`), a capped pacing deadline across the ACK.
 - On `established_same_quiet`:
   - discharges `hstep` and `hlatch` whenever `¬ eceCut c sg`
     (and eliminates `sg.at.val + sg.text.val ≤ bytes.length`);
@@ -5026,60 +5004,6 @@ theorem otherGoKeptStepOf_or3
 - On `other_go`:
   - excludes the full `established_adv_accept` slice without the redundant `ep_seg_sent` condition. -/
 structure DataQuietGoLeafResidual : Prop where
-  /-- `Established` pre-FIN `.accept` advancing ACK without SACK entry (`¬ advEntered`) or
-  `eceCut`. -/
-  established_adv_accept :
-    ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-      {config : memory.Config} {key : Std.Array U8 32#usize}
-      {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-      {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
-      {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
-      {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
-      {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-      {ack : U64} {tv : U32},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      SlotSome mem s at_ c →
-      cs (slotRecordId at_ c) = init ++ [inc] →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-      RowRecords (runsLaw laws) c inc →
-      OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
-      c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
-      SegRel sg arv.segment →
-      network inc.pair = some net →
-      arv.returnRoute = none →
-      c.state = .Established → c.recv.fin = false →
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg →
-      rxVerd c arv.segment = .accept →
-      arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
-      arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = false →
-      arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2) →
-      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-          ok (arrive.Reply.None, c') →
-      seq.lift_seq c.send.una sg.ack = ok ack → c.send.una.val < ack.val →
-      conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      ¬ advEntered c c2 ack →
-      ¬ eceCut c sg →
-      c.congestion.recovery ≠ .Fast →
-      (¬ (c.settings.algorithm = .Reno ∨
-            (c.settings.algorithm = .Cubic ∧
-              (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-                (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-                  c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))) →
-        ∀ q (optUrg : Option Nat),
-          AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-            (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q
-              (sampOf c sg.stamps ack tv))
-            m (rttOf c sg.stamps ack tv) optUrg
-            (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-            false)
   /-- `Established` pre-FIN `.accept` quiet same-ACK (`SEG.ACK = SND.UNA`, not 3rd dupACK):
   `hstep` and `hlatch` are required when `eceCut c sg`. The receive proves
   `owed_sync` and both retransmission fields. -/
@@ -5259,10 +5183,6 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
     have hft : HasFourTuple c.state := by rw [hest]; trivial
     by_cases hadv_slice : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
     · obtain ⟨hadv, hno_ent, hncut⟩ := hadv_slice
-      have hreact_leaf :=
-        leaf.established_adv_accept (m := m) hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hseg
-          hnet hrr hest hrfin (Or.inl hnoKept) hverd hrst hsyn hack hfin hgo hrun hlift hadv htv
-          hno_ent hncut
       have hreact : ∀ q (optUrg : Option Nat),
           AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
             (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q
@@ -5276,17 +5196,11 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
           exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
             env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin tailCong tailSend
             tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent
-        by_cases hcc : c.settings.algorithm = .Reno ∨
-            (c.settings.algorithm = .Cubic ∧
-              (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-                (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-                  c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))
-        · obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-            hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
-          exact est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
-            env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin tailCong tailSend
-            tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent hncut hcc
-        · exact hreact_leaf hfast hcc
+        obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
+          hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+        exact est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
+          env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin tailCong tailSend
+          tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent hncut
       subst hbts
       obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
@@ -5458,10 +5372,6 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
       have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
         Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
           newText, gap⟩)
-      have hreact_leaf :=
-        leaf.established_adv_accept (m := m) hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hseg
-          hnet hrr hest hrfin geom hverd hrst hsyn hack hfin hgo hrun hlift hadv htv
-          hno_ent hncut
       have hreact : ∀ q (optUrg : Option Nat),
           AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
             (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q
@@ -5475,17 +5385,11 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
           exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
             env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin tailCong tailSend
             tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent
-        by_cases hcc : c.settings.algorithm = .Reno ∨
-            (c.settings.algorithm = .Cubic ∧
-              (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-                (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-                  c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))
-        · obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-            hseg hrst hsyn hack hgo hrun hest hrfin geom hfin hverd hbytes
-          exact est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
-            env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin tailCong tailSend
-            tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent hncut hcc
-        · exact hreact_leaf hfast hcc
+        obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
+          hseg hrst hsyn hack hgo hrun hest hrfin geom hfin hverd hbytes
+        exact est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
+          env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin tailCong tailSend
+          tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent hncut
       subst hbts
       exact ⟨ce && ecnOn c, _, _, _, _, _, est_adv_pending_fin_procOut (s' := s')
         hrel hR hRows hNB hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
