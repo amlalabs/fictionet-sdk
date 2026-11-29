@@ -2411,6 +2411,18 @@ private theorem finTextReceiveBytes_of_write (lwB : PoolProofs.Lawful iR iM)
       rw [List.getElem?_eq_getElem within, List.getElem?_eq_getElem originalIndex] at item
       rw [Option.some.inj item]
 
+/-- The timers `text_taken` leaves on a row `c` (`text_taken_total_spec`): the
+retransmission, TIME-WAIT, persist and idle timers kept, the wake settled
+over them or the timers unchanged. -/
+structure TakenTimers (c : conn.Conn B E) (tm : conn.Timers) : Prop where
+  retransmit : tm.retransmit = c.timers.retransmit
+  time_wait : tm.time_wait = c.timers.time_wait
+  persist : tm.persist = c.timers.persist
+  idle : tm.idle = c.timers.idle
+  wake : (tm.wake.val = min tm.retransmit.val
+      (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val)))) ∨
+    tm = c.timers
+
 /-- **The FIN bit in `take_text`.** `take_text` reads a segment's FIN only
 to skip joining held text after in-order text that took the whole segment
 below the window's edge (`fin_here`, arrive.rs `take_text`). So for a FIN
@@ -2421,8 +2433,7 @@ edge, and a segment end at or past the old RCV.NXT and below the edge is
 past the new RCV.NXT: the text was held, or cut at the edge); or it is
 that case: `seg` is taken whole with nothing joined, RCV.NXT moved to the
 segment's end below the edge, the timers as `text_taken` leaves them
-(`text_taken_total_spec`: the retransmission, TIME-WAIT, persist and idle
-timers kept, the wake settled or the timers unchanged). -/
+(`TakenTimers`). -/
 theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg seg0 : arrive.Seg) (bytes : Slice U8) (position : U64)
     (hat : seg0.at = seg.at) (htext : seg0.text = seg.text)
@@ -2456,11 +2467,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       position.val ≤ c.recv.next.val ∧ nxt'.val = position.val + seg.text.val ∧
       nxt'.val < c.recv.edge.val ∧
       FinTextReceiveBytes iR iM eR eM lwB lwE c seg bytes position.val nxt'.val buf' ∧
-      (tm.retransmit = c.timers.retransmit ∧ tm.time_wait = c.timers.time_wait ∧
-      tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
-      (tm.wake.val = min tm.retransmit.val
-        (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
-        tm = c.timers)) := by
+      TakenTimers c tm := by
   have hroomE : min c.recv.edge.val
       (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
@@ -2592,17 +2599,13 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             incarnation.timers := tm2,
             incarnation.recv := { c.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c.recv.unacknowledged 1#u8 },
             recv_buffer := buf', early := early', incarnation.recv_cold := c.recv_cold }) ∧
-        (tm2.retransmit = c.timers.retransmit ∧ tm2.time_wait = c.timers.time_wait ∧
-        tm2.persist = c.timers.persist ∧ tm2.idle = c.timers.idle ∧
-        (tm2.wake.val = min tm2.retransmit.val
-          (min tm2.ack.val (min tm2.time_wait.val (min tm2.persist.val tm2.idle.val))) ∨
-          tm2 = c.timers)) := by
+        TakenTimers c tm2 := by
     intro f ao1 cm1 nxt' buf' early' hmid_ok s hsat hstext hsf
     let c1 : conn.Conn B E := { c with
       incarnation.ack_owed := ao1, changed := true, incarnation.cold_mask := cm1,
       incarnation.recv.next := nxt', recv_buffer := buf', early := early' }
     obtain ⟨ao2, tm2, htt, t1, t2, t3, t4, t5, -⟩ := text_taken_total_spec iR iM eR eM c1
-    refine ⟨ao2, tm2, ?_, t1, t2, t3, t4, t5⟩
+    refine ⟨ao2, tm2, ?_, ⟨t1, t2, t3, t4, t5⟩⟩
     unfold arrive.Conn.take_text
     rw [hsat, hstext, hsf]
     simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]

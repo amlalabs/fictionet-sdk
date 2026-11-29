@@ -1027,9 +1027,9 @@ theorem finHeldBoard_frame (lwE : PoolProofs.Lawful eR eM) {c0 c' : conn.Conn B 
     (h : FinHeldBoard iR iM eR eM lwE c0 c' at_ edge) :
     c'.timers = c0.timers ∧ c'.reports = c0.reports ∧ c'.keep_alive_at = c0.keep_alive_at ∧
       c'.user_timeout_at = c0.user_timeout_at ∧ c'.state = c0.state ∧ c'.idle = c0.idle ∧
-      c'.recv.fin = c0.recv.fin := by
+      c'.recv.fin = c0.recv.fin ∧ TailFrame c0 c' := by
   obtain ⟨ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ := h <;>
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Holding a FIN preserves the lower bound on receive runs. A newly kept
 FIN is backed by the run ending at the marker. -/
@@ -1471,8 +1471,8 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
             rwa [hb1, hearly1, hn1, he1, ← hXn, ← hXb] at hRing
           have hc1t : c1.timers = c.timers := by rw [hc1e]
           have hc1r : c1.reports.close = c.reports.close := by rw [hc1e]; exact hreps1
-          obtain ⟨tm1, tm2, tm3, tm4, tm5⟩ := htm
           have hKeep : FinTakeKeep c X := by
+            obtain ⟨tm1, tm2, tm3, tm4, tm5⟩ := htm
             rw [hX]
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
             · show tm.retransmit = c.timers.retransmit
@@ -1553,10 +1553,12 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
 
 /-- What the text stage of a FIN segment keeps of the row it starts from
 (`fin_tail_keep`): the retransmission, TIME-WAIT and persist timers, the close
-report and the idle setting; and the idle timer, the keep-alive and
+report and the idle setting, and only `TailFrame`'s fields change; and the
+idle timer, the keep-alive and
 user-timeout deadlines and a settled wake (or the timers unchanged), or, on
 an idle row whose FIN was taken, the deadlines re-armed for the new state. -/
 structure FinTailKeep (c d : conn.Conn B E) : Prop where
+  frame : TailFrame c d
   retransmit : d.timers.retransmit = c.timers.retransmit
   time_wait : d.timers.time_wait = c.timers.time_wait
   persist : d.timers.persist = c.timers.persist
@@ -1621,17 +1623,22 @@ theorem fin_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       rw [hxs, hxsend]; exact hstate
     obtain ⟨r1, -, r3, r4, r5, r6, r7⟩ :=
       arrive_fin_open_keep iR iM eR eM hxst hfresh (by omega) hx
-    refine ⟨r1.trans k1.retransmit, r3.trans k1.time_wait, r4.trans k1.persist,
+    have hxst3 : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2 := by
+      rcases hxst with h | ⟨h, -⟩
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+    refine ⟨tailFrame_trans (textFrame_tail hxT)
+        (arrive_fin_tailFrame iR iM eR eM hxst3 (by omega) hx), r1.trans k1.retransmit, r3.trans k1.time_wait, r4.trans k1.persist,
       by rw [r5]; exact k1.close, r6.trans hxid, ?_⟩
     rcases r7 with ⟨-, ht, hka, hut⟩ | ⟨hon, hka, hut, hidl, hw⟩
     · refine Or.inl ⟨by rw [ht]; exact k1.idle, hka.trans hxka, hut.trans hxut, ?_⟩
       rw [ht]
       exact k1.wake
     · exact Or.inr ⟨hxid.symm.trans hon, hka, hut, hidl, hw⟩
-  · exact ⟨k0.retransmit, k0.time_wait, k0.persist, k0.close, k0id,
-      Or.inl ⟨k0.idle, k0ka, k0ut, k0.wake⟩⟩
-  · obtain ⟨ht, hr, hka, hut, -, hid, -⟩ := finHeldBoard_frame iR iM eR eM lwE held
-    refine ⟨by rw [ht]; exact k0.retransmit, by rw [ht]; exact k0.time_wait,
+  · exact ⟨tailFrame_ack (textFrame_tail heq0) true, k0.retransmit, k0.time_wait, k0.persist,
+      k0.close, k0id, Or.inl ⟨k0.idle, k0ka, k0ut, k0.wake⟩⟩
+  · obtain ⟨ht, hr, hka, hut, -, hid, -, hfr⟩ := finHeldBoard_frame iR iM eR eM lwE held
+    refine ⟨tailFrame_trans (textFrame_tail heq0) hfr, by rw [ht]; exact k0.retransmit, by rw [ht]; exact k0.time_wait,
       by rw [ht]; exact k0.persist, by rw [hr]; exact k0.close, hid.trans k0id,
       Or.inl ⟨by rw [ht]; exact k0.idle, hka.trans k0ka, hut.trans k0ut, ?_⟩⟩
     rw [ht]
