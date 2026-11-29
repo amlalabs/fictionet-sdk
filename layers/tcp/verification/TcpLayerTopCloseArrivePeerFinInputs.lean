@@ -2100,7 +2100,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
     rw [htk.send_cold]
     rcases roundRead with same | sackRead
     · exact Or.inl same
-    · rcases readRound.1 hfin_u8 hkept with same | ⟨reset, sack⟩
+    · rcases readRound hfin_u8 hkept with same | ⟨reset, sack⟩
       · exact Or.inl same
       · exact Or.inr ⟨reset, sackRead sack⟩
   have hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
