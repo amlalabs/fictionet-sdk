@@ -1613,7 +1613,8 @@ private theorem arrive_open_sync_total_est_data
           incarnation := { c.incarnation with
             has_rx_ack_window := true
             last_rx_ack_window := seg.window
-            send := { c.incarnation.send with max_window := i13 } } }
+            send := { c.incarnation.send with max_window := i13 } },
+          recovery_exit := none }
         obtain ⟨self1, hupd, hself1_eq, -, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1709,7 +1710,8 @@ private theorem arrive_open_sync_total_est_data
             incarnation := { c.incarnation with
               has_rx_ack_window := true
               last_rx_ack_window := seg.window
-              send := { c.incarnation.send with max_window := i13 } } }
+              send := { c.incarnation.send with max_window := i13 } },
+            recovery_exit := none }
           obtain ⟨self1, hupd, hself1_eq, -, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

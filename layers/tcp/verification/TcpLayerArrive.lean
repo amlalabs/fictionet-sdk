@@ -841,7 +841,7 @@ theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
 theorem advance_una_frame (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (h : arrive.Conn.advance_una iR iM eR eM x ack stamps = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = ack :=
-  advance_una_inner_frame iR iM eR eM x d ack stamps false h
+  advance_una_inner_frame iR iM eR eM { x with recovery_exit := none } d ack stamps false h
 
 theorem handle_ece_frame (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
@@ -2243,6 +2243,102 @@ private theorem ingest_sack_ack_storage (x d : conn.Conn B E)
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
   exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh).trans midStorage
 
+/-- A row with its congestion state written back unchanged is the row. -/
+theorem conn_congestion_self (row : conn.Conn B E) :
+    { row with incarnation := { row.incarnation with congestion := row.incarnation.congestion } } =
+      row := rfl
+
+/-- The ACK check's read of a fast recovery the ACK ends (`recovery_ended`, before
+`advance_una_inner` runs): the congestion state goes on unchanged, and the flag is set
+exactly on an advancing ACK with SACK blocks past the recovery point of a fast recovery. -/
+theorem recovery_ended_read (row : conn.Conn B E) (len : U8) (b1 : Bool) (ack : U64)
+    (cg : congestion.Congestion) (ended : Bool)
+    (h : (if (len > 0#u8) && b1 then
+        if row.incarnation.send.una < ack then do
+          let (r, b4) ←
+            match row.incarnation.congestion.recovery with
+            | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+            | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+            | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+          let b5 ← if b4 then ok (ack > row.incarnation.congestion.recover) else ok false
+          ok ({ row.incarnation.congestion with recovery := r }, b5)
+        else ok (row.incarnation.congestion, false)
+      else ok (row.incarnation.congestion, false)) = ok (cg, ended)) :
+    cg = row.incarnation.congestion ∧
+      (ended = true ↔ ((len > 0#u8) && b1) = true ∧ row.incarnation.send.una < ack ∧
+        row.incarnation.congestion.recovery = .Fast ∧ row.incarnation.congestion.recover < ack) := by
+  split at h
+  · rename_i hc
+    split at h
+    · rename_i hlt
+      cases hr : row.incarnation.congestion.recovery <;>
+        simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true] at h <;>
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h) <;>
+        refine ⟨by rw [← hr], ?_⟩
+      · simp only [Bool.false_eq_true, false_iff, not_and]
+        exact fun _ _ e => absurd e (by intro h'; cases h')
+      · exact ⟨fun e => ⟨hc, hlt, rfl, of_decide_eq_true e⟩, fun ⟨_, _, _, e⟩ => decide_eq_true e⟩
+      · simp only [Bool.false_eq_true, false_iff, not_and]
+        exact fun _ _ e => absurd e (by intro h'; cases h')
+    · rename_i hlt
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+      exact ⟨rfl, by simp only [Bool.false_eq_true, false_iff, not_and]; exact fun _ hB => absurd hB hlt⟩
+  · rename_i hc
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact ⟨rfl, by simp only [Bool.false_eq_true, false_iff, not_and]; exact fun hA => absurd hA hc⟩
+
+/-- Whether the ACK check ends a fast recovery (`recovery_ended`): SACK blocks used, an
+advancing ACK, fast recovery running, and the ACK past its recovery point. -/
+def recoveryEnded (hasSack : Bool) (row : conn.Conn B E) (ack : U64) : Bool :=
+  hasSack && decide (row.incarnation.send.una < ack) &&
+    decide (row.incarnation.congestion.recovery = .Fast) &&
+    decide (row.incarnation.congestion.recover < ack)
+
+theorem recoveryEnded_iff (hasSack : Bool) (row : conn.Conn B E) (ack : U64) :
+    recoveryEnded hasSack row ack = true ↔ hasSack = true ∧ row.incarnation.send.una < ack ∧
+      row.incarnation.congestion.recovery = .Fast ∧ row.incarnation.congestion.recover < ack := by
+  unfold recoveryEnded
+  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
+/-- The ACK check's recovery-exit read always succeeds and passes the congestion state on. -/
+theorem recovery_ended_total (row : conn.Conn B E) (len : U8) (b1 : Bool) (ack : U64) :
+      (if (len > 0#u8) && b1 then
+        if row.incarnation.send.una < ack then do
+          let (r, b4) ←
+            match row.incarnation.congestion.recovery with
+            | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+            | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+            | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+          let b5 ← if b4 then ok (ack > row.incarnation.congestion.recover) else ok false
+          ok ({ row.incarnation.congestion with recovery := r }, b5)
+        else ok (row.incarnation.congestion, false)
+      else ok (row.incarnation.congestion, false)) =
+        ok (row.incarnation.congestion, recoveryEnded ((len > 0#u8) && b1) row ack) := by
+  have hex : ∃ p : congestion.Congestion × Bool,
+      (if (len > 0#u8) && b1 then
+        if row.incarnation.send.una < ack then do
+          let (r, b4) ←
+            match row.incarnation.congestion.recovery with
+            | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+            | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+            | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+          let b5 ← if b4 then ok (ack > row.incarnation.congestion.recover) else ok false
+          ok ({ row.incarnation.congestion with recovery := r }, b5)
+        else ok (row.incarnation.congestion, false)
+      else ok (row.incarnation.congestion, false)) = ok p := by
+    split
+    · split
+      · cases row.incarnation.congestion.recovery <;>
+          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true] <;>
+          exact ⟨_, rfl⟩
+      · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  obtain ⟨⟨cg, e⟩, hp⟩ := hex
+  obtain ⟨rfl, hiff⟩ := recovery_ended_read row len b1 ack cg e hp
+  have he : e = recoveryEnded ((len > 0#u8) && b1) row ack :=
+    Bool.eq_iff_iff.mpr (hiff.trans (recoveryEnded_iff _ row ack).symm)
+  rw [hp, he]
+
 /-- The ECN update on entry into SACK recovery. -/
 def sackEntryEcn (negotiated : conn.Ecn) (ecn : conn.EcnState) (next : U64) : conn.EcnState :=
   match negotiated with
@@ -2272,8 +2368,8 @@ theorem sack_entry_refresh (row : conn.Conn B E) (next : U64) :
     simp only [mode, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
       agree _ mode, sackEntryEcn]
 
-private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece : Bool)
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
+private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece ended : Bool)
+    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.enter_sack_recovery at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -2288,6 +2384,7 @@ private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece : Bool)
         split at h
         · rw [← ok_inj h]
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           simp only [uncurry_apply_pair] at h
@@ -2356,6 +2453,10 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
       split at eceRun
       · exact (handle_ece_ack_storage iR iM eR eM full _ _ eceRun).trans recordedStorage
       · rw [← ok_inj eceRun]; exact recordedStorage
+    obtain ⟨⟨cg, ended⟩, endedRun, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨rfl, -⟩ := recovery_ended_read eceRow _ _ _ _ _ endedRun
+    rw [conn_congestion_self] at h
     obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
     have advanceStorage : ackReceiveStorage full advanced = ackReceiveStorage full x :=
       (una_step_ack_storage iR iM eR eM full eceRow seg ack _ _ _ learned advanced advanceRun
@@ -2369,7 +2470,7 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
       split at enterRun
       · split at enterRun
         · split at enterRun
-          · exact (enter_sack_ack_storage iR iM eR eM full _ _ _ enterRun).trans advanceStorage
+          · exact (enter_sack_ack_storage iR iM eR eM full _ _ _ _ enterRun).trans advanceStorage
           · rw [← ok_inj enterRun]; exact advanceStorage
         · rw [← ok_inj enterRun]; exact advanceStorage
       · rw [← ok_inj enterRun]; exact advanceStorage

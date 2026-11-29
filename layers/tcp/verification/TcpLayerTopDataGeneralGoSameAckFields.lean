@@ -627,7 +627,7 @@ theorem after_ack_go_ecn {x d : conn.Conn B E}
 (`EcnEntry`): a row with no recovery moves to fast recovery and, with ECN on,
 owes CWR with `reduced_until` at SND.MAX (RFC 3168 section 6.1.2). -/
 theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
+    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
     (d = x ∨ EcnEntry x d) ∧ d.state = x.state := by
   unfold arrive.Conn.enter_sack_recovery at h
   obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
@@ -649,6 +649,7 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -790,7 +791,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
             ({ c with
                 incarnation.state := c.incarnation.state,
                 incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-                incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+                incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
             sack sack_len _ hsacked hlim
         rw [hrun] at hing
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
@@ -867,6 +868,10 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       intro hf
       simp only [hf, Bool.false_eq_true, ↓reduceIte] at h2
       exact (ok_inj h2).symm
+    obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
+    simp only [uncurry_apply_pair] at hgo
+    obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
+    rw [TcpLayerArrive.conn_congestion_self] at hgo
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
     have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
       rw [huna]

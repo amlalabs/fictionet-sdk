@@ -1268,7 +1268,7 @@ private abbrev SentTup (B E : Type) : Type :=
     conn.Opened × conn.Isn × U8 × conn.Answered ×
     U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
-    conn.SendCold × conn.RecvCold × conn.Cc × Bool × conn.Settings ×
+    conn.SendCold × conn.RecvCold × conn.Cc × Bool × Option conn.RecoveryExit × conn.Settings ×
     Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
     assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
 
@@ -1278,7 +1278,7 @@ private def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
     recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
     lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, settings,
+    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
     owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, _) =>
     { incarnation := {
@@ -1292,7 +1292,7 @@ private def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
         last_heard := lastHeard, keep_alive_from := keepAliveFrom, outstanding_since := outstandingSince,
         keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
         retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar },
-      settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
+      recovery_exit := recoveryExit, settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
       send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
 
 /-- The translated step of `output.Conn.sent` before final timer settlement. -/
@@ -1312,7 +1312,7 @@ private def sentTupStep {B E : Type}
           eM self5
       let (s3, b8, i35, r9, ka1, i36, i37, b9, i38, i39, i40, e1, i41, i42, a2,
         i43, i44, i45, i46, i47, i48, s4, r10, c2, t1, tc1, o2, i49, i50, a3,
-        i51, i52, i53, i54, i55, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, s5,
+        i51, i52, i53, i54, i55, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, rexB, s5,
         b11, b12, i56, b13, r11, i57, r12, rs1, r13, r14, r15, r16,
         timer_changed2) ←
         if plan.text > 0#u64
@@ -1388,7 +1388,7 @@ private def sentTupStep {B E : Type}
             self6.incarnation.karn, self6.incarnation.challenge,
             self6.incarnation.ecn, self6.incarnation.send_cold,
             self6.incarnation.recv_cold, self6.incarnation.cc,
-            self6.incarnation.tw_at_far, self6.settings, self6.owes,
+            self6.incarnation.tw_at_far, self6.recovery_exit, self6.settings, self6.owes,
             self6.changed, self6.now, self6.bound, self6.reset,
             self6.generation, self6.reports, self6.reopen, self6.sacked,
             self6.send_buffer, self6.recv_buffer, self6.early, b14)
@@ -1417,7 +1417,7 @@ private def sentTupStep {B E : Type}
             self5.incarnation.karn, self5.incarnation.challenge,
             self5.incarnation.ecn, self5.incarnation.send_cold,
             self5.incarnation.recv_cold, self5.incarnation.cc,
-            self5.incarnation.tw_at_far, self5.settings, self5.owes,
+            self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings, self5.owes,
             self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
@@ -1477,7 +1477,7 @@ private def sentTupStep {B E : Type}
       ok (s3, b8, i35, r9, ka1, i36, i37, b9, i38, i39, i40, e1, i41, i42, a2,
         i58, i44, i45, i46, i47, i48, s4, r10, c2, t1, tc1, o2,
         i49, i50, a3, i51, i52, i53, i54, i55, o3, rl2, kr1, cl1, es2, sc1,
-        rc1, c3, b10, s5, b11, b12, i56, b13, r11, i57, r12, rs1, r13, r14,
+        rc1, c3, b10, rexB, s5, b11, b12, i56, b13, r11, i57, r12, rs1, r13, r14,
         r15, r16, b14)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
@@ -1501,7 +1501,7 @@ private def sentTupStep {B E : Type}
         self5.incarnation.retrans, self5.incarnation.karn,
         self5.incarnation.challenge, self5.incarnation.ecn,
         self5.incarnation.send_cold, self5.incarnation.recv_cold,
-        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.settings,
+        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings,
         self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
         self5.generation, self5.reports, self5.reopen, self5.sacked,
         self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
@@ -3373,7 +3373,7 @@ private theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64
 private def sentTupChanged {B E : Type} : SentTup B E → Bool
   | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, changedTimer) => changedTimer
+    _, _, changedTimer) => changedTimer
 
 /-- The native send continuation after its text and retransmit step. -/
 private def sentAfterTuple {B E : Type}
@@ -3659,7 +3659,7 @@ private theorem sent_walk_prefix {B E : Type}
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
     recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
     lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, settings,
+    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
     owes, changed, rowNow, bound, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, changedTimer⟩
     unfold sentAfterTuple sentTupChanged

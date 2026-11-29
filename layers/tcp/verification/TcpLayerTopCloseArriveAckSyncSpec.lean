@@ -252,18 +252,19 @@ private theorem ack_duplicate_after_sack (before acked next : conn.Conn B E) (se
     exact capped duplicate guard previous
 
 private theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
-    (oldUna ack : U64) (hasSack ece : Bool)
+    (oldUna ack : U64) (hasSack ece ended : Bool)
     (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
     (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.congestion row.cc.cubic) :
     ∃ (cm : U8) (cg : congestion.Congestion) (cc : conn.Cc) (sc : conn.SendCold)
-      (resend : conn.Resend) (ecn : conn.EcnState),
+      (resend : conn.Resend) (ecn : conn.EcnState) (re : Option conn.RecoveryExit),
       let next := { row with
         incarnation.cold_mask := cm, incarnation.congestion := cg, incarnation.cc := cc,
-        incarnation.send_cold := sc, incarnation.resend := resend, incarnation.ecn := ecn }
+        incarnation.send_cold := sc, incarnation.resend := resend, incarnation.ecn := ecn,
+        recovery_exit := re }
       (if hasSack then
         if oldUna ≤ ack then
-          if ack ≤ row.send.max then arrive.Conn.enter_sack_recovery iR iM eR eM row ece else ok row
+          if ack ≤ row.send.max then arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended else ok row
         else ok row
        else ok row) = ok next ∧
       ColdMaskSound next ∧ CongestionWf cg cc.cubic ∧
@@ -278,7 +279,7 @@ private theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.
   by_cases active : hasSack = true ∧ oldUna ≤ ack ∧ ack ≤ row.send.max
   · obtain ⟨next, edge, _, run, frame, enabled, eceOwed, timerHold, wf, sound, deferred, repair,
       stopped, entered⟩ :=
-      enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
+      enter_sack_recovery_total iR iM eR eM lwE row ece ended mask board floor ceiling congestionOk
     have unchangedFast (fast : row.congestion.recovery = .Fast) : next = row := by
       apply stopped
       exact Or.inl (by rw [fast]; nofun)
@@ -303,13 +304,13 @@ private theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.
         exact m
     obtain ⟨urgent, urgentActive, path, bytesAt, bytes, offset⟩ := fields
     refine ⟨next.cold_mask, next.congestion, next.cc, next.send_cold, next.resend, next.ecn,
-      ?_, ?_, wf, deferred, ?_, enabled, eceOwed, timerHold, urgent, urgentActive, path, bytesAt,
+      next.recovery_exit, ?_, ?_, wf, deferred, ?_, enabled, eceOwed, timerHold, urgent, urgentActive, path, bytesAt,
       bytes, offset, repair, mssKept⟩
     · simpa only [active.1, active.2.1, active.2.2, ↓reduceIte, ← frame] using run
     · rw [← frame]; exact sound
     · rw [← frame]; exact unchangedFast
   · refine ⟨row.cold_mask, row.congestion, row.cc, row.send_cold, row.resend, row.ecn,
-      ?_, mask, congestionOk, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      row.recovery_exit, ?_, mask, congestionOk, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     by_cases enabled : hasSack = true
     · by_cases lower : oldUna ≤ ack
       · have upper : ¬ ack ≤ row.send.max := fun upper => active ⟨enabled, lower, upper⟩
@@ -330,13 +331,13 @@ def AckSackStageOutcome (lwE : PoolProofs.Lawful eR eM) (row next : conn.Conn B 
     next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val
 
 theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.Conn B E}
-    (oldUna ack : U64) (hasSack ece : Bool)
+    (oldUna ack : U64) (hasSack ece ended : Bool)
     (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
     (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.congestion row.cc.cubic)
     (run : (if hasSack then
       if oldUna ≤ ack then
-        if ack ≤ row.send.max then arrive.Conn.enter_sack_recovery iR iM eR eM row ece else ok row
+        if ack ≤ row.send.max then arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended else ok row
       else ok row
      else ok row) = ok next) :
     AckSackStageOutcome eR eM lwE row next oldUna ack hasSack := by
@@ -379,7 +380,9 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
         acked.congestion.recovery = prepared.congestion.recovery)) ∧
     (if hasSack then
       if before.send.una ≤ ack then
-        if ack ≤ acked.send.max then arrive.Conn.enter_sack_recovery iR iM eR eM acked ece
+        if ack ≤ acked.send.max then
+          arrive.Conn.enter_sack_recovery iR iM eR eM acked ece
+            (TcpLayerArrive.recoveryEnded hasSack prepared ack)
         else ok acked
       else ok acked
     else ok acked) = ok selected ∧
@@ -387,7 +390,8 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
     acked.send.una = (if before.send.una.val < ack.val then ack else before.send.una) ∧
     acked.send.max = before.send.max ∧
     row.congestion = selected.congestion ∧
-    (DuplicateAckEntry prepared seg ack ↔ DuplicateAckEntry before seg ack)
+    (DuplicateAckEntry prepared seg ack ↔ DuplicateAckEntry before seg ack) ∧
+    row.recovery_exit = selected.recovery_exit
 
 /-- A new-data ACK keeps the recovery point unless the SACK stage starts
 a loss episode. That entry requires an outstanding flight and sets its
@@ -429,7 +433,7 @@ theorem AckSackStage.nonadvancing_recovery
           before.send.una.val < before.send.max.val ∧ row.congestion.recovery = .Fast ∧
           row.congestion.recover.val + 1 = before.send.max.val))) := by
   obtain ⟨prepared, acked, selected, frame, _, preparedMax, _, duplicate, _, outcome, una,
-    max, congestion, sameEntry⟩ := stage
+    max, congestion, sameEntry, -⟩ := stage
   obtain ⟨duplicateOutcome, kept⟩ := duplicate notAdvancing
   by_cases first : DuplicateAckEntry before seg ack
   · obtain ⟨source, guard⟩ := sameEntry.mpr first
@@ -495,7 +499,7 @@ private theorem ack_stage_spec
     (h2_wake : tm2.wake.val = min tm2.retransmit.val
         (min tm2.ack.val (min tm2.time_wait.val (min tm2.persist.val tm2.idle.val))) ∨
       tm2 = c.timers) :
-    let c0 : conn.Conn B E := { c with incarnation.send := { c.send with max_window := mw' } }
+    let c0 : conn.Conn B E := { c with incarnation.send := { c.send with max_window := mw' }, recovery_exit := none }
     let self1 : conn.Conn B E := { c0 with
       sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1 }
     let self2 : conn.Conn B E := { self1 with
@@ -953,7 +957,7 @@ private theorem accept_ack_stage_core
         ∃ (mw : U64) (before : conn.Conn B E),
           mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
           (do
-            let initialRow := { c with incarnation.send := { c.send with max_window := mw } }
+            let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do
@@ -1103,7 +1107,7 @@ private theorem accept_ack_stage_core
           (((sack_len > 0#u8) && (match c.agreed.sack with | .Off => false | .On => true)) = true ∧
             ∃ (learned : Bool) (c1 : conn.Conn B E),
               arrive.Conn.ingest_sack_blocks iR iM eR eM
-                ({ c with incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+                ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
                 sack sack_len ((ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64)) =
                 ok (learned, c1) ∧ sk1 = c1.sacked)) ∧
         (¬ c.send.una.val < ack.val → r.sacked = sk1) ∧
@@ -1131,7 +1135,7 @@ private theorem accept_ack_stage_core
       · rename_i h; have : c.send.max_window.val < offered.val := h; omega
       · rename_i h; have : ¬ (c.send.max_window.val < offered.val) := h; omega
     -- Step 1: SACK ingestion
-    let c0 : conn.Conn B E := { c with incarnation.send := { c.send with max_window := mw' } }
+    let c0 : conn.Conn B E := { c with incarnation.send := { c.send with max_window := mw' }, recovery_exit := none }
     have hcms0 : ColdMaskSound c0 :=
       coldMaskSound_of_window_nz hcms rfl rfl rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl rfl
     set sack_on : Bool := match c.agreed.sack with | .Off => false | .On => true
@@ -1231,14 +1235,17 @@ private theorem accept_ack_stage_core
       rw [h3_una]
       split <;> rename_i branch <;> omega
     have ackedCeiling : acked.send.max.val ≤ seq.LIMIT.val := by rw [h3_max]; exact hmax_lim
-    obtain ⟨cm3, cg3, cc3, sc3, resend3, ecn3, recoveryRun, h3_cms, h3_wf, recoveryDeferred,
+    have endedRun := TcpLayerArrive.recovery_ended_total self2 sack_len sack_on ack
+    set ended3 := TcpLayerArrive.recoveryEnded ((sack_len > 0#u8) && sack_on) self2 ack
+    obtain ⟨cm3, cg3, cc3, sc3, resend3, ecn3, re3, recoveryRun, h3_cms, h3_wf, recoveryDeferred,
       recoveryKept, keptEnabled, keptEceOwed, keptTimerHold,
       keptUrgent, keptActive, keptPath, keptBytesAt, keptBytes, keptOffset, sackRepair, sackMss⟩ :=
       ack_sack_stage_spec iR iM eR eM lwE acked self2.send.una ack
-        ((sack_len > 0#u8) && sack_on) ece_on ackedMask h3_sk ackedFloor ackedCeiling ackedCongestion
+        ((sack_len > 0#u8) && sack_on) ece_on ended3 ackedMask h3_sk ackedFloor ackedCeiling ackedCongestion
     let self3 := { acked with
       incarnation.cold_mask := cm3, incarnation.congestion := cg3, incarnation.cc := cc3,
-      incarnation.send_cold := sc3, incarnation.resend := resend3, incarnation.ecn := ecn3 }
+      incarnation.send_cold := sc3, incarnation.resend := resend3, incarnation.ecn := ecn3,
+      recovery_exit := re3 }
     have h3_def := recoveryDeferred.trans ackedDeferred
     have h3_scu := keptUrgent.trans ackedUrgent
     have h3_scpm := keptPath.trans ackedPath
@@ -1542,6 +1549,9 @@ private theorem accept_ack_stage_core
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok self2)).trans ?_
       · exact hs2_ok
       rw [bind_ok]
+      refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (self2.incarnation.congestion, ended3))).trans ?_
+      · exact endedRun
+      simp only [bind_ok, uncurry_apply_pair, TcpLayerArrive.conn_congestion_self]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok acked)).trans ?_
       · dsimp only [ece_on] at hs3_ok
         simpa only [arrive_has_spec, bind_ok] using hs3_ok
@@ -1824,9 +1834,9 @@ private theorem accept_ack_stage_core
       exact ⟨run, recover.trans h2_frame.2.1, stall⟩
     have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack_len := by
       refine ⟨self2, acked, self3, h2_frame, rfl, rfl, nativeAdvance, ackedDuplicate, recoveryRun,
-        ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ ackedMask h3_sk
+        ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun,
-        h3_una, h3_max, rfl, ?_⟩
+        h3_una, h3_max, rfl, ?_, rfl⟩
       have source : duplicateAckTest self2 seg ack = duplicateAckTest c seg ack := rfl
       have windowSeen : self2.incarnation.has_rx_ack_window = c.incarnation.has_rx_ack_window := rfl
       have window : self2.incarnation.last_rx_ack_window = c.incarnation.last_rx_ack_window := rfl
@@ -2068,7 +2078,7 @@ private theorem accept_ack_sync_detail_spec
         ∃ (mw : U64) (before : conn.Conn B E),
           mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
           (do
-            let initialRow := { c with incarnation.send := { c.send with max_window := mw } }
+            let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do
@@ -3584,7 +3594,7 @@ theorem arrive_ack_with_sync_total_detail_spec
         ∃ (mw : U64) (before : conn.Conn B E),
           mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
           (do
-            let initialRow := { c with incarnation.send := { c.send with max_window := mw } }
+            let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do
@@ -4208,7 +4218,7 @@ theorem accept_ack_stage_detail_spec
         ∃ (mw : U64) (before : conn.Conn B E),
           mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
           (do
-            let initialRow := { c with incarnation.send := { c.send with max_window := mw } }
+            let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do
@@ -4326,7 +4336,7 @@ theorem arrive_ack_with_stage_detail_spec
         ∃ (mw : U64) (before : conn.Conn B E),
           mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
           (do
-            let initialRow := { c with incarnation.send := { c.send with max_window := mw } }
+            let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do
@@ -4794,7 +4804,7 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
           (((sack_len > 0#u8) && (match x.agreed.sack with | .Off => false | .On => true)) = true ∧
             ∃ (learned : Bool) (c1 : conn.Conn B E),
               arrive.Conn.ingest_sack_blocks iR iM eR eM
-                ({ x with incarnation.send := { x.send with max_window := mw } } : conn.Conn B E)
+                ({ x with incarnation.send := { x.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
                 sack sack_len ((ack = x.send.una) && (x.congestion.duplicate_acks < 2#u64)) =
                 ok (learned, c1) ∧ sk1 = c1.sacked)) ∧
         (¬ x.send.una.val < ack.val → r.sacked = sk1) ∧
@@ -4832,7 +4842,7 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
   refine ⟨fun held => hold.trans (mono held),
     fun zero => sameProbe.trans (probe (sameWindow.symm.trans zero)), ?_, fun notAdv => ?_,
     fun adv full free => ?_,
-    ⟨{ x with incarnation.send := { x.send with max_window := mw } }, sk1, sacked, una, smax,
+    ⟨{ x with incarnation.send := { x.send with max_window := mw }, recovery_exit := none }, sk1, sacked, una, smax,
       ?_, fun notAdv => sameSack.trans (keep notAdv), fun adv => ?_⟩⟩
   · rcases sameState with same | ⟨at', sent, above⟩
     · exact Or.inl (same.trans (rstate.trans xstate))

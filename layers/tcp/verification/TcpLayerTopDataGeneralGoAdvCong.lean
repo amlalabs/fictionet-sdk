@@ -561,7 +561,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
           ({ c with
             incarnation.state := conn.State.Established,
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
@@ -580,6 +580,10 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
   simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h2
   have hs2 := ok_inj h2
   subst hs2
+  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
+  simp only [uncurry_apply_pair] at hgo
+  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
+  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self1.incarnation.send.una < ack) && (ack <= self1.incarnation.send.max)) = true := by
     rw [show self1.incarnation.send.una = c.send.una from s1Una,
