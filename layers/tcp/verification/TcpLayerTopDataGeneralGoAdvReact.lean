@@ -281,7 +281,7 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -290,7 +290,7 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -347,7 +347,7 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -356,7 +356,7 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -419,7 +419,7 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -428,7 +428,7 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -597,7 +597,7 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -606,7 +606,7 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -697,7 +697,7 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -706,7 +706,7 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -783,7 +783,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -792,7 +792,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -984,7 +984,7 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
-      hx.2.2.2.2.2 hseg hurgp rfl hx.2.2.2.2.1 rfl hncl
+      hx.2.2.2.2.2 hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl hncl
   have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
     constructor <;> intro impossible <;> cases impossible

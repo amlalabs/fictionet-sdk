@@ -236,6 +236,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
     (hnest : established a (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hnest' : established a (proj tr ++ [.received x]) = false)
+    (hnfin : ourFinSeq (proj tr) = none)
     (hsyn_req :
       (phase a (proj tr) = .start → x.d.action = .process →
         listening tr = true ∨ (reopened = true ∧ tr.all Entry.setting = true) ∨
@@ -603,7 +604,10 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
         obtain ⟨k, tk, n, hik, hkre, hk, hn⟩ := hNoUrg i x0 m0 hi hact hest hfin uOff huo hcu hup
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, n, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hn⟩
-      · rw [htk_tr, hnest'] at hest; cases hest
+      · rw [htk_tr] at hest
+        have hb := phase_synchronized_beq_of_no_fin (a := a) (tr := proj tr ++ [.received x0])
+          (by simpa [ourFinSeq, txs, List.filterMap_append, Event.tx?] using hnfin)
+        rw [hest, hnest'] at hb; exact absurd hb (by decide)
     -- SendUrgentOk
     · exact htriv_suf hSendUrg (fun _ => trivial) (fun _ => trivial)
     -- WindowUpdateBackedOk
@@ -1077,7 +1081,10 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
         obtain ⟨k, tk, n, hik, hkre, hk, hn⟩ := hNoUrg i x0 m0 hi hact hest hfin uOff huo hcu hup
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, n, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hn⟩
-      · rw [htk_tr, hnest'] at hest; cases hest
+      · rw [htk_tr] at hest
+        have hb := phase_synchronized_beq_of_no_fin (a := a) (tr := proj tr ++ [.received x0])
+          (by simpa [ourFinSeq, txs, List.filterMap_append, Event.tx?] using hnfin)
+        rw [hest, hnest'] at hb; exact absurd hb (by decide)
     -- 4. icmp
     · intro i ti ie' hi hsoft hinf hron
       have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.1 ti ie')
@@ -1177,6 +1184,7 @@ theorem endpointTraceUntimed_preEst_rx_stayLive
     (hnest : established a (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hnest' : established a (proj tr ++ [.received x]) = false)
+    (hnfin : ourFinSeq (proj tr) = none)
     (hsyn_req :
       (phase a (proj tr) = .start → x.d.action = .process →
         listening tr = true ∨ (reopened = true ∧ tr.all Entry.setting = true) ∨
@@ -1196,7 +1204,7 @@ theorem endpointTraceUntimed_preEst_rx_stayLive
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened :=
   endpointTraceUntimed_and_noPending_preEst_rx cfgOf secret net tolPpm cfg a tr reopened x m .stayLive
-    htr hno hchallenge ht hnest hntw hnest' hsyn_req hts_start hnab huna hno_adv hloc hrr
+    htr hno hchallenge ht hnest hntw hnest' hnfin hsyn_req hts_start hnab huna hno_adv hloc hrr
     ⟨(fun h => by cases h), fun _ => hnrst⟩ hvalid'
 
 theorem endpointTraceUntimed_preEst_rx_resetClose
@@ -1210,6 +1218,7 @@ theorem endpointTraceUntimed_preEst_rx_resetClose
     (hnest : established a (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hnest' : established a (proj tr ++ [.received x]) = false)
+    (hnfin : ourFinSeq (proj tr) = none)
     (_hphase_ns : phase a (proj tr) ≠ .start)
     (hnab : tr.any Entry.abortCall = false)
     (huna : (sndState a (proj tr ++ [.received x])).una = (sndState a (proj tr)).una)
@@ -1228,7 +1237,7 @@ theorem endpointTraceUntimed_preEst_rx_resetClose
     RetransmittedOnExpiry a tr' ∧
     ActiveOpenSentOk net a tr' := by
   have hpair := endpointTraceUntimed_and_noPending_preEst_rx cfgOf secret net tolPpm cfg a tr reopened x m .resetClose
-    htr hno hchallenge ht hnest hntw hnest'
+    htr hno hchallenge ht hnest hntw hnest' hnfin
     ⟨fun _ hp => (by rw [hact] at hp; cases hp), fun _ _ hp => (by rw [hact] at hp; cases hp)⟩
     (fun _ _ hr => by rw [hact] at hr; cases hr)
     hnab huna hno_adv hloc hrr
@@ -1256,6 +1265,7 @@ theorem endpointTraceUntimed_preEst_rx_toListen
     (hnest : established a (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hnest' : established a (proj tr ++ [.received x]) = false)
+    (hnfin : ourFinSeq (proj tr) = none)
     (_hphase_ns : phase a (proj tr) ≠ .start)
     (hnab : tr.any Entry.abortCall = false)
     (huna : (sndState a (proj tr ++ [.received x])).una = (sndState a (proj tr)).una)
@@ -1274,7 +1284,7 @@ theorem endpointTraceUntimed_preEst_rx_toListen
     RetransmittedOnExpiry a tr' ∧
     ActiveOpenSentOk net a tr' := by
   have hpair := endpointTraceUntimed_and_noPending_preEst_rx cfgOf secret net tolPpm cfg a tr reopened x m .toListen
-    htr hno hchallenge ht hnest hntw hnest'
+    htr hno hchallenge ht hnest hntw hnest' hnfin
     ⟨fun _ hp => (by rw [hact] at hp; cases hp), fun _ _ hp => (by rw [hact] at hp; cases hp)⟩
     (fun _ _ hr => by rw [hact] at hr; cases hr)
     hnab huna hno_adv hloc hrr

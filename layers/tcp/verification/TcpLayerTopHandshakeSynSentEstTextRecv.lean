@@ -625,7 +625,8 @@ theorem rcvUpOffset_synText_urg {a' : Agreed} {p : List Event} {x : Rx} (hnp : N
   unfold rcvUpOffset
   rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons,
     List.foldl_nil, TcpLayerTopHandshakeSynSentEstKept.foldl_keep _ _ (withPrefix p)]
-  · simp only [hact, beq_self_eq_true, hest, hpf, Option.isNone_none, Bool.and_self, ↓reduceIte]
+  · simp only [hact, beq_self_eq_true, phase_synchronized_of_established hest, hpf, Option.isNone_none,
+      Bool.and_self, ↓reduceIte]
     unfold rxUrgentOffset rxUrgent
     simp only [hurg, ↓reduceIte, hph, beq_self_eq_true, hrd, Nat.zero_add]
     by_cases h0 : x.seg.header.urgent.toNat = 0
