@@ -865,7 +865,7 @@ theorem lro_none_of_listenClean {M : Type} {bound : conn.Bound} (a : Agreed)
   | append_singleton rest e ih =>
     have allowed := clean e (by simp)
     rw [TcpLayerTopInv.lro_snoc_other a rest e
-      (by cases e <;> first | trivial | exact False.elim allowed)]
+      (by cases e <;> trivial)]
     exact ih (fun x hx => clean x (by simp [hx]))
 
 theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}

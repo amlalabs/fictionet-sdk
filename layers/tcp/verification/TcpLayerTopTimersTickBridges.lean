@@ -1891,7 +1891,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           by rw [hproto']; exact e4, by rw [hproto']; exact e5, by rw [hproto']; exact e6,
           (fun _ => hred_true), ?_,
           TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm)) e11.1
-            (rmi_ecn_hold_clear_expired_markerCovers hrm hft huna_eq hhold)⟩
+            (rmi_ecn_hold_clear_expired_markerCovers (row := row) hrm hft huna_eq hhold)⟩
         intro _ tr i x m hi _ _ _ _ _ _ _ hno_te
         dsimp only [tr] at hi hno_te
         have hilt : i < (entries inc.log).length := by
