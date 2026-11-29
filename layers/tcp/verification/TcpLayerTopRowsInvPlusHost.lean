@@ -5411,6 +5411,10 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; exact fun e => nomatch e)
     case cwnd_le_largest =>
       exact TcpLayerTopRowReads.cwndLeLargest_of_le hr'_cwL hr'_ssL
+    case syn_sent_timeout =>
+      -- the opened row starts outside recovery
+      exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_not_timeout (by
+        change row'.congestion.recovery ≠ .Timeout; rw [hr'_recovery]; exact fun e => nomatch e)
     case iss_guard =>
       exact TcpLayerTopRowReads.issGuard_of_wide
         (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF]) hr'_wide

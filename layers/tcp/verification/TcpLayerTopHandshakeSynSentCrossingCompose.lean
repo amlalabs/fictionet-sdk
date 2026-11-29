@@ -56,21 +56,46 @@ namespace TcpLayerTopHandshakeSynSentCrossingCompose
 
 /-! ## The native row -/
 
-set_option warningAsError false in
-/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across the crossing SYN
-(SYN-SENT -> SYN-RECEIVED, `agree`). The hold and the marker are kept (`ecnState`), the SYN-SENT
-row holds no hold (`SynSentFresh.hold_clear`); `agree` opens the window at `initialWindow v` with
-`v ≠ 0` (`positive`), above one SMSS, or at one SMSS after a SYN RTO, whose marker is SND.MAX.
-NEEDS the window facts (`crossing_congestion_opened` gives only `cwnd <= initialWindow mss`;
-strengthen it to `recovery ≠ Timeout → cwnd = initialWindow mss` with `0 < mss`, and for the
-Timeout case the SYN-SENT clause's marker): false as stated. Witness: tests/falsify_rest.rs
-`iss_guard` (crossing SYNs, SYN-RECEIVED at SND.UNA = ISS). -/
+/-- `RowReads.iss_guard` across the crossing SYN (SYN-SENT -> SYN-RECEIVED, `agree`). The hold
+and the marker are kept (`ecnState`), as are SND.UNA, the ISS and the data end; the SYN-SENT row
+holds no hold (`SynSentFresh.hold_clear`). `win`: a crossing window of at most one SMSS comes
+from a SYN-SENT window of at most one SMSS (`agree` opens at `initialWindow v`, above one SMSS
+for `v ≠ 0`, unless the SYN was resent, and then the SYN-SENT row was at one SMSS by
+`RowReads.syn_sent_timeout`), whose guard gives the marker. -/
 theorem issGuard_of_crossing {B E : Type} {row after : conn.Conn B E}
     (old : TcpLayerTopRowReads.IssGuard row) (clear : row.ecn.timer_hold = false)
     (hold : after.ecn.timer_hold = row.ecn.timer_hold)
-    (red : after.ecn.reduced_until = row.ecn.reduced_until) :
+    (red : after.ecn.reduced_until = row.ecn.reduced_until)
+    (st : row.state = .SynSent)
+    (una : after.send.una = row.send.una) (iss : after.send.iss = row.send.iss)
+    (dataEnd : TcpLayerTier1.eceDataEnd after.send = TcpLayerTier1.eceDataEnd row.send)
+    (win : row.send.una = row.send.iss → after.congestion.cwnd.val ≤ after.congestion.mss.val →
+      row.congestion.cwnd.val ≤ row.congestion.mss.val) :
     TcpLayerTopRowReads.IssGuard after := by
-  sorry
+  intro _ hu
+  rw [una, iss] at hu
+  obtain ⟨_, h2⟩ := old (Or.inl st) hu
+  refine ⟨by rw [hold]; exact clear, fun hc => ?_⟩
+  rw [dataEnd, red]
+  exact h2 (win hu hc)
+
+/-- The crossing window: at most one SMSS only after a SYN RTO, from a SYN-SENT window of
+at most one SMSS (`RowReads.syn_sent_timeout`); otherwise `initialWindow v` with `v ≠ 0`,
+above one SMSS. -/
+theorem crossing_win {B E : Type} {row after : conn.Conn B E}
+    (old : TcpLayerTopRowReads.SynSentTimeoutCwnd row) (st : row.state = .SynSent)
+    (hu : row.send.una = row.send.iss)
+    (mssPos : 0 < after.congestion.mss.val)
+    (iw : row.congestion.recovery ≠ .Timeout →
+      after.congestion.cwnd.val = initialWindow after.congestion.mss.val) :
+    after.congestion.cwnd.val ≤ after.congestion.mss.val →
+      row.congestion.cwnd.val ≤ row.congestion.mss.val := by
+  intro hc
+  by_cases hto : row.congestion.recovery = .Timeout
+  · exact old st hto hu
+  · rw [iw hto] at hc
+    have := TcpLayerTopRowReads.lt_initialWindow mssPos
+    omega
 
 /-- **The crossing row's congestion state.** `agree` opens it with the send MSS and
 at most the initial window (RFC 5681 section 3.1). When the SYN-SENT row's
@@ -96,7 +121,9 @@ theorem crossing_congestion_opened {B E : Type}
       (c.incarnation.state = .SynSent → c.incarnation.congestion.recovery = .Timeout →
         after.congestion.cwnd.val ≤ after.congestion.mss.val) ∧
       (after.congestion.repair = .Sack → after.agreed.sack = .On) ∧
-      after.congestion.ssthresh.val = 65535 * 2 ^ 14 ∧ after.congestion.mss.val ≤ 1460 := by
+      after.congestion.ssthresh.val = 65535 * 2 ^ 14 ∧ after.congestion.mss.val ≤ 1460 ∧
+      (c.incarnation.congestion.recovery ≠ .Timeout →
+        after.congestion.cwnd.val = initialWindow after.congestion.mss.val) := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       c mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift
@@ -120,7 +147,8 @@ theorem crossing_congestion_opened {B E : Type}
   obtain rfl := ok_inj ha
   have repair := TcpLayerTopHandshakeConnOps.agree_repair_sack_sync bR bM eR eM hshift hagree
   refine ⟨?_, ?_, hcw.1, fun hst hto => hcw.2.1 (hst1.trans hst)
-    ((congrArg (·.recovery) hcg1).trans hto), ?_, ?_, ?_⟩
+    ((congrArg (·.recovery) hcg1).trans hto), ?_, ?_, ?_,
+    fun hto => hcw.2.2 (fun h => hto ((congrArg (·.recovery) hcg1).symm.trans h.2))⟩
   · show c2.incarnation.congestion.mss =
       (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true then
         ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else
@@ -304,6 +332,58 @@ theorem crossing_more_native {B E : Type}
     rw [ask, hc2]
 
 #print axioms crossing_more_native
+
+/-- **`RowReads.iss_guard` of the crossing row.** From the SYN-SENT row's reads: the crossing
+keeps the hold, the marker, SND.UNA, the ISS, SND.MAX and the FIN (`crossing_hrow`,
+`arrive_syn_sent_crossing_facts`), opens the window at `initialWindow v` with `v ≠ 0`, or at
+one SMSS after a SYN RTO (`crossing_congestion_opened`), and `v` is the send MSS
+(`crossing_more_native`, `send_mss_for_val`). -/
+theorem crossing_issGuard {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {inc : Inc Msg} (row : conn.Conn B E) (clock : U64) (oldClock : row.now.val ≤ clock.val)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14)
+    (hst : row.incarnation.state = .SynSent) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after))
+    (old : TcpLayerTopRowReads.RowReads row inc) :
+    TcpLayerTopRowReads.IssGuard after := by
+  obtain ⟨after', nativeRun, -, -, -, -, -, -, -, -, -, iss, una, maxRead, finRead, -⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
+      { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
+      positive hshift
+  rw [harr] at nativeRun
+  obtain rfl := (Prod.mk.inj (ok_inj nativeRun)).2
+  have kept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow bR bM eR eM row clock
+    oldClock mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift after harr
+  have ece : Part.Same .ecnState row after := kept .ecnState (by decide)
+  simp only [Part.Same] at ece
+  have opened := crossing_congestion_opened bR bM eR eM { row with now := clock } mss ws
+    sack_perm seg bytes shift v noAck noRst synSet room positive hshift after harr
+  obtain ⟨-, -, smss, -⟩ := crossing_more_native bR bM eR eM row clock mss ws sack_perm seg bytes
+    shift v noAck noRst synSet room positive hshift hst after harr
+  have hv := TcpLayerTier1.send_mss_for_val bR bM eR eM _ _ _ v room
+  have hv0 : v.val ≠ 0 := fun h => positive (UScalar.eq_of_val_eq (by rw [h]; rfl))
+  have mssPos : 0 < after.congestion.mss.val := by
+    rw [opened.1]
+    change 0 < after.incarnation.agreed.send_mss.val
+    rw [smss]
+    rw [hv] at hv0
+    exact Nat.pos_of_ne_zero hv0
+  have st : row.state = .SynSent := hst
+  exact issGuard_of_crossing old.iss_guard (old.syn_sent st).hold_clear ece.2.2.2 ece.2.2.1 st
+    una iss (TcpLayerTier1.eceDataEnd_congr finRead maxRead)
+    (fun hu => crossing_win old.syn_sent_timeout st hu mssPos opened.2.2.2.2.2.2.2)
+
+#print axioms crossing_issGuard
 
 /-! ## The log -/
 
@@ -1336,15 +1416,15 @@ theorem selected_crossing_row_reads {B E : Type}
   case fin_past_iss =>
     exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss maxRead
   case iss_guard =>
-    have ece' : TcpLayerTopFrame.Part.Same .ecnState row after := kept .ecnState (by decide)
-    simp only [TcpLayerTopFrame.Part.Same] at ece'
-    exact issGuard_of_crossing old.iss_guard fresh.hold_clear ece'.2.2.2 ece'.2.2.1
+    exact crossing_issGuard bR bM eR eM row clock oldClock decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
+      v noAck noRst synSet room positive shiftBound state after run old
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
   case cwnd_le_largest =>
     exact TcpLayerTopRowReads.cwndLeLargest_of_iw opened.2.2.1
-      (Nat.le_trans opened.2.2.2.2.2.2 (by decide))
+      (Nat.le_trans opened.2.2.2.2.2.2.1 (by decide))
       (by rw [opened.2.2.2.2.2.1]; decide)
   case ka_off_probes =>
     intro _ off

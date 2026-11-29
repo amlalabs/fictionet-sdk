@@ -1753,6 +1753,17 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
     case iss_guard =>
       exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle hcpos
+    case syn_sent_timeout =>
+      -- at SND.UNA = ISS a window of one SMSS stays at one (lowered) SMSS (`PathMtuWindow`)
+      intro st hr hu
+      have st0 : row.state = .SynSent := by rw [hshape] at st; exact st
+      have hr0 : row.congestion.recovery = .Timeout := by rw [hshape] at hr; exact hr
+      have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
+      have h0 := reads.syn_sent_timeout st0 hr0 hu0
+      have cap := hwin.synRecv_cap hcmle (Or.inr hu0)
+        (Nat.le_trans h0 (TcpLayerTopRowReads.le_initialWindow _))
+      subst hshape
+      exact cap.2 h0
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)

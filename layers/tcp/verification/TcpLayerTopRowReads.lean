@@ -457,6 +457,16 @@ def CwndLeLargest {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state →
     row.congestion.cwnd.val ≤ 1073725440 ∧ row.congestion.ssthresh.val ≤ 1073725440
 
+/-- In SYN-SENT a retransmission timeout of our SYN leaves cwnd at most one SMSS
+(RFC 5681 section 3.1: "if the SYN or SYN/ACK is lost, the initial window used by
+a sender after a correctly transmitted SYN MUST be one segment"): `timeout` and
+`cubic_timeout` (congestion.rs) set cwnd := mss and recovery := Timeout, and in
+SYN-SENT no ACK grows cwnd. Stated at SND.UNA = ISS, where `IssGuard` reads it and where a
+path MTU cut keeps a window of one SMSS (`PathMtuWindow`). -/
+def SynSentTimeoutCwnd {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynSent → row.congestion.recovery = .Timeout → row.send.una = row.send.iss →
+    row.congestion.cwnd.val ≤ row.congestion.mss.val
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -504,6 +514,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   cwnd_le_largest : CwndLeLargest row
   iss_guard : IssGuard row
   isn_due_passive : IsnDuePassive row
+  syn_sent_timeout : SynSentTimeoutCwnd row
 
 section
 variable {Bf Rn : Type}
@@ -555,6 +566,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   cwnd_le_largest four := absurd four h
   iss_guard st := absurd (show HasFourTuple row.state by
     rcases st with st | st | st | st <;> rw [st] <;> trivial) h
+  syn_sent_timeout st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1556,6 +1568,38 @@ theorem fastUnaLe_of_synRecv {row : conn.Conn Bf Rn} (h : SynRecvFresh row)
     (st : row.state = .SynReceived) : FastUnaLe row :=
   fastUnaLe_of_not_fast (h st).not_fast
 
+/-! ## `syn_sent_timeout` -/
+
+/-- A row outside SYN-SENT. -/
+theorem synSentTimeoutCwnd_of_not {row : conn.Conn Bf Rn} (h : row.state ≠ .SynSent) :
+    SynSentTimeoutCwnd row :=
+  fun st => absurd st h
+
+/-- A row not in timeout recovery. -/
+theorem synSentTimeoutCwnd_of_not_timeout {row : conn.Conn Bf Rn}
+    (h : row.congestion.recovery ≠ .Timeout) : SynSentTimeoutCwnd row :=
+  fun _ hr _ => absurd hr h
+
+/-- A row past its ISS. -/
+theorem synSentTimeoutCwnd_of_past {row : conn.Conn Bf Rn} (h : row.send.una ≠ row.send.iss) :
+    SynSentTimeoutCwnd row :=
+  fun _ _ hu => absurd hu h
+
+/-- A row with cwnd at most one SMSS. -/
+theorem synSentTimeoutCwnd_of_le {row : conn.Conn Bf Rn}
+    (h : row.congestion.cwnd.val ≤ row.congestion.mss.val) : SynSentTimeoutCwnd row :=
+  fun _ _ _ => h
+
+/-- A step that keeps the state, the congestion state, SND.UNA and the ISS. -/
+theorem synSentTimeoutCwnd_of_same {row row' : conn.Conn Bf Rn} (old : SynSentTimeoutCwnd row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
+    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss) :
+    SynSentTimeoutCwnd row' := by
+  intro st hr hu
+  rw [cong] at hr ⊢
+  rw [una, iss] at hu
+  exact old (state ▸ st) hr hu
+
 /-! ## `cwnd_le_largest` -/
 
 /-- A row with cwnd and ssthresh within the largest window. -/
@@ -2533,3 +2577,8 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.closingNoText_of_mono
 #print axioms TcpLayerTopRowReads.closingNoText_of_same
 #print axioms TcpLayerTopRowReads.closingNoText_of_arrive
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_not
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_not_timeout
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_past
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_le
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_same
