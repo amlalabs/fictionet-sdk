@@ -458,6 +458,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     states_rest
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_same oldReads.fin_past_iss (fun _ => fourC) (by rw [hsendA]) hissA hmaxA
+    case fast_recover_lt_ru =>
+      exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast (by rw [hrecA]; intro e; cases e)
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by rw [hrecA]; intro e; cases e)
     case cwnd_le_largest =>

@@ -5090,6 +5090,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       subst ha_shape
       exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
         fun hl => cap.2 (hl0 hl)⟩
+    case fast_recover_lt_ru =>
+      have o := hrd0.fast_recover_lt_ru
+      rw [ha_shape]; exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept o rfl rfl rfl rfl rfl
     case fast_una_le =>
       have o := hrd0.fast_una_le
       rw [ha_shape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl

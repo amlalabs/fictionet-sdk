@@ -59,7 +59,7 @@ inductive Clause where
   | awaited_fresh | synrecv_max | awaited_open | awaited_quiet | syn_unseen
   | synack_head | shift_off | closing_no_text | synack_ack | seat_reads
   | syn_recv_fresh | rto_armed | syn_recv_lost | fw1_syn_cong | recv_fin_state | fin_past_iss | fast_una_le
-  | cwnd_le_largest | iss_guard | isn_due_passive
+  | cwnd_le_largest | iss_guard | isn_due_passive | fast_recover_lt_ru
   deriving DecidableEq, Repr
 
 section
@@ -116,6 +116,7 @@ def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .cwnd_le_largest => CwndLeLargest row
   | .iss_guard => IssGuard row
   | .isn_due_passive => IsnDuePassive row
+  | .fast_recover_lt_ru => FastRecoverLtRu row
 
 /-- `RowReads` holds exactly when every clause holds. -/
 theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
@@ -129,7 +130,7 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h.awaited_fresh, h.synrecv_max, h.awaited_open, h.awaited_quiet, h.syn_unseen,
       h.synack_head, h.shift_off, h.closing_no_text, h.synack_ack, h.seat_reads,
       h.syn_recv_fresh, h.rto_armed, h.syn_recv_lost, h.fw1_syn_cong, h.recv_fin_state,
-      h.fin_past_iss, h.fast_una_le, h.cwnd_le_largest, h.iss_guard, h.isn_due_passive]
+      h.fin_past_iss, h.fast_una_le, h.cwnd_le_largest, h.iss_guard, h.isn_due_passive, h.fast_recover_lt_ru]
   · intro h
     exact ⟨h .ka_off_probes, h .tw_probes_zero, h .ecn_off_quiet, h .ecn_may_mark,
       h .tw_no_handoff, h .challenge_sync, h .syn_sent, h .probe_sync, h .crossing_taken,
@@ -138,7 +139,7 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h .awaited_quiet, h .syn_unseen, h .synack_head, h .shift_off, h .closing_no_text,
       h .synack_ack, h .seat_reads, h .syn_recv_fresh, h .rto_armed, h .syn_recv_lost,
       h .fw1_syn_cong, h .recv_fin_state, h .fin_past_iss, h .fast_una_le, h .cwnd_le_largest,
-      h .iss_guard, h .isn_due_passive⟩
+      h .iss_guard, h .isn_due_passive, h .fast_recover_lt_ru⟩
 
 /-- A clause of the row reads. -/
 theorem RowReads.clause {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowReads row inc)
@@ -218,6 +219,7 @@ def Clause.rowReads : Clause → List Part
   | .cwnd_le_largest => [.state, .congestion]
   | .iss_guard => [.state, .sendUna, .sendIss, .congestion, .sendMax, .sendFin]
   | .isn_due_passive => [.state, .sendMax, .sendIss, .opened, .reopenFromTw]
+  | .fast_recover_lt_ru => [.state, .agreed, .congestion]
 
 /-- The `XPart`s clause `c` reads. -/
 def Clause.xReads : Clause → List XPart
@@ -230,6 +232,7 @@ def Clause.xReads : Clause → List XPart
   | .isn_due_passive => [.isn]
   | .rto_armed => [.ecnHold]
   | .iss_guard => [.ecnHold, .reducedUntil]
+  | .fast_recover_lt_ru => [.reducedUntil]
   | _ => []
 
 /-! ## What each clause reads of the log -/
@@ -713,6 +716,9 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     exact isnDuePassive_of_same h (hs .state (by decide)) (hs .sendMax (by decide))
       (hs .sendIss (by decide)) (hx .isn (by decide)) (hs .opened (by decide))
       (hs .reopenFromTw (by decide))
+  case fast_recover_lt_ru =>
+    exact fastRecoverLtRu_of_same h (hs .state (by decide)) (hs .agreed (by decide))
+      (hs .congestion (by decide)) (hx .reducedUntil (by decide))
 
 end
 
@@ -722,7 +728,8 @@ end
 it is guarded by other states). -/
 def Clause.offIn : Clause → conn.State → Bool
   | .ka_off_probes, s | .ecn_off_quiet, s | .challenge_sync, s | .probe_sync, s
-  | .rto_armed, s | .fin_past_iss, s | .fast_una_le, s | .cwnd_le_largest, s =>
+  | .rto_armed, s | .fin_past_iss, s | .fast_una_le, s | .cwnd_le_largest, s
+  | .fast_recover_lt_ru, s =>
     match s with | .Closed | .Listen => true | _ => false
   | .ecn_may_mark, s | .shift_off, s => match s with | .Closed | .Listen | .SynSent => true | _ => false
   | .tw_probes_zero, s | .tw_no_handoff, s => match s with | .TimeWait => false | _ => true
@@ -750,7 +757,7 @@ theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {in
       TcpLayerTopRowSynUnacked.SynUnackedUnseen, ShiftOff, ClosingNoText, SynAckAckOwed,
       SynUnackedState, SeatReads, SynRecvFresh, RtoArmed, SynRecvLost, Fw1SynCong, RecvFinState,
       FinPastIss,
-      FastUnaLe, CwndLeLargest, IssGuard, IsnDuePassive,
+      FastUnaLe, CwndLeLargest, IssGuard, IsnDuePassive, FastRecoverLtRu,
       HasFourTuple, hs]
 
 /-! ## The frame theorem -/
