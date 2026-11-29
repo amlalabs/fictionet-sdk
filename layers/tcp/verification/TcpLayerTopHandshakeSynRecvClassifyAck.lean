@@ -214,8 +214,8 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
     obtain ⟨mask, restoreRun, _, refresh⟩ :=
       TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec iR iM eR eM c saved present
     let restored : conn.Conn B E :=
-      { TcpLayerTopTimersTickRto.timeWaitRestoreRow c saved with incarnation.cold_mask := mask,
-        changed := true }
+      { TcpLayerTopTimersTickRto.timeWaitRestoreRow c saved with
+        incarnation.cold_mask := mask, changed := true }
     have sound : ColdMaskSound restored :=
       (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ refresh).2
     refine ⟨?_, fun _ _ => checked, fun impossible _ => absurd selected impossible,

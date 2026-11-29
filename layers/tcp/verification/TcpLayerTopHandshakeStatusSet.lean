@@ -3204,7 +3204,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
               · exact Or.inr (Or.inl (by rw [hpres.send]; exact hne))
-              · exact Or.inr (Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp)))
+              · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold)))
               · exact Or.inr (Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]
@@ -3222,7 +3222,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 (ho | hcd) | hp | hfar
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-              · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
+              · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold))
               · exact Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]
@@ -4002,7 +4002,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
               · exact Or.inr (Or.inl (by rw [hpres.send]; exact hne))
-              · exact Or.inr (Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp)))
+              · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold)))
               · exact Or.inr (Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]
@@ -4020,7 +4020,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                 (ho | hcd) | hp | hfar
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-              · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
+              · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold))
               · exact Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]

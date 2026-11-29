@@ -1271,6 +1271,7 @@ private theorem retransmit_timeout_burst {B E : Type}
         reports := reportsNow }
       obtain ⟨mask, hspec, _⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM restoring saved present
+      unfold arrive.Conn.restore_time_wait_at at h
       erw [hspec, bind_ok] at h
       obtain ⟨b4, _, h⟩ := bind_ok_inv h
       let restored : conn.Conn B E :=

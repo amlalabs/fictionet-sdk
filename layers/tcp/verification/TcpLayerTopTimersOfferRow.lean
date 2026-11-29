@@ -1958,7 +1958,8 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (pFloor : persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ s.clock.val ∧
       min (armedAt + 1) seq.FAR.val ≤ persist.val)
     (pArmed : row.send.next = row.send.una ∧
-      0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) →
+      0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) ∧
+      ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
       persist ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
     (pWake : PersistWake s.clock
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } })
@@ -1993,10 +1994,32 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     · by_cases far : row.timers.retransmit = seq.FAR
       · exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hhold far))
       · exact Or.inr (Or.inl far)
+  -- An open-window persist timer stays stopped under an ECN hold (`arm_persist`):
+  -- the hold, ended by the retransmission timer, serves the queued output.
   have persistProgress (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
-      RowReadyOrDeferred after ∨ persist ≠ seq.FAR ∨
-        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val :=
-    Or.inr (pArmed ⟨same, by simpa [same] using buffered⟩)
+      RowReadyOrDeferred after ∨ QueuedOutputTimer after s.clock := by
+    by_cases blocked : TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row
+    · unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
+      exact Or.inr (Or.inl (Or.inr blocked.1))
+    · exact Or.inr ((pArmed ⟨same, by simpa [same] using buffered, blocked⟩).imp Or.inl id)
+  -- A zero window advertised by the peer is the native zero window, so the
+  -- hold does not stop the persist timer there.
+  have notBlockedOfZero {inc : Inc Msg} {b : UInt32} (live : ActiveAt laws cs l i row inc)
+      (zero : TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0)) :
+      ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row := by
+    intro blocked
+    unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+    obtain ⟨_, issUna, unaNext, nextMax, _⟩ := bounds four
+    by_cases issued : row.send.iss.val < row.send.max.val
+    · exact blocked.2 (TcpLayerTopTimersRtoRfc.send_window_zero_of_peerAckWindow_zero
+        live.2.2 four notTimeWait issued zero)
+    · have unsent : row.send.max.val = row.send.iss.val := by omega
+      have initial := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil inc.agreed inc.proto
+        (live.2.2.unsent_syn_no_syns four unsent)
+      unfold TcpProtoSpec.peerAckWindow at zero
+      rw [initial] at zero
+      simp [TcpProtoSpec.SndState.init] at zero
   refine
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
@@ -2054,8 +2077,9 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           · exact Or.inl r
           · exact Or.inr (Or.inl r)
         · exact Or.inr (Or.inr (Or.inr d))
-      zwp_armed := fun _ _ _ _ buffered =>
-        ⟨fun same => (persistProgress same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
+      zwp_armed := fun inc _ ha zero buffered =>
+        ⟨fun same => Or.inr ((pArmed ⟨same.symm, by simpa [same.symm] using buffered,
+            notBlockedOfZero (hback inc ha) zero⟩).imp id (fun near => Or.inr (Or.inl near))),
          fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       fin_queued_progress := fun _ _ _ => by
         by_cases outstanding : row.send.una.val < row.send.max.val

@@ -1006,7 +1006,7 @@ theorem prepare_none_finished
       ActiveRowInc mem laws s' cs' (l ++ es) i row inc →
       row.send.fin = conn.Fin.Queued →
       RowReadyOrDeferred row ∨ row.send.una.val < row.send.max.val ∨
-        row.incarnation.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val) :
+        TcpLayerTopInv.QueuedOutputTimer row s'.clock) :
     (tcpHostForm config.receive_bytes key).Finished (l ++ es) := by
   exact (fun _ _ => prepare_none_finished_of_rel mem now w hRel hprep hRel' hpull hwake hw_max hrec)
     hno_def hfin_prog
