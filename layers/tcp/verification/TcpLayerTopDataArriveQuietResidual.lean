@@ -1,3 +1,4 @@
+import TcpLayerTopCubicSync
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextStay
 import TcpLayerTopCloseArriveClosingGoStep
@@ -1424,12 +1425,139 @@ theorem adv_cubic_record {B E : Type}
   show nw.mss.val ≤ pc.smss
   rw [hms, hpsm]
 
+open TcpLayerTopDataGeneralGoAdvCongCc (adv_open_congestion_cc_with_epoch) in
+/-- **The CUBIC call of an advancing ACK outside fast recovery** (`arrive.rs`
+`advance_una_cubic`): the ACK check either keeps cwnd (an ECN-Echo it does not cut on)
+or leaves the congestion and CUBIC state `congestion::cubic_new_ack` gives of the row's,
+for a native ACKed count at most `ack - SND.UNA` (`ackedText_le`). -/
+theorem adv_open_cubic_call
+    {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hest : c.state = .Established)
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
+    (hcub_alg : c.settings.algorithm = .Cubic)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hno_ent : ¬ advEntered c c2 ack)
+    (hncut : ¬ eceCut c sg) :
+    c2.congestion.cwnd = c.congestion.cwnd ∨
+    ∃ (acked ack' rtt_ms now' : U64) (app : Bool),
+      congestion.cubic_new_ack c.congestion c.cc.cubic acked ack' rtt_ms now' app =
+        ok (c2.congestion, c2.cc.cubic) ∧ acked.val ≤ ack.val - c.send.una.val := by
+  obtain ⟨ack', hlift', _, hack_le⟩ := open_go_ack_lift env hgo
+  rw [hlift] at hlift'
+  obtain rfl := TcpLayerArrive.ok_inj hlift'
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  have hquiet : c2.congestion.recovery ≠ .Fast :=
+    not_fast2_of_not_fast_and_not_advEntered hnf hno_ent
+  have notSynReceived : c.state ≠ .SynReceived := by rw [hest]; intro h0; cases h0
+  have notTimeWait : c.state ≠ .TimeWait := by rw [hest]; intro h0; cases h0
+  by_cases hece_on : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
+  · left
+    have hc2 := adv_ece_no_eceCut_congestion
+      (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+      (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+      (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait env.next_lim
+      env.send_shift hgo hlift hadv hack_le hnf hece_on.1 hece_on.2 hncut hquiet
+    have hcw := congrArg congestion.Congestion.cwnd hc2
+    exact hcw
+  · have hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
+      cases h1 : c.agreed.ecn
+      · exact Or.inl rfl
+      · cases h2 : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
+        · exact Or.inr rfl
+        · exact (hece_on ⟨h1, h2⟩).elim
+    obtain ⟨bytes, cg, -, hc2, -, -, hb, hcall⟩ := adv_open_congestion_cc_with_epoch
+      (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+      (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+      (runsLaw laws) env.sacked hlim env.cong.1 notSynReceived notTimeWait env.next_lim
+      env.send_shift hgo hlift hadv hack_le hnf hnoece env.cold hquiet
+    obtain ⟨ack'', rtt, now', app, hrun⟩ := hcall hcub_alg
+    right
+    refine ⟨bytes, ack'', rtt, now', app, ?_, hb⟩
+    rw [hc2]
+    exact hrun
+
+/-- **The cwnd bound of a CUBIC advancing ACK outside fast recovery** (`CongestionStepOk`'s
+CUBIC branch, RFC 9438 section 4): when the ACK grows cwnd, the new cwnd is at most one SMSS
+above the old one or, in congestion avoidance, within the log's `W_est` bound; in congestion
+avoidance it is also within the log's concave/convex bound. From the native call
+(`adv_open_cubic_call`) and the row's CUBIC state against the log (`rowCubicSync`, through
+`TcpLayerTopCubicSync.cubic_hcw_bound`). -/
+theorem est_adv_cubic_cw_bound
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {rs0 : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hsync : rowCubicSync c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hest : c.state = .Established) (htailCong : c'.congestion = c2.congestion)
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
+    (hcub_alg : c.settings.algorithm = .Cubic)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hno_ent : ¬ advEntered c c2 ack)
+    (hncut : ¬ eceCut c sg)
+    (hestL : established inc.agreed inc.proto = true)
+    (hnew : acksNew inc.agreed inc.proto x = true)
+    (hAeq : ((sndState inc.agreed (inc.proto ++ [.received x])).una -
+      (sndState inc.agreed inc.proto).una).toNat = ack.val - c.send.una.val) :
+    c.congestion.cwnd.val < c'.congestion.cwnd.val →
+      (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
+        (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
+          c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+            (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg)).2)) ∧
+      (c.congestion.ssthresh.val < c.congestion.cwnd.val →
+        c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+          (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg)).1) := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hcub : cubicOn (entries inc.log) = true := by
+    have h := hmatch0.settings_sync.2.1
+    rw [hcub_alg] at h
+    exact h
+  obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, -, -, -, -, hfastIff, -⟩ := hmatch0.cong_sync hft hestL
+  have hno := fun h => hnf (hfastIff.mpr h)
+  have hnorec : inRecovery inc.agreed (entries inc.log) = false := by
+    cases hr : inRecovery inc.agreed (entries inc.log) with
+    | false => rfl
+    | true => exact absurd (Or.inl hr) hno
+  have hnoep : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+    cases hr : (lossEpisode inc.agreed (entries inc.log)).1 with
+    | none => rfl
+    | some ep => exact absurd (Or.inr (by rw [hr]; rfl)) hno
+  have hes : ∀ e ∈ (headEs t optRtt optUrg : List (Entry Msg)),
+      (∀ x m, e ≠ .received x m) ∧ (∀ k c, e ≠ .congestion k c) ∧
+        (∀ t, e ≠ .timerExpired t) := by
+    intro e he
+    simp only [headEs, List.mem_append] at he
+    rcases he with he | he
+    · cases optRtt with
+      | none => simp [optEntry] at he
+      | some r => simp only [optEntry, List.mem_singleton] at he; subst he; simp
+    · cases optUrg with
+      | none => simp [optEntry] at he
+      | some n => simp only [optEntry, List.mem_singleton] at he; subst he; simp
+  rcases adv_open_cubic_call env hgo hest hlift hadv hcub_alg hnf hno_ent hncut with
+    hkeepw | ⟨acked, ack', rtt', now', app, hrun', hacked⟩
+  · intro hlt
+    rw [htailCong, hkeepw] at hlt
+    exact absurd hlt (Nat.lt_irrefl _)
+  · rw [htailCong]
+    exact TcpLayerTopCubicSync.cubic_hcw_bound hsync hft
+      (by rw [hest]; exact nofun) hnf hpc
+      hpcw hpss hpsm hcub hnew hnorec hnoep hes hrun' (hacked.trans_eq hAeq.symm)
+
 open TcpLayerTopDataGeneralGoAdvCongCc (cubicOn_head) in
 open TcpLayerTopDataGeneralGoAdvCong (adv_ca_acked adv_repair_acked) in
 /-- **`AdvReactionOk` for CUBIC advancing ACKs outside fast recovery** (`c.settings.algorithm = .Cubic`,
 `c.congestion.recovery ≠ .Fast`, `¬ advEntered c c2 ack`, `¬ eceCut c sg`):
-all clauses except `honce` and `hcw_bound` (when `c.congestion.cwnd.val < c'.congestion.cwnd.val`)
-are discharged unconditionally. -/
+the native CUBIC call and row epoch give the avoidance bound, and `honce` supplies the RTT witness. -/
 theorem est_adv_cubic_reaction_ok_of_no_eceCut
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -1473,21 +1601,6 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
     (hnf : c.congestion.recovery ≠ .Fast)
     (hno_ent : ¬ advEntered c c2 ack)
     (hncut : ¬ eceCut c sg)
-    (hcw_bound : ∀ q (optUrg : Option Nat),
-      c.congestion.cwnd.val < c'.congestion.cwnd.val →
-      (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
-        (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
-          c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
-            (entries inc.log ++
-              Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q
-                (sampOf c sg.stamps ack tv)) m ::
-              headEs c.now.val (rttOf c sg.stamps ack tv) optUrg)).2)) ∧
-      (c.congestion.ssthresh.val < c.congestion.cwnd.val →
-        c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
-          (entries inc.log ++
-            Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q
-              (sampOf c sg.stamps ack tv)) m ::
-            headEs c.now.val (rttOf c sg.stamps ack tv) optUrg)).1))
     (honce : ∀ (q : List UInt32) i s0 n,
       let xq := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)
       i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
@@ -1551,15 +1664,15 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
   have hc'una : c'.send.una = ack := by rw [htailSend, una2]; simp [hadv]
   have hc'im : c'.send.iss.val < c'.send.max.val := by
     rw [htailSend, iss2, max2]; exact Nat.lt_of_lt_of_le hiu env.una_le_max
+  have hsndq := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (l := l) (nm := slotRecordId at_ c)
+    (m := m) (x := xq) (bufLaw laws) (runsLaw laws) env hmatch0 hest hiu hshift hseg hsyn hack
+    rfl rfl hgo htailSend hft' hc'im
+  have hunaq : (sndState inc.agreed (inc.proto ++ [.received xq])).una = UInt32.ofNat ack.val := by
+    have h1 := hsndq.2.1
+    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc inc xq m [],
+      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil, hc'una] at h1
+    exact h1
   have hnew : acksNew inc.agreed inc.proto xq = true := by
-    have hsndq := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (l := l) (nm := slotRecordId at_ c)
-      (m := m) (x := xq) (bufLaw laws) (runsLaw laws) env hmatch0 hest hiu hshift hseg hsyn hack
-      rfl rfl hgo htailSend hft' hc'im
-    have hunaq : (sndState inc.agreed (inc.proto ++ [.received xq])).una = UInt32.ofNat ack.val := by
-      have h1 := hsndq.2.1
-      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc inc xq m [],
-        show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil, hc'una] at h1
-      exact h1
     unfold acksNew
     rw [env.snd_una, hunaq, ← TcpProtoSpec.SerialEquivalence.lt32_eq]
     simp only [TcpProtoSpec.Before.lt32,
@@ -1568,6 +1681,11 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
       Bool.and_eq_true, decide_eq_true_eq]
     have := env.flight_le
     constructor <;> omega
+  have hAeq : ((sndState inc.agreed (inc.proto ++ [.received xq])).una -
+      (sndState inc.agreed inc.proto).una).toNat = ack.val - c.send.una.val := by
+    rw [hunaq, env.snd_una]
+    exact TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv)
+      (by have := env.flight_le; omega)
   obtain ⟨_, hrtt⟩ := open_rtt_inputs (config := config) (key := key)
     hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
   have hrb := open_go_records_bundle (now := c.now) (bts := bts) (arv := arv) (m := m) (sg := sg)
@@ -1578,7 +1696,9 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
   obtain ⟨record, -, hep⟩ := adv_cubic_record (m := m) (optRtt := rttOf c sg.stamps ack tv)
     (optUrg := optUrg) (nw := c'.congestion) (x := xq)
     (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hms hss hcap
-    (hcw_bound q optUrg)
+    (est_adv_cubic_cw_bound (x := xq) (m := m) (t := xq.t)
+      (optRtt := rttOf c sg.stamps ack tv) (optUrg := optUrg)
+      hmatch0 hmatch0.cubic_sync env hgo hest htailCong hlift hadv hcub_alg hnf hno_ent hncut hestL hnew hAeq)
   refine ⟨adv_ca_acked hmatch0 hft hestL hss0.2.1 hss0.2.2.1 env.una_le_max hspan,
     adv_repair_acked hmatch0 hft hestL hss0.2.1 hss0.2.2.1 env.una_le_max hspan,
     fun r hr => hrtt bts (ce && ecnOn c) q r hr,
@@ -1604,74 +1724,7 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
     rw [hep] at h
     cases h
 
-/-- **`AdvReactionOk` for CUBIC advancing ACKs outside fast recovery** (with or without an RTT
-sample: `est_adv_honce`) when either `c'.congestion.cwnd.val ≤ c.congestion.cwnd.val` (no cwnd growth) or
-`c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧ c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val`
-(slow start). -/
-theorem est_adv_cubic_reaction_ok_of_slow_start_or_no_grow
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
-    {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
-    {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
-    {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hslot : SlotSome mem s at_ c)
-    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords (runsLaw laws) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (hseg : SegRel sg arv.segment)
-    (hrst : arv.segment.header.flags.rst = false)
-    (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true)
-    (hnet : network inc.pair = some net)
-    (hdst : arv.segment.header.dstPort = inc.pair.localSocket.port)
-    (hsrc : arv.segment.header.srcPort = inc.pair.remoteSocket.port)
-    (hrr : arv.returnRoute = none)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (htailCong : c'.congestion = c2.congestion) (htailSend : c'.send = c2.send)
-    (htailFour : HasFourTuple c'.state)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
-    (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hcub_alg : c.settings.algorithm = .Cubic)
-    (hnf : c.congestion.recovery ≠ .Fast)
-    (hno_ent : ¬ advEntered c c2 ack)
-    (hncut : ¬ eceCut c sg)
-    (hcw : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-      (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-        c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)) :
-    ∀ q (optUrg : Option Nat),
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
-        m (rttOf c sg.stamps ack tv) optUrg
-        (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        false := by
-  refine est_adv_cubic_reaction_ok_of_no_eceCut hrel hR hRows hslot hcs_nm hmatch0 hrec env hseg
-    hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin htailCong htailSend htailFour hfin hverd hbytes hlift hadv htv
-    hcub_alg hnf hno_ent hncut (fun _ _ hlt => ?_)
-    (est_adv_honce hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hdst hsrc
-      hgo hrun hest hrfin htailSend htailFour hfin hverd hbytes hlift hadv htv)
-  rcases hcw with hle | ⟨hss_le, hgrow⟩
-  · omega
-  · exact ⟨Or.inl hgrow, fun hss_lt => by omega⟩
-
-/-- **Unified `AdvReactionOk` producer for either controller (Reno unconditionally, CUBIC under
-no growth or slow start)** outside fast recovery. -/
+/-- The advancing reaction satisfies either controller's congestion rules outside fast recovery. -/
 theorem est_adv_cc_reaction_ok
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -1726,13 +1779,15 @@ theorem est_adv_cc_reaction_ok
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false := by
-  rcases hcc_cond with hreno | ⟨hcub_alg, hcw⟩
+  rcases hcc_cond with hreno | ⟨hcub_alg, _⟩
   · exact est_adv_reno_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec env
       hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin htailCong htailSend htailFour hfin hverd hbytes
       hlift hadv htv hreno hnf hno_ent hncut
-  · exact est_adv_cubic_reaction_ok_of_slow_start_or_no_grow hrel hR hRows hslot hcs_nm hmatch0
-      hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin htailCong htailSend htailFour hfin hverd
-      hbytes hlift hadv htv hcub_alg hnf hno_ent hncut hcw
+  · exact est_adv_cubic_reaction_ok_of_no_eceCut hrel hR hRows hslot hcs_nm hmatch0
+      hrec env hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin htailCong htailSend htailFour hfin hverd
+      hbytes hlift hadv htv hcub_alg hnf hno_ent hncut
+      (est_adv_honce hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hdst hsrc
+        hgo hrun hest hrfin htailSend htailFour hfin hverd hbytes hlift hadv htv)
 
 /-- **`AdvReactionOk` for advancing ACKs in fast recovery** (either controller, ECN-Echo
 taken or not, `¬ advEntered c c2 ack`): the record of the row the ACK leaves meets
@@ -5621,7 +5676,6 @@ end Producers
 #print axioms record_repair_cubic
 #print axioms adv_cubic_record
 #print axioms est_adv_cubic_reaction_ok_of_no_eceCut
-#print axioms est_adv_cubic_reaction_ok_of_slow_start_or_no_grow
 #print axioms est_adv_cc_reaction_ok
 #print axioms same_ack_no_eceCut_not_fast_cong_eq
 #print axioms same_ack_no_eceCut_not_fast_quietReaction_nil

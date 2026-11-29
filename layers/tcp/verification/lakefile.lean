@@ -59,6 +59,9 @@ package layerTcp where
 -- RFC 9438 fixed-point CUBIC congestion control against rfc/tcp/TcpProtoSpec/Cubic.
 @[default_target] lean_lib TcpLayerCubic
 
+-- The CUBIC epoch and its avoidance bounds in the endpoint log.
+@[default_target] lean_lib TcpLayerTopCubicSync
+
 -- RFC 6582 NewReno and RFC 5681 equation (2) against rfc/tcp/TcpProtoSpec/NewReno.
 @[default_target] lean_lib TcpLayerNewReno
 

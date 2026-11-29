@@ -406,7 +406,7 @@ theorem advance_una_cold_cc_with_epoch {x d : conn.Conn B E} {una ack acked : U6
         (show x1.congestion.recovery ≠ .Fast by rw [cong]; exact hnf)
       have shape' : CubicShape x1.congestion x3.congestion := shape
       rw [cong] at shape'
-      exact ⟨x3.congestion, Or.inr ⟨by rw [← settings]; exact halg, shape'⟩, rfl, hsc, hec, hsd,
+      refine ⟨x3.congestion, Or.inr ⟨by rw [← settings]; exact halg, shape'⟩, rfl, hsc, hec, hsd,
         fun hz => ⟨(hz3 hz).1.trans (by rw [cong]), (hz3 hz).2.trans epoch⟩, fun _ => ?_⟩
       rwa [cong, epoch] at call
   obtain ⟨cg, hcg, hc3, hsc3, hec3, hsd3, hzero3, native⟩ := step
@@ -529,7 +529,7 @@ theorem advance_una_inner_cc_with_epoch {x d : conn.Conn B E} {ack : U64}
       rw [hy1.1.1, hy1.2.2.1, hy1.2.1] at hcg
       rw [hy1.2.2.1] at hk
       rw [hy1.1.1] at hz
-      exact ⟨cg, hcg, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2,
+      refine ⟨cg, hcg, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2,
         fun zero => ⟨(hz zero).1, (hz zero).2.trans leftEpoch⟩, fun algorithm => ?_⟩
       have run := native ((congrArg conn.Settings.algorithm hy1.2.1).trans algorithm)
       rwa [hy1.1.1, leftEpoch] at run
@@ -946,7 +946,7 @@ theorem adv_open_congestion_cc_with_epoch (lwE : PoolProofs.Lawful eR eM)
     adv_ack_congestion_cases_cc lwE hsacked hlim hmss
       notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hnf hnoece hcms
   · subst afterEntry
-    exact ⟨bytes, cg, openAck, tail.1.trans beforeCong,
+    refine ⟨bytes, cg, openAck, tail.1.trans beforeCong,
       LossKeep.cold_right beforeCold (ColdKeep.of_eq tail.2.1), tail.2.2.trans beforeEcn, bound, ?_⟩
     rw [epoch]
     exact call
