@@ -1390,6 +1390,25 @@ structure DeferredReady (row rowI ready : conn.Conn Bf Rn) (now : U64) : Prop wh
   deferred_bit : (ready.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val)
 
+/-- A deferred retry uses only the ECN fields kept by pacing release
+before it installs its own reduction marker. -/
+theorem DeferredReady.ecn_with_reduction
+    {row rowI ready : conn.Conn Bf Rn} {now : U64}
+    (prepared : DeferredReady row rowI ready now) (reduced : U64) :
+    { ready.ecn with reduced_until := reduced } =
+      { row.ecn with timer_hold := false, reduced_until := reduced } := by
+  obtain ⟨_, _, _, _, _, _, idle⟩ := idleKept_eq prepared.idle
+  rcases prepared.fields_eq with rfl | ⟨_, _, rfl, _⟩
+  · rw [idle]
+    have clear : row.ecn.timer_hold = false := by
+      have clear := prepared.timer_hold_false
+      rw [idle] at clear
+      exact clear
+    cases ecn : row.ecn
+    simp only [ecn] at clear ⊢
+    simp [clear]
+  · simp [idle, TcpLayerTier1.releasedEcn]
+
 /-- Named field equalities between `ready` and `rowI`. -/
 private structure ReadyFields (ready rowI : conn.Conn Bf Rn) : Prop where
   state : ready.state = rowI.state
@@ -4514,16 +4533,6 @@ private theorem deferred_backoff_branch
         refine ⟨?_, hdefCleared⟩
         exact ⟨fun ht => hcmCleared.1 (by simpa [coldTx] using ht),
           fun hr => hcmCleared.2 (by simpa [coldRx] using hr)⟩
-    have hecnReady (reduced : U64) :
-        { ready.ecn with reduced_until := reduced } =
-          { row.ecn with timer_hold := false, reduced_until := reduced } := by
-      obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
-      rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩
-      · rw [hrI]
-        have hth : row.ecn.timer_hold = false := by
-          have := hready.timer_hold_false; rw [hrI] at this; exact this
-        cases he : row.ecn; simp only [he] at hth ⊢; simp [hth]
-      · simp [hrI, TcpLayerTier1.releasedEcn]
     have hmarkedSc : marked.send_cold = { ready.send_cold with
         limited_sent := marked.send_cold.limited_sent,
         limited_credit := marked.send_cold.limited_credit } := by
@@ -4560,7 +4569,7 @@ private theorem deferred_backoff_branch
             rr.probe_answered, rr.idle, rr.keep_alive_ms, rr.user_timeout_ms, rr.now,
             rr.generation, rr.ends, rr.bound, rr.reset, rr.congestion, rr.cc, rr.agreed,
             rr.recv, rr.recv_cold, rr.send_buffer, rr.recv_buffer, rr.early, rr.sacked,
-            rr.karn, rr.resend, hecnReady, rr.probes_unanswered, rr.last_heard,
+            rr.karn, rr.resend, hready.ecn_with_reduction, rr.probes_unanswered, rr.last_heard,
             rr.outstanding_since, rr.tw_at_far, rr.ack_delay_ms, rr.challenge, rr.tx_base_sum,
             rr.tx_max_len, rr.tos, rr.hop_limit, rr.nagle, rr.has_rx_ack_window,
             rr.last_rx_ack_window, rr.ts_recent, rr.last_ack_sent, rr.timers_ack,
