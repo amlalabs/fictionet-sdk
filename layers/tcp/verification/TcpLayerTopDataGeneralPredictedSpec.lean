@@ -353,20 +353,21 @@ theorem arrive_text_data_eq {B E : Type}
     hw, hw0, htt, hfin, Bool.and_true]
 
 /-- `arrive_text` on an ESTABLISHED row for a segment at RCV.NXT with no text
-and none of SYN, FIN or URG: nothing but the reset past the sequence-space
-limit. -/
+and none of SYN, FIN or URG (ECE and CWR may be set: `arrive_text` reads
+only SYN, FIN and URG of the flags), whatever the row's retained FIN: nothing
+but the reset past the sequence-space limit. -/
 theorem arrive_text_empty_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (hst : x.state = .Established)
-    (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
-        arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
+    (hsyn : arrive.has seg.flags arrive.SYN = ok false)
+    (hfin : arrive.has seg.flags arrive.FIN = ok false)
+    (hurg : arrive.has seg.flags arrive.URG = ok false)
     (hpos : seq.lift_seq x.recv.next seg.seq = ok x.recv.next)
     (htz : ¬ seg.text > 0#usize) :
     arrive.Conn.arrive_text iR iM eR eM x seg bytes =
       (if x.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM x else ok x) := by
-  obtain ⟨hsyn, -, hfin, hurg, -, -, -⟩ := pred_has seg.flags hflg
   rcases x with ⟨⟨st⟩⟩
   simp only [conn.Conn.state, conn.Conn.recv] at hst hpos ⊢
   subst hst
