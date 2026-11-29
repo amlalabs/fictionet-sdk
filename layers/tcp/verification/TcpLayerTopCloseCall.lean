@@ -2365,6 +2365,13 @@ private theorem call_close_sync
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (h.clock_mono hle))
+        unacked_retransmit_armed := fun j r' c hact hlt => by
+          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
+          · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr1_eq'], Or.inl (by rw [hr1_eq'])⟩))
+          · rcases hdue.unacked_retransmit_armed j r' c ha0 hlt with h | h | h
+            · exact Or.inl h
+            · exact Or.inr (Or.inl (h.clock_mono hle))
+            · exact Or.inr (Or.inr h)
         zwp_armed := fun j r' c b0 hact hpw hlen0 => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · exact ⟨fun _ => Or.inl (Or.inl (by rw [hr1_eq'])), fun _ => Or.inl (Or.inl (by rw [hr1_eq']))⟩
@@ -3375,6 +3382,11 @@ theorem call_close_records
                   · exact Or.inl h
                   · exact Or.inr (Or.inl h)
                   · exact Or.inr (Or.inr (h.clock_mono hle))
+                unacked_retransmit_armed := fun j r' c hact hlt => by
+                  rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h | h | h
+                  · exact Or.inl h
+                  · exact Or.inr (Or.inl (h.clock_mono hle))
+                  · exact Or.inr (Or.inr h)
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩
@@ -3938,6 +3950,11 @@ theorem call_close_records
                   · exact Or.inl h
                   · exact Or.inr (Or.inl h)
                   · exact Or.inr (Or.inr (h.clock_mono hle))
+                unacked_retransmit_armed := fun j r' c hact hlt => by
+                  rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h | h | h
+                  · exact Or.inl h
+                  · exact Or.inr (Or.inl (h.clock_mono hle))
+                  · exact Or.inr (Or.inr h)
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩

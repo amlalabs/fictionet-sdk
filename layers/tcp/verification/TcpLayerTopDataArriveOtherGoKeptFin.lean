@@ -1656,6 +1656,12 @@ theorem peerFin_est_kept_adv_procRowOk
         rw [htail]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
       (fun _ => hrt_k))
+    (peerFin_retransmit_armed hRows hDue hslot hopen hcs_nm hmatch0 env hgo htk
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le howes'
+      (fun _ => by
+        rw [htail]
+        exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
+      (fun _ => hrt_k))
 
 /-- **The `KeptJoinSlice` arm of `other_go`**: the `ProcOut` of a `KeptJoinSlice` receive,
 from `est_adv_kept_join_reaction_ok`, `peerFin_est_kept_adv_procRowOk` and

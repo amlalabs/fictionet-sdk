@@ -2453,6 +2453,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     ack_deadline_armed := ?_
     unacked_rto_armed := fun _ _ _ _ =>
       ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inr (retransmitArmed.imp id Or.inl)⟩
+    unacked_retransmit_armed := fun _ _ _ => retransmitArmed.imp id (fun b => Or.inl (Or.inl b))
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
     fin_queued_progress := fun _ _ _ => Or.inl owed
     fin_queued_ready := fun _ _ _ _ _ => owed
@@ -2750,6 +2751,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
     (before : DueInv mem laws s cs l)
+    (clock : clk.val ≤ s'.clock.val)
     (step : let es := rtoEntries inc r row.congestion clk
       TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l
         (es.map (closeEv (slotRecordId i r) inc.pair)) clk.val i r row init inc
@@ -2759,7 +2761,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (l ++ es.map (closeEv (slotRecordId i r) inc.pair)) i row
       (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at step ⊢
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, keptAck, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, _, _, _, _, keptAck, _, _, _, _, _, _, _,
     owes, handled, unchanged⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
   have ready : RowReadyOrDeferred row := Or.inl owes
   have state : row.state = r.state := unchanged .state (by decide)
@@ -2800,6 +2802,15 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
       active_open_syn_due := fun _ _ _ => Or.inl ready
       ack_deadline_armed := ?_
       unacked_rto_armed := fun _ _ _ => ⟨outstanding, Or.inl ready⟩
+      unacked_retransmit_armed := fun _ _ => by
+        by_cases saturated : row.timers.retransmit = seq.FAR
+        · rw [saturated] at deadline
+          have bounded : seq.FAR.val ≤ clk.val + row.rtt.rto.val := by
+            rw [deadline]
+            exact Nat.min_le_left _ _
+          exact Or.inr (Or.inl (Or.inl
+            (bounded.trans (Nat.add_le_add clock (Nat.le_max_right _ _)))))
+        · exact Or.inl saturated
       zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩
       fin_queued_progress := fun _ _ => Or.inl ready
       fin_queued_ready := fun _ _ _ _ => ready
