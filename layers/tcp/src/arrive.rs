@@ -827,7 +827,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// three duplicate ACKs arrive (RFC 6675 section 5).
     #[cold]
     #[inline(never)]
-    fn enter_sack_recovery(&mut self, ece_block: bool, recovery_ended: bool) {
+    fn enter_sack_recovery(&mut self, ece_block: bool, advancing_ack: bool) {
         let una = self.incarnation.send.una;
         let next = self.incarnation.send.max;
         let old = self.incarnation.congestion;
@@ -838,7 +838,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             return;
         }
-        if recovery_ended {
+        // Record the ACK's growth or deflation before changing congestion
+        // for the new loss episode.
+        if advancing_ack {
             self.recovery_exit = Some(crate::RecoveryExit {
                 cwnd: old.cwnd,
                 ssthresh: old.ssthresh,
@@ -1489,10 +1491,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.handle_ece();
         }
         let una = self.incarnation.send.una;
-        let recovery_ended = has_sack
-            && una < ack
-            && matches!(self.incarnation.congestion.recovery, Recovery::Fast)
-            && ack > self.incarnation.congestion.recover;
         if (una < ack) & (ack <= self.incarnation.send.max) {
             self.advance_una_inner(ack, seg.stamps, ece_block);
         } else if (ack == una)
@@ -1507,7 +1505,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.duplicate(seg.window, ece_block, new_sack);
         }
         if has_sack && (una <= ack) && (ack <= self.incarnation.send.max) {
-            self.enter_sack_recovery(ece_block, recovery_ended);
+            self.enter_sack_recovery(ece_block, una < ack);
         }
         self.incarnation.has_rx_ack_window = true;
         self.incarnation.last_rx_ack_window = seg.window;
