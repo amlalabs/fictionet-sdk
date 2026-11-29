@@ -95,6 +95,9 @@ package layerTcp where
 -- Whole-step facts of a processed open row past the ACK stage (Agreed kept, four-tuple, match, records).
 @[default_target] lean_lib TcpLayerTopOpenGoFacts
 
+-- SCAFFOLD (rebuild/scaffold-open-go-row-records only): OpenGoRowRecords top-down.
+@[default_target] lean_lib TcpLayerTopOpenGoRowRecords
+
 -- The receive tail of a processed open row past the ACK stage (ESTABLISHED / FIN-WAIT, CLOSE-WAIT / CLOSING / LAST-ACK).
 @[default_target] lean_lib TcpLayerTopOpenGoTail
 
@@ -1271,6 +1274,9 @@ lean_lib TcpLayerTopCloseArrivePeerFinQueue
 
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinResidual
+
+@[default_target]
+lean_lib TcpLayerTopDataGeneralGoAdvSackStep
 
 @[default_target]
 lean_lib TcpLayerTopHandshakeSynRecvDuePlus

@@ -338,7 +338,8 @@ def DupQuiet (od nw : congestion.Congestion) : Prop :=
   nw = { od with cwnd := nw.cwnd, duplicate_acks := nw.duplicate_acks } ∧
   nw.duplicate_acks.val = min (2 ^ 64 - 1) (od.duplicate_acks.val + 1) ∧
   nw.cwnd.val ≤ od.cwnd.val + od.mss.val ∧
-  (od.recovery ≠ .Fast → nw.cwnd = od.cwnd)
+  (od.recovery ≠ .Fast → nw.cwnd = od.cwnd) ∧
+  nw.cwnd.val ≤ max od.cwnd.val 1073725440
 
 private theorem sat_add_val' {a b c : U64}
     (h : lift (core.num.U64.saturating_add a b) = ok c) :
@@ -352,6 +353,12 @@ private theorem sat_one_val (a : U64) :
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   rw [core.num.U64.saturating_add_val_eq, hm]
   rfl
+
+private theorem largest_window_val {lw : U64} (h : congestion.LARGEST_WINDOW = ok lw) :
+    lw.val = 1073725440 := by
+  obtain ⟨w, hw, hwv⟩ := TcpLayerTopDataCong.largest_window_spec
+  rw [hw] at h
+  rw [← ok_inj h]; exact hwv
 
 /-- The fast-recovery raise `min (cwnd + SMSS) LARGEST_WINDOW` (`congestion.rs`) never ends
 below the old cwnd capped at LARGEST_WINDOW. -/
@@ -389,8 +396,9 @@ theorem duplicate_ack_quiet {c c' : congestion.Congestion} {flight una next : U6
     obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
     have := sat_add_val' hi1
     have := TcpLayerCongestion.min64_val hi3
-    exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn⟩,
-      dup_raise_floor hi1 hlw hi3⟩
+    have := largest_window_val hlw
+    exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
+      by show i3.val ≤ max cw.val 1073725440; omega⟩, dup_raise_floor hi1 hlw hi3⟩
   | None | Timeout =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
     split at h
@@ -403,9 +411,11 @@ theorem duplicate_ack_quiet {c c' : congestion.Congestion} {flight una next : U6
         obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
         exact absurd rfl hres
       · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl⟩, Nat.min_le_left _ _⟩
+        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩,
+          Nat.min_le_left _ _⟩
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl⟩, Nat.min_le_left _ _⟩
+      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩,
+        Nat.min_le_left _ _⟩
 
 /-- CUBIC's `cubic_duplicate_ack` when it answers no fast retransmit; the
 CUBIC state is kept. -/
@@ -428,8 +438,9 @@ theorem cubic_duplicate_ack_quiet {c c' : congestion.Congestion} {cb cb' : conge
     obtain ⟨rfl, -⟩ := Prod.mk.inj h2
     have h1v := sat_add_val' hi1
     have h3v := TcpLayerCongestion.min64_val hi3
-    exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn⟩, rfl,
-      dup_raise_floor hi1 hi2 hi3⟩
+    have h2v := largest_window_val hi2
+    exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
+      by show i3.val ≤ max cw.val 1073725440; omega⟩, rfl, dup_raise_floor hi1 hi2 hi3⟩
   | None | Timeout =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
     split at h
@@ -446,10 +457,12 @@ theorem cubic_duplicate_ack_quiet {c c' : congestion.Congestion} {cb cb' : conge
         exact absurd rfl hres
       · obtain ⟨rfl, h2⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨rfl, -⟩ := Prod.mk.inj h2
-        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl⟩, rfl, Nat.min_le_left _ _⟩
+        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl,
+          Nat.min_le_left _ _⟩
     · obtain ⟨rfl, h2⟩ := Prod.mk.inj (ok_inj h)
       obtain ⟨rfl, -⟩ := Prod.mk.inj h2
-      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl⟩, rfl, Nat.min_le_left _ _⟩
+      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl,
+        Nat.min_le_left _ _⟩
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -693,25 +706,26 @@ private theorem dupQuiet_ece {c0 c' : congestion.Congestion} {i i1 : U64}
     (hq : DupQuiet c0 c') (hi : seq.min64 c'.cwnd c0.cwnd = ok i)
     (hi1 : seq.min64 c'.ssthresh c0.ssthresh = ok i1) :
     DupQuiet c0 { c' with cwnd := i, ssthresh := i1 } := by
-  obtain ⟨heq, hdup, hle, hnf⟩ := hq
+  obtain ⟨heq, hdup, hle, hnf, hcap⟩ := hq
   have hiv := TcpLayerCongestion.min64_val hi
   have hi1v := TcpLayerCongestion.min64_val hi1
   have hss : c'.ssthresh = c0.ssthresh := by rw [heq]
   have hi1e : i1 = c0.ssthresh := UScalar.eq_of_val_eq (by rw [hi1v, hss]; exact Nat.min_self _)
   subst hi1e
-  refine ⟨?_, hdup, ?_, fun hn => ?_⟩
+  refine ⟨?_, hdup, ?_, fun hn => ?_, ?_⟩
   · rw [heq]
   · show i.val ≤ _; omega
   · apply UScalar.eq_of_val_eq
     show i.val = _
     rw [hiv, hnf hn]; exact Nat.min_self _
+  · show i.val ≤ _; omega
 
 private theorem dupQuiet_sack {c0 c' c'' : congestion.Congestion}
     (hq : DupQuiet c0 c') (heq : c'' = { c' with cwnd := c''.cwnd })
     (hle : c''.cwnd.val ≤ c'.cwnd.val) (hfast : c0.recovery = .Fast) :
     DupQuiet c0 c'' := by
-  obtain ⟨heq', hdup, hle', -⟩ := hq
-  refine ⟨?_, by rw [heq]; exact hdup, by omega, fun hn => absurd hfast hn⟩
+  obtain ⟨heq', hdup, hle', -, hcap⟩ := hq
+  refine ⟨?_, by rw [heq]; exact hdup, by omega, fun hn => absurd hfast hn, by omega⟩
   rw [heq]; conv_lhs => rw [heq']
 
 /-- A duplicate ACK with an unchanged window keeps the quiet congestion
@@ -2631,7 +2645,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         · rw [← frecov]; exact g1
         · rw [← fdup]; exact g2
         · rw [← frec]; exact g3
-      obtain ⟨heq, -, hle, hnf⟩ := hdupq positionEq hiu hA hng
+      obtain ⟨heq, -, hle, hnf, -⟩ := hdupq positionEq hiu hA hng
       have hm3 : c3.mss = c.congestion.mss := by rw [heq, fmss]
       have hr3 : c3.recovery = c.congestion.recovery := by rw [heq, frecov]
       have hv3 : c3.recover = c.congestion.recover := by rw [heq, frec]
@@ -2948,6 +2962,83 @@ theorem duplicate_entry_iff_log (lwB : PoolProofs.Lawful iR iM)
     · change c.congestion.recover.val < c.send.una.val - 1
       omega
 
+/-- The SACK blocks the ACK check reads (the arguments the dispatch passes, `hsackArg`: the
+decoded blocks, or none when SACK is off or the segment carries none) against the spec's
+history step (`sackHistStep`): at most four; with SACK on, their spec-valid ones are the
+arrival's spec-valid SACK values (SACK agreed on both SYNs, `agreed_sack_sync`); with no block
+read, the spec adds none. -/
+theorem sack_read_added (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ds : fictionet_proto_tcp.segment.Summary}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hnss : c.state ≠ .SynSent) (hntw : c.state ≠ .TimeWait)
+    (hiss : (sndState inc.agreed inc.proto).iss.isSome = true)
+    (hrep : TcpSegmentRfc.Rep ds x.seg.options)
+    (hsackArg : (sack = ds.sack ∧ sack_len = ds.sack_len) ∨
+      (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ ds.sack_len = 0#u8))) :
+    sack_len.val ≤ 4 ∧
+    (c.agreed.sack = conn.Sack.On →
+      ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
+        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) =
+      (if sackAgreed inc.proto then x.seg.sackValues.flatten.filter
+        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else [])) ∧
+    ((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) →
+      (if sackAgreed inc.proto then x.seg.sackValues.flatten.filter
+        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else []) = []) := by
+  obtain ⟨hpeerOn, hourOn⟩ := hm.agreed_sack_sync hft hnss hntw
+  have hsynsNe : ourSyns inc.proto ≠ [] := by
+    intro hnil
+    have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
+    rw [hnone] at hiss; cases hiss
+  have hagreedOn : c.agreed.sack = conn.Sack.On → sackAgreed inc.proto = true := by
+    intro on
+    unfold sackAgreed
+    simp only [Bool.and_eq_true]
+    exact ⟨hourOn on hsynsNe, hpeerOn.mp on⟩
+  have hagreedOff : c.agreed.sack ≠ conn.Sack.On → sackAgreed inc.proto = false := by
+    intro off
+    cases h : sackAgreed inc.proto
+    · rfl
+    · unfold sackAgreed at h
+      simp only [Bool.and_eq_true] at h
+      exact absurd (hpeerOn.mpr h.2) off
+  have hvalues : x.seg.sackValues = x.seg.options.filterMap TcpSegmentRfc.sackOf := by
+    unfold TcpProtoSpec.Segment.sackValues
+    refine congrArg (List.filterMap · x.seg.options) (funext fun o => ?_)
+    cases o <;> rfl
+  have hz8 : (0#u8).val = 0 := rfl
+  -- the blocks the ACK check reads are the segment's when SACK is on
+  have hread : c.agreed.sack = conn.Sack.On →
+      (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten := by
+    intro on
+    rw [hvalues, ← hrep.sack]
+    rcases hsackArg with ⟨rfl, rfl⟩ | ⟨h0, hoff | hd0⟩
+    · rfl
+    · rw [hoff] at on; cases on
+    · rw [h0, hd0, hz8]; rfl
+  have hlen : sack_len.val ≤ 4 := by
+    rcases hsackArg with ⟨-, rfl⟩ | ⟨rfl, -⟩
+    · exact hrep.len
+    · rw [hz8]; omega
+  refine ⟨hlen, fun on => ?_, fun why => ?_⟩
+  · simp only [hagreedOn on, ↓reduceIte]
+    rw [hread on]
+  · by_cases on : c.agreed.sack = conn.Sack.On
+    · have hz : sack_len.val = 0 := by
+        rcases why with hle | hoff
+        · have hle' : ¬ (0 < sack_len.val) := hle
+          omega
+        · rw [hoff] at on; cases on
+      have hflat : x.seg.sackValues.flatten = [] := by
+        rw [← hread on, hz]; rfl
+      rw [hflat]
+      split <;> rfl
+    · rw [hagreedOff on]
+      rfl
+
+#print axioms sack_read_added
+
 open TcpLayerTopCloseArriveUnaSpec in
 open TcpLayerTopDataGeneralGoReact (ReactionStep lossSuffix) in
 /-- The loss reaction of a same-ACK arrival whose SACK check enters fast
@@ -3109,65 +3200,16 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hntw : c.state ≠ .TimeWait := by
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hpeerOn, hourOn⟩ := hm.agreed_sack_sync hft hnss hntw
-  have hsynsNe : ourSyns inc.proto ≠ [] := by
-    intro hnil
-    have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
-    rw [hnone] at hiss; cases hiss
-  have hagreedOn : c.agreed.sack = conn.Sack.On → sackAgreed inc.proto = true := by
-    intro on
-    unfold sackAgreed
-    simp only [Bool.and_eq_true]
-    exact ⟨hourOn on hsynsNe, hpeerOn.mp on⟩
-  have hagreedOff : c.agreed.sack ≠ conn.Sack.On → sackAgreed inc.proto = false := by
-    intro off
-    cases h : sackAgreed inc.proto
-    · rfl
-    · unfold sackAgreed at h
-      simp only [Bool.and_eq_true] at h
-      exact absurd (hpeerOn.mpr h.2) off
-  have hvalues : x.seg.sackValues = x.seg.options.filterMap TcpSegmentRfc.sackOf := by
-    unfold TcpProtoSpec.Segment.sackValues
-    refine congrArg (List.filterMap · x.seg.options) (funext fun o => ?_)
-    cases o <;> rfl
-  have hz8 : (0#u8).val = 0 := rfl
-  -- the blocks the ACK check reads are the segment's when SACK is on
-  have hread : c.agreed.sack = conn.Sack.On →
-      (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten := by
-    intro on
-    rw [hvalues, ← hrep.sack]
-    rcases hsackArg with ⟨rfl, rfl⟩ | ⟨h0, hoff | hd0⟩
-    · rfl
-    · rw [hoff] at on; cases on
-    · rw [h0, hd0, hz8]; rfl
-  have hlen : sack_len.val ≤ 4 := by
-    rcases hsackArg with ⟨-, rfl⟩ | ⟨rfl, -⟩
-    · exact hrep.len
-    · rw [hz8]; omega
+  obtain ⟨hlen, hadd0, hnone0⟩ := sack_read_added lwB lwE hm hft hnss hntw hiss hrep hsackArg
   obtain ⟨added, hadded⟩ : ∃ l : List SackBlock, l = (if sackAgreed inc.proto then
       x.seg.sackValues.flatten.filter
         (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else []) := ⟨_, rfl⟩
   have hadd : c.agreed.sack = conn.Sack.On →
       ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
-        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) = added := by
-    intro on
-    rw [hadded]
-    simp only [hagreedOn on, ↓reduceIte]
-    rw [hread on]
-  have hnone : (¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) → added = [] := by
-    intro why
-    by_cases on : c.agreed.sack = conn.Sack.On
-    · have hz : sack_len.val = 0 := by
-        rcases why with hle | hoff
-        · have hle' : ¬ (0 < sack_len.val) := hle
-          omega
-        · rw [hoff] at on; cases on
-      have hflat : x.seg.sackValues.flatten = [] := by
-        rw [← hread on, hz]; rfl
-      rw [hadded, hflat]
-      split <;> rfl
-    · rw [hadded, hagreedOff on]
-      rfl
+        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) = added :=
+    fun on => (hadd0 on).trans hadded.symm
+  have hnone : (¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) → added = [] :=
+    fun why => hadded.trans (hnone0 why)
   have hok : TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val c.sacked.dropped.val
       (TcpLayerSackInv.boardOf (lwE.view c.sacked.rows) c.sacked.len)
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
