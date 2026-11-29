@@ -2225,6 +2225,55 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
       h hfast hcwnd hmss hacked ht
     exact ⟨fun _ => r1, r2, fun hf => absurd hf hfast, r4⟩
 
+/-- RFC 9438 section 4.10 with RFC 5681 section 3.1 (slow start): outside fast recovery, with
+`cwnd ≤ ssthresh`, `congestion.cubic_new_ack` grows `cwnd` by at most one SMSS: by
+`min(acked, SMSS)` (capped at the largest window), and not at all when no octet is acknowledged
+or the sender is application-limited. -/
+theorem cubic_new_ack_slow_start_le (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
+    (acked ack rtt_ms now : U64) (app_limited : Bool)
+    (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb'))
+    (hnf : c.recovery ≠ congestion.Recovery.Fast) (hle : c.cwnd.val ≤ c.ssthresh.val) :
+    c'.cwnd.val ≤ c.cwnd.val + c.mss.val := by
+  unfold congestion.cubic_new_ack at h
+  obtain ⟨⟨r_rec, b_rec⟩, hb_rec, h⟩ := bind_ok_inv h
+  have hb_false : b_rec = false := by
+    cases hr : c.recovery with
+    | None => rw [hr] at hb_rec; exact (Prod.mk.inj (ok_inj hb_rec)).2.symm
+    | Fast => exact absurd hr hnf
+    | Timeout => rw [hr] at hb_rec; exact (Prod.mk.inj (ok_inj hb_rec)).2.symm
+  subst hb_false
+  simp only [uncurry_apply_pair] at h
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
+  by_cases hack0 : acked = 0#u64
+  · simp only [hack0, ↓reduceIte] at h
+    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
+    subst hc'; subst hcb'
+    exact Nat.le_add_right _ _
+  · simp only [hack0, ↓reduceIte] at h
+    by_cases happ : app_limited = true
+    · simp only [happ, ↓reduceIte] at h
+      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
+      subst hc'; subst hcb'
+      exact Nat.le_add_right _ _
+    · have happf : app_limited = false := by cases app_limited <;> simp_all
+      simp only [happf, Bool.false_eq_true, ↓reduceIte] at h
+      have hss : c.cwnd ≤ c.ssthresh := hle
+      simp only [hss, ↓reduceIte] at h
+      obtain ⟨i, hi, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+      obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
+      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
+      subst hc'; subst hcb'
+      have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
+      have hi3_val : i3.val =
+          min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) := by
+        rw [min64_val hi3, sat_add_u64_val, min64_val hi, largest_window_val hi2, hmw_def]
+        omega
+      show i3.val ≤ c.cwnd.val + c.mss.val
+      rw [hi3_val]
+      omega
+
 /-! ## 14. `cubic_duplicate_ack` (RFC 9438 §§4.2, 4.6) -/
 
 /-- RFC 9438 §§4.2 and 4.6 with RFC 6582 §3.2 step 2: `congestion.cubic_duplicate_ack`
