@@ -901,7 +901,7 @@ theorem adv_cc_ack_of_no_eceCut
         · cases h2 : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
           · exact Or.inr rfl
           · exact (hece_on ⟨h1, h2⟩).elim
-      obtain ⟨_, cg, hcg, hc2, -, -⟩ := adv_open_congestion_cc
+      obtain ⟨_, cg, hcg, hc2, -, -, _⟩ := adv_open_congestion_cc
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
         (runsLaw laws) env.sacked hlim env.cong.1 notSynReceived notTimeWait env.next_lim
@@ -1425,7 +1425,7 @@ theorem adv_cubic_record {B E : Type}
   show nw.mss.val ≤ pc.smss
   rw [hms, hpsm]
 
-open TcpLayerTopDataGeneralGoAdvCongCc (adv_open_congestion_cc_with_epoch) in
+open TcpLayerTopDataGeneralGoAdvCongCc (adv_open_congestion_cc) in
 /-- **The CUBIC call of an advancing ACK outside fast recovery** (`arrive.rs`
 `advance_una_cubic`): the ACK check either keeps cwnd (an ECN-Echo it does not cut on)
 or leaves the congestion and CUBIC state `congestion::cubic_new_ack` gives of the row's,
@@ -1470,12 +1470,12 @@ theorem adv_open_cubic_call
       · cases h2 : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
         · exact Or.inr rfl
         · exact (hece_on ⟨h1, h2⟩).elim
-    obtain ⟨bytes, cg, -, hc2, -, -, hb, hcall⟩ := adv_open_congestion_cc_with_epoch
+    obtain ⟨bytes, cg, -, hc2, -, -, hcall⟩ := adv_open_congestion_cc
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
       (runsLaw laws) env.sacked hlim env.cong.1 notSynReceived notTimeWait env.next_lim
       env.send_shift hgo hlift hadv hack_le hnf hnoece env.cold hquiet
-    obtain ⟨ack'', rtt, now', app, hrun⟩ := hcall hcub_alg
+    obtain ⟨hb, ack'', rtt, now', app, hrun⟩ := hcall hcub_alg
     right
     refine ⟨bytes, ack'', rtt, now', app, ?_, hb⟩
     rw [hc2]

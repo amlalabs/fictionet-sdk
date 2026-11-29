@@ -1951,7 +1951,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
             cases hf : x.seg.header.flags.ece with
             | false => exact Or.inr rfl
             | true => exact absurd ⟨he, hf⟩ hece_on
-        obtain ⟨bytes', cg, hcg, hc2, hk2, -⟩ := adv_open_congestion_cc
+        obtain ⟨bytes', cg, hcg, hc2, hk2, -, _⟩ := adv_open_congestion_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1
           (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) env.next_lim
