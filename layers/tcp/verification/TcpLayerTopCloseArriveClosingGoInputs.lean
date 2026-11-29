@@ -446,7 +446,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rw [H.lift] at hl0
     obtain rfl := TcpLayerArrive.ok_inj hl0
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf
-    rw [if_neg hadv0]
+    simp [hadv0]
   have hcfg := (TcpLayerTopTimersTickCloseRow.tick_premises
     (TcpLayerTopTimersTickSlot.slotInv_of_invs H.rel.clock_inv H.rel.host_queue hRows H.nb H.due
       H.slot) hft).2.2.2.2.1
@@ -473,7 +473,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (hrec.rto_est_sync hft) hsnd hthird
   rw [← burstEs_split] at t_ts t_rto t_ls t_rt t_rs t_karn
   unfold Out
-  refine ⟨fun _ h => nomatch h, TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes
+  refine ⟨(fun _ h => nomatch h), TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes
     key net inc.agreed inc.start.isReopened _, hreact, ?_⟩
   exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads H.reads hRows H.nb H.due H.slot
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
