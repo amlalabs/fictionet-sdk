@@ -453,13 +453,13 @@ private theorem plan_open_zero_of_empty {B E : Type}
               obtain rfl := ok_inj hu0'
               simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
               have hupos : 0 < u1.val := hc.1.2
+              have hlen0 : row.send_buffer.len.val = 0 := by rw [hempty]; rfl
               omega
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨hs, he⟩, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨start, avail⟩, hav, ho⟩ := bind_ok_inv ho
             have hav0 : avail = 0#u64 := by
-              dsimp only at hav
               split at hav
               · simp only [lift, bind_ok, hcast] at hav
                 obtain ⟨i2, _, hav⟩ := bind_ok_inv hav
