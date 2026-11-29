@@ -3275,7 +3275,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
           hecev, hcall, hskip, hframe, -, -, -, -, -, hdup0, hnodup0, hk30, -⟩ :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk (runsLaw laws) env.sacked
           huna_lim env.cong env.state hgo hlift' hle
-      have hk3 := hk30.resolve_right (fun h => hc2_ne.2 h.2)
+      have hk3 := (hk30.imp_left (Or.imp_left And.left)).resolve_right (fun h => hc2_ne.2 h.2)
       obtain ⟨fmss, -, -, -, -, -, -⟩ := hframe
       obtain ⟨-, -, -, c24, -, -⟩ :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece (sg := sg) e1ecn e1tim e1cong
@@ -5287,30 +5287,6 @@ theorem quiet_marker_facts {c c' : conn.Conn Bf Rn} {sg : arrive.Seg} {t : Nat}
 
 #print axioms quiet_marker_facts
 
-/-- An ACK that does not move SND.UNA, carries the peer's `<FIN>` and enters SACK loss recovery
-(`advEntered`) with ECN agreed leaves the ACK check's marker at SND.MAX: the SACK check's entry
-(`enter_sack_recovery`, layers/tcp/src/arrive.rs ~818-860) writes `reduced_until := SND.MAX` under
-ECN; with the row already in fast recovery the native takes no entry (arrive.rs:822) and SND.UNA is
-at or below `recover` (arrive.rs:1680 leaves fast recovery once an ACK passes `recover`), so
-`advEntered` does not hold. Witness: layers/tcp/tests/loss_entry_window.rs
-`duplicate_ack_with_peer_fin_entering_sack_recovery_marks_snd_max`. -/
-theorem peerFin_nonAdv_entry_marker_max {l : List (CallsEv Msg)} {nm : Nat}
-    {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
-    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
-    {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .CloseWait)
-    (hfin : ((sg.flags &&& arrive.FIN) != 0#u8) = true)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val)
-    (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
-    (hon : c.agreed.ecn = .On) :
-    c2.ecn.reduced_until = c.send.max := by
-  sorry
-
 /-- **Discharged `FinWait2 → TimeWait` bare in-order `<FIN>` `ProcRowOk` + `AdvReactionOk` +
 `ReactionStep`**: proves `c.send.una = c.send.max`, discharges `AdvReactionOk` (when
 `optCong = none`), ALL 34 outer `ProcRowOk` fields, and **57/59 `RowMatchesInc` fields**
@@ -5583,7 +5559,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     have h32 : s3 = s2 := hnodup3 (fun _ hcond => by
       rw [hfin_u8] at hcond; exact Bool.noConfusion hcond.2.1)
     have hk : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s2 c2 := by
-      rcases hkeep3 with (k | k) | ⟨hcl, -⟩
+      rcases hkeep3 with (⟨k, -⟩ | k) | ⟨hcl, -⟩
       · rw [h32] at k; exact k
       · exfalso
         rw [h32] at k
@@ -6099,7 +6075,8 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       ecnMayMark (proj (entries inc.log)) = true)
     (hiss : c'.send.iss = c.send.iss) (hsyn' : c'.state ≠ .SynSent)
     (hfiniss : TcpLayerTopRowReads.FinPastIss c)
-    (hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val) :
+    (hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val)
+    (hfastle : TcpLayerTopRowReads.FastUnaLe c) :
     Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: pinReaction c c2 c' ack sg c.now.val)) := by
   have hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
@@ -6133,13 +6110,34 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       e1fin e1now e1rtt hecev hcall hskip
   have h32 : s3 = s2 := hnodup3 (fun _ hcond => by
     rw [hfin_u8] at hcond; exact Bool.noConfusion hcond.2.1)
+  -- a SACK entry (`advEntered`) with ECN on leaves the marker at SND.MAX (`sackEntryEcn`,
+  -- arrive.rs `enter_sack_recovery`): without the entry the SACK check keeps fast recovery as
+  -- `handle_ece` left it (no duplicate step, a `<FIN>`), and a row already in fast recovery has
+  -- SND.UNA, so SEG.ACK, at or below `recover` (`FastUnaLe`), which `advEntered` excludes
+  have hmarker : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack → c.agreed.ecn = .On →
+      c2.ecn.reduced_until = c.send.max := by
+    intro hE hon
+    rcases hkeep3 with (⟨-, kr⟩ | k) | ⟨hcl, -⟩
+    · exfalso
+      rw [h32] at kr
+      have hfast : c.congestion.recovery = .Fast := by
+        rw [← hframe2.2.2.1, ← congrArg congestion.Congestion.recovery kr]; exact hE.1
+      exact hE.2 ⟨hfast, Nat.le_trans hle (hfastle hft hfast)⟩
+    · rw [h32] at k
+      obtain ⟨ke, -, -, -, -⟩ := k
+      have hag : s2.agreed.ecn = .On := e2agr.trans hon
+      have hke : c2.ecn = { s2.ecn with cwr_owed := true, reduced_until := s2.send.max } := by
+        rw [ke, hag]; rfl
+      rw [hke]; exact e2max
+    · exfalso
+      rcases hst with h0 | h0 | h0 <;> rw [h0] at hcl <;> cases hcl
   -- the ECN state the SACK check leaves: `s2`'s, or the entry's marker with ECN on
   have hc2 : c2.ecn.ece_owed = s2.ecn.ece_owed ∧ c2.ecn.timer_hold = s2.ecn.timer_hold ∧
       c2.timers.retransmit = s2.timers.retransmit ∧ c2.agreed.ecn = c.agreed.ecn ∧
       ((c2.ecn.cwr_owed = s2.ecn.cwr_owed ∧ c2.ecn.reduced_until = s2.ecn.reduced_until) ∨
         (c.agreed.ecn = .On ∧ c2.ecn.cwr_owed = true ∧ c2.ecn.reduced_until = c.send.max ∧
           c.congestion.recovery = .None ∧ c2.congestion.recovery = .Fast)) := by
-    rcases hkeep3 with (k | k) | ⟨hcl, -⟩
+    rcases hkeep3 with (⟨k, -⟩ | k) | ⟨hcl, -⟩
     · rw [h32] at k
       obtain ⟨ke, kr, ka⟩ := k
       exact ⟨by rw [ke], by rw [ke], kr, by rw [ka]; exact e2agr,
@@ -6227,8 +6225,8 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       hm hft hntw (Or.inl hestL) hact hsyn hxt (fun _ he => by cases he) hagr hmax sent hece hoff
       ?_ hhold (fun _ h => hmono h) hrto0 (fun hntw' hecex hon hng hcw => by rw [hrtt]; exact hfloor hntw' hecex hon hng hcw)
       hiss hsyn' (fun hon => by
-        -- the entry's marker is SND.MAX (`peerFin_nonAdv_entry_marker_max`)
-        rw [tc2, peerFin_nonAdv_entry_marker_max env hm hst hfin_u8 hgo hlift hnadv hE hon]
+        -- the entry's marker is SND.MAX (`hmarker`)
+        rw [tc2, hmarker hE hon]
         have hde := TcpLayerTier1.eceDataEnd_le_max c'.send
         have hmv : c'.send.max.val = c.send.max.val := by rw [hmax]
         exact Nat.max_le.mpr ⟨by omega, by omega⟩)
@@ -7241,6 +7239,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
       hrb.ecn_off_quiet hrb.ecn_may_mark
       g_iss (by rw [hcw_st]; intro h; cases h) hrec.2.1.fin_past_iss
       (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
+      hrec.2.1.fast_una_le
   have hmatch' := peerFin_rowMatchesInc (r := r_evs) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hactOk hgo htk
     arv.ce (fun h0 => h0) (fun h0 _ _ => h0) none
@@ -8123,6 +8122,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         hrb.ecn_off_quiet hrb.ecn_may_mark
         g_iss (by rw [hcw_st]; intro h0; cases h0) hrec.2.1.fin_past_iss
         (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
+        hrec.2.1.fast_una_le
   have hmatch' := peerFin_rowMatchesInc (r := r_evs) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack hverd hactOk hgo htk
     (arv.ce && rxInWin c arv.segment)
@@ -9759,6 +9759,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         hrb.ecn_off_quiet hrb.ecn_may_mark
         g_iss (by rcases hcl_tw with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1) hrec.2.1.fin_past_iss
         (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
+        hrec.2.1.fast_una_le
   -- `cong_sync`: past our SYN from `hleaf`; at SND.UNA = ISS the ACK of our SYN on an
   -- unestablished log (`synRecv_go_cong_sync`), which takes no SACK entry (`peerFin_fw1_iss_ack`).
   have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'

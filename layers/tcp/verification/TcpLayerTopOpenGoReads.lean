@@ -655,7 +655,7 @@ theorem ack_rtoArmed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         hgo hlift hle
     have hk3 : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s3 c2 ∨
         TcpLayerTopDataGeneralGoSameAckFields.EcnEntry s3 c2 :=
-      hk30.resolve_right fun hcl => h2tw hcl.2
+      (hk30.imp_left (Or.imp_left And.left)).resolve_right fun hcl => h2tw hcl.2
     obtain ⟨fmss, -, -, -, -, -, -⟩ := hframe
     obtain ⟨-, -, -, c24, -, -⟩ :=
       TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece (iR := iR) (iM := iM)

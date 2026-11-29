@@ -2286,8 +2286,8 @@ section 6.1.2: cwnd to max(cwnd/2, SMSS) with cwnd above SMSS, ssthresh
 at most the old one). The record's step is `congestionStepOk_same_ack`'s
 (`hthird` on a third duplicate ACK outside recovery), and a `cwndReduced`
 after it is the strict reduction's (`CwndReducedOk`): the record is the last
-entry of the log, past the receive, which acknowledges nothing new, so it is
-no recovery deflation. The row enters only through the open-row wire flags
+entry of the log, past the receive, which acknowledges nothing new, outside
+SACK loss recovery (`hnoSackRec`), so it is no recovery deflation. The row enters only through the open-row wire flags
 after the receive (`hopen`). The cut at one segment (cwnd kept, ssthresh
 lowered) is not this case. -/
 theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
@@ -2299,6 +2299,8 @@ theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
       ((sndState a (proj trB)).nxt - (sndState a (proj trB)).una).toNat ≤ 2147483648)
     (hpc : congestionNow trB = some pc)
     (hcut : c.cwnd < pc.cwnd) (hss : c.ssthresh ≤ pc.ssthresh) (hsmss_prev : c.smss ≤ pc.smss)
+    (hnoSackRec : sackAgreed (proj trB) = false ∨
+      (inRecovery a trB || (lossEpisode a trB).1.isSome) = false)
     (hthird : isDuplicateAck a (proj trB) x = true →
       dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
       (lossEpisode a trB).1 = none →
@@ -2347,11 +2349,12 @@ theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
   have htake := TcpLayerTopDataProcTail.take_append_head_react trB (Entry.received x m)
     (TcpLayerTopDataProcBurst.optEntry optUrg
       (fun n => Entry.report (Message := TcpLayerTopInv.Msg) x.t (.urgent n)))
-  -- the receive acknowledges nothing new: the record is no recovery deflation
+  -- the receive acknowledges nothing new and the row is not in SACK loss recovery
+  -- (`hnoSackRec`): the record is no recovery deflation
   have hdefl : isRecoveryDeflation a (trB ++ Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) = false := by
     unfold isRecoveryDeflation
-    simp only [hlt, htake, hnew, Bool.and_false, Bool.false_and]
+    rcases hnoSackRec with h | h <;> simp [hlt, htake, hnew, h]
   refine same_ack_congestion_step rb key net htime hak hflt hstep hsmss
     (fun pc' hpc' => ?_) (fun pc' hpc' => ?_) ?_
   · rw [hpc] at hpc'
