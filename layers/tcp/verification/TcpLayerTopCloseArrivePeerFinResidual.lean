@@ -44,7 +44,7 @@ advancing/same/old ACK, `FinWait2 → TimeWait`, and `FinWait1 → Closing / Tim
      (with `optRtt = none, optUrg = none, optCong = none, emitCwndRed = false`),
      `ReactionStep ... []`, `Fld.rto_sync`, `Fld.last_send_rto`, `Fld.karn_sync`, and
      `Fld.urgent_sync` whenever `ack.val ≤ c.send.una.val`.
-   - **`FinWait2 → TimeWait`** (`peerFin_finWait2_una_eq_max`, `peerFin_finWait2_procRowOk`):
+   - **`FinWait2 → TimeWait`** (`TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max`, `peerFin_finWait2_procRowOk`):
      proves `c.send.una = c.send.max` (hence `ack ≤ c.send.una` always), discharging
      `AdvReactionOk`, `ReactionStep`, all 34 outer `ProcRowOk` fields, and 56/59
      `RowMatchesInc` fields (including `alive_sync`, `retrans_sync`,
@@ -4401,108 +4401,9 @@ private theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs 
     rw [hc'pr, hk6.2.2.2.1, h5pr, h4pr,
       (alive_heard_probes_unanswered (mem := mem) hc3a).2 (hidle2.trans hoff0), hpr2]
 
-/-- **A FIN-WAIT-2 row has not taken the peer's FIN** (RFC 9293 section 3.10.7.4,
-eighth check, FIN-WAIT-2 STATE: "Enter the TIME-WAIT state"): the matched log
-has this side's FIN acknowledged (`ourFinAcked`) and is neither TIME-WAIT nor
-LAST-ACK (`state_sync`); with the peer's FIN taken (`rcv_sync`), it would be
-TIME-WAIT when this side closed first and LAST-ACK otherwise. -/
-theorem peerFin_finWait2_recv_fin {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
-    {inc : Inc Msg}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (hfw2 : c.state = .FinWait2) :
-    c.recv.fin = false := by
-  have hft : HasFourTuple c.state := by rw [hfw2]; trivial
-  have hnss : c.state ≠ .SynSent := by rw [hfw2]; intro h; cases h
-  obtain ⟨htw, -, hla, hofa⟩ := hmatch0.state_sync hft
-  have htw' : TcpProtoSpec.timeWait inc.agreed inc.proto = false := by
-    have h0 := htw; rw [hfw2] at h0; exact h0
-  have hla' : TcpProtoSpec.lastAck inc.agreed inc.proto = false := by
-    have h0 := hla; rw [hfw2] at h0; exact h0
-  have hofa' : TcpProtoSpec.ourFinAcked inc.agreed inc.proto = true := by
-    have h0 := hofa; rw [hfw2] at h0; exact h0
-  have hos : (TcpProtoSpec.ourFinSeq inc.proto).isSome = true := by
-    unfold TcpProtoSpec.ourFinAcked at hofa'
-    cases h0 : TcpProtoSpec.ourFinSeq inc.proto with
-    | none => rw [h0] at hofa'; cases hofa'
-    | some _ => rfl
-  obtain ⟨-, -, -, -, -, hp, -⟩ := hmatch0.rcv_sync hft hnss
-  cases hrf : c.recv.fin with
-  | false => rfl
-  | true =>
-    rw [hrf] at hp
-    unfold TcpProtoSpec.timeWait at htw'
-    unfold TcpProtoSpec.lastAck at hla'
-    rw [hofa', hp] at htw'
-    rw [hos, hp] at hla'
-    cases hac : TcpProtoSpec.activeClose inc.agreed inc.proto <;> simp [hac] at htw' hla'
-
-#print axioms peerFin_finWait2_recv_fin
-
-/-- On `FinWait2`, `ourFinAcked = true` forces `c.send.una = c.send.max` (hence every incoming
-ACK has `ack.val ≤ c.send.una.val` and `c.send.fin = .Sent at'` with `at'.val < c.send.una.val`
-and `c.send_buffer.len = 0`). -/
-theorem peerFin_finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
-    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hfw2 : c.state = .FinWait2) :
-    c.send.una = c.send.max ∧ c.send_buffer.len = 0#usize ∧
-    ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val < c.send.una.val := by
-  have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw2]
-  have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
-  have hofa0 : ourFinAcked inc.agreed inc.proto = true := by
-    have hss := (hmatch0.state_sync hft).2.2.2; rw [hfw2] at hss; exact hss
-  obtain ⟨fs, hof_eq⟩ : ∃ fs, ourFinSeq inc.proto = some fs := by
-    unfold ourFinAcked at hofa0
-    cases h0 : ourFinSeq inc.proto with
-    | none => rw [h0] at hofa0; cases hofa0
-    | some fs => exact ⟨fs, rfl⟩
-  obtain ⟨at', hsent⟩ : ∃ at' : U64, c.send.fin = .Sent at' := by
-    cases hsf : c.send.fin with
-    | None => have h0 := (hmatch0.fin_sent_iff hft).2 (Or.inl hsf); rw [hof_eq] at h0; cases h0
-    | Queued => have h0 := (hmatch0.fin_sent_iff hft).2 (Or.inr hsf); rw [hof_eq] at h0; cases h0
-    | Sent at' => exact ⟨at', rfl⟩
-  have hfs_eq : fs = UInt32.ofNat at'.val := by
-    have h0 := (hmatch0.fin_sent_iff hft).1 at' hsent; rw [hof_eq] at h0; exact Option.some.inj h0
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf,
-    -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
-  have hne_iss := peerFin_una_ne_iss_of_not_finWait1 hRows hslot hopen (by rw [hfw2]; intro h; cases h)
-  have hiu : c.send.iss.val < c.send.una.val := by
-    have := env.iss_le_una
-    have hnev : c.send.una.val ≠ c.send.iss.val := fun e => hne_iss (UScalar.eq_of_val_eq e)
-    omega
-  have hinc_mem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
-  obtain ⟨_, -, -, het0⟩ :=
-    (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  have hwr_le := TcpLayerTopCloseArriveCommon.written_le_sentNew_of_endpoint het0 hof_eq
-  have hwr_eq := hmatch0.written_eq hft
-  have htext_le : textStart c + c.send_buffer.len.val ≤ max c.send.max.val (textStart c) := by omega
-  have hat_lt_una : at'.val < c.send.una.val := by
-    by_contra hge
-    have hle_at : c.send.una.val ≤ at'.val := by omega
-    have hat_eq : at'.val = textStart c + c.send_buffer.len.val := (hfin_wf at' hsent).1 hle_at
-    have hdiff_lt : at'.val - c.send.una.val < 2 ^ 31 := by
-      have := env.flight_le; unfold textStart at htext_le hat_eq; omega
-    have hlt_false : lt32 (UInt32.ofNat at'.val) (UInt32.ofNat c.send.una.val) = false := by
-      simp only [TcpLayerArrive.lt32_nat, TcpLayerArrive.ofNat32, decide_eq_false_iff_not]; omega
-    unfold ourFinAcked at hofa0
-    rw [hof_eq, hfs_eq, env.snd_una] at hofa0; dsimp only at hofa0; rw [hlt_false] at hofa0; cases hofa0
-  have hlen0 : c.send_buffer.len.val = 0 := (hfin_wf at' hsent).2 hat_lt_una
-  have hmax_le_una : c.send.max.val ≤ c.send.una.val := by
-    rw [hsent] at hmax_buf
-    have hnotle : ¬ c.send.una.val ≤ at'.val := by omega
-    simp only [hnotle, ↓reduceIte, hlen0, textStart, Nat.add_zero] at hmax_buf; omega
-  exact ⟨UScalar.eq_of_val_eq (by have := env.una_le_max; omega),
-    UScalar.eq_of_val_eq hlen0, at', hsent, hat_lt_una⟩
-
 /-- **`Fld.cong_sync` on the bare in-order `<FIN>` in `FinWait2` at an ACK that does not advance**
 (`FinWait2 → TimeWait`, `SEG.ACK ≤ SND.UNA`: the same ACK or an old one), for the record's new log with `quietReaction` after the receive. With
-SND.UNA = SND.MAX (`peerFin_finWait2_una_eq_max`) the SACK check cannot enter fast recovery, so the
+SND.UNA = SND.MAX (`TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max`) the SACK check cannot enter fast recovery, so the
 ACK check keeps the recovery state (`same_ack_congestion`), and a `<FIN>` is no duplicate ACK, so
 no congestion record answers a fast retransmit. With no outstanding octets, any round whose
 count is reset by SACK ingest has no send left to count. -/
@@ -4549,7 +4450,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       (procInc inc (Entry.received x m ::
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' x.t reduced)) := by
   intro x
-  obtain ⟨hum, -⟩ := peerFin_finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
+  obtain ⟨hum, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
@@ -4811,7 +4712,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw2]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨hum, _, at0, hfin0, hat0_lt⟩ :=
-    peerFin_finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
+    TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
   have hnadv : ¬ c.send.una.val < ack.val := by rw [hum]; omega
   have hsamp_none : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
   have hrtt_none : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
@@ -7312,7 +7213,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   refine ⟨optCong, emitCwndRed, rs, hreact_full, hrs, hstep, ?_⟩
   have hes : ∀ e ∈ es, ReactEntry e := burstEs_react hrs
   -- our sent FIN is the last octet and not yet acknowledged
-  have hflight := TcpLayerTopCloseArriveClosingGoRest.close_fin_flight hR hRows hslot hcs_nm hmatch0
+  have hflight := TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
     (Or.inr (Or.inr hfw1))
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val → at'.val + 1 = c.send.max.val := fun at' hs _ => (hflight at' hs).2
@@ -8932,7 +8833,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
           hurg htext0 hpos hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
           ⟨optCong, emitCwndRed, rs, h0, h1, h2, h3, h4, h5, h6, h7, fun hui => by
             rw [hui] at hiu; exact absurd hiu (Nat.lt_irrefl _)⟩
-    · obtain ⟨hum, -, -, -, -⟩ := peerFin_finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
+    · obtain ⟨hum, -, -, -, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
       have hnadv : ¬ c.send.una.val < ack.val := by rw [hum]; omega
       have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
       have hready0 : established inc.agreed
@@ -8958,14 +8859,14 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
         hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
         hturn hrepo hadvo hdm hda hcnt hother hat
     -- The row has not taken the peer's FIN and takes text: ESTABLISHED (`est_recv_fin`),
-    -- FIN-WAIT-1 (`RowReads.recv_fin_state`), FIN-WAIT-2 (`peerFin_finWait2_recv_fin`);
+    -- FIN-WAIT-1 (`RowReads.recv_fin_state`), FIN-WAIT-2 (`TcpLayerTopDataGeneralGoTakesText.finWait2_recv_fin`);
     -- CLOSE-WAIT has taken it (`RowReads.recv_fin_state`), which `hcw` excludes.
     have hpre : c.recv.fin = false ∧
         (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) := by
       cases hs : c.state with
       | Established => exact ⟨hRows.est_recv_fin at_ c hslot hs, Or.inl rfl⟩
       | FinWait1 => exact ⟨hrec.2.1.recv_fin_state.2 hs, Or.inr (Or.inl rfl)⟩
-      | FinWait2 => exact ⟨peerFin_finWait2_recv_fin hmatch0 hs, Or.inr (Or.inr rfl)⟩
+      | FinWait2 => exact ⟨TcpLayerTopDataGeneralGoTakesText.finWait2_recv_fin hmatch0 hs, Or.inr (Or.inr rfl)⟩
       | CloseWait => exact (hcw ⟨hs, hrec.2.1.recv_fin_state.1 hs⟩).elim
       | _ => exact absurd hst (by rw [hs]; simp [IsOpenDataState])
     have hfl : arv.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
@@ -9042,7 +8943,6 @@ end LeafResidual
 #print axioms peerFin_nonAdv_rto_last_karn_urgent
 #print axioms peerFin_closeWait_dup_owed_sync
 #print axioms peerFin_bare_owed_sync
-#print axioms peerFin_finWait2_una_eq_max
 #print axioms peerFin_finWait2_procRowOk
 #print axioms peerFin_est_bare_adv_procRowOk
 #print axioms peerFin_est_bare_nonAdv_procRowOk
