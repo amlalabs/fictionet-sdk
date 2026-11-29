@@ -3571,7 +3571,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [congRecovery]; intro h; cases h)
   case cwnd_le_largest =>
-    exact cwndLeLargest_of_iw congWindow accCongWf.1 (by rw [congSs]; decide)
+    exact cwndLeLargest_of_iw (Nat.le_of_eq congWindow) accCongWf.1 (by rw [congSs]; decide)
   case iss_guard =>
     exact issGuard_accept_syn (mem := mem) hlis hacc
   case ka_off_probes =>
@@ -3634,7 +3634,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       { mss_eq := congMss
         not_fast := by rw [congRecovery]; intro h; cases h
         prev_loss_zero := by change row'.send_cold.prev_loss_end = 0#u64; rw [hcold]; simp [conn.SendCold.EMPTY]
-        iw_cap := congWindow
+        iw_cap := Nat.le_of_eq congWindow
         early_far := earlyFar }
   case rto_armed =>
     exact rtoArmed_of_una_eq_max

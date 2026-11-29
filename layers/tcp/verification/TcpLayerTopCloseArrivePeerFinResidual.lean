@@ -3785,7 +3785,7 @@ theorem peerFin_iss_lt_dataEnd {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Con
     have hmax : c.send.max.val = c.send.iss.val := by
       have := env.iss_le_una; have := env.una_le_max; omega
     have hinit := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil inc.agreed inc.proto
-      (hm.unsent_syn_no_syns hft hmax)
+      (hm.unsent_syn_no_syns hft hmax).1
     have hest : established inc.agreed inc.proto = false := by
       unfold established; rw [hinit]; simp [SndState.init]
     have hph := env.phase
