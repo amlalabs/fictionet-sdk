@@ -151,9 +151,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
             if (self.incarnation.agreed.send_mss < previous_mss)
                 & (self.incarnation.send.iss < self.incarnation.send.una)
-                & (position < self.incarnation.send.next)
             {
-                self.incarnation.send.next = position;
+                let send = &self.incarnation.send;
+                self.flight
+                    .begin_retry(send.una, send.max, self.incarnation.agreed.send_mss);
                 self.owes = true;
             }
             return Effect::Kept;

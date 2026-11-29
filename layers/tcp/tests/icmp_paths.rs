@@ -733,3 +733,73 @@ fn too_big_does_not_resend_a_segment_that_fits_the_new_size() {
         "segments sent 1 ms after the Packet Too Big (seq, octets): {sent:?}"
     );
 }
+
+#[test]
+fn too_big_resends_oversized_segments_separated_by_fitting_segments() {
+    let (mut a, mut b) = pair(false, 16384);
+    a.rows[0].send(&[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    assert_eq!(
+        a.rows[0].incarnation.send.una,
+        a.rows[0].incarnation.send.max
+    );
+    a.rows[0].set_nagle_off();
+    let mut out = [0; 1600];
+    let mut flight = Vec::new();
+    for len in [123, 1200, 181, 900] {
+        a.rows[0].send(&[5; 1200][..len]).unwrap();
+        let (n, _) = a.pull(&mut out, 251).unwrap();
+        assert_eq!(n, 20 + len);
+        flight.push((seq_of(&out[..n]), len));
+    }
+
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(576), false, flight[1].0),
+        Effect::Kept
+    );
+    let mut resent = Vec::new();
+    while let Some((n, _)) = a.pull(&mut out, 252) {
+        assert!(n <= 576 - 20);
+        let seq = seq_of(&out[..n]);
+        resent.extend((0..n - 20).map(|offset| seq.wrapping_add(offset as u32)));
+    }
+    let expected: Vec<_> = [flight[1], flight[3]]
+        .into_iter()
+        .flat_map(|(seq, len)| (0..len).map(move |offset| seq.wrapping_add(offset as u32)))
+        .collect();
+    assert_eq!(resent.len(), expected.len(), "the number of octets resent");
+    assert!(
+        resent == expected,
+        "only the oversized segments are resent in sequence order"
+    );
+}
+
+#[test]
+fn a_second_path_reduction_leaves_already_fitting_fragments_in_flight() {
+    let (mut a, _b) = pair(false, 16384);
+    a.rows[0].send(&[5; 1460]).unwrap();
+    let mut out = [0; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(n, 20 + 1460);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(1000), false, seq),
+        Effect::Kept
+    );
+    assert_eq!(a.pull(&mut out, 3).unwrap().0, 20 + 960);
+    assert_eq!(a.pull(&mut out, 3).unwrap().0, 20 + 500);
+    assert!(a.pull(&mut out, 3).is_none());
+
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(900), false, seq),
+        Effect::Kept
+    );
+    let (n, _) = a.pull(&mut out, 4).unwrap();
+    assert_eq!(seq_of(&out[..n]), seq);
+    assert_eq!(n, 20 + 860);
+    let (n, _) = a.pull(&mut out, 4).unwrap();
+    assert_eq!(seq_of(&out[..n]), seq.wrapping_add(860));
+    assert_eq!(n, 20 + 100);
+    assert!(a.pull(&mut out, 4).is_none());
+}

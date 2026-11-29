@@ -377,8 +377,16 @@ impl<'a> Socket<'a> {
         let tx = tx_buffer.into();
         let early = early_table();
         let sacked = run_table(tx.capacity());
+        #[cfg(feature = "alloc")]
+        let conn = {
+            let flight =
+                alloc::vec![Run::EMPTY; fictionet_layer_tcp::flight_runs_for(tx.capacity())];
+            Conn::closed_with_flight(rx.storage, tx.storage, early, sacked, flight)
+        };
+        #[cfg(not(feature = "alloc"))]
+        let conn = Conn::closed(rx.storage, tx.storage, early, sacked);
         let mut socket = Self {
-            conn: Conn::closed(rx.storage, tx.storage, early, sacked),
+            conn,
             port_drawn: false,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),

@@ -302,7 +302,48 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !matches!(self.incarnation.resend, Resend::No) {
             return self.plan_owed();
         }
+        if self.flight.has_retry()
+            && let Some(plan) = self.plan_path_retry()
+        {
+            if self.stamp_held(&plan) {
+                return match self.plan_ack() {
+                    Some(ack) => Planned::Segment(ack),
+                    None => Planned::Held,
+                };
+            }
+            return Planned::Segment(plan);
+        }
         self.plan_new()
+    }
+
+    /// The next portion of an oversized outstanding packet. Keep the
+    /// ordinary send cursor and skip octets the peer has already received.
+    #[cold]
+    fn plan_path_retry(&self) -> Option<Plan> {
+        let send = &self.incarnation.send;
+        if send.next != send.max || self.incarnation.ecn.timer_hold {
+            return None;
+        }
+        let edge = send.una.saturating_add(send.window);
+        let mss = self.incarnation.agreed.send_mss;
+        let mut cursor = self.flight.retry_at();
+        while let Some(packet) = self.flight.oversized(cursor, send.una, mss) {
+            let (start, end) = self
+                .sacked
+                .first_hole(packet.start, min64(packet.end, edge));
+            if start < end {
+                let text = min64(end - start, self.data_mss());
+                if text != 0 {
+                    return Some(self.plan_again(start, text));
+                }
+                return None;
+            }
+            if packet.end >= edge {
+                return None;
+            }
+            cursor = packet.end;
+        }
+        None
     }
 
     /// Remaining per-millisecond payload byte budget under RFC 7323 §5.4
@@ -1346,6 +1387,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.incarnation.send.max;
+        let path_retry = self.flight.has_retry()
+            & (self.incarnation.send.next == prev_max)
+            & (plan.seq < prev_max)
+            & (plan.text > 0)
+            & matches!(self.incarnation.resend, Resend::No);
+        if path_retry {
+            self.flight.repaired(
+                self.incarnation.send.una,
+                plan.seq,
+                plan.seq + plan.text,
+                self.incarnation.agreed.send_mss,
+            );
+        }
         if !matches!(self.incarnation.resend, Resend::No)
             && ((plan.text > 0) || !self.resend_waits(plan))
         {
@@ -1409,6 +1463,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (plan.text > 0) | rearm | fast_retransmit {
             let rto = self.rto_ms();
             if plan.text > 0 {
+                self.flight
+                    .record(max64(prev_max, plan.seq), plan.seq + plan.text);
                 self.incarnation.send_cold.largest_flight_segment =
                     max64(self.incarnation.send_cold.largest_flight_segment, plan.text);
                 if (self.incarnation.cold_mask & (COLD_TX | COLD_IW | COLD_LIMITED)) != 0 {
@@ -1486,6 +1542,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             false
         };
         if !self.incarnation.ack_owed
+            & !self.flight.has_retry()
             & !more_text
             & matches!(self.incarnation.send.fin, Fin::None)
             & matches!(self.incarnation.resend, Resend::No)
@@ -1673,6 +1730,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "single cold RTO handler keeping R1/R2, ECN, SACK, CC, and backoff together"
     )]
     fn retransmit_timeout(&mut self, now: u64) {
+        self.flight.cancel_retry();
         self.clear_limited_transmit();
         let syn = self.incarnation.send.una == self.incarnation.send.iss;
         let zwp = !syn & (self.incarnation.send.window == 0);

@@ -207,6 +207,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.last_rx_ack_window = 0;
         self.sacked.clear();
         self.send_buffer.clear();
+        self.flight.clear();
         self.recv_buffer.clear();
         self.early.clear();
         self.incarnation.recv_cold = RecvCold::EMPTY;

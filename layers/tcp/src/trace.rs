@@ -93,6 +93,7 @@
 //!   `link_mtu`, `turn`. `count <n>`: the rows' count is now `n`.
 //! - `seat <row> <receive> <send> <early> <sacked>`: a new row there,
 //!   `Conn::closed` on zeroed buffers and run tables of those lengths.
+//!   An optional flight arena length follows the SACK table length.
 //!   `empty <row>`: the place holds no row.
 //! - `U <row> <call>`: a call on the row itself: `close = RESULT`, `abort =
 //!   RESULT`, `open_passive <port> BOUND = RESULT`, `open_active ENDS <now> =
@@ -1180,8 +1181,12 @@ fn sync<M: Memory>(t: &mut Tcp<M>) {
                 c.trace.slot = at;
                 let (rx, tx, early, sacked) = row_shape(c);
                 t.trace.seen[at] = Some(addr);
-                t.trace
-                    .push(format!("seat {at} {rx} {tx} {early} {sacked}"));
+                let mut line = format!("seat {at} {rx} {tx} {early} {sacked}");
+                if let Some(flight) = c.flight.arena_len() {
+                    use std::fmt::Write;
+                    let _ = write!(line, " {flight}");
+                }
+                t.trace.push(line);
             }
         }
     }

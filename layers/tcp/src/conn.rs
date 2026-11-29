@@ -11,6 +11,7 @@ use crate::assemble::{Run, Runs};
 #[cfg(feature = "cubic")]
 use crate::congestion::Cubic;
 use crate::congestion::{Algorithm, Congestion};
+use crate::flight::Flight;
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
 
@@ -1022,6 +1023,7 @@ pub struct Conn<B, E> {
     /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
     /// cleared on retransmission timeout (RFC 2018 section 5.1).
     pub sacked: Runs<E>,
+    pub(crate) flight: Flight<E>,
     /// Application text waiting to be sent.
     pub send_buffer: Ring<B>,
     /// Received application text and storage for early text.
@@ -1227,6 +1229,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `early` (the early text held) and `sacked` (the scoreboard).
     #[must_use]
     pub const fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
+        Self::with_flight_arena(rx, tx, early, sacked, None)
+    }
+
+    /// A closed row with caller-provided storage for sent packet boundaries.
+    /// [`crate::flight_runs_for`] sizes the storage for its send buffer.
+    #[must_use]
+    pub const fn closed_with_flight(rx: B, tx: B, early: E, sacked: E, flight: E) -> Self {
+        Self::with_flight_arena(rx, tx, early, sacked, Some(flight))
+    }
+
+    const fn with_flight_arena(rx: B, tx: B, early: E, sacked: E, flight: Option<E>) -> Self {
         Self {
             incarnation: Incarnation::EMPTY,
             settings: Settings::DEFAULT,
@@ -1245,6 +1258,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             recv_buffer: Ring::new(rx),
             early: Runs::new(early),
             sacked: Runs::new(sacked),
+            flight: Flight::new(flight),
             #[cfg(feature = "trace")]
             trace: crate::trace::ConnTrace::NEW,
         }
@@ -1271,6 +1285,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.recv_buffer.clear();
         self.early.clear();
         self.sacked.clear();
+        self.flight.clear();
     }
 
     /// Applies one per-connection [`TcpSetting`](fictionet_interface_streams::tcp::TcpSetting).
