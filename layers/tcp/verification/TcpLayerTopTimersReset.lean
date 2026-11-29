@@ -1548,7 +1548,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       unacked_retransmit_armed := fun j r' inc ha hlt => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         change r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s1.clock ∨
-          r'.send.fin = conn.Fin.Queued
+          (r'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred r') ∨ r'.state = .Listen
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact (hdue.unacked_retransmit_armed j r0 inc ha0 hlt).imp id
@@ -2400,7 +2400,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       unacked_retransmit_armed := fun j r' inc ha hlt => by
         have hr := hdue.unacked_retransmit_armed j r' inc (hact_back j r' inc ha) hlt
         change r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s2.clock ∨
-          r'.send.fin = conn.Fin.Queued
+          (r'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred r') ∨ r'.state = .Listen
         rw [h2_clk, hs1_clk]
         exact hr.imp id (fun h => h.imp (fun bound => bound.clock_mono hclk_le) id)
       zwp_armed := fun j r' inc bb ha hpw hlen => by
