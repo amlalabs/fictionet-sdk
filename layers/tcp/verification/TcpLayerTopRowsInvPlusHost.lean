@@ -3162,7 +3162,7 @@ private theorem rmi_snoc_status_or_setting
       snd_sync := fun hft hlt => by
         rw [hproto, hst, hpres.send, hpres.recv]; exact hrm.snd_sync (hst ▸ hft) (hpres.send ▸ hlt)
       unsent_syn_no_syns := fun hft hmax => by
-        rw [hproto, hpres.send]; exact hrm.unsent_syn_no_syns (hst ▸ hft) (hpres.send ▸ hmax)
+        rw [hproto, hpres.send, hpres.recv]; exact hrm.unsent_syn_no_syns (hst ▸ hft) (hpres.send ▸ hmax)
       rcv_sync := fun hft hns => by
         rw [hproto]
         simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using hrm.rcv_sync (hst ▸ hft) (hst ▸ hns)
