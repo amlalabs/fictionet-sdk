@@ -3252,6 +3252,16 @@ def lastRcvNxtSent (tr : List Event) : Option UInt32 :=
         SND.WL2 <- SEG.ACK
 -/
 
+/-- The window update test before any window is set: on a passive open (the
+peer's <SYN> `ps` taken, our ISS `iss` chosen) it reads SND.WL1 = IRS and
+SND.WL2 = ISS, the initial values a passive open gives them (RFC 9293 leaves
+them unset there; Linux tcp_create_openreq_child sets snd_wl1 to the peer's
+ISN); otherwise every segment is newer. -/
+def initialNewer (ps : Option Rx) (iss : Option UInt32) (seq ack : UInt32) : Bool :=
+  match ps, iss with
+  | some ps, some i => lt32 ps.seg.header.seq seq || (ps.seg.header.seq == seq && le32 i ack)
+  | _, _ => true
+
 /-- One log entry's effect on the send variables.
 
 * A sent segment other than an <RST>: the first SYN fixes ISS, with
@@ -3293,11 +3303,7 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
       let advances := lt32 st.una ak && le32 ak st.nxt
       let w := peerWindow r.seg (sndShiftNow a pe.1)
       let newer : Bool := (!st.synAcked && advances) || match st.wnd with
-        | none => match peerSyn pe.1, st.iss with
-          | some ps, some i =>
-            lt32 ps.seg.header.seq r.seg.header.seq ||
-              (ps.seg.header.seq == r.seg.header.seq && le32 i ak)
-          | _, _ => true
+        | none => initialNewer (peerSyn pe.1) st.iss r.seg.header.seq ak
         | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)
       let adopt := le32 st.una ak && le32 ak st.nxt && newer
       { st with
@@ -6521,6 +6527,13 @@ def offeredEdge (a : Agreed) (pe : List Event × Event) : Option UInt32 :=
     else none
   | _ => none
 
+/-- An `if` is its `else` or its `then` branch. -/
+private theorem ite_eq_else_or_then {α : Type} (c : Prop) [Decidable c] (x y : α) :
+    (if c then x else y) = y ∨ (if c then x else y) = x := by
+  by_cases h : c
+  · exact Or.inr (if_pos h)
+  · exact Or.inl (if_neg h)
+
 /-- A usable processed ACK leaves UNA at its ACK number, whether or not
 its window passes the update ordering test. Its offered edge therefore has
 exactly the received width relative to post-ACK UNA. The window tuple is
@@ -6555,7 +6568,7 @@ theorem offeredEdge_received_post_una (a : Agreed) (p : List Event) (r : Rx)
   · rw [post]
     simp only [sndStep, processed, beq_self_eq_true, ack, selected,
       Bool.true_and, Bool.and_true, ↓reduceIte, lower, upper]
-    split <;> split <;> simp
+    exact ite_eq_else_or_then _ _ _
 
 /-- For an ordinary ACK the post-ACK offer uses the actual scaled window
 field. A SYN's unscaled window is handled by the preceding general fact. -/

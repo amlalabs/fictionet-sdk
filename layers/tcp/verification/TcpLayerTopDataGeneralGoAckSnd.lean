@@ -270,8 +270,8 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     unfold sndStep
     simp only [hact, hackf, hisSome, beq_self_eq_true, Bool.and_self, ↓reduceIte, hpw]
     rw [hs_una, hs_nxt, hackw, hlt, hnxt32, hwn, hpsEq, hs_iss, hdF]
-    simp only [Bool.and_true, Bool.and_false, Bool.or_false, Bool.false_or, Bool.false_eq_true,
-      ↓reduceIte]
+    simp only [initialNewer, Bool.and_true, Bool.and_false, Bool.or_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte]
     rw [hfresh0]
     refine ⟨by rw [hiss'], ?_, by rw [hmax'], ?_, ?_, ?_, ?_⟩
     · rw [huna']
