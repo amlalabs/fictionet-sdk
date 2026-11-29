@@ -911,13 +911,15 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
     next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
     next.state = row.state ∧
     (next = row ∨ (SackEntryCong (eR := eR) (eM := eM) row row.sacked next.congestion ∧
-      (row.settings.algorithm = .Cubic → next.cc.cubic.epoch_active = false))) := by
+      (next.cc.cubic.epoch_active = false ∨
+        (row.settings.algorithm = .Reno ∧ next.cc.cubic = row.cc.cubic)))) := by
   unfold arrive.Conn.enter_sack_recovery at run
   have kept (h : next = row) :
       next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
       next.state = row.state ∧
       (next = row ∨ (SackEntryCong (eR := eR) (eM := eM) row row.sacked next.congestion ∧
-      (row.settings.algorithm = .Cubic → next.cc.cubic.epoch_active = false))) := by
+      (next.cc.cubic.epoch_active = false ∨
+        (row.settings.algorithm = .Reno ∧ next.cc.cubic = row.cc.cubic)))) := by
     subst h; exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
   cases hr : row.incarnation.congestion.recovery with
   | Fast =>
@@ -989,14 +991,18 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
       obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj startRun)
       refine ⟨lossMss, ?_⟩
       rw [lossTh]; simp [isCubic, lossThresholdFor, Nat.mul_comm 7]
-  have epochStopped (algorithm : row.settings.algorithm = .Cubic) :
-      cc.cubic.epoch_active = false := by
-    rw [algorithm] at startRun
-    obtain ⟨⟨cgLoss, cb⟩, loss, startRun⟩ := bind_ok_inv startRun
-    obtain ⟨_, ←⟩ := Prod.mk.inj (ok_inj startRun)
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, stopped⟩ :=
-      TcpLayerCubic.cubic_on_loss_rfc _ cgLoss row.cc.cubic cb dataFlight loss
-    exact stopped
+  have epochStep : cc.cubic.epoch_active = false ∨
+      (row.settings.algorithm = .Reno ∧ cc.cubic = row.cc.cubic) := by
+    cases algorithm : row.settings.algorithm <;> rw [algorithm] at startRun
+    · obtain ⟨_, _, startRun⟩ := bind_ok_inv startRun
+      have eq := (Prod.mk.inj (ok_inj startRun)).2
+      exact Or.inr ⟨rfl, congrArg conn.Cc.cubic eq.symm⟩
+    · obtain ⟨⟨cgLoss, cb⟩, loss, startRun⟩ := bind_ok_inv startRun
+      have ccEq := (Prod.mk.inj (ok_inj startRun)).2
+      rw [← ccEq]
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, stopped⟩ :=
+        TcpLayerCubic.cubic_on_loss_rfc _ cgLoss row.cc.cubic cb dataFlight loss
+      exact Or.inl stopped
   have thresholdFacts : capped.mss = row.congestion.mss ∧ capped.ssthresh.val ≤ cg.ssthresh.val := by
     cases ece
     · simp only [Bool.false_eq_true, ↓reduceIte] at thresholdRun
@@ -1177,10 +1183,10 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
   refine ⟨clearFacts.1.trans c2sacked, clearFacts.2.1.trans c2send,
     clearFacts.2.2.1.trans c2settings, clearFacts.2.2.2.1.trans c2state, Or.inr ⟨?_, ?_⟩⟩
   swap
-  · intro algorithm
-    change self3.cc.cubic.epoch_active = false
+  · change self3.cc.cubic.epoch_active = false ∨
+      (row.settings.algorithm = .Reno ∧ self3.cc.cubic = row.cc.cubic)
     rw [clearFacts.2.2.2.2.2]
-    exact epochStopped algorithm
+    exact epochStep
   have notReached : row.congestion.recover.val ≤ row.send.una.val - 1 := by
     have : ¬ prev.val < row.congestion.recover.val := reached
     rw [prevVal] at this; exact Nat.le_of_not_lt this
@@ -1288,16 +1294,15 @@ theorem handle_ece_round_cold {c d : conn.Conn B E} (hmss : c.congestion.mss.val
 
 /-- For CUBIC, an ECE cut ends the epoch. Pacing at one segment keeps its
 state and congestion window. -/
-theorem handle_ece_cubic_epoch {c d : conn.Conn B E}
-    (algorithm : c.settings.algorithm = .Cubic)
+theorem handle_ece_epoch {c d : conn.Conn B E}
     (run : arrive.Conn.handle_ece iR iM eR eM c = ok d) :
     d.cc.cubic.epoch_active = false ∨
-      (d.cc.cubic = c.cc.cubic ∧ d.congestion.cwnd = c.congestion.cwnd) := by
+      (d.cc.cubic = c.cc.cubic ∧ (c.settings.algorithm = .Cubic → d.congestion.cwnd = c.congestion.cwnd)) := by
   unfold arrive.Conn.handle_ece at run
   rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at run
   split at run
   · rw [← ok_inj run]
-    exact Or.inr ⟨rfl, rfl⟩
+    exact Or.inr ⟨rfl, fun _ => rfl⟩
   · obtain ⟨flight, _, run⟩ := bind_ok_inv run
     split at run
     · obtain ⟨_, _, run⟩ := bind_ok_inv run
@@ -1312,35 +1317,45 @@ theorem handle_ece_cubic_epoch {c d : conn.Conn B E}
         · rw [← ok_inj pacedRun]
           exact ⟨rfl, rfl⟩
       obtain ⟨⟨threshold, cc⟩, selected, run⟩ := bind_ok_inv run
-      rw [algorithm] at selected
-      obtain ⟨⟨_, _⟩, _, selected⟩ := bind_ok_inv selected
-      obtain ⟨_, _, selected⟩ := bind_ok_inv selected
-      have heldCc : cc = paced.cc := (Prod.mk.inj (ok_inj selected)).2.symm
+      have heldCc : cc = paced.cc := by
+        cases algorithm : c.settings.algorithm <;> rw [algorithm] at selected
+        · iterate 3 (obtain ⟨_, _, selected⟩ := bind_ok_inv selected)
+          exact (Prod.mk.inj (ok_inj selected)).2.symm
+        · obtain ⟨⟨_, _⟩, _, selected⟩ := bind_ok_inv selected
+          obtain ⟨_, _, selected⟩ := bind_ok_inv selected
+          exact (Prod.mk.inj (ok_inj selected)).2.symm
       dsimp only at run
       obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ run
       refine Or.inr ⟨?_, ?_⟩
       · rw [shape]
         exact congrArg conn.Cc.cubic (heldCc.trans kept.1)
-      · rw [shape]
+      · intro _
+        rw [shape]
+        change paced.congestion.cwnd = c.congestion.cwnd
         exact congrArg congestion.Congestion.cwnd kept.2
     · obtain ⟨⟨_, _, _, _, _, _, _, _, cc⟩, selected, run⟩ := bind_ok_inv run
-      rw [algorithm] at selected
-      obtain ⟨⟨reduced, cb⟩, cut, selected⟩ := bind_ok_inv selected
-      obtain ⟨_, _, selected⟩ := bind_ok_inv selected
-      obtain ⟨_, _, selected⟩ := bind_ok_inv selected
-      have fields := ok_inj selected
-      simp only [Prod.mk.injEq] at fields
-      have epoch : cb.epoch_active = false := by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, stopped⟩ :=
-          TcpLayerCubic.cubic_on_ece_rfc c.congestion reduced c.cc.cubic cb flight cut
-        exact stopped
       dsimp only at run
       obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ run
-      apply Or.inl
-      rw [shape]
-      show cc.cubic.epoch_active = false
-      rw [← fields.2.2.2.2.2.2.2.2]
-      exact epoch
+      cases algorithm : c.settings.algorithm <;> rw [algorithm] at selected
+      · iterate 5 (obtain ⟨_, _, selected⟩ := bind_ok_inv selected)
+        have fields := ok_inj selected
+        simp only [Prod.mk.injEq] at fields
+        refine Or.inr ⟨?_, fun impossible => by cases impossible⟩
+        rw [shape]
+        show cc.cubic = c.cc.cubic
+        rw [← fields.2.2.2.2.2.2.2.2]
+      · obtain ⟨⟨reduced, cb⟩, cut, selected⟩ := bind_ok_inv selected
+        obtain ⟨_, _, selected⟩ := bind_ok_inv selected
+        obtain ⟨_, _, selected⟩ := bind_ok_inv selected
+        have fields := ok_inj selected
+        simp only [Prod.mk.injEq] at fields
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, stopped⟩ :=
+          TcpLayerCubic.cubic_on_ece_rfc c.congestion reduced c.cc.cubic cb flight cut
+        apply Or.inl
+        rw [shape]
+        show cc.cubic.epoch_active = false
+        rw [← fields.2.2.2.2.2.2.2.2]
+        exact stopped
 
 /-- A duplicate ACK outside fast recovery either ends the epoch on loss or
 keeps both the CUBIC state and congestion window. -/
