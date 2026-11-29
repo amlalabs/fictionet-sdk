@@ -1052,11 +1052,11 @@ theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cub
   simp only [hw', bind_ok, lift, hi2, hi3, hi4, hi5, hi6]
 
 /-- ECE does not start or end loss recovery and does not change its duplicate
-ACK count. Its congestion update only reduces the current window or threshold. -/
+ACK count or repair mode. Its congestion update only reduces the current window or threshold. -/
 def EceAckFrame (old new : congestion.Congestion) : Prop :=
   new.mss = old.mss ∧ new.recover = old.recover ∧ new.recovery = old.recovery ∧
   new.duplicate_acks = old.duplicate_acks ∧ new.cwnd.val ≤ old.cwnd.val ∧
-  new.ssthresh.val ≤ old.ssthresh.val
+  new.ssthresh.val ≤ old.ssthresh.val ∧ new.repair = old.repair
 
 private theorem min64_le_left {a b n : U64} (h : seq.min64 a b = ok n) :
     n.val ≤ a.val := by
@@ -1101,7 +1101,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
   by_cases hguard : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
   · refine ⟨c.incarnation.cold_mask, c.incarnation.timers, c.incarnation.congestion, c.incarnation.ecn, c.incarnation.cc.cubic, ?_,
       hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
-      fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩⟩
+      fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩⟩
     simp only [hguard, ↓reduceIte, heta_c]
   · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl ∧
@@ -1175,7 +1175,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       refine ⟨cm, tm, cg1, ecn1, c.incarnation.cc.cubic, ?_, hwf, hdef, fun _ => hsound,
         hta, httw, htp, hti, htrt, htwk, rfl, rfl, hdeadline, ?_⟩
       swap
-      · refine ⟨rfl, rfl, rfl, rfl, le_rfl, ?_⟩
+      · refine ⟨rfl, rfl, rfl, rfl, le_rfl, ?_, rfl⟩
         cases halg : c.settings.algorithm
         · rw [halg] at halg_w
           obtain ⟨th, i2, _, hi2, hi3⟩ := halg_w
@@ -1214,7 +1214,8 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
                  i4 = c1.round_end ∧ i5 = c1.recover ∧ r1 = c1.repair) ∧
           i2 = c.incarnation.congestion.mss ∧ i5 = c.incarnation.congestion.recover ∧
           r = c.incarnation.congestion.recovery ∧ i3 = c.incarnation.congestion.duplicate_acks ∧
-          i.val ≤ c.incarnation.congestion.cwnd.val ∧ i1.val ≤ c.incarnation.congestion.ssthresh.val := by
+          i.val ≤ c.incarnation.congestion.cwnd.val ∧ i1.val ≤ c.incarnation.congestion.ssthresh.val ∧
+          r1 = c.incarnation.congestion.repair := by
         cases c.settings.algorithm
         · obtain ⟨i6, hi6, hi6v⟩ := UScalar.div_spec (x := c.incarnation.congestion.cwnd) (y := 2#u64) (by decide)
           obtain ⟨nc, hnc, hncv⟩ := seq_max64_spec i6 c.incarnation.congestion.mss
@@ -1224,19 +1225,19 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
           refine ⟨nc, i8, c.incarnation.congestion.mss, c.incarnation.congestion.duplicate_acks, c.incarnation.congestion.recovery,
             c.incarnation.send.max, c.incarnation.congestion.recover, c.incarnation.congestion.repair, c.incarnation.cc.cubic,
             ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            rfl, rfl, rfl, rfl, ?_, (min64_le_left hi8).trans (min64_le_left hi7)⟩
+            rfl, rfl, rfl, rfl, ?_, (min64_le_left hi8).trans (min64_le_left hi7), rfl⟩
           rw [hncv, hi6v]
           change ¬ c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val at hle
           exact max_le (Nat.div_le_self c.incarnation.congestion.cwnd.val (2#u64).val)
             (Nat.le_of_lt (Nat.lt_of_not_ge hle))
-        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, hrec, _, _, hdup⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
+        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, hrec, repair, _, hdup⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
           obtain ⟨i6, hi6, _⟩ := seq_min64_spec c.incarnation.congestion.cwnd c1.cwnd
           obtain ⟨i7, hi7, _⟩ := seq_min64_spec c.incarnation.congestion.ssthresh c1.ssthresh
           exact ⟨i6, i7, c1.mss, c1.duplicate_acks, c1.recovery, c1.round_end,
             c1.recover, c1.repair, cb1,
             ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            hm_eq, hr_eq, hrec, hdup, min64_le_left hi6, min64_le_left hi7⟩
-      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le⟩ := halg_ex
+            hm_eq, hr_eq, hrec, hdup, min64_le_left hi6, min64_le_left hi7, repair⟩
+      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩ := halg_ex
       let cg1 : congestion.Congestion :=
         { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
           recovery := r, round_end := i4, recover := i5, repair := r1 }
@@ -1248,7 +1249,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.2⟩,
         hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
-        fun _ => Nat.le_refl _, ⟨hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le⟩⟩
+        fun _ => Nat.le_refl _, ⟨hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩⟩
       refine (congrArg (fun x => Std.bind x _)
         (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, ({ cubic := cb } : conn.Cc)))).trans ?_
       · cases halg : c.settings.algorithm
