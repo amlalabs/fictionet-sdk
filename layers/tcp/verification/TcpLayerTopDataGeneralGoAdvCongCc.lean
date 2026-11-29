@@ -418,8 +418,8 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
         (show x1.congestion.recovery ≠ .Fast by rw [cong]; exact hnf)
       have shape' : CubicShape x1.congestion x3.congestion := shape
       rw [cong] at shape'
-      have call : CubicCall x1.congestion x1.cc.cubic acked x3.congestion x3.cc.cubic :=
-        advance_una_cubic_call hy3
+      have call0 := advance_una_cubic_call hy3
+      have call : CubicCall x1.congestion x1.cc.cubic acked x3.congestion x3.cc.cubic := call0
       rw [cong, cc1] at call
       exact ⟨x3.congestion, Or.inr ⟨by rw [← settings]; exact halg, shape'⟩, rfl, hsc, hec, hsd,
         fun hz => (hz3 hz).trans (by rw [cong]), fun _ => call⟩
@@ -507,7 +507,8 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
       y.cold_mask.val &&& 18 = x.cold_mask.val &&& 18 ∧ y.cc = x.cc := by
     split at hy
     · have e := left_handshake_edge_cc hy
-      exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2, left_handshake_edge_cubic hy⟩
+      have e2 := left_handshake_edge_cubic hy
+      exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2, e2⟩
     · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : ∃ cg, (congestion.open_ack x.congestion acked x.send.una x.send.max = ok cg ∨
@@ -768,11 +769,11 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       CubicCall c.congestion c.cc.cubic bytes cg self3.cc.cubic := by
     intro hcub
     have hcub1 : self1.settings.algorithm = .Cubic := by rw [s1Settings]; exact hcub
-    have k := hcall3 hcub1
+    have k : CubicCall self1.congestion self1.cc.cubic bytes cg self3.cc.cubic := hcall3 hcub1
     rw [s1Cong, s1Cc] at k
     refine ⟨?_, k⟩
+    have hb : bytes.val ≤ ack.val - max self1.send.una.val (self1.send.iss.val + 1) := hbytes3
     have hu : self1.send.una.val = c.send.una.val := congrArg UScalar.val s1Una
-    have := Nat.le_max_left self1.send.una.val (self1.send.iss.val + 1)
     omega
   have hk3c : LossKeep c self3 ack c.send.max := by
     have k := LossKeep.cold_left s1Cold hk3
@@ -808,14 +809,15 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       split at h4
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
         have frame := take_window_cc h4
+        have keepCc := take_window_cubic h4
         exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
-          (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, take_window_cubic h4⟩
+          (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, keepCc⟩
       · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
     have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
       split at h5
-      · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1,
-          zwp_acked_cubic h5⟩
+      · have keepCc := zwp_acked_cubic h5
+        exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1, keepCc⟩
       · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
