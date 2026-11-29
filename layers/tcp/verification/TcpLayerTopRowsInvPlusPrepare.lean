@@ -3051,6 +3051,15 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case iss_guard =>
+      intro st hu
+      rw [hstate] at st
+      rw [hsend] at hu
+      obtain ⟨h1, h2⟩ := hrd0.iss_guard st hu
+      refine ⟨hhold h1, fun hc => ?_⟩
+      rw [hcong] at hc
+      rw [hred, hsend]
+      exact h2 hc
     case syn_sent =>
       intro hss
       have hss0 : r0.state = .SynSent := hstate ▸ hss
@@ -5127,7 +5136,10 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     off, gen, slot1, lastLog⟩ :=
     TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_last rel hR hRows.1 oldNotBefore
       oldDue clock slot read release noHandoff
-      (fun inc hlast => by simpa only [clock] using noRetry inc hlast) run tick
+      (fun inc hlast => by simpa only [clock] using noRetry inc hlast)
+      (TcpLayerTopTimersTickRecordInputs.ecnRelease_reads_of_rowsInvPlus hRows slot release noHandoff).1
+      (TcpLayerTopTimersTickRecordInputs.ecnRelease_reads_of_rowsInvPlus hRows slot release noHandoff).2
+      run tick
   -- Extract field equalities of `row1` from `tick_ecn_shape`.
   have hold0 := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     hRows.1 oldNotBefore oldDue slot
@@ -5361,6 +5373,13 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           TcpLayerTopRowReads.allStates
           (TcpLayerTopRowReads.mem_allStates _) ?_
         reads_rest
+        case iss_guard =>
+          -- the release clears the hold and puts the marker at the data end
+          refine TcpLayerTopRowReads.issGuard_of_marker g_ecn_hold ?_
+          have hred : row1.ecn.reduced_until = TcpLayerTier1.eceDataEnd rowI.send := by
+            rw [hrow1, hr2eq]; rfl
+          have hs : rowI.send = row1.send := by rw [hrow1, hr2eq]
+          rw [hred, hs]
         case syn_sent =>
           intro hss
           have hss0 : row.state = .SynSent := g_st ▸ hss
@@ -6030,6 +6049,9 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         TcpLayerTopRowReads.allStates
         (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
+      case iss_guard =>
+        -- the RTO clears the hold and puts the marker at SND.MAX
+        exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1 (Nat.le_of_eq (by rw [ecn.2.2.2, hisMax]))
       case syn_sent =>
         have hold_ss := hrd0.syn_sent
         intro hss
@@ -6965,6 +6987,49 @@ theorem fin_unsent_of_seat {Bf Rn : Type}
     rw [ourFinSeq_none_of_phase_synReceived hph] at recorded
     cases recorded
 
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across `restart_after_idle`.
+Natively the restart window is `initialWindow mss` (RFC 5681 section 4.1), above one SMSS for a
+positive SMSS; this lemma's premises give only `cwnd' <= cwnd`, so it NEEDS the restart window
+(`idle_restart_spec`) and `0 < mss`: false as stated. Witness: tests/falsify_rest.rs `iss_guard`. -/
+theorem issGuard_of_restart_after_idle {row restarted : conn.Conn Bf Rn}
+    {c2 : congestion.Congestion} {cc2 : conn.Cc}
+    (old : TcpLayerTopRowReads.IssGuard row)
+    (hrest_eq : restarted = { row with incarnation.congestion := c2, incarnation.cc := cc2 })
+    (hmss_eq : c2.mss = row.incarnation.congestion.mss)
+    (hcw_le : c2.cwnd.val ≤ row.incarnation.congestion.cwnd.val) :
+    TcpLayerTopRowReads.IssGuard restarted := by
+  sorry
+
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across seating the ISS. The data
+end moves to the seated ISS while the marker stays below CYCLE, so the clause needs a window above
+one SMSS at seating (natively the initial window: `Congestion::new` at OPEN / `accept_syn`, cut only
+by an RTO, which seats nothing): NEEDS `mss < cwnd` on unseated rows (no clause carries it):
+false as stated. Witness: tests/falsify_rest.rs `iss_guard`. -/
+theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {eff start : U64}
+    (old : TcpLayerTopRowReads.IssGuard row)
+    (hState : row.state = .SynSent ∨ row.state = .SynReceived)
+    (hMaxIss : row.send.max = row.send.iss)
+    (hUnaIss : row.send.una = row.send.iss)
+    (hSeatNowEq : seatedNow = { row with
+      now := eff,
+      incarnation.send := { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start },
+      incarnation.congestion := { row.incarnation.congestion with recover := start },
+      incarnation.isn := conn.Isn.Seated,
+      incarnation.send_cold :=
+        if row.incarnation.send_cold.urgent_active then
+          { row.incarnation.send_cold with
+            urgent := core.num.U64.saturating_add
+              (core.num.U64.saturating_add start 1#u64)
+              (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
+                (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
+        else row.incarnation.send_cold })
+    (hFin : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at') :
+    TcpLayerTopRowReads.IssGuard seatedNow := by
+  sorry
+
 /-- `RowRecords` preservation across `seat_syn_iss` (`isn = .Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`). -/
 theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg}
     {eff start : U64}
@@ -7081,6 +7146,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       [.SynSent, .SynReceived] (by rw [hSeatNowEq]; rcases hState with h | h <;> simp [h]) ?_
     reads_rest
+    case iss_guard =>
+      exact issGuard_of_seat_syn_iss hrd0.iss_guard hState hMaxIss hUnaIss hSeatNowEq hFin
     case ecn_may_mark =>
       exact fun _ notSynSent ready _ => by
         have state : seatedNow.state = .SynSent ∨ seatedNow.state = .SynReceived := by
@@ -7438,6 +7505,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       TcpLayerTopRowReads.allStates
       (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case iss_guard =>
+      exact issGuard_of_restart_after_idle hrd0.iss_guard hrest_eq hmss_eq hcw_le
     case syn_sent =>
       have hold_ss := hrd0.syn_sent
       intro hss

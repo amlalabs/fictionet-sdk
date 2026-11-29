@@ -4408,6 +4408,11 @@ private theorem deferred_backoff_rowRecords
       rw [hdef] at none
       cases none
     case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna)
+    case iss_guard =>
+      -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1
+      refine TcpLayerTopRowReads.issGuard_of_max g_hold ?_
+      rw [hwf.ecn, hwf.send]
+      exact TcpLayerTopRowReads.max_le_waitingFirst _ _
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]

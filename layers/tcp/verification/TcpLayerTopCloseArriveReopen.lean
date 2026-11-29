@@ -3281,7 +3281,13 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
         _ _ _ _ _ _ hreop_ok)
       (TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_syn_window _ _ _ _ (bufLaw laws)
         _ _ _ _ _ _ hreop_ok)
-      rfl rfl⟩, ?_, honTime⟩
+      rfl rfl (by
+        intro z
+        have zv : c'.agreed.send_mss.val = 0 := congrArg UScalar.val z
+        rw [hrf.agreed_send_mss, htp02.settings] at zv
+        have room' := room
+        unfold reopenSendRoom at room'
+        omega)⟩, ?_, honTime⟩
   intro x hx t' ht'
   rw [List.mem_singleton] at hx; subst hx
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,

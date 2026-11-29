@@ -5219,7 +5219,8 @@ theorem open_active_records_fields {B E : Type}
     c'.congestion.recovery = .None ∧
     c'.send_cold.active_ts_offer = .Current ∧
     c'.send_cold.timer_resent_end = 0#u64 ∧
-    c'.congestion.cwnd.val ≤ 1073725440 ∧ c'.congestion.ssthresh.val ≤ 1073725440 := by
+    c'.congestion.cwnd.val ≤ 1073725440 ∧ c'.congestion.ssthresh.val ≤ 1073725440 ∧
+    c'.congestion.mss.val < c'.congestion.cwnd.val := by
   unfold user.Conn.open_active at h
   rw [href, bind_ok] at h
   obtain ⟨m0, hres, -⟩ := TcpLayerTopHandshakeConnSpecs.reset_settings_spec bR bM eR eM c
@@ -5285,28 +5286,34 @@ theorem open_active_records_fields {B E : Type}
     rfl
   -- `Congestion::new` with the default SMSS: the initial window and ssthresh at the
   -- largest window
-  have hsm : smss.val ≤ 65535 := by
+  have hsm2 : smss.val ≤ 65535 ∧ 0 < smss.val := by
     have hmss2 : ∃ r s : U64,
-        user.Conn.mss_for bR bM eR eM ends.network = ok (r, s) ∧ s.val ≤ 65535 := by
+        user.Conn.mss_for bR bM eR eM ends.network = ok (r, s) ∧ s.val ≤ 65535 ∧ 0 < s.val := by
       unfold user.Conn.mss_for
       cases ends.network with
-      | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4]⟩
-      | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6]⟩
+      | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4],
+          by simp [conn.DEFAULT_MSS_V4]⟩
+      | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6],
+          by simp [conn.DEFAULT_MSS_V6]⟩
     obtain ⟨r', s', hms', hsle⟩ := hmss2
     rw [hms'] at hmss
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hmss)
     exact hsle
-  obtain ⟨cgo, hcgo, -, -, hcgo_ss, -, -, -, -, hcgo_cw⟩ :=
+  have hsm : smss.val ≤ 65535 := hsm2.1
+  obtain ⟨cgo, hcgo, hcgo_mss, -, hcgo_ss, -, -, -, -, hcgo_cw⟩ :=
     TcpLayerTopHandshakeConnOps.congestion_opened_spec smss s1.incarnation.send.iss .Partial hsm
   have hceq : cg1 = cgo := ok_inj (hcg1.symm.trans hcgo)
   have hiw := TcpLayerTopRowReads.initialWindow_le_four smss.val
   have hcwL : cg1.cwnd.val ≤ 1073725440 := by rw [hceq, hcgo_cw]; omega
   have hssL : cg1.ssthresh.val ≤ 1073725440 := by rw [hceq, hcgo_ss]; decide
+  have hwide : cg1.mss.val < cg1.cwnd.val := by
+    rw [hceq, hcgo_cw, hcgo_mss]
+    exact TcpLayerTopRowReads.lt_initialWindow hsm2.2
   obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
   rw [hm2, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11⟩ := hs1_f
-  exact ⟨hrec1, f1, f2, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL⟩
+  exact ⟨hrec1, f1, f2, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide⟩
 
 /-- Every freshly active-opened `SynSent` row satisfies `RowRecords` and `SavedEst`
 against any singleton `[inc]` with `inc.carried = []` and
@@ -5335,7 +5342,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   obtain ⟨_, _, _, _, _, _, hr'_rto_eq, _, _, _, _, _, _, _, hr'_stamps_off, _, _, _, hr'_ps, _, _,
     hr'_prb, hr'_pa, hr'_karn, _, hr'_ecn_off, _⟩ :=
     TcpLayerTopHandshakeOpen.open_active_extra_spec bR bM eR eM lwB c row' ends eff hcl href hoa
-  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery, hr'_offer, hr'_tre, hr'_cwL, hr'_ssL⟩ :=
+  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery, hr'_offer, hr'_tre, hr'_cwL, hr'_ssL, hr'_wide⟩ :=
     open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa
   have hent : entries inc.log = [.user t (.openActive la b rem)] := by
     show entries (inc.carried ++ inc.own) = _; rw [hcar, hown]; rfl
@@ -5402,6 +5409,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; exact fun e => nomatch e)
     case cwnd_le_largest =>
       exact TcpLayerTopRowReads.cwndLeLargest_of_le hr'_cwL hr'_ssL
+    case iss_guard =>
+      exact TcpLayerTopRowReads.issGuard_of_wide
+        (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF]) hr'_wide
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
     case ecn_off_quiet =>

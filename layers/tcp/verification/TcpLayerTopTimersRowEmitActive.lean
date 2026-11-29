@@ -5184,6 +5184,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfin_past_iss : TcpLayerTopRowReads.FinPastIss row')
     (hfast_una_le : TcpLayerTopRowReads.FastUnaLe row')
     (hcwnd_le : TcpLayerTopRowReads.CwndLeLargest row')
+    (hiss_guard : TcpLayerTopRowReads.IssGuard row')
     (hrst : tx.seg.header.flags.rst = false)
     (hseat : TcpLayerTopRowReads.SeatReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hcong_keep : row'.state = .SynReceived →
@@ -5387,6 +5388,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       fin_past_iss := hfin_past_iss
       fast_una_le := hfast_una_le
       cwnd_le_largest := hcwnd_le
+      iss_guard := hiss_guard
       synack_ack := fun st _ hm => by
         have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
         have ntw' : row'.state ≠ .TimeWait := by

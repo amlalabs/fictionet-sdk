@@ -3497,6 +3497,23 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (by rw [hlog']; exact TcpLayerTopRowRecovery.timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by change row'.congestion.recovery ≠ .Timeout; rw [hrecov0]; exact fun h0 => nomatch h0))
 
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` of the accepted SYN-RECEIVED row:
+no hold (`EcnState.OFF`) and the initial window of its send MSS, above one SMSS when the send MSS
+is positive. NEEDS `accepted.agreed.send_mss ≠ 0` (lib.rs:2932 resets the row otherwise;
+`TcpLayerTopHandshakeArriveListenSyn` `nonzeroMss`, not exported to the records chain):
+false as stated for a zero send MSS. Witness: tests/falsify_rest.rs `iss_guard`. -/
+theorem issGuard_accept_syn {row row' : conn.Conn Bf Rn}
+    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
+    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
+    (hlis : row.state = .Listen)
+    (hacc : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row mss ws sack_perm sg ends eff = ok row') :
+    IssGuard { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } := by
+  sorry
+
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
@@ -3555,6 +3572,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact fastUnaLe_of_not_fast (by rw [congRecovery]; intro h; cases h)
   case cwnd_le_largest =>
     exact cwndLeLargest_of_iw congWindow accCongWf.1 (by rw [congSs]; decide)
+  case iss_guard =>
+    exact issGuard_accept_syn (mem := mem) hlis hacc
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprb0
   case ecn_off_quiet =>

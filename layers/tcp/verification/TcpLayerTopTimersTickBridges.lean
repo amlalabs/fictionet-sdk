@@ -1683,24 +1683,31 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
 
 /-! ## 4. `rmi_ecn_hold_clear_expired` -/
 
-set_option warningAsError false in
 /-- The data end passes ISS at an ECN hold release with nothing outstanding: the release
 (CLAUDE-ecn-hold, `TcpLayerTier1.releasedEcn`, src/output.rs) writes `reduced_until := data end`,
 so the reduction marker (ecn_sync clause 11, `MarkerCovers`) covers the data end and ISS + 1
-exactly when the data end is at least ISS + 1. Natively the hold is set only by `handle_ece`
-(src/arrive.rs) on a synchronized row, whose SYN is sent and acknowledged and whose FIN, if sent,
-lies past ISS (`RowReads.fin_past_iss`). SCAFFOLD: the row facts that give it here
-(SYN sent under the hold, FinPastIss, our FIN below SND.MAX) are not in this lemma's premises;
-the caller (TcpLayerTopTimersTickEcnRel, `hrow_of`) has to supply them. -/
-theorem rmi_ecn_hold_clear_expired_markerCovers {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
-    (huna_eq : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = true) :
+exactly when the data end is at least ISS + 1. With our FIN sent at `at'`, ISS < `at'` < SND.MAX
+(`RowReads.fin_past_iss`), so the data end SND.MAX - 1 is at least `at'` >= ISS + 1. With none
+sent the data end is SND.MAX = SND.UNA, and SND.UNA > ISS: a hold is never set while our SYN is
+unacknowledged (`RowReads.iss_guard`, `hnoHold`). -/
+theorem rmi_ecn_hold_clear_expired_markerCovers {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (huna_eq : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = true)
+    (hiss : row.send.iss.val ≤ row.send.una.val)
+    (hnoHold : row.send.una = row.send.iss → row.ecn.timer_hold = false)
+    (hfin : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+      row.send.iss.val < at'.val ∧ at'.val < row.send.max.val) :
     row.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd row.send).val := by
-  sorry
+  have hne : row.send.una.val ≠ row.send.iss.val := fun h => by
+    rw [hnoHold (UScalar.eq_of_val_eq h)] at hhold; cases hhold
+  have hmax : row.send.una.val = row.send.max.val := congrArg UScalar.val huna_eq
+  unfold TcpLayerTier1.eceDataEnd
+  split
+  · rename_i at' hf
+    obtain ⟨h1, h2⟩ := hfin at' hf
+    rw [RttProofs.saturating_sub_u64_val]
+    have hone : (1#u64).val = 1 := rfl
+    omega
+  · omega
 
 theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -1712,6 +1719,9 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     (hnot_lis : row.state ≠ .Listen)
     (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
     (huna_eq : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = true)
+    (hnoHold : row.send.una = row.send.iss → row.ecn.timer_hold = false)
+    (hfin : HasFourTuple row.state → ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+      row.send.iss.val < at'.val ∧ at'.val < row.send.max.val)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hcong_clean : HasFourTuple row.state → established inc.agreed inc.proto = true →
       dupAcks inc.agreed (entries inc.log) = 0 ∧
@@ -1901,7 +1911,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm))
             ((TcpLayerTier1.eceDataEnd_le_max row.send).trans (Nat.le_max_left _ _))
             (Nat.max_le.mpr ⟨Nat.le_refl _,
-              rmi_ecn_hold_clear_expired_markerCovers (row := row) hrm hft huna_eq hhold⟩)⟩
+              rmi_ecn_hold_clear_expired_markerCovers (row := row) huna_eq hhold (hiss hft) hnoHold
+                (hfin hft)⟩)⟩
         intro _ tr i x m hi _ _ _ _ _ _ _ hno_te
         dsimp only [tr] at hi hno_te
         have hilt : i < (entries inc.log).length := by

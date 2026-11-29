@@ -262,6 +262,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       TcpLayerTopRowReads.SynAckAckOwed row' inc')
     (seat : TcpLayerTopRowReads.SeatReads row inc → TcpLayerTopRowReads.SeatReads row' inc')
     (rtoArmed : TcpLayerTopRowReads.RtoArmed row → TcpLayerTopRowReads.RtoArmed row')
+    (issGuard : TcpLayerTopRowReads.IssGuard row → TcpLayerTopRowReads.IssGuard row')
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (recvFin : row'.recv.fin = row.recv.fin)
     (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl) :
@@ -359,6 +360,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
           sendCold.prev_loss earlyFin
     case rto_armed =>
       exact rtoArmed reads.rto_armed
+    case iss_guard =>
+      exact issGuard reads.iss_guard
     case syn_recv_lost =>
       have old := reads.syn_recv_lost
       exact TcpLayerTopRowReads.synRecvLost_of_log old state (by rw [congestion])
@@ -448,6 +451,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
       reduced isn (by rw [retrans]) hold agreed es log noRed)
     (fun old => TcpLayerTopRowReads.rtoArmed_of_same old state hold (by rw [send]) (by rw [send])
       retransmit rto clock)
+    (fun old => TcpLayerTopRowReads.issGuard_of_same old state (by rw [send]) (by rw [send]) hold
+      congestion (by rw [send]) (by rw [send]) reduced)
     earlyFin recvFin dropped
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/

@@ -1577,6 +1577,25 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       · exact Or.inr ⟨j, te, hji, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [inResponse_snoc_le tr e (by omega)], by rwa [inResponse_snoc_le tr e (by omega)]⟩
 
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across the PMTU update.
+With the window at most one SMSS before, the cut keeps it so (`PathMtuWindow`) and the data end
+and marker are kept; above one SMSS before, the new window is `min cwnd (initialWindow cmss)`,
+above `cmss` only when `0 < cmss`. NEEDS `0 < cmss` (icmp.rs: `room > ip + 20 + options`, so
+`mss = raw_mss - options >= 1`), not in this lemma's premises: false as stated for `cmss = 0`.
+Witness: tests/falsify_rest.rs `iss_guard` (PMTU arrivals at SND.UNA = ISS). -/
+theorem issGuard_of_pmtu_no_reduce {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {pmss smss cmss cwnd : U64} {ow : Bool}
+    (old : TcpLayerTopRowReads.IssGuard row)
+    (hshape : row' = { row with
+      owes := ow,
+      incarnation.agreed := { row.agreed with send_mss := smss },
+      incarnation.congestion := { row.congestion with mss := cmss, cwnd := cwnd },
+      incarnation.send_cold := { row.send_cold with path_mss := pmss } })
+    (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val) :
+    TcpLayerTopRowReads.IssGuard row' := by
+  sorry
+
 /-- `RowRecords` across a PMTU no-reduction update that appends `[.icmp t ie]`
 and updates `(owes, agreed.send_mss, congestion.mss, send_cold.path_mss)` while
 preserving `RowPathCong`. -/
@@ -1708,6 +1727,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case cwnd_le_largest =>
       have o := reads.cwnd_le_largest
       rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
+    case iss_guard =>
+      exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)

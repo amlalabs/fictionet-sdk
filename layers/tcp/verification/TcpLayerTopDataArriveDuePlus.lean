@@ -626,6 +626,9 @@ private theorem rowRecords_open_rto_backoff
               (by decide))
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case iss_guard =>
+      -- the RTO clears the hold and puts the marker at SND.MAX
+      exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1 (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
     case syn_sent =>
       exact fun hss => absurd hss hnotSs1
     case fin_ack_owed =>
@@ -828,6 +831,13 @@ private theorem rowRecords_open_ecn_release
           · exact TcpLayerTopRowReads.RObs.kept_of_proto hagreed hproto o ho)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
+      case iss_guard =>
+        -- the release clears the hold and puts the marker at the data end
+        refine TcpLayerTopRowReads.issGuard_of_marker (by rw [hrow1, hr2eq]; rfl) ?_
+        have hred : row1.ecn.reduced_until = TcpLayerTier1.eceDataEnd rowI.send := by
+          rw [hrow1, hr2eq]; rfl
+        have hsend1 : row1.send = rowI.send := by rw [hrow1, hr2eq]
+        rw [hred, hsend1]
       case syn_sent =>
         exact fun hss => absurd hss hnotSs1
       case unsent_wnd =>
@@ -1490,6 +1500,11 @@ private theorem rowRecords_open_deferred_backoff
         · exact TcpLayerTopRowReads.RObs.kept_of_proto hagreed hproto o ho)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case iss_guard =>
+      -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1
+      refine TcpLayerTopRowReads.issGuard_of_max (by rw [hwf.ecn]) ?_
+      rw [hwf.ecn, hwf.send]
+      exact TcpLayerTopRowReads.max_le_waitingFirst _ _
     case awaited_fresh =>
       exact awaitedFresh_of_not_synRecv hnotSr1
     case syn_sent =>
@@ -2908,11 +2923,13 @@ theorem open_data_due_tick_plus
                 earliestRtoPosition inc1.agreed (entries inc1.log) = none := by
               have hti := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
                 (clk := clocked.clock) steppedRel steppedReads steppedRowsPlus steppedSlot
-              exact hti.2.2 hbrEcn hfh
+              exact hti.2.2.1 hbrEcn hfh
+            have hrdEcn := TcpLayerTopTimersTickRecordInputs.ecnRelease_reads_of_rowsInvPlus
+              steppedRowsPlus steppedSlot hbrEcn hfh
             obtain ⟨⟨events, hatEv, hownEv, hotEv, hrelAfter, cs', reads', rows', nb', due', off,
                 pre, inc1, hcs1, hres1⟩, hgenEq, _, hstEq⟩ :=
               tick_row_ecn_release_rel_with_last steppedRel steppedReads steppedRows steppedNB steppedDue
-                rfl steppedSlot hmut hbrEcn hfh noRetry hrun_bumped
+                rfl steppedSlot hmut hbrEcn hfh noRetry hrdEcn.1 hrdEcn.2 hrun_bumped
             have hntw1 : row.state ≠ .TimeWait := hntw
             rcases hres1 with ⟨htw0, _⟩ | ⟨_, hcs_after⟩
             · exact absurd htw0 hntw1
