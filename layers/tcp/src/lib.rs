@@ -44,8 +44,8 @@ pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
     Conn, Crossing, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
     IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened,
-    PartialAck, R1_RETRANSMISSIONS, RecvCold, ReopenState, Report, ReportSwitch, Reports, Reset,
-    RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State, Timers,
+    PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState, Report, ReportSwitch,
+    Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
@@ -894,6 +894,7 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
+                            row.recovery_exit = None;
                             row.incarnation.has_rx_ack_window = true;
                             row.incarnation.last_rx_ack_window = window;
                             let offered = u64::from(window) << row.incarnation.agreed.send_shift;

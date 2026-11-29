@@ -608,6 +608,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let prev_max = saved.send.max;
         let prev_ts_offset = saved.send_cold.ts_offset;
         self.incarnation = crate::conn::Incarnation::EMPTY;
+        self.recovery_exit = None;
         self.accept_syn(
             decoded.options.mss,
             decoded.options.window_scale,
@@ -826,7 +827,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// three duplicate ACKs arrive (RFC 6675 section 5).
     #[cold]
     #[inline(never)]
-    fn enter_sack_recovery(&mut self, ece_block: bool) {
+    fn enter_sack_recovery(&mut self, ece_block: bool, advancing_ack: bool) {
         let una = self.incarnation.send.una;
         let next = self.incarnation.send.max;
         let old = self.incarnation.congestion;
@@ -836,6 +837,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             || self.sacked.lost_edge(old.mss) <= una
         {
             return;
+        }
+        // Record the ACK's growth or deflation before changing congestion
+        // for the new loss episode.
+        if advancing_ack {
+            self.recovery_exit = Some(crate::RecoveryExit {
+                cwnd: old.cwnd,
+                ssthresh: old.ssthresh,
+                mss: old.mss,
+            });
         }
         let flight = congestion::flight(una, next);
         let data_flight = sub0(flight, self.incarnation.send_cold.limited_sent);
@@ -883,6 +893,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub const fn listen_again(&mut self) {
+        self.recovery_exit = None;
         self.incarnation.state = State::Listen;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.send_buffer.clear();
@@ -1005,6 +1016,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     & (text <= self.receive_window())
                     & (text <= self.room())
                 {
+                    self.recovery_exit = None;
                     self.incarnation.has_rx_ack_window = true;
                     self.incarnation.last_rx_ack_window = seg.window;
                     let offered = u64::from(seg.window) << self.incarnation.agreed.send_shift;
@@ -1453,6 +1465,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[inline(always)]
     fn accept_ack(&mut self, seg: &Seg, sack: &[SackBlock; 4], sack_len: u8, ack: u64) -> Step {
+        self.recovery_exit = None;
         // MAX.SND.WND: "the largest window that the local sender has ever
         // received from its peer" (RFC 5961 section 5.2), from every ACK
         // processed, newer than the last window update or not.
@@ -1492,7 +1505,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.duplicate(seg.window, ece_block, new_sack);
         }
         if has_sack && (una <= ack) && (ack <= self.incarnation.send.max) {
-            self.enter_sack_recovery(ece_block);
+            self.enter_sack_recovery(ece_block, una < ack);
         }
         self.incarnation.has_rx_ack_window = true;
         self.incarnation.last_rx_ack_window = seg.window;
@@ -1771,6 +1784,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn advance_una(&mut self, ack: u64, stamps: Option<(u32, u32)>) {
+        self.recovery_exit = None;
         self.advance_una_inner(ack, stamps, false);
     }
 

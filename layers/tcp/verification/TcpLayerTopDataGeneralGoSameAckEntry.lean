@@ -113,7 +113,7 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have hv3 : c3.recover = c.congestion.recover := hc3.2.1.trans frec
   have hm3 : c3.mss = c.congestion.mss := hc3.2.2.1.trans fmss
   have hre3 : c3.round_end = cg.round_end := hc3.2.2.2
-  rcases hentry with ⟨hsame, -⟩ | ⟨r3, -, pre, sec, d, ece, run, hc2cong, hc2cold⟩
+  rcases hentry with ⟨hsame, -⟩ | ⟨r3, -, pre, sec, d, ece, _adv, run, hc2cong, hc2cold⟩
   · exact absurd (by rw [hsame, hr3]) hentered
   have pcong : r3.congestion = c3 := pre.2.2.2.1
   obtain ⟨enone, ecover, -, -, efast, emss, erec, -⟩ := id sec

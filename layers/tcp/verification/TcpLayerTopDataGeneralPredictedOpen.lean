@@ -68,7 +68,7 @@ theorem arrive_open_pred_data_spec {B E : Type}
       arrive.Conn.update_window iR iM eR eM
         { c with
           incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
-          incarnation.send := { c.send with max_window := mw } }
+          incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
         c.recv.next c.send.una seg.window = ok y ∧
       seg.«at» + seg.text = ok i15 ∧
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes

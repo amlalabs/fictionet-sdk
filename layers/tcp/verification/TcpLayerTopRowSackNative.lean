@@ -762,7 +762,7 @@ theorem sack_step_hist (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (r : 
     (hr : ((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ r = c.sacked) ∨
       (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
         arrive.Conn.ingest_sack_blocks iR iM eR eM
-          ({ c with incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+          ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len inspect = ok (learned, c1) ∧ r = c1.sacked))
     (hlen : sack_len.val ≤ 4)
     (hinv : RunsInv lwE c.sacked c.send.una.val c.send.max.val)

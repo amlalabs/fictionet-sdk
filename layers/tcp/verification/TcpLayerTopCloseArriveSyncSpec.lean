@@ -960,7 +960,7 @@ theorem accept_ack_tw_spec (x : conn.Conn B E) (seg : arrive.Seg)
         incarnation.has_rx_ack_window := true,
         incarnation.last_rx_ack_window := seg.window,
         incarnation.send := { x.incarnation.send with
-          max_window := if offered > x.incarnation.send.max_window then offered else x.incarnation.send.max_window } }) := by
+          max_window := if offered > x.incarnation.send.max_window then offered else x.incarnation.send.max_window }, recovery_exit := none }) := by
   unfold arrive.Conn.accept_ack
   simp only [lift, bind_ok, hoff]
   by_cases hgt : offered > x.incarnation.send.max_window <;>
@@ -986,7 +986,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
               c' = { c with
                 incarnation.has_rx_ack_window := true,
                 incarnation.last_rx_ack_window := seg.window,
-                incarnation.send := { c.incarnation.send with max_window := maxw' } }) ∧
+                incarnation.send := { c.incarnation.send with max_window := maxw' }, recovery_exit := none }) ∧
             (c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val →
               ∃ (wnd pos : U64) (cm : U8),
                 seq.lift_seq c.incarnation.recv.next seg.seq = ok pos ∧
@@ -994,7 +994,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
                 c' = { c with
                   incarnation.has_rx_ack_window := true,
                   incarnation.last_rx_ack_window := seg.window,
-                  incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := maxw' } })) := by
+                  incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := maxw' }, recovery_exit := none })) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una seg.ack (by omega))
   obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.incarnation.send.una c.incarnation.send.max_window
