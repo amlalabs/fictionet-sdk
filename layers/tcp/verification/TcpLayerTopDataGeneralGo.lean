@@ -609,14 +609,16 @@ theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       (c4 := c4) hgo hc3 (fun _ => hc4) (fun h => by rw [hs] at h; cases h)
       (fun h => by cases h) (fun _ => rfl)
     -- `note_timestamp` writes only TS.Recent and its time, which `StageKeep` does not read.
-    have hc4' : c4 = c3 ∨ ∃ (v : U32) (t : U64), c4 = { c3 with incarnation.ts_recent := v,
-        incarnation.recv_cold := { c3.incarnation.recv_cold with ts_recent_at := t } } := by
+    have hc4' : c4 = c3 ∨ ∃ (v : U32) (t : U64), c4 =
+        { c3 with incarnation.ts_recent := v, incarnation.recv_cold :=
+            { c3.incarnation.recv_cold with ts_recent_at := t } } := by
       revert hform
       cases sg.stamps with
       | none => intro h; exact Or.inl h
       | some q =>
         rcases q with ⟨v, e⟩
         rintro ⟨pos, -, h⟩
+        try dsimp only at h
         split at h
         · exact Or.inr ⟨v, c3.now, h⟩
         · exact Or.inl h
