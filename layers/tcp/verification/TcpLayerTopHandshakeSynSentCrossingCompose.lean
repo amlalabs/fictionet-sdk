@@ -1813,6 +1813,7 @@ theorem selected_crossing_recovery {B E : Type}
           exact absurd (congrArg UScalar.val h4) (Nat.ne_of_lt sent)
         flight_no_handoff := fun _ => hfh
         non_live_no_handoff := fun _ => hfh
+        fin_acked_no_handoff := fun _ => hfh
         syn_prefix_sync := ?_
         idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd }
     show ∀ pre, pre <+: entries (crossingInc inc a x more).log → ∀ o,

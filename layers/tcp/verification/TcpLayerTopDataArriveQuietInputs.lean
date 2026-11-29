@@ -171,7 +171,8 @@ theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
   ⟨h.newreno_sync, h.limited_sync, h.retrans_origin_sync, h.rto_sync, h.handoff_sync,
     h.syn_resent_timeout, h.karn_before, h.rto_est_sync, h.last_send_sync, h.karn_after,
     (fun f => ⟨(h.deferred_origin f).unheld_deferred, (h.deferred_origin f).flight_no_handoff,
-      (h.deferred_origin f).non_live_no_handoff, (h.deferred_origin f).syn_prefix_sync,
+      (h.deferred_origin f).non_live_no_handoff, (h.deferred_origin f).fin_acked_no_handoff,
+      (h.deferred_origin f).syn_prefix_sync,
       (h.deferred_origin f).idle_probe_sync⟩), h.una_since_far,
     h.flight_cover, h.resent_sync⟩
 

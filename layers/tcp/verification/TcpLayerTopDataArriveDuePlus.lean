@@ -1476,6 +1476,9 @@ private theorem rowRecords_open_deferred_backoff
           non_live_no_handoff := fun hnl => by
             rw [hst1] at hnl
             exact absurd ((old.1.deferred_origin hft).non_live_no_handoff hnl) (by rw [hdef]; nofun)
+          fin_acked_no_handoff := fun hfw => by
+            rw [hst1] at hfw
+            exact absurd ((old.1.deferred_origin hft).fin_acked_no_handoff hfw) (by rw [hdef]; nofun)
           syn_prefix_sync := by
             rw [hagreed, hlog_app]
             exact syn_prefix_sync_append_quiet inc.agreed _ _ hquiet

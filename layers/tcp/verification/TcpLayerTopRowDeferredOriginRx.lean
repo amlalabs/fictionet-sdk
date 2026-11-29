@@ -193,6 +193,8 @@ theorem _root_.TcpLayerTopRowRecovery.DeferredOriginRowInv.snoc_received {Bf Rn 
     rw [send] at hfl; rw [handoff]; exact h.flight_no_handoff hfl
   non_live_no_handoff := fun hnl => by
     rw [state] at hnl; rw [handoff]; exact h.non_live_no_handoff hnl
+  fin_acked_no_handoff := fun hfw => by
+    rw [state] at hfw; rw [handoff]; exact h.fin_acked_no_handoff hfw
   syn_prefix_sync := by
     rw [agreed, log]
     exact syn_prefix_sync_snoc_received inc.agreed (entries inc.log) x m h.syn_prefix_sync
@@ -240,6 +242,7 @@ theorem _root_.TcpLayerTopRowRecovery.DeferredOriginRowInv.of_timeWait {Bf Rn : 
   unheld_deferred := fun _ _ htw _ _ _ => absurd hst htw
   flight_no_handoff := fun _ => hfh
   non_live_no_handoff := fun _ => hfh
+  fin_acked_no_handoff := fun _ => hfh
   syn_prefix_sync := hsync
   idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd
 
