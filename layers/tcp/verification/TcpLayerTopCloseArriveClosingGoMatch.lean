@@ -421,7 +421,7 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             (fun p _ => TcpLayerTopInv.ourSyns_snoc_nonSent_keep p _ (fun _ h => by cases h)) _ _ hws,
           hpeer1, hours]
         exact hm.agreed_sack_sync hft hnss
-          (by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'),
+          (by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'),
       agreed_sync := ?_,
       rx_ack_window_sync := ?_, fin_in_closing := ?_, unsent_syn_no_syns := ?_,
       ecn_setup_syn_ack := ?_,
