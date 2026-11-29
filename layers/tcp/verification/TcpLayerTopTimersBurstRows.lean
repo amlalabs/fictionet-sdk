@@ -1405,11 +1405,13 @@ private theorem tick_body_burst_le {B E : Type}
                                        incarnation.ecn.timer_hold := false }
                         ok (core.num.U64.saturating_add self1.incarnation.retrans.una_since rto)
                       else ok seq.FAR
+                    let due ← seq.reached deadline now
+                    let reduced ← if (decide (¬ pending = true) || due) = true
+                      then self1.incarnation.send.data_end else ok self1.incarnation.ecn.reduced_until
                     let ready ← conn.Conn.refresh_cold_mask iR iM eR eM
                       { self1 with incarnation.timers.retransmit := deadline,
                                    incarnation.retrans.first_handoff := fh,
-                                   incarnation.ecn.timer_hold := false }
-                    let due ← seq.reached ready.incarnation.timers.retransmit now
+                                   incarnation.ecn := { self1.incarnation.ecn with reduced_until := reduced, timer_hold := false } }
                     if due then output.Conn.retransmit_timeout iR iM eR eM ready now else ok ready
                   else output.Conn.retransmit_timeout iR iM eR eM self1 now
                 else ok self1
@@ -1587,9 +1589,13 @@ private theorem tick_body_burst_le {B E : Type}
             obtain ⟨⟨fh, pending⟩, _, hself2⟩ := bind_ok_inv hself2
             simp only [uncurry_apply_pair] at hself2
             obtain ⟨deadline, _, hself2⟩ := bind_ok_inv hself2
+            obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
+            obtain ⟨_, _, hself2⟩ := bind_ok_inv hself2
             obtain ⟨ready, hready, hself2⟩ := bind_ok_inv hself2
             obtain ⟨hm_eq, hcm⟩ := refresh_cold_mask_spec iR iM eR eM _ ready hready
-            obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
+            have readyDeadline : ready.incarnation.timers.retransmit = deadline := by rw [hm_eq]
+            have readyDue : seq.reached ready.incarnation.timers.retransmit now = ok due := by
+              rwa [readyDeadline]
             cases due with
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at hself2
@@ -1597,7 +1603,7 @@ private theorem tick_body_burst_le {B E : Type}
               have waiting : timerReached ready.incarnation.timers.retransmit now = 0 := by
                 apply timerReached_of_not
                 intro hr
-                have := (reached_iff _ now false hdue).2 ⟨hr.2, hr.1⟩
+                have := (reached_iff _ now false readyDue).2 ⟨hr.2, hr.1⟩
                 cases this
               exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], by rw [hcm, s1_cm]; exact hnodef,
                 by rw [hm_eq]; exact s1_st, by rw [hm_eq]; exact s1_reo,
