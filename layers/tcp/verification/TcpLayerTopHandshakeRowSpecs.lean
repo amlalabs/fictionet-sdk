@@ -1290,7 +1290,10 @@ theorem apply_setting_spec {B E : Type}
     constructor <;> try first | rfl | exact id | (intros; rfl)
     case active_cubic =>
       cases on <;> cases old : c.settings.algorithm <;> intro active <;>
-        first | exact ⟨rfl, rfl⟩ | exact ⟨rfl, old.symm⟩ | cases active
+        first
+        | exact ⟨rfl, rfl⟩
+        | exact ⟨rfl, old.symm⟩
+        | simp [conn.Conn.cc, congestion.Cubic.INITIAL] at active
   | ChallengeAckLimit limit =>
     refine ⟨_, (apply_setting_challengeLimit_readback bR bM eR eM c limit).1, ?_, rfl, rfl, rfl⟩
     constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
