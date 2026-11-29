@@ -696,6 +696,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
         let mss = self.data_mss_cold();
         let ts_room = self.ts_byte_room();
+        let fin_sent = matches!(self.incarnation.send.fin, Fin::Sent(_));
         let retransmit_room = sub0(self.incarnation.send.max, self.incarnation.send.next);
         if (retransmit_room > 0) & (unsent > 0) & (mss > 0) & (ts_room > 0) {
             let text = min64(
@@ -703,7 +704,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 ts_room,
             );
             if text > 0 {
-                let fin = self.fin_goes(text, unsent);
+                let fin = fin_sent & self.fin_goes(text, unsent);
                 let mut flags = ACK | PSH;
                 if fin {
                     flags |= FIN;
@@ -715,7 +716,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 });
             }
         }
-        if self.fin_goes(0, unsent) {
+        if fin_sent & self.fin_goes(0, unsent) {
             return Planned::Segment(Plan {
                 flags: ACK | FIN,
                 seq: self.incarnation.send.next,
