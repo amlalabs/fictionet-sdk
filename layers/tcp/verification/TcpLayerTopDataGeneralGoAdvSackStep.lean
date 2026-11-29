@@ -310,7 +310,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     have hlt : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
     rw [(hm.snd_sync hft hlt).1]; rfl
   -- the row the SACK check ran on, and its lost edge past SEG.ACK
-  obtain ⟨-, -, -, -, -, -, hackmax, -, -, -, -, -, xr, xuna, -, xsk, xmss, sec⟩ :=
+  obtain ⟨-, -, -, -, -, -, hackmax, -, -, -, -, -, xr, xuna, -, xsk, xmss, sec, -⟩ :=
     TcpLayerTopDataGeneralGoAdvCongCc.adv_entry_row (iR := iR) (iM := iM) lwE env.sacked hlim
       env.cong notSynReceived hntw hiu env.next_lim env.send_shift hgo hlift hadv hle
       env.cold hsum hent
