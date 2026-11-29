@@ -1081,7 +1081,7 @@ theorem crossing_congestion_opened {B E : Type}
   have hc1 : c1' = c1 := ok_inj (hheard'.symm.trans hheard)
   rw [hc1] at hst1 hcg1
   obtain ⟨c2', ⟨ha, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      hmss, -, hrec, -, -, -, -⟩, -, hcw⟩ :=
+      hmss, -, hrec, -, -, -, -⟩, -, hcw, -⟩ :=
     TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM
       { c1 with
         incarnation :=
