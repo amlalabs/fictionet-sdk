@@ -25,7 +25,7 @@ and remainder continuations:
    delayed-ACK timer does not fire, so `rowRecords_of_same` applies with zero
    extra hypotheses).
 3. **`rowRecords_synSent_rto_backoff` & `lastRecords_synSent_rto_backoff`**:
-   carries `RowRecovery` (`RowRecovery.backoff`), `RowReads` (`RowReads.of_same` +
+   carries `RowRecovery` (`RowRecovery.backoff`), `RowReads` (`RowReads.frame` +
    `synSent_of_same`), `RowPathCong` (`RowPathCong.of_same`), `RowSackCong`
    (`RowSackCong.of_empty`), and `SavedEst` (`SavedEst.of_not_synReceived`)
    across an RTO backoff on a due sent `SYN-SENT` row.

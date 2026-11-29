@@ -598,14 +598,7 @@ private theorem rowRecords_open_rto_backoff
           old.1.resent_sync (fun _ => hft) hft issUna houtstanding heo hiss huna hsmax hloss.1
           hcong.2.2.2.1 hagreed hlog_cons hquiet }
   have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
-  have hecn_eq : row1.agreed.ecn = row.agreed.ecn := congrArg (·.ecn) hag
   have hstamps_eq : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hag
-  have heffProbe : effProbeAny afterInc.agreed afterInc.proto = effProbeAny inc.agreed inc.proto := by
-    rw [hagreed, hproto_cw]
-    by_cases hcw : (!rtoZwp row && ectEver inc.proto) = true
-    · simp only [cwOpt, hcw]
-      exact effProbeAny_append_no_sent _ _ _ (by intro e he; simp at he; subst he; trivial)
-    · simp [cwOpt, hcw]
   have hfinAck : FinAckOwed row1 := by
     intro _ _ fin1 neFar1
     rcases hack_timer with hfar | hsame
@@ -616,42 +609,27 @@ private theorem rowRecords_open_rto_backoff
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 backoffChangedParts keptParts
       [.isn, .activeTsOffer, .ecnHold, .reducedUntil]
       (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1])
-      [.challenge]
+      (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
-        obtain rfl := List.mem_singleton.mp ho
-        exact TcpLayerTopRowReads.RObs.challenge_of_append hagreed _ hentries)
+        -- the backoff appends at most one `cwndReduced`: a quiet, non-closing event
+        cases o
+        case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hagreed _ hentries
+        case reduction => exact absurd ho (by decide)
+        all_goals
+          have hp := hproto_cw
+          cases cw : (!rtoZwp row && ectEver inc.proto)
+          · rw [cw] at hp
+            exact TcpLayerTopRowReads.RObs.kept_of_proto hagreed hp _ (by decide)
+          · rw [cw] at hp
+            exact TcpLayerTopRowReads.RObs.kept_of_quietEv hagreed hp
+              (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced _) (fun _ _ h => by cases h) _
+              (by decide))
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
-    case ecn_may_mark =>
-      exact ecnMayMark_of_mono old.2.1.ecn_may_mark hstate hecn_eq
-        (ecnMayMarkReady_of_same hstate hiss hsmax) (fun hm => by rw [hproto_cw, ecnMayMark_cwOpt]; exact hm)
     case syn_sent =>
       exact fun hss => absurd hss hnotSs1
-    case probe_sync =>
-      exact probeSync_of_same old.2.1.probe_sync hstate hprobe_seen
-        (keptParts .probeAnswered (by decide)) heffProbe
-    case crossing_taken =>
-      exact crossingTaken_of_not_synRecv hnotSr1
-    case crossing_awaited =>
-      exact crossingAwaited_of_not_synRecv hnotSr1
-    case awaited_syns =>
-      exact awaitedSyns_of_not_synRecv hnotSr1
     case fin_ack_owed =>
       exact hfinAck
-    case awaited_fresh =>
-      exact awaitedFresh_of_not_synRecv hnotSr1
-    case awaited_open =>
-      exact awaitedOpen_of_not_synRecv hnotSr1
-    case awaited_quiet =>
-      exact awaitedQuiet_of_not_synRecv hnotSr1
-    case synack_head =>
-      exact fun four ntw => by
-        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
-        rw [hagreed, hproto_cw]
-        have oldHead := old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw)
-        cases (!rtoZwp row && ectEver inc.proto)
-        · exact oldHead
-        · exact TcpLayerTopRowSynUnacked.head_snoc_quiet rfl rfl (fun _ _ => nofun) oldHead
     case synack_ack =>
       exact synAckAck_of_step old.2.1.synack_ack hstate
         (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss howed_mono huna

@@ -2710,7 +2710,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     outstanding, -, -, -, -, room, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨-, -, una, -, now, -, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept
+      hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept)
       hfin hverd hnoadv hbytes hwf.2.2.2.2.2.2.2.2.2.2.1
       hwf.2.2.2.2.2.2.2.2.2.2.2.1
       hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 outstanding
@@ -3290,7 +3290,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
         hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest hrfin
-        stage textFacts.2.2.2.2.2 (by rw [hx]; exact hseg) (by rw [hx]; exact hurgp) hact
+        stage (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open textFacts.2.2.2.2.2) (by rw [hx]; exact hseg) (by rw [hx]; exact hurgp) hact
         (by rw [hx]; exact phase_synchronized_of_established t_est) (by rw [hx]; rfl) tail
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
