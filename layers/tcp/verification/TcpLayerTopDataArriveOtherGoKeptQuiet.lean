@@ -645,7 +645,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       (bufLaw laws)
       (runsLaw laws) env hmatch0 hseg hsyn hack hgo hest hfin htk.send htk.congestion htk.ends
       htk.send_cold htk.agreed htk.has_rx_ack_window htk.last_rx_ack_window hiu rfl hnoadv hquietc
-      hrecKept hsentKept false hlatch
+      hrecKept (Or.inl hsentKept) false hlatch
   have hecn' : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     have h0 := TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_quiet_tail (u := u)
