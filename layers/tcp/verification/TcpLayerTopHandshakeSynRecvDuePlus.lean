@@ -17,6 +17,7 @@ import TcpLayerTopHandshakeSynRecvGoStep
 import TcpLayerTopHandshakeSynRecvSynCheck
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
+import TcpLayerTopRowReadsFrame
 
 /-! # `SYN-RECEIVED` due-tick arrival over the carried relation (`TcpLayerTopHandshakeSynRecvDuePlus`)
 
@@ -746,94 +747,108 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       · exact TcpLayerTopRowReads.finAckOwed_of_same old.2.1.fin_ack_owed hstate
           (keptParts .recvFin (by decide)) hack_same hack_mono
       · exact TcpLayerTopRowReads.finAckOwed_of_owed howed_true
-    exact
-      { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
-          (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
-        tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_not_tw
-          (by rw [hstSr]; exact fun h => nomatch h)
-        ecn_off_quiet := fun _ hoff => by
-          rw [hece_eq]
-          exact old.2.1.ecn_off_quiet hft (hecn_eq ▸ hoff)
-        ecn_may_mark := TcpLayerTopRowReads.ecnMayMark_of_mono old.2.1.ecn_may_mark hstate
-          hecn_eq (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate hiss hsmax)
-          (by rw [hproto_cw, ecnMayMark_cw]; exact id)
-        tw_no_handoff := TcpLayerTopRowReads.twNoHandoff_of_not_tw
-          (by rw [hstSr]; exact fun h => nomatch h)
-        challenge_sync := by
-          rw [hagreed, hentries]
-          exact TcpLayerTopRowReads.challengeSync_of_append old.2.1.challenge_sync hstate
-            hnow_le fields.challenge_eq
-        syn_sent := TcpLayerTopRowReads.synSent_of_not_synSent
-          (by rw [hstSr]; exact fun h => nomatch h)
-        probe_sync := TcpLayerTopRowReads.probeSync_of_same old.2.1.probe_sync hstate
-          hprobe_seen (keptParts .probeAnswered (by decide))
-          (by rw [hagreed, hproto_cw, effProbeAny_cw])
-        crossing_taken := TcpLayerTopRowReads.crossingTaken_of_same old.2.1.crossing_taken
-          hstate hcrossing (by rw [hproto_cw, ourSyns_cw])
-          (by rw [hproto_cw, peerSyns_cw]; exact id)
-        crossing_awaited := TcpLayerTopRowReads.crossingAwaited_of_same old.2.1.crossing_awaited
-          hstate hcrossing (by rw [hproto_cw, passiveOpen_cw])
-          (by rw [hproto_cw, peerSyns_cw, crossingAckSeen_cw]; exact id)
-        unsent_wnd := hwnd
-        unsent_crossing := hucross
-        awaited_syns := TcpLayerTopRowReads.awaitedSyns_of_same old.2.1.awaited_syns
-          hstate hcrossing (by rw [hproto_cw, passiveOpen_cw])
-          (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1
-              (keptParts .recvIrs (by decide)) (by rw [hproto_cw, rxs_cw]),
-            TcpLayerTopRowReads.ourSynIss_of_same syns.2 hiss hsmax
-              (by rw [hproto_cw, txs_cw])⟩)
-        reopened_settled := TcpLayerTopRowReads.reopenedSettled_of_same
-          old.2.1.reopened_settled hstate (congrArg (·.from_tw) hreopen) hcrossing
-        fin_ack_owed := hfinAck1
-        awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_same old.2.1.awaited_fresh
-          hstate hcrossing hstamps_eq (keptParts .offerTs (by decide))
-          (keptParts .lastAckSent (by decide)) (keptParts .recvNext (by decide))
-          (keptParts .recvIrs (by decide)) hts.1 hts.2 hnow_le
-          (by rw [hproto_cw, passiveOpen_cw])
-          (fun t => by rw [hproto_cw, bytesSent_cw])
-          (by rw [hagreed, hproto_cw, tsState_cw])
-          (by rw [hproto_cw, ourSyns_cw])
-        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same old.2.1.synrecv_max
-          hstate hiss hsmax
-        awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same old.2.1.awaited_open
-          hstate hcrossing (congrArg (·.scaling) hag) (congrArg (·.send_shift) hag)
-          (TcpLayerTopRowReads.awaitedLogOk_of_eq (by rw [hproto_cw, rxs_cw])
-            (by rw [hproto_cw, txs_cw]))
-        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same old.2.1.awaited_quiet
-          hstate hcrossing (by rw [hproto_cw, passiveOpen_cw]) hece_eq
-          (by unfold ectEver; rw [hproto_cw, txs_cw])
-        syn_unseen := TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate hiss huna
-          hprobe_seen
-        synack_head := fun four ntw => by
-          unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
-          rw [hagreed, hproto_cw]
-          exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw))
-        shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
-        recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state
-          (by rw [hstSr]; exact conn.State.noConfusion) (by rw [hstSr]; exact conn.State.noConfusion)
-        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
-          (by rw [hstSr]; exact conn.State.noConfusion)
-        synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
-          (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss hack_mono huna
-        seat_reads := TcpLayerTopRowReads.seatReads_of_sent
-          (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)
-        syn_recv_fresh := fun _ => by
-          have h0 := old.2.1.syn_recv_fresh hsr
-          exact ⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
-            TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
-            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero,
-            Nat.le_trans (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
-              (TcpLayerTopRowReads.le_initialWindow _),
-            (show row1.recv_cold.early_fin = row.recv_cold.early_fin from
-              keptParts .recvColdFin (by decide)).trans h0.early_far⟩
-        rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline)
-        -- RFC 6298 section 5.7, RFC 5681 section 3.1: the RTO of the SYN,ACK sets the
-        -- window to one SMSS
-        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_le old.2.1.syn_recv_lost hstate hiss
-          hsmax (by rw [hproto_cw, ourSyns_cw])
-          (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
-        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1
-          (by rw [hstSr]; exact conn.State.noConfusion) }
+    -- The row stays in SYN-RECEIVED: only the clauses SYN-RECEIVED leaves to prove.
+    refine TcpLayerTopRowReads.RowReads.of_states [.SynReceived]
+      (TcpLayerTopRowReads.state_mem_single hstSr) ?_
+    states_rest
+    case ka_off_probes =>
+      exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
+        (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
+    case ecn_off_quiet =>
+      exact fun _ hoff => by
+        rw [hece_eq]
+        exact old.2.1.ecn_off_quiet hft (hecn_eq ▸ hoff)
+    case ecn_may_mark =>
+      exact TcpLayerTopRowReads.ecnMayMark_of_mono old.2.1.ecn_may_mark hstate
+        hecn_eq (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate hiss hsmax)
+        (by rw [hproto_cw, ecnMayMark_cw]; exact id)
+    case challenge_sync =>
+        rw [hagreed, hentries]
+        exact TcpLayerTopRowReads.challengeSync_of_append old.2.1.challenge_sync hstate
+          hnow_le fields.challenge_eq
+    case probe_sync =>
+      exact TcpLayerTopRowReads.probeSync_of_same old.2.1.probe_sync hstate
+        hprobe_seen (keptParts .probeAnswered (by decide))
+        (by rw [hagreed, hproto_cw, effProbeAny_cw])
+    case crossing_taken =>
+      exact TcpLayerTopRowReads.crossingTaken_of_same old.2.1.crossing_taken
+        hstate hcrossing (by rw [hproto_cw, ourSyns_cw])
+        (by rw [hproto_cw, peerSyns_cw]; exact id)
+    case crossing_awaited =>
+      exact TcpLayerTopRowReads.crossingAwaited_of_same old.2.1.crossing_awaited
+        hstate hcrossing (by rw [hproto_cw, passiveOpen_cw])
+        (by rw [hproto_cw, peerSyns_cw, crossingAckSeen_cw]; exact id)
+    case unsent_wnd =>
+      exact hwnd
+    case unsent_crossing =>
+      exact hucross
+    case awaited_syns =>
+      exact TcpLayerTopRowReads.awaitedSyns_of_same old.2.1.awaited_syns
+        hstate hcrossing (by rw [hproto_cw, passiveOpen_cw])
+        (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1
+            (keptParts .recvIrs (by decide)) (by rw [hproto_cw, rxs_cw]),
+          TcpLayerTopRowReads.ourSynIss_of_same syns.2 hiss hsmax
+            (by rw [hproto_cw, txs_cw])⟩)
+    case reopened_settled =>
+      exact TcpLayerTopRowReads.reopenedSettled_of_same
+        old.2.1.reopened_settled hstate (congrArg (·.from_tw) hreopen) hcrossing
+    case fin_ack_owed =>
+      exact hfinAck1
+    case awaited_fresh =>
+      exact TcpLayerTopRowReads.awaitedFresh_of_same old.2.1.awaited_fresh
+        hstate hcrossing hstamps_eq (keptParts .offerTs (by decide))
+        (keptParts .lastAckSent (by decide)) (keptParts .recvNext (by decide))
+        (keptParts .recvIrs (by decide)) hts.1 hts.2 hnow_le
+        (by rw [hproto_cw, passiveOpen_cw])
+        (fun t => by rw [hproto_cw, bytesSent_cw])
+        (by rw [hagreed, hproto_cw, tsState_cw])
+        (by rw [hproto_cw, ourSyns_cw])
+    case synrecv_max =>
+      exact TcpLayerTopRowReads.synRecvMaxLe_of_same old.2.1.synrecv_max
+        hstate hiss hsmax
+    case awaited_open =>
+      exact TcpLayerTopRowReads.awaitedOpen_of_same old.2.1.awaited_open
+        hstate hcrossing (congrArg (·.scaling) hag) (congrArg (·.send_shift) hag)
+        (TcpLayerTopRowReads.awaitedLogOk_of_eq (by rw [hproto_cw, rxs_cw])
+          (by rw [hproto_cw, txs_cw]))
+    case awaited_quiet =>
+      exact TcpLayerTopRowReads.awaitedQuiet_of_same old.2.1.awaited_quiet
+        hstate hcrossing (by rw [hproto_cw, passiveOpen_cw]) hece_eq
+        (by unfold ectEver; rw [hproto_cw, txs_cw])
+    case syn_unseen =>
+      exact TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate hiss huna
+        hprobe_seen
+    case synack_head =>
+      exact fun four ntw => by
+        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+        rw [hagreed, hproto_cw]
+        exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw))
+    case shift_off =>
+      exact TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
+    case synack_ack =>
+      exact TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
+        (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss hack_mono huna
+    case seat_reads =>
+      exact TcpLayerTopRowReads.seatReads_of_sent
+        (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)
+    case syn_recv_fresh =>
+      exact fun _ => by
+        have h0 := old.2.1.syn_recv_fresh hsr
+        exact ⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
+          TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
+          (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero,
+          Nat.le_trans (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
+            (TcpLayerTopRowReads.le_initialWindow _),
+          (show row1.recv_cold.early_fin = row.recv_cold.early_fin from
+            keptParts .recvColdFin (by decide)).trans h0.early_far⟩
+    case rto_armed =>
+      exact TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline)
+      -- RFC 6298 section 5.7, RFC 5681 section 3.1: the RTO of the SYN,ACK sets the
+      -- window to one SMSS
+    case syn_recv_lost =>
+      exact TcpLayerTopRowReads.synRecvLost_of_le old.2.1.syn_recv_lost hstate hiss
+        hsmax (by rw [hproto_cw, ourSyns_cw])
+        (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
