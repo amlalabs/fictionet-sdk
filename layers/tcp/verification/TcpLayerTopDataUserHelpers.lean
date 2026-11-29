@@ -375,8 +375,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hprev_st : row'.send_cold.prev_loss_start = row.send_cold.prev_loss_start)
     (hprev_end : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (hhas_rxw : row'.has_rx_ack_window = row.has_rx_ack_window)
-    (hlast_rxw : row'.last_rx_ack_window = row.last_rx_ack_window)
-    (hiss : row'.send.iss = row.send.iss) :
+    (hlast_rxw : row'.last_rx_ack_window = row.last_rx_ack_window) :
     let last' : Inc Msg := { last with own := last.own ++ [.entry e] }
     let tr' := entries last'.log
     (nagleOn tcpEndpointConfig tr' = (match row'.nagle with | .On => true | .Off => false) ∧
