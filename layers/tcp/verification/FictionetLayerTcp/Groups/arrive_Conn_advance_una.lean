@@ -34,6 +34,7 @@ def arrive.Conn.advance_una
   := do
   arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self ack stamps false
+    coreconvertAsMutESliceRunInst { self with recovery_exit := none } ack
+    stamps false
 
 end fictionet_layer_tcp
