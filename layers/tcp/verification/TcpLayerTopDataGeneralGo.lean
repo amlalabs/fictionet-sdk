@@ -162,6 +162,27 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   advice : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed
   ok : ProcRowOk mem laws config key s'
     (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc'
+  /-- The log the step leaves: the arrival, then only its reaction and report
+  entries (no timer or close entry). -/
+  burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
+    ∀ e ∈ es, TcpLayerTopDataGeneralGoLog.BurstEntry e
+
+/-- `ProcOut.burst` for a log built as `procInc`. -/
+theorem burst_of_procInc (inc : Inc Msg) (x : Rx) (m : RecvMore) {es : List (Entry Msg)}
+    (h : ∀ e ∈ es, TcpLayerTopDataGeneralGoLog.BurstEntry e) :
+    ∃ es', entries (TcpLayerTopDataGeneralGoLog.procInc inc (.received x m :: es)).log =
+        entries inc.log ++ .received x m :: es' ∧
+      ∀ e ∈ es', TcpLayerTopDataGeneralGoLog.BurstEntry e :=
+  ⟨es, TcpLayerTopDataGeneralGoLog.procInc_entries _ _, h⟩
+
+/-- An urgent report entry is a burst entry. -/
+theorem burstEntry_optUrgent (optUrg : Option Nat) (t : Nat) :
+    ∀ e ∈ TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report t (.urgent n)),
+      TcpLayerTopDataGeneralGoLog.BurstEntry e := by
+  intro e he
+  cases optUrg with
+  | none => simp [TcpLayerTopDataProcBurst.optEntry] at he
+  | some n => exact Or.inr (Or.inr (Or.inl ⟨t, n, List.mem_singleton.mp he⟩))
 
 /-- `ProcOut` with no queued report gives the host step. -/
 theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
@@ -2484,7 +2505,8 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       reports_none := fun _ => hrep
       reports_some := fun n hn => by cases hn
       advice := hadv
-      ok := hok }
+      ok := hok
+      burst := burst_of_procInc inc x m (es := []) (fun _ he => nomatch he) }
   have hp : inc'.proto = inc.proto ++ [.received x] := by
     rw [show inc' = procInc inc (Entry.received x m :: []) from rfl,
       TcpLayerTopDataGeneralGoTextRecv.procInc_proto]
@@ -2809,7 +2831,8 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       reports_none := fun hn => (hnone hn).2
       reports_some := hsome
       advice := adv
-      ok := hok }
+      ok := hok
+      burst := burst_of_procInc inc x m (burstEntry_optUrgent optUrg x.t) }
   · intro e he
     cases hopt : optUrg with
     | none => simp [rest, hopt] at he
