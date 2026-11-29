@@ -232,17 +232,16 @@ private theorem plan_new_zero_of_empty {B E : Type}
     unfold output.Conn.plan_new_tx at htx
     split at htx
     · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at htx
-      obtain ⟨mss, _, htx⟩ := bind_ok_inv htx
-      obtain ⟨ts_room, _, htx⟩ := bind_ok_inv htx
-      obtain ⟨retx_room, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
       simp only [hf0, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htx
       obtain ⟨b, _, htx⟩ := bind_ok_inv htx
       split at htx
       · obtain ⟨_, _, htx⟩ := bind_ok_inv htx
         have heq := output.Planned.Segment.inj (ok_inj htx)
         rw [← heq]
-      · obtain ⟨b1, _, htx⟩ := bind_ok_inv htx
-        obtain ⟨b2, _, htx⟩ := bind_ok_inv htx
+      · obtain ⟨b2, _, htx⟩ := bind_ok_inv htx
         split at htx
         · obtain ⟨_, _, htx⟩ := bind_ok_inv htx
           have heq := output.Planned.Segment.inj (ok_inj htx)

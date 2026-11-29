@@ -313,6 +313,72 @@ private theorem plan_syn_facts {B E : Type}
     rw [h0]; split <;> constructor <;> omega
   · exact plan_ack_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max h
 
+private theorem plan_keepalive_tail_facts {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c_ack : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (hc_ack : c_ack.incarnation.send = c.incarnation.send ∧ c_ack.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_ack.incarnation.state = c.incarnation.state)
+    (hiss_una : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (huna_max : c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
+    (hiss_next : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
+    (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
+    (hntw : c.incarnation.state ≠ .TimeWait)
+    (h : (do
+      let b2 ← match c.incarnation.keep_alive_owed with
+        | conn.KeepAlive.No => ok false
+        | conn.KeepAlive.Owed => ok true
+      if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
+        let i ← c.incarnation.send.next - 1#u64
+        ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+      else do
+        let o ← output.Conn.plan_ack iR iM eR eM c_ack
+        match o with
+        | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+        | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) :
+    PlanFacts c pl ∧ PlanCursor c pl := by
+  obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
+  have hb2_iff : b2 = true ↔ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed := by
+    cases hka : c.incarnation.keep_alive_owed <;> rw [hka] at hb2 <;> obtain rfl := ok_inj hb2 <;> simp
+  split at h
+  · rename_i hka
+    have hka' : c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.send.max = c.incarnation.send.una := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
+      exact ⟨hb2_iff.1 hka.1.1, hka.1.2⟩
+    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+    obtain rfl := output.Planned.Segment.inj (ok_inj h)
+    obtain ⟨h1le, hi1v⟩ := sub_ok_val64 c.incarnation.send.next 1#u64 i1 hi1
+    have h1v : (1#u64).val = 1 := rfl
+    rw [h1v] at h1le hi1v
+    refine ⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
+      Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; unfold arrive.ACK arrive.FIN; decide,
+        ack_bits_syn_fin, hka'.2, hntw⟩)))⟩, quiet_cursor c _ rfl ack_bits_syn_fin⟩
+  · obtain ⟨o, ho, h⟩ := bind_ok_inv h
+    cases o with
+    | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
+    | some p =>
+      obtain rfl := output.Planned.Segment.inj (ok_inj h)
+      have hq := plan_ack_quiet iR iM eR eM c_ack p ho
+      have hpf := (plan_ack_facts iR iM eR eM c_ack p
+        (by rw [hc_ack.1]; exact hiss_una) (by rw [hc_ack.1]; exact huna_max)
+        (by rw [hc_ack.1]; exact hiss_next) (by rw [hc_ack.1]; exact hnext_max) ho).1
+      refine ⟨⟨?_, by rw [← hc_ack.1]; exact hpf.seq_le_max, ?_⟩, quiet_cursor c p hq.1 hq.2⟩
+      · rcases hpf.seq_ge_una_or_ka with h1 | ⟨h1, h2, h3, _, _⟩
+        · exact Or.inl (by rw [← hc_ack.1]; exact h1)
+        · unfold output.Conn.plan_ack at ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          split at ho
+          · obtain rfl := Option.some.inj (ok_inj ho)
+            exact Or.inl (by dsimp only; rw [hc_ack.1]; exact le_trans hiss_una huna_max)
+          · cases ok_inj ho
+      · unfold output.Conn.plan_ack at ho
+        obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+        split at ho
+        · rename_i hac
+          have hao : c.incarnation.ack_owed = true := by rw [← hc_ack.2.1]; simp only [Bool.and_eq_true] at hac; exact hac.1
+          obtain rfl := Option.some.inj (ok_inj ho)
+          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))
+        · cases ok_inj ho
+
 private theorem plan_persist_tail_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -366,48 +432,8 @@ private theorem plan_persist_tail_facts {B E : Type}
     · obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact ⟨⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; have : (1#u64).val = 1 := rfl; constructor <;> omega)⟩,
         fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl hreached)))⟩⟩
-  · obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-    have hb2_iff : b2 = true ↔ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed := by
-      cases hka : c.incarnation.keep_alive_owed <;> rw [hka] at hb2 <;> obtain rfl := ok_inj hb2 <;> simp
-    split at h
-    · rename_i hka
-      have hka' : c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.send.max = c.incarnation.send.una := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
-        exact ⟨hb2_iff.1 hka.1.1, hka.1.2⟩
-      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-      obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      obtain ⟨h1le, hi1v⟩ := sub_ok_val64 c.incarnation.send.next 1#u64 i1 hi1
-      have h1v : (1#u64).val = 1 := rfl
-      rw [h1v] at h1le hi1v
-      refine ⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
-        Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; unfold arrive.ACK arrive.FIN; decide,
-          ack_bits_syn_fin, hka'.2, hntw⟩)))⟩, quiet_cursor c _ rfl ack_bits_syn_fin⟩
-    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      cases o with
-      | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        have hq := plan_ack_quiet iR iM eR eM c_ack p ho
-        have hpf := (plan_ack_facts iR iM eR eM c_ack p
-          (by rw [hc_ack.1]; exact hiss_una) (by rw [hc_ack.1]; exact huna_max)
-          (by rw [hc_ack.1]; exact hiss_next) (by rw [hc_ack.1]; exact hnext_max) ho).1
-        refine ⟨⟨?_, by rw [← hc_ack.1]; exact hpf.seq_le_max, ?_⟩, quiet_cursor c p hq.1 hq.2⟩
-        · rcases hpf.seq_ge_una_or_ka with h1 | ⟨h1, h2, h3, _, _⟩
-          · exact Or.inl (by rw [← hc_ack.1]; exact h1)
-          · unfold output.Conn.plan_ack at ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            split at ho
-            · obtain rfl := Option.some.inj (ok_inj ho)
-              exact Or.inl (by dsimp only; rw [hc_ack.1]; exact le_trans hiss_una huna_max)
-            · cases ok_inj ho
-        · unfold output.Conn.plan_ack at ho
-          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-          split at ho
-          · rename_i hac
-            have hao : c.incarnation.ack_owed = true := by rw [← hc_ack.2.1]; simp only [Bool.and_eq_true] at hac; exact hac.1
-            obtain rfl := Option.some.inj (ok_inj ho)
-            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))
-          · cases ok_inj ho
+  · exact plan_keepalive_tail_facts iR iM eR eM c c_ack u pl hc_ack
+      hiss_una huna_max hiss_next hnext_max hntw h
 
 private theorem plan_ecn_hold_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -421,44 +447,32 @@ private theorem plan_ecn_hold_facts {B E : Type}
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) :
     PlanFacts c pl ∧ PlanCursor c pl := by
   rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
-  obtain ⟨mss, _, h⟩ := bind_ok_inv h
-  obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨rroom, _, h⟩ := bind_ok_inv h
   have hfb :
       (do
         let b ← output.Conn.fin_goes iR iM eR eM c 0#u64 u
-        if b then do
+        if TcpLayerTopTimersPlan.finSent c && b then do
           let i2 ← lift (arrive.ACK ||| arrive.FIN)
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
         else do
-          let b1 ← seq.reached c.incarnation.timers.persist c.now
-          if (((((c.incarnation.send.window = 0#u64) && b1) && (c.incarnation.send.max = c.incarnation.send.una)) && (u > 0#u64)) &&
-              (mss > 0#u64)) && (ts_room > 0#u64) then do
-            let i2 ← output.Conn.fits iR iM eR eM c u mss
-            let fits ← seq.min64 i2 ts_room
-            let i3 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := fits, flags := i3 })
-            else
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 1#u64, flags := i3 })
+          let b2 ← match c.incarnation.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
+            let i2 ← c.incarnation.send.next - 1#u64
+            ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
           else do
-            let b2 ← match c.incarnation.keep_alive_owed with
-              | conn.KeepAlive.No => ok false
-              | conn.KeepAlive.Owed => ok true
-            if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
-              let i2 ← c.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
-            else do
-              let o ← output.Conn.plan_ack iR iM eR eM c
-              match o with
-              | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
+            let o ← output.Conn.plan_ack iR iM eR eM c
+            match o with
+            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       PlanFacts c pl ∧ PlanCursor c pl := by
     intro h0
     obtain ⟨bf, _, h0⟩ := bind_ok_inv h0
-    cases bf with
-    | true =>
-      simp only [↓reduceIte, lift, bind_ok] at h0
+    split at h0
+    · simp only [lift, bind_ok] at h0
       obtain rfl := output.Planned.Segment.inj (ok_inj h0)
       have hfinb : ((((arrive.ACK ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
         unfold arrive.SYN arrive.ACK arrive.FIN; decide
@@ -467,10 +481,7 @@ private theorem plan_ecn_hold_facts {B E : Type}
       refine ⟨⟨Or.inl hiss_next, hnext_max, Or.inl ?_⟩,
         fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, hfinb, hsynb⟩))⟩⟩
       dsimp only; rw [hfinb]; simp
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h0
-      exact plan_persist_tail_facts iR iM eR eM c c u mss ts_room
-        (decide (c.incarnation.send.window = 0#u64)) pl ⟨rfl, rfl, rfl⟩
+    · exact plan_keepalive_tail_facts iR iM eR eM c c u pl ⟨rfl, rfl, rfl⟩
         hiss_una huna_max hiss_next hnext_max hntw h0
   split at h
   · obtain ⟨i, hi, h⟩ := bind_ok_inv h

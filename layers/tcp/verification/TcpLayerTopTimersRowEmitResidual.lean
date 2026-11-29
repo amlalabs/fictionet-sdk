@@ -395,85 +395,59 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
       pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
     pl.flags.val.testBit 4 = true := by
-  have htail : ∀ (mss ts_room : U64),
+  have htail :
       (do
         let b ← output.Conn.fin_goes bR bM eR eM c 0#u64 u
-        if b then do
+        if TcpLayerTopTimersPlan.finSent c && b then do
           let i2 ← lift (arrive.ACK ||| arrive.FIN)
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
         else do
-          let b1 ← seq.reached c.incarnation.timers.persist c.now
-          if (((((c.incarnation.send.window = 0#u64) && b1) && (c.incarnation.send.max = c.incarnation.send.una)) && (u > 0#u64)) &&
-              (mss > 0#u64)) && (ts_room > 0#u64) then do
-            let i2 ← output.Conn.fits bR bM eR eM c u mss
-            let fits ← seq.min64 i2 ts_room
-            let i3 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := fits, flags := i3 })
-            else
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 1#u64, flags := i3 })
+          let b2 ← match c.incarnation.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
+            let i2 ← c.incarnation.send.next - 1#u64
+            ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
           else do
-            let b2 ← match c.incarnation.keep_alive_owed with
-              | conn.KeepAlive.No => ok false
-              | conn.KeepAlive.Owed => ok true
-            if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
-              let i2 ← c.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
-            else do
-              let o ← output.Conn.plan_ack bR bM eR eM c
-              match o with
-              | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
+            let o ← output.Conn.plan_ack bR bM eR eM c
+            match o with
+            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
       (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
       (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
         pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
       pl.flags.val.testBit 4 = true := by
-    intro mss ts_room ht
+    intro ht
     obtain ⟨bf, hfg, ht⟩ := bind_ok_inv ht
-    cases bf with
-    | true =>
-      simp only [↓reduceIte, lift, bind_ok] at ht
+    split at ht
+    · rename_i hsb
+      obtain rfl : bf = true := ((Bool.and_eq_true _ _).mp hsb).2
+      simp only [lift, bind_ok] at ht
       obtain rfl := output.Planned.Segment.inj (ok_inj ht)
       exact ⟨or_bit2_false ack_bit2_false fin_bit2_false, or_bit_false ack_bit1_false fin_bit1_false,
         (fun _ => rfl), (fun _ at0 hs => Or.inr (fin_goes_sent_le bR bM eR eM c 0#u64 u at0 hfg hs)),
         or_bit_true_left ack_bit4_true⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at ht
-      obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+    · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
       split at ht
       · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        simp only [lift, bind_ok] at ht
-        split at ht
-        · obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-          exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-            (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
-            or_bit_true_left ack_bit4_true⟩
-        · obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-          exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-            (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
-            or_bit_true_left ack_bit4_true⟩
-      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        split at ht
-        · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+        exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
+          (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
+      · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
+        cases o with
+        | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
+        | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-          exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
-        · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
-          cases o with
-          | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
-          | some p =>
-            obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-            unfold output.Conn.plan_ack at ho; obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            split at ho
-            · obtain rfl := Option.some.inj (ok_inj ho)
-              exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-                (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
-            · cases ok_inj ho
+          unfold output.Conn.plan_ack at ho; obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          split at ho
+          · obtain rfl := Option.some.inj (ok_inj ho)
+            exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
+              (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
+          · cases ok_inj ho
   rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
-  obtain ⟨mss, _, h⟩ := bind_ok_inv h
-  obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -482,22 +456,21 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
     split at h
     · obtain ⟨fin, hfg, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      cases fin with
-      | true =>
-        simp only [↓reduceIte, lift, bind_ok] at h
+      split at h
+      · rename_i hsb
+        obtain rfl : fin = true := ((Bool.and_eq_true _ _).mp hsb).2
+        simp only [lift, bind_ok] at h
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
         exact ⟨or_bit2_false (or_bit2_false ack_bit2_false psh_bit2_false) fin_bit2_false,
           or_bit_false (or_bit_false ack_bit1_false psh_bit1_false) fin_bit1_false, (fun _ => rfl),
           (fun _ at0 hs => Or.inr (fin_goes_sent_le bR bM eR eM c _ u at0 hfg hs)),
           or_bit_true_left (or_bit_true_left ack_bit4_true)⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
+      · obtain rfl := output.Planned.Segment.inj (ok_inj h)
         exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
           (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
           or_bit_true_left ack_bit4_true⟩
-    · exact htail mss ts_room h
-  · exact htail mss ts_room h
+    · exact htail h
+  · exact htail h
 
 private theorem plan_new_tx_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

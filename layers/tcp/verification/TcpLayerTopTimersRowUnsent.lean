@@ -3638,52 +3638,6 @@ private theorem plan_text_le_unsent {B E : Type}
           · obtain ⟨_, -, htx⟩ := bind_ok_inv htx
             have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
             simp at hpos
-          · obtain ⟨b1, -, htx⟩ := bind_ok_inv htx
-            split at htx
-            · rename_i hc
-              obtain ⟨i2, hi2, htx⟩ := bind_ok_inv htx
-              obtain ⟨f, hf, htx⟩ := bind_ok_inv htx
-              obtain ⟨_, -, htx⟩ := bind_ok_inv htx
-              have hfb := TcpLayerSegmentOut.fits_bounds iR iM eR eM source u mss i2 hi2
-              have hugt : 0 < u.val := by
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.2
-              split at htx
-              · have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
-                have hfm := TcpLayerScoreboard.min64_val hf
-                exact ⟨rfl, le_trans (by rw [hfm]; exact Nat.min_le_left _ _) hfb.2.2⟩
-              · have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
-                exact ⟨rfl, by show 1 ≤ u.val; omega⟩
-            · obtain ⟨b2, -, htx⟩ := bind_ok_inv htx
-              split at htx
-              · obtain ⟨_, -, htx⟩ := bind_ok_inv htx
-                have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
-                simp at hpos
-              · obtain ⟨o, ho, htx⟩ := bind_ok_inv htx
-                cases o with
-                | none => dsimp only at htx; split at htx <;> cases ok_inj htx
-                | some p =>
-                  have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
-                  exact (hack_text0 _ ho).elim
-      · obtain ⟨fin, -, htx⟩ := bind_ok_inv htx
-        split at htx
-        · obtain ⟨_, -, htx⟩ := bind_ok_inv htx
-          have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
-          simp at hpos
-        · obtain ⟨b1, -, htx⟩ := bind_ok_inv htx
-          split at htx
-          · rename_i hc
-            obtain ⟨i2, hi2, htx⟩ := bind_ok_inv htx
-            obtain ⟨f, hf, htx⟩ := bind_ok_inv htx
-            obtain ⟨_, -, htx⟩ := bind_ok_inv htx
-            have hfb := TcpLayerSegmentOut.fits_bounds iR iM eR eM source u mss i2 hi2
-            have hugt : 0 < u.val := by
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.2
-            split at htx
-            · have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
-              have hfm := TcpLayerScoreboard.min64_val hf
-              exact ⟨rfl, le_trans (by rw [hfm]; exact Nat.min_le_left _ _) hfb.2.2⟩
-            · have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
-              exact ⟨rfl, by show 1 ≤ u.val; omega⟩
           · obtain ⟨b2, -, htx⟩ := bind_ok_inv htx
             split at htx
             · obtain ⟨_, -, htx⟩ := bind_ok_inv htx
@@ -3695,6 +3649,22 @@ private theorem plan_text_le_unsent {B E : Type}
               | some p =>
                 have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
                 exact (hack_text0 _ ho).elim
+      · obtain ⟨fin, -, htx⟩ := bind_ok_inv htx
+        split at htx
+        · obtain ⟨_, -, htx⟩ := bind_ok_inv htx
+          have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
+          simp at hpos
+        · obtain ⟨b2, -, htx⟩ := bind_ok_inv htx
+          split at htx
+          · obtain ⟨_, -, htx⟩ := bind_ok_inv htx
+            have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
+            simp at hpos
+          · obtain ⟨o, ho, htx⟩ := bind_ok_inv htx
+            cases o with
+            | none => dsimp only at htx; split at htx <;> cases ok_inj htx
+            | some p =>
+              have e := ok_inj htx; simp only [output.Planned.Segment.injEq] at e; subst e
+              exact (hack_text0 _ ho).elim
     · obtain ⟨mss, -, htx⟩ := bind_ok_inv htx
       obtain ⟨ts_room, -, htx⟩ := bind_ok_inv htx
       obtain ⟨⟨r, in_fast⟩, hr, htx⟩ := bind_ok_inv htx
