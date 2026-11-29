@@ -274,7 +274,7 @@ fn timeout_after_path_mtu_reduction_uses_current_segment_size() {
         false,
         seq,
     );
-    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 60);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 512);
     let deadline = a.rows[0].incarnation.timers.retransmit;
     a.tick(deadline);
     assert!(
@@ -307,23 +307,15 @@ fn disabling_nagle_releases_already_buffered_small_send() {
 
 #[test]
 fn sack_only_ack_respects_reduced_path_payload_limit() {
-    use fictionet_interface_datagrams::IcmpMessage;
     use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
-    let (mut a, _) = open_pair();
+    let (mut a, mut b) = open_pair();
     let mut out = [0; 1600];
     a.rows[0].send(&[1; 1000]).unwrap();
-    a.pull(&mut out, 10).unwrap();
-    let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
-    a.rows[0].icmp_error(
-        IcmpMessage {
-            kind: 3,
-            code: 4,
-            rest: [0, 0, 0, 68],
-        },
-        false,
-        seq,
-    );
+    assert_eq!(a.choose(10).map(|(len, _)| len), Some(1020));
+    a.too_large_chosen(10, 68);
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 28);
+    settle(&mut a, &mut b, 10);
+    let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
     let net = Network::V4 {
         source: B,
         destination: A,
@@ -2481,9 +2473,9 @@ fn timestamps_opt_in_and_default_off() {
 #[test]
 fn ssthresh_recomputed_when_timer_resend_has_not_been_sent() {
     use fictionet_layer_tcp::Algorithm;
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, Some(500), false);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, Some(1460), false);
     #[cfg(feature = "cubic")]
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, Some(700), false);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, Some(2044), false);
 }
 
 /// A timer resend the lower layer refuses counts as sent and lost on the wire,
@@ -2507,13 +2499,14 @@ fn check_ssthresh_after_unsent_timer_resend(
     use fictionet_interface_datagrams::IcmpMessage;
     let (mut sender, _) = open_pair();
     sender.rows[0].set_congestion_control(algorithm);
-    sender.rows[0].send(&[1; 1000]).unwrap();
+    let mss = sender.rows[0].incarnation.congestion.mss;
+    assert_eq!(mss, 1460);
+    sender.rows[0].send(&[1; 2920]).unwrap();
     let mut out = [0; 1600];
     sender.pull(&mut out, 10).unwrap();
+    sender.pull(&mut out, 10).unwrap();
     let una = sender.rows[0].incarnation.send.una;
-    assert_eq!(sender.rows[0].incarnation.send.max - una, 1000);
-    let mss = sender.rows[0].incarnation.congestion.mss;
-    assert!(mss > 500);
+    assert_eq!(sender.rows[0].incarnation.send.max - una, 2920);
 
     let first_expiry = sender.rows[0].incarnation.timers.retransmit;
     sender.tick(first_expiry);
@@ -2528,7 +2521,7 @@ fn check_ssthresh_after_unsent_timer_resend(
         false,
         fictionet_layer_tcp::wire(una),
     );
-    assert_eq!(sender.rows[0].incarnation.congestion.mss, 60);
+    assert_eq!(sender.rows[0].incarnation.congestion.mss, 512);
     assert_eq!(sender.rows[0].incarnation.send.next, una);
     if refuse {
         assert!(sender.choose(first_expiry).is_some());
