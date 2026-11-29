@@ -2635,6 +2635,7 @@ def SynRecvProcArmTakenPlus : Prop :=
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
         ok (reply, c') →
     (ce' = true → ce = true) →
+    (row.incarnation.agreed.ecn = .On → ce' = ce) →
     arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -2697,14 +2698,14 @@ theorem synRecvProcArmTakenPlus_of_go
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
-    wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hseg
+    wr hrw hnot env hnc hopen hce' hceOn hgen hverd hflags hact hstep hseg
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   obtain ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, _, hg⟩ := hstep
   by_cases hgoS : step = .Go
   · obtain rfl := hg hgoS
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm
-      hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd
+      hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hceOn hgen hverd
       hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
       hseg
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -2796,6 +2797,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
         ok (reply, c'))
     (hce' : ce' = true → ce = true)
+    (hceOn : row.incarnation.agreed.ecn = .On → ce' = ce)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -3145,7 +3147,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
   | process hverd hflags hact hstep _ hcross =>
     exact hprocTaken F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
-      hnet_pair htake_arr wr hrw hnot env hcross hopen hce' hgen hverd hflags hact hstep hsegrel
+      hnet_pair htake_arr wr hrw hnot env hcross hopen hce' hceOn hgen hverd hflags hact hstep hsegrel
 
 /-- Named post-tick continuations for `arrive_synRecv_due_sent_plus` over
 `TcpTopInvPlus` — eliminating `twStay`, `hco`, `hnc`, and `hchallenge` from
@@ -3655,7 +3657,7 @@ private theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
       have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
         by_cases hawaited : current.incarnation.send_cold.crossing = .Awaited
-        · obtain ⟨sack, sackLen, ce', run, hce'⟩ :=
+        · obtain ⟨sack, sackLen, ce', run, hce', hceOn⟩ :=
             TcpLayerTopHandshakeSynRecvAwaited.arrive_open_with_awaited_run
               (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
               (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -3715,7 +3717,7 @@ private theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
             exact synRecv_of_outcome_taken_plus F hPlus_after hR_after hRowsPlus_after hNB_after
               hDue_after hslot_after hsr1 hcs_nm' hm' haddr hnet hbytes hsy ceRead ceEq hunicast
               (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr_after
-              wr hrw hU env' hsegRel' hopen' hce' general classified (procTaken hsr1)
+              wr hrw hU env' hsegRel' hopen' hce' hceOn general classified (procTaken hsr1)
           · exact TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingTaken
               F hRel_after hR_after hRows_after hNB_after hDue_after hslot_after hsr1
               hcs_nm' hm' (hRowsPlus_after.reads hslot_after hgl')
@@ -3727,7 +3729,7 @@ private theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
                 ((hRowsPlus_after.reads hslot_after hgl').challenge_sync hfour_sr1).2
                   config.receive_bytes key⟩
         ·
-          obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
+          obtain ⟨sack, sackLen, ce', hgen_eq, hce', hceOn⟩ :=
             TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -3755,7 +3757,7 @@ private theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
             exact synRecv_of_outcome_taken_plus F hPlus_after hR_after hRowsPlus_after hNB_after
               hDue_after hslot_after hsr1 hcs_nm' hm' haddr hnet hbytes hsy ceRead ceEq hunicast
               (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr_after
-              wr hrw hU env' hsegRel' hopen' hce' hgen' classified (procTaken hsr1)
+              wr hrw hU env' hsegRel' hopen' hce' hceOn hgen' classified (procTaken hsr1)
           · exact (hawaited crossing.awaited).elim
       exact arriveObl_of_open_tick_taken hs0_clk hafter_clk heff_clk haddr hnet hunicast hbytes hdec
         hsg hsy ceRead hign_sg hrec_raw hseg_hdr hfind_s0 htick hfind_after hslot_after hnotEst hneCl
