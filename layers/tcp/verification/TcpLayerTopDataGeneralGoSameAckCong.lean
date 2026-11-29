@@ -1030,7 +1030,7 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
         c.last_rx_ack_window = seg.window ∧
         TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) →
         TcpLayerTopDataGeneralGoReactCong.ColdFrame c c2) := by
-    rcases hentry with h | ⟨r3, haeq, ⟨-, -, -, pcong, -⟩, entered⟩
+    rcases hentry with h | ⟨r3, haeq, ⟨-, -, -, pcong, -⟩, entered, -⟩
     · exact h
     · exfalso
       obtain ⟨enone, -, -, -, efast, -⟩ := entered

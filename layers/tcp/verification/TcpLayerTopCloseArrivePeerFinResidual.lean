@@ -4651,7 +4651,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     have e := congrArg congestion.Congestion.recovery (hnodup (fun _ _ => hnodup_cond)).1
     exact e.trans hframe.2.2.1
   have hkept : c2.congestion.recovery = c.congestion.recovery := by
-    rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered⟩
+    rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered, -⟩
     · rw [same]; exact hc3
     · exfalso
       have hlt := entered.2.2.1
@@ -5053,7 +5053,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hc3 : c3.recovery = c.congestion.recovery := by
         have e := congrArg congestion.Congestion.recovery (hnodupC (fun _ _ => hnodup_cond)).1
         exact e.trans hframe.2.2.1
-      rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered⟩
+      rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered, -⟩
       · rw [same]; exact hc3
       · exfalso
         have hlt := entered.2.2.1
@@ -10072,7 +10072,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
         obtain ⟨h5eq, -⟩ := TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := _)
           (iM := _) (eR := _) (eM := _) (c2 := c2) (isAcc := rxInWin c arv.segment)
           (by rw [h2recv]; exact env.next_lim) a1 a2 a3 a4 a5
-        rw [h5eq]; rfl
+        rw [h5eq]
       have h6 : HasFourTuple c6.state := by
         rcases h56 with e | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e, -⟩ | ⟨-, e⟩
         · rw [e, h5st]
