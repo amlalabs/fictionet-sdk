@@ -120,15 +120,7 @@ theorem arrive_open_with_open_spec (c : conn.Conn B E)
       else arrive.Conn.arrive_open bR bM eR eM c seg bytes := by
   unfold arrive.Conn.arrive_open_with
   rw [TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c seg hne, bind_ok]
-  have quiet : (match c.incarnation.state, c.incarnation.send_cold.crossing with
-      | .SynReceived, .Awaited => true
-      | _, _ => false) = false := by
-    rcases inactive with state | crossing
-    · cases current : c.incarnation.state <;> first | rfl | exact (state current).elim
-    · cases tag : c.incarnation.send_cold.crossing
-      case Awaited => exact (crossing tag).elim
-      all_goals cases c.incarnation.state <;> rfl
-  simp only [TcpLayerArrive.crossing_awaited_eq, quiet,
+  simp only [TcpLayerArrive.crossing_awaited_inactive bR bM eR eM c inactive,
     TcpLayerArrive.crossing_no_send_room_inactive bR bM eR eM c seg inactive,
     TcpLayerTopDataArriveText.arrive_has_spec, bind_ok, Bool.false_eq_true, ↓reduceIte, ite_self]
   have heta : ∀ (s : conn.Sack) (e : conn.Ecn), s = c.incarnation.agreed.sack →
