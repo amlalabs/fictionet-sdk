@@ -387,3 +387,55 @@ fn stale_echo_during_deflation_is_no_reduction_and_the_next_window_cuts() {
     assert_eq!(a.rows[0].incarnation.ecn.reduced_until, m0 + 100);
     assert!(a.rows[0].incarnation.ecn.cwr_owed);
 }
+
+/// The ACK of our FIN (FIN-WAIT-1 to FIN-WAIT-2) counts acknowledged data
+/// octets only. The FIN takes a sequence number but is not data: RFC 5681
+/// section 3.1 grows cwnd in slow start by "the number of previously
+/// unacknowledged bytes acknowledged", and RFC 6582 section 3.2 step 3
+/// deflates by "the amount of new data acknowledged". An ACK covering 100
+/// octets and the FIN grows Reno's cwnd by 100; an ACK covering only the
+/// FIN leaves cwnd unchanged. CUBIC does not grow on either: once the FIN
+/// is acknowledged nothing is unsent or in flight, so the ACK is
+/// application-limited (RFC 9438 section 5.8).
+#[test]
+fn ack_of_fin_counts_data_octets_only() {
+    for algorithm in [Algorithm::Reno, Algorithm::Cubic] {
+        // Text and FIN acknowledged by one ACK.
+        let (mut a, iss) = open(false, 8192);
+        a.rows[0].set_congestion_control(algorithm);
+        a.rows[0].send(&[1u8; 100]).expect("send");
+        a.rows[0].close().expect("close");
+        assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
+        let sent = pull_all(&mut a, 20);
+        assert_eq!(sent.iter().map(|s| s.text).sum::<usize>(), 100);
+        let c = a.rows[0].incarnation.congestion;
+        assert!(c.cwnd < c.ssthresh, "slow start");
+        ack(&mut a, iss, 1 + 100 + 1, 0, 30);
+        assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
+        let grown = match algorithm {
+            Algorithm::Reno => c.cwnd + 100,
+            Algorithm::Cubic => c.cwnd,
+        };
+        assert_eq!(
+            a.rows[0].incarnation.congestion.cwnd, grown,
+            "{algorithm:?}: text and FIN acknowledged"
+        );
+
+        // Text acknowledged first, then an ACK of the FIN alone.
+        let (mut a, iss) = open(false, 8192);
+        a.rows[0].set_congestion_control(algorithm);
+        a.rows[0].send(&[1u8; 100]).expect("send");
+        let _ = pull_all(&mut a, 20);
+        ack(&mut a, iss, 1 + 100, 0, 30);
+        a.rows[0].close().expect("close");
+        let fin = pull_all(&mut a, 40);
+        assert_eq!(fin.len(), 1);
+        let cwnd = a.rows[0].incarnation.congestion.cwnd;
+        ack(&mut a, iss, 1 + 100 + 1, 0, 50);
+        assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
+        assert_eq!(
+            a.rows[0].incarnation.congestion.cwnd, cwnd,
+            "{algorithm:?}: FIN alone acknowledged"
+        );
+    }
+}
