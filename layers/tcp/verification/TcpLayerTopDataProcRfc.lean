@@ -1541,7 +1541,7 @@ theorem rxUrgentOffset_open (a : Agreed) (p : List Event) (r : Rx) (irs nxt : Na
 
 theorem rcvUpOffset_snoc_process_open (a : Agreed) (p : List Event) (r : Rx)
     (hact : r.d.action = .process)
-    (hest : established a (p ++ [.received r]) = true)
+    (hest : phase a (p ++ [.received r]) = .synchronized)
     (hnofin : (peerFinSeq a p).isNone = true) :
     rcvUpOffset a (p ++ [.received r]) =
       match rxUrgentOffset a p r, rcvUpOffset a p with

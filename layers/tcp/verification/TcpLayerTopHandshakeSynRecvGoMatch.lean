@@ -375,7 +375,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-  unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
+  unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame
   have k : c'.now = c2.now ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧ c'.nagle = c2.nagle ∧
       c'.idle = c2.idle ∧ c'.opened = c2.opened ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
       c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.tos = c2.tos ∧ c'.hop_limit = c2.hop_limit ∧
@@ -1957,7 +1957,8 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
   obtain ⟨-, -, -, -, hurg, hfloor1, hfloor2⟩ :=
     TcpLayerTopDataGeneralGo.go_text_urgent_open (bufLaw laws) (runsLaw laws) (c' := c') (x := x)
       hm hft hnss (by rw [hph]; intro h; cases h) hrfin h5recv hsig5 hrep5 h5buf h5open post
-      (by rw [hxseg]; exact hseg) hurgp hact hest1 hnxt (fun _ => hc')
+      (by rw [hxseg]; exact hseg) hurgp hact (phase_synchronized_of_established hest1) hnxt
+      (fun _ => hc')
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   have hproto : (procInc inc (Entry.received x m :: es)).proto =
       inc.proto ++ [.received x] ++ proj es :=

@@ -1217,7 +1217,8 @@ theorem endpoint_reopen_settings_received {Secret Message : Type}
     · intro i x n hi _
       obtain ⟨rfl, he⟩ := honly i _ hi rfl
       obtain ⟨rfl, rfl⟩ := Entry.received.inj he
-      simp [htake, hproj, hestablished]
+      have hnsync := phase_ne_synchronized_of_no_fin hestablished rfl
+      simp [htake, hproj, hnsync]
     · intro i _ _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
     · intro i t hi; exact (hnot i (.user t .close) hi rfl (by intro h; cases h)).elim
     · intro i _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
