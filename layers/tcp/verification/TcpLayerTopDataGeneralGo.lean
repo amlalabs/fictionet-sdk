@@ -1542,7 +1542,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     rw [hbefore_send]
   have hbpe : before.send_cold.prev_loss_end = c.send_cold.prev_loss_end := by
     rw [hbefore_send]
-  obtain ⟨hmss0, hrecover, hrecovery, hcount, hcw, hss⟩ := hframe
+  obtain ⟨hmss0, hrecover, hrecovery, hcount, hcw, hss, -⟩ := hframe
   have hguards := hguard
   obtain ⟨_, _, hnotfast, htwo, hcovered⟩ := hguards
   rw [hrecovery] at hnotfast
@@ -1624,7 +1624,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     · exact Or.inr ⟨rfl, hfr'⟩
     · exact Or.inl ⟨rfl, Or.inl hthree⟩
   refine TcpLayerTopDataProcBurst.loss_detected_burst_ok (optCong := some _)
-    (emitCwndRed := reduced) htr hnp htime hend hrst hab hla htw
+    (emitCwndRed := reduced) htr hnp htime hend hrst hab (fun h => by rw [hla] at h; cases h) htw
     ⟨hol, hlossOk.elim Or.inl (fun h => Or.inr (Or.inl h)), fun _ => hnor⟩ ?_
     (fun _ => ⟨_, rfl, hthreshold'⟩) ?_
   · intro v hv
