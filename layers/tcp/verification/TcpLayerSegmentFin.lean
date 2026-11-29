@@ -131,7 +131,8 @@ private theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : outpu
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i })
         else
           let b1 ← seq.reached c.timers.persist c.now
-          if ((((decide (c.incarnation.send.window = 0#u64) && b1) && decide (u > 0#u64)) &&
+          if (((((decide (c.incarnation.send.window = 0#u64) && b1) &&
+              decide (c.incarnation.send.max = c.incarnation.send.una)) && decide (u > 0#u64)) &&
               decide (mss > 0#u64)) && decide (ts_room > 0#u64)) = true then
             let i ← output.Conn.fits iR iM eR eM c u mss
             let fits ← seq.min64 i ts_room
@@ -301,11 +302,41 @@ theorem plan_again_fin (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
     (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) : FinOk c pl :=
   (plan_again_fin_span iR iM eR eM c start text pl hstart htext finAt h).1
 
+theorem unsent_val (c : conn.Conn B E) (u : U64) (h : conn.Conn.unsent iR iM eR eM c = ok u) :
+    u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
+  unfold conn.Conn.unsent at h
+  obtain ⟨sent, hs, h⟩ := bind_ok_inv h
+  obtain ⟨s', hs', hsv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
+  rw [hs] at hs'; obtain rfl := ok_inj hs'
+  simp only [lift, bind_ok] at h
+  obtain ⟨u', hu', huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
+  rw [h] at hu'; obtain rfl := ok_inj hu'
+  rw [huv, TcpLayerArrive.cast_usize_u64, hsv]
+
 private theorem plan_first_fin_span (c : conn.Conn B E) (pl : output.Plan)
     (finAt : ∀ at' : U64, c.incarnation.send.fin = conn.Fin.Sent at' → c.incarnation.send.una.val ≤ at'.val →
       c.incarnation.send.una.val + c.send_buffer.len.val ≤ at'.val)
     (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
   unfold output.Conn.plan_first at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨u0, hu0, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h
+  · -- The zero-window probe: one octet at SND.UNA, from the unsent text.
+    rename_i hc
+    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+    obtain rfl := Option.some.inj (ok_inj h)
+    have hi2v : i2 = arrive.ACK ||| arrive.PSH := by simp only [lift] at hi2; exact (ok_inj hi2).symm
+    have huv : u0.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) :=
+      unsent_val iR iM eR eM _ u0 hu0
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨⟨⟨_, hn⟩, _⟩, _⟩, hupos⟩, _⟩ := hc
+    have hu1 : 0 < u0.val := hupos
+    have hn' : c.incarnation.send.next.val = c.incarnation.send.una.val := congrArg UScalar.val hn
+    refine ⟨finOk_of_bit0 c _ (by rw [hi2v]; exact bit0_ack_psh),
+      fun _ => ⟨Nat.le_refl _, ?_, by rw [hi2v]; exact bit1_ack_psh⟩⟩
+    show c.incarnation.send.una.val + (1#u64).val ≤ _
+    simp; omega
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
   have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
@@ -430,17 +461,6 @@ theorem plan_resend_fin (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_resend iR iM eR eM c = ok (some pl)) : FinOk c pl :=
   (plan_resend_fin_span iR iM eR eM c pl finAt h).1
 
-theorem unsent_val (c : conn.Conn B E) (u : U64) (h : conn.Conn.unsent iR iM eR eM c = ok u) :
-    u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
-  unfold conn.Conn.unsent at h
-  obtain ⟨sent, hs, h⟩ := bind_ok_inv h
-  obtain ⟨s', hs', hsv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
-  rw [hs] at hs'; obtain rfl := ok_inj hs'
-  simp only [lift, bind_ok] at h
-  obtain ⟨u', hu', huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
-  rw [h] at hu'; obtain rfl := ok_inj hu'
-  rw [huv, TcpLayerArrive.cast_usize_u64, hsv]
-
 /-- New text, FIN, probe, keep-alive, or ACK (`plan_new`) meets `FinOk`. -/
 private theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
@@ -478,7 +498,8 @@ private theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
           c1.incarnation.send = c'.incarnation.send →
           (do
             let b ← seq.reached c'.timers.persist c'.now
-            if (((((¬ (in_fast && hold)) && b) &&
+            if ((((((¬ (in_fast && hold)) && b) &&
+                (c'.incarnation.send.max = c'.incarnation.send.una)) &&
                 (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)) then
               let i0 ← output.Conn.fits iR iM eR eM c1 u mss
               let fits ← seq.min64 i0 ts_room
