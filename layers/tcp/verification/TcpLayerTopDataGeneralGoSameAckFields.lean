@@ -1787,7 +1787,7 @@ theorem lastReductionOffset_quiet_keep {lwB : PoolProofs.Lawful bR bM}
       have ih' := ih (Nat.le_of_lt hlt)
       have hget : rs[n]? = some rs[n] := List.getElem?_eq_getElem hlt
       have hmem : rs[n] ∈ rs := List.getElem_mem hlt
-      rw [List.take_succ, hget, Option.toList_some, ← List.append_assoc]
+      rw [List.take_add_one, hget, Option.toList_some, ← List.append_assoc]
       rcases hrs _ hmem with (⟨t, cv, hce⟩ | ⟨t, hce⟩ | ⟨t, y, hce⟩) | ⟨t, k, hce⟩
       · -- a congestion record: no strict drop outside deflation and no fresh echo
         have hreact : ∀ e ∈ rs.take n, e.isReaction = true := by
@@ -1854,7 +1854,8 @@ theorem lastReductionOffset_quiet_keep {lwB : PoolProofs.Lawful bR bM}
               cases hl : lastReductionOffset inc.agreed (entries inc.log) with
               | none => rw [hl] at hred; cases hred
               | some off =>
-                rw [hl] at hred hfresh
+                rw [hl] at hfresh
+                simp only [hl] at hred
                 simp only [Bool.not_eq_true'] at hfresh
                 rw [hred] at hfresh
                 cases hfresh
@@ -1863,7 +1864,7 @@ theorem lastReductionOffset_quiet_keep {lwB : PoolProofs.Lawful bR bM}
         exfalso
         have hall : proj (rs.take (n + 1) ++ rs.drop (n + 1)) = [] := by
           rw [List.take_append_drop]; exact hp
-        rw [List.take_succ, hget, Option.toList_some, TcpLayerTopDataRfc.proj_append,
+        rw [List.take_add_one, hget, Option.toList_some, TcpLayerTopDataRfc.proj_append,
           TcpLayerTopDataRfc.proj_append, hce,
           show proj [Entry.wire (Event.cwndReduced t) (Message := Msg)] = [.cwndReduced t] from rfl]
           at hall
@@ -2275,7 +2276,16 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
         congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: es0) = true))
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hrec : ¬ (x.seg.header.ack = UInt32.ofNat c.send.una.val ∧ SameAckFirst c sg) →
-      c2.congestion.recovery = c.congestion.recovery) :
+      c2.congestion.recovery = c.congestion.recovery)
+    (hquietRed : proj es = [] → c.agreed.ecn = .On →
+      (∀ t y, Entry.lossDetected t y ∉ es) ∧
+      ∀ i t cv pc, es[i]? = some (Entry.congestion t cv) →
+        congestionNow (entries inc.log ++ Entry.received x m :: es.take i) = some pc →
+        cv.cwnd < pc.cwnd →
+        (∀ k < i, ∀ t' cv', es[k]? ≠ some (Entry.congestion t' cv')) ∧
+        (inRecovery inc.agreed (entries inc.log) = true ∨
+          (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
+        sackAgreed inc.proto = true) :
     Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hestL : established inc.agreed inc.proto = true := by
@@ -2333,7 +2343,7 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
         at hp
       simp at hp
   apply same_ack_ecn_sync hm hft hest hestL hestL1 hact hsyn hun hxt hes ragr runa rmax rfin hsyn'
-    (hiu.trans_le env.una_le_max) ?_ hoff ?_ r7 r11 ?_ hissK hcovS hinS
+    (hiu.trans_le env.una_le_max) ?_ hoff ?_ r7 r11 ?_ hissK hcovS hinS hquietRed
   · -- ECN-Echo owed
     rw [rece, hceh, hfl]
     have hb : TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn = ecnOn c := by
