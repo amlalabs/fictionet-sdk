@@ -1478,7 +1478,9 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       rx_urgent_sync := fun _ _ _ => by
         rw [hproto_eq]
         have hru : rcvUpOffset aNew [.received y_syn] = none := by
-          simp [rcvUpOffset, withPrefix, withPrefixAux, hest_new]
+          simp [rcvUpOffset, withPrefix, withPrefixAux,
+            (show (phase aNew [.received y_syn] == .synchronized) = false from by
+              rw [phase_synchronized_beq_of_no_fin rfl]; exact hest_new)]
         rw [hru]
         refine ⟨fun _ => ⟨?_, ?_⟩, fun _ h => by cases h⟩
         · simp [hrf.recv_cold, conn.RecvCold.EMPTY]
@@ -1703,7 +1705,9 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       rx_urgent_floor := fun _ _ _ => by
         rw [hproto_eq]
         have hru : rcvUpOffset aNew [.received y_syn] = none := by
-          simp [rcvUpOffset, withPrefix, withPrefixAux, hest_new]
+          simp [rcvUpOffset, withPrefix, withPrefixAux,
+            (show (phase aNew [.received y_syn] == .synchronized) = false from by
+              rw [phase_synchronized_beq_of_no_fin rfl]; exact hest_new)]
         rw [hru]
         exact ⟨by rw [hrf.recv_urgent, hrf.recv_next, hrf.recv_irs], fun _ _ h => by cases h⟩ }
 
