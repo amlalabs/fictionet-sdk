@@ -94,9 +94,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.arm_idle();
     }
 
-    /// A segment arrived for the row at `now`.
+    /// A segment arrived for the row at `now`. With text held, the time is
+    /// kept for its timer too (`held_due`).
     #[inline]
     pub const fn heard(&mut self, now: u64) {
+        if self.early.len != 0 {
+            self.incarnation.recv_cold.held_heard = now;
+        }
         if !self.idle_on() {
             return;
         }

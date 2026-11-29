@@ -38,6 +38,7 @@ fn made() -> Host {
         receive_bytes: 8192,
         send_bytes: 8192,
         runs: 8,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -46,7 +47,7 @@ fn made() -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.held],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

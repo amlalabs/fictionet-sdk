@@ -882,41 +882,54 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if max_blocks == 0 {
             return;
         }
-        let mut out = 0usize;
-        let mut k = 0usize;
-        while (k < self.early.recent_len) & (out < max_blocks) & (out < 4) {
-            let run = self.early.recent[k];
-            options.sack[out] = SackBlock {
-                left: wire(run.start),
-                right: wire(run.end),
+        let rows = self.early.rows.as_ref();
+        let len = self.early.len;
+        let first = if self.incarnation.recv_cold.early_last < len {
+            self.incarnation.recv_cold.early_last
+        } else {
+            0
+        };
+        let mut used = [len; 4];
+        let mut out = if first < len {
+            options.sack[0] = SackBlock {
+                left: wire(rows[first].start),
+                right: wire(rows[first].end),
             };
-            out += 1;
-            k += 1;
-        }
-        // Fewer recent runs than blocks: the held runs not yet listed, from
-        // RCV.NXT up.
-        if (out < max_blocks) & (out < self.early.len) {
-            let top = self.held_top();
-            let mut from = self.incarnation.recv.next;
-            while (out < max_blocks) & (out < 4) {
-                let Some(run) = self.early.run_from(from, top) else {
-                    break;
+            used[0] = first;
+            1usize
+        } else {
+            0usize
+        };
+        // Fill remaining slots from the most recently reported first-SACK
+        // block starts (`recv_cold.sack_recent`, newest first).
+        let mut r = 0usize;
+        let rlen = self.incarnation.recv_cold.sack_recent_len;
+        while (r < rlen) & (r < 4) & (out < max_blocks) {
+            let pos = self.incarnation.recv_cold.sack_recent[r];
+            let j = find_run_covering(rows, len, pos);
+            if (j < len) & !used_contains(&used, out, j) & (out < 4) {
+                let run = rows[j];
+                options.sack[out] = SackBlock {
+                    left: wire(run.start),
+                    right: wire(run.end),
                 };
-                let mut listed = false;
-                let mut q = 0usize;
-                while q < self.early.recent_len {
-                    listed |= self.early.recent[q].start == run.start;
-                    q += 1;
-                }
-                if !listed {
-                    options.sack[out] = SackBlock {
-                        left: wire(run.start),
-                        right: wire(run.end),
-                    };
-                    out += 1;
-                }
-                from = run.end;
+                used[out] = j;
+                out += 1;
             }
+            r += 1;
+        }
+        // Fill any remaining slots with held runs not yet listed.
+        let mut i = 0usize;
+        while (i < len) & (out < max_blocks) {
+            if !used_contains(&used, out, i) & (out < 4) {
+                options.sack[out] = SackBlock {
+                    left: wire(rows[i].start),
+                    right: wire(rows[i].end),
+                };
+                used[out] = i;
+                out += 1;
+            }
+            i += 1;
         }
         options.sack_len = out as u8;
     }
@@ -1594,6 +1607,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.idle_due(now) {
             return;
         }
+        if reached(self.incarnation.timers.held, now) {
+            let due = self.held_due();
+            if self.early.len == 0 {
+                self.incarnation.timers.held = FAR;
+            } else if reached(due, now) {
+                self.drop_held();
+            } else {
+                self.incarnation.timers.held = due;
+            }
+        }
         if reached(self.incarnation.timers.retransmit, now) {
             if (self.incarnation.send.max == self.incarnation.send.una)
                 & self.incarnation.ecn.timer_hold
@@ -1789,5 +1812,34 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.idle_on() {
             self.arm_idle();
         }
+    }
+}
+
+/// Whether `idx` is already in `used[..out]` (`out <= 4`).
+const fn used_contains(used: &[usize; 4], out: usize, idx: usize) -> bool {
+    ((out > 0) & (used[0] == idx))
+        | ((out > 1) & (used[1] == idx))
+        | ((out > 2) & (used[2] == idx))
+        | ((out > 3) & (used[3] == idx))
+}
+
+/// The index `< len` of the run of `rows` covering `pos`, or `len` when
+/// none covers it. The runs are in order and apart, so the first run
+/// ending past `pos` is found by halving.
+const fn find_run_covering(rows: &[Run], len: usize, pos: u64) -> usize {
+    let mut lo = 0usize;
+    let mut hi = len;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if rows[mid].end > pos {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if (lo < len) && (rows[lo].start <= pos) {
+        lo
+    } else {
+        len
     }
 }

@@ -11,7 +11,6 @@ use crate::assemble::{Run, Runs};
 #[cfg(feature = "cubic")]
 use crate::congestion::Cubic;
 use crate::congestion::{Algorithm, Congestion};
-use crate::held::Held;
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
 
@@ -294,7 +293,10 @@ pub struct Timers {
     /// The next keep-alive is due (section 3.8.4) or the user timeout
     /// expires (section 3.9.1.1), whichever is first (`alive.rs`).
     pub idle: u64,
-    /// The earliest of the five.
+    /// The out-of-order text held is dropped: 6 RTOs after the last
+    /// segment heard while it is held (lwIP `TCP_OOSEQ_TIMEOUT`).
+    pub held: u64,
+    /// The earliest of the six.
     pub wake: u64,
 }
 
@@ -306,6 +308,7 @@ impl Timers {
         time_wait: FAR,
         ack: FAR,
         idle: FAR,
+        held: FAR,
         wake: FAR,
     };
 
@@ -313,7 +316,7 @@ impl Timers {
     pub const fn settle(&mut self) {
         let first = min64(self.retransmit, self.persist);
         let second = min64(self.time_wait, self.ack);
-        self.wake = min64(min64(first, second), self.idle);
+        self.wake = min64(min64(first, second), min64(self.idle, self.held));
     }
 }
 
@@ -581,8 +584,16 @@ pub struct RecvCold {
     pub consumed: u64,
     /// Whether the application has been signaled for the current urgent span.
     pub urgent_signaled: bool,
+    /// Index in `early` of the most recently inserted/merged run, for RFC
+    /// 2018 section 4 first-SACK-block ordering.
+    pub early_last: usize,
     /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
     pub ts_recent_at: u64,
+    /// Lifted start positions of the most recently reported first SACK blocks,
+    /// newest first (RFC 2018 section 4).
+    pub sack_recent: [u64; 4],
+    /// Number of valid entries in `sack_recent` (`0..=4`).
+    pub sack_recent_len: usize,
     /// Lifted position of a FIN that came ahead of RCV.NXT right after
     /// held text, taken when the held text joins up to it (RFC 9293
     /// section 3.10.7.4, SHLD-31); `FAR` when none.
@@ -591,6 +602,9 @@ pub struct RecvCold {
     /// that occupies no sequence space; `FAR` when none
     /// ([`INVALID_RATELIMIT_MS`]).
     pub invalid_ack_at: u64,
+    /// Host time (ms) of the last segment heard while out-of-order text is
+    /// held, from which its timer runs (lwIP `pcb->tmr`).
+    pub held_heard: u64,
 }
 
 impl RecvCold {
@@ -598,9 +612,13 @@ impl RecvCold {
     pub const EMPTY: Self = Self {
         consumed: CYCLE,
         urgent_signaled: false,
+        early_last: 0,
         ts_recent_at: 0,
+        sack_recent: [0; 4],
+        sack_recent_len: 0,
         early_fin: FAR,
         invalid_ack_at: FAR,
+        held_heard: 0,
     };
 }
 
@@ -1010,8 +1028,8 @@ pub struct Conn<B, E> {
     pub send_buffer: Ring<B>,
     /// Received application text and storage for early text.
     pub recv_buffer: Ring<B>,
-    /// The early text held in the receive buffer, one bit per octet.
-    pub early: Held<E>,
+    /// Runs of early text held in the receive buffer.
+    pub early: Runs<E>,
     /// What the clause checker's recorder keeps of the row's own calls.
     #[cfg(feature = "trace")]
     pub trace: crate::trace::ConnTrace,
@@ -1075,6 +1093,11 @@ pub const INVALID_RATELIMIT_MS: u64 = 500;
 /// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
 /// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
 pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
+
+/// The RTOs with no segment heard after which the out-of-order text held
+/// is dropped: lwIP's `TCP_OOSEQ_TIMEOUT` (`opt.h`, 6), checked in
+/// `tcp_slowtmr` against `pcb->tmr`, the time of the last segment.
+pub const EARLY_TIMEOUT_RTOS: u64 = 6;
 /// Linux's `TCP_FIN_TIMEOUT_MAX`, in milliseconds: the longest FIN-WAIT-2
 /// timeout a setting can ask for (`include/net/tcp.h`, 120 s).
 pub const TCP_FIN_TIMEOUT_MAX_MS: u64 = 120_000;
@@ -1210,7 +1233,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             reopen: ReopenState::NONE,
             send_buffer: Ring::new(tx),
             recv_buffer: Ring::new(rx),
-            early: Held::new(early),
+            early: Runs::new(early),
             sacked: Runs::new(sacked),
             #[cfg(feature = "trace")]
             trace: crate::trace::ConnTrace::NEW,
@@ -1644,13 +1667,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[must_use]
     pub fn room(&self) -> u64 {
         self.recv_buffer.room() as u64
-    }
-
-    /// One past the last position the early-text map can hold: the room
-    /// past RCV.NXT, at most one less than the map's bits.
-    #[must_use]
-    pub fn held_top(&self) -> u64 {
-        self.incarnation.recv.next + min64(self.room(), self.early.bits() - 1)
     }
 
     /// The least the right edge of the offered window moves by (RFC 9293

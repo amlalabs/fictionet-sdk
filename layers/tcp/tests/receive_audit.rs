@@ -42,6 +42,7 @@ fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host
         receive_bytes,
         send_bytes,
         runs,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -50,7 +51,7 @@ fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.held],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -597,7 +598,7 @@ fn the_earliest_retained_fin_ends_the_stream() {
     }
     assert_eq!(b.rows[0].early.len, 1);
     assert_eq!(
-        b.rows[0].early.recent[0].end,
+        b.rows[0].early.rows[0].end,
         next + 10,
         "held text stops at the retained FIN"
     );

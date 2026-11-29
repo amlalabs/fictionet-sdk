@@ -37,6 +37,7 @@ fn make_host(rows: usize, seed: u32) -> Host {
         receive_bytes: 1024,
         send_bytes: 1024,
         runs: runs_for(1024),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -45,7 +46,7 @@ fn make_host(rows: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.held],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -91,6 +92,7 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
         receive_bytes: usize::MAX,
         send_bytes: usize::MAX,
         runs: usize::MAX,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: 1,
     };
     let l = layout(&huge);
@@ -102,6 +104,7 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
         receive_bytes: MAX_HALF + 1,
         send_bytes: 64,
         runs: 2,
+        early_runs: 2,
         resets: 1,
     };
     let res = Tcp::<Heap>::new(
@@ -141,6 +144,7 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
         receive_bytes: 256,
         send_bytes: 256,
         runs: 4,
+        early_runs: 4,
         resets: 1,
     };
     let host = Tcp::<Heap>::new(

@@ -46,13 +46,14 @@ fn host(seed: u32) -> Host {
         receive_bytes: 65536,
         send_bytes: 65536,
         runs: runs_for(65536),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let arenas = Arenas {
         rows: vec![Conn::closed(
             vec![0; 65536],
             vec![0; 65536],
-            vec![Run::EMPTY; fictionet_layer_tcp::held_places_for(65536)],
+            vec![Run::EMPTY; fictionet_layer_tcp::EARLY_RUNS],
             vec![Run::EMPTY; runs_for(65536)],
         )],
         owed: vec![NO_RESET; RESETS],
