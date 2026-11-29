@@ -3250,7 +3250,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
   rw [observed] at again
   cases TcpLayerScoreboard.ok_inj again
   exact ⟨ticked, planned, back,
-    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read wake ready native
+    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read (Or.inl wake) ready native
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
 /-- A due nondeferred offer hands the planner the checked row writer, the

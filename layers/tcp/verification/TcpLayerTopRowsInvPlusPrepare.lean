@@ -6907,7 +6907,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (rows : RowsInvPlus mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r)
-    (wake : r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val)
+    (wake : r.timers.wake.val ≤ s.clock.val ∧ TcpLayerTier1.offerWakeActive r = true)
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
     ∃ ticked planned back,
@@ -6919,17 +6919,21 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
       TickRowRecordsPlus laws config key ticked cs l h (slotRecordId i r) s.clock := by
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present
+  have wakeCases := TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2
+  have due : TcpLayerTopTimersTickEarly.TickDue r s.clock :=
+    wakeCases.imp id (fun h => ⟨h.1, Or.inr h.2⟩)
   obtain ⟨_, _, _, ticked, native, read, tick, _⟩ :=
-    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present (Or.inl wake)
+    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present due
   obtain ⟨out, records⟩ :=
-    tick_row_due_records_plus rel reads rows notBefore dueBefore present tick (Or.inl wake) deferred
+    tick_row_due_records_plus rel reads rows notBefore dueBefore present tick due deferred
   obtain ⟨_, _, _, _, tickFrame, _, planned, plannedSlot, _, _⟩ := out
   have ⟨_, _, _, observed⟩ := plannedSlot
   obtain ⟨_, back, again, mutable⟩ := laws.rows.1 ticked.rows i
   rw [observed] at again
   cases ok_inj again
   exact ⟨ticked, planned, back,
-    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read wake ready native
+    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read
+      (wakeCases.imp id And.right) ready native
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
 /-- `RowsInvPlus` upgrade of `offer_due_records`. -/
@@ -6942,7 +6946,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
+    (wake : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
     let eff := effNow s now
@@ -6998,7 +7002,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
       Tcp.offer_after_tick mem written i now (effNow s now) := by
     rw [clockedEq]
     exact TcpLayerTopTimersProgress.offer_after_tick_clock_update mem now _ rowWrite
-  have call := (TcpLayerTopTimersProgress.offer_of_due mem now mutable wake).trans
+  have call := (TcpLayerTopTimersProgress.offer_of_active_wake mem now mutable wake.1 wake.2).trans
     (callAtClock.symm.trans tail)
   change TcpLayerTopTimersTickRelOut.TickFrame mem clocked ticked i at frame
   rw [clockedEq] at frame
@@ -7022,7 +7026,7 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s i row →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back) →
-    (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
+    (row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true) →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     let eff := effNow s now
     let r := tcpHostForm config.receive_bytes key
@@ -9410,7 +9414,7 @@ theorem offer_row_records_plus
   have ⟨count, counted, inside, read⟩ := slot
   obtain ⟨_, back, actual, mutable⟩ := laws.rows.1 s.rows i
   rw [read] at actual; obtain rfl := ok_inj actual
-  by_cases hDue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val
+  by_cases hDue : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true
   · by_cases hDef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
     · obtain ⟨ticked, planned, planBack, esTick, csT, hCall, hSlotT, hMutT, hTickClock,
         hRelT, hReadsT, hRowsT, hNbT, hDueT, hAtTick, hOnTick, hAtClk, hOnClk⟩ :=
@@ -9490,7 +9494,7 @@ theorem offer_row_records_plus
         ⟨count, (hObs2.2.1.trans hObs1.2.1).trans counted, inside, hRead2⟩
       have hCall : Tcp.offer mem s i now =
           TcpLayerTopTimersProgress.offerTail mem ready i now row back2 := by
-        rw [TcpLayerTopTimersProgress.offer_of_due mem now mutable hDue,
+        rw [TcpLayerTopTimersProgress.offer_of_active_wake mem now mutable hDue.1 hDue.2,
           TcpLayerTopTimersProgress.offer_after_tick_of_deferred_row mem mut1 hDef mut2]
       have hClockReady : r.clock (l ++ (if now > s.clock then [.clockTick now.val] else [])) now =
           r.clock l now := by
@@ -9513,8 +9517,8 @@ theorem offer_row_records_plus
         exact (List.mem_append.mp hmem).elim (fun h1 => atClk e h1 t ht) (fun h2 => hAtTail e h2 t ht)
       · intro hrec
         simpa only [List.append_assoc] using hOnTail (onClk hrec)
-  · have hNotDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake := fun hfar =>
-      Nat.lt_of_not_ge (fun hle => hDue ⟨hle, hfar⟩)
+  · have hNotDue : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake := fun active =>
+      Nat.lt_of_not_ge (fun hle => hDue ⟨hle, active⟩)
     obtain ⟨length, after, events, hTail, hPlusA, hAt, hOn⟩ :=
       offer_tail_records_plus now rel reads rows notBefore due slot mutable
         idleRestart offerInputs
@@ -11201,6 +11205,7 @@ theorem prepareStepPlus_of_plus_inputs
           | none =>
             have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
               unfold Tcp.offer
+              simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
               rw [write, bind_ok]
               have hback := laws.rows.2.2.2 current.rows i back write
               simp [hback]

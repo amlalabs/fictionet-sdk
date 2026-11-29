@@ -1217,6 +1217,7 @@ theorem prepareStepPlusHz_of_minimal
           | none =>
             have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
               unfold Tcp.offer
+              simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
               rw [write, bind_ok]
               have hback := laws.rows.2.2.2 current.rows i back write
               simp [hback]
