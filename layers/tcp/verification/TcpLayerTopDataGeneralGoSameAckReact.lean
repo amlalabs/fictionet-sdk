@@ -19,8 +19,8 @@ processed row proved, are in `TcpLayerTopDataGeneralGoSameAckFields`.
 * `react_kept`: appending such entries keeps every group of log observers
   except the congestion, ECN, Karn, stall and LISTEN ones.
 * `Fld.react_frame`: a field other than `retrans_sync` holds after a log
-  step that keeps every group it reads (`TcpLayerTopFrame.Fld.log_frame`
-  without the old match, which only `retrans_sync` reads).
+  step that keeps every group it reads: `TcpLayerTopFrame.Fld.log_frame_to`,
+  and `agreed_sync` as in `Fld.log_frame` (only `retrans_sync` reads the old match).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -195,93 +195,26 @@ variable {Bf Rn : Type}
 
 /-- `TcpLayerTopFrame.Fld.log_frame` for a field other than `retrans_sync`,
 without the old match: a field holds for the same row after a log step that
-keeps every group of log observers it reads. -/
+keeps every group of log observers it reads. Every field but `agreed_sync` is
+`Fld.log_frame_to`; `agreed_sync` reads the Agreed, which `appendOwn` keeps. -/
 theorem react_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (hf : f ≠ .retrans_sync)
     (hk : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx)
     (h : f.holds lwB lwE l nm row inc) :
     f.holds lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
-  cases f
-  case retrans_sync => exact absurd rfl hf
-  case in_names => exact (hk .names (by decide)) nm h
-  case not_ended =>
-    have k := hk .live (by decide)
-    simp only [Obs.Kept, keptOf] at k
-    exact k.1 h
-  case not_awaiting_rst =>
-    have k := hk .live (by decide)
-    simp only [Obs.Kept, keptOf] at k
-    exact k.2.1 h
-  case not_pending_abort =>
-    have k := hk .live (by decide)
-    simp only [Obs.Kept, keptOf] at k
-    exact k.2.2.1 h
-  case no_abort_call =>
-    have k := hk .live (by decide)
-    simp only [Obs.Kept, keptOf] at k
-    exact k.2.2.2.1 h
-  case no_pending_obl =>
-    have k := hk .obl (by decide)
-    simp only [Obs.Kept, keptOf] at k
-    exact k h
-  case live_sync =>
-    have k := hk .live (by decide)
-    have kc := hk .calls (by decide)
-    simp only [Obs.Kept, keptOf] at k kc
-    dsimp only [Fld.holds, appendOwn_agreed, appendOwn_start] at h ⊢
-    intro hft
-    obtain ⟨h1, h2⟩ := h hft
-    exact ⟨k.2.2.2.2 h1, fun hss => by rw [kc.2.1]; exact h2 hss⟩
-  case path_room =>
-    have k := hk .pathRoom (by decide)
-    simp only [Obs.Kept, keptOf] at k
-    exact k h
-  case listen_sync =>
-    have k := hk .listenLog (by decide)
-    simp only [Obs.Kept, keptOf] at k
-    exact fun hst => k (boundToAddr row.bound) (UInt16.ofNat row.ends.local_port.val) (h hst)
-  case ts_sync =>
-    have kt := hk .ts (by decide)
-    have kb := hk .bytesSent (by decide)
-    simp only [Obs.Kept, keptOf] at kt kb
-    dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
-    intro hft hs
-    obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := h hft hs
-    refine ⟨fun hss => kt.1 (p1 hss), p2, p3, fun t => by simpa only [kb] using p4 t,
-      by simpa only [kb] using p5, fun t ht => by simpa only [kb] using p6 t ht,
-      fun tc' htc' => ?_⟩
-    obtain ⟨tc, htc, e1, e2, e3, e4⟩ := kt.2 tc' htc'
-    obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
-    exact ⟨e1.trans q1, e2.trans q2, e3.trans q3, fun hv => q4 (by rw [← e4]; exact hv), q5, q6⟩
-  case cong_sync => exact (hk .congF (by decide)) _ _ _ _ _ _ lwB lwE row h
-  case cubic_sync =>
-    have ks := hk .syns (by decide)
-    have kc := hk .cubicCa (by decide)
-    simp only [Obs.Kept, keptOf] at ks kc
-    intro hft hntw hep
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := h hft hntw hep
-    exact ⟨ks.2.2.2.2.2.2.trans e1, e2, e3, e4, le_trans e5 (max_le_max kc le_rfl), e6, e7⟩
-  case ecn_sync => exact (hk .ecnF (by decide)) _ _ _ _ _ _ lwB lwE row h
-  case karn_sync => exact (hk .karnF (by decide)) _ _ _ _ _ _ lwB lwE row h
-  case rcv_sync =>
-    have kr := hk .rcv (by decide)
-    have ks := hk .sentAcks (by decide)
-    simp only [Obs.Kept, keptOf] at kr ks
-    dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
-    intro hft hss
-    obtain ⟨rs, hrs, hn, hfd, hfn, hpf, hs1, hs2, hq⟩ := h hft hss
-    have hok : SentAcksOk inc.agreed inc.proto row.recv.next.val row.recv.edge.val := by
-      unfold SentAcksOk; exact ⟨hs1, hs2⟩
-    have hok' := ks.2 row.recv.next.val row.recv.edge.val
-      ⟨rs, hrs, hn⟩ hok
-    unfold SentAcksOk at hok'
-    obtain ⟨t1, t2⟩ := hok'
-    exact ⟨rs, by rw [kr.1]; exact hrs, hn, hfd, hfn, by rw [kr.2.1]; exact hpf, t1, t2, hq⟩
-  all_goals
-    simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
-      forall_eq, Obs.Kept, keptOf, List.not_mem_nil, IsEmpty.forall_iff, implies_true] at hk
-    simpa only [Fld.holds, appendOwn_agreed, appendOwn_start, appendOwn_pair, hk] using h
+  cases hs : f.swapFrames
+  case true =>
+    exact f.log_frame_to (l := l) (inc := inc) (inc' := Inc.appendOwn inc sfx) hs rfl rfl
+      (fun o ho => hk o ho) h
+  case false =>
+    cases f
+    case retrans_sync => exact absurd rfl hf
+    case agreed_sync =>
+      simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+        forall_eq, Obs.Kept, keptOf] at hk
+      simpa only [Fld.holds, appendOwn_agreed, hk] using h
+    all_goals exact absurd hs (by decide)
 
 end
 
