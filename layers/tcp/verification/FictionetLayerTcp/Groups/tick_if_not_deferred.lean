@@ -211,7 +211,7 @@ def Tcp.offer
   | none => let t := row_mut_back none
             ok (none, { self with rows := t })
   | some row =>
-    if row.incarnation.timers.wake < seq.FAR
+    if (row.incarnation.timers.wake < seq.FAR) || row.incarnation.tw_at_far
     then
       let eff ← if now < self.clock
                   then ok self.clock
