@@ -87,7 +87,9 @@ SND.MAX <= ISS + 1, `ack` = SND.MAX. Its steps on the congestion state:
   (`CubicShape`), or with ECE taken the duplicate count cleared and the
   recovery flag off. Each keeps SMSS and leaves no duplicate ACK counted and
   no fast recovery; the previous loss window's end stays 0;
-* `enter_sack_recovery` returns at once: SND.UNA = SND.MAX after the ACK;
+* `enter_sack_recovery` returns at once: at most one octet is outstanding
+  after the ACK, so the scoreboard holds no run past SND.UNA and the lost
+  edge is not past it (with SND.UNA = SND.MAX nothing is outstanding);
 * `take_window`, `zwp_acked`, `arm_idle` and `after_ack` keep the congestion
   and cold send state.
 
@@ -127,7 +129,8 @@ theorem after_ack_opened_cc {x d : conn.Conn Bf Rn} {st : arrive.Step}
 #print axioms after_ack_opened_cc
 
 /-- `ingest_sack_blocks` changes the scoreboard, the episode's segment count
-and the cold mask only, and leaves the cold mask sound. -/
+and the cold mask only, leaves the cold mask sound and keeps the scoreboard
+within [SND.UNA, SND.MAX]. -/
 theorem ingest_sack_blocks_cc (lwE : PoolProofs.Lawful eR eM) {r r' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {insp learned : Bool}
@@ -136,40 +139,95 @@ theorem ingest_sack_blocks_cc (lwE : PoolProofs.Lawful eR eM) {r r' : conn.Conn 
     (hlim : r.incarnation.send.una.val < seq.LIMIT.val) :
     r'.congestion = r.congestion ∧ r'.send_cold.prev_loss_end = r.send_cold.prev_loss_end ∧
       r'.send = r.send ∧ r'.settings = r.settings ∧ r'.state = r.state ∧ r'.agreed = r.agreed ∧
-      r'.cc = r.cc ∧ ColdMaskSound r' := by
-  obtain ⟨learned', sk, segments, mask, hrun, -, -, -, sound⟩ :=
+      r'.cc = r.cc ∧ ColdMaskSound r' ∧ r'.send_buffer = r.send_buffer ∧
+      r'.rtt_config = r.rtt_config ∧ r'.rtt = r.rtt ∧ TcpLayerSackInv.SackBoardInv lwE r' := by
+  obtain ⟨learned', sk, segments, mask, hrun, board, -, -, sound⟩ :=
     TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec bR bM eR eM lwE r sack sack_len
       insp hinv hlim
   rw [hrun] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, sound⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, sound, rfl, rfl, rfl, board⟩
 
 #print axioms ingest_sack_blocks_cc
 
+/-- `handle_ece` keeps the send buffer and the RTT state, and a sound cold
+mask stays sound. -/
+private theorem handle_ece_keeps {c d : conn.Conn Bf Rn}
+    (h : arrive.Conn.handle_ece bR bM eR eM c = ok d)
+    (hwf : CongestionWf c.congestion c.cc.cubic) (hcms : ColdMaskSound c) :
+    ColdMaskSound d ∧ d.send_buffer = c.send_buffer ∧ d.rtt_config = c.rtt_config ∧
+      d.rtt = c.rtt := by
+  obtain ⟨cm, tm, cg, ecn', cb, hrun, -, -, hsound, -⟩ :=
+    TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec bR bM eR eM c hwf
+  rw [hrun] at h
+  obtain rfl := TcpLayerArrive.ok_inj h
+  exact ⟨hsound hcms, rfl, rfl, rfl⟩
+
+/-- Writing the ECN agreement the row already has keeps the cold mask sound. -/
+private theorem coldMaskSound_ecn_same {c : conn.Conn Bf Rn} {e : conn.Ecn}
+    (h : ColdMaskSound c) (he : c.incarnation.agreed.ecn = e) :
+    ColdMaskSound { c with incarnation := { c.incarnation with
+      agreed := { c.incarnation.agreed with ecn := e } } } := by
+  subst he; exact h
+
+/-- After `advance_una_inner` to `ack` the scoreboard lies within
+[SEG.ACK, SND.MAX] (`advance_una_inner_total_spec`). -/
+private theorem advance_una_inner_board (lwB : PoolProofs.Lawful bR bM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c d : conn.Conn Bf Rn} {ack : U64} {stamps : Option (U32 × U32)} {ece : Bool}
+    (h : arrive.Conn.advance_una_inner bR bM eR eM c ack stamps ece = ok d)
+    (hcms : ColdMaskSound c) (hring : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_lt : c.send.una.val < ack.val)
+    (hack_le : ack.val ≤ c.send.max.val) (hmax_lim : c.send.max.val ≤ seq.LIMIT.val)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hspan : ack.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
+    TcpLayerSackInv.RunsInv lwE d.sacked ack.val c.send.max.val := by
+  obtain ⟨d', hrun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hR, -, -, -, -, -, -, -⟩ :=
+    TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bR bM eR eM lwB lwE c ack stamps
+      ece hcms hring hsacked hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound
+      (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.sub_le_sub_right (Nat.min_le_left _ _) _)
+        (Nat.sub_le_sub_left (Nat.le_max_left _ _) _)) hspan)
+  rw [hrun] at h
+  obtain rfl := TcpLayerArrive.ok_inj h
+  exact hR
+
 /-- **`accept_ack` on the row the SYN-RECEIVED ACK opens** (ESTABLISHED or
-FIN-WAIT-1), for an ACK `ack` past SND.UNA at SND.MAX, outside fast recovery
+FIN-WAIT-1), for an ACK `ack` past SND.UNA with at most one octet left
+outstanding after it (SND.MAX <= SEG.ACK + 1), outside fast recovery
 and with no previous loss window: SMSS kept, no duplicate ACK counted, no
 fast recovery and no previous loss window after it, for Reno and CUBIC, with
-ECE taken or not, on the hot and the cold path of `advance_una_inner`. With
-SND.MAX <= ISS + 1 the ACK covers no text (`advance_una_inner_cc`: the octets
-acknowledged start at ISS + 1), so cwnd does not grow (RFC 5681 section 3.1);
-`handle_ece` only lowers it. -/
-theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
+ECE taken or not, on the hot and the cold path of `advance_una_inner`. The
+SACK entry is not taken: the scoreboard after the ACK lies within
+[SEG.ACK, SND.MAX], so a run starts at SEG.ACK if at all, and the lost edge,
+a run start (`lost_edge_suffix`), is not past SND.UNA. An ACK at most
+ISS + 1 covers no text (`advance_una_inner_cc`: the octets acknowledged start
+at ISS + 1), so cwnd does not grow (RFC 5681 section 3.1); `handle_ece` only
+lowers it. -/
+theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {x c2 : conn.Conn Bf Rn} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     {st : arrive.Step}
+    (hgo : arrive.Conn.accept_ack bR bM eR eM x seg sack sack_len ack = ok (st, c2))
     (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked x.send.una.val x.send.max.val)
     (hlim : x.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf x.congestion x.cc.cubic)
     (hst : x.state = .Established ∨ x.state = .FinWait1) (hcms : ColdMaskSound x)
-    (hadv : x.send.una.val < ack.val) (hfull : ack.val = x.send.max.val)
-    (hnf : x.congestion.recovery ≠ .Fast) (hprev : x.send_cold.prev_loss_end = 0#u64)
-    (hmax1 : x.send.max.val ≤ x.send.iss.val + 1)
-    (hgo : arrive.Conn.accept_ack bR bM eR eM x seg sack sack_len ack = ok (st, c2)) :
+    (hring : RingWf lwB x.send_buffer)
+    (hiss_lo : seq.CYCLE.val ≤ x.send.iss.val) (hiss_hi : x.send.iss.val < seq.LIMIT.val)
+    (huna_ge : x.send.iss.val ≤ x.send.una.val) (hmax_lim : x.send.max.val ≤ seq.LIMIT.val)
+    (hvalid : (RttProofs.config x.rtt_config).Valid) (hbound : (RttProofs.tcp x.rtt).Bounded)
+    (hflight : x.send.max.val - x.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (hadv : x.send.una.val < ack.val) (hle : ack.val ≤ x.send.max.val)
+    (hone : x.send.max.val ≤ ack.val + 1)
+    (hnf : x.congestion.recovery ≠ .Fast) (hprev : x.send_cold.prev_loss_end = 0#u64) :
     c2.congestion.mss = x.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
       c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
-      c2.congestion.cwnd.val ≤ x.congestion.cwnd.val := by
+      (ack.val ≤ x.send.iss.val + 1 → c2.congestion.cwnd.val ≤ x.congestion.cwnd.val) := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
-  have hle : ack.val ≤ x.send.max.val := Nat.le_of_eq hfull
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -198,20 +256,25 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
       self1.send.una = x.send.una ∧ self1.send.max = x.send.max ∧
       self1.settings = x.settings ∧ self1.state = x.state ∧
       self1.agreed.ecn = x.agreed.ecn ∧ self1.cc = x.cc ∧
-      (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) ∧
-      self1.send.iss = x.send.iss := by
+      ColdMaskSound self1 ∧
+      self1.send.iss = x.send.iss ∧ self1.send_buffer = x.send_buffer ∧
+      self1.rtt_config = x.rtt_config ∧ self1.rtt = x.rtt ∧
+      TcpLayerSackInv.RunsInv lwE self1.sacked self1.send.una.val self1.send.max.val := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
-      obtain ⟨e1, e2, e3, e4, e5, e6, e7, sound⟩ := ingest_sack_blocks_cc lwE ingested hsacked hlim
+      obtain ⟨e1, e2, e3, e4, e5, e6, e7, sound, e8, e9, e10, board⟩ :=
+        ingest_sack_blocks_cc lwE ingested hsacked hlim
       have e3u := congrArg conn.Sending.una e3
       have e3m := congrArg conn.Sending.max e3
       have e3i := congrArg conn.Sending.iss e3
       have e6e := congrArg conn.Agreed.ecn e6
-      exact ⟨e1, e2, e3u, e3m, e4, e5, e6e, e7, sound.2, e3i⟩
+      exact ⟨e1, e2, e3u, e3m, e4, e5, e6e, e7, sound, e3i, e8, e9, e10, board⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2, rfl⟩
-  obtain ⟨s1Cong, s1Prev, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc, s1Rx, s1Iss⟩ := hself1
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms, rfl, rfl, rfl, rfl, hsacked⟩
+  obtain ⟨s1Cong, s1Prev, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc, s1Sound, s1Iss,
+    s1Buf, s1Rttc, s1Rtt, s1Board⟩ := hself1
+  have s1Wf : CongestionWf self1.congestion self1.cc.cubic := by rw [s1Cong, s1Cc]; exact hwfc
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hee : e = x.agreed.ecn := by
     rw [show self1.incarnation.agreed.ecn = x.agreed.ecn from s1Ecn] at he
@@ -227,28 +290,35 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
       self2.send.una = x.send.una ∧ self2.send.max = x.send.max ∧ self2.state = x.state ∧
       ((b2 && b3) = false → self2.congestion = x.congestion ∧ self2.settings = x.settings ∧
         (coldRx self2 = true → (self2.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) ∧
-      self2.send.iss = x.send.iss ∧ self2.congestion.cwnd.val ≤ x.congestion.cwnd.val := by
+      self2.send.iss = x.send.iss ∧ self2.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
+      ColdMaskSound self2 ∧ self2.send_buffer = x.send_buffer ∧
+      self2.rtt_config = x.rtt_config ∧ self2.rtt = x.rtt ∧
+      TcpLayerSackInv.RunsInv lwE self2.sacked self2.send.una.val self2.send.max.val ∧
+      CongestionWf self2.congestion self2.cc.cubic := by
+    have sound1 := coldMaskSound_ecn_same s1Sound s1Ecn
     cases hb : (b2 && b3)
     · rw [hb] at h2
       simp only [Bool.false_eq_true, ↓reduceIte] at h2
       obtain rfl := TcpLayerArrive.ok_inj h2
       refine ⟨congrArg congestion.Congestion.mss s1Cong,
         congrArg congestion.Congestion.recovery s1Cong, s1Prev, s1Una, s1Max, s1State,
-        fun _ => ⟨s1Cong, s1Settings, fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr)⟩,
-        s1Iss, Nat.le_of_eq (by rw [s1Cong])⟩
+        fun _ => ⟨s1Cong, s1Settings, sound1.2⟩,
+        s1Iss, Nat.le_of_eq (by rw [s1Cong]), sound1, s1Buf, s1Rttc, s1Rtt, s1Board, s1Wf⟩
     · rw [hb] at h2
       simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
-      obtain ⟨frame2, -, cold2, send2, -, state2, -, -, -⟩ :=
-        handle_ece_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h2
-          (show CongestionWf self1.congestion self1.cc.cubic by rw [s1Cong, s1Cc]; exact hwfc)
+      obtain ⟨frame2, -, cold2, send2, -, state2, -, sacked2, wf2⟩ :=
+        handle_ece_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h2 s1Wf
+      obtain ⟨sound2, buf2, rttc2, rtt2⟩ := handle_ece_keeps h2 s1Wf sound1
       refine ⟨frame2.1.trans (congrArg congestion.Congestion.mss s1Cong),
         frame2.2.2.1.trans (congrArg congestion.Congestion.recovery s1Cong),
         (congrArg conn.SendCold.prev_loss_end cold2).trans s1Prev,
         (congrArg conn.Sending.una send2).trans s1Una,
         (congrArg conn.Sending.max send2).trans s1Max, state2.trans s1State,
         (fun h => by cases h), (congrArg conn.Sending.iss send2).trans s1Iss,
-        (by rw [← s1Cong]; exact frame2.2.2.2.2.1)⟩
-  obtain ⟨s2Mss, s2Rec, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd⟩ := hself2
+        (by rw [← s1Cong]; exact frame2.2.2.2.2.1), sound2, buf2.trans s1Buf,
+        rttc2.trans s1Rttc, rtt2.trans s1Rtt, (by rw [sacked2, send2]; exact s1Board), wf2⟩
+  obtain ⟨s2Mss, s2Rec, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd, s2Sound, s2Buf,
+    s2Rttc, s2Rtt, s2Board, s2Wf⟩ := hself2
   have hnf2 : self2.congestion.recovery ≠ .Fast := by rw [s2Rec]; exact hnf
   obtain ⟨self3, h3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
@@ -262,15 +332,17 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
   have hself3 : self3.congestion.mss = x.congestion.mss ∧
       self3.congestion.duplicate_acks = 0#u64 ∧ self3.congestion.recovery = .None ∧
       self3.send_cold.prev_loss_end = 0#u64 ∧
-      self3.congestion.cwnd.val ≤ x.congestion.cwnd.val := by
+      (ack.val ≤ x.send.iss.val + 1 →
+        self3.congestion.cwnd.val ≤ x.congestion.cwnd.val) := by
     cases hb : (b2 && b3)
     · rw [hb] at h3
       obtain ⟨cong2, -, rx2⟩ := s2Quiet hb
       obtain ⟨bytes, cg, hcg, hc3, hk3, -, hacked, hzero⟩ :=
         advance_una_inner_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
           (by rw [cong2]; exact hmss) hnf2 rx2
-      -- the ACK is at SND.MAX <= ISS + 1: no text is acknowledged
-      have hb0 : bytes = 0#u64 := by
+      -- an ACK at most ISS + 1 acknowledges no text
+      have hb0 : ack.val ≤ x.send.iss.val + 1 → bytes = 0#u64 := by
+        intro hai
         apply UScalar.eq_of_val_eq
         have hi : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss
         have hz : (0#u64 : U64).val = 0 := rfl
@@ -288,7 +360,7 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
       · rw [hc3]; exact hdr.1
       · rw [hc3]; exact hdr.2
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
-      · exact Nat.le_of_eq (by rw [hc3, hzero hb0, cong2])
+      · exact fun hai => Nat.le_of_eq (by rw [hc3, hzero (hb0 hai), cong2])
     · rw [hb] at h3
       obtain ⟨hc3, hk3⟩ := advance_una_inner_ece (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
         hnf2
@@ -296,8 +368,20 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
         congrArg congestion.Congestion.duplicate_acks hc3,
         congrArg congestion.Congestion.recovery hc3, ?_, ?_⟩
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
-      · rw [hc3]; exact s2Cwnd
+      · exact fun _ => by rw [hc3]; exact s2Cwnd
   obtain ⟨s3Mss, s3Dup, s3Rec, s3Prev, s3Cwnd⟩ := hself3
+  -- the scoreboard after the ACK lies within [SEG.ACK, SND.MAX]
+  have hboard3 : TcpLayerSackInv.RunsInv lwE self3.sacked ack.val x.send.max.val := by
+    have hu2 : self2.send.una.val = x.send.una.val := congrArg UScalar.val s2Una
+    have hm2 : self2.send.max.val = x.send.max.val := congrArg UScalar.val s2Max
+    have hi2 : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss
+    have hb := advance_una_inner_board lwB lwE h3 s2Sound (by rw [s2Buf]; exact hring) s2Board
+      (by rw [hi2]; exact hiss_lo) (by rw [hi2]; exact hiss_hi) (by rw [hi2, hu2]; exact huna_ge)
+      (by rw [hu2]; exact hadv) (by rw [hm2]; exact hle) (by rw [hm2]; exact hmax_lim) s2Wf
+      (by rw [s2Rttc]; exact hvalid) (by rw [s2Rtt]; exact hbound)
+      (by rw [hu2]; exact Nat.lt_of_le_of_lt (Nat.sub_le_sub_right hle _) hflight)
+    rw [hm2] at hb
+    exact hb
   have advanceFrame :=
     TcpLayerArrive.advance_una_inner_frame bR bM eR eM _ _ _ _ _ h3
   have s3State : self3.state = x.state := advanceFrame.2.1.trans s2State
@@ -305,7 +389,8 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
   have s3Max : self3.send.max = x.send.max :=
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
       s2Max
-  -- `enter_sack_recovery` returns: SND.UNA = SND.MAX after the ACK
+  -- `enter_sack_recovery` returns: at most one octet is outstanding after the ACK, so no
+  -- scoreboard run starts past SND.UNA and the lost edge is not past it
   obtain ⟨self4, h4, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have e4 : self4 = self3 := by
     split at h4
@@ -317,8 +402,14 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
           rcases outcome with same | entry
           · exact same
           · exfalso
-            have hlt : self3.send.una.val < self3.send.max.val := entry.2.2.1
-            rw [s3Una, s3Max] at hlt
+            obtain ⟨edge, hedge, hlt⟩ := entry.2.2.2.1
+            rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lwE] at hedge
+            have hu3 : self3.send.una.val = ack.val := congrArg UScalar.val s3Una
+            obtain ⟨k, hk, hek, -⟩ :=
+              TcpLayerScoreboard.lost_edge_suffix _ _ _ _ _ hedge (by omega)
+            have hmem := List.getElem_mem hk
+            have hw := hboard3.within _ hmem
+            have hp := ((TcpLayerScoreboard.apart_iff _).mp hboard3.apart).1 _ hmem
             omega
         · exact (TcpLayerArrive.ok_inj h4).symm
       · exact (TcpLayerArrive.ok_inj h4).symm
@@ -356,9 +447,64 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
   · rw [keep.1]; exact s3Dup
   · rw [keep.1, s3Rec]; intro h; cases h
   · rw [keep.2.1]; exact s3Prev
-  · rw [keep.1]; exact s3Cwnd
+  · intro hai; rw [keep.1]; exact s3Cwnd hai
 
 #print axioms accept_ack_opened_cong
+
+/-- **The ACK of our SYN on a FIN-WAIT-1 row takes no SACK entry** (the row a
+CLOSE in SYN-RECEIVED left: SND.UNA = ISS, our SYN and FIN sent, SND.MAX <=
+ISS + 2). `arrive_ack_with` runs `ack_of_syn` and then `accept_ack` (RFC 9293
+section 3.10.7.4). After the advancing ACK at most the FIN octet is
+outstanding, so the scoreboard holds no run past SEG.ACK and RFC 6675's
+`IsLost(SND.UNA)` has no evidence (`accept_ack_opened_cong`): the ACK check
+leaves the row outside fast recovery. -/
+theorem fw1_iss_ack_not_fast (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ack pos : U64} {st : arrive.Step}
+    (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
+    (hst : c.state = .FinWait1) (hui : c.send.una = c.send.iss)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hring : RingWf lwB c.send_buffer) (hwfc : CongestionWf c.congestion c.cc.cubic)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmax_lt : c.send.max.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (hnf : c.congestion.recovery ≠ .Fast) (hprev : c.send_cold.prev_loss_end = 0#u64)
+    (hmax2 : c.send.max.val ≤ c.send.iss.val + 2)
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hpos : seq.lift_seq c.recv.next sg.seq = ok pos)
+    (hin1 : c.send.una.val - c.send.max_window.val ≤ ack.val) (hin2 : ack.val ≤ c.send.max.val)
+    (hadv : c.send.una.val < ack.val) :
+    c2.congestion.recovery ≠ .Fast := by
+  have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
+  obtain ⟨low, lowRun, lowVal⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
+  have inside : ((ack < low) || (ack > c.send.max)) = false := by
+    have below : ¬ ack < low := by
+      change ¬ ack.val < low.val
+      omega
+    have above : ¬ ack > c.send.max := by
+      change ¬ c.send.max.val < ack.val
+      omega
+    simp [below, above]
+  have hns : c.incarnation.state ≠ .SynReceived := by
+    intro e
+    rw [show c.incarnation.state = .FinWait1 from hst] at e
+    cases e
+  obtain ⟨-, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    bR bM eR eM c sg sack sack_len ack low hlift lowRun inside hns
+  obtain ⟨wnd, hwnd, -⟩ :=
+    TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.agreed.send_shift hsh
+  obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
+  rw [hrun] at hgo
+  exact (accept_ack_opened_cong lwB lwE hgo hsacked
+    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr hst) hcms1 hring hiss_lo
+    (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
+    (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
+    (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev).2.2.1
+
+#print axioms fw1_iss_ack_not_fast
 
 end AckStage
 
@@ -677,15 +823,21 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     change c.send.una.val < ack.val at advancing
     change ack.val ≤ c.send.max.val at hin2
     omega
-  obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd⟩ :=
-    accept_ack_opened_cong (runsLaw laws) (x := opened) board unaLimit congestion openedState
-      mask advancing hfull hnf hprev hmax1 hgo'
-  -- `c2`'s state and receive side, for the tail.
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
     apply span.trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
+  have hack1 : ack.val ≤ c.send.iss.val + 1 := by
+    have h := hfull
+    change ack.val = c.send.max.val at h
+    omega
+  obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd⟩ :=
+    accept_ack_opened_cong (bufLaw laws) (runsLaw laws) (x := opened) hgo' board unaLimit
+      congestion openedState mask sendRing issCycle (issUna.trans_lt unaLimit) issUna
+      (Nat.le_of_lt maxLimit) rttConfig rtt flight advancing hin2
+      (Nat.le_succ_of_le (Nat.le_of_eq hfull.symm)) hnf hprev
+  -- `c2`'s state and receive side, for the tail.
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack.val ∧
       ack.val ≤ opened.send.max.val :=
     ⟨le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hin2⟩
@@ -749,7 +901,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
   · rw [e_cong]; exact n2dup
   · rw [e_cong]; exact n2rec
   · rw [e_prev, hprev]; exact n2prev
-  · rw [e_cong]; exact n2cwnd
+  · rw [e_cong]; exact n2cwnd hack1
 
 #print axioms synRecv_go_cong_native
 

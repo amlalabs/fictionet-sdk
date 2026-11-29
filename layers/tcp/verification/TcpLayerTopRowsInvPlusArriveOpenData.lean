@@ -699,6 +699,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
         { unheld_deferred := (old.deferred_origin four).unheld_deferred
           flight_no_handoff := (old.deferred_origin four).flight_no_handoff
           non_live_no_handoff := (old.deferred_origin four).non_live_no_handoff
+          fin_acked_no_handoff := (old.deferred_origin four).fin_acked_no_handoff
           syn_prefix_sync := by
             rw [hag, hlog]
             exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m

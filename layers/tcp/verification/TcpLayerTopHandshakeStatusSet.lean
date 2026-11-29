@@ -2289,6 +2289,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         agreed_sack_sync := fun hft hns htw => by
           rw [hinc'_proto, hpres.agreed]
           exact hrm.agreed_sack_sync (hst_eq ▸ hft) (hst_eq ▸ hns) (hst_eq ▸ htw)
+        repair_sack_sync := fun hft => by
+          rw [hpres.congestion, hpres.agreed]
+          exact hrm.repair_sack_sync (hst_eq ▸ hft)
         live_sync := fun hft => by
           obtain ⟨h1, h2⟩ := hrm.live_sync (hst_eq ▸ hft)
           refine ⟨?_, fun hss => ?_⟩
@@ -3410,6 +3413,9 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           rw [hpres.agreed]; exact hm0.agreed_scaling_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         agreed_sack_sync := fun hft hns htw => by
           rw [hpres.agreed]; exact hm0.agreed_sack_sync (hst_eq ▸ hft) (hst_eq ▸ hns) (hst_eq ▸ htw)
+        repair_sack_sync := fun hft => by
+          rw [hpres.congestion, hpres.agreed]
+          exact hm0.repair_sack_sync (hst_eq ▸ hft)
         live_sync := fun hft => ⟨(hm0.live_sync (hst_eq ▸ hft)).1, fun hss => (hm0.live_sync (hst_eq ▸ hft)).2 (hst_eq ▸ hss)⟩
         state_sync := fun hft => by rw [hst_eq]; exact hm0.state_sync (hst_eq ▸ hft)
         fin_called_iff := fun hft => by rw [hpres.send]; exact hm0.fin_called_iff (hst_eq ▸ hft)
