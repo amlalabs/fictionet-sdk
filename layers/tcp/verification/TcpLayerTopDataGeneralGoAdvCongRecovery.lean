@@ -837,8 +837,9 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       split at h4
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
         have frame := take_window_cc h4
+        have controller := take_window_cubic h4
         exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
-          (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, take_window_cubic h4⟩
+          (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, controller⟩
       · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
     have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by

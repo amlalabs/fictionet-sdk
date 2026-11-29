@@ -46,7 +46,7 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoLog
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry cwndOnly_proj proto_procInc CwndOnly)
-open TcpLayerTopFrame (Fld)
+open TcpLayerTopFrame (Fld Part Obs RowBounds)
 open TcpLayerTopCloseArriveClosingGoMatch (CloseGoKeep AckArmed)
 
 set_option autoImplicit false
@@ -960,7 +960,7 @@ structure CloseGoOpenFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   last_send_rto : Fld.last_send_rto.holds lwB lwE l nm row inc
   karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
 
-open TcpLayerTopCloseArriveClosingGoMatch in
+open TcpLayerTopCloseArriveClosingGoMatch TcpLayerTopFrame in
 /-- **`RowMatchesInc` of the processed CLOSING or LAST-ACK row** against the
 record's new last log, for any segment the ACK check takes (acceptable, or outside the
 window with the zero-window allowance; `hacc`: the log's verdict is the row's), with or without
@@ -1053,79 +1053,125 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     hseg hrst hsyn hack hverd hact hgo hrun hes
   have co := close_go_crossing_offers (l' := l ++ r) (nm' := nm) (m := m) lwB lwE k hm hst
     hno_syn hes
-  have sr := close_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) lwB lwE k hm hes
   have sb := close_go_sent_before lwB lwE htr env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
     hes hiss_max hsmb hfinpos hsnd
-  refine TcpLayerTopFrame.rowMatchesInc_ofFields fun f => ?_
-  cases f with
-  | in_names => exact lf.in_names
-  | not_ended => exact lf.not_ended
-  | not_awaiting_rst => exact lf.not_awaiting_rst
-  | not_pending_abort => exact lf.not_pending_abort
-  | no_abort_call => exact lf.no_abort_call
-  | no_owed_rst => exact lf.no_owed_rst
-  | no_pending_obl => exact named.no_pending_obl
-  | sent_le_now => exact lf.sent_le_now
-  | pair_eq => exact lf.pair_eq
-  | phase_eq => exact lf.phase_eq
-  | listening_eq => exact lf.listening_eq
-  | listen_sync => exact lf.listen_sync
-  | syn_sent_syns => exact lf.syn_sent_syns
-  | syn_recv_passive => exact lf.syn_recv_passive
-  | syn_recv_reopened => exact lf.syn_recv_reopened
-  | syn_recv_not_resumed => exact lf.syn_recv_not_resumed
-  | syn_recv_listen_carried => exact lf.syn_recv_listen_carried
-  | agreed_scaling_sync => exact lf.agreed_scaling_sync
-  | agreed_sack_sync => exact lf.agreed_sack_sync
-  | repair_sack_sync => exact lf.repair_sack_sync
-  | live_sync => exact lf.live_sync
-  | state_sync => exact sf1
-  | fin_called_iff => exact lf.fin_called_iff
-  | fin_in_closing => exact lf.fin_in_closing
-  | fin_sent_iff => exact lf.fin_sent_iff
-  | snd_sync => exact hsnd
-  | unsent_syn_no_syns => exact lf.unsent_syn_no_syns
-  | rcv_sync => exact rf1
-  | rx_ack_window_sync => exact lf.rx_ack_window_sync
-  | rx_urgent_sync => exact lf.rx_urgent_sync
-  | agreed_sync => exact lf.agreed_sync
-  | our_syns_ws => exact lf.our_syns_ws
-  | ts_sync => exact named.ts_sync
-  | settings_sync => exact lf.settings_sync
-  | cong_sync => exact named.cong_sync
-  | cubic_sync => exact cubic
-  | ecn_sync => exact named.ecn_sync
-  | owed_sync => exact named.owed_sync
-  | receive_mss_ok => exact lf.receive_mss_ok
-  | path_room => exact lf.path_room
-  | syn_unacked_no_text => exact lf.syn_unacked_no_text
-  | syn_ack_peer_sync => exact lf.syn_ack_peer_sync
-  | ecn_setup_syn_ack => exact lf.ecn_setup_syn_ack
-  | urgent_sync => exact named.urgent_sync
-  | alive_sync => exact named.alive_sync
-  | ack_allowance_sync => exact aa
-  | ack_timer_unacked =>
+  let changed : List Part :=
+    [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext,
+     .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss,
+     .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState,
+     .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
+     .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing]
+  have rowsKept : ∀ p, p ∉ changed → p.Same c c' := by
+    intro p untouched
+    cases p <;> try exact (untouched (by decide)).elim
+    all_goals
+      dsimp only [Part.Same]
+      first
+      | exact k.ends
+      | exact (congrArg UScalar.val k.now).ge
+      | exact k.opened
+      | exact k.agreed
+      | exact k.iss
+      | exact k.max
+      | exact k.fin
+      | exact k.recv_buffer
+      | exact k.early
+      | exact k.nagle
+      | exact k.user_timeout_ms
+      | exact k.keep_alive_ms
+      | exact k.tos
+      | exact k.hop_limit
+      | exact k.repair
+      | exact k.idle
+      | rw [k.recv]
+      | rw [k.recv_cold]; first | rfl | exact ⟨rfl, rfl⟩
+      | rw [k.settings]; first | rfl | exact ⟨rfl, rfl, rfl⟩
+  have logsKept : Obs.Kept .settingsRead nm l inc (l ++ r)
+      ((Entry.received x m :: es).map Ev.entry) := by
+    dsimp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf]
+    rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
+    apply settingsReads_append_noSettings
+    intro e member
+    rcases List.mem_cons.mp member with rfl | reaction
+    · rfl
+    · rcases hes e reaction with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+        rfl
+  refine TcpLayerTopFrame.rowMatchesInc_frame
+    (sfx := (Entry.received x m :: es).map Ev.entry) hm
+    (fun _ => ⟨env.iss_le_una, env.una_le_max, env.flight_le⟩)
+    changed rowsKept [.settingsRead] ?_ ?_
+  · intro obs member
+    simp only [List.mem_singleton] at member
+    subst obs
+    exact logsKept
+  frame_rest
+  case in_names => exact lf.in_names
+  case not_ended => exact lf.not_ended
+  case not_awaiting_rst => exact lf.not_awaiting_rst
+  case not_pending_abort => exact lf.not_pending_abort
+  case no_abort_call => exact lf.no_abort_call
+  case no_owed_rst => exact lf.no_owed_rst
+  case no_pending_obl => exact named.no_pending_obl
+  case sent_le_now => exact lf.sent_le_now
+  case pair_eq => exact lf.pair_eq
+  case phase_eq => exact lf.phase_eq
+  case listening_eq => exact lf.listening_eq
+  case listen_sync => exact lf.listen_sync
+  case syn_sent_syns => exact lf.syn_sent_syns
+  case syn_recv_passive => exact lf.syn_recv_passive
+  case syn_recv_reopened => exact lf.syn_recv_reopened
+  case syn_recv_not_resumed => exact lf.syn_recv_not_resumed
+  case syn_recv_listen_carried => exact lf.syn_recv_listen_carried
+  case agreed_scaling_sync => exact lf.agreed_scaling_sync
+  case agreed_sack_sync => exact lf.agreed_sack_sync
+  case repair_sack_sync => exact lf.repair_sack_sync
+  case live_sync => exact lf.live_sync
+  case state_sync => exact sf1
+  case fin_called_iff => exact lf.fin_called_iff
+  case fin_in_closing => exact lf.fin_in_closing
+  case fin_sent_iff => exact lf.fin_sent_iff
+  case snd_sync => exact hsnd
+  case unsent_syn_no_syns => exact lf.unsent_syn_no_syns
+  case rcv_sync => exact rf1
+  case rx_ack_window_sync => exact lf.rx_ack_window_sync
+  case rx_urgent_sync => exact lf.rx_urgent_sync
+  case agreed_sync => exact lf.agreed_sync
+  case our_syns_ws => exact lf.our_syns_ws
+  case ts_sync => exact named.ts_sync
+  case settings_sync => exact lf.settings_sync
+  case cong_sync => exact named.cong_sync
+  case cubic_sync => exact cubic
+  case ecn_sync => exact named.ecn_sync
+  case owed_sync => exact named.owed_sync
+  case receive_mss_ok => exact lf.receive_mss_ok
+  case path_room => exact lf.path_room
+  case syn_unacked_no_text => exact lf.syn_unacked_no_text
+  case syn_ack_peer_sync => exact lf.syn_ack_peer_sync
+  case ecn_setup_syn_ack => exact lf.ecn_setup_syn_ack
+  case urgent_sync => exact named.urgent_sync
+  case alive_sync => exact named.alive_sync
+  case ack_allowance_sync => exact aa
+  case ack_timer_unacked =>
     exact close_go_ack_timer_unacked (l' := l ++ r) (nm' := nm) (x := x) (m := m) (es := es) lwB lwE
       env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
-  | syn_probe_unanswered => exact named.syn_probe_unanswered
-  | tw_una_max => exact sf2
-  | tw_retransmit_clear => exact sf3
-  | settings_reads => exact sr
-  | retrans_sync => exact named.retrans_sync
-  | rto_sync => exact named.rto_sync
-  | retrans_timer_ge_lastSend => exact named.retrans_timer_ge_lastSend
-  | last_send_rto => exact named.last_send_rto
-  | karn_sync => exact named.karn_sync
-  | sent_before => exact sb
-  | written_eq => exact wf1
-  | send_buf_bytes => exact wf2
-  | recv_buf_bytes => exact rf2
-  | recv_early_bytes => exact rf3
-  | early_above_next => exact rf4
-  | kept_fin_backed => exact rf5
-  | rx_urgent_floor => exact lf.rx_urgent_floor
-  | crossing_offers => exact co
-  | syn_recv_crossing_offer =>
+  case syn_probe_unanswered => exact named.syn_probe_unanswered
+  case tw_una_max => exact sf2
+  case tw_retransmit_clear => exact sf3
+  case retrans_sync => exact named.retrans_sync
+  case rto_sync => exact named.rto_sync
+  case retrans_timer_ge_lastSend => exact named.retrans_timer_ge_lastSend
+  case last_send_rto => exact named.last_send_rto
+  case karn_sync => exact named.karn_sync
+  case sent_before => exact sb
+  case written_eq => exact wf1
+  case send_buf_bytes => exact wf2
+  case recv_buf_bytes => exact rf2
+  case recv_early_bytes => exact rf3
+  case early_above_next => exact rf4
+  case kept_fin_backed => exact rf5
+  case rx_urgent_floor => exact lf.rx_urgent_floor
+  case crossing_offers => exact co
+  case syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl)
 
