@@ -455,7 +455,7 @@ impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
             tcp.unsent(now, SendRefusal::TooLarge);
             return TcpEthStep::Retry;
         }
-        if let Some(mac) = self.link.destination(&ip_hdr.requested.next_hop) {
+        if let Some(mac) = self.link.destination_for_send(&ip_hdr.requested.next_hop) {
             let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
             let total = hdr_len + unit.len;
             let min_frame = fictionet_layer_link::MIN_FRAME;
@@ -737,7 +737,7 @@ impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
                 return UdpEthStep::Retry;
             }
         };
-        if let Some(mac) = self.link.destination(&link_request.next_hop) {
+        if let Some(mac) = self.link.destination_for_send(&link_request.next_hop) {
             let total = fictionet_layer_link::HEADER + ip.total;
             return UdpEthStep::Emit(UdpEthPlan {
                 ip,
