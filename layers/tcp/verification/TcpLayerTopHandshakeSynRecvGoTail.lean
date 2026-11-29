@@ -570,6 +570,213 @@ theorem tailKeep_of_tailFrame {c x : conn.Conn B E} (h : TailFrame c x) :
 
 #print axioms tailKeep_of_tailFrame
 
+/-- **An ACK that leaves FIN-WAIT-1 has not acknowledged our FIN** (RFC 9293
+section 3.10.7.4, fifth check, FIN-WAIT-1 STATE: "if the FIN segment is now
+acknowledged, then enter FIN-WAIT-2 and continue processing in that state"):
+when `arrive_ack_with` answers `Go` with a FIN-WAIT-1 row, SND.UNA is at or
+below our FIN. The acknowledging run moves the row to FIN-WAIT-2
+(`TcpLayerTopDataGeneralGoTakesText.ackedState`), so the FIN-WAIT-1-acked arm
+of `OpenTailState` does not follow the ACK check. -/
+theorem finWait1_fin_unacked_after_ack (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {a p rs} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hst2 : c2.state = .FinWait1) :
+    ∀ at' : U64, c2.send.fin = .Sent at' → c2.send.una.val ≤ at'.val := by
+  intro at' hfin
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', -, hout, hin, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
+      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hr
+    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
+      omega
+    exact absurd (hout hoor).1 (by intro h; cases h)
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, h2una, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ :=
+    hin hrange
+  obtain ⟨hF, hT⟩ := hfa
+  cases hcf : c.send.fin with
+  | None =>
+    rw [hcf] at hF
+    obtain ⟨-, -, -, -, -, hfin2, -⟩ := hF rfl
+    rw [hfin2] at hfin
+    cases hfin
+  | Queued =>
+    rw [hcf] at hF
+    obtain ⟨-, -, -, -, -, hfin2, -⟩ := hF rfl
+    rw [hfin2] at hfin
+    cases hfin
+  | Sent at0 =>
+    rw [hcf] at hF hT
+    by_cases hac : (if c.send.una.val < ack.val then ack.val else c.send.una.val) > at0.val
+    · obtain ⟨hfw, hcl, hla, hoth⟩ := hT (decide_eq_true hac)
+      by_cases s1 : c.state = .FinWait1
+      · rw [(hfw s1).2.1] at hst2; cases hst2
+      by_cases s2 : c.state = .Closing
+      · rw [(hcl s2).2.1] at hst2; cases hst2
+      by_cases s3 : c.state = .LastAck
+      · cases (hla s3).1
+      · obtain ⟨-, hs, -⟩ := hoth s1 s2 s3
+        rw [hs] at hst2
+        exact absurd hst2 s1
+    · obtain ⟨-, -, -, -, -, hfin2, -⟩ := hF (decide_eq_false hac)
+      rw [hfin2] at hfin
+      injection hfin with e
+      subst e
+      rw [h2una]
+      by_cases hlt : c.send.una.val < ack.val
+      · rw [if_pos hlt] at hac; rw [if_pos hlt]; omega
+      · rw [if_neg hlt] at hac; rw [if_neg hlt]; omega
+
+#print axioms finWait1_fin_unacked_after_ack
+
+/-- The row after the ACK check stands in for the one the receive tail
+starts from: a row with its state and send side has our FIN unacknowledged
+in FIN-WAIT-1 (`finWait1_fin_unacked_after_ack`). -/
+theorem finWait1_fin_unacked_of_go (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c5 : conn.Conn B E} {a p rs} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hst5 : c5.state = c2.state) (hsend5 : c5.send = c2.send) :
+    c5.state = .FinWait1 → ∀ at' : U64, c5.send.fin = .Sent at' → c5.send.una.val ≤ at'.val := by
+  intro s at' hf
+  rw [hsend5] at hf ⊢
+  exact finWait1_fin_unacked_after_ack lwB lwE env hgo (hst5.symm.trans s) at' hf
+
+#print axioms finWait1_fin_unacked_of_go
+
+open TcpLayerTopCloseArriveFinTake (OpenTailState) in
+/-- The states `OpenTailState` leaves: the row's own, CLOSE-WAIT, CLOSING or
+TIME-WAIT. -/
+theorem openTail_new_state {c5 c6 : conn.Conn B E} (h : OpenTailState c5 c6) :
+    c6.state = c5.state ∨ c6.state = .CloseWait ∨ c6.state = .Closing ∨
+      c6.state = .TimeWait := by
+  rcases h with e | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e, -⟩ | ⟨-, e⟩
+  · exact Or.inl e
+  · exact Or.inr (Or.inl e)
+  · exact Or.inr (Or.inr (Or.inl e))
+  · exact Or.inr (Or.inr (Or.inr e))
+  · exact Or.inr (Or.inr (Or.inr e))
+
+open TcpLayerTopCloseArriveFinTake (OpenTailState) in
+/-- **TIME-WAIT after the receive tail comes from TIME-WAIT or FIN-WAIT-2**
+(RFC 9293 section 3.10.7.4, eighth check): with our FIN unacknowledged on a
+FIN-WAIT-1 row (`finWait1_fin_unacked_of_go`), the FIN-WAIT-1-acked arm of
+`OpenTailState` does not occur. -/
+theorem openTail_timeWait_of {c5 c6 : conn.Conn B E} (h : OpenTailState c5 c6)
+    (fw1 : c5.state = .FinWait1 → ∀ at' : U64, c5.send.fin = .Sent at' →
+      c5.send.una.val ≤ at'.val) :
+    c6.state = .TimeWait → c6.state = c5.state ∨ c5.state = .FinWait2 := by
+  intro tw
+  rcases h with e | ⟨-, e⟩ | ⟨-, e⟩ | ⟨h1, -, at', hf, hlt⟩ | ⟨h1, -⟩
+  · exact Or.inl e
+  · rw [e] at tw; cases tw
+  · rw [e] at tw; cases tw
+  · exact absurd (fw1 h1 at' hf) (by omega)
+  · exact Or.inr h1
+
+#print axioms openTail_timeWait_of
+
+open TcpLayerTopCloseArriveFinTake (OpenTailState) in
+/-- **The recovery record across the receive tail of an open row** past the
+ACK check: `RowRecovery.of_tail` with its state premises read from
+`OpenTailState`. A row the tail leaves in TIME-WAIT was in TIME-WAIT
+(`DeferredOriginRowInv.non_live_no_handoff`) or FIN-WAIT-2
+(`DeferredOriginRowInv.fin_acked_no_handoff`); the FIN-WAIT-1-acked arm does
+not follow the ACK check (`finWait1_fin_unacked_of_go`). -/
+theorem rowRecovery_of_open_tail (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c5 c6 : conn.Conn B E} {a p rs}
+    {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {inc : TcpProtoSpec.HostForm.Inc Msg}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hst5 : c5.state = c2.state) (hsend5 : c5.send = c2.send)
+    (h : TcpLayerTopRowRecovery.RowRecovery c5 inc) (four : HasFourTuple c5.state)
+    (open_ : OpenTailState c5 c6) (k : TcpLayerTopRowRecovery.TailKeep c5 c6)
+    (timer : c6.timers.retransmit = c5.timers.retransmit ∨
+      (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR)) :
+    TcpLayerTopRowRecovery.RowRecovery c6 inc := by
+  have d := h.deferred_origin four
+  have tw := openTail_timeWait_of open_ (finWait1_fin_unacked_of_go lwB lwE env hgo hst5 hsend5)
+  have ns := openTail_new_state open_
+  refine h.of_tail (fun _ => four) (fun hs => ?_) (fun c l t => ?_) (fun nl => ?_) (fun fw => ?_)
+    k timer
+  · rcases ns with e | e | e | e
+    · exact e.symm.trans hs
+    all_goals (rw [e] at hs; cases hs)
+  · refine ⟨fun e => by rw [e] at four; exact four, fun e => by rw [e] at four; exact four,
+      fun e => ?_⟩
+    rcases ns with e' | e' | e' | e'
+    · exact t (e'.trans e)
+    · rcases open_ with e'' | ⟨h1, -⟩ | ⟨h1, -⟩ | ⟨h1, -⟩ | ⟨h1, -⟩
+      · exact t (e''.trans e)
+      all_goals (rw [e] at h1; cases h1)
+    · rcases open_ with e'' | ⟨h1, -⟩ | ⟨h1, -⟩ | ⟨h1, -⟩ | ⟨h1, -⟩
+      · exact t (e''.trans e)
+      all_goals (rw [e] at h1; cases h1)
+    · exact t e'
+  · rcases nl with e | e | e
+    · rcases ns with e' | e' | e' | e'
+      · exact d.non_live_no_handoff (Or.inl (e'.symm.trans e))
+      all_goals (rw [e'] at e; cases e)
+    · rcases ns with e' | e' | e' | e'
+      · exact d.non_live_no_handoff (Or.inr (Or.inl (e'.symm.trans e)))
+      all_goals (rw [e'] at e; cases e)
+    · rcases tw e with e' | f2
+      · exact d.non_live_no_handoff (Or.inr (Or.inr (e'.symm.trans e)))
+      · exact d.fin_acked_no_handoff f2
+  · rcases ns with e' | e' | e' | e'
+    · exact d.fin_acked_no_handoff (e'.symm.trans fw)
+    all_goals (rw [e'] at fw; cases fw)
+
+#print axioms rowRecovery_of_open_tail
+
+open TcpLayerTopCloseArriveFinTake (OpenTailState) in
+/-- **`RowReads.tw_no_handoff` across the receive tail of an open row** past
+the ACK check: a row the tail leaves in TIME-WAIT was in TIME-WAIT or
+FIN-WAIT-2, and has no hand-off by its recovery record
+(`DeferredOriginRowInv.non_live_no_handoff`,
+`DeferredOriginRowInv.fin_acked_no_handoff`); the tail keeps the
+retransmission state (`TailKeep.retrans`). -/
+theorem twNoHandoff_of_open_tail (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c5 c6 : conn.Conn B E} {a p rs}
+    {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {inc : TcpProtoSpec.HostForm.Inc Msg}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hst5 : c5.state = c2.state) (hsend5 : c5.send = c2.send)
+    (h : TcpLayerTopRowRecovery.RowRecovery c5 inc) (four : HasFourTuple c5.state)
+    (open_ : OpenTailState c5 c6) (k : TcpLayerTopRowRecovery.TailKeep c5 c6) :
+    c6.state = .TimeWait → c6.retrans.first_handoff = conn.FirstHandoff.None := by
+  intro tw
+  rw [k.retrans]
+  rcases openTail_timeWait_of open_ (finWait1_fin_unacked_of_go lwB lwE env hgo hst5 hsend5) tw
+    with e | f2
+  · exact (h.deferred_origin four).non_live_no_handoff (Or.inr (Or.inr (e.symm.trans tw)))
+  · exact (h.deferred_origin four).fin_acked_no_handoff f2
+
+#print axioms twNoHandoff_of_open_tail
+
 /-- **The peer's FIN with our FIN unsent** (RFC 9293 section 3.10.7.4, eighth
 check): `arrive_fin` on a row in ESTABLISHED or FIN-WAIT-1 that has not taken
 the peer's FIN, whose result has our FIN not sent (`None` or `Queued`), keeps
