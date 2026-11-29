@@ -230,7 +230,8 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   congestion_wf : CongestionWf after.congestion after.cc.cubic
   sacked_eq : after.sacked = { row.sacked with len := 0#usize, dropped := 0#u64 }
   persist_eq : after.timers.persist = seq.FAR ∨
-    after.timers.persist = now ∨ after.timers.persist = row.timers.persist
+    (after.timers.persist = now ∧ row.send.una ≠ row.send.iss) ∨
+    after.timers.persist = row.timers.persist
   wake_eq : after.timers.wake.val = min after.timers.retransmit.val
     (min after.timers.ack.val (min after.timers.time_wait.val
       (min after.timers.persist.val after.timers.idle.val)))
@@ -561,9 +562,14 @@ theorem tick_rto_shape_with_estimate
     split at hpers_s
     · exact Or.inl hpers_s
     · exact Or.inr hpers_s
-  have persistCases : persist = now ∨ persist = row.timers.persist := by
+  have persistCases : (persist = now ∧ row.send.una ≠ row.send.iss) ∨
+      persist = row.timers.persist := by
     split at persistValue
-    · exact Or.inl persistValue
+    · rename_i cond
+      refine Or.inl ⟨persistValue, fun e => ?_⟩
+      have e' : rowI.send.una = rowI.send.iss := by rw [f10]; exact e
+      have c := cond.2.1
+      simp [e'] at c
     · exact Or.inr (persistValue.trans f17)
   have sacked : ({ rowI.sacked with len := 0#usize, dropped := 0#u64 } : assemble.Runs Rn) =
       { row.sacked with len := 0#usize, dropped := 0#u64 } := by
@@ -663,7 +669,7 @@ theorem tick_rto_shape_with_estimate
       · refine ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
-          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
+          tailPersist.imp id (fun eq => persistCases.imp (fun p => ⟨eq.trans p.1, p.2⟩) (eq.trans)), ?_, timeWait, f21,
           closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
           congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
         · intro _
@@ -702,7 +708,7 @@ theorem tick_rto_shape_with_estimate
           by rw [afterRto] at coldSound; exact coldSound, fun impossible => (oldAdvice impossible).elim,
           fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) f7⟩,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
-          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)),
+          tailPersist.imp id (fun eq => persistCases.imp (fun p => ⟨eq.trans p.1, p.2⟩) (eq.trans)),
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
           idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,

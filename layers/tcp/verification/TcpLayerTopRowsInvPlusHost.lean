@@ -2105,7 +2105,7 @@ theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t) (hkept : SettingRecordsKept row row') :
     ∀ p, p ∉ settingChangedX → p.Same row row' := by
   xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.ecn_ece, hstep.ecn_th,
-    hstep.ecn_red]
+    hstep.ecn_red, hstep.preserves.timer_persist]
 
 private theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=
@@ -2404,6 +2404,17 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         exact True.intro))
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case syn_timers_quiet =>
+      -- a status or setting call keeps the delayed-ACK and persist deadlines and only lowers
+      -- the probes
+      intro st
+      obtain ⟨a0, p0, q0⟩ := reads0.syn_timers_quiet (hpres.state ▸ st)
+      refine ⟨hpres.timer_ack.trans a0, hpres.timer_persist.trans p0, ?_⟩
+      have hle := hstep.probes_le
+      rw [q0] at hle
+      apply UScalar.eq_of_val_eq
+      have h0 : (0#u8).val = 0 := rfl
+      omega
     case ka_off_probes =>
       exact fun hft hka => by
         rcases hkept.ka_off_probes hka with hka0 | h0
@@ -5350,6 +5361,13 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     have hret0 : row0.timers.retransmit = seq.FAR := by tauto
     obtain ⟨_, h2⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))
     rw [← h2]; exact hret0
+  have hper' : row'.timers.persist = seq.FAR := by
+    obtain ⟨row0, hfields, _⟩ :=
+      TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff href
+    have hrun := hfields.1
+    have hper0 : row0.timers.persist = seq.FAR := by tauto
+    obtain ⟨_, h2⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))
+    rw [← h2]; exact hper0
   have hrec : TcpLayerTopRowRecovery.RowRecovery row_ts inc :=
     { newreno_sync := fun _ hlt => by
         change row'.send.iss.val < row'.send.max.val at hlt
@@ -5402,6 +5420,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       exact TcpLayerTopRowReads.cwndLeLargest_of_le hr'_cwL hr'_ssL
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
+    case syn_timers_quiet =>
+      exact TcpLayerTopRowReads.synTimersQuiet_of_vals hr'_ta hper' hr'_prb
     case ecn_off_quiet =>
       exact TcpLayerTopRowReads.ecnOffQuiet_of_clear (by change row'.ecn.ece_owed = false; rw [hr'_ecn]; simp [conn.EcnState.OFF])
     case challenge_sync =>

@@ -798,14 +798,15 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (sendNext : row'.send.next = row.send.next)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (estFin : row.state = .Established → row.recv.fin = false)
-    (openedEq : row'.opened = row.opened) :
+    (openedEq : row'.opened = row.opened)
+    (persistTimer : row'.timers.persist = row.timers.persist) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -993,6 +994,10 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     intro st
     rw [ecn]
     exact old.syn_recv_unheld (sr' st)
+  · -- CLOSE keeps the delayed-ACK and persist deadlines and the probes
+    rintro (st | st)
+    · exact absurd st ss'
+    · rw [ackTimer, persistTimer, probes]; exact old.syn_timers_quiet (Or.inr (sr' st))
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -1036,7 +1041,8 @@ private theorem rowRecords_snoc_close
     (sendNext : row'.send.next = row.send.next)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (estFin : row.state = .Established → row.recv.fin = false)
-    (openedEq : row'.opened = row.opened) :
+    (openedEq : row'.opened = row.opened)
+    (persistTimer : row'.timers.persist = row.timers.persist) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
@@ -1047,7 +1053,7 @@ private theorem rowRecords_snoc_close
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
-      estFin openedEq
+      estFin openedEq persistTimer
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -2486,7 +2492,8 @@ private theorem call_close_sync
     refine old.of_snoc
       (fun st ftw => ⟨hsr1 st, by rw [hr1_eq'] at ftw; exact ftw, by rw [hr1_eq'],
         by rw [hr1_eq']; exact hX.1⟩)
-      (fun rr => rowRecords_snoc_close (openedEq := by rw [hr1_eq']) rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
+      (fun rr => rowRecords_snoc_close (openedEq := by rw [hr1_eq'])
+        (persistTimer := by rw [hr1_eq']; exact htm_per) rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact hX.1) (by rw [hr1_eq']) (by rw [hr1_eq'])

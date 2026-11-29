@@ -3519,7 +3519,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, _, _, _, hiss, hunaC, _, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin0, _⟩, -, hcold, -⟩ :=
+  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, _, _, _, hiss, hunaC, _, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin0, _, _, _, _, _, hper0, _, hack0, _⟩, -, hcold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3610,6 +3610,10 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       (by change row'.ecn.timer_hold = false; exact hth0) hlogNone
   case syn_recv_unheld =>
     exact synRecvUnheld_of_clear (by change row'.ecn.timer_hold = false; exact hth0)
+  case syn_timers_quiet =>
+    exact synTimersQuiet_of_vals (by change row'.timers.ack = seq.FAR; exact hack0)
+      (by change row'.timers.persist = seq.FAR; exact hper0)
+      (by change row'.probes_unanswered = 0#u8; exact hprb0)
   case isn_due_passive =>
     exact isnDuePassive_of_passive (by
       change row'.opened = conn.Opened.Passive

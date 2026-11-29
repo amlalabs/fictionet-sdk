@@ -5235,7 +5235,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     -- a FIN sent from SYN-RECEIVED moves the row to FIN-WAIT-1
     -- (`TcpLayerTopTimersBurstSent.sent_fin_leaves_synReceived`)
     (hleaves : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
-      row'.state ≠ .SynReceived) :
+      row'.state ≠ .SynReceived)
+    (hsyn_timers : TcpLayerTopRowReads.SynTimersQuiet row') :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5428,6 +5429,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         have hop : row'.opened = row.opened := hcore.opened_eq
         rw [hop, hreopen_from_tw_sr hsr']
         exact hrr0.isn_due_passive hsr0 hmi hdue0
+      syn_timers_quiet := hsyn_timers
       syn_recv_unheld := fun hsr' => by
         -- Sending keeps the ECN hold.
         change row'.incarnation.ecn.timer_hold = false
