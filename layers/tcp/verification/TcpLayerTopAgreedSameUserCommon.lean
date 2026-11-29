@@ -208,7 +208,7 @@ theorem rcvUpOffset_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
   obtain ⟨h1, h2⟩ := same_mem_withPrefix h hm
   cases e with
   | received _r =>
-    simp only [established_same a a' h2, peerFinSeq_same a a' h1, rxUrgentOffset_same a a' h1]
+    simp only [phase_same a a' h2, peerFinSeq_same a a' h1, rxUrgentOffset_same a a' h1]
   | _ => rfl
 
 theorem receivePositions_same (a a' : Agreed) {p : List Event} (h : Same a a' p) (r : Rx) :

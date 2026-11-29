@@ -224,6 +224,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   resend_none : after.resend = .No
   counted_expiry : after.retrans.retransmissions = rtoExpiryCount row
   handoff_eq : after.retrans.first_handoff = row.retrans.first_handoff
+  isn_eq : after.isn = row.isn
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -256,6 +257,13 @@ theorem idleKept_more {B E : Type} {row row' : conn.Conn B E} {now : U64}
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `idle_due` keeps the ISN state. -/
+theorem idleKept_isn {B E : Type} {row row' : conn.Conn B E} {now : U64}
+    (h : IdleKept row row' now) : row'.isn = row.isn := by
+  rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+  · rfl
+  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 /-- `RtoR2Hit` reads only fields `idle_due` keeps. -/
 theorem rtoR2Hit_idleKept {B E : Type} {row row' : conn.Conn B E} {now : U64}
@@ -524,6 +532,9 @@ theorem tick_rto_shape_with_estimate
     rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨idleDelay, idleChallenge, idleTxBase, idleTxMax⟩ := idle_preserves_slot_constants hk
   have reopenEq : rowI.reopen = row.reopen := (idleKept_more hk).2.2.2.2.2.2.2.2.1
+  have idleIsn : rowI.isn = row.isn := by
+    have kept := idleKept_isn hk
+    exact kept
   have closeKept : (TcpLayerTopTimersTickReturnRows.r1Reports rowI).close = row.reports.close := by
     unfold TcpLayerTopTimersTickReturnRows.r1Reports
     cases r1 : rowI.retrans.r1_advised <;> cases enabled : rowI.settings.reports <;>
@@ -601,7 +612,7 @@ theorem tick_rto_shape_with_estimate
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
           closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
-          congrArg (·.first_handoff) f7⟩
+          congrArg (·.first_handoff) f7, idleIsn⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -642,7 +653,7 @@ theorem tick_rto_shape_with_estimate
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
           idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
-          congrArg (·.first_handoff) f7⟩
+          congrArg (·.first_handoff) f7, idleIsn⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part

@@ -862,8 +862,9 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       pre_sync_clean := ?_
       send_max_le_buf := fun _ => by unfold textStart; dsimp only; omega
       slot_wf := ?_
-      reopen_saved_sync := fun inc active reopened =>
-        h.reopen_saved_sync inc (hback inc active) reopened
+      reopen_saved_sync := fun inc active reopened => by
+        have e := hState.symm.trans (h.reopen_saved_sync inc (hback inc active) reopened).1
+        cases e
       rto_floor := fun inc active finite => h.rto_floor inc (hback inc active) finite
       persist_floor := fun inc active finite => h.persist_floor inc (hback inc active) finite
       persist_at_una := fun _ _ _ => Or.inl rfl
@@ -1579,7 +1580,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     have four0 : HasFourTuple row.state := by rw [state]; trivial
     obtain ⟨_, last0, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hslot0 four0
-    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2
+    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2.1
   have hpath : 12 < row.send_cold.path_mss.val :=
     TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus H hslot0 state
   have stampsOff : row.agreed.stamps = .Off ∧ row.send_cold.active_ts_offer = .Current := by
@@ -3238,7 +3239,16 @@ private theorem crossing_row_reads_unsent {B E : Type}
   · intro due
     have red : after.ecn.reduced_until = row.ecn.reduced_until := ece.2.2.1
     rw [red, handoffEq]
-    exact old.seat_reads (Or.inl state) maxIss (by rwa [isnEq] at due)
+    obtain ⟨s1, s2, s3, s4⟩ := old.seat_reads (Or.inl state) maxIss (by rwa [isnEq] at due)
+    refine ⟨s1, s2, by rw [ece.2.2.2]; exact s3, ?_⟩
+    -- the crossing appends the received SYN: no reduction, under either agreement
+    change lastReductionOffset a
+      (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = none
+    rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
+    refine TcpLayerTopRowReads.lastReductionOffset_append_noRed _ _ _ ?_
+      (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
+    rw [TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA a inc.agreed (tr := entries inc.log) noProc]
+    exact s4
 
 private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -3274,7 +3284,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     have four0 : HasFourTuple row.state := by rw [state]; trivial
     obtain ⟨_, last0, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hslot0 four0
-    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2
+    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2.1
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus
     H target ?_
   intro proto dg src dst net bytes sy ce base effective cs _ t prelude hb addresses netRead datagram
@@ -3606,7 +3616,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       (by rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received, noSyns])
     simp [established, hsa]
   have hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none :=
-    TcpLayerTopHandshakeSynSentCrossingCompose.rcvUpOffset_crossing noProc hestFalse
+    TcpLayerTopHandshakeSynSentCrossingCompose.rcvUpOffset_crossing noProc hestFalse hfin0
   have entryTimes : ∀ e ∈ entries inc.log, e.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads reads hostTimes matchedSeat.in_names inc
       incMember
