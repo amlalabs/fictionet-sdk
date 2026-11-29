@@ -190,6 +190,13 @@ DNS clients are not built.
   run's outcome (`--verbose` adds the frames; `DST_DELIVERED=1` adds when
   each was delivered); `--shrink` reduces each distinct finding's first
   seed to a minimal scenario, printed with the `--path` that replays it.
+  Against Linux, `--linux-jobs N` runs N guests per stack under test at
+  once, each in its own folder under `--out` (a guest's sockets are
+  there, so guests never share one), the seeds dealt among them;
+  `--linux-fresh` boots a new guest for every seed, so what one seed
+  leaves in the guest (sockets still retransmitting, reassembly queues,
+  route MTUs) does not reach the next. `DST_BACKTRACE=1` adds the
+  backtrace to a panic finding.
   With the `trace` feature, Fictionet's hosts are recorded for the clause
   checker as `difftest.dst.<pairing>.seed<S>.<side>`.
 

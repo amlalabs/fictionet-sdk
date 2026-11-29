@@ -61,6 +61,14 @@ pub struct DstOptions {
     pub verbose: bool,
     /// Worker threads.
     pub threads: usize,
+    /// Linux guests per stack under test, each in its own folder under
+    /// the guest's `dir` (its sockets, initramfs and console log are
+    /// there), the seeds dealt among them.
+    pub linux_jobs: usize,
+    /// A new guest for every Linux seed, so nothing a seed leaves in the
+    /// guest (sockets still retransmitting, reassembly queues, route
+    /// MTUs) reaches the next one.
+    pub linux_fresh: bool,
     /// For a replay of one seed: the shrink steps to take first.
     pub path: Vec<usize>,
 }
@@ -219,6 +227,13 @@ fn quiet_panics() {
             .map(|m| (*m).to_owned())
             .or_else(|| payload.downcast_ref::<String>().cloned())
             .unwrap_or_default();
+        // DST_BACKTRACE=1: the place also names the frames that led to it
+        // (smoltcp's own panics name only the arithmetic that failed).
+        let place = if std::env::var_os("DST_BACKTRACE").is_some() {
+            format!("{place}\n{}", std::backtrace::Backtrace::force_capture())
+        } else {
+            place
+        };
         PANIC.with(|p| *p.borrow_mut() = Some((message, place)));
     }));
 }
@@ -919,31 +934,46 @@ fn linux_runs(summary: &mut Summary, o: &DstOptions, config: &VmConfig) {
         .filter(|s| s.is_multiple_of(o.linux_every))
         .collect();
     let results: Mutex<BTreeMap<u64, Vec<(Pairing, Judged)>>> = Mutex::new(BTreeMap::new());
-    let subjects = [Kind::Ours, Kind::Smol];
+    let jobs = o.linux_jobs.max(1);
     std::thread::scope(|scope| {
-        for subject in subjects {
-            let seeds = &seeds;
-            let results = &results;
-            scope.spawn(move || {
-                let mut c = config.clone();
-                c.dir = c.dir.join(format!("dst-{}", stack_name(subject)));
-                let Ok(mut vm) = Vm::boot(&c) else {
-                    return;
-                };
-                for seed in seeds {
-                    let s = generate(*seed, o.linux_every);
-                    let (_, j) = run_linux(&s, subject, &mut vm);
-                    if let Ok(mut r) = results.lock() {
-                        r.entry(*seed).or_default().push((
-                            Pairing {
-                                subject,
-                                peer: PeerKind::Linux,
-                            },
-                            j,
-                        ));
+        for subject in [Kind::Ours, Kind::Smol] {
+            for job in 0..jobs {
+                let seeds = &seeds;
+                let results = &results;
+                scope.spawn(move || {
+                    // Each guest has its own folder: guests sharing one
+                    // would take each other's sockets.
+                    let mut c = config.clone();
+                    c.dir = c.dir.join(if jobs == 1 {
+                        format!("dst-{}", stack_name(subject))
+                    } else {
+                        format!("dst-{}-{job}", stack_name(subject))
+                    });
+                    let mut vm = None;
+                    for seed in seeds.iter().skip(job).step_by(jobs) {
+                        if o.linux_fresh {
+                            vm = None;
+                        }
+                        if vm.is_none() {
+                            vm = Vm::boot(&c).ok();
+                        }
+                        let Some(guest) = vm.as_mut() else {
+                            return;
+                        };
+                        let s = generate(*seed, o.linux_every);
+                        let (_, j) = run_linux(&s, subject, guest);
+                        if let Ok(mut r) = results.lock() {
+                            r.entry(*seed).or_default().push((
+                                Pairing {
+                                    subject,
+                                    peer: PeerKind::Linux,
+                                },
+                                j,
+                            ));
+                        }
                     }
-                }
-            });
+                });
+            }
         }
     });
     for (seed, mut runs) in results.into_inner().unwrap_or_default() {

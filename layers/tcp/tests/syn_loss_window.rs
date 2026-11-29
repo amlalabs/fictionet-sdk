@@ -397,3 +397,69 @@ fn lost_syn_ack_small_writes_send_one_segment() {
     let sizes = small_writes(&mut w.b, now, 4, false);
     assert_one_segment("B", smss, &sizes);
 }
+
+/// After a lost SYN the initial window is one segment (RFC 5681 section
+/// 3.1). When IP refuses the first segment as larger than the path to the
+/// destination (a PMTU IP learned from another connection's Packet Too
+/// Big, RFC 1191 section 6.4), the SMSS drops to the path's and the
+/// window must stay one segment of the new SMSS, as it does when the
+/// connection's own Packet Too Big lowers it (`icmp_error_with_quote`
+/// scales cwnd with the SMSS while SND.UNA = ISS + 1).
+/// DST seed 1300833 (default draw, ours>smol, conn 1): cwnd 1460 from the
+/// SYN,ACK's timeout, SMSS 1460 -> 536 at the refusal, two 536-octet
+/// segments sent before any ACK of new data.
+#[test]
+fn lost_syn_then_path_refusal_sends_one_segment() {
+    let mut w = World::new();
+    active_open(&mut w);
+    w.handshake(&mut lose_first(Dir::AtoB, initial_syn));
+    let now = w.now;
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
+    let data = vec![7u8; 4 * smss as usize];
+    assert_eq!(w.a.rows[0].send(&data).unwrap(), data.len());
+    let (len, _) = w.a.choose(now).unwrap();
+    assert!(len as u64 > 576 - 20, "the first segment is {len} octets");
+    w.a.too_large_chosen(now, 576);
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
+    assert!(smss <= 536, "SMSS {smss} after the refusal");
+    let mut out = vec![0u8; 70_000];
+    let mut sizes = Vec::new();
+    while let Some((n, _)) = w.a.pull(&mut out, now) {
+        let (_, len) = shape(&out[..n]);
+        if len > 0 {
+            sizes.push(len);
+        }
+    }
+    assert_one_segment("A", smss, &sizes);
+}
+
+/// As [`lost_syn_then_path_refusal_sends_one_segment`] with no SYN lost:
+/// after the refusal the first flight stays within the initial window of
+/// the new SMSS (RFC 5681 section 3.1, equation 1: 4 * 536 = 2144 octets).
+#[test]
+fn path_refusal_keeps_the_initial_window_of_the_new_smss() {
+    let mut w = World::new();
+    active_open(&mut w);
+    w.handshake(&mut |_, _| false);
+    let now = w.now;
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
+    let data = vec![7u8; 8 * smss as usize];
+    assert_eq!(w.a.rows[0].send(&data).unwrap(), data.len());
+    let (len, _) = w.a.choose(now).unwrap();
+    assert!(len as u64 > 576 - 20, "the first segment is {len} octets");
+    w.a.too_large_chosen(now, 576);
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
+    let mut out = vec![0u8; 70_000];
+    let mut sizes = Vec::new();
+    while let Some((n, _)) = w.a.pull(&mut out, now) {
+        let (_, len) = shape(&out[..n]);
+        if len > 0 {
+            sizes.push(len);
+        }
+    }
+    let sent: u64 = sizes.iter().map(|&n| n as u64).sum();
+    assert!(
+        sent <= initial_window(smss),
+        "{sent} octets in the first flight for SMSS {smss}: {sizes:?}"
+    );
+}
