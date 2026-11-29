@@ -188,6 +188,11 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.Established, .CloseWait] (by
       rcases st' with e | e <;> rw [e] <;> simp) ?_
     states_rest
+    case fast_una_le =>
+      exact fun _ fast => by
+        rw [congestion] at fast
+        rw [send, congestion]
+        exact rd.fast_una_le four fast
     case ka_off_probes =>
       exact fun _ hka => by
         rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
@@ -860,7 +865,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -873,7 +878,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     (by
       show after.incarnation.retrans.negative_advice_owed = _
       rw [hf.retrans])
-    rowClauses
+    rowClauses est
   have repEq : afterHost.reports_owed =
       (base.reports_owed || row.reports.pending || after.reports.pending) := by
     show (after.reports.pending || (row.reports.pending || base.reports_owed)) = _
@@ -890,7 +895,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
-      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading out
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
         (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs

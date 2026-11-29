@@ -1712,6 +1712,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
           fun hl => cap.2 (hl0 hl)⟩)
       (by rw [hshape])
+      (fun o => by rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl)
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
@@ -2571,6 +2572,12 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           fun p => lastCall_snoc_icmp (entries inc.log) t ie p
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
+      cubic_sync := fun four notTimeWait active => by
+        have prior := hrm.cubic_sync four notTimeWait active
+        have cwnd : row'.congestion.cwnd = row.congestion.cwnd := (hcm_est prior.1).2
+        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent, cwnd, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
+        exact prior
       cong_sync := fun hft0 hest => by
         rw [hinc'_proto] at hest
         obtain ⟨hcm_eq, hcwnd_eq⟩ := hcm_est hest

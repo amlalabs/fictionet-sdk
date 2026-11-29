@@ -2459,7 +2459,9 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_same reads0.fw1_syn_cong
           hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.congestion])
           (by rw [hpres.agreed]) (by rw [hpres.congestion]) (by rw [hsc]) (by rw [hpres.congestion])
-          (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto]) }
+          (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto])
+        fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_kept reads0.fast_una_le hpres.state
+          (by rw [hpres.congestion]) (by rw [hpres.congestion]) (by rw [hpres.send]) }
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3213,6 +3215,14 @@ private theorem rmi_snoc_status_or_setting
       crossing_offers := fun hft hest hcr hns => by
         rw [hproto] at hest hcr hns ⊢; rw [hpres.agreed]
         exact hrm.crossing_offers (hst ▸ hft) hest hcr hns
+      cubic_sync := fun four notTimeWait active => by
+        obtain ⟨epoch, algorithm⟩ := hpres.active_cubic active
+        rw [epoch] at active
+        rw [show inc'.agreed = inc.agreed from rfl, hproto, hent,
+          cubicCaBounds_snoc_quiet _ _ (.user t uc)
+            (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq),
+          epoch, algorithm, hpres.congestion, hpres.send]
+        exact hrm.cubic_sync (hst ▸ four) (hst ▸ notTimeWait) active
       cong_sync := fun hft hest => by
         have hhist := rmi_snoc_status_or_setting_cong hrm hstep huc hft hest
         rw [hproto] at hest
@@ -5373,6 +5383,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.SynSent]
       (TcpLayerTopRowReads.state_mem_single hrts_st) ?_
     states_rest
+    case fast_una_le =>
+      exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by
+        change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; exact fun e => nomatch e)
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
     case ecn_off_quiet =>
@@ -6022,6 +6035,7 @@ private theorem step_fresh_open_passive_plus
           conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos,
           conn.Conn.hop_limit, TcpLayerTopTimersTickRow.seq_FAR_nat]
       cong_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+      cubic_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       ecn_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       owed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       receive_mss_ok := fun hft => by rw [hr'_st] at hft; exact False.elim hft
