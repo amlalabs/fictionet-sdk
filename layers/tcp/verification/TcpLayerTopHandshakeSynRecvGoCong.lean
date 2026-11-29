@@ -842,7 +842,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -956,24 +956,23 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
       · obtain ⟨-, hs, -⟩ := (aa.2 done).1 waiting
         rw [hs]; exact Or.inr (Or.inr rfl)
   have k2recv : c2.recv = c.recv := by rw [sameNext]; exact hrecv2
-  -- The receive tail keeps the congestion and cold send state.
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, post, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+  have cms2 : ColdMaskSound c2 := by rw [sameNext]; exact afterAck.1
+  -- The receive tail, with or without <FIN>, keeps the congestion and cold send state
+  -- (`open_tail_frame`: it changes only `TailFrame`'s fields).
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, frame, -, -, hfinal⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 k2recv
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+      edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 k2recv (fun _ => cms2)
+  have keep := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame frame
+  have e_final : c'.congestion = c6.congestion ∧ c'.send_cold = c6.send_cold := by
+    rcases hfinal with ⟨_, _, _, h⟩ | ⟨_, h⟩ <;> rw [h] <;> exact ⟨rfl, rfl⟩
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-  have post' := post
-  dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at post'
-  obtain ⟨shape6, -⟩ := post'
-  have e_cong : c'.congestion = c2.congestion := by rw [hc', shape6, hc5s]
+  have e_cong : c'.congestion = c2.congestion := by
+    rw [e_final.1, keep.cong, hc5s]
   have e_prev : c'.send_cold.prev_loss_end = c2.send_cold.prev_loss_end := by
-    rw [hc', shape6, hc5s]
+    rw [e_final.2, keep.cold, hc5s]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [e_cong]; exact n2mss
   · rw [e_cong]; exact n2dup
