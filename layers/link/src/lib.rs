@@ -30,7 +30,7 @@ use fictionet_interface_packets::{
     LinkCast, LinkParameters, Taken, ToIp,
 };
 
-pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout};
+pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout, owed_up_places};
 pub use nd::{Nd, OwnState};
 pub use ndwire::{LinkOption, NdOut, TargetLink};
 
@@ -203,8 +203,6 @@ pub const OWED: usize = 8;
 
 /// How many upward records can be queued before ordinary admission stops.
 pub const OWED_UP: usize = 16;
-const RESOLUTION_NOTICES: usize = NEIGHBOURS + nd::NEIGHBOURS6;
-const UP_CAPACITY: usize = OWED_UP + RESOLUTION_NOTICES;
 
 /// A record the link owes IP with no frame octets (RFC 4862 sections 5.4
 /// and 5.4.5; RFC 4861 sections 6.3.4 and 7.2.2).
@@ -257,7 +255,7 @@ pub struct Link<M: Memory> {
     pub owed_len: usize,
     /// Records owed up to IP with no frame octets, `owed_up_len` from
     /// `owed_up_start` round.
-    pub owed_up: [OwedUp; UP_CAPACITY],
+    pub owed_up: M::OwedUp,
     /// Where the first owed-up record lies.
     pub owed_up_start: usize,
     /// How many.
@@ -382,6 +380,7 @@ impl<M: Memory> Link<M> {
             neighbours6,
             routers6,
             owed,
+            owed_up,
         } = arenas;
         let mut link = Self {
             medium,
@@ -397,7 +396,7 @@ impl<M: Memory> Link<M> {
             owed,
             owed_start: 0,
             owed_len: 0,
-            owed_up: [NOTHING_UP; UP_CAPACITY],
+            owed_up,
             owed_up_start: 0,
             owed_up_len: 0,
             now: 0,
@@ -406,6 +405,7 @@ impl<M: Memory> Link<M> {
             arp_due: u64::MAX,
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
+        link.owed_up.as_mut().fill(NOTHING_UP);
         link.nd.link_mtu = device_mtu;
         Some(link)
     }
@@ -1194,23 +1194,28 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         let pending = ipv4_pending + ipv6_pending;
-        (ipv6 || ipv4_pending < RESOLUTION_NOTICES - 1)
-            && pending < RESOLUTION_NOTICES
-            && self.owed_up_len + pending < UP_CAPACITY
+        let reserve = usize::from(!ipv6 && ipv6_pending == 0);
+        let credits = neighbours.len() + cache.len();
+        pending + reserve < credits && self.owed_up_len + pending + reserve < self.up_capacity()
+    }
+
+    fn up_capacity(&self) -> usize {
+        self.owed_up.as_ref().len()
     }
 
     /// Queues a record owed up to IP while ordinary admission has space.
-    pub const fn owe_up(&mut self, item: OwedUp) -> bool {
+    pub fn owe_up(&mut self, item: OwedUp) -> bool {
         self.queue_up(item, OWED_UP)
     }
 
-    const fn queue_up(&mut self, item: OwedUp, limit: usize) -> bool {
+    fn queue_up(&mut self, item: OwedUp, limit: usize) -> bool {
         if self.owed_up_len < limit {
+            let capacity = self.up_capacity();
             let mut at = self.owed_up_start + self.owed_up_len;
-            if at >= UP_CAPACITY {
-                at -= UP_CAPACITY;
+            if at >= capacity {
+                at -= capacity;
             }
-            self.owed_up[at] = item;
+            self.owed_up.as_mut()[at] = item;
             self.owed_up_len += 1;
             return true;
         }
@@ -1232,8 +1237,8 @@ impl<M: Memory> Link<M> {
         if self.owed_up_len == 0 {
             return Pulled::Nothing;
         }
-        let item = self.owed_up[self.owed_up_start];
-        self.owed_up_start = after(self.owed_up_start, UP_CAPACITY);
+        let item = self.owed_up.as_ref()[self.owed_up_start];
+        self.owed_up_start = after(self.owed_up_start, self.up_capacity());
         self.owed_up_len -= 1;
         let record = match item {
             OwedUp::Address(report) => ToIp::Address(report),
@@ -1398,7 +1403,7 @@ impl<M: Memory> Link<M> {
             if matches!(n.kept, Kept::Unresolved)
                 && n.sent == ARP_ATTEMPTS
                 && spaced(n.asked, now)
-                && self.queue_up(OwedUp::Unreachable4(n.address), UP_CAPACITY)
+                && self.queue_up(OwedUp::Unreachable4(n.address), self.up_capacity())
             {
                 let n = &mut self.neighbours.as_mut()[at];
                 n.kept = Kept::Empty;

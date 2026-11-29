@@ -12,7 +12,10 @@
 use crate::nd::{
     ADDRESSES6, NEIGHBOURS6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, ROUTERS6, Router6,
 };
-use crate::{ADDRESSES, NEIGHBOURS, NO_NEIGHBOUR, NOTHING_OWED, Neighbour, OWED, Owed};
+use crate::{
+    ADDRESSES, NEIGHBOURS, NO_NEIGHBOUR, NOTHING_OWED, NOTHING_UP, Neighbour, OWED, OWED_UP, Owed,
+    OwedUp,
+};
 
 /// Every arena of one link, named by one type.
 pub trait Memory: Sized {
@@ -31,6 +34,8 @@ pub trait Memory: Sized {
     /// The frames of the link's own it owes (ARP and Neighbor Discovery
     /// messages): a table arena, a ring.
     type Owed: AsRef<[Owed]> + AsMut<[Owed]>;
+    /// Upward address, parameter, and resolution-failure notices.
+    type OwedUp: AsRef<[OwedUp]> + AsMut<[OwedUp]>;
 }
 
 /// The limits the user sets.
@@ -81,11 +86,21 @@ pub struct Layout {
     pub routers6: usize,
     /// Places for frames owed.
     pub owed: usize,
+    /// Places for ordinary notices and one failure notice per neighbour.
+    pub owed_up: usize,
 }
 
 /// `n`, or one when it is zero.
 const fn at_least_one(n: usize) -> usize {
     if n == 0 { 1 } else { n }
+}
+
+/// Storage for ordinary upward notices and one per neighbour cache entry.
+#[must_use]
+pub const fn owed_up_places(neighbours: usize, neighbours6: usize) -> usize {
+    OWED_UP
+        .saturating_add(neighbours)
+        .saturating_add(neighbours6)
 }
 
 /// What `config` needs. A cache, the router list and the owed ring have at
@@ -100,6 +115,10 @@ pub const fn layout(config: &Config) -> Layout {
         neighbours6: at_least_one(config.neighbours6),
         routers6: at_least_one(config.routers6),
         owed: at_least_one(config.owed),
+        owed_up: owed_up_places(
+            at_least_one(config.neighbours),
+            at_least_one(config.neighbours6),
+        ),
     }
 }
 
@@ -118,6 +137,8 @@ pub struct Arenas<M: Memory> {
     pub routers6: M::Routers6,
     /// The frames owed.
     pub owed: M::Owed,
+    /// The ordinary notices and resolution failures owed above.
+    pub owed_up: M::OwedUp,
 }
 
 impl<M: Memory> Arenas<M> {
@@ -139,7 +160,13 @@ impl<M: Memory> Arenas<M> {
         if self.routers6.as_ref().len() < layout.routers6 {
             return false;
         }
-        self.owed.as_ref().len() >= layout.owed
+        (self.owed.as_ref().len() >= layout.owed)
+            & (self.owed_up.as_ref().len() >= layout.owed_up)
+            & (self.owed_up.as_ref().len()
+                >= owed_up_places(
+                    self.neighbours.as_ref().len(),
+                    self.neighbours6.as_ref().len(),
+                ))
     }
 }
 
@@ -153,6 +180,7 @@ impl Memory for Arrays {
     type Neighbours6 = [Neighbour6; NEIGHBOURS6];
     type Routers6 = [Router6; ROUTERS6];
     type Owed = [Owed; OWED];
+    type OwedUp = [OwedUp; layout(&Config::DEFAULT).owed_up];
 }
 
 impl Arenas<Arrays> {
@@ -166,6 +194,7 @@ impl Arenas<Arrays> {
             neighbours6: [NO_NEIGHBOUR6; NEIGHBOURS6],
             routers6: [NO_ROUTER6; ROUTERS6],
             owed: [NOTHING_OWED; OWED],
+            owed_up: [NOTHING_UP; layout(&Config::DEFAULT).owed_up],
         }
     }
 }

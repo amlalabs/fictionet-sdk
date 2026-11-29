@@ -519,7 +519,7 @@ impl<M: Memory> Link<M> {
     }
 
     fn fail_resolution6(&mut self, now: u64, address: u128) {
-        if !self.queue_up(crate::OwedUp::Unreachable(address), crate::UP_CAPACITY) {
+        if !self.queue_up(crate::OwedUp::Unreachable(address), self.up_capacity()) {
             return;
         }
         self.drop_owed_na_to(address);

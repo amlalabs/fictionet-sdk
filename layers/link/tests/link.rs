@@ -544,6 +544,7 @@ impl fictionet_layer_link::Memory for Heap {
     type Neighbours6 = Vec<fictionet_layer_link::nd::Neighbour6>;
     type Routers6 = Vec<fictionet_layer_link::nd::Router6>;
     type Owed = Vec<fictionet_layer_link::Owed>;
+    type OwedUp = Vec<fictionet_layer_link::OwedUp>;
 }
 
 /// Arenas of vectors with the places `layout` gives for `config`, less
@@ -558,6 +559,7 @@ fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
         neighbours6: vec![fictionet_layer_link::nd::NO_NEIGHBOUR6; less(need.neighbours6, 3)],
         routers6: vec![fictionet_layer_link::nd::NO_ROUTER6; less(need.routers6, 4)],
         owed: vec![fictionet_layer_link::NOTHING_OWED; less(need.owed, 5)],
+        owed_up: vec![fictionet_layer_link::NOTHING_UP; less(need.owed_up, 6)],
     }
 }
 
