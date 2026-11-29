@@ -3516,6 +3516,14 @@ theorem phase_synchronized_beq_of_no_fin {a : Agreed} {tr : List Event}
     · split <;> rfl
   · rfl
 
+/-- Before our FIN, a connection not established is not synchronized. -/
+theorem phase_ne_synchronized_of_no_fin {a : Agreed} {tr : List Event}
+    (h : established a tr = false) (hf : ourFinSeq tr = none) : phase a tr ≠ .synchronized := by
+  intro hs
+  have hb := phase_synchronized_beq_of_no_fin (a := a) hf
+  rw [hs, h] at hb
+  exact absurd hb (by decide)
+
 /-- Before our FIN, a synchronized connection is established. -/
 theorem established_of_phase_synchronized {a : Agreed} {tr : List Event}
     (h : phase a tr = .synchronized) (hf : ourFinSeq tr = none) :
