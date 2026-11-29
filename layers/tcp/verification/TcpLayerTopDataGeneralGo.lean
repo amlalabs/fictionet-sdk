@@ -4565,14 +4565,34 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
     ∃ beforeFin : conn.Conn B E,
       TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes
         textPosition ∧
-      c6.recv_buffer = beforeFin.recv_buffer := by
+      c6.recv_buffer = beforeFin.recv_buffer ∧
+      ∃ afterFin : conn.Conn B E,
+        arrive.Conn.arrive_fin iR iM eR eM beforeFin = ok afterFin ∧
+        beforeFin.recv.next = c.recv_cold.early_fin ∧
+        ((sg.flags &&& arrive.URG) = 0#u8 →
+          beforeFin = { c5 with
+            incarnation.ack_owed := true
+            incarnation.cold_mask := beforeFin.cold_mask
+            incarnation.recv := { c5.recv with next := beforeFin.recv.next },
+            recv_buffer := beforeFin.recv_buffer, early := beforeFin.early } ∧
+          (lwE.view beforeFin.early.rows).length = (lwE.view c.early.rows).length) ∧
+        ∃ (ao : Bool) (tm : conn.Timers),
+          c6 = { afterFin with
+            changed := true, incarnation.ack_owed := ao, incarnation.timers := tm,
+            incarnation.recv := { afterFin.recv with
+              unacknowledged := core.num.U8.saturating_add afterFin.recv.unacknowledged 1#u8 } } ∧
+          tm.retransmit = afterFin.timers.retransmit ∧ tm.time_wait = afterFin.timers.time_wait ∧
+          tm.persist = afterFin.timers.persist ∧ tm.idle = afterFin.timers.idle ∧
+          (tm.wake.val = min tm.retransmit.val
+            (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
+           tm = afterFin.timers) := by
   have keptC5 : TcpLayerArrive.KeptFin c5 := by
     change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
       c5.recv_cold.early_fin.val < c5.recv.edge.val
     rw [h5recv, stageFin]
     exact kept
-  obtain ⟨beforeFin, _, final, arrived, _, _, _, _, _, consumed, next, received, sameRing,
-    empty, finalEdge, finalIrs, closes⟩ :=
+  obtain ⟨beforeFin, afterFin, final, arrived, finish, atFin, _, _, _, consumed, next, received,
+    sameRing, empty, finalEdge, finalIrs, closes, shapeBefore, shapeFinal⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
       c5 sg bytes position textPosition c.recv.next.val (Or.inl h5st) mask
       (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv, stageRing]; exact hruns)
@@ -4593,7 +4613,9 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
     · rw [closed] at reset
       cases reset
   refine ⟨closed, consumed, by rw [next, stageFin], empty, by rw [finalEdge, h5recv],
-    by rw [finalIrs, h5recv], owed, survives, clock, rtt, sent, congested, beforeFin, ?_, sameRing⟩
+    by rw [finalIrs, h5recv], owed, survives, clock, rtt, sent, congested, beforeFin, ?_, sameRing,
+    afterFin, finish, atFin.trans stageFin,
+    fun noUrg => by rw [← stageRuns]; exact shapeBefore noUrg, shapeFinal⟩
   simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, h5recv, stageRing, stageRuns,
     stageFin] using received
 
