@@ -1085,6 +1085,9 @@ def CloseGoInputs : Prop :=
     (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    -- the SACK arguments the run hands the ACK check (`runSack_arg`)
+    ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
+      (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
     -- the ACK as the run lifts it and the run's TSval: the decision's RTT sample is the run's
     -- (`TcpLayerTopDataGeneralGoRttInputs.sampOf`, RFC 7323 section 4.1)
     ∀ (ack : U64) (tv : U32), seq.lift_seq c.send.una sg.ack = ok ack →
@@ -1258,7 +1261,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     bytes netR decoded sack sack_len ce
     hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
     hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
-    hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+    hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hsackArg
   -- The ACK as the run lifts it, and the run's TSval.
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   obtain ⟨ack, hlift, -⟩ := ok_of_spec (lift_seq_spec c.send.una sg.ack
@@ -1269,7 +1272,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   obtain ⟨optRtt, optCong, emitCwndRed, rs, hrs, hstep, hreact, hok, est⟩ :=
     inputs hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hnc hce hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
-      hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat ack tv hlift htv
+      hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hsackArg ack tv hlift htv
   exact close_go_procOut_of_parts hrel hR hRowsP.rows
     (hRowsP.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off hslot (Or.inr hst)
     (fun h0 => by rcases hst with h1 | h1 <;> rw [h1] at h0 <;> cases h0) hcs_nm hmatch0 env hnow
