@@ -917,3 +917,23 @@ fn over_the_memory_bound_new_fragments_are_dropped_and_nothing_is_evicted() {
     let _ = drain(&mut l, 30_000);
     assert!(whole_datagram(&mut l, 8, 30_001), "room after the timeout");
 }
+
+#[test]
+fn a_datagram_shown_longer_than_the_reassembly_room_frees_what_it_holds() {
+    // DST round 4 (seed 311348 and others): datagrams longer than the
+    // 1504-octet room keep the pages their first fragments took until
+    // their timeout, so a small datagram after them finds none. A
+    // fragment past the room shows the datagram can never be reassembled;
+    // Linux kills a queue that cannot be reassembled (ip_frag_queue /
+    // ip_frag_reasm, inet_frag_kill), so it holds nothing to its timeout.
+    let mut l = ip();
+    let data = counting(1480);
+    for id in 2000..2004 {
+        let _ = l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &data)));
+        let _ = l.arrive(0, v4in(&frag4(17, id, 185, true, 0, &data)));
+    }
+    assert!(
+        whole_datagram(&mut l, 7, 10),
+        "the datagrams past the room hold no pages"
+    );
+}
