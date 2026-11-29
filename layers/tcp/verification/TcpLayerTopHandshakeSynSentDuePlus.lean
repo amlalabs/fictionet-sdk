@@ -538,6 +538,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
         (keptParts .sendFin (by decide)) hiss
+    case fast_una_le =>
+      exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))

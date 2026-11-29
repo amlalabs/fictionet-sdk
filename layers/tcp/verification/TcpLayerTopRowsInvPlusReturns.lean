@@ -632,6 +632,11 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     states_rest
     case fin_past_iss =>
       exact fun _ at' h => by rw [hsend1] at h ⊢; exact savedRec.fin_past_iss at' h
+    case fast_una_le =>
+      intro _ fast
+      rw [hcong1] at fast
+      rw [hsend1, hcong1]
+      exact savedRec.fast_una_le fast
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
     case tw_probes_zero =>

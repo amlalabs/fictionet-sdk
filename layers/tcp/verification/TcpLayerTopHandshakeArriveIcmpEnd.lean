@@ -5068,6 +5068,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           fun hl => cap.2 (hl0 hl)⟩)
       (by rw [ha_shape])
       (fun hold => by subst ha_shape; exact hold)
+      (fun o => by rw [ha_shape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl)
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`

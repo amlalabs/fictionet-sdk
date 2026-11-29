@@ -3196,6 +3196,8 @@ private theorem crossing_row_reads_unsent {B E : Type}
         exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
       seat_reads := fun _ _ => ?_
+      fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_not_fast
+        (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
         { mss_eq := opened.1
           not_fast := by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide
