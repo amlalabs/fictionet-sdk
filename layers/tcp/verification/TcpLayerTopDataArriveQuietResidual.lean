@@ -4397,11 +4397,8 @@ theorem est_adv_pending_fin_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   have hlocal : m.localAddress = net.localAddress :=
     hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm
   have hnfr := no_further_reactions config.receive_bytes key net inc.agreed inc.start.isReopened
-  have noUrgBit : (sg.flags &&& arrive.URG) = 0#u8 :=
-    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
-      (hseg.flags ▸ hurgA)
   have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
-    Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
+    Or.inr (Or.inl ⟨kept, position, textPosition, liftedStart, textStart, inOrder,
       newText, gap⟩)
   have hkarn := est_adv_karn_covered env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin geom hfin hverd hbytes hiu hlift hadv hhi
@@ -5604,11 +5601,8 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
       · obtain ⟨hest, kept, hverd, hurgA, hadv, hno_ent, hncut, position, textPosition, liftedStart,
           textStart, inOrder, newText, gap⟩ := hb1
         have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
-        have noUrgBit : (sg.flags &&& arrive.URG) = 0#u8 :=
-          TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
-            (hseg.flags ▸ hurgA)
         have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
-          Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
+          Or.inr (Or.inl ⟨kept, position, textPosition, liftedStart, textStart, inOrder,
             newText, gap⟩)
         have hreact : ∀ q (optUrg : Option Nat),
             AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
