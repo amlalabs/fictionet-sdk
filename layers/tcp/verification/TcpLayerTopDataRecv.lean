@@ -401,7 +401,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.recv_buf_bytes hft hne
               recv_early_bytes := fun hft hne => by rw [hproto_eq]; exact hmatch0.recv_early_bytes hft hne }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := rfl) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at rfl
@@ -1045,7 +1045,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hbyte_eq]
                 exact hmatch0.recv_early_bytes hft0 hne0 r_run hr_mem p hp_lo hp_hi }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])

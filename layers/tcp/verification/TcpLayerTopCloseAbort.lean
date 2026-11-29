@@ -923,8 +923,8 @@ private theorem call_abort_tw_expired
     reopen_saved_sync := fun j r' c hact hftw => by
       obtain ⟨hji, ha0⟩ := hactBack j r' c hact
       have hnid := hne_nmId j r' hji
-      obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
+      obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody, hbodySeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ }
   have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
     constructor
     · exact {
@@ -1725,8 +1725,8 @@ private theorem call_abort_no_sends
     reopen_saved_sync := fun j r' c hact hftw => by
       obtain ⟨hji, ha0⟩ := hactBack j r' c hact
       have hnid := hne_nmId j r' hji
-      obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
+      obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody, hbodySeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ }
   have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
     constructor
     · exact {
@@ -2822,8 +2822,8 @@ theorem call_abort_records
         reopen_saved_sync := fun j r' c hact hftw => by
           obtain ⟨hji, ha0⟩ := hactBack j r' c hact
           have hnid := hne_nmId j r' hji
-          obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-          exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
+          obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody, hbodySeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+          exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ }
       have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
         constructor
         · -- `NotBeforeInv`

@@ -226,6 +226,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       ((rxInWin c seg = true → ce = true → c4.agreed.ecn = .Off) →
         c5 = { c4 with incarnation.ecn := TcpLayerTopDataGeneralGo.tailEcn c4 sg }) ∧
       c5.state = c2.state ∧ c5.recv = c.recv ∧ c5.recv_buffer = c.recv_buffer ∧
+      c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧
       FinTailKeep c5 c6 ∧
       ((bufLaw laws).view c6.recv_buffer.storage).length =
         ((bufLaw laws).view c.recv_buffer.storage).length ∧
@@ -241,7 +242,14 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
           ((bufLaw laws).view c5.recv_buffer.storage).length - c6.recv_buffer.len.val ∧
         c6.recv.unacknowledged.val ≤ c5.recv.unacknowledged.val + 1 ∧
         ((c5.timers.ack ≠ seq.FAR → 0 < c5.recv.unacknowledged.val) →
-          c6.timers.ack ≠ seq.FAR → 0 < c6.recv.unacknowledged.val)) ∧
+          c6.timers.ack ≠ seq.FAR → 0 < c6.recv.unacknowledged.val) ∧
+        ((c5.timers.ack ≠ seq.FAR → 0 < c5.recv.unacknowledged.val) →
+          (c5.ack_owed = true → c6.ack_owed = true) ∧
+          (c6.ack_owed = true ∨
+            ((c6.timers.ack = c5.timers.ack ∨
+                (c5.timers.ack = seq.FAR ∧ c6.timers.ack ≠ seq.FAR ∧
+                  c6.timers.ack.val = min (c5.now.val + c5.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+              (c6.recv.next ≠ c5.recv.next → c6.timers.ack ≠ c5.timers.ack))))) ∧
       ((rxInWin c seg = true ∧ ∃ u : U64, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
@@ -267,7 +275,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
         rcases ownFin hfin with e | e
         · exact n e
         · exact q e
-    obtain ⟨hreply, c3, c4, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, -, h5fin,
+    obtain ⟨hreply, c3, c4, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
       -, run6, run0, post0, -, hcase, hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
@@ -290,12 +298,12 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       exact hnoKept
     have ackT := TcpLayerTopHandshakeSynRecvGoTail.fin_tail_ack (bufLaw laws) (runsLaw laws)
       hstate5 noKept5 run0 post0 hcase edge5 (by rw [h5recv, h5buf]; exact hroom)
-    refine ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, keep,
+    refine ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin, keep,
       by rw [hlen6, h5buf], ?_, run6, ackT, hfinal⟩
     rcases hst6 with ⟨e, f⟩ | ⟨h, f⟩
     · exact Or.inl ⟨e, by rw [f, h5recv]; exact hrfin⟩
     · exact Or.inr ⟨hfin, h, f⟩
-  · obtain ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, -, h5fin,
+  · obtain ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
       hc6, post, hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
@@ -332,16 +340,21 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       rw [e6.1]; rcases h5open with h | h | h <;> rw [h] <;> intro h' <;> cases h'
     have hfinF : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = false := by
       rw [← hseg.flags]; exact hfin
+    have arm := fun (hU : c5.timers.ack ≠ seq.FAR → 0 < c5.recv.unacknowledged.val) =>
+      TcpLayerTopDataGeneralGo.arrive_text_arm_open
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        h5open noKept5 hfinF hU hc6 h6open
     have unack := TcpLayerTopDataGeneralGoSameAck.arrive_text_unack_open
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       h5open noKept5 hfinF hc6 h6open
-    refine ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, keep,
+    refine ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin, keep,
       by rw [hlen6, h5buf], Or.inl ⟨e6.1, by rw [e6.2.1, h5recv]; exact hrfin⟩, hc6,
-      ⟨hn6, room6, unack, fun hU => (TcpLayerTopDataGeneralGo.arrive_text_arm_open
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        h5open noKept5 hfinF hU hc6 h6open).2.2.2.2.1⟩, hfinal⟩
+      ⟨hn6, room6, unack, fun hU => (arm hU).2.2.2.2.1, fun hU => ⟨(arm hU).2.2.1, ?_⟩⟩, hfinal⟩
+    by_cases ho : c6.ack_owed = true
+    · exact Or.inl ho
+    · exact Or.inr ⟨(arm hU).2.2.2.1, fun hn => ((arm hU).2.2.2.2.2 hn).resolve_left ho⟩
 
 #print axioms synRecv_go_tail_out
 
@@ -489,7 +502,7 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     · rw [received]
     · rw [outside]
   have frame6 := keep.frame
-  unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame6
+  unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame6
   have k' : c'.reset = c2.reset ∧ c'.send = c2.send ∧ c'.retrans = c2.retrans ∧
       c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧
       c'.rtt_config = c2.rtt_config := by

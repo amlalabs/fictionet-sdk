@@ -36,7 +36,7 @@ open TcpLayerTopDataGeneralClassify (OpenEnv)
 open TcpLayerTopDataGeneralGo (tailEcn ecnB IdleView)
 open TcpLayerTopRowRecovery (RowRecovery TailKeep)
 open TcpLayerTopRowReads (RowReads effProbeAny)
-open TcpLayerTopCloseArriveFinTake (TailFrame)
+open TcpLayerTopCloseArriveTextSpec (TailFrame)
 open TcpLayerTopHandshakeSynRecvGoTail (GoVerdict)
 
 set_option autoImplicit false

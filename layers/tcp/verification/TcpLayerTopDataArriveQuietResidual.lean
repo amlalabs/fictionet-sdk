@@ -1946,7 +1946,8 @@ theorem est_adv_fast_reaction_ok
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (htailCong : c'.congestion = c2.congestion) (htailSend : c'.send = c2.send)
+    (htailFour : HasFourTuple c'.state)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
@@ -1964,8 +1965,8 @@ theorem est_adv_fast_reaction_ok
   intro q optUrg
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, hfinPos, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, hfinPos, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hiu : c.send.iss.val < c.send.una.val := by
     have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
     by_contra hge
@@ -1975,14 +1976,7 @@ theorem est_adv_fast_reaction_ok
   have hestL : established inc.agreed inc.proto = true := by
     unfold established
     rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
-  have hkeep : c'.congestion = c2.congestion := by
-    obtain ⟨view, -, -, -, -, -, -⟩ :=
-      go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
-        env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
-        (Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)) hseg hrst hsyn hack hgo hrun hest
-        hrfin hgeometry hfin hverd hbytes
-    simp only [ackView, Prod.mk.injEq] at view
-    exact view.2.2.2.2.1
+  have hkeep : c'.congestion = c2.congestion := htailCong
   have hack_le : ack.val ≤ c.send.max.val := by
     obtain ⟨ack', hlift', _, hle'⟩ := open_go_ack_lift env hgo
     rw [hlift] at hlift'
@@ -2049,10 +2043,8 @@ theorem est_adv_fast_reaction_ok
     rw [hkeep]
     exact ⟨pa.2.2.2.2.2.2.2.2.1, pa.2.2.2.2.2.2.2.2.2⟩
   -- the log
-  obtain ⟨-, tSend, tFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   have hunaq := est_adv_post_una (bts := bts) (m := m) (ce := ce) (tv := tv) hR hRows hslot
-    hcs_nm hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin tSend tFour hfin hverd hbytes hlift
+    hcs_nm hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin htailSend htailFour hfin hverd hbytes hlift
     hadv q
   have hnew : acksNew inc.agreed inc.proto
       (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) = true := by
@@ -2076,7 +2068,7 @@ theorem est_adv_fast_reaction_ok
     hss0.2.1 hss0.2.2.1 env.una_le_max (by have := env.flight_le; omega) hunaq hadv hack_le
     hms hssle hfull hpart (fun r hr => hrtt bts (ce && ecnOn c) q r hr)
     (est_adv_honce hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hdst hsrc
-      hgo hrun hest hrfin tSend tFour hfin hverd hbytes hlift hadv htv q)
+      hgo hrun hest hrfin htailSend htailFour hfin hverd hbytes hlift hadv htv q)
 
 #print axioms est_adv_fast_reaction_ok
 
@@ -5140,8 +5132,8 @@ end DischargedSubObligations
 
 /-! ## Section 2: `DataQuietGoLeafResidual` and End-to-End Producers -/
 
-/-- The ESTABLISHED advancing ACK (no SACK entry, no ECN-Echo cut, URG clear,
-outside fast recovery, Reno or CUBIC without growth beyond slow start) on a row
+/-- The ESTABLISHED advancing ACK (no SACK entry, no ECN-Echo cut, URG clear; in
+fast recovery, or outside it with Reno or CUBIC without growth beyond slow start) on a row
 with a retained FIN (`KeptFin`) whose in-order text reaches the FIN's backing
 run: the text stage takes the FIN (RFC 9293 section 3.10.7.4, eighth check)
 and the row moves to CLOSE-WAIT (`TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin`). -/
@@ -5151,12 +5143,12 @@ abbrev KeptJoinSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
     arv.segment.header.flags.urg = false ∧
     c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg ∧
-    c.congestion.recovery ≠ .Fast ∧
-    (c.settings.algorithm = .Reno ∨
-      (c.settings.algorithm = .Cubic ∧
-        (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-          (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-            c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))) ∧
+    (c.congestion.recovery ≠ .Fast →
+      (c.settings.algorithm = .Reno ∨
+        (c.settings.algorithm = .Cubic ∧
+          (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
+            (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
+              c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val))))) ∧
     ∃ position textPosition : U64,
       seq.lift_seq c.recv.next sg.seq = ok position ∧
       position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
@@ -5199,12 +5191,44 @@ abbrev KeptJoinQuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
             (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
+/-- `KeptJoinSlice` and `KeptJoinQuietSlice` with URG set (RFC 9293 section
+3.10.7.4, sixth check, then the eighth): the in-order text that reaches the
+retained FIN carries an urgent pointer; no ECN-Echo cut. -/
+abbrev KeptJoinUrgSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (c c2 c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
+    (ack : U64) : Prop :=
+  c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
+    arv.segment.header.flags.urg = true ∧ ¬ eceCut c sg ∧
+    ((c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ (c.congestion.recovery ≠ .Fast →
+        (c.settings.algorithm = .Reno ∨
+          (c.settings.algorithm = .Cubic ∧
+            (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
+              (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
+                c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))))) ∨
+      (ack.val ≤ c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧
+        c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)) ∧
+    ∃ position textPosition : U64,
+      seq.lift_seq c.recv.next sg.seq = ok position ∧
+      position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+        ok textPosition ∧
+      textPosition.val ≤ c.recv.next.val ∧
+      c.recv.next.val - textPosition.val < sg.text.val ∧
+      ∃ held ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c.early.rows) c.early.len,
+        held.2 = c.recv_cold.early_fin.val ∧
+        held.1 ≤ c.recv.next.val + min
+          (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
+            (c.recv.edge.val - c.recv.next.val))
+            (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_cold.early_fin.val - c.recv.next.val)
+
 /-- The arms of `DataQuietGoLeafResidual.other_go` where the in-order text
-reaches a retained FIN with URG clear (`KeptJoinSlice`, `KeptJoinQuietSlice`). -/
+reaches a retained FIN (`KeptJoinSlice`, `KeptJoinQuietSlice`,
+`KeptJoinUrgSlice`). -/
 abbrev KeptJoinCase {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  KeptJoinSlice laws c c2 c' arv sg ack ∨ KeptJoinQuietSlice laws c c2 c' arv sg ack
+  KeptJoinSlice laws c c2 c' arv sg ack ∨ KeptJoinQuietSlice laws c c2 c' arv sg ack ∨
+    KeptJoinUrgSlice laws c c2 c' arv sg ack
 
 /-- The `ProcOut` of a step in the arm `slice` of
 `DataQuietGoLeafResidual.other_go`, with the premises of `other_go`. -/
@@ -5283,18 +5307,20 @@ def OtherGoKeptStepOf
 the dispatcher `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoKeptJoinStep : Prop := OtherGoKeptStepOf @KeptJoinCase
 
-/-- Two arms of `other_go` proved one by one give their union. -/
-theorem otherGoKeptStepOf_or
-    {P Q : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
+/-- Three arms of `other_go` proved one by one give their union. -/
+theorem otherGoKeptStepOf_or3
+    {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
-    (hp : OtherGoKeptStepOf P) (hq : OtherGoKeptStepOf Q) :
+    (hp : OtherGoKeptStepOf P) (hq : OtherGoKeptStepOf Q) (hr : OtherGoKeptStepOf R) :
     OtherGoKeptStepOf (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
-      P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) := by
+      P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨
+        R M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
-  rcases hcase with hc | hc
+  rcases hcase with hc | hc | hc
   · exact hp hc
   · exact hq hc
+  · exact hr hc
 
 /-- **Reduced leaf residual obligation structure for `DataQuietGoPlusStep`**:
 - On `established_adv_accept`:
@@ -5562,9 +5588,11 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
             (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
             false := by
         by_cases hfast : c.congestion.recovery = .Fast
-        · exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
-            env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd
-            hbytes hlift hadv htv hfast hno_ent
+        · obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
+            hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+          exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
+            env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin tailCong tailSend
+            tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent
         by_cases hcc : c.settings.algorithm = .Reno ∨
             (c.settings.algorithm = .Cubic ∧
               (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
@@ -5703,7 +5731,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                     · exact hnc h4
                     · exact quietSlice ⟨Or.inl old, rec, sent, noCut⟩)
                   (fun ⟨_, k, _⟩ => hnoKept k)
-                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
             · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
                 hrst hsyn hack hfin hingress hact hgo hrun hlift
@@ -5714,7 +5742,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                   · exact hsame_kept ⟨h3, h4⟩
                   · exact quietSlice ⟨Or.inl old, rec, sent, noCut⟩)
                 (fun ⟨_, k, _⟩ => hnoKept k)
-                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
                 hrst hsyn hack hfin hingress hact hgo hrun hlift
@@ -5724,7 +5752,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
               · exact hak h2
               · exact quietSlice ⟨Or.inl old, rec, sent, noCut⟩)
             (fun ⟨_, k, _⟩ => hnoKept k)
-                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   · by_cases hb1 : (c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
           arv.segment.header.flags.urg = false ∧
           c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg ∧
@@ -5759,9 +5787,11 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
             (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
             false := by
         by_cases hfast : c.congestion.recovery = .Fast
-        · exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
-            env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin geom hfin hverd
-            hbytes hlift hadv htv hfast hno_ent
+        · obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
+            hseg hrst hsyn hack hgo hrun hest hrfin geom hfin hverd hbytes
+          exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
+            env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest hrfin tailCong tailSend
+            tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent
         by_cases hcc : c.settings.algorithm = .Reno ∨
             (c.settings.algorithm = .Cubic ∧
               (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
