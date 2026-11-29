@@ -37,9 +37,10 @@ public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
+public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.congestion_initial_window_segments
-public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited
+public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_no_send_room
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
 @[expose] public section
@@ -578,61 +579,137 @@ def arrive.Conn.arrive_open_with
       arrive.Conn.crossing_awaited coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    let has_ack ← arrive.has seg.flags arrive.ACK
-    let (e, b) ←
-      match self.incarnation.agreed.ecn with
-      | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-      | conn.Ecn.On => ok (conn.Ecn.On, true)
-    let (s, b1) ←
-      match self.incarnation.agreed.sack with
-      | conn.Sack.Off => ok (conn.Sack.Off, false)
-      | conn.Sack.On => ok (conn.Sack.On, true)
-    let (self1, reply) ←
-      if ((b1 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce && b)
-      then
-        do
-        let (reply1, self2) ←
-          arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      agreed :=
-                        { self.incarnation.agreed with sack := s, ecn := e }
-                  }
-            } seg bytes decoded.options.sack decoded.options.sack_len ce
-        ok (self2, reply1)
-      else
-        do
-        let (reply1, self2) ←
-          arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      agreed :=
-                        { self.incarnation.agreed with sack := s, ecn := e }
-                  }
-            } seg bytes
-        ok (self2, reply1)
     if crossing
     then
-      let self2 ←
-        arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
+      let b ←
+        arrive.Conn.crossing_syn_ack_no_send_room coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1 seg decoded.options.window_scale
-      ok (reply, self2)
-    else ok (reply, self1)
+          coreconvertAsMutESliceRunInst self seg
+      if b
+      then
+        let self1 ←
+          arrive.Conn.reset coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self
+        let reply ← arrive.reset_for seg
+        ok (reply, self1)
+      else
+        let has_ack ← arrive.has seg.flags arrive.ACK
+        let (e, b1) ←
+          match self.incarnation.agreed.ecn with
+          | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+          | conn.Ecn.On => ok (conn.Ecn.On, true)
+        let (s, b2) ←
+          match self.incarnation.agreed.sack with
+          | conn.Sack.Off => ok (conn.Sack.Off, false)
+          | conn.Sack.On => ok (conn.Sack.On, true)
+        let (self1, reply) ←
+          if ((b2 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce &&
+            b1)
+          then
+            do
+            let (reply1, self2) ←
+              arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          agreed :=
+                            { self.incarnation.agreed with sack := s, ecn := e
+                            }
+                      }
+                } seg bytes decoded.options.sack decoded.options.sack_len ce
+            ok (self2, reply1)
+          else
+            do
+            let (reply1, self2) ←
+              arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          agreed :=
+                            { self.incarnation.agreed with sack := s, ecn := e
+                            }
+                      }
+                } seg bytes
+            ok (self2, reply1)
+        if crossing
+        then
+          let self2 ←
+            arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self1 seg
+              decoded.options.window_scale
+          ok (reply, self2)
+        else ok (reply, self1)
+    else
+      let has_ack ← arrive.has seg.flags arrive.ACK
+      let (e, b) ←
+        match self.incarnation.agreed.ecn with
+        | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+        | conn.Ecn.On => ok (conn.Ecn.On, true)
+      let (s, b1) ←
+        match self.incarnation.agreed.sack with
+        | conn.Sack.Off => ok (conn.Sack.Off, false)
+        | conn.Sack.On => ok (conn.Sack.On, true)
+      let (self1, reply) ←
+        if ((b1 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce && b)
+        then
+          do
+          let (reply1, self2) ←
+            arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        agreed :=
+                          { self.incarnation.agreed with sack := s, ecn := e }
+                    }
+              } seg bytes decoded.options.sack decoded.options.sack_len ce
+          ok (self2, reply1)
+        else
+          do
+          let (reply1, self2) ←
+            arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        agreed :=
+                          { self.incarnation.agreed with sack := s, ecn := e }
+                    }
+              } seg bytes
+          ok (self2, reply1)
+      if crossing
+      then
+        let self2 ←
+          arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1 seg
+            decoded.options.window_scale
+        ok (reply, self2)
+      else ok (reply, self1)
   | some fresh =>
     if fresh
     then
