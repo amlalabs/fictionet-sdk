@@ -172,6 +172,9 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   entries (no other arrival, no timer or close entry). -/
   burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
     ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e
+  /-- The native RTT estimator contains the spec's estimate after the log (RFC 6298
+  section 2): the arrival's own sample, if any, is the run's (`advancing_ack_rto_sync`). -/
+  rto_est : TcpLayerTopRowRecovery.RtoEst row' inc'
 
 /-- `ProcOut.burst` for a log built as `procInc`. -/
 theorem burst_of_procInc (inc : Inc Msg) (x : Rx) (m : RecvMore) {es : List (Entry Msg)}
@@ -3129,7 +3132,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
             (∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
               tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true) ∨
             AckDeferredBelow l' (slotRecordId at_ c) r) →
-      ProcRowOk mem laws config key s' l' at_ c' inc' →
+      ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
@@ -3173,7 +3176,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rw [show inc' = procInc inc [Entry.received x m] from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
     exact hnp
-  refine ⟨hrecvx, hnp', fun hacks hok => ?_⟩
+  refine ⟨hrecvx, hnp', fun hacks hok est => ?_⟩
   refine
     { time := hxt
       rest_internal := fun e he => by cases he
@@ -3194,7 +3197,8 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       advice := hadv
       ok := hok
       agreed := fun _ => rfl
-      burst := burst_of_procInc inc x m (es := []) (fun _ he => nomatch he) }
+      burst := burst_of_procInc inc x m (es := []) (fun _ he => nomatch he)
+      rto_est := est }
   have hp : inc'.proto = inc.proto ++ [.received x] := by
     rw [show inc' = procInc inc (Entry.received x m :: []) from rfl,
       TcpLayerTopDataGeneralGoTextRecv.procInc_proto]
@@ -3462,7 +3466,7 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened ∧
-      (ProcRowOk mem laws config key s' l' at_ c' inc' →
+      (ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
@@ -3497,7 +3501,7 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         (fun n => Entry.report (Message := Msg) x.t (.urgent n))) = [] := by
       intro o; cases o <;> rfl
     rw [erased, List.append_nil]
-  refine ⟨hrecvx, hnp, fun hok => ?_⟩
+  refine ⟨hrecvx, hnp, fun hok est => ?_⟩
   refine
     { time := hnow
       rest_internal := ?_
@@ -3521,7 +3525,8 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       advice := adv
       ok := hok
       agreed := fun _ => rfl
-      burst := burst_of_procInc inc x m (reactEntry_optUrgent optUrg x.t) }
+      burst := burst_of_procInc inc x m (reactEntry_optUrgent optUrg x.t)
+      rto_est := est }
   · intro e he
     cases hopt : optUrg with
     | none => simp [rest, hopt] at he
@@ -3643,13 +3648,13 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened ∧
-      (ProcRowOk mem laws config key s' l' at_ c' inc' →
+      (ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
   obtain ⟨c5, c6, h6, hk, he, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hurg hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch
   refine ⟨c5, c6, h6, hk, he, ?_⟩
   intro x inc' t l'
   exact ⟨hx.1, hx.2.1,
-    fun hok => hx.2.2 (go_slice_acks hrel hR hRows hcs_nm hmatch0 hnow hfresh) hok⟩
+    fun hok est => hx.2.2 (go_slice_acks hrel hR hRows hcs_nm hmatch0 hnow hfresh) hok est⟩
 
 end SliceFresh
 
@@ -3785,7 +3790,7 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened ∧
-      (ProcRowOk mem laws config key s' l' at_ c' inc' →
+      (ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hmem : inc ∈ cs (slotRecordId at_ c) := by

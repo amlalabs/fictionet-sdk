@@ -2659,7 +2659,8 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat)) :
+          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
@@ -2796,7 +2797,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     hnoadv hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
-    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer)
+    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer) contained
 
 #print axioms take_general_go_same_ack_quiet
 
@@ -2926,7 +2927,8 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     (hsmssCap : ∀ q, c.congestion.mss.val ≤
       smssCap (tcpLocalConfigOf config.receive_bytes key) (TcpSegmentRfc.netOf netR) inc.agreed
         (entries inc.log ++
-          [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m])) :
+          [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m]))
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
@@ -3093,7 +3095,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb
-    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer)
+    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer) contained
 
 #print axioms take_general_go_same_ack_third
 

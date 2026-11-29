@@ -3778,7 +3778,7 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed };
       let r := tcpHostForm config.receive_bytes key;
       let t := r.clock l now;
-      ProcRowOk mem laws config key s' l' at_ c' inc' →
+      ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' at_ = ok (some c') ∧
       TcpTopRel mem laws config key s' l' (h ++ [.below b]) ∧
@@ -3820,8 +3820,8 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
   unfold tcpOcts at hx6
   rw [← hx6] at hout
   refine ⟨rows', c5, c6, h6, hk, hearly, ?_⟩
-  intro optUrg es rest inc' l' st r t hok
-  have actual := hout.2.2 hok
+  intro optUrg es rest inc' l' st r t hok est
+  have actual := hout.2.2 hok est
   have hadv : s'.advice_owed = s.advice_owed := by
     show (s.advice_owed || c.retrans.negative_advice_owed) = s.advice_owed
     cases hs : s.advice_owed
