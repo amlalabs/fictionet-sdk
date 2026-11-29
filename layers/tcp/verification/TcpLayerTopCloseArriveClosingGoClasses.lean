@@ -2133,8 +2133,9 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
       simp only [(TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt H.match0 hft
         (Nat.lt_of_lt_of_le hiu H.env.una_le_max)).1, Option.isSome_some]
     have hcov := TcpLayerTopDataArriveQuietResidual.flight_le_outstandingSegments
-      hrec.1.flight_cover hft hissSome H.env.snd_una H.env.snd_nxt
-      (by have := H.env.flight_le; omega) H.env.iss_le_una
+      (tr := entries inc.log) (u := c.send.una)
+      hrec.1.flight_cover hft ⟨[], (List.append_nil _).symm⟩ hissSome H.env.snd_una H.env.snd_nxt
+      le_rfl (by have := H.env.flight_le; omega) H.env.iss_le_una
     rw [TcpLayerTopDataArriveQuietResidual.outstandingSegments_snoc_received_at_una inc.agreed
       (entries inc.log) X m hack_una]
     exact Nat.le_trans hb (TcpProtoSpec.recovery_budget_le_of_segment_coverage hpos hcov)
