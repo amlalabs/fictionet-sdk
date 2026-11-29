@@ -1787,6 +1787,99 @@ theorem hasIss_first {V : Nat → UInt8 → Prop} {p : List Event} {x : Tx}
 
 end Log
 
+section WndNone
+
+/-- Once SND.WND is set, no event clears it. -/
+theorem sndStep_wnd_isSome (a : Agreed) (st : SndState) (pe : List Event × Event)
+    (h : st.wnd.isSome = true) : (sndStep a st pe).wnd.isSome = true := by
+  unfold sndStep
+  cases pe.2 with
+  | sent x =>
+    dsimp only
+    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
+    · simp only [h1, ↓reduceIte]; exact h
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+      cases hiss : st.iss with
+      | none =>
+        by_cases hs : x.seg.isSyn
+        · simp only [hs, ↓reduceIte]; exact h
+        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
+      | some _ => exact h
+  | received r =>
+    dsimp only
+    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
+    · simp only [h1, ↓reduceIte]
+      split_ifs
+      · rfl
+      · exact h
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
+      · simp [h2]
+      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
+  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
+  | pathProbeRequested _ _ _ | closeRequested _ => exact h
+
+/-- One event with no window set before or after it keeps our SYN
+unacknowledged: an ACK that advances SND.UNA lies in (SND.UNA, SND.NXT] and,
+with our SYN unacknowledged, passes the update test, so it sets the window. -/
+private theorem sndStep_wnd_none_step (a : Agreed) (st : SndState) (pre : List Event)
+    (e : Event) (hw : st.wnd = none) (hsa : st.synAcked = false)
+    (h' : (sndStep a st (pre, e)).wnd = none) :
+    (sndStep a st (pre, e)).synAcked = false := by
+  cases e with
+  | sent x =>
+    unfold sndStep
+    dsimp only
+    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
+    · simp only [h1, ↓reduceIte]; exact hsa
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+      cases hiss : st.iss with
+      | none =>
+        by_cases hs : x.seg.isSyn
+        · simp only [hs, ↓reduceIte]; exact hsa
+        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact hsa
+      | some _ => exact hsa
+  | received r =>
+    unfold sndStep at h' ⊢
+    dsimp only at h' ⊢
+    by_cases h1 : (r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome) = true
+    · simp only [h1, ↓reduceIte] at h' ⊢
+      by_cases hadv : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true
+      · exfalso
+        have hb := Bool.and_eq_true _ _ |>.mp hadv
+        have hle : le32 st.una r.seg.header.ack = true := by
+          unfold le32; rw [hb.1, Bool.or_true]
+        simp [hsa, hw, hle, hb.1, hb.2] at h'
+      · have hadv' : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = false := by
+          simpa using hadv
+        simp [hsa, hadv']
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at h' ⊢
+      by_cases h2 : (r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome &&
+          st.wnd.isNone) = true
+      · simp [h2] at h'
+      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact hsa
+  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
+  | pathProbeRequested _ _ _ | closeRequested _ => exact hsa
+
+/-- **Until SND.WND is set, our SYN is not acknowledged** (RFC 9293 section
+3.10.7.4, fifth check): only a processed ACK in (SND.UNA, SND.NXT]
+acknowledges our SYN, and with our SYN unacknowledged such an ACK passes the
+window update test, so it sets SND.WND. -/
+theorem synAcked_false_of_wnd_none (a : Agreed) :
+    ∀ p : List Event, (sndState a p).wnd = none → (sndState a p).synAcked = false := by
+  refine snoc_induct (fun _ => rfl) ?_
+  intro pre ev ih hw'
+  rw [ZeroWindow.sndState_append] at hw' ⊢
+  have hw : (sndState a pre).wnd = none := by
+    cases h : (sndState a pre).wnd with
+    | none => rfl
+    | some _ =>
+      have hs := sndStep_wnd_isSome a (sndState a pre) (pre, ev) (by simp [h])
+      simp [hw'] at hs
+  exact sndStep_wnd_none_step a _ pre ev hw (ih hw) hw'
+
+end WndNone
+
 /-! ## The outstanding span
 
 Along every log whose entries meet `EventOk`, SND.NXT - SND.UNA is at most
@@ -2178,8 +2271,12 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
               have h1 : (le32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true := by
                 simp only [adv, ak, Bool.and_eq_true, lt32_iff, le32_iff] at hadv_t ⊢
                 exact ⟨hadv_t.1.2, hadv_t.2⟩
+              have hsaF : st.synAcked = false := synAcked_false_of_wnd_none a pre hnw0
+              have hadv' : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true :=
+                hadv_t
               rw [hst'_eq] at hnw; dsimp only at hnw
-              simp only [h1, hnw0, Bool.or_true, Bool.and_true, ↓reduceIte] at hnw
+              simp only [h1, hnw0, hsaF, hadv', Bool.not_false, Bool.true_and, Bool.true_or,
+                Bool.or_true, Bool.and_true, ↓reduceIte] at hnw
               cases hnw
             rw [hst'_una, hnadv]; exact (hiss_eq iss' hiss).2 hnw0
         · intro _
@@ -3256,36 +3353,6 @@ passes the update test, so it sets SND.WND.
 
 section WndSet
 
-/-- Once SND.WND is set, no event clears it. -/
-theorem sndStep_wnd_isSome (a : Agreed) (st : SndState) (pe : List Event × Event)
-    (h : st.wnd.isSome = true) : (sndStep a st pe).wnd.isSome = true := by
-  unfold sndStep
-  cases pe.2 with
-  | sent x =>
-    dsimp only
-    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
-    · simp only [h1, ↓reduceIte]; exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      cases hiss : st.iss with
-      | none =>
-        by_cases hs : x.seg.isSyn
-        · simp only [hs, ↓reduceIte]; exact h
-        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
-      | some _ => exact h
-  | received r =>
-    dsimp only
-    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
-    · simp only [h1, ↓reduceIte]
-      split_ifs
-      · rfl
-      · exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
-      · simp [h2]
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
-  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-  | pathProbeRequested _ _ _ | closeRequested _ => exact h
-
 /-- A segment the synchronized checks process (`SyncedActionOk`) carries an
 ACK ("if the ACK bit is off, drop the segment and return", RFC 9293 §3.10.7.4);
 with the RFC 5961 §5.2 ACK check, MAX.SND.WND uncapped and 0, its ACK
@@ -3333,65 +3400,6 @@ theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Even
               exact ite_eq_left ⟨rfl, hr⟩
             rw [hrep] at h
             cases h
-
-/-- One event with no window set before or after it keeps our SYN
-unacknowledged: an ACK that advances SND.UNA lies in (SND.UNA, SND.NXT] and,
-with our SYN unacknowledged, passes the update test, so it sets the window. -/
-private theorem sndStep_wnd_none_step (a : Agreed) (st : SndState) (pre : List Event)
-    (e : Event) (hw : st.wnd = none) (hsa : st.synAcked = false)
-    (h' : (sndStep a st (pre, e)).wnd = none) :
-    (sndStep a st (pre, e)).synAcked = false := by
-  cases e with
-  | sent x =>
-    unfold sndStep
-    dsimp only
-    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
-    · simp only [h1, ↓reduceIte]; exact hsa
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      cases hiss : st.iss with
-      | none =>
-        by_cases hs : x.seg.isSyn
-        · simp only [hs, ↓reduceIte]; exact hsa
-        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact hsa
-      | some _ => exact hsa
-  | received r =>
-    unfold sndStep at h' ⊢
-    dsimp only at h' ⊢
-    by_cases h1 : (r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome) = true
-    · simp only [h1, ↓reduceIte] at h' ⊢
-      by_cases hadv : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true
-      · exfalso
-        have hb := Bool.and_eq_true _ _ |>.mp hadv
-        have hle : le32 st.una r.seg.header.ack = true := by
-          unfold le32; rw [hb.1, Bool.or_true]
-        simp [hsa, hw, hle, hb.1, hb.2] at h'
-      · have hadv' : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = false := by
-          simpa using hadv
-        simp [hsa, hadv']
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at h' ⊢
-      by_cases h2 : (r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome &&
-          st.wnd.isNone) = true
-      · simp [h2] at h'
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact hsa
-  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-  | pathProbeRequested _ _ _ | closeRequested _ => exact hsa
-
-/-- **Until SND.WND is set, our SYN is not acknowledged** (RFC 9293 section
-3.10.7.4, fifth check): only a processed ACK in (SND.UNA, SND.NXT]
-acknowledges our SYN, and with our SYN unacknowledged such an ACK passes the
-window update test, so it sets SND.WND. -/
-theorem synAcked_false_of_wnd_none (a : Agreed) :
-    ∀ p : List Event, (sndState a p).wnd = none → (sndState a p).synAcked = false := by
-  refine snoc_induct (fun _ => rfl) ?_
-  intro pre ev ih hw'
-  rw [ZeroWindow.sndState_append] at hw' ⊢
-  have hw : (sndState a pre).wnd = none := by
-    cases h : (sndState a pre).wnd with
-    | none => rfl
-    | some _ =>
-      have hs := sndStep_wnd_isSome a (sndState a pre) (pre, ev) (by simp [h])
-      simp [hw'] at hs
-  exact sndStep_wnd_none_step a _ pre ev hw (ih hw) hw'
 
 /-- A log with our FIN has its ISS chosen. -/
 theorem iss_isSome_of_ourFinSeq {net : Network} {cfg : LocalConfig} {a : Agreed}
