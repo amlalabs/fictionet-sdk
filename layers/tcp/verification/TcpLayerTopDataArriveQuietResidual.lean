@@ -1875,7 +1875,7 @@ theorem est_adv_fast_reaction_ok
         (hRows.send_max_le_buf at_ c hslot hft) hfinPos
     rw [hcount] at pa
     rw [hkeep]
-    exact ⟨pa.2.2.2.2.2.2.2.2.1, pa.2.2.2.2.2.2.2.2.2⟩
+    exact ⟨pa.2.2.2.2.2.2.2.2.1, pa.2.2.2.2.2.2.2.2.2.1⟩
   -- the log
   have hunaq := est_adv_post_una (bts := bts) (m := m) (ce := ce) (tv := tv) hR hRows hslot
     hcs_nm hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin htailSend htailFour hfin hverd hbytes hlift
@@ -2068,7 +2068,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
               exact issued
           obtain ⟨hq, -, -⟩ := hw_same hw.1 hw.2 hng
           have hcw : self3.congestion.cwnd = c.congestion.cwnd := by
-            rw [hq.2.2.2 (by rw [e1cong]; exact hnf), e1cong]
+            rw [hq.2.2.2.1 (by rw [e1cong]; exact hnf), e1cong]
           have hss : self3.congestion.ssthresh = c.congestion.ssthresh := by
             rw [(congrArg congestion.Congestion.ssthresh hq.1), e1cong]
           have hrec : self3.congestion.recovery = c.congestion.recovery := by
