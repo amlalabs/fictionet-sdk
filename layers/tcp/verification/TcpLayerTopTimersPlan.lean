@@ -420,7 +420,8 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
         ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
       else
         let b1 ← seq.reached row.incarnation.timers.persist row.now
-        if ((b1 && (unsent > 0#u64)) && (mss > 0#u64)) && (tsr > 0#u64) then
+        if ((((row.incarnation.send.window = 0#u64) && b1) && (unsent > 0#u64)) &&
+            (mss > 0#u64)) && (tsr > 0#u64) then
           let i ← output.Conn.fits iR iM eR eM row unsent mss
           let fits ← seq.min64 i tsr
           let i1 ← lift (arrive.ACK ||| arrive.PSH)
@@ -1568,7 +1569,8 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
         ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
       else
         let b1 ← seq.reached row.incarnation.timers.persist row.now
-        if ((b1 && (u > 0#u64)) && (mss > 0#u64)) && (tsr > 0#u64) then
+        if ((((row.incarnation.send.window = 0#u64) && b1) && (u > 0#u64)) &&
+            (mss > 0#u64)) && (tsr > 0#u64) then
           let i ← output.Conn.fits iR iM eR eM row u mss
           let fits ← seq.min64 i tsr
           let i1 ← lift (arrive.ACK ||| arrive.PSH)

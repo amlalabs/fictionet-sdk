@@ -180,6 +180,7 @@ private theorem arrive_open_with_reopen_no_room {B E : Type}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (ce : Bool) (now : U64)
     (admitted : canReopenTw row seg = true)
+    (state : row.state = .TimeWait) (live : isTimeWaitDue row now = false)
     (zero : min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
         (TcpLayerTier1.ownMss row.ends.network) -
       (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0)
@@ -201,9 +202,15 @@ private theorem arrive_open_with_reopen_no_room {B E : Type}
     apply UScalar.eq_of_val_eq
     change tentative.incarnation.agreed.send_mss.val = 0
     rwa [facts.agreed_send_mss]
+  have savedLive : TcpLayerTier1.restoredTimeWaitState row.incarnation tentative.now = .TimeWait := by
+    rw [facts.now_eq, TcpLayerTier1.restoredTimeWaitState, ite_eq_right]
+    intro expired
+    have due := (isTimeWaitDue_eq_true_iff row now).mpr ⟨state, expired.imp And.symm id⟩
+    rw [live] at due
+    cases due
   obtain ⟨mask, reopened, sound, deferred⟩ :=
     arrive_open_with_reopen_zero_mss iR iM eR eM row tentative decoded seg bytes row.ends ce now
-      admitted selected facts.state empty
+      admitted selected facts.state savedLive empty
   let final := { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative row.incarnation with
     incarnation.cold_mask := mask, changed := true }
   refine ⟨final, ?_, rfl, rfl, facts.settings, tentative, mask, facts, rfl, sound, deferred⟩
@@ -262,7 +269,7 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
       simpa only [kept.settings, kept.ends] using zero
     obtain ⟨final, arrived, state, restoredEnds, settings, tentative, mask, reads, restored, sound,
       deferred⟩ :=
-      arrive_open_with_reopen_no_room iR iM eR eM lwB stepped decoded seg bytes ce now admitted zero'
+      arrive_open_with_reopen_no_room iR iM eR eM lwB stepped decoded seg bytes ce now admitted kept.state notDue zero'
         reply reset
     rw [kept.ends] at arrived
     exact ⟨final, arrived, state, restoredEnds.trans kept.ends, settings.trans kept.settings,
@@ -1549,6 +1556,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         rw [hent_eq]
         exact reopen_row_settings hrmi htp02 hrf y_syn m
       cong_sync := fun _ hest => by rw [hproto_eq, hest_new] at hest; cases hest
+      cubic_sync := fun _ _ active => by
+        simp [hrf.cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL] at active
       ecn_sync := fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una,
           TcpLayerTier1.eceDataEnd_of_fin_none hrf.send_fin, hrf.send_max]

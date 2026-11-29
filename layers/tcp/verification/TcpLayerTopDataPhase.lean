@@ -232,7 +232,8 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat)) :
+          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ArriveObl mem laws config key s l h now b := by
   refine arrive_data_of_general_step hrel phase ?_
   intro proto' dg' src' dst' net' bytes' sy' ce base effective _ _ r t prelude transport'
@@ -260,7 +261,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
       hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
       (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
       hce_back hnet m hlocal hret samp hsamp hfits hfresh (fun _ => hquietc) hmay hrecKept hsentKept hstep
-      hx hinc' hl' hb hlatch hoff hclock halive hretrans hrtimer_armed
+      hx hinc' hl' hb hlatch hoff hclock halive hretrans hrtimer_armed contained
   exact ⟨at_, _, _, take, by simpa only [prelude, ↓reduceIte, List.append_nil] using related,
     atTime, by simpa only [prelude, ↓reduceIte, List.append_nil, t, r] using onTime⟩
 

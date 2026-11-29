@@ -9,6 +9,7 @@ import TcpLayerTopHandshakeSynRecvCrossingStep
 import TcpLayerTopHandshakeSynRecvGoSyn
 import TcpLayerTopHandshakeSynRecvGoCong
 import TcpLayerTopRowDeferredOriginRx
+import TcpLayerTopRowReadsFrame
 
 /-! # Matched `SYN-RECEIVED` Transport Arrival Over `TcpTopInvPlus`
 
@@ -287,72 +288,72 @@ theorem rowReads_synRecv_nonProc
     rw [TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
   have hcas : crossingAckSeen inc'.proto = crossingAckSeen inc.proto := by
     rw [hproto, TcpLayerTopDataArriveRfcCore.crossingAckSeen_snoc_nonProcess _ _ hne]
-  refine
-    { ka_off_probes := kaOffProbes_of_same old.ka_off_probes rfl rfl rfl
-      tw_probes_zero := twProbesZero_of_same old.tw_probes_zero rfl rfl
-      ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl hece
-      ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
-        rw [hproto]
-        unfold ecnMayMark
-        rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
-          TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
-        exact hm)
-      tw_no_handoff := twNoHandoff_of_same old.tw_no_handoff rfl rfl
-      challenge_sync := by
-        rw [hag, hlog]
-        rcases hchal with rfl | hexact
-        · exact challengeSync_of_append (row' := c') old.challenge_sync rfl hle rfl
-        · intro _; exact hexact
-      syn_sent := synSent_of_not_synSent (by change row.state ≠ .SynSent; rw [hsr]; exact conn.State.noConfusion)
-      probe_sync := probeSync_of_same old.probe_sync rfl rfl rfl (by
-        unfold effProbeAny
-        rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-        simp)
-      crossing_taken := crossingTaken_of_same old.crossing_taken rfl rfl (by rw [hours])
-        (by rw [hpeers]; exact id)
-      crossing_awaited := crossingAwaited_of_same old.crossing_awaited rfl rfl hpassive
-        (by rw [hpeers, hcas]; exact id)
-      unsent_wnd := unsentWnd_of_same old.unsent_wnd rfl rfl rfl rfl
-      unsent_crossing := unsentCrossing_of_same old.unsent_crossing rfl rfl rfl
-      awaited_syns := awaitedSyns_of_same old.awaited_syns rfl rfl hpassive (fun ⟨hp, ho⟩ =>
-        ⟨by rw [hproto]; exact peerSynIrs_snoc_nonProcess inc.proto x hne hp,
-         ourSynIss_of_same ho rfl rfl (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])⟩)
-      reopened_settled := reopenedSettled_of_same old.reopened_settled rfl rfl rfl
-      fin_ack_owed := finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hak_mono
-      awaited_fresh := fun st act aw off on => by
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ :=
-          old.awaited_fresh st (hpassive ▸ act) aw off on
-        refine ⟨h1, h2,
-          fun t => by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]; exact h3 t,
-          h4, Nat.le_trans h5 hle,
-          by rw [hag, hproto]; exact tsState_none_snoc_nonProcess inc.agreed inc.proto x hne hnc h6,
-          by rw [hours]; exact h7⟩
-      synrecv_max := synRecvMaxLe_of_same old.synrecv_max rfl rfl rfl
-      awaited_open := awaitedOpen_of_same old.awaited_open rfl rfl rfl rfl (fun h => by
-        rw [hproto]
-        apply awaitedLogOk_append [.received x] _ h
-        intro y hy hp
-        simp [rxs, Event.rx?] at hy
-        subst y
-        exact (hne hp).elim)
-      awaited_quiet := awaitedQuiet_of_same old.awaited_quiet rfl rfl hpassive hece
-        (by rw [hproto, TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received])
-      syn_unseen := synUnseen_of_same old.syn_unseen rfl rfl rfl rfl
-      synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
-      shift_off := shiftOff_of_agreed old.shift_off rfl rfl
-      recv_fin_state := recvFinState_of_same old.recv_fin_state rfl rfl
-      closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
-      synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
-        rfl rfl hak_mono rfl
-      seat_reads := seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
-      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl
-      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle
-      syn_recv_lost := synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
-        (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
-        (by rw [hours])
-      fw1_syn_cong := fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
-        (by rw [hours]) }
+  -- The row changes only in its clock and what it owes (`owing`); the log gains one arrival.
+  refine RowReads.frame old [.ackOwed, .ecnState] (by parts_same) [.challenge, .eceOwed]
+    (by xparts_same) [] RObs.kept_nil [.SynReceived] (state_mem_single hsr) ?_
+  reads_rest
+  case ecn_off_quiet =>
+    exact ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl hece
+  case ecn_may_mark =>
+    exact ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
+      rw [hproto]
+      unfold ecnMayMark
+      rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
+        TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
+      exact hm)
+  case challenge_sync =>
+      rw [hag, hlog]
+      rcases hchal with rfl | hexact
+      · exact challengeSync_of_append (row' := c') old.challenge_sync rfl hle rfl
+      · intro _; exact hexact
+  case probe_sync =>
+    exact probeSync_of_same old.probe_sync rfl rfl rfl (by
+      unfold effProbeAny
+      rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
+      simp)
+  case crossing_taken =>
+    exact crossingTaken_of_same old.crossing_taken rfl rfl (by rw [hours])
+      (by rw [hpeers]; exact id)
+  case crossing_awaited =>
+    exact crossingAwaited_of_same old.crossing_awaited rfl rfl hpassive
+      (by rw [hpeers, hcas]; exact id)
+  case awaited_syns =>
+    exact awaitedSyns_of_same old.awaited_syns rfl rfl hpassive (fun ⟨hp, ho⟩ =>
+      ⟨by rw [hproto]; exact peerSynIrs_snoc_nonProcess inc.proto x hne hp,
+       ourSynIss_of_same ho rfl rfl (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])⟩)
+  case fin_ack_owed =>
+    exact finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hak_mono
+  case awaited_fresh =>
+    exact fun st act aw off on => by
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ :=
+        old.awaited_fresh st (hpassive ▸ act) aw off on
+      refine ⟨h1, h2,
+        fun t => by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]; exact h3 t,
+        h4, Nat.le_trans h5 hle,
+        by rw [hag, hproto]; exact tsState_none_snoc_nonProcess inc.agreed inc.proto x hne hnc h6,
+        by rw [hours]; exact h7⟩
+  case awaited_open =>
+    exact awaitedOpen_of_same old.awaited_open rfl rfl rfl rfl (fun h => by
+      rw [hproto]
+      apply awaitedLogOk_append [.received x] _ h
+      intro y hy hp
+      simp [rxs, Event.rx?] at hy
+      subst y
+      exact (hne hp).elim)
+  case awaited_quiet =>
+    exact awaitedQuiet_of_same old.awaited_quiet rfl rfl hpassive hece
+      (by rw [hproto, TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received])
+  case synack_head =>
+    exact synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
+  case synack_ack =>
+    exact synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
+      rfl rfl hak_mono rfl
+  case seat_reads =>
+    exact seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
+  case syn_recv_lost =>
+    exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
+      (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+      (by rw [hours])
 
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
 theorem rowRecords_synRecv_nonProc
@@ -715,6 +716,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       (fun h => fw1SynCong_of_kept h rfl rfl rfl rfl rfl rfl rfl hours2
         (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
       rfl
+      (fun h => fastUnaLe_of_same h rfl rfl rfl)
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
@@ -937,11 +939,13 @@ theorem nonProcExtra_of_sr_run {M : Type}
       cases hftw : c.reopen.from_tw with
       | true =>
         obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-        obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-        have htw_st : c'.state = .TimeWait := by
-          rw [ok_inj ((htw_c hftw (env.reopen_saved hftw)).symm.trans restore)]
-          rfl
-        rw [htw_st] at hst'; cases hst'
+        -- The restored row is TIME-WAIT, or closed when its saved deadline has passed.
+        have htw_st : c'.state = TcpLayerTier1.restoredTimeWaitState sv c.now :=
+          TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv
+            (htw_c hftw (env.reopen_saved hftw))
+        rw [htw_st] at hst'
+        unfold TcpLayerTier1.restoredTimeWaitState at hst'
+        split at hst' <;> cases hst'
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
         cases hop : c.opened with
@@ -1024,11 +1028,11 @@ theorem nonProcExtra_of_sr_run {M : Type}
               obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw (env.reopen_saved hftw)
               obtain rfl := ok_inj (hsy1.symm.trans hsy2)
               obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-              obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-              have htw_st : c'.state = .TimeWait := by
-                rw [ok_inj (hrtw.symm.trans restore)]
-                rfl
-              rw [htw_st] at hst'; cases hst'
+              have restored := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv hrtw
+              change c'.incarnation.state = .SynReceived at hst'
+              rw [restored] at hst'
+              unfold TcpLayerTier1.restoredTimeWaitState at hst'
+              split at hst' <;> cases hst'
             | false =>
               have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
               cases hop : c.opened with
@@ -1278,11 +1282,13 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       cases hftw : c.reopen.from_tw with
       | true =>
         obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-        obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-        have htw_st : c'.state = .TimeWait := by
-          rw [ok_inj ((htw_c hftw (env.reopen_saved hftw)).symm.trans restore)]
-          rfl
-        rw [htw_st] at hst'; cases hst'
+        -- The restored row is TIME-WAIT, or closed when its saved deadline has passed.
+        have htw_st : c'.state = TcpLayerTier1.restoredTimeWaitState sv c.now :=
+          TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv
+            (htw_c hftw (env.reopen_saved hftw))
+        rw [htw_st] at hst'
+        unfold TcpLayerTier1.restoredTimeWaitState at hst'
+        split at hst' <;> cases hst'
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
         cases hop : c.opened with
@@ -1351,11 +1357,11 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw (env.reopen_saved hftw)
       obtain rfl := ok_inj (hrow_run.symm.trans hsy2)
       obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-      obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-      have htw_st : c'.state = .TimeWait := by
-        rw [ok_inj (hrtw.symm.trans restore)]
-        rfl
-      rw [htw_st] at hst'; cases hst'
+      have restored := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv hrtw
+      change c'.incarnation.state = .SynReceived at hst'
+      rw [restored] at hst'
+      unfold TcpLayerTier1.restoredTimeWaitState at hst'
+      split at hst' <;> cases hst'
     | false =>
       have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
       cases hop : c.opened with
@@ -1925,7 +1931,7 @@ theorem synRecv_nonProcess_step_plus
       hfw0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl hle rfl rfl rfl hts_sync' hece_sync'
   have H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,

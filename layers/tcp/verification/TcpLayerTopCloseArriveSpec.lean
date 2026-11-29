@@ -2470,6 +2470,7 @@ theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
     (can : canReopenTw c seg = true)
     (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d)
     (state : d.incarnation.state = .SynReceived)
+    (live : TcpLayerTier1.restoredTimeWaitState c.incarnation d.now = .TimeWait)
     (empty : d.incarnation.agreed.send_mss = 0#u64) :
     ∃ mask, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = (do
       let reply ← arrive.reset_for seg
@@ -2486,7 +2487,8 @@ theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
     deferred⟩
   rw [arrive_open_with_reopen_spec iR iM eR eM c decoded seg bytes ends ce now can,
     run, bind_ok, ite_eq_left empty]
-  have reset : arrive.Conn.reset iR iM eR eM d = arrive.Conn.restore_time_wait iR iM eR eM d := by
+  have reset : arrive.Conn.reset iR iM eR eM d =
+      arrive.Conn.restore_time_wait_at iR iM eR eM d d.now := by
     unfold arrive.Conn.reset
     rw [state]
     simp only [bind_ok, uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, saved,
@@ -2494,7 +2496,10 @@ theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
     have same : ({ d with incarnation.state := .SynReceived } : conn.Conn B E) = d := by
       rw [← state]
     rw [same]
-  rw [reset, restored, bind_ok]
+  obtain ⟨after, checked, keeps⟩ :=
+    TcpLayerTopTimersTickRto.restore_time_wait_at_spec iR iM eR eM d _ d.now c.incarnation saved restored
+  rw [keeps live] at checked
+  rw [reset, checked, bind_ok]
 
 /-- Reopening saves the previous incarnation and retains its actual RTT estimator. -/
 theorem reopen_saved_rtt
