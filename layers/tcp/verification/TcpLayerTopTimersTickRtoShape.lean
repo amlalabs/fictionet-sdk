@@ -129,14 +129,14 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
         ∃ flight : U64, flight.val = row.send.max.val - row.send.una.val ∧
           congestion.cubic_timeout row.congestion row.cc.cubic flight row.send.max
             (row.send.una < row.send_cold.timer_resent_end) = ok (after, cubicAfter))) :
-    CongestionBackoff row after := by
+    CongestionBackoff row after ∧ after.repair = row.congestion.repair := by
   unfold CongestionBackoff
   dsimp only at zero openWindow ⊢
   set zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   cases window : zwp with
   | true =>
     obtain ⟨fields, recover⟩ := zero window
-    refine ⟨?_, ?_, recover, ?_, ?_, ?_, fun impossible => by cases impossible⟩
+    refine ⟨⟨?_, ?_, recover, ?_, ?_, ?_, fun impossible => by cases impossible⟩, by rw [fields]⟩
     · rw [fields]
     · rw [fields]
     · change after.recovery = .None
@@ -150,12 +150,12 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
     cases algorithm : row.settings.algorithm with
     | Reno =>
       obtain ⟨flight, size, run⟩ := reno algorithm
-      obtain ⟨next, actual, cwnd, smss, dup, state, recover, threshold, round, _⟩ :=
+      obtain ⟨next, actual, cwnd, smss, dup, state, recover, threshold, ⟨round, repair⟩⟩ :=
         TcpLayerTopTimersTickRto.congestion_timeout_spec row.congestion flight row.send.max
           (row.send.una < row.send_cold.timer_resent_end) mss
       have eq : after = next := ok_inj (run.symm.trans actual)
       subst after
-      refine ⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩
+      refine ⟨⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩, repair⟩
       · change next.recovery = .Timeout
         exact state
       · intro impossible
@@ -163,12 +163,12 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
       · simpa [size, lossThresholdFor, lossThreshold] using threshold
     | Cubic =>
       obtain ⟨flight, size, run⟩ := cubic algorithm
-      obtain ⟨next, nextCubic, actual, cwnd, smss, dup, state, recover, threshold, round, _⟩ :=
+      obtain ⟨next, nextCubic, actual, cwnd, smss, dup, state, recover, threshold, ⟨round, repair⟩⟩ :=
         TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec row.congestion row.cc.cubic flight
           row.send.max (row.send.una < row.send_cold.timer_resent_end) mss
       have eq : after = next := (Prod.mk.inj (ok_inj (run.symm.trans actual))).1
       subst after
-      refine ⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩
+      refine ⟨⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩, repair⟩
       · change next.recovery = .Timeout
         exact state
       · intro impossible
@@ -435,7 +435,7 @@ theorem tick_rto_shape_with_estimate
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   have ecnSame : rowI.agreed = row.agreed := (idleKept_more hk).2.1
-  have cwndAfter : CongestionBackoff row cg := by
+  obtain ⟨cwndAfter, repairAfter⟩ : CongestionBackoff row cg ∧ cg.repair = rowI.congestion.repair := by
     have values := congestion_backoff_values rowI cg cb (by rw [f19]; exact a26.1)
       (fun zwp => ⟨(zeroWindow zwp).1, (zeroWindow zwp).2.1⟩)
       (fun zwp =>
@@ -446,7 +446,8 @@ theorem tick_rto_shape_with_estimate
           obtain ⟨flight, _, size, run⟩ := (openWindow zwp).2.2.2 algo
           exact ⟨flight, size, run⟩⟩)
     unfold CongestionBackoff at values ⊢
-    simpa only [f10, f19, settings, (idleKept_more hk).2.2.2.1] using values
+    refine ⟨?_, values.2⟩
+    simpa only [f10, f19, settings, (idleKept_more hk).2.2.2.1] using values.1
   have congestionWf : CongestionWf cg cb := by
     obtain ⟨mss, _, recover, _⟩ := cwndAfter
     refine ⟨by rw [mss]; exact a26.1, ?_, ?_⟩ <;> rw [recover] <;> omega
@@ -609,8 +610,11 @@ theorem tick_rto_shape_with_estimate
         · simpa only [hrow1, rtoEq, afterRto] using wakeEq
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
-      cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer] <;>
-        exact False.elim (outside (by decide))
+      cases part
+      case repair => exact repairAfter
+      all_goals first
+        | exact False.elim (outside (by decide))
+        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
     · have oldAdvice : ¬ RtoR1Due row now := fun old => advice (sameAdvice.mpr old)
       unfold RtoR1Due at advice
       dsimp only at advice
@@ -641,7 +645,11 @@ theorem tick_rto_shape_with_estimate
           congrArg (·.first_handoff) f7⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
-      cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer] <;> exact False.elim (outside (by decide))
+      cases part
+      case repair => exact repairAfter
+      all_goals first
+        | exact False.elim (outside (by decide))
+        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
   obtain ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed,
     ackCause, next, aliveAfter, ecn, cwnd, loss, host, ready, ackHandled, frame⟩ := after
   exact ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed, ackCause, next,

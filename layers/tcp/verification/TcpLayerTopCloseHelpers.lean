@@ -562,6 +562,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   agreed_sync := h.agreed_sync
   agreed_scaling_sync := h.agreed_scaling_sync
   agreed_sack_sync := h.agreed_sack_sync
+  repair_sack_sync := h.repair_sack_sync
   our_syns_ws := h.our_syns_ws
   rx_ack_window_sync := h.rx_ack_window_sync
   rx_urgent_sync := h.rx_urgent_sync
@@ -655,6 +656,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   agreed_sync := h.agreed_sync
   agreed_scaling_sync := h.agreed_scaling_sync
   agreed_sack_sync := h.agreed_sack_sync
+  repair_sack_sync := h.repair_sack_sync
   our_syns_ws := h.our_syns_ws
   rx_ack_window_sync := h.rx_ack_window_sync
   rx_urgent_sync := h.rx_urgent_sync

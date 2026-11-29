@@ -25,6 +25,7 @@ import TcpLayerTopTimersEmitSent
 import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopTimersFinished
 import TcpLayerTopPhases
+import TcpLayerTopTimersRowEmitResidual
 
 /-! # Phase 4: `RowsInvPlus` & `TcpTopInvPlus` Preservation (`TcpLayerTopRowsInvPlusPrepare`)
 
@@ -4262,7 +4263,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
     (hseated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
-      row.send.max ≠ row.send.iss) :
+      row.send.max ≠ row.send.iss)
+    (planFlags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s.built.plan)
+    (planSpan : TcpLayerSegmentFin.PlanTextSpan row s.built.plan) :
     let r := tcpHostForm config.receive_bytes key
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopInvPlus mem laws config key s'' (l ++ es) h ∧
@@ -4293,6 +4296,19 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     obtain ⟨_, issUna, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, lastInc, hm0, _⟩ := hft0 four
     obtain ⟨pre, hcs_nm⟩ := List.getLast?_eq_some_iff.mp lastInc
+    -- Our FIN acknowledged (FIN-WAIT-2): the prepared plan carries no text, SYN or FIN at
+    -- SND.UNA, so no hand-off was armed.
+    have finUnacked : row.state ≠ .FinWait2 := by
+      intro hfw2
+      obtain ⟨_, hlen0, at', hsent, hlt⟩ :=
+        TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hm0 hfw2
+      have hne := TcpLayerTopDataGeneralGoTakesText.takesText_una_ne_iss hRows hslot
+        (Or.inr (Or.inr hfw2)) (by rw [hfw2]; intro h; cases h)
+      have unaNext : row.send.una.val ≤ row.send.next.val := (hft0 four).2.2.1
+      have noArm := TcpLayerTopTimersRowEmitResidual.finAcked_cannot_arm planFlags planSpan
+        hsent hlt hlen0 unaNext hne
+      rw [noArm] at canArm
+      cases canArm
     have hRec0 := (hRec at_ row hslot).last inc lastInc
     have fresh : deferredRtoOrigin inc.agreed (entries inc.log) = none :=
       (hRec0.1.handoff_sync four unaMax).2 freshHo
@@ -4605,7 +4621,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             cases hfh0
           · refine TcpLayerTopRowRecovery.DeferredOriginRowInv.lowerDeferred (row := row)
               (rto := armRto) old.syn_prefix_sync
-              ⟨hlive, fun hli => by rw [hli] at four; exact four, notTw⟩
+              ⟨hlive, fun hli => by rw [hli] at four; exact four, notTw⟩ finUnacked
               hmarked_state hmarked_send unaMax m_fh
               (by dsimp only [marked, deferRow]; rw [hshape])
               (by dsimp only [marked, deferRow]; rw [hshape]; exact armDeadline dl disarmed hdl)
@@ -4908,7 +4924,17 @@ theorem timerRowDeferred_plus
   intro m r
   obtain ⟨hdef_at, row, hslot, hlive, hclk_le, hseat⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts H.toRel prep selected
-  exact deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at hseat
+  -- The stored plan is the planner's for this row, as at emit (`prepare_row_origin_spec`).
+  have planFlags := TcpLayerTopTimersRowEmitResidual.prepare_row_flag_facts laws now hd at_ row
+    prep selected hslot
+  obtain ⟨row1, hslot1, -, -, hspan1, -⟩ :=
+    TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ H.toRel prep selected H'.toRel
+  have hrow : row1 = row := by
+    obtain ⟨_, _, _, h1⟩ := hslot1
+    obtain ⟨_, _, _, h2⟩ := hslot
+    exact Option.some.inj (ok_inj (h1.symm.trans h2))
+  rw [hrow] at hspan1
+  exact deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at hseat planFlags hspan1
 
 end RowDeferredPlus
 
@@ -6095,6 +6121,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
                 exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt branch.2.2.2.2.1)
               flight_no_handoff := fun _ => hfh
               non_live_no_handoff := fun _ => hfh
+              fin_acked_no_handoff := fun _ => hfh
               syn_prefix_sync := by
                 rw [hafter_ag, hafter_ent_assoc]
                 exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet _ _ tail htail_quiet
@@ -7125,6 +7152,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
                 old.unheld_deferred h1 h2 h3 huna_max0 h5 h6
               flight_no_handoff := fun _ => hNoHandoff
               non_live_no_handoff := fun _ => hNoHandoff
+              fin_acked_no_handoff := fun _ => hNoHandoff
               syn_prefix_sync := old.syn_prefix_sync
               idle_probe_sync := fun _ _ held => nomatch held.symm.trans hNoHandoff }
         una_since_far := fun _ hcase _ => by

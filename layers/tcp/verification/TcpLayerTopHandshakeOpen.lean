@@ -1919,6 +1919,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         syn_recv_listen_carried := fun h => by rw [hr'_st] at h; cases h
         agreed_scaling_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         agreed_sack_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        repair_sack_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         live_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         state_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         fin_called_iff := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -2918,6 +2919,9 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         syn_recv_listen_carried := fun h => by rw [hr'_st] at h; cases h
         agreed_scaling_sync := fun _ hns => False.elim (hns hr'_st)
         agreed_sack_sync := fun _ hns => False.elim (hns hr'_st)
+        repair_sack_sync := fun _ repair => by
+          rw [open_active_repair_partial _ _ _ _ (bufLaw laws) href hoa] at repair
+          cases repair
         live_sync := fun _ => ⟨by rw [hinc_log]; rfl, fun _ => rfl⟩
         state_sync := fun _ => by rw [hinc_proto, hr'_st]; exact ⟨rfl, rfl, rfl, rfl⟩
         fin_called_iff := fun _ => by rw [hinc_log]; simp [Entry.closeCall, hr'_sfin]

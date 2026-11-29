@@ -779,6 +779,7 @@ theorem restore_same {B E : Type}
   case tos => exact congrArg conn.Settings.tos eSettings
   case hopLimit => exact congrArg conn.Settings.hop_limit eSettings
   case congestion => exact pres.congestion
+  case repair => exact congrArg congestion.Congestion.repair pres.congestion
   case timersAck =>
     show conn.Timers.NONE.ack = row.timers.ack
     rw [ack0]; unfold conn.Timers.NONE; rfl
