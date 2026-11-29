@@ -138,6 +138,28 @@ theorem ack_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
 
 #print axioms ack_keeps
 
+/-- **The ACK stage keeps SMSS** (`arrive_ack_with_probe_answer_spec`: `open_ack`,
+`duplicate`, `enter_sack_recovery`, `handle_ece` write cwnd, ssthresh and the
+recovery state, never `mss`). -/
+theorem ack_mss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
+    c2.congestion.mss = c.congestion.mss := by
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  exact (TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight hgo).2.2
+
+#print axioms ack_mss
+
 /-- `heard` with the idle machinery on clears the keep-alive count (RFC 1122
 section 4.2.3.6); with it off `heard` keeps the row. -/
 private theorem heard_probes {c2 c3 : conn.Conn B E}
