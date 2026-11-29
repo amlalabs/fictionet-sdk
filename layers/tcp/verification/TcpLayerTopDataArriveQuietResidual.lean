@@ -2626,7 +2626,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hnoadv oldSynAcked rfl rfl rfl hestL1
           hrb.ecn_off_quiet (fun ack h => hquietc ack ⟨h.1, h.2.1, h.2.2.1⟩) (fun cut => (hncut cut).elim)
-          hrecKept
+          hrecKept (hrec.2.1.cwnd_le_largest hft).1
       have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
