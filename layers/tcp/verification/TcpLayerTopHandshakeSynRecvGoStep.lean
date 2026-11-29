@@ -736,7 +736,7 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
       ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
         hout.carried, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
         hout.not_listen, hout.now_le, hout.deferred, hout.reports_none, hout.reports_some,
-        hout.advice, hout.ok⟩⟩
+        hout.advice, hout.ok, hout.burst⟩⟩
 
 #print axioms synRecvGoStep_of
 
