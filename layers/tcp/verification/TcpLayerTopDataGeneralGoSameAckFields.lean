@@ -223,7 +223,7 @@ theorem go_slice_ecn_tail
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
   have h6st : c6.state = .Established := by rw [heq]; exact h5st
   have v6 : c6.agreed = c5.agreed ∧ c6.ecn = c5.ecn := by rw [heq]; exact ⟨rfl, rfl⟩
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   exact ⟨v6.1.trans v5.1, v6.2.trans v5.2, hnext, ⟨hge, hcap, e6⟩, keptOwed⟩
 
 #print axioms go_slice_ecn_tail

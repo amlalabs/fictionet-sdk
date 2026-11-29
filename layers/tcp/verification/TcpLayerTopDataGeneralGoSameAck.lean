@@ -69,7 +69,7 @@ theorem same_ack_retransmit_tail {B E : Type}
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-  obtain ⟨ack, step, actual, selected, _, outside, inside, _, _, _, _, _, same, _⟩ :=
+  obtain ⟨ack, step, actual, selected, lift, outside, inside, _, _, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -91,10 +91,9 @@ theorem same_ack_retransmit_tail {B E : Type}
     rw [kept] at moved
     rw [moved] at advancing
     exact Nat.lt_irrefl _ advancing
-  have notFinWait : c.state ≠ .FinWait1 := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
-  have notClosing : c.state ≠ .Closing := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
-  have notLast : c.state ≠ .LastAck := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
-  obtain ⟨_, _, _, timer, _⟩ := same notFinWait notClosing notLast range notAdvancing
+  obtain ⟨_, _, _, timer, _⟩ :=
+    (TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 lift range
+      notAdvancing).1
   rw [sameTimer]
   exact timer
 
@@ -365,7 +364,7 @@ theorem arrive_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
     (hst' : c'.state = c.state) :
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 :=
-  arrive_text_unack_open iR iM eR eM (Or.inl hst) noKept hfinF h (by rw [hst']; first | (intro hh; cases hh) | (rcases hst with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+  arrive_text_unack_open iR iM eR eM hst noKept hfinF h (by rw [hst']; rcases hst with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
 
 #print axioms arrive_text_unack
 
@@ -464,25 +463,26 @@ theorem go_slice_unack {B E : Type}
         hwf hruns' hroom hle hedge hrfin
         (and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn')
         (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) hfin') hbytes hgeometry hc6
-    have h6st : c6.state = .Established := by rw [heq]; exact h5st
-    obtain ⟨u, -, rfl⟩ := hopen (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+    have h6st : c6.state = c.state := by rw [heq]; exact h5st
+    obtain ⟨u, -, rfl⟩ := hopen (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
     show c6.recv.unacknowledged.val ≤ _
     rw [← h5recv]
     exact unack kept
-  · have hst' : c'.state = .Established :=
+  · have hst' : c'.state = c.state :=
       (go_slice_arm lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hkf1
         hrfin (Or.inl kept) hfin hverd hbytes).1
     by_cases hcl : c6.state = .Closed
-    · rw [hclosed hcl, hcl] at hst'; cases hst'
+    · rw [hclosed hcl, hcl] at hst'
+      exact absurd hst'.symm (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest)
     · obtain ⟨u, -, rfl⟩ := hopen hcl
-      have h6st : c6.state = .Established := hst'
+      have h6st : c6.state = c.state := hst'
       have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
         change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
         rw [h5recv, stageFin]
         exact kept
       show c6.recv.unacknowledged.val ≤ _
       rw [← h5recv]
-      exact arrive_text_unack iR iM eR eM (by rw [h5st]; exact hest) noKept hfin' hc6 h6st
+      exact arrive_text_unack iR iM eR eM (by rw [h5st]; exact hest) noKept hfin' hc6 (h6st.trans h5st.symm)
 
 #print axioms go_slice_unack
 

@@ -1040,7 +1040,7 @@ theorem est_tail_alive_fields {B E : Type}
     rw [shape]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, idle6, rt, rfl, rfl, rfl⟩
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
     ((v34.trans v45).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

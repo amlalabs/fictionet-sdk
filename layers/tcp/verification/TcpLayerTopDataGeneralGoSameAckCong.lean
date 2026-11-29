@@ -194,7 +194,7 @@ theorem go_slice_cold_kept {B E : Type}
   have v6 : view c6 = view c5 := by
     dsimp only [view]
     rw [heq]
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have v7 : view { c6 with owes := c6.owes || tailOwes c6 u } = view c6 := rfl
   have retained : view { c6 with owes := c6.owes || tailOwes c6 u } = view c2 := by
     rw [v7, v6, v5, v4, v3]

@@ -524,8 +524,10 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     have h1 := env.iss_le_una
     rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with hlt | hge
     · exact hlt
-    · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-      rcases hest with e | e | e <;> rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [e] at h0 <;> cases h0
+    · by_cases he : c.state = .Established
+      · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
+        rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0
+      · exact absurd (hkf1.iss_lt_una he) (by omega)
   -- The host's times are at most the call's clock.
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
@@ -661,11 +663,11 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, htail⟩ := hread
-  have hst6 : c6.state = .Established := by rw [hpost.1]; exact hk.2.2.2.1
-  obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; first | (intro h; cases h) | (rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h))
+  have hst6 : c6.state = c.state := by rw [hpost.1]; exact hk.2.2.2.1
+  obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
   have gen : c'.generation = c.generation := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.1
   have ends : c'.ends = c.ends := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.1
-  have state : c'.state = .Established := by rw [hfinal]; exact hst6
+  have state : c'.state = c.state := by rw [hfinal]; exact hst6
   have clk : c'.now = c.now := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.1
   have adv : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
     rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.2.2.2.1
