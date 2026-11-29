@@ -182,11 +182,18 @@ fn initramfs(config: &VmConfig, release: &str) -> io::Result<Vec<u8>> {
 fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
     let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
     let mac = GUEST_MAC.map(|b| format!("{b:02x}")).join(":");
+    // KVM when the host has it; otherwise QEMU's software emulation (TCG),
+    // for build servers without hardware virtualization.
+    let (machine, cpu) = if Path::new("/dev/kvm").exists() {
+        ("q35,accel=kvm", "host")
+    } else {
+        ("q35,accel=tcg", "max")
+    };
     let mut args: Vec<String> = [
         "-machine",
-        "q35,accel=kvm",
+        machine,
         "-cpu",
-        "host",
+        cpu,
         "-m",
         "512",
         "-smp",

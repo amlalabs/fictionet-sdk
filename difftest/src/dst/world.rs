@@ -206,6 +206,9 @@ pub struct Outcome {
     pub busy_poll_at: Option<i64>,
     /// Whether the limit came first.
     pub timed_out: bool,
+    /// A connection that sent more than [`FRAME_CAP`] frames; the run
+    /// stopped there.
+    pub flood: Option<Flood>,
     /// Scenario time at the end (µs).
     pub elapsed: i64,
     /// MTU changes, by time.
@@ -214,6 +217,51 @@ pub struct Outcome {
     pub outages: Vec<(i64, i64)>,
     /// Whether the peer runs in real time (Linux).
     pub real_time: bool,
+}
+
+/// Frames one connection may send (both ends together) in one run.
+///
+/// The largest scenario moves about 5 MB through 64-octet buffers, some 80,000
+/// data segments; past this many frames the connection is in a loop (two
+/// ends answering each other's segments), and the run stops before its
+/// frame log exhausts memory.
+pub const FRAME_CAP: u64 = 1_000_000;
+
+/// A connection that reached [`FRAME_CAP`].
+#[derive(Debug, Clone, Copy)]
+pub struct Flood {
+    /// The connection.
+    pub conn: usize,
+    /// When it reached the cap (µs).
+    pub at: i64,
+    /// Frames the stack under test sent on it.
+    pub subject: u64,
+    /// Frames the peer sent on it.
+    pub peer: u64,
+}
+
+/// Counts a sent TCP frame against its connection; the connection's index
+/// once it reaches [`FRAME_CAP`].
+fn count_frame(
+    counts: &mut [(u64, u64)],
+    scenario: &Scenario,
+    direction: Direction,
+    frame: &[u8],
+) -> Option<usize> {
+    let (sport, dport, _) = tcp_ports(frame)?;
+    let port = if direction == Direction::Out {
+        sport
+    } else {
+        dport
+    };
+    let i = scenario.conns.iter().position(|c| c.subject_port == port)?;
+    let c = &mut counts[i];
+    if direction == Direction::Out {
+        c.0 += 1;
+    } else {
+        c.1 += 1;
+    }
+    (c.0 + c.1 >= FRAME_CAP).then_some(i)
 }
 
 /// The other end.
@@ -1249,7 +1297,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         order: 0,
         queues: [Vec::new(), Vec::new()],
         outages: Vec::new(),
-        mtu: 1500,
+        mtu: usize::from(scenario.mtu),
         strips: scenario
             .conns
             .iter()
@@ -1281,6 +1329,9 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         .map(|c| !matches!(c.open, Open::SubjectListens | Open::Simultaneous))
         .collect();
     let mut events_done = vec![false; scenario.events.len()];
+    // Frames sent per connection: (stack under test, peer).
+    let mut frame_counts = vec![(0_u64, 0_u64); scenario.conns.len()];
+    let mut flooded: Option<usize> = None;
     let mut pending_udp: Vec<(i64, usize, Vec<u8>, bool)> = Vec::new();
     let clock = Instant::now();
     let mut now: i64 = 0;
@@ -1360,6 +1411,9 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         let mut sent = Vec::new();
         peer.advance(now, &mut sent);
         for frame in sent {
+            if let Some(i) = count_frame(&mut frame_counts, scenario, Direction::In, &frame) {
+                flooded.get_or_insert(i);
+            }
             log(&mut out, now, Direction::In, true, &frame);
             let lost = link.send(Direction::In, now, frame);
             mark(&mut out, lost);
@@ -1380,6 +1434,9 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         subject.poll(now, &mut sent);
         let quiet = sent.is_empty();
         for frame in sent {
+            if let Some(i) = count_frame(&mut frame_counts, scenario, Direction::Out, &frame) {
+                flooded.get_or_insert(i);
+            }
             log(&mut out, now, Direction::Out, true, &frame);
             let lost = link.send(Direction::Out, now, frame);
             mark(&mut out, lost);
@@ -1416,6 +1473,16 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             ended_at = Some(now);
         }
         if ended_at.is_some_and(|t| now - t >= 300_000) {
+            break;
+        }
+        if let Some(conn) = flooded {
+            let (subject, peer) = frame_counts[conn];
+            out.flood = Some(Flood {
+                conn,
+                at: now,
+                subject,
+                peer,
+            });
             break;
         }
         if now >= scenario.limit {

@@ -585,7 +585,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
     let after_mtu = |at: i64| {
         out.mtu_changes
             .iter()
-            .any(|(t, m)| *t <= at + 1_000_000 && *m < 1500)
+            .any(|(t, m)| *t <= at + 1_000_000 && *m < s.mtu)
     };
     for (i, item) in s.udp.iter().enumerate() {
         let u = &out.udp[i];
@@ -711,7 +711,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
             }
             Udp::Outbound { open, size, v6 } => {
                 let refused = u.refused.is_some();
-                let fits = size + 8 + if v6 { 40 } else { 20 } <= 1500;
+                let fits = size + 8 + if v6 { 40 } else { 20 } <= usize::from(s.mtu);
                 // Beyond 1500 octets in-process receivers need not
                 // reassemble (RFC 1122 3.3.2 EMTU_R, RFC 8200 5); Linux does.
                 let reassembled = fits || out.real_time;
@@ -915,8 +915,29 @@ fn renege_rule(out: &Outcome, j: &mut Judged) -> Vec<Direction> {
     found
 }
 
+/// A connection that reached the frame cap. The run stopped there, so it is
+/// the run's only finding: the other rules would judge a cut run.
+fn flood_rule(out: &Outcome) -> Option<Finding> {
+    let f = out.flood?;
+    Some(finding(
+        "frame-flood",
+        "the harness's rule: a connection sending past world::FRAME_CAP frames is in a loop",
+        Level::Must,
+        Who::Either,
+        format!("conn {}", f.conn),
+        format!(
+            "at {} us: {} frames on this connection ({} from the stack under test, {} from the peer); the run stopped",
+            f.at,
+            f.subject + f.peer,
+            f.subject,
+            f.peer
+        ),
+    ))
+}
+
 /// Judges one run.
 #[must_use]
+#[allow(clippy::too_many_lines, reason = "every rule of a run, in order")]
 pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     let mut j = Judged::default();
     if out.subject.is_empty() && !s.conns.is_empty() {
@@ -928,6 +949,10 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
             "run".into(),
             format!("{:?}", out.peer_error.first()),
         ));
+        return j;
+    }
+    if let Some(f) = flood_rule(out) {
+        j.findings.push(f);
         return j;
     }
     tcp_checks(s, out, &mut j);

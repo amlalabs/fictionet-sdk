@@ -1,0 +1,168 @@
+//! Failing-first tests for the native findings of the DST campaign of
+//! 2026-11-28 (plans/dst-campaign-20261128.md). Each test names its seed.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_layer_tcp::{
+    ACK, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, PSH, RESETS, Run, State, Syns,
+    Tcp, acceptable, layout, runs_for, wire,
+};
+use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
+
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+fn made(connections: usize, bytes: usize, seed: u32) -> Host {
+    let config = Config {
+        connections,
+        receive_bytes: bytes,
+        send_bytes: bytes,
+        runs: runs_for(bytes),
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let arenas = Arenas {
+        rows,
+        owed: vec![NO_RESET; need.owed],
+    };
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+}
+
+const A: u32 = 0x0a00_0001;
+const B: u32 = 0x0a00_0002;
+const A_TO_B: Network = Network::V4 {
+    source: A,
+    destination: B,
+};
+const B_TO_A: Network = Network::V4 {
+    source: B,
+    destination: A,
+};
+
+fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
+    let mut out = vec![0u8; 70000];
+    let mut count = 0;
+    loop {
+        let mut moved = false;
+        while let Some(w) = a.pull(&mut out, now) {
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
+            moved = true;
+            count += 1;
+        }
+        while let Some(w) = b.pull(&mut out, now) {
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
+            moved = true;
+            count += 1;
+        }
+        if !moved || count > 10_000 {
+            return count;
+        }
+    }
+}
+
+/// `a` connects to `b` (port 80); `b` has a receive buffer of `b_bytes`.
+fn pair(b_bytes: usize) -> (Host, Host) {
+    let mut a = made(1, 65536, 1000);
+    let mut b = made(1, b_bytes, 900_000);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    settle(&mut a, &mut b, 1);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    (a, b)
+}
+
+fn seg_bytes(net: &Network, out: &Outgoing, payload: &[u8]) -> Vec<u8> {
+    let header = segment::encode(net, out, payload).expect("fits");
+    let mut v = header.bytes[..header.len as usize].to_vec();
+    v.extend_from_slice(payload);
+    v
+}
+
+fn outgoing(seq: u32, ack: u32, flags: u8, window: u16) -> Outgoing {
+    Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: seq,
+        acknowledgment: ack,
+        flags,
+        window,
+        urgent: 0,
+        options: Summary::absent(),
+    }
+}
+
+/// Seed 2002615 (`DST_PROFILE=stress`, ours>smol, "ack-delay ... only after
+/// 13000 ms"): a segment that begins below RCV.NXT and ends past
+/// RCV.NXT + RCV.WND occupies the whole receive window, yet the
+/// acceptability test (arrive.rs `acceptable`) takes it as unacceptable,
+/// because it checks only whether the first or the last octet lies inside
+/// the window. RFC 9293 3.10.7.4 processes "the idealized segment that
+/// begins at RCV.NXT and does not exceed the window", trimming what lies
+/// outside; Linux (`tcp_sequence`: `!before(end_seq, rcv_wup) &&
+/// !after(seq, rcv_nxt + window)`) accepts it and keeps the new part.
+#[test]
+fn a_segment_spanning_the_whole_window_is_acceptable() {
+    let next = 1_000_000;
+    let window = 69;
+    // Begins 69 octets below RCV.NXT, 199 octets long: past the right edge.
+    assert!(
+        acceptable(next, window, (next - 69) as u32, 199),
+        "a segment covering RCV.NXT .. RCV.NXT + RCV.WND is judged unacceptable"
+    );
+}
+
+/// The same, end to end: the window's worth of new text in such a segment
+/// is kept and acknowledged at once, not dropped (which costs the sender a
+/// retransmission timeout per segment, 13 s in the seed).
+#[test]
+fn the_new_text_of_a_segment_spanning_the_window_is_kept() {
+    let (mut a, mut b) = pair(1024);
+    let _ = a.rows[0].send(&[1; 100]);
+    settle(&mut a, &mut b, 10);
+    assert_eq!(b.rows[0].receive_queue(), 100);
+    let r = &b.rows[0];
+    let next = r.incarnation.recv.next;
+    let window = r.receive_window();
+    assert!(window > 0, "b still has room");
+    // Starts 100 octets below RCV.NXT (the text b has), ends 200 past the
+    // right edge.
+    let len = 100 + window as usize + 200;
+    let seg = outgoing(
+        wire(next).wrapping_sub(100),
+        wire(r.incarnation.send.next),
+        ACK | PSH,
+        65535,
+    );
+    let bytes = seg_bytes(&A_TO_B, &seg, &vec![1; len]);
+    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 20);
+    assert_eq!(
+        b.rows[0].incarnation.recv.next,
+        next + window,
+        "the octets RCV.NXT .. RCV.NXT + RCV.WND of the segment were not taken"
+    );
+}
