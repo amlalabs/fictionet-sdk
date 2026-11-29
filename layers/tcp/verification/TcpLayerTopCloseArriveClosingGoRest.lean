@@ -777,7 +777,7 @@ private theorem cubic_bounds_close_reaction (a : Agreed) (base es : List (Entry 
       have limit : (es.filter Entry.isCongestion).length ≤ 1 := by
         simpa only [List.filter_cons, record, Bool.false_eq_true, ↓reduceIte] using single
       rw [ih (base ++ [e]) previous after tailKind limit]
-      exact TcpLayerTopCubicSync.cubicCaBounds_snoc_quiet _ _ e (quiet kind).1 noRecord (quiet kind).2
+      exact TcpLayerTopInv.cubicCaBounds_snoc_quiet _ _ e (quiet kind).1 noRecord (quiet kind).2
 
 private theorem close_go_received_sender (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}

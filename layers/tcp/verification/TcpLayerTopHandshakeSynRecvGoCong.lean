@@ -754,7 +754,7 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
   have s7State : self7.state = .Established ∨ self7.state = .FinWait1 := by
     rw [e7.2, e6.2, e5.2, s2State]; exact hst
   have e8 := after_ack_opened_cc hgo s7State
-  have keep : CcKeep self2 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8
+  have keep : CcKeep self2 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [keep.1]; exact s2Mss
   · rw [keep.1]; exact s2Rec
