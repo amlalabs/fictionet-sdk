@@ -273,7 +273,7 @@ theorem synRecv_go_rowPathCong
   have hpm := synRecv_go_path_mss state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin
     hverd hrfin hnoKept hbytes hgo hrun
   have cg := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native state wf hlo hwnd hruns
-    hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hnf hprev hui hmax1
+    hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hnf hprev hui hmax1
   have hv : TcpLayerTopRowPath.rowIpVersion c' = TcpLayerTopRowPath.rowIpVersion c := by
     unfold TcpLayerTopRowPath.rowIpVersion
     rw [k.ends]
