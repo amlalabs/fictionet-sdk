@@ -125,8 +125,8 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
       rcases he with (he | he) | he
       · cases rtt with
         | none => simp at he
-        | some r => exact Or.inr (Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩)
-      · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩)))
+        | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
+      · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
       · simp at he
 
 end TcpLayerTopHandshakeSynSentEstOut
