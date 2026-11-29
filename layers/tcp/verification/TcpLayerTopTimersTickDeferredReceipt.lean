@@ -3869,21 +3869,24 @@ theorem waitingBackoff_marker_covers {B E : Type} (row : conn.Conn B E)
   have hde := TcpLayerTier1.eceDataEnd_le_max row.send
   have hL : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   unfold TcpLayerTier1.waitingFirstReducedUntil
-  by_cases hu : row.send.una = row.send.iss
-  · have huv : row.send.una.val = row.send.iss.val := by rw [hu]
-    rw [if_pos (decide_eq_true hu)]
-    by_cases hmi : row.send.max = row.send.iss
-    · have hmv : row.send.max.val = row.send.iss.val := by rw [hmi]
-      rw [if_pos hmi, core.num.U64.saturating_add_val_eq]
-      have hmx : UScalar.max UScalarTy.U64 = 18446744073709551615 := rfl
+  split
+  · rename_i hs
+    have hu : row.send.una = row.send.iss := of_decide_eq_true hs
+    have huv : row.send.una.val = row.send.iss.val := by rw [hu]
+    split
+    · rename_i hmi
+      have hmv : row.send.max.val = row.send.iss.val := by rw [hmi]
+      rw [core.num.U64.saturating_add_val_eq]
+      have hmx : UScalar.max .U64 = 2 ^ 64 - 1 := by
+        rw [UScalar.max_def]; simp [UScalarTy.numBits]
       have h1 : (1#u64).val = 1 := rfl
       rw [hmx, h1]
       exact Nat.max_le.mpr ⟨by omega, by omega⟩
-    · have hne : row.send.max.val ≠ row.send.iss.val := fun h => hmi (UScalar.eq_of_val_eq h)
-      rw [if_neg hmi]
+    · rename_i hmi
+      have hne : row.send.max.val ≠ row.send.iss.val := fun h => hmi (UScalar.eq_of_val_eq h)
       exact Nat.max_le.mpr ⟨hde, by omega⟩
-  · have hne : row.send.una.val ≠ row.send.iss.val := fun h => hu (UScalar.eq_of_val_eq h)
-    rw [if_neg (fun h => hu (of_decide_eq_true h))]
+  · rename_i hs
+    have hne : row.send.una.val ≠ row.send.iss.val := fun h => hs (decide_eq_true (UScalar.eq_of_val_eq h))
     exact Nat.max_le.mpr ⟨hde, by omega⟩
 
 private theorem deferred_backoff_rmi
