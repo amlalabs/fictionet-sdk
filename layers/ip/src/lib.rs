@@ -431,8 +431,9 @@ pub struct Host<M: Memory> {
     pub groups6: M::Groups6,
     /// The IPv6 Path MTU entries, one per [`pmtu6_slot`] (RFC 8201 section
     /// 5.2) (cold tail).
-    pub pmtu6: M::PathMtu6,
+    pmtu6: M::PathMtu6,
     path_mtu_entries: (usize, usize),
+    learned_pmtu: (bool, bool),
     /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
@@ -521,6 +522,7 @@ impl<M: Memory> Host<M> {
             multicast_groups,
             pmtu6,
             path_mtu_entries,
+            learned_pmtu: (false, false),
             link_mtu6: 0,
             acquiring4: Acquiring::No,
             pmtu4,
@@ -571,15 +573,13 @@ impl<M: Memory> Host<M> {
 
     /// The IPv4 payload limit for this destination, bounded by the link.
     #[must_use]
-    #[cold]
-    #[inline(never)]
+    #[inline]
     pub fn payload_max4(&self, destination: u32) -> u32 {
         let link = self.payload_max.0;
-        let count = self.path_mtu_entries.0;
-        if count == 0 {
+        if !self.learned_pmtu.0 {
             return link;
         }
-        let path = self.pmtu4.as_ref()[(destination as usize) % count];
+        let path = self.pmtu4.as_ref()[(destination as usize) % self.path_mtu_entries.0];
         if path.mtu != 0 && path.destination == destination {
             let payload = u32::from(path.mtu).saturating_sub(v4::HEADER as u32);
             if payload < link { payload } else { link }
@@ -595,20 +595,26 @@ impl<M: Memory> Host<M> {
         let count = self.path_mtu_entries.0;
         if count != 0 && u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
             self.pmtu4.as_mut()[(destination as usize) % count] = PathMtu4 { destination, mtu };
+            self.learned_pmtu.0 = true;
         }
     }
 
     /// The longest payload of an IPv6 packet to `destination`: the link's
     /// (`payload_max.1`), or less when a Packet Too Big lowered the PMTU of
     /// its path ([`path_payload6`]).
-    #[cold]
-    #[inline(never)]
+    #[inline]
     #[must_use]
     pub fn payload_max6(&self, destination: u128) -> u32 {
-        path_payload6(self.pmtu6_entries(), self.payload_max.1, destination)
+        let link = self.payload_max.1;
+        if !self.learned_pmtu.1 {
+            return link;
+        }
+        path_payload6(self.pmtu6_entries(), link, destination)
     }
 
-    fn pmtu6_entries(&self) -> &[Pmtu6] {
+    /// The slots in the IPv6 path MTU cache.
+    #[must_use]
+    pub fn pmtu6_entries(&self) -> &[Pmtu6] {
         &self.pmtu6.as_ref()[..self.path_mtu_entries.1]
     }
 
@@ -637,6 +643,7 @@ impl<M: Memory> Host<M> {
             mtu: after,
             too_big_at: now,
         };
+        self.learned_pmtu.1 |= after != 0;
     }
 
     /// Drops the owed messages at the head of the queue that outgrew their
@@ -1652,6 +1659,7 @@ impl<M: Memory> Ip<M> {
         self.host.redirect4_set = false;
         self.host.redirect4_gw = 0;
         self.host.pmtu4.as_mut().fill(NO_PMTU4);
+        self.host.learned_pmtu.0 = false;
         self.host.payload_max = (
             payload_limits(self.host.config.mtu).0,
             payload_limits(self.host.mtu6()).1,
