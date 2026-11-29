@@ -1337,6 +1337,8 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
         (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hclk, hnow1]; omega)⟩),
       fun i row' inc idx rx hact hidx hneeds hno => ?_,
       fun i row' inc t0 hact heo => ?_,
+      fun i row' inc hact hlt => (hdue.unacked_retransmit_armed i row' inc ((hact_iff i row' inc).mp hact)
+        hlt).imp_right (fun h => h.imp_left (fun c => c.clock_mono clockLe)),
       fun i row' inc b hact hpw hpos => ?_,
       fun i row' inc hact hfq => ?_,
       fun i row' inc hact => hdue.fin_queued_ready i row' inc ((hact_iff i row' inc).mp hact),

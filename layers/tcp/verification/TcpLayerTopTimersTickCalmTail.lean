@@ -350,7 +350,9 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         · exact hd
       unacked_rto_armed := fun inc t0 ha ht0 =>
         ⟨(h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl) ht0).1, Or.inl hrd⟩
-      unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl)
+      unacked_retransmit_armed := fun inc ha hlt =>
+        (h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl) hlt).imp id
+          (fun h' => h'.imp id (fun h'' => h''.imp (fun c => ⟨c.1, hrd⟩) id))
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ => hrd
