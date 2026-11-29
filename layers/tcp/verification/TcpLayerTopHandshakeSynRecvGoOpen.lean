@@ -325,7 +325,7 @@ theorem synRecv_go_ecn_native
     have := hle0 hin1 hin2 (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  obtain ⟨echo, cut, quiet, holds, small, timer⟩ :=
+  obtain ⟨echo, cut, quiet, holds, small, timer, -⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
       (fun hs => (hs state).elim) sendRing board issCycle maxLimit congestion
       rttConfig rtt span recvLimit shift

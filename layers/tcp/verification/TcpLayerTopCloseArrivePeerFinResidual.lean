@@ -3537,7 +3537,7 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
       · by_cases h3 : c.state = .LastAck
         · exact absurd (hT'.2.2.1 h3).1 (by intro hh; cases hh)
         · exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.2.1
-  obtain ⟨w1, w2, w3, w4, w7, w6⟩ :=
+  obtain ⟨w1, w2, w3, w4, w7, w6, -⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
       env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
       env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2
@@ -3671,17 +3671,15 @@ def pinEntryRed (c c2 : conn.Conn Bf Rn) (sg : arrive.Seg) : Bool :=
   decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ||
     (ecnOn c && c2.ecn.cwr_owed && decide (c2.ecn.reduced_until = c.send.max))
 
-set_option warningAsError false in
-/-- **SCAFFOLD (sorry):** an advancing ACK that enters SACK loss recovery with ECN agreed leaves
-the ACK check's marker at SND.MAX: `enter_sack_recovery` writes `reduced_until := SND.MAX` under ECN
-(layers/tcp/src/arrive.rs ~866, CODEX 32c920bac7), after any `handle_ece` cut. The pieces are
-`TcpLayerTopDataGeneralGoAdvEcn` (`SackEntryMark`, the walk at ~830). -/
-theorem peerFin_entry_marker_max {l : List (CallsEv Msg)} {nm : Nat}
+/-- An advancing ACK that enters SACK loss recovery with ECN agreed leaves the ACK check's marker
+at SND.MAX: `enter_sack_recovery` writes `reduced_until := SND.MAX` under ECN
+(layers/tcp/src/arrive.rs ~866), after any `handle_ece` cut (`adv_ecn_walk`'s entry conjunct).
+`hsaved`: the saved loss flight in fast recovery (`est_adv_saved_loss_flight`). -/
+theorem peerFin_entry_marker_max
     {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64}
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -3689,9 +3687,42 @@ theorem peerFin_entry_marker_max {l : List (CallsEv Msg)} {nm : Nat}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
-    (hon : c.agreed.ecn = .On) :
+    (hon : c.agreed.ecn = .On)
+    (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821) :
     c2.ecn.reduced_until = c.send.max := by
-  sorry
+  have hntw : c.state ≠ .TimeWait := by
+    rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  obtain ⟨ack', step, actual, selected, liftAck, outside, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight
+  rw [hgo] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  rw [hlift] at liftAck
+  obtain rfl := TcpLayerArrive.ok_inj liftAck
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (outside (by omega)).1
+    cases h1
+  have hsum : c.congestion.recovery = .Fast → c.congestion.recover.val < ack.val →
+      ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := fun hF _ => by
+    have := env.max_lim; have := range.2; have := hsaved hF
+    have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
+    omega
+  obtain ⟨-, -, -, -, -, -, hmark⟩ :=
+    TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
+      env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
+      env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2
+  exact (hmark hent.1 hent.2 hon hsum).2.2.2.2
 
 /-- **`RowMatchesInc.ecn_sync` of the processed row on an advancing ACK that enters SACK loss
 recovery** (RFC 6675 section 5) past `SND.UNA = ISS`, generic over the open-data states as
@@ -3730,7 +3761,8 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
           TcpLayerTopDataProcBurst.optCwnd (pinEntryRed c c2 sg) t)))).rto ≤
         (c'.rtt.rto.val : Rat))
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
-    (hsyn' : c'.state ≠ .SynSent) :
+    (hsyn' : c'.state ≠ .SynSent)
+    (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821) :
     Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++
         (Entry.lossDetected t lost :: Entry.congestion t cv ::
@@ -3786,7 +3818,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     intro hon
     have hru2 : c'.ecn.reduced_until = c2.ecn.reduced_until := by
       rw [hecn']; exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg ce).2.1
-    rw [hru2, peerFin_entry_marker_max env hm hst hgo hlift hadv hent hon]
+    rw [hru2, peerFin_entry_marker_max env hst hgo hlift hadv hent hon hsaved]
     have hde := TcpLayerTier1.eceDataEnd_le_max c'.send
     have hmv : c'.send.max.val = c.send.max.val := by rw [hmax]
     have hi := peerFin_iss_lt_dataEnd env hm (hst.imp_right (Or.imp_right (Or.imp_right Or.inl)))
@@ -5703,6 +5735,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
           (by rw [hrecv2]; exact env.next_lim) hfromtw2)
         (fun hntw => (hntw_t hntw).1) (Or.inl hiu) rfl hcex rfl hlift hadv huna_rx hrb.ecn_off_quiet
         hrto0 hent (by rw [hcw_st]; intro h0; cases h0)
+        (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft hestL hF)
     · obtain ⟨hoc, hoe, hor⟩ := hpin hent
       have hes_eq : es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt none ++
           [Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
@@ -6911,6 +6944,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           env hmatch0 (Or.inr (Or.inr (Or.inr hcw))) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt
           hecn0 (fun _ => hrt_c2) (Or.inl hiu) rfl hcex0 rfl hlift hadv huna_rx hrb.ecn_off_quiet
           hrto0 hent (by rw [hcw_st]; intro h0; cases h0)
+          (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft hestL hF)
       · obtain ⟨hoc, hoe, hor⟩ := hpin hadv hent
         have hes_eq : es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt none ++
             [Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
@@ -8478,6 +8512,13 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             (by rw [hrecv2]; exact env.next_lim) hfromtw2)
           (fun hntw => (hntw_t hntw).1) (hsa.imp id fun hui => ⟨hcongNone hui, hready⟩) rfl hcex rfl
           hlift hadv huna_rx hrb.ecn_off_quiet hrto0 hent (by rcases hcl_tw with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1)
+          (fun hF => by
+            rcases hsa with hiu | hui
+            · have hss0 := hmatch0.snd_sync hft hiss_max
+              exact TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft
+                (by unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl) hF
+            · exact absurd hent.1 (peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift
+                hpos hlo1 hhi1 hadv).2.2.2.1)
       · obtain ⟨hoc, hoe, hor⟩ := hpin hadv hent
         have hes_eq : es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt none ++
             [Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
