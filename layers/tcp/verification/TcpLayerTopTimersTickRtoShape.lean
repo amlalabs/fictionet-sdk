@@ -240,7 +240,7 @@ def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
 /-- The parts a retransmission backoff can change, including its idle and
 delayed ACK work. The row clock can advance under `Part.Same`. -/
 def backoffChangedParts : List Part :=
-  [.keepAliveFrom, .ecnState, .retransState, .congestion, .sendColdLoss,
+  [.keepAliveFrom, .ecnState, .retransState, .congestion, .cubic, .sendColdLoss,
     .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck]
 
 /-- The fields `idle_due` keeps beyond `idleKept_fields`. -/
