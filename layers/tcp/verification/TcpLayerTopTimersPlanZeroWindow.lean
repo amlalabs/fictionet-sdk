@@ -331,7 +331,7 @@ theorem plan_resend_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
   simp only [uncurry_apply_pair] at h
   split at h
   · exact fun q hq => Or.inl (plan_lost_zero lwE h hlen hw q hq)
-  · exact plan_first_zero lwE h hlen hw
+  · exact plan_first_zero (iR := iR) (iM := iM) lwE h hlen hw
 
 theorem plan_limited_transmit_none {row : conn.Conn B E} {u : U64} {o : Option output.Plan}
     (h : output.Conn.plan_limited_transmit iR iM eR eM row u = ok o)

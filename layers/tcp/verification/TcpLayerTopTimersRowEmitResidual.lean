@@ -735,6 +735,15 @@ private theorem plan_resend_flag_facts {B E : Type}
         obtain rfl := Option.some.inj (ok_inj h)
         exact plan_again_flag_facts bR bM eR eM _ _ _ p0 hp0
   · unfold output.Conn.plan_first at h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain rfl := Option.some.inj (ok_inj h)
+      have hb0 : (arrive.ACK ||| arrive.PSH).val.testBit 0 = false := by decide
+      exact ⟨by decide, by decide, fun h0 => absurd h0 (by rw [hb0]; decide),
+        fun h0 => absurd h0 (by rw [hb0]; decide), by decide⟩
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h

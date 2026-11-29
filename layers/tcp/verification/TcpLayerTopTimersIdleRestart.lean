@@ -441,6 +441,19 @@ private theorem plan_open_zero_of_empty {B E : Type}
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at ho
             unfold output.Conn.plan_first at ho
+            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨u0, hu0, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            split at ho
+            · rename_i hc
+              exfalso
+              obtain ⟨u1, hu1, hu1v⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
+              have hu0' : conn.Conn.unsent bR bM eR eM row = ok u0 := hu0
+              rw [hu1] at hu0'
+              obtain rfl := ok_inj hu0'
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+              have hupos : 0 < u1.val := hc.1.2
+              omega
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨hs, he⟩, _, ho⟩ := bind_ok_inv ho

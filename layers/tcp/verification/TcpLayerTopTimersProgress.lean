@@ -2127,7 +2127,8 @@ theorem offer_tail_held_timers_spec
     (previousFloor : row.timers.persist ≠ seq.FAR →
       ∃ armedAt, armedAt ≤ (effNow s now).val ∧
         min (armedAt + 1) seq.FAR.val ≤ row.timers.persist.val)
-    (rtoPositive : 1 ≤ row.rtt.rto.val) :
+    (rtoPositive : 1 ≤ row.rtt.rto.val)
+    (cursor : row.send.una.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val) :
     ∃ persist wake : U64,
       output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -2147,7 +2148,7 @@ theorem offer_tail_held_timers_spec
             owes := false,
             incarnation.timers := { row.timers with persist := persist, wake := wake } }),
           clock := effNow s now }) ∧
-      (persist ≠ seq.FAR → row.send.next ≠ row.send.una →
+      (persist ≠ seq.FAR → row.send.max ≠ row.send.una →
         row.agreed.stamps = .On ∧
         persist = core.num.U64.saturating_add (effNow s now) 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -2175,7 +2176,9 @@ theorem offer_tail_held_timers_spec
   · intro finite
     by_cases una : row.send.next = row.send.una
     · exact Or.inl una
-    · obtain ⟨stamps, retry, _⟩ := timestamp finite una
+    · have flight : row.send.max ≠ row.send.una := fun same => una (UScalar.eq_of_val_eq (by
+        have := congrArg UScalar.val same; omega))
+      obtain ⟨stamps, retry, _⟩ := timestamp finite flight
       refine Or.inr ⟨stamps, ?_⟩
       change persist.val ≤ (effNow s now).val + 1
       rw [retry, TcpLayerTopTimersTickRow.u64_sat_add_val]

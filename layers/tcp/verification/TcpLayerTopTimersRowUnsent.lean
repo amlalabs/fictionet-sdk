@@ -3426,6 +3426,22 @@ private theorem plan_first_buf_bound {B E : Type}
     c.incarnation.send.una.val ≤ pl.seq.val ∧
       (pl.seq.val - c.incarnation.send.una.val) + pl.text.val ≤ c.send_buffer.len.val := by
   unfold output.Conn.plan_first at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  obtain ⟨u0, hu0, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · rename_i hc
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain rfl := Option.some.inj (ok_inj h)
+    obtain ⟨u1, hu1, hu1v⟩ := TcpLayerTopTimersPlan.unsent_total iR iM eR eM c
+    have hu0' : conn.Conn.unsent iR iM eR eM c = ok u0 := hu0
+    rw [hu1] at hu0'
+    obtain rfl := ok_inj hu0'
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    have hupos : 0 < u1.val := hc.1.2
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    dsimp only
+    omega
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
   have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
