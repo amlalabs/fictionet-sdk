@@ -556,7 +556,8 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i })
         else
           let b1 ← seq.reached c.timers.persist c.now
-          if (((b1 && decide (u > 0#u64)) && decide (mss > 0#u64)) && decide (ts_room > 0#u64)) = true then
+          if ((((decide (c.incarnation.send.window = 0#u64) && b1) && decide (u > 0#u64)) &&
+              decide (mss > 0#u64)) && decide (ts_room > 0#u64)) = true then
             let i ← output.Conn.fits iR iM eR eM c u mss
             let fits ← seq.min64 i ts_room
             let i1 ← lift (arrive.ACK ||| arrive.PSH)
@@ -589,7 +590,7 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
         obtain ⟨f, hf, ht⟩ := bind_ok_inv ht
         have hfv := min64_val _ _ _ hf
         obtain ⟨_, -, ht⟩ := bind_ok_inv ht
-        have hbt : b1 = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1
+        have hbt : b1 = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.2
         split at ht
         · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
           rcases fits_val iR iM eR eM _ _ _ _ hi with h1 | h0
