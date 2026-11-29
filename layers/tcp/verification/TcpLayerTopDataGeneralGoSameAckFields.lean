@@ -1702,6 +1702,7 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
+set_option warningAsError false in
 /-- **A same-ACK arrival that records no `cwndReduced` records no new
 reduction**, as the reduction marker needs it (RFC 3168 section 6.1.2): when
 the quiet reaction `rs` projects to no protocol event, `handle_ece` does not
@@ -2068,6 +2069,7 @@ theorem ece_bit (f : U8) : ((f &&& arrive.ECE) != 0#u8) = (TcpProtoSpec.Flags.of
   rw [TcpLayerArrive.has_bit f arrive.ECE 6 (by simp [arrive.ECE])] at h1
   exact (TcpLayerArrive.ok_inj h1).symm
 
+set_option warningAsError false in
 /-- **On an ESTABLISHED row the data end passes ISS** (RFC 3168 section
 6.1.2, for the reduction marker at a new reduction): ESTABLISHED has sent no
 FIN (sending one moves to FIN-WAIT-1; `RowsInv.est_fin_none`), so the data

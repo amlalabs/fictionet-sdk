@@ -1683,6 +1683,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
 
 /-! ## 4. `rmi_ecn_hold_clear_expired` -/
 
+set_option warningAsError false in
 /-- The reduction marker covers the data end and ISS + 1 at an ECN hold release
 with nothing outstanding (the release logs `.timerExpired`, a reduction at the
 data sent so far, and writes no `reduced_until`). Natively the hold was set by

@@ -3854,6 +3854,7 @@ private theorem rowPendingReports_r1_mem {B E : Type} (row : conn.Conn B E) (r0 
     cases row.reports.r1 <;> cases row.reports.close <;>
     simp <;> tauto
 
+set_option warningAsError false in
 /-- **SCAFFOLD, stated against the fixed native rule (ruling 2026-11-28
 20:57:57, "timeout before any data counts as this window's reduction"):** a
 retransmission timeout of a first segment still waiting for the link

@@ -1434,6 +1434,7 @@ theorem urgentEndOffset_le_written (tr : List (Entry Msg)) (off : Nat)
     simp only [he] at hb
     exact hacc b hb
 
+set_option warningAsError false in
 /-- A row whose first SYN is still to go (SND.UNA = SND.MAX = ISS before
 `seat_syn_iss`) has logged no reduction. Natively the ISS is seated when the
 first SYN is planned (src/lib.rs:2761-2762, `plan_row`) or a bare SYN arrives

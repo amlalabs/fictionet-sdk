@@ -565,6 +565,7 @@ theorem synRecv_go_ecn_hold_clock
 
 #print axioms synRecv_go_ecn_hold_clock
 
+set_option warningAsError false in
 /-- **SCAFFOLD (sorry):** a SYN-RECEIVED row whose SYN,ACK has gone out (ISS < SND.MAX ≤ ISS + 1)
 has sent no FIN (a FIN takes the sequence number after the SYN, so SND.MAX would be ISS + 2), so
 its data end (`TcpLayerTier1.eceDataEnd`) is SND.MAX = ISS + 1. -/

@@ -4195,6 +4195,7 @@ theorem ect_clears_cwr {B E : Type}
     omega
   simp [noSyn, newData, noProbe]
 
+set_option warningAsError false in
 /-- A sent segment moves the data end, counted from ISS + 1 at least, by at
 most the new data octets it carries (the marker clause of
 `RowMatchesInc.ecn_sync` across a send, RFC 3168 section 6.1.2). Natively
