@@ -293,7 +293,7 @@ private theorem offer_some_reset_readback {M Bf Rn Rw Ow : Type}
             hda.trans hself1_fields.2.2, head⟩
       · simp only [hle, ↓reduceIte] at h
         exact offer_tail_reset_readback mem laws s s1 at_ now len row back0 h hreset
-    · simp only [hwf, ↓reduceIte] at h
+    · simp only [hwf] at h
       exact offer_tail_reset_readback mem laws s s1 at_ now len row back0 h hreset
 
 private theorem choose_rows_cold_loop_none_readback {M Bf Rn Rw Ow : Type}
