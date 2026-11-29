@@ -3607,7 +3607,7 @@ private theorem plan_text_le_unsent {B E : Type}
     intro u counted hu htx
     unfold output.Conn.plan_new_tx at htx
     split at htx
-    · unfold output.Conn.plan_ecn_hold at htx
+    · rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at htx
       obtain ⟨mss, -, htx⟩ := bind_ok_inv htx
       obtain ⟨ts_room, -, htx⟩ := bind_ok_inv htx
       obtain ⟨rtx, -, htx⟩ := bind_ok_inv htx

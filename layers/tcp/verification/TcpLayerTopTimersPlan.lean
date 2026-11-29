@@ -408,7 +408,7 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p := by
-  unfold output.Conn.plan_ecn_hold
+  rw [TcpLayerSegmentOut.plan_ecn_hold_eq]
   obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
   obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
   obtain ⟨rr, hrr, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
@@ -1234,7 +1234,7 @@ private theorem zero_output_tail_not_held (row : conn.Conn B E)
 
 private theorem plan_ecn_hold_zero_not_held (row : conn.Conn B E)
     (run : output.Conn.plan_ecn_hold iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
-  unfold output.Conn.plan_ecn_hold at run
+  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at run
   obtain ⟨mss, _, run⟩ := bind_ok_inv run
   obtain ⟨room, _, run⟩ := bind_ok_inv run
   obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run
@@ -1583,7 +1583,7 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     (ha : row.incarnation.ack_owed = true)
     (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
-  unfold output.Conn.plan_ecn_hold at h
+  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
   obtain ⟨mss, _, h⟩ := bind_ok_inv h
   obtain ⟨tsr, _, h⟩ := bind_ok_inv h
   obtain ⟨rr, _, h⟩ := bind_ok_inv h
@@ -2174,7 +2174,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
       intro c2 counted h
       unfold output.Conn.plan_new_tx at h
       split at h
-      · unfold output.Conn.plan_ecn_hold at h
+      · rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
         obtain ⟨m, _, h⟩ := bind_ok_inv h
         obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h

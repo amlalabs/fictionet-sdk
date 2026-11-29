@@ -655,7 +655,7 @@ private theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
     (run : output.Conn.plan_ecn_hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok output.Planned.Nothing) : False := by
-  unfold output.Conn.plan_ecn_hold at run
+  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at run
   obtain ⟨mss, _, run⟩ := bind_ok_inv run
   obtain ⟨room, _, run⟩ := bind_ok_inv run
   obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run

@@ -559,7 +559,7 @@ private theorem plan_text_le_1460 {B E : Type}
       output.Conn.plan_ecn_hold iR iM eR eM c1 unsent = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro c1 unsent hm h
-    unfold output.Conn.plan_ecn_hold at h
+    rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
     obtain ⟨m, hm_ok, h⟩ := bind_ok_inv h
     have hm_le := data_mss_cold_le iR iM eR eM c1 m hm_ok
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h

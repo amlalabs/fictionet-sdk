@@ -865,7 +865,7 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
     r.incarnation.send.una.val ≤ plan.seq.val := by
   unfold output.Conn.plan_new_tx at h
   split at h
-  · unfold output.Conn.plan_ecn_hold at h
+  · rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
     obtain ⟨m, _, h⟩ := bind_ok_inv h
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
