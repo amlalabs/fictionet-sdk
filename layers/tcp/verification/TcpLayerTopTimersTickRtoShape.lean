@@ -532,7 +532,9 @@ theorem tick_rto_shape_with_estimate
     rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨idleDelay, idleChallenge, idleTxBase, idleTxMax⟩ := idle_preserves_slot_constants hk
   have reopenEq : rowI.reopen = row.reopen := (idleKept_more hk).2.2.2.2.2.2.2.2.1
-  have idleIsn : rowI.isn = row.isn := idleKept_isn hk
+  have idleIsn : rowI.isn = row.isn := by
+    have kept := idleKept_isn hk
+    exact kept
   have closeKept : (TcpLayerTopTimersTickReturnRows.r1Reports rowI).close = row.reports.close := by
     unfold TcpLayerTopTimersTickReturnRows.r1Reports
     cases r1 : rowI.retrans.r1_advised <;> cases enabled : rowI.settings.reports <;>
