@@ -1407,16 +1407,17 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
       (c.incarnation.state = .CloseWait ∧ c1.incarnation.state = .LastAck)
   send_cold_crossing_eq :
     c1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing
+  repair_eq : c1.congestion.repair = c.congestion.repair
 
 theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩
+   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩
 
 local macro "sent_core_rfl" : tactic =>
   `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩)
+     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩)
 
 theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
@@ -1467,6 +1468,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   deferred_bit_eq := h2.deferred_bit_eq.trans h1.deferred_bit_eq
   neg_advice_eq := h2.neg_advice_eq.trans h1.neg_advice_eq
   send_cold_crossing_eq := h2.send_cold_crossing_eq.trans h1.send_cold_crossing_eq
+  repair_eq := h2.repair_eq.trans h1.repair_eq
   state_step := by
     rcases h1.state_step with e1 | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩
     · rcases h2.state_step with e2 | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩
@@ -1526,6 +1528,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
     have h2 : c1.offer_timestamps = c.offer_timestamps := congrArg conn.Settings.offer_timestamps h.settings_eq
     rw [h1, h2]
   | ecnEnabled => exact h.ecn_enabled_eq
+  | repair => exact h.repair_eq
   | sendIss => exact h.send_iss_eq
   | sendUna => exact h.send_una_eq
   | sendWindow => exact h.send_window_eq
