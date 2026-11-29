@@ -49,8 +49,10 @@ theorem savedTw_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hact : ActiveRowInc mem laws s cs l i row inc) (hftw : row.reopen.from_tw = true) :
     row.state = .SynReceived ∧ inc.start = .reopened ∧
     ∃ sv pre prev, row.reopen.saved = some sv ∧
-      cs (slotRecordId i row) = pre ++ [prev, inc] ∧ SavedTw laws config key row inc prev sv :=
-  hRows.reopen_saved_sync i row inc hact hftw
+      cs (slotRecordId i row) = pre ++ [prev, inc] ∧ SavedTw laws config key row inc prev sv := by
+  obtain ⟨state, start, sv, pre, prev, saved, history, body, -⟩ :=
+    hRows.reopen_saved_sync i row inc hact hftw
+  exact ⟨state, start, sv, pre, prev, saved, history, body⟩
 
 /-- The successful native restore selects the saved incarnation and its
 estimator while preserving the current settings. -/

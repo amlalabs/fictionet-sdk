@@ -441,7 +441,8 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       cs' (slotRecordId at_ row') = pre ++ [prev, inc2] ∧
       TcpLayerTopTimersTickSlot.ReopenBody config key inc2 prev saved row'.settings
         row'.reopen.prev_max row'.ends ((bufLaw laws).view row'.recv_buffer.storage).length
-        row'.now.val
+        row'.now.val ∧
+      TcpLayerTopInv.ReopenSeatIss row'
 
 /-- A log that has not ended does not hand its record back to LISTEN. -/
 theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
@@ -626,10 +627,10 @@ theorem rowsInv_after
   · intro i r0 inc0 hact_i hftw
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
     · exact C.reopen_saved_sync hact_i hftw
-    · obtain ⟨state, start, saved, pre, prev, found, history, body⟩ :=
+    · obtain ⟨state, start, saved, pre, prev, found, history, body, bodySeat⟩ :=
         hRows.reopen_saved_sync i r0 inc0 hact0 hftw
       exact ⟨state, start, saved, pre, prev, found,
-        by rw [H.cs'_other _ (other_id_ne i r0 hne_i)]; exact history, body⟩
+        by rw [H.cs'_other _ (other_id_ne i r0 hne_i)]; exact history, body, bodySeat⟩
 
 /-- `ChangedRows` for a row that changes only its clock `now` (forward) and `owes`:
 every slot clause reads neither or holds for a later clock, the record's earlier
@@ -682,7 +683,7 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
         le_trans f24 hnow, f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp hnow),
         inc2, getLast_at H, hmatch', hg⟩
   · intro _ hftw
-    obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody⟩ :=
+    obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody, oldBodySeat⟩ :=
       hRows.reopen_saved_sync at_ row inc (active_before H hlive) hftw
     have hinit : init = pre ++ [prev] := by
       have h0 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
@@ -692,7 +693,7 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
         row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length row.now.val :=
       oldBody
     have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono body hnow
-    refine ⟨state, by rw [H.start_eq]; exact start, saved, pre, prev, found, ?_, ?_⟩
+    refine ⟨state, by rw [H.start_eq]; exact start, saved, pre, prev, found, ?_, ?_, by reopen_seat oldBodySeat⟩
     · rw [recordId_eq H, H.cs'_nm, hinit]; simp
     · have current := hmatch'.settings_sync
       have prior := H.match0.settings_sync

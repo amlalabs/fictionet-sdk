@@ -2201,7 +2201,7 @@ private theorem call_close_sync
     reopen_saved_sync := fun j r' c hact hftw => by
       rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨hji, ha0⟩
       · rw [hr1_eq'] at hftw
-        obtain ⟨hst_sr, hact_sv, sv, pre0, prev, hsaved, hcs_prev, body⟩ :=
+        obtain ⟨hst_sr, hact_sv, sv, pre0, prev, hsaved, hcs_prev, body, bodySeat⟩ :=
           hrows.reopen_saved_sync nm.row r inc ha0 hftw
         have hpre_eq : pre = pre0 ++ [prev] := by
           have h1 : pre ++ [inc] = (pre0 ++ [prev]) ++ [inc] := by
@@ -2211,12 +2211,12 @@ private theorem call_close_sync
           show slotRecordId nm.row r' = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1]
         rw [hrid1, hcs'_nm, hpre_eq, hr1_eq']
         refine ⟨by simp [TcpLayerTopCloseSpec.finQueuedState, hst_sr],
-          hact_sv, sv, pre0, prev, hsaved, by simp [List.append_assoc], ?_⟩
+          hact_sv, sv, pre0, prev, hsaved, by simp [List.append_assoc], ?_, by reopen_seat bodySeat⟩
         exact reopenBody_snoc_close
           (TcpLayerTopTimersTickSlot.reopenBody_now_mono body hX.1) rfl hinc1_ent
       · have hnid := hne_nmId j r' hji
-        obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-        exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
+        obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+        exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ }
   have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
     constructor
     · exact {
@@ -3343,8 +3343,8 @@ theorem call_close_records
             reopen_saved_sync := fun j r' c hact hftw => by
               obtain ⟨hji, ha0⟩ := hactBack j r' c hact
               have hnid := hne_nmId j r' hji
-              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
+              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ }
           have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
             constructor
             · exact {
@@ -3911,8 +3911,8 @@ theorem call_close_records
             reopen_saved_sync := fun j r' c hact hftw => by
               obtain ⟨hji, ha0⟩ := hactBack j r' c hact
               have hnid := hne_nmId j r' hji
-              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
+              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ }
           have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
             constructor
             · exact {
