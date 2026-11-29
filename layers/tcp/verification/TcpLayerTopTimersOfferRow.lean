@@ -1883,7 +1883,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       unacked_retransmit_armed := fun _ _ hlt => (Nat.lt_irrefl start.val hlt).elim
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
       fin_queued_progress := fun _ _ _ => Or.inl rd
-      fin_queued_ready := fun _ _ _ _ _ => rd
+      fin_queued_ready := fun _ _ _ _ _ _ => rd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => hOwes
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -2343,7 +2343,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
             (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),
           fun _ => retransmitProgress (hback inc ha)⟩
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
-      fin_queued_ready := fun _ _ _ hsame _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
+      fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }

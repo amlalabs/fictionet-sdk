@@ -226,8 +226,8 @@ private theorem rowsWitnessAt_of_same_rows_same_hostLog
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (d3.clock_mono hclk))
-        fin_queued_ready := fun i row inc ha =>
-          hDue.fin_queued_ready i row inc (hact_back i row inc ha)
+        fin_queued_ready := fun i row inc ha hfree =>
+          hDue.fin_queued_ready i row inc (hact_back i row inc ha hfree)
         fin_queued_progress := fun i row inc ha hf => by
           rcases hDue.fin_queued_progress i row inc (hact_back i row inc ha) hf with
             d1 | d2 | d3 | d4
@@ -643,11 +643,11 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
           · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
           · exact Or.inr (Or.inl (by rw [heq]; exact d2))
           · exact Or.inr (Or.inr (by rw [heq]; exact d3))
-      fin_queued_ready := fun i row' inc ha h1 h2 h3 => by
+      fin_queued_ready := fun i row' inc ha h1 h2 h3 hfree => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
         rw [heq] at h1 h2 h3
-        exact hready i row ha0.1 ha0.2.1 (hDue.fin_queued_ready i row inc ha0 h1 h2 h3)
+        exact hready i row ha0.1 ha0.2.1 (hDue.fin_queued_ready i row inc ha0 h1 h2 h3 hfree)
       fin_queued_progress := fun i row' inc ha hf => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
@@ -1741,10 +1741,10 @@ theorem pull_of_same_hostLog
                   · exact Or.inl d1
                   · exact Or.inr (Or.inl d2)
                   · exact Or.inr (Or.inr (d3.clock_mono hnowLe))
-            fin_queued_ready := fun j r' inc ha h1 h2 h3 => by
+            fin_queued_ready := fun j r' inc ha h1 h2 h3 hfree => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
-              · exact hDue.fin_queued_ready j r0 inc ha0 h1 h2 h3
-              · exact hDue.fin_queued_ready j r' inc ha0 h1 h2 h3
+              · exact hDue.fin_queued_ready j r0 inc ha0 h1 h2 h3 hfree
+              · exact hDue.fin_queued_ready j r' inc ha0 h1 h2 h3 hfree
             fin_queued_progress := fun j r' inc ha hf => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
               · rcases hDue.fin_queued_progress j r0 inc ha0 hf with d1 | d2 | d3 | d4
@@ -4023,13 +4023,13 @@ theorem step_status_or_setting_conn_plus
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
-      fin_queued_ready := fun j rj c0 ha hq hum hbl => by
+      fin_queued_ready := fun j rj c0 ha hq hum hbl hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · rcases hDue.fin_queued_ready i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
               (hpres.send ▸ hq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl) with d1 | d2
           · exact Or.inl (hpres.owes_mono d1)
           · exact Or.inr (by rw [hpres.cold_deferred]; exact d2)
-        · exact hDue.fin_queued_ready j rj c0 ha0 hq hum hbl
+        · exact hDue.fin_queued_ready j rj c0 ha0 hq hum hbl hfree
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
@@ -4795,7 +4795,7 @@ theorem step_flush_row_reset_owed_plus
         active_open_syn_due := fun j rj c0 ha hss hnx =>
           (hDue.active_open_syn_due j rj c0 (hact_back j rj c0 ha).2 hss hnx).imp id
             (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk_le _))⟩)
-        fin_queued_ready := fun j rj c0 ha => hDue.fin_queued_ready j rj c0 (hact_back j rj c0 ha).2
+        fin_queued_ready := fun j rj c0 ha hfree => hDue.fin_queued_ready j rj c0 (hact_back j rj c0 ha hfree).2
         ack_deadline_armed := fun j rj c0 idx rx ha hrx hna hno => by
           obtain ⟨a1, a2, a3, hdisj⟩ := hDue.ack_deadline_armed j rj c0 idx rx (hact_back j rj c0 ha).2 hrx hna hno
           refine ⟨a1, a2, a3, ?_⟩
@@ -5136,7 +5136,7 @@ private theorem call_open_passive_refused_port_in_use_plus
         active_open_syn_due := fun j r0 c0 ha hss hnx =>
           (hDue.active_open_syn_due j r0 c0 (hact_mp j r0 c0 ha) hss hnx).imp id
             (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk_le _))⟩),
-        fin_queued_ready := fun j r0 c0 ha => hDue.fin_queued_ready j r0 c0 (hact_mp j r0 c0 ha),
+        fin_queued_ready := fun j r0 c0 ha hfree => hDue.fin_queued_ready j r0 c0 (hact_mp j r0 c0 ha hfree),
         ack_deadline_armed := fun j r0 c0 idx rx ha hidx hna hno => by
           obtain ⟨a1, a2, a3, hdisj⟩ := hDue.ack_deadline_armed j r0 c0 idx rx (hact_mp j r0 c0 ha) hidx hna hno
           refine ⟨a1, a2, a3, ?_⟩

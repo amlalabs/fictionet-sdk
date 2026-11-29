@@ -3147,10 +3147,10 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
             (fun h => h.imp id (fun h' => h'.imp id (fun h'' => by
               change seq.FAR.val ≤ now1.val + _
               omega)))
-      fin_queued_ready := fun j r' c0 hact' hfq huna empty => by
+      fin_queued_ready := fun j r' c0 hact' hfq huna empty hfree => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_fin] at hfq; cases hfq
-        · exact hDue.fin_queued_ready j r' c0 hact0 hfq huna empty
+        · exact hDue.fin_queued_ready j r' c0 hact0 hfq huna empty hfree
       unsent_progress := fun j r' c0 hact' hft hns nonempty huna => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_buffer] at nonempty; simp at nonempty

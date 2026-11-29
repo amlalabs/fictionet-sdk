@@ -811,10 +811,10 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.active_open_syn_due at_ row inc ha0 hst hne
         · exact hdue.active_open_syn_due i r0 inc ha0 hst hne
-      fin_queued_ready := fun i r0 inc ha h1 h2 h3 => by
+      fin_queued_ready := fun i r0 inc ha h1 h2 h3 hfree => by
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
-        · exact hdue.fin_queued_ready at_ row inc ha0 h1 h2 h3
-        · exact hdue.fin_queued_ready i r0 inc ha0 h1 h2 h3
+        · exact hdue.fin_queued_ready at_ row inc ha0 h1 h2 h3 hfree
+        · exact hdue.fin_queued_ready i r0 inc ha0 h1 h2 h3 hfree
       ack_deadline_armed := fun i r0 inc idx rx ha h1 h2 h3 => by
         rw [hf_clk]
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
@@ -1281,7 +1281,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         { owed_conn_replies := fun j rj c0 ha => hdue.owed_conn_replies j rj c0 (hact_cases j rj c0 ha).2
           active_open_syn_due := fun j rj c0 ha hss hnx =>
             (hdue.active_open_syn_due j rj c0 (hact_cases j rj c0 ha).2 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hfl_clk]; omega)⟩)
-          fin_queued_ready := fun j rj c0 ha => hdue.fin_queued_ready j rj c0 (hact_cases j rj c0 ha).2
+          fin_queued_ready := fun j rj c0 ha hfree => hdue.fin_queued_ready j rj c0 (hact_cases j rj c0 ha hfree).2
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
             obtain ⟨a1, a2, a3, hdisj⟩ := hdue.ack_deadline_armed j rj c0 idx rx (hact_cases j rj c0 ha).2 hidx hna hno
             refine ⟨a1, a2, a3, ?_⟩
@@ -1665,7 +1665,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
         { owed_conn_replies := fun i r0 c0 ha => hdue.owed_conn_replies i r0 c0 (hact_mp i r0 c0 ha)
           active_open_syn_due := fun i r0 c0 ha hss hnx =>
             (hdue.active_open_syn_due i r0 c0 (hact_mp i r0 c0 ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s1]; omega)⟩)
-          fin_queued_ready := fun i r0 c0 ha => hdue.fin_queued_ready i r0 c0 (hact_mp i r0 c0 ha)
+          fin_queued_ready := fun i r0 c0 ha hfree => hdue.fin_queued_ready i r0 c0 (hact_mp i r0 c0 ha hfree)
           ack_deadline_armed := fun i r0 c0 idx rx ha hidx hna hno => by
             obtain ⟨a1, a2, a3, hdisj⟩ := hdue.ack_deadline_armed i r0 c0 idx rx (hact_mp i r0 c0 ha) hidx hna hno
             refine ⟨a1, a2, a3, ?_⟩

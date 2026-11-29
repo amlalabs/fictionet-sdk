@@ -236,7 +236,7 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             rw [hclk]; exact hdue.unacked_retransmit_armed i r inc (hact_mp i r inc ha)
           zwp_armed := fun i r inc b ha => by
             rw [hclk]; exact hdue.zwp_armed i r inc b (hact_mp i r inc ha)
-          fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc (hact_mp i r inc ha)
+          fin_queued_ready := fun i r inc ha hfree => hdue.fin_queued_ready i r inc (hact_mp i r inc ha hfree)
           fin_queued_progress := fun i r inc ha => by
             rw [hclk]; exact hdue.fin_queued_progress i r inc (hact_mp i r inc ha)
           unsent_progress := fun i r inc ha => by
@@ -783,7 +783,7 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
-          fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
+          fin_queued_ready := fun i row inc ha hfree => hdue.fin_queued_ready i row inc (hact_mp i row inc ha hfree)
           fin_queued_progress := fun i row inc ha hq => by
             rcases hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hq with a1 | a2 | a3 | a4
             · exact Or.inl a1
@@ -1145,7 +1145,7 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
-          fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
+          fin_queued_ready := fun i row inc ha hfree => hdue.fin_queued_ready i row inc (hact_mp i row inc ha hfree)
           fin_queued_progress := fun i row inc ha hq => by
             rcases hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hq with a1 | a2 | a3 | a4
             · exact Or.inl a1
