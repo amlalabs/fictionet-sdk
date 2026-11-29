@@ -453,7 +453,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       tos := kTos.trans htos2, hop_limit := kHop.trans hhop2, settings := kSet.trans hset2
       has_rx_ack_window := kHas.trans hhas2, last_rx_ack_window := kLast.trans hlast2
       negative_advice_owed := kNao.trans hnao2
-      repair := by rw [hc', shape6, hc5s]; exact ackRepair }
+      repair := by rw [hc', frame, hc5s]; exact ackRepair }
 
 #print axioms synRecv_go_keep
 
