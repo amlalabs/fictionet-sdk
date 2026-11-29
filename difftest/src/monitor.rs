@@ -751,6 +751,12 @@ impl Monitor {
             let heard = std::mem::take(&mut side.heard_tsvals);
             *side = Side::default();
             side.heard_tsvals = heard;
+            // A SYN,ACK answers a SYN it heard: RCV.NXT is its ACK (a
+            // listener that lost its half-open row to an ICMP error and
+            // answers the resent SYN anew is in SYN-RECEIVED, 2011879).
+            if t.has(flag::ACK) {
+                side.heard_end = Some(t.ack);
+            }
         }
         side.syn_resent |= resent;
         side.syn_flags = t.flags & flag::ACK;
@@ -1491,6 +1497,52 @@ mod tests {
         assert_eq!(side.max_heard_window, 0);
         assert_eq!(side.wl, None);
         assert_eq!(side.heard_una, None);
+    }
+
+    #[test]
+    fn a_listener_answering_with_a_new_isn_still_takes_the_ack() {
+        // 2011879: a Port Unreachable ends the listener's half-open row;
+        // the client's resent SYN gets a SYN,ACK with a new ISN, and the
+        // client's ACK (with its TSval) reaches a receiver in SYN-RECEIVED.
+        let (mut syn, ip) = syn_packet();
+        syn.options.timestamps = Some((10, 0));
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let mut syn_ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: syn.seq + 1,
+            flags: flag::SYN | flag::ACK,
+            ..syn.clone()
+        };
+        syn_ack.options.timestamps = Some((70, 10));
+        let server = reverse(&key_of(&ip, &syn));
+        let mut monitor = Monitor::default();
+        monitor.delivered(0, &ip, &syn);
+        monitor.sent_tcp(10, Direction::In, &back, &syn_ack);
+        monitor.delivered(1_000_000, &ip, &syn);
+        syn_ack.seq = 90_000;
+        syn_ack.options.timestamps = Some((1070, 10));
+        monitor.sent_tcp(1_000_010, Direction::In, &back, &syn_ack);
+        let ack = Tcp {
+            seq: syn.seq + 1,
+            ack: 90_001,
+            flags: flag::ACK,
+            options: wire::TcpOptions {
+                timestamps: Some((1010, 1070)),
+                ..wire::TcpOptions::default()
+            },
+            ..syn.clone()
+        };
+        monitor.delivered(1_000_020, &ip, &ack);
+        let side = &monitor.sides[&server];
+        assert_eq!(side.heard_end, Some(syn.seq + 1));
+        assert!(side.heard_tsvals.contains_key(&1010));
+        assert_eq!(side.heard_una, Some(90_001));
     }
 
     #[test]
