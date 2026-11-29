@@ -4745,8 +4745,8 @@ data outstanding, start both bounds again from zero. A restart after idle
 (RFC 5681 §4.1, `.idleRestart`) is no congestion event and leaves both
 bounds. Nor is a timer expiry in the zero-window regime
 (`zeroWindowRegime`): it times a zero-window probe, which RFC 9293
-§3.8.6.1 has the sender send "even if the send window is zero, in order
-to \"probe\" the window", not a lost segment, so it leaves both bounds
+§3.8.6.1 has the sender send "even if the send window is zero" in order
+to probe the window, not a lost segment, so it leaves both bounds
 too. -/
 def cubicCaBounds (a : Agreed) (tr : List (Entry Message)) : Nat × Nat :=
   (prefixes tr).foldl (fun b pe => match pe.2 with
@@ -4792,9 +4792,9 @@ one answers the record before it, and so only lowers cwnd and ssthresh.
   _ssthresh_, CUBIC MUST employ a slow start algorithm", RFC 9438 §4.10).
   In congestion avoidance cwnd stays within RFC 9438's own growth, which
   has two cases. Outside the Reno-friendly region (the concave and convex
-  regions), "_cwnd_ MUST be incremented by (target - cwnd)/cwnd for each
-  received new ACK" (RFC 9438 §§4.4, 4.5) with target at most
-  "1.5 * cwnd" (§4.2), so each ACK raises cwnd by at most SMSS (RFC 5681
+  regions, RFC 9438 §§4.4, 4.5), `_cwnd_` is incremented by
+  `(target - cwnd)/cwnd` for each received new ACK, with target capped at
+  RFC 9438 §4.2 "1.5 * cwnd", so each ACK raises cwnd by at most SMSS (RFC 5681
   §3.1: "MUST NOT increment cwnd by more than SMSS bytes"). In the
   Reno-friendly region, RFC 9438 §4.3: "CUBIC checks whether W_cubic(_t_)
   is less than _W_est_. If so, CUBIC is in the Reno-friendly region and
