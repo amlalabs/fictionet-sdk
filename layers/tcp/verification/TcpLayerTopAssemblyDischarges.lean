@@ -23,6 +23,7 @@ import TcpLayerTopCloseArriveTwNoRoom
 import TcpLayerTopCloseArriveClosingGoStep
 import TcpLayerTopCloseArriveClosingDueClose
 import TcpLayerTopCloseArrivePeerFinResidual
+import TcpLayerTopDataArriveOtherGoKeptFin
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
@@ -1854,7 +1855,9 @@ theorem tcp_meets_rfc_discharged
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
     dataArrive_plus_of_due_and_leaf
       (TcpLayerTopDataArriveDuePlus.dataDue_plus_of_residuals (laws := laws) (config := config)
-        (key := key) hprepTotalPlus (dataQuietGoPlusStep_of_leaf dataQuietLeaf)) dataQuietLeaf
+        (key := key) hprepTotalPlus (dataQuietGoPlusStep_of_leaf dataQuietLeaf
+          TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinStep_holds))
+      dataQuietLeaf TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinStep_holds
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
