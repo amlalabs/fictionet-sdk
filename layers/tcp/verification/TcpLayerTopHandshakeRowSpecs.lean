@@ -1261,7 +1261,7 @@ theorem apply_setting_spec {B E : Type}
   | Timestamps on =>
     unfold conn.Conn.apply_setting
     refine ⟨_, TcpLayerUser.set_timestamps_readback bR bM eR eM c on, ?_, rfl, rfl, rfl⟩
-    constructor <;> try first | rfl | exact id
+    constructor <;> try first | rfl | exact id | (intro _; exact ⟨rfl, rfl⟩)
     intro hst heq
     have hu : TcpLayerUser.connSynOfferUnsettled c = false := by
       unfold TcpLayerUser.connSynOfferUnsettled
@@ -1287,7 +1287,7 @@ theorem apply_setting_spec {B E : Type}
   | Cubic on =>
     rw [apply_setting_cubic_readback bR bM eR eM c on]
     refine refreshed ?_ ⟨rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
+    constructor <;> try first | rfl | exact id | (intros; rfl)
     case active_cubic =>
       cases on <;> cases old : c.settings.algorithm <;> intro active <;>
         first | exact ⟨rfl, rfl⟩ | exact ⟨rfl, old.symm⟩ | cases active
