@@ -5084,6 +5084,10 @@ def OtherGoKeptStepOf
         mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
           ok (arrive.Reply.None, c') →
       seq.lift_seq c.send.una sg.ack = ok ack →
+      -- the SACK blocks the run hands the ACK check: the decoded options' blocks, or none when
+      -- SACK is off or the segment carries none (`TcpLayerTopCloseArriveClosingGo.runSack_arg`)
+      ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
+        (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
       s'.key = s.key → s'.turn = s.turn →
@@ -5109,18 +5113,16 @@ def OtherGoKeptJoinStep : Prop := OtherGoKeptStepOf @KeptJoinCase
 /-- The CLOSE-WAIT arms of `DataQuietGoLeafResidual.other_go` whose ACK class is proved on
 CLOSE-WAIT, CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoClasses`; a CLOSE-WAIT row has
 ISS < SND.UNA by `RowsInv.syn_una_iss_sync`, so SND.UNA = ISS needs no arm): outside
-fast recovery, not entering it and no ECN-Echo cut (classes A, E and F); the third duplicate
-ACK entering fast recovery (class E3); an advancing ACK in fast recovery with no SACK entry and
-no ECN-Echo cut (class B). -/
+fast recovery, not entering it and no ECN-Echo cut (classes A, E and F); an ACK of nothing new
+entering fast recovery, at the third duplicate ACK or at a SACK entry (class E3); an advancing ACK
+in fast recovery with no SACK entry and no ECN-Echo cut (class B). -/
 abbrev CloseWaitClassSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (_laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (_arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .CloseWait ∧
     ((c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery ≠ .Fast ∧ ¬ eceCut c sg) ∨
      (c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery = .Fast ∧
-        ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧
-        TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∨
+        ¬ c.send.una.val < ack.val) ∨
      (c.congestion.recovery = .Fast ∧ c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧
         ¬ eceCut c sg))
 
@@ -5264,6 +5266,10 @@ structure DataQuietGoLeafResidual : Prop where
         mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
           ok (arrive.Reply.None, c') →
       seq.lift_seq c.send.una sg.ack = ok ack →
+      -- the SACK blocks the run hands the ACK check: the decoded options' blocks, or none when
+      -- SACK is off or the segment carries none (`TcpLayerTopCloseArriveClosingGo.runSack_arg`)
+      ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
+        (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
       -- ESTABLISHED rows have no received FIN. Third duplicate ACKs and quiet
       -- non-advancing ACKs without an ECN-Echo cut allow either URG value.
       ¬ (c.state = .Established ∧ ¬ TcpLayerArrive.KeptFin c ∧
@@ -5324,7 +5330,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
-    hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+    hsackArg hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨ack, hlift, _, _⟩ := open_go_ack_lift env hgo
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -5478,7 +5484,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                 exact ⟨ce && ecnOn c, _, none, _, _, none, hout⟩
               · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                   hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-                  hrst hsyn hack hfin hingress hact hgo hrun hlift
+                  hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
                   (by
                     rintro ⟨_, _, _, h1 | ⟨_, h2 | ⟨_, _, _, h3 | h4⟩⟩ | ⟨old, rec, sent, noCut⟩⟩
                     · exact hadv_slice h1
@@ -5492,7 +5498,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                   hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
             · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-                hrst hsyn hack hfin hingress hact hgo hrun hlift
+                hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
                 (by
                   rintro ⟨_, _, _, h1 | ⟨_, h2 | ⟨_, h3, h4, _⟩⟩ | ⟨old, rec, sent, noCut⟩⟩
                   · exact hadv_slice h1
@@ -5505,7 +5511,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                   hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-                hrst hsyn hack hfin hingress hact hgo hrun hlift
+                hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
             (by
               rintro ⟨_, _, _, h1 | ⟨h2, _⟩ | ⟨old, rec, sent, noCut⟩⟩
               · exact hadv_slice h1
@@ -5564,16 +5570,16 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
     · by_cases hb2 : KeptJoinCase laws c c2 c' arv sg ack
       · exact keptJoin hb2 hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
           hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-          hrst hsyn hack hfin hingress hact hgo hrun hlift
+          hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
           hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
       · by_cases hb3 : CloseWaitClassSlice laws c c2 c' arv sg ack
         · exact closeWait hb3 hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
             hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-            hrst hsyn hack hfin hingress hact hgo hrun hlift
+            hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
             hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
             hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-            hrst hsyn hack hfin hingress hact hgo hrun hlift
+            hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
             (fun ⟨h1, h3, h4, _⟩ => hbase ⟨h1, hRows.est_recv_fin at_ c hslot h1, h3, h4⟩)
             hb1 hb2 hb3 hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
 
