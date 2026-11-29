@@ -172,7 +172,7 @@ theorem crossing_rowMatchesInc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     have kept : row'.cc.cubic = row.cc.cubic := hrow .cubic (by decide)
     rw [kept] at active
     have four : HasFourTuple row.state := by rw [hst]; trivial
-    have established := (hm.cubic_sync four (by rw [hst]; decide) active).1
+    have established := (hm.cubic_sync four (by rw [hst]; intro impossible; cases impossible) active).1
     have phased := hm.phase_eq
     unfold phase at phased
     simp only [established, Bool.true_or, ↓reduceIte] at phased
