@@ -359,9 +359,8 @@ theorem openTailOut_of_noKept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           (fun h => hnoKept (keptIff.mp h))
       obtain rfl := TcpLayerArrive.ok_inj (h6run.symm.trans a11)
       dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost0
-      have s0 : c0.state = c5.state := congrArg (fun row : conn.Conn B E => row.state) hpost0.1
-      have f0 : c0.recv.fin = c5.recv.fin :=
-        congrArg (fun row : conn.Conn B E => row.recv.fin) hpost0.1
+      have s0 : c0.state = c5.state := by rw [hpost0.1]
+      have f0 : c0.recv.fin = c5.recv.fin := by rw [hpost0.1]
       rcases hcase with ⟨x, runx, -, xlt, -, xfin, xst, -⟩ | ⟨-, -, e⟩ | ⟨-, -, held⟩
       · obtain ⟨r6, o6, s6⟩ := arrive_fin_fresh (by rw [xst]; exact hst5) xfin
           (Nat.lt_trans xlt (by rw [a7]; exact hedge)) runx
