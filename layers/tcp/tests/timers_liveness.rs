@@ -2140,3 +2140,42 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
         "T5: passive SYN-RECEIVED returns to LISTEN on R2 timeout"
     );
 }
+
+/// Row-emit `emitStep_hntw` boundary: A enters TIME-WAIT by taking B's FIN
+/// at `T = FAR - 2 * MSL`, so `twAnchor + 2 * mslMs = FAR` (`tw_at_far`,
+/// `time_wait = FAR`, `wake = FAR`). A owes the ACK of that FIN. Pulling A at
+/// `now = FAR` skips the tick (`offer` ticks only when `wake < FAR`) and plans
+/// the ACK with the clock at FAR, which is not below `twAnchor + 2 * mslMs`.
+#[test]
+fn time_wait_ack_owed_pulled_at_far() {
+    let mut w = World::new(4096, 4096, 10);
+    let t = FAR - 2 * 120_000;
+    w.now = t - 10_000;
+    w.open();
+    let stop = w.run(t - 9_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
+    w.now = t - 5_000;
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(t - 10, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    w.now = t - 10;
+    w.b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 70000];
+    let (n, _) = w.b.pull(&mut out, t - 10).expect("B sends its FIN");
+    let fin = out[..n].to_vec();
+    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, t);
+    let r = &w.a.rows[0];
+    assert_eq!(r.incarnation.state, State::TimeWait);
+    assert!(r.incarnation.tw_at_far);
+    assert_eq!(r.incarnation.timers.time_wait, FAR);
+    assert_eq!(r.incarnation.timers.wake, FAR);
+    assert!(r.owes);
+    let sent = w.a.pull(&mut out, FAR);
+    assert!(sent.is_some(), "A sends the ACK at clock FAR");
+    let s = Seen::of(FAR, Dir::AtoB, &out[..sent.unwrap().0]);
+    assert_eq!(s.flags & 0x10, 0x10);
+    // A sends in TIME-WAIT with clock = FAR = twAnchor + 2 * mslMs.
+    assert_eq!(w.a.rows[0].incarnation.state, State::TimeWait);
+}
