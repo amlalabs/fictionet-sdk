@@ -1937,7 +1937,7 @@ theorem duplicate_ack_round {c c' : congestion.Congestion} {fl una nx : U64} {r 
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+  · iterate 3 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
     rw [← (Prod.mk.inj (ok_inj h)).1]
   · split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h

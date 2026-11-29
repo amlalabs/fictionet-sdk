@@ -3153,7 +3153,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (congrArg (·.send_mss) hag) (congrArg (·.prev_loss_end) hscold)
           (congrArg (·.una) hsend) (congrArg (·.iss) hsend) (congrArg (·.next) hsend) rfl rfl
         fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_same hrd0.fast_una_le hstate hcong
-          (congrArg (·.una) hsend) }
+          (congrArg (·.una) hsend)
+        cwnd_le_largest := TcpLayerTopRowReads.cwndLeLargest_of_same hrd0.cwnd_le_largest hstate hcong }
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
     have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by
@@ -4812,6 +4813,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (congrArg (·.fin) m_recv)
         (fun o => TcpLayerTopRowReads.finPastIss_of_send o (fun f => hmarked_state ▸ f) hmarked_send)
         (fun o => TcpLayerTopRowReads.fastUnaLe_of_kept o hmarked_state (by rw [m_cong]) (by rw [m_cong]) (congrArg (·.una) hmarked_send))
+        (fun o => TcpLayerTopRowReads.cwndLeLargest_of_kept o hmarked_state (by rw [m_cong]) (by rw [m_cong]))
     have hRd_after : RowReads marked inc2 :=
       { ka_off_probes := hRd_pre.ka_off_probes
         tw_probes_zero := hRd_pre.tw_probes_zero
@@ -4881,7 +4883,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         syn_recv_lost := hRd_pre.syn_recv_lost
         fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_same hRd_pre.fw1_syn_cong
           rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_same hRd_pre.fast_una_le rfl rfl rfl }
+        fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_same hRd_pre.fast_una_le rfl rfl rfl
+        cwnd_le_largest := TcpLayerTopRowReads.cwndLeLargest_of_same hRd_pre.cwnd_le_largest rfl rfl }
     have hPath_after : RowPathCong marked inc2 := by
       have hp0 := hRec0.2.2.1
       have hv : TcpLayerTopRowPath.rowIpVersion marked = TcpLayerTopRowPath.rowIpVersion row := by
@@ -5620,6 +5623,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           (congrArg (·.fin) g_recv)
           (fun o => TcpLayerTopRowReads.finPastIss_of_send o (fun f => g_st ▸ f) g_send)
           (fun o => TcpLayerTopRowReads.fastUnaLe_of_kept o g_st (by rw [g_cong]) (by rw [g_cong]) (congrArg (·.una) g_send))
+          (fun o => TcpLayerTopRowReads.cwndLeLargest_of_kept o g_st (by rw [g_cong]) (by rw [g_cong]))
       · -- `RowPathCong row1 inc'`
         have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
           unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
@@ -6351,6 +6355,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         (fun o => TcpLayerTopRowReads.finPastIss_of_same o (fun f => state ▸ f)
           (kept .sendFin (by decide)) (kept .sendIss (by decide)))
         (fun _ => TcpLayerTopRowReads.fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion))
+        (fun o _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest congestion
+          (o four).1 (o four).2 cwWf.1 flight)
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -7481,7 +7487,10 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           rcases hState with h | h <;> rw [h] at hfw <;> rcases hfw with hfw | hfw <;> cases hfw
         fast_una_le := by
           rw [hSeatNowEq]
-          exact TcpLayerTopRowReads.fastUnaLe_of_le (Nat.le_of_eq rfl) }
+          exact TcpLayerTopRowReads.fastUnaLe_of_le (Nat.le_of_eq rfl)
+        cwnd_le_largest := by
+          rw [hSeatNowEq]
+          exact TcpLayerTopRowReads.cwndLeLargest_of_kept hrd0.cwnd_le_largest rfl rfl rfl }
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
     have ho : TcpLayerTopRowPath.rowOptions seatedNow = TcpLayerTopRowPath.rowOptions row := by
@@ -7573,7 +7582,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       c2.mss = row.incarnation.congestion.mss ∧
       c2.recovery = row.incarnation.congestion.recovery ∧
       c2.recover = row.incarnation.congestion.recover ∧
-      c2.cwnd.val ≤ row.incarnation.congestion.cwnd.val := by
+      c2.cwnd.val ≤ row.incarnation.congestion.cwnd.val ∧
+      c2.ssthresh = row.incarnation.congestion.ssthresh := by
     unfold output.Conn.restart_after_idle at hRest
     obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists now row.incarnation.last_send
     obtain ⟨rto, hrto, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec
@@ -7583,28 +7593,28 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     cases halg : row.settings.algorithm with
     | Reno =>
       rw [halg] at hRest; dsimp only at hRest
-      obtain ⟨c2, hc2, hcw, _, hmss', hrec, hrv, _, _, _⟩ :=
+      obtain ⟨c2, hc2, hcw, hss', hmss', hrec, hrv, _, _, _⟩ :=
         TcpLayerTopTimersEmitSent.idle_restart_spec row.incarnation.congestion idle rto hmss
       simp only [hc2, bind_ok, uncurry_apply_pair] at hRest
       obtain ⟨_, hre⟩ := Prod.mk.inj (ok_inj hRest)
-      refine ⟨c2, row.incarnation.cc, hre.symm, hmss', hrec, hrv, ?_⟩
+      refine ⟨c2, row.incarnation.cc, hre.symm, hmss', hrec, hrv, ?_, hss'⟩
       rw [hcw]
       split
       · exact Nat.min_le_right _ _
       · exact Nat.le_refl _
     | Cubic =>
       rw [halg] at hRest; dsimp only at hRest
-      obtain ⟨c2, cb2, hc2, hcw, _, hmss', hrec, hrv, _, _, _⟩ :=
+      obtain ⟨c2, cb2, hc2, hcw, hss', hmss', hrec, hrv, _, _, _⟩ :=
         TcpLayerTopTimersEmitSent.cubic_idle_restart_spec
           row.incarnation.congestion row.incarnation.cc.cubic idle rto hmss
       simp only [hc2, bind_ok, uncurry_apply_pair] at hRest
       obtain ⟨_, hre⟩ := Prod.mk.inj (ok_inj hRest)
-      refine ⟨c2, { cubic := cb2 }, hre.symm, hmss', hrec, hrv, ?_⟩
+      refine ⟨c2, { cubic := cb2 }, hre.symm, hmss', hrec, hrv, ?_, hss'⟩
       rw [hcw]
       split
       · exact Nat.min_le_right _ _
       · exact Nat.le_refl _
-  obtain ⟨c2, cc2, hrest_eq, hmss_eq, hrec_eq, hrv_eq, hcw_le⟩ := hshape
+  obtain ⟨c2, cc2, hrest_eq, hmss_eq, hrec_eq, hrv_eq, hcw_le, hss_eq⟩ := hshape
   have hproto_eq : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [hent]; unfold proj; rw [List.filterMap_append]
@@ -7839,6 +7849,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (by rw [hrest_eq])
       (fun o => by rw [hrest_eq]; exact o)
       (fun o => by rw [hrest_eq]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl hrec_eq hrv_eq rfl)
+      (fun o => by rw [hrest_eq]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcw_le hss_eq)
   · have hv : TcpLayerTopRowPath.rowIpVersion restarted = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hrest_eq]
     have ho : TcpLayerTopRowPath.rowOptions restarted = TcpLayerTopRowPath.rowOptions row := by

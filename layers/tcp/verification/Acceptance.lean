@@ -2105,7 +2105,7 @@ theorem cubic_new_ack_full_wit :
       (fun hc => by cases hc)
     have hss := h.2.2.2.2.2.2.2.1 (by decide) (by decide)
     revert hss
-    unfold TcpProtoSpec.NewReno.Equation2Ok TcpProtoSpec.NewReno.equation2
+    unfold TcpProtoSpec.NewReno.equation2
     decide)
   (pin := 35159168790576191)
 
