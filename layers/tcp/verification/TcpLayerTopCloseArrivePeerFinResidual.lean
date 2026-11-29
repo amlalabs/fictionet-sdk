@@ -7621,7 +7621,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · have hoffc : c.agreed.stamps = .Off := by rw [← g_agr]; exact hcl.1
           have hkept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
             (bufLaw laws) (runsLaw laws) c sg (runSack c decoded sg arv.ce)
-            (runSackLen c decoded sg arv.ce) ack c.recv.next env.cold env.send_buf env.sacked
+            (runSackLen c decoded sg arv.ce) ack c.recv.next env.send_buf env.sacked
             env.iss_lo
             (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
             env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
