@@ -6394,7 +6394,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
           (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-          env.cong env.rtt_valid env.rtt_bounded hflight c2 (Or.inr (Or.inr hcw)) hiu hadv hhi0 hlift hgo
+          env.cong env.rtt_valid env.rtt_bounded hflight c2 (Or.inr (Or.inr (Or.inr (Or.inl hcw))))
+          hiu hadv hhi0 hlift hgo
         have hcov : c.karn.seq.val ≤ ack.val := by
           by_contra hlt
           have h1 : c'.karn.active = true := by

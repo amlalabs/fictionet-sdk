@@ -89,6 +89,9 @@ package layerTcp where
 -- The ACK-stage arms of RowRecovery for a processed open row (advancing ACK outside recovery).
 @[default_target] lean_lib TcpLayerTopRowRecoveryAck
 
+-- Whole-step facts of a processed open row past the ACK stage (Agreed kept, four-tuple, match, records).
+@[default_target] lean_lib TcpLayerTopOpenGoFacts
+
 -- The deferred first-handoff record across received segments and closes.
 @[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
 

@@ -934,7 +934,7 @@ theorem duplicate_quiet_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
   by_cases hw : c.has_rx_ack_window = true ∧ c.last_rx_ack_window = window
   · exact ColdKeep.of_rowFrame
       (TcpLayerTopDataGeneralGoReactCong.duplicate_quiet_same_window hmss hw.1 hw.2
-        (hguard hw.1 hw.2) h).2.2
+        (hguard hw.1 hw.2) h).2.2.1
   · have moved : c.incarnation.has_rx_ack_window = false ∨
         c.incarnation.last_rx_ack_window ≠ window := by
       cases hh : c.incarnation.has_rx_ack_window
@@ -1979,7 +1979,7 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       have e := ok_inj hA
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, -, e4⟩ := e
-      obtain ⟨c2', r1', hrun, -, -, -, -, -, hfirst, hfa⟩ :=
+      obtain ⟨c2', r1', hrun, -, -, -, -, -, hfirst, hfa, _⟩ :=
         TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec c.congestion lossFlight
           c.send.una c.send.max hmss
       have hround := duplicate_ack_round h2'
@@ -1997,7 +1997,7 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       have e := ok_inj hA
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, -, e4⟩ := e
-      obtain ⟨c2', cb', r1', hrun, -, -, -, -, -, hfirst, hfa⟩ :=
+      obtain ⟨c2', cb', r1', hrun, -, -, -, -, -, hfirst, hfa, _⟩ :=
         TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec c.congestion c.cc.cubic
           lossFlight c.send.una c.send.max hmss
       have hround := cubic_duplicate_ack_round h2'
