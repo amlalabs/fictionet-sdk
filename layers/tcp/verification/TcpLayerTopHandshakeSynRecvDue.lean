@@ -2715,7 +2715,7 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
   have wire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept wireSegment) := by
     cases net <;> exact received
   obtain ⟨_, _, _, offset, _⟩ := TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts hdec
-  obtain ⟨observedSeg, readSeg, seqField, ackField, flagsField, _, _, _, textField, stampsField⟩ :=
+  obtain ⟨observedSeg, readSeg, seqField, ackField, flagsField, windowField, _, _, textField, stampsField⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes offset
   rw [hseg] at readSeg; obtain rfl := Result.ok_injective readSeg
   have wireFlags : wireSegment.header.flags = Flags.ofNat seg.flags.val := by rw [header, flagsField]
@@ -3044,7 +3044,7 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
               mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal hmeta.1 hmeta.2.2
               hmeta.2.1
               inputAdmitted notGroup localUnicast below eff offsetTs final acceptedRow seg ends effective
-              seqField flagsField stampsMap endsLocal endsRemote (by cases net <;> exact endsNet)
+              seqField flagsField stampsMap windowField endsLocal endsRemote (by cases net <;> exact endsNet)
               offsetRun acceptRun rfl rfl rfl rfl rfl rfl rfl rfl rfl hafter_clk sameCount
               (by rw [rowReads slot, ite_eq_left rfl]) (fun j other => by rw [rowReads j, ite_eq_right other])
               readsAfter rowsAfter nbAfter dueAfter

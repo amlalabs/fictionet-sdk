@@ -1491,7 +1491,8 @@ theorem peerFin_est_kept_adv_procRowOk
     intro hft' hlt
     have h0 := peerFin_bare_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hcs_nm hmatch0 env
       (Or.inl hest) hiu hseg hsyn hack rfl rfl hgo htk.send hft' hlt
-    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
     exact h0
   have huna_rx : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
     have h1 := (hsnd (by rw [hcw_st]; trivial) (by rw [g_iss, g_max]; exact hiss_max)).2.1
@@ -1622,7 +1623,8 @@ theorem peerFin_est_kept_adv_procRowOk
       dsimp only [Fld.holds] at hsnd ⊢
       intro h1 h2
       have h := hsnd h1 h2
-      rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes] at h
+      rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+        TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes] at h
     have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw' hiu' hum'
     exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp (bufLaw laws) (runsLaw laws) env.state
       env.cold env.send_buf env.sacked env.iss_lo
@@ -1788,7 +1790,7 @@ theorem otherGoKeptJoinAdv : OtherGoKeptStepOf @KeptJoinSlice := by
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
-    hlift hclk _ _ _ _ _ _ _ _ _ _ _ _
+    hlift _ hclk _ _ _ _ _ _ _ _ _ _ _ _
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c

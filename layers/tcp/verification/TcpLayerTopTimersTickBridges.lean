@@ -345,7 +345,7 @@ private theorem sndState_maxWnd_mono (a : Agreed) (p : List Event) (e : Event) :
     · simp only [hskip, Bool.false_eq_true, ↓reduceIte]
       cases h : st.iss with
       | none =>
-        by_cases hs : t.seg.isSyn = true <;> simp [hs]
+        by_cases hs : t.seg.isSyn = true <;> simp [hs, Nat.le_max_left]
       | some _ => simp
   | received r =>
     dsimp only
@@ -478,7 +478,10 @@ private theorem sndState_wnd_le_maxWnd (a : Agreed) :
       · simp only [hskip, Bool.false_eq_true, ↓reduceIte]
         cases hiss : st.iss with
         | none =>
-          by_cases hs : t.seg.isSyn = true <;> simp only [hs, ↓reduceIte, Bool.false_eq_true] <;> exact ih
+          by_cases hs : t.seg.isSyn = true
+          · simp only [hs, ↓reduceIte]
+            exact fun wl1 wl2 ww hw => le_trans (ih wl1 wl2 ww hw) (Nat.le_max_left _ _)
+          · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact ih
         | some _ => exact ih
     | received r =>
       unfold sndStep; dsimp only
@@ -903,7 +906,8 @@ private theorem snd_prefix_invariants {Secret : Type}
                 { st with
                   iss := some t.seg.header.seq,
                   nxt := t.seg.header.seq + UInt32.ofNat t.seg.segLen,
-                  una := t.seg.header.seq } := by
+                  una := t.seg.header.seq,
+                  maxWnd := (sndState a (xs ++ [.sent t])).maxWnd } := by
               rw [hsnd_step]; unfold sndStep; simp [st, hskip, hiss, hsyn]
             have hfsyn : t.seg.header.flags.syn = true := by
               exact hsyn

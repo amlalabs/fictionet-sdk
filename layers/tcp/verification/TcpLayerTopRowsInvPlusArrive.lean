@@ -3349,7 +3349,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     (hproto' : inc'.proto = [.received rx]) :
     RowPathCong
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
-  obtain ⟨actual, ⟨hrun, -⟩, -, hcold⟩ :=
+  obtain ⟨actual, ⟨hrun, -⟩, -, hcold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3385,7 +3385,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
   obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, _, hmax,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret, _⟩, -, hsc0⟩ :=
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret, _⟩, -, hsc0, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3513,12 +3513,13 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
-    (hlogNone : lastReductionOffset inc'.agreed (entries inc'.log) = none) :
+    (hlogNone : lastReductionOffset inc'.agreed (entries inc'.log) = none)
+    (hopened : row.opened = conn.Opened.Passive) :
     RowReads
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, _, _, _, hiss, hunaC, _, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin0, _⟩, -, hcold⟩ :=
+  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, _, _, _, hiss, hunaC, _, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin0, _⟩, -, hcold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3607,6 +3608,14 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
       (by change row'.retrans.first_handoff = .None; exact hhandoff)
       (by change row'.ecn.timer_hold = false; exact hth0) hlogNone
+  case isn_due_passive =>
+    exact isnDuePassive_of_passive (by
+      change row'.opened = conn.Opened.Passive
+      rw [TcpLayerTopHandshakeConnOps.accept_syn_opened mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row row' mss ws sack_perm sg ends eff
+        hacc]
+      exact hopened)
   case syn_recv_fresh =>
     exact synRecvFresh_of_cong
       { mss_eq := congMss
@@ -3639,7 +3648,8 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
-    (hchal_cnt : row'.challenge.count = 0#u32) :
+    (hchal_cnt : row'.challenge.count = 0#u32)
+    (hopened : row.opened = conn.Opened.Passive) :
     RowRecords (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' :=
   ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
@@ -3659,7 +3669,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
            | congestion _ _ => exact False.elim hok
            | _ => trivial)
        rw [List.nil_append] at h0
-       exact h0),
+       exact h0) hopened,
    rowPathCong_accept_syn laws hacc hproto',
    rowSackCong_accept_syn hacc hproto'⟩
 
@@ -3682,7 +3692,8 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
-    (hchal_cnt : row'.challenge.count = 0#u32) :
+    (hchal_cnt : row'.challenge.count = 0#u32)
+    (hopened : row.opened = conn.Opened.Passive) :
     LastRecords (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
       (init ++ [inc']) := by
@@ -3696,7 +3707,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
       _, hro_eq, _⟩ := acceptedFacts
   exact LastRecords.snoc
     (rowRecords_accept_syn hlis hacc hhandoff hprobe_seen hent_ok hproto0 hlog' hproto' hece_off
-      hchal_win hchal_cnt)
+      hchal_win hchal_cnt hopened)
     (SavedEst.of_not_from_tw (by
       change row'.reopen.from_tw = false
       rw [hro_eq]; exact hftw))
@@ -3754,8 +3765,12 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     unfold slotRecordId; dsimp only; rw [hgen]
   refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun _ => ?_)
   rw [hid, hcs'_nm]
+  have hopened : ({ row with now := eff } : conn.Conn Bf Rn).opened = conn.Opened.Passive := by
+    obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+    show row.opened = conn.Opened.Passive
+    exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
   exact lastRecords_accept_syn hlis hftw hacc hhandoff hprobe_seen hent_ok hproto0 hlog' hproto'
-    hece_off hchal_win hchal_cnt
+    hece_off hchal_win hchal_cnt hopened
 
 /-- Taken-branch `listenSynUsable` leaf over `TcpTopInvPlus`:
 a unicast, admitted, pure-SYN segment with usable MSS matching a `LISTEN` row is accepted

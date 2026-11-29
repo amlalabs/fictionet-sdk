@@ -388,6 +388,19 @@ def SeatReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
     row.ecn.reduced_until.val < seq.CYCLE.val ∧ row.retrans.first_handoff = .None ∧
       row.ecn.timer_hold = false ∧ lastReductionOffset inc.agreed (entries inc.log) = none
 
+/-- A SYN-RECEIVED row whose ISS is still to be chosen (`isn = Due`, its first
+SYN not sent) was opened passively: by `accept_syn` (`opened = Passive`) or by
+the TIME-WAIT reopen (`from_tw`), so its peer SYN is passive
+(`RowMatchesInc.syn_recv_passive`). `start_sending` sets `Due` (`accept_syn`,
+the reopen, and connect, in SYN-SENT); a SYN-SENT row seats its ISS before it
+takes a bare SYN (lib.rs `seat_syn_iss` before `arrive_syn_sent`), so an
+actively opened SYN-RECEIVED row is never `Due`. -/
+def IsnDuePassive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived →
+    row.send.max = row.send.iss →
+    row.isn = .Due →
+    row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true
+
 /-- Outside an ECN timer hold, a four-tuple row with data outstanding has its
 retransmission timer armed, or a clock at which arming the timer saturates at
 FAR (`now.saturating_add(rto)`, with the RTO floor of 1 s). -/
@@ -464,6 +477,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   recv_fin_state : RecvFinState row
   fast_una_le : FastUnaLe row
   cwnd_le_largest : CwndLeLargest row
+  isn_due_passive : IsnDuePassive row
 
 section
 variable {Bf Rn : Type}
@@ -502,6 +516,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     rcases st with st | st | st <;> rw [st] <;> trivial) h
   seat_reads st := absurd (show HasFourTuple row.state by
     rcases st with st | st <;> rw [st] <;> trivial) h
+  isn_due_passive st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   syn_recv_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   rto_armed four := absurd four h
   syn_recv_lost st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
@@ -848,6 +863,81 @@ theorem seatReads_of_armed {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (isn : row'.isn = row.isn)
     (seated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
       row.send.max ≠ row.send.iss) : SeatReads row' inc := by
+  intro st hm due
+  rw [state] at st
+  rw [max, iss] at hm
+  rw [isn] at due
+  exact absurd hm (seated due st)
+
+/-! ## `isn_due_passive` -/
+
+theorem isnDuePassive_of_tw {row : conn.Conn Bf Rn} (h : row.state = .TimeWait) :
+    IsnDuePassive row := fun st => by rw [st] at h; cases h
+
+theorem isnDuePassive_of_sent {row : conn.Conn Bf Rn} (h : row.send.max ≠ row.send.iss) :
+    IsnDuePassive row := fun _ hm => absurd hm h
+
+theorem isnDuePassive_of_state {row : conn.Conn Bf Rn} (h : row.state ≠ .SynReceived) :
+    IsnDuePassive row := fun st => absurd st h
+
+theorem isnDuePassive_of_not_four {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.state) :
+    IsnDuePassive row :=
+  isnDuePassive_of_state fun st => h (by rw [st]; trivial)
+
+/-- A row whose ISS is seated. -/
+theorem isnDuePassive_of_seated {row : conn.Conn Bf Rn} (h : row.isn = .Seated) :
+    IsnDuePassive row := fun _ _ due => by rw [h] at due; cases due
+
+/-- A passively opened row. -/
+theorem isnDuePassive_of_passive {row : conn.Conn Bf Rn} (h : row.opened = conn.Opened.Passive) :
+    IsnDuePassive row := fun _ _ _ => Or.inl h
+
+/-- A row reopened from TIME-WAIT. -/
+theorem isnDuePassive_of_reopened {row : conn.Conn Bf Rn} (h : row.reopen.from_tw = true) :
+    IsnDuePassive row := fun _ _ _ => Or.inr h
+
+/-- A LISTEN row was opened passively: its log is listening, so its last OPEN was
+passive (`RowMatchesInc.listen_sync`, `settings_sync`). -/
+theorem opened_passive_of_listen
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hlis : row.state = .Listen) :
+    row.opened = conn.Opened.Passive := by
+  have hlis_tr : listening (entries inc.log) = true := (hm.listen_sync hlis).2.1
+  have hop_pass : openedPassively (entries inc.log) = true := by
+    have h1 := hlis_tr
+    unfold listening at h1
+    simp only [Bool.and_eq_true, beq_iff_eq] at h1
+    unfold openedPassively; rw [h1.1.1.1]; rfl
+  have h0 := hm.settings_sync.2.2.2.2.2.2.2.2.2
+  rw [hop_pass] at h0
+  cases ho : row.opened with
+  | Passive => rfl
+  | Active => rw [ho] at h0; cases h0
+
+/-- A step that keeps the fields the clause reads. -/
+theorem isnDuePassive_of_same {row row' : conn.Conn Bf Rn} (old : IsnDuePassive row)
+    (state : row'.state = row.state)
+    (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
+    (isn : row'.isn = row.isn) (opened : row'.opened = row.opened)
+    (fromTw : row'.reopen.from_tw = row.reopen.from_tw) : IsnDuePassive row' := by
+  intro st hm due
+  rw [state] at st
+  rw [max, iss] at hm
+  rw [isn] at due
+  rw [opened, fromTw]
+  exact old st hm due
+
+/-- The ISS seated or the SYN gone on the row a step leaves (`plan_row` seats an
+unsent ISS before planning), as `seatReads_of_armed`. -/
+theorem isnDuePassive_of_armed {row row' : conn.Conn Bf Rn}
+    (state : row'.state = row.state)
+    (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
+    (isn : row'.isn = row.isn)
+    (seated : row.isn = .Due → row.state = .SynReceived → row.send.max ≠ row.send.iss) :
+    IsnDuePassive row' := by
   intro st hm due
   rw [state] at st
   rw [max, iss] at hm
@@ -2221,6 +2311,7 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.seatReads_of_same
 #print axioms TcpLayerTopRowReads.seatReads_of_armed
 #print axioms TcpLayerTopRowReads.seatReads_of_not_four
+#print axioms TcpLayerTopRowReads.isnDuePassive_of_same
 #print axioms TcpLayerTopRowReads.synRecvFresh_of_same
 #print axioms TcpLayerTopRowReads.synRecvFresh_of_kept
 #print axioms TcpLayerTopRowReads.rtoArmed_of_mono

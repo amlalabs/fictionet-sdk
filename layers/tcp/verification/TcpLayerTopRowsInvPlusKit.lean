@@ -263,7 +263,9 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (rtoArmed : TcpLayerTopRowReads.RtoArmed row → TcpLayerTopRowReads.RtoArmed row')
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (recvFin : row'.recv.fin = row.recv.fin)
-    (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl) :
+    (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl)
+    (isnDue : TcpLayerTopRowReads.IsnDuePassive row → TcpLayerTopRowReads.IsnDuePassive row' := by
+      exact fun o => TcpLayerTopRowReads.isnDuePassive_of_same o rfl rfl rfl rfl rfl rfl) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -352,6 +354,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       exact synAckAck reads.synack_ack
     case seat_reads =>
       exact seat reads.seat_reads
+    case isn_due_passive =>
+      exact isnDue reads.isn_due_passive
     case syn_recv_fresh =>
       have old := reads.syn_recv_fresh
       exact TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
@@ -425,7 +429,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl)
     (noRed : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
       row.isn = .Due → ∀ e ∈ es, TcpLayerTopRowReads.NoRedEntry e :=
-      by intro _ _ _ e he; simp at he) :
+      by intro _ _ _ e he; simp at he)
+    (opened : row'.opened = row.opened := by rfl) :
     RowRecords lwE row' inc' :=
   rowRecords_of_append_finAckOwed h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnBefore
@@ -448,6 +453,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (fun old => TcpLayerTopRowReads.rtoArmed_of_same old state hold (by rw [send]) (by rw [send])
       retransmit rto clock)
     earlyFin recvFin dropped
+    (fun o => TcpLayerTopRowReads.isnDuePassive_of_same o state (by rw [send]) (by rw [send]) isn
+      opened fromTw)
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/
 theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
@@ -498,7 +505,8 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       TcpLayerTopRowReads.ClosingNoText row')
     (retransmit : row'.timers.retransmit = row.timers.retransmit)
     (isn : row'.isn = row.isn)
-    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin) :
+    (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
+    (opened : row'.opened = row.opened := by rfl) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -537,6 +545,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       rw [List.mem_singleton] at hx
       subst hx
       rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial)
+    opened
 
 /-! ## A step that moves only clocks -/
 

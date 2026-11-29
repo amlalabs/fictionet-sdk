@@ -1900,7 +1900,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (b : output.Built)
     (now : U64) (self1 : conn.Conn Bf Rn) (syn_fin : U8) (end1 : U64)
     (hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val) :
-    ∀ (self5 self5a : conn.Conn Bf Rn) (tc2a : Bool) (rto : U64),
+    ∀ (self5 self5a : conn.Conn Bf Rn) (tc2a : Bool) (rto : U64) (b2 : Bool),
     ColdMaskSound self5 →
     HasFourTuple self5a.incarnation.state →
     self5a.incarnation.send.iss = row.incarnation.send.iss →
@@ -1949,8 +1949,17 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                 retransmissions := i51,
                 first_handoff := fh1,
                 r1_advised := b15 }, es4, b16)
-          else ok (self5a.incarnation.timers.retransmit, self5a.incarnation.retrans,
-            self5a.incarnation.ecn, tc2a)
+          else do
+            let (i50, b16) ←
+              if (((((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
+                (b.plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
+                (¬ self5.incarnation.ecn.timer_hold)) && b2
+              then
+                if core.num.U64.saturating_add now rto > self5a.incarnation.timers.retransmit
+                then ok (core.num.U64.saturating_add now rto, true)
+                else ok (self5a.incarnation.timers.retransmit, tc2a)
+              else ok (self5a.incarnation.timers.retransmit, tc2a)
+            ok (i50, self5a.incarnation.retrans, self5a.incarnation.ecn, b16)
         ok (self5a.incarnation.state, self5a.incarnation.ack_owed,
           self5a.incarnation.idle, self5a.incarnation.resend,
           self5a.incarnation.keep_alive_owed, self5a.incarnation.ts_recent,
@@ -2162,7 +2171,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             send := { self9.incarnation.send with fin := f } },
           reset := r10 }) = ok after := by
   let htail := sent_tail_total mem row b now self1 syn_fin end1 hiss_una
-  intro self5 self5a tc2a rto hcold5 h5a_ft h5a_iss h5a_una h5a_id h5a_ag h5a_zero
+  intro self5 self5a tc2a rto b2 hcold5 h5a_ft h5a_iss h5a_una h5a_id h5a_ag h5a_zero
   by_cases hrearm : ((end1 != b.plan.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
       (row.incarnation.send.max = self5.incarnation.send.una))) = true
   · simp only [hrearm, ↓reduceIte]
@@ -2371,11 +2380,25 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
     rw [h5b_conn, h5b_cm_eq]
     exact htail self5b b16 h5b_ft h5b_iss h5b_una h5b_id h5b_ag h5b_cm
   · simp only [hrearm, Bool.false_eq_true, ↓reduceIte]
+    -- no first rearm: the fast-retransmit rearm (N14) may move only the retransmit deadline
+    have hm4_ex : ∃ i50 b16, (if (((((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
+          (b.plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
+          (¬ self5.incarnation.ecn.timer_hold)) && b2
+        then
+          if core.num.U64.saturating_add now rto > self5a.incarnation.timers.retransmit
+          then ok (core.num.U64.saturating_add now rto, true)
+          else ok (self5a.incarnation.timers.retransmit, tc2a)
+        else ok (self5a.incarnation.timers.retransmit, tc2a)) = ok (i50, b16) := by
+      split
+      · split <;> exact ⟨_, _, rfl⟩
+      · exact ⟨_, _, rfl⟩
+    obtain ⟨i50, b16, hm4_eq⟩ := hm4_ex
     simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only
-      [bind_ok, uncurry_apply_pair]
-    rw [conn_mk_eta self5a]
-    exact htail self5a tc2a h5a_ft h5a_iss h5a_una h5a_id h5a_ag
-      (fun h0 => by rw [h5a_zero h0]; exact hcold5)
+      [hm4_eq, bind_ok, uncurry_apply_pair]
+    exact htail { self5a with incarnation := { self5a.incarnation with
+        timers := { self5a.incarnation.timers with retransmit := i50 } } } b16
+      h5a_ft h5a_iss h5a_una h5a_id h5a_ag
+      (fun h0 => coldMaskSound_of (by rw [← h5a_zero h0] at hcold5; exact hcold5) rfl rfl id)
 
 
 private theorem sent_step1_total {M Bf Rn Rw Ow : Type}
@@ -3276,6 +3299,28 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   dsimp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [bR, bM, eR, eM, idle] at hs5_eq'
   rw [hs5_eq', bind_ok]
   simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [uncurry_apply_pair]
+  -- the recovery read (N14's fast-retransmit guard): the same recovery back, and whether it is Fast
+  have hrb : ∃ (r : congestion.Recovery) (b2 : Bool),
+      (match self5.incarnation.congestion.recovery with
+        | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+        | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+        | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)) = ok (r, b2) ∧
+      r = self5.incarnation.congestion.recovery := by
+    cases self5.incarnation.congestion.recovery <;> exact ⟨_, _, rfl, rfl⟩
+  obtain ⟨r1, b2, hrb_eq, hr1⟩ := hrb
+  have hrec_bind : ∀ {β : Type} (m : Result (congestion.Recovery × Bool))
+      (k : congestion.Recovery → Bool → Result β),
+      m = ok (r1, b2) → (∃ after, k r1 b2 = ok after) →
+      ∃ after, Std.bind m (Std.uncurry k) = ok after := by
+    intro β m k hm hk; rw [hm, bind_ok, uncurry_apply_pair]; exact hk
+  refine hrec_bind _ _ hrb_eq ?_
+  subst hr1
+  have hcg_id : ({ self5.incarnation.congestion with
+      recovery := self5.incarnation.congestion.recovery } : congestion.Congestion) =
+      self5.incarnation.congestion := rfl
+  have hself5_id : ({ self5 with incarnation := { self5.incarnation with
+      congestion := self5.incarnation.congestion } } : conn.Conn Bf Rn) = self5 := rfl
+  simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [hcg_id, hself5_id]
   -- Step 6: text RTO / `sent_cold` / retransmit timer arming
   have hidle_eq : idle = (match self1.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) := rfl
   have hc_unc : ∀ {α β γ : Type} {f g : α → β → γ},
@@ -3284,9 +3329,12 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hc_bind : ∀ {α β : Type} {x y : Result α} {k₁ k₂ : α → Result β},
       x = y → (∀ a, k₁ a = k₂ a) → Std.bind x k₁ = Std.bind y k₂ := by
     intro α β x y k₁ k₂ hx hk; subst hx; exact congrArg (Std.bind x) (funext hk)
-  by_cases hcond6 : ((b.plan.text > 0#u64) || ((end1 != b.plan.seq) &&
+  by_cases hcond6 : (((b.plan.text > 0#u64) || ((end1 != b.plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
-      (row.incarnation.send.max = self5.incarnation.send.una)))) = true
+      (row.incarnation.send.max = self5.incarnation.send.una)))) ||
+      ((((((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
+      (b.plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window
+      > 0#u64)) && (¬ self5.incarnation.ecn.timer_hold)) && b2)) = true
   · rw [ite_eq_left hcond6]
     obtain ⟨rto, hrto, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM self5
     dsimp only [bR, bM, eR, eM] at hrto
@@ -3307,7 +3355,7 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         obtain ⟨after, hafter⟩ := sent_rearm_total mem row b now self1 syn_fin end1 hiss_una self5
           { self6 with incarnation := { self6.incarnation with
               last_send := now, timers := { self6.incarnation.timers with persist := seq.FAR } } }
-          true rto hcm5 hs6_ft hs6_iss hs6_una hs6_id hs6_ag fun h0 => by
+          true rto b2 hcm5 hs6_ft hs6_iss hs6_una hs6_id hs6_ag fun h0 => by
             have : 0#u64 < b.plan.text := htxt0
             rw [h0] at this; exact absurd this (by decide)
         refine ⟨after, Eq.trans ?_ hafter⟩
@@ -3329,7 +3377,7 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           { self6 with incarnation := { self6.incarnation with
               last_send := now,
               timers := { self6.incarnation.timers with persist := self6.incarnation.timers.persist } } }
-          tc1 rto hcm5 hs6_ft hs6_iss hs6_una hs6_id hs6_ag fun h0 => by
+          tc1 rto b2 hcm5 hs6_ft hs6_iss hs6_una hs6_id hs6_ag fun h0 => by
             have : 0#u64 < b.plan.text := htxt0
             rw [h0] at this; exact absurd this (by decide)
         refine ⟨after, Eq.trans ?_ hafter⟩
@@ -3348,7 +3396,7 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           rintro ⟨_, _⟩; rfl
     · rw [ite_eq_right htxt0, bind_ok]
       simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [uncurry_apply_pair]
-      obtain ⟨after, hafter⟩ := sent_rearm_total mem row b now self1 syn_fin end1 hiss_una self5 self5 tc1 rto hcm5 hs5_ft hs5_iss hs5_una hs5_id hs5_ag (fun _ => rfl)
+      obtain ⟨after, hafter⟩ := sent_rearm_total mem row b now self1 syn_fin end1 hiss_una self5 self5 tc1 rto b2 hcm5 hs5_ft hs5_iss hs5_una hs5_id hs5_ag (fun _ => rfl)
       refine ⟨after, Eq.trans ?_ hafter⟩
       refine hbind_eq ?_ ?_
       · rfl
@@ -5525,7 +5573,7 @@ private theorem sent_cold_static {B E : Type}
 private theorem sent_static_tup {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row self5 : conn.Conn B E) (plan : output.Plan) (end1 now : U64) (tc5 : Bool)
+    (row self5 : conn.Conn B E) (plan : output.Plan) (end1 now : U64) (tc5 b2 : Bool)
     (h5_s : SendStaticEq row self5)
     {tup : conn.State × Bool × conn.Idle × conn.Resend × conn.KeepAlive × U32 × U8 × Bool × U16 × U64 ×
       U64 × conn.Ends × U64 × Usize × conn.Agreed × U64 × U64 × U64 × U64 × U64 × U64 ×
@@ -5536,9 +5584,12 @@ private theorem sent_static_tup {B E : Type}
       conn.RecvCold × conn.Cc × Bool × Option conn.RecoveryExit × conn.Settings × Bool × Bool × U64 × conn.Bound × conn.Reset ×
       U64 × conn.Reports × conn.ReopenState × assemble.Runs E × ring.Ring B × ring.Ring B ×
       assemble.Runs E × Bool}
-    (htup : (if (decide (plan.text > 0#u64) || ((end1 != plan.seq) &&
-        (decide (self5.incarnation.timers.retransmit = seq.FAR) ||
-          decide (row.incarnation.send.max = self5.incarnation.send.una)))) = true then do
+    (htup : (if ((plan.text > 0#u64) || ((end1 != plan.seq) &&
+        ((self5.incarnation.timers.retransmit = seq.FAR) ||
+          (row.incarnation.send.max = self5.incarnation.send.una)))) ||
+        ((((((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
+        (plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window
+        > 0#u64)) && (¬ self5.incarnation.ecn.timer_hold)) && b2) then do
       let rto ← conn.Conn.rto_ms iR iM eR eM self5
       let (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
         «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41,
@@ -5635,7 +5686,17 @@ private theorem sent_static_tup {B E : Type}
             if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true) else ok («at», timer_changed2)
           ok (i52, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
             es4, b16)
-        else ok («at», rl1, es1, timer_changed2)
+        else do
+          let (i50, b15) ←
+            if (((((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
+              (plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
+              (¬ self5.incarnation.ecn.timer_hold)) && b2
+            then
+              if core.num.U64.saturating_add now rto > «at»
+              then ok (core.num.U64.saturating_add now rto, true)
+              else ok («at», timer_changed2)
+            else ok («at», timer_changed2)
+          ok (i50, rl1, es1, b15)
       ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
         i49, i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41, a3,
         i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, rexB, s6,
@@ -5756,8 +5817,16 @@ private theorem sent_static_tup {B E : Type}
         retrans := { self5a.incarnation.retrans with
           una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
         ecn := es4 } }, b16, h5a_s, rfl⟩
-    · simp only [bind_ok, uncurry_apply_pair] at htup
-      exact ⟨self5a, tc_a, h5a_s, (ok_inj htup).symm⟩
+    · -- no first rearm: the fast-retransmit rearm (N14) moves only the retransmit deadline
+      obtain ⟨⟨i49, rl2, es2, b14⟩, hblk, htup⟩ := bind_ok_inv htup
+      simp only [uncurry_apply_pair] at htup
+      obtain rfl := ok_inj htup
+      obtain ⟨⟨i50, b16⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
+      obtain ⟨rfl, hrl2⟩ := Prod.mk.inj (ok_inj hblk)
+      obtain ⟨rfl, hes2⟩ := Prod.mk.inj hrl2
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hes2
+      exact ⟨{ self5a with incarnation := { self5a.incarnation with
+        timers := { self5a.incarnation.timers with retransmit := i50 } } }, b16, h5a_s, rfl⟩
   · exact ⟨self5, tc5, h5_s, (ok_inj htup).symm⟩
 
 private theorem sent_static_frame {B E : Type}
@@ -5900,9 +5969,15 @@ private theorem sent_static_frame {B E : Type}
         obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
         obtain rfl := ok_inj hc5; exact h4_s
     · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs5); exact h4_s)
+  -- the recovery read (N14's fast-retransmit guard) returns the same recovery
+  obtain ⟨⟨r1s, b2s⟩, hrbs, hsent⟩ := bind_ok_inv hsent; simp only [uncurry_apply_pair] at hsent
+  have hr1s : r1s = self5.incarnation.congestion.recovery := by
+    cases hr : self5.incarnation.congestion.recovery <;> rw [hr] at hrbs <;>
+      exact (Prod.mk.inj (ok_inj hrbs)).1.symm
+  subst hr1s
   obtain ⟨tup, htup, hsent⟩ := bind_ok_inv hsent
   obtain ⟨self5b, tc_b, h5b_s, htup_eq⟩ :=
-    sent_static_tup iR iM eR eM row self5 plan end1 now tc5 h5_s htup
+    sent_static_tup iR iM eR eM row self5 plan end1 now tc5 b2s h5_s htup
   obtain ⟨self6, hs6, hsent⟩ := bind_ok_inv hsent
   have h6_s : StaticEq self6 := by
     rw [htup_eq] at hs6
