@@ -8128,17 +8128,6 @@ private theorem build_inputs_of_slotInv_local
   cases hnet : row.ends.network <;> cases hst : row.agreed.stamps <;>
     simp only [hnet, hst] at ha <;> omega
 
-private theorem plan_held_four_tuple_local (row : conn.Conn Bf Rn)
-    (hp : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
-    HasFourTuple row.state := by
-  unfold TcpLayerTopTimersWake.planOf output.Conn.plan at hp
-  cases hst : row.incarnation.state <;> simp only [hst] at hp
-  · obtain ⟨o, _, hp⟩ := bind_ok_inv hp
-    cases o <;> simp [output.segment_or_nothing] at hp
-  · obtain ⟨o, _, hp⟩ := bind_ok_inv hp
-    cases o <;> simp [output.segment_or_nothing] at hp
-  all_goals (unfold HasFourTuple conn.Conn.state; rw [hst]; trivial)
-
 private theorem rel_of_slot_update_in_cs_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
@@ -8677,7 +8666,7 @@ private theorem offer_tail_single_pass_plus
         offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
     | Held =>
       left
-      have four := plan_held_four_tuple_local row hp
+      obtain ⟨_, _, _, _, four⟩ := TcpLayerTopTimersOfferRow.plan_held_four_tuple mem row hp
       have hPrevFloor : row.timers.persist ≠ seq.FAR →
           ∃ armedAt, armedAt ≤ (effNow (stepped s now) now).val ∧
             min (armedAt + 1) seq.FAR.val ≤ row.timers.persist.val := by

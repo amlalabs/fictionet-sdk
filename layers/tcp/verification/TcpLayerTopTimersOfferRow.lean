@@ -1919,22 +1919,24 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 
 /-! ## 4. `Planned.Held` slot preservation (`slotInv_held`) -/
 
-private theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
-    row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧ HasFourTuple row.state := by
+    row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+      row.state ≠ .TimeWait ∧ HasFourTuple row.state := by
   have neverHeld (res : Option output.Plan) (run : output.segment_or_nothing res = ok .Held) : False := by
     cases res <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
   change output.Conn.plan _ _ _ _ row = ok .Held at held
   unfold output.Conn.plan at held
-  have hne : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent := by
-    refine ⟨?_, ?_, ?_⟩
+  have hne : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+      row.state ≠ .TimeWait := by
+    refine ⟨?_, ?_, ?_, ?_⟩
     all_goals
       intro hs
       change row.incarnation.state = _ at hs
       rw [hs] at held
       obtain ⟨res, _, run⟩ := bind_ok_inv held
       exact neverHeld res run
-  refine ⟨hne.1, hne.2.1, hne.2.2, ?_⟩
+  refine ⟨hne.1, hne.2.1, hne.2.2.1, hne.2.2.2, ?_⟩
   cases hs : row.state <;> first | exact (hne.1 hs).elim | exact (hne.2.1 hs).elim | trivial
 
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
@@ -1966,7 +1968,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   let after : conn.Conn Bf Rn :=
     { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
-  obtain ⟨notClosed, notListen, notSyn, four⟩ := plan_held_four_tuple mem row held
+  obtain ⟨notClosed, notListen, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
   have hback : ∀ inc, ActiveAt laws cs l i after inc → ActiveAt laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   have nextBounds : row.send.una.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val := by
@@ -1979,16 +1981,13 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     exact UScalar.eq_of_val_eq (by omega)
   have bufPos : 0 < row.send_buffer.len.val :=
     TcpLayerTopTimersPlan.plan_held_buffer_positive mem laws config key rows slot held
-  have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc)
-      (outstanding : row.send.una.val < row.send.max.val) :
+  have retransmitProgress (outstanding : row.send.una.val < row.send.max.val) :
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock after s.clock := by
     cases hhold : row.ecn.timer_hold
     · exact (rto four hhold outstanding).imp Or.inr (fun armed => armed.imp id Or.inl)
     · by_cases far : row.timers.retransmit = seq.FAR
-      · have notTw : row.state ≠ .TimeWait := fun tw =>
-          (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-        exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTw hhold far))
+      · exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hhold far))
       · exact Or.inr (Or.inl far)
   have persistProgress (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
       RowReadyOrDeferred after ∨ persist ≠ seq.FAR ∨
@@ -2041,10 +2040,10 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       unacked_rto_armed := fun inc t0 ha ht0 => by
         have live := hback inc ha
         have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
-        exact ⟨outstanding, retransmitProgress live outstanding⟩
-      zwp_armed := fun inc _ ha _ buffered =>
+        exact ⟨outstanding, retransmitProgress outstanding⟩
+      zwp_armed := fun _ _ _ _ buffered =>
         ⟨fun same => (persistProgress same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
-         fun outstanding => retransmitProgress (hback inc ha) (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
+         fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       fin_queued_progress := fun _ _ _ => by
         by_cases outstanding : row.send.una.val < row.send.max.val
         · exact Or.inr (Or.inl outstanding)
