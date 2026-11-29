@@ -565,6 +565,19 @@ theorem synRecv_go_ecn_hold_clock
 
 #print axioms synRecv_go_ecn_hold_clock
 
+/-- **SCAFFOLD (sorry):** a SYN-RECEIVED row whose SYN,ACK has gone out (ISS < SND.MAX ≤ ISS + 1)
+has sent no FIN (a FIN takes the sequence number after the SYN, so SND.MAX would be ISS + 2), so
+its data end (`TcpLayerTier1.eceDataEnd`) is SND.MAX = ISS + 1. -/
+theorem synRecv_go_iss_lt_dataEnd {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
+    {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {c : conn.Conn B E}
+    (state : c.incarnation.state = .SynReceived)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (hlt : c.send.iss.val < c.send.max.val)
+    (hmax1 : c.send.max.val ≤ c.send.iss.val + 1) :
+    c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
+  sorry
+
 open TcpLayerTopDataGeneralGoAdvEcnRow (adv_ecn_sync_row headEs_advQuiet) in
 /-- **`ecn_sync` of the processed SYN-RECEIVED row**, for the record's new log
 `inc.log ++ .received x m :: (headEs t optRtt optUrg ++ [.congestion t cv] ++
@@ -678,7 +691,12 @@ theorem synRecv_go_ecn_sync
       (hmay hc)
   refine adv_ecn_sync_row hm hft hntw (Or.inr hnoCong) hact hsynx env.snd_una huna' hxt
     (headEs_advQuiet t optRtt optUrg cv) k.agreed (Nat.le_of_lt k.una_gt) ?_ k.max k.fin
-    ?_ hoff ?_ ?_ ?_ hrto' ?_
+    ?_ hoff ?_ ?_ ?_ hrto' ?_ k.iss
+    (by rcases k.state with h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1)
+    (fun _ => synRecv_go_iss_lt_dataEnd state wf hiss_max hmax1)
+    (fun hr hece hon => by
+      by_contra hng
+      exact absurd (hcut_of hece hon hng) (of_decide_eq_false hr))
   · -- SND.UNA moves by the SYN alone
     have := k.una_le; have := congrArg UScalar.val k.max
     have := congrArg UScalar.val hui

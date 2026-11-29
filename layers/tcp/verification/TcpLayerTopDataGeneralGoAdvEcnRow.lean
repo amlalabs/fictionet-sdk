@@ -16,7 +16,8 @@ the ECN-Echo taken or not:
 * the reduction window (`reduced_until`, RFC 3168 section 6.1.2, at most one
   reduction per window of data) carries across the ACK
   (`reducedThisWindow_snoc_rx_adv`) given the old row's offsets (`ReductionWindow`), or is
-  the new reduction's;
+  the new reduction's; the reduction marker (`ReductionMarker`, clause 11)
+  carries with it (`adv_reduction_marker_row`);
 * the retransmission timer under the hold of RFC 3168 section 6.1.2 (one
   segment of window, ECN-Echo: reset the retransmit timer) stays set and only
   moves later; a reduction at one segment taken on this ACK sets the hold and
@@ -263,6 +264,14 @@ def ReductionWindow {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
         ackedStreamOffset inc.agreed inc.proto + (c.ecn.reduced_until.val - c.send.una.val) ≤ off) ∧
       ((TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val → sentNew inc.agreed (entries inc.log) ≤ off)
 
+/-- Clause 11 of `RowMatchesInc.ecn_sync` for a row and a log (RFC 3168
+section 6.1.2, `MarkerCovers`): with ECN agreed or in SYN-SENT, at the log's
+last reduction offset the octets from `reduced_until` to the data end
+(counted from ISS + 1 at least) were all sent after that reduction. -/
+def ReductionMarker {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  MarkerCovers (c.agreed.ecn = .On ∨ c.state = .SynSent) inc.agreed (entries inc.log)
+    (TcpLayerTier1.eceDataEnd c.send).val c.send.iss.val c.ecn.reduced_until.val
+
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -347,6 +356,132 @@ theorem adv_reduction_window_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
 
 #print axioms adv_reduction_window_row
 
+/-- **An advancing ACK that does not cut records no new reduction**, as the
+marker needs it (RFC 3168 section 6.1.2): when `handle_ece` does not cut on
+this ACK (no ECN-Echo, or the window already reduced, `hin`), but the
+receive's own RTT sample, urgent report and congestion record (`es0`) set the
+log's last reduction to the data sent so far where it was not there before,
+the old `reduced_until` covers the data end and ISS + 1.
+
+Natively the premise never holds, so this is true on every reachable run: a
+congestion record on the advancing ACK is a reduction only when it answers a
+congestion signal (`congestionSignal`: a processed ECN-Echo on a connection
+that may mark; an advancing ACK enters no fast retransmit) and strictly lowers
+cwnd outside recovery deflation, or sits at one segment after a fresh
+ECN-Echo. Under `hin` the ECN-Echo is in the reduced window, so the log's
+window is already reduced (clause 7) and the echo is not fresh; and
+`accept_ack` (layers/tcp/src/arrive.rs ~1467) then calls `handle_ece`, which
+returns at its guard (arrive.rs ~1576) without touching cwnd, while
+`advance_una_inner` under ECN-Echo (arrive.rs ~1675-1700) only caps cwnd at
+the end of fast recovery or deflates it on a partial ACK, both recovery
+deflations (`isRecoveryDeflation`). Not provable from these premises: it
+needs the run's congestion record (`es0`'s cwnd against the old row's), which
+`adv_ecn_sync_row` does not take. A real gap of the row form, not a bare
+composition. -/
+theorem adv_reduction_marker_quiet_new {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {c : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hact : x.d.action = .process)
+    (hes0 : ∀ e ∈ es0, AdvQuiet e)
+    (hin : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+      c.send.una.val < c.ecn.reduced_until.val ∨
+        (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val)
+    (hset : lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m] ++ es0) =
+      some (sentNew inc.agreed (entries inc.log)))
+    (hold : lastReductionOffset inc.agreed (entries inc.log) ≠
+      some (sentNew inc.agreed (entries inc.log)))
+    (hG : c.agreed.ecn = .On ∨ c.state = .SynSent) :
+    max (TcpLayerTier1.eceDataEnd c.send).val (c.send.iss.val + 1) ≤ c.ecn.reduced_until.val := by
+  sorry
+
+/-- `ReductionMarker` of the processed row after an ACK that moves SND.UNA,
+for the record's new log of `adv_ecn_sync_row`, from the old row's (RFC 3168
+section 6.1.2): with no new reduction the receive's own entries send nothing
+and keep the last reduction, `reduced_until`, the data end and ISS (a
+reduction they record anew is `hnew`'s); a new reduction (`cwndReduced`
+answering the ECN-Echo) sits at the data sent so far with `reduced_until` at
+the data end, which is at least ISS + 1 (`hcut`). -/
+theorem adv_reduction_marker_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat}
+    (hes0 : ∀ e ∈ es0, AdvQuiet e)
+    (hagr : c'.agreed = c.agreed) (hsyn' : c'.state ≠ .SynSent)
+    (hiss : c'.send.iss = c.send.iss)
+    (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin)
+    (hcase : (red = false ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
+        c'.ecn.reduced_until = c.ecn.reduced_until) ∨
+      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send ∧
+        congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: es0) = true))
+    (hcut : red = true → c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val)
+    (hnew : red = false → (c.agreed.ecn = .On ∨ c.state = .SynSent) →
+      lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m] ++ es0) =
+        some (sentNew inc.agreed (entries inc.log)) →
+      lastReductionOffset inc.agreed (entries inc.log) ≠
+        some (sentNew inc.agreed (entries inc.log)) →
+      max (TcpLayerTier1.eceDataEnd c.send).val (c.send.iss.val + 1) ≤ c.ecn.reduced_until.val)
+    (hM : ReductionMarker c inc) :
+    ReductionMarker c' (procInc inc (Entry.received x m :: (es0 ++ optCwnd red t0))) := by
+  unfold ReductionMarker MarkerCovers at hM ⊢
+  intro g off hoff
+  have g0 : c.agreed.ecn = .On ∨ c.state = .SynSent := by
+    rcases g with h | h
+    · left; rw [← hagr]; exact h
+    · exact absurd h hsyn'
+  have hent : entries (procInc inc (Entry.received x m :: (es0 ++ optCwnd red t0))).log =
+      entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd red t0) := procInc_entries _ _
+  have hagrI : (procInc inc (Entry.received x m :: (es0 ++ optCwnd red t0))).agreed =
+      inc.agreed := rfl
+  have hq3 : ∀ e ∈ es0, Quiet3 e := fun e he => (hes0 e he).quiet3
+  have hlrx : lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m]) =
+      lastReductionOffset inc.agreed (entries inc.log) := by
+    unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl
+  have hsrx : sentNew inc.agreed (entries inc.log ++ [Entry.received x m]) =
+      sentNew inc.agreed (entries inc.log) :=
+    TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent _ _ _ (fun s m h => by cases h)
+  obtain ⟨hs0, hl0⟩ := lastReductionOffset_append_quiet3 inc.agreed
+    (entries inc.log ++ [Entry.received x m]) es0 hq3
+  rw [hsrx] at hs0
+  rw [hsrx, hlrx] at hl0
+  have dataEnd := TcpLayerTier1.eceDataEnd_congr hfin hmax
+  rw [hent, hagrI] at hoff
+  rw [hent, hagrI, dataEnd, hiss]
+  rcases hcase with ⟨h0, -, hc2⟩ | ⟨h1, -, hc2, hsig⟩
+  · subst h0
+    have hlog : entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd false t0) =
+        (entries inc.log ++ [Entry.received x m]) ++ es0 := by simp
+    rw [hlog] at hoff
+    rw [hlog, hs0, hc2]
+    by_cases hsame : lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m] ++ es0) =
+        lastReductionOffset inc.agreed (entries inc.log)
+    · rw [hsame] at hoff
+      exact hM g0 off hoff
+    · have hset := hl0.resolve_left hsame
+      have hold : lastReductionOffset inc.agreed (entries inc.log) ≠
+          some (sentNew inc.agreed (entries inc.log)) := fun h => hsame (hset.trans h.symm)
+      rw [hset] at hoff
+      obtain rfl := Option.some.inj hoff
+      have hcov := hnew rfl g0 hset hold
+      generalize max (TcpLayerTier1.eceDataEnd c.send).val (c.send.iss.val + 1) = X at hcov ⊢
+      omega
+  · subst h1
+    have hlog : entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd true t0) =
+        (entries inc.log ++ Entry.received x m :: es0) ++ [Entry.wire (.cwndReduced t0)] := by
+      simp [optCwnd]
+    have hns : sentNew inc.agreed ((entries inc.log ++ Entry.received x m :: es0) ++
+        [Entry.wire (.cwndReduced t0)]) =
+        sentNew inc.agreed (entries inc.log ++ Entry.received x m :: es0) :=
+      TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent _ _ _ (fun s m h => by cases h)
+    rw [hlog, TcpLayerTopDataGeneralGoSameAckFields.lastReductionOffset_snoc_cut _ _ _
+      (Or.inl ⟨⟨t0, rfl⟩, hsig⟩)] at hoff
+    obtain rfl := Option.some.inj hoff
+    rw [hlog, hns, hc2]
+    have hX : max (TcpLayerTier1.eceDataEnd c.send).val (c.send.iss.val + 1) ≤
+        (TcpLayerTier1.eceDataEnd c.send).val := Nat.max_le.mpr ⟨Nat.le_refl _, hcut rfl⟩
+    generalize max (TcpLayerTier1.eceDataEnd c.send).val (c.send.iss.val + 1) = X at hX ⊢
+    omega
+
+#print axioms adv_reduction_marker_row
+
 /-- A previous congestion record gives the row's window and MSS. With an
 unestablished log there is no previous record to match. -/
 theorem adv_ecn_prior_window {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -379,7 +514,11 @@ ECN-Echo, RFC 3168 section 6.1.2). From row facts:
   moves only later;
 * `hfloor`, `hrto'`: on an ECN-Echo at one segment of window outside the
   reduction window, the hold on and the timer at least the processed row's
-  RTO after the ACK, which is at least the RTO the new log gives. -/
+  RTO after the ACK, which is at least the RTO the new log gives;
+* `hiss`, `hsyn'`, `hcut`, `hquiet`: for the reduction marker (clause 11),
+  ISS kept, the processed row not in SYN-SENT, a new reduction's data end at
+  least ISS + 1, and without a new reduction an ECN-Echo with ECN on falls
+  in the reduced window (`handle_ece` returns at its guard). -/
 theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat}
@@ -415,7 +554,12 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
-          (c'.timers.retransmit.val : Rat)) :
+          (c'.timers.retransmit.val : Rat))
+    (hiss : c'.send.iss = c.send.iss) (hsyn' : c'.state ≠ .SynSent)
+    (hcut : red = true → c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val)
+    (hquiet : red = false → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+      c.send.una.val < c.ecn.reduced_until.val ∨
+        (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (es0 ++ optCwnd red t0))) := by
   dsimp only [Fld.holds]
@@ -432,11 +576,16 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
   have hproj : proj (entries inc.log) = inc.proto := rfl
   have hprojRs : proj (es0 ++ optCwnd red t0) = proj (optCwnd red t0 : List (Entry Msg)) := by
     rw [TcpLayerTopDataRfc.proj_append, advQuiet_proj hes0, List.nil_append]
-  obtain ⟨o1, o2, o3, o4, o5, o6, o7, o9, hE, hru⟩ := hm.ecn_sync hft
+  obtain ⟨o1, o2, o3, o4, o5, o6, o7, o9, hE, hru, hM⟩ := hm.ecn_sync hft
   have hRW := adv_reduction_window_row (t0 := t0) hU huna' hes0 huna hspan hmax hfin hcase hE
+  have hMark := adv_reduction_marker_row (t0 := t0) hes0 hagr hsyn' hiss hmax hfin hcase hcut
+    (fun hr g hset hold => adv_reduction_marker_quiet_new hm hft hact hes0 (hquiet hr) hset hold g)
+    hM
+  unfold ReductionMarker at hMark
   unfold ReductionWindow at hRW
   have dataEnd := TcpLayerTier1.eceDataEnd_congr hfin hmax
   rw [hent, hproto, hagrI, dataEnd] at hRW
+  rw [hent, hagrI, hagr, dataEnd] at hMark
   rw [hent, hproto, hagrI, hagr, hmax, dataEnd]
   have hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly (proj (es0 ++ optCwnd red t0)) :=
     TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hrsR
@@ -481,7 +630,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       rw [hprojRs, show proj (optCwnd true t0 : List (Entry Msg)) = [.cwndReduced t0] from rfl,
         TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
   refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_⟩
+    ?_, ?_, ?_, hMark⟩
   · -- ECN-Echo owed (RFC 3168 section 6.1.3)
     rw [eEce, hece, hact]
     by_cases hce : x.d.ceHonored = true
@@ -678,7 +827,10 @@ the data sent so far (RFC 3168 section 6.1.2), so the window counts as reduced
 whether or not the ECN-Echo also cut it, and the RTO at the receive's reaction
 is the RTO after its RTT sample and report (`hrto'`: the reaction burst ends at
 the loss detection). Generic in the open state; the row facts are those of
-`adv_ecn_sync_row`. -/
+`adv_ecn_sync_row`, and for the reduction marker (clause 11) `hiss` (ISS
+kept), `hsyn'` (the processed row not in SYN-SENT) and `hcov`: with ECN on
+the SACK entry sets `reduced_until` to SND.MAX, which passes ISS
+(`enter_sack_recovery`, layers/tcp/src/arrive.rs ~866). -/
 theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat} {lost : UInt32}
@@ -710,7 +862,10 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
-          (c'.timers.retransmit.val : Rat)) :
+          (c'.timers.retransmit.val : Rat))
+    (hiss : c'.send.iss = c.send.iss) (hsyn' : c'.state ≠ .SynSent)
+    (hcov : c.agreed.ecn = .On →
+      max (TcpLayerTier1.eceDataEnd c'.send).val (c.send.iss.val + 1) ≤ c'.ecn.reduced_until.val) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (es0 ++
         (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)))) := by
@@ -772,7 +927,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
       (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
       some (sentNew inc.agreed (entries inc.log)) := by
     rw [hlogN, hlE, hs0]
-  obtain ⟨o1, o2, o3, o4, o5, o6, o7, o9, -, hru⟩ := hm.ecn_sync hft
+  obtain ⟨o1, o2, o3, o4, o5, o6, o7, o9, -, hru, -⟩ := hm.ecn_sync hft
   rw [hent, hproto, hagrI, hagr, hmax]
   have hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly (proj (es0 ++
       (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) :=
@@ -825,7 +980,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
       rw [hprojRs, show proj (optCwnd true t0 : List (Entry Msg)) = [.cwndReduced t0] from rfl,
         TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
   refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_⟩
   · -- ECN-Echo owed (RFC 3168 section 6.1.3)
     rw [eEce, hece, hact]
     by_cases hce : x.d.ceHonored = true
@@ -911,6 +1066,18 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     · rw [hc2]; exact hru
     · rw [hc2]; exact TcpLayerTier1.eceDataEnd_le_max c.send
     · rw [hc2]
+  · -- the marker covers the loss detection's offset (RFC 3168 section 6.1.2)
+    unfold MarkerCovers
+    intro g off hoff
+    rw [hlN] at hoff
+    obtain rfl := Option.some.inj hoff
+    rw [hsN]
+    rcases g with hon | hss
+    · have hX := hcov hon
+      rw [hiss]
+      generalize max (TcpLayerTier1.eceDataEnd c'.send).val (c.send.iss.val + 1) = X at hX ⊢
+      omega
+    · exact absurd hss hsyn'
 
 #print axioms adv_entry_ecn_sync_row
 

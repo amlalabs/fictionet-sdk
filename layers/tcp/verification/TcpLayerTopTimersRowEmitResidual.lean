@@ -6935,7 +6935,7 @@ private theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
       (prepared_new_text_has_syn_ack rows slot ready matched flags span events finPosition bufBound
         closing positive extendsStream)
       ready.una_max (by omega) noFin
-    obtain ⟨_, _, _, _, _, _, _, _, _, marker⟩ := matched.ecn_sync four
+    obtain ⟨_, _, _, _, _, _, _, _, _, marker, _⟩ := matched.ecn_sync four
     omega
   have covered : newOctets inc.agreed inc.proto tx.seg = 0 ∨
       s'.built.plan.seq.val + s'.built.plan.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val := by

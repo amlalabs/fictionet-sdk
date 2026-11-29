@@ -346,7 +346,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           rw [toHostLog_append]
           exact TcpLayerTopTimersTickLogParts.names_subset_append _ _ hnm
         have hx := TcpLayerTopTimersTickBridges.rmi_ecn_hold_clear_expired (mask := mask') (now := now) hmI (ne_listen_of_ft hftI) (fun _ => hissI)
-          hunaI noRetryI hcl hno' hnm'
+          hunaI (by rw [f12]; exact hbr.2.2.2.2.2) noRetryI hcl hno' hnm'
         rw [hpair] at hx
         rw [heq]
         exact rmi_wake_set w hx

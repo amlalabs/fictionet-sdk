@@ -306,7 +306,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         (fun j t cv pc found => by cases j <;> simp [release] at found)
   case ecn_sync =>
     intro _
-    obtain ⟨ever, mark, must, echo, cwr, owed, reduced, _, offset, bound⟩ := hrm.ecn_sync four
+    obtain ⟨ever, mark, must, echo, cwr, owed, reduced, _, offset, bound, cover⟩ := hrm.ecn_sync four
     have sentEq : sentNew inc'.agreed (entries inc'.log) = sentNew inc.agreed (entries inc.log) := by
       unfold sentNew
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.map_append, List.sum_append]
@@ -315,7 +315,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         lastReductionOffset inc.agreed (entries inc.log) := by
       unfold lastReductionOffset
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, bound⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, bound, ?_⟩
     · rwa [protoEq]
     · rwa [protoEq]
     · rwa [protoEq]
@@ -336,6 +336,11 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       cases contradiction
     · rw [offsetEq, sentEq, protoEq]
       exact offset
+    · -- The release is no reduction and sends nothing: the marker clause carries.
+      intro g off hoff
+      rw [offsetEq] at hoff
+      rw [sentEq]
+      exact cover g off hoff
   case retrans_timer_ge_lastSend => exact fun _ _ hlt => False.elim (noOutstanding hlt)
   case tw_retransmit_clear => exact fun tw => False.elim (notTimeWait tw)
 

@@ -1279,7 +1279,7 @@ private theorem waiting_rowMatchesInc
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru⟩ := hm.ecn_sync four
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru, _⟩ := hm.ecn_sync four
     have markerBound :
         (if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max).val ≤
           row.send.max.val := by
@@ -1294,7 +1294,8 @@ private theorem waiting_rowMatchesInc
         rw [hwb_def]
         exact reductionWindow_at_sent
           ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
-            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound⟩
+            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound
+          (TcpLayerTopTimersTickDeferredReceipt.waitingBackoff_marker_covers row (by rw [← huna]; exact hiss))⟩
     intro _ i x m hi _ _ _ _ _ _ _ hnoTe
     have hilt : i < (entries inc.log).length := by
       by_contra hge

@@ -1101,7 +1101,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     by_contra hn
     have h1 := (outside (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2, -⟩ := inside range
+  obtain ⟨-, -, -, -, -, -, -, -, -, iss2, una2, max2, -, -, -, -, -, agr2, -⟩ := inside range
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   -- the ACK check's ECN state and retransmission timer
   obtain ⟨w1, w2, w3, w4, w7, timing⟩ :=
@@ -1135,12 +1135,23 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         [Entry.congestion t cv])) = true := by
     intro hc
     exact ece_cut_signal hfl hact (headEs_advQuiet t optRtt optUrg cv) hc (hmay hc)
+  -- the data end passes ISS: SND.UNA does, and the ACK moves it below SND.MAX
+  have hdeU : c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
+    have hackMax := range.2
+    cases hf : c.send.fin with
+    | None => rw [TcpLayerTier1.eceDataEnd_of_fin_none hf]; omega
+    | Queued => rw [TcpLayerTier1.eceDataEnd_of_fin_queued hf]; omega
+    | Sent y => rw [TcpLayerTier1.eceDataEnd_val_of_sent hf]; omega
   refine adv_ecn_sync_row hm hft (by rw [hest]; intro impossible; cases impossible)
     (Or.inl hestL) hact hsyn env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
     (by rw [tagr, agr2]) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2]) finKept
-    ?_ hoff ?_ ?_ ?_ hrto' ?_
+    ?_ hoff ?_ ?_ ?_ hrto' ?_ (by rw [vsend, iss2])
+    (by rw [vst, est2]; intro impossible; cases impossible) (fun _ => hdeU)
+    (fun hr hece hon => by
+      by_contra hng
+      exact absurd (hcut_of hece hon hng) (of_decide_eq_false hr))
   · -- ECN-Echo owed
     rw [tc4, hcex, hfl, w1]
     have hon : ecnOn c2 = ecnOn c := by unfold ecnOn; rw [agr2]

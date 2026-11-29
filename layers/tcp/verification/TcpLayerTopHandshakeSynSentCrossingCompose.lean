@@ -738,7 +738,7 @@ theorem crossingRowOk_of
       rw [wireEce, wireCwr] at hset
       simp only [Bool.and_eq_true] at hset
       exact hecnSN he hset.1.2 hset.2)
-    unaAfter maxAfter finAfter
+    unaAfter maxAfter finAfter issAfter
   have hAlive := TcpLayerTopHandshakeSynSentCrossingSync.crossing_alive_sync (l' := l ++ es)
     (a' := a') (x := x) (m := m) matched state noProc hact una hidle hoffN
     (fun hi => by
