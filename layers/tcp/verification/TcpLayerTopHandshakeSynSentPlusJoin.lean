@@ -3125,6 +3125,9 @@ private theorem crossing_row_reads_unsent {B E : Type}
       phaseStart
   refine TcpLayerTopRowReads.RowReads.of_states [.SynReceived] (TcpLayerTopRowReads.state_mem_single stSR) ?_
   states_rest
+  case fast_una_le =>
+    exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
+      (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
   case ka_off_probes =>
     intro _ off
     cases hid : row.idle

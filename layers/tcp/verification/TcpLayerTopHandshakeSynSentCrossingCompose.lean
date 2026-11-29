@@ -1313,6 +1313,9 @@ theorem selected_crossing_row_reads {B E : Type}
         exact ack)
   refine TcpLayerTopRowReads.RowReads.of_states [.SynReceived] (TcpLayerTopRowReads.state_mem_single (show after.state = .SynReceived from st)) ?_
   states_rest
+  case fast_una_le =>
+    exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
+      (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
   case ka_off_probes =>
     intro _ off
     cases hid : row.idle

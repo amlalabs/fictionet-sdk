@@ -716,6 +716,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       (fun h => fw1SynCong_of_kept h rfl rfl rfl rfl rfl rfl rfl hours2
         (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
       rfl
+      (fun h => fastUnaLe_of_same h rfl rfl rfl)
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
@@ -1926,7 +1927,7 @@ theorem synRecv_nonProcess_step_plus
       hfw0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl hle rfl rfl rfl hts_sync' hece_sync'
   have H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,

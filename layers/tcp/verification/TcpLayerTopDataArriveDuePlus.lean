@@ -352,6 +352,7 @@ private theorem rowRecords_open_calm_tick
           closing_no_text := closingNoText_of_openData (stEq ▸ openRow)
           syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr
           syn_recv_lost := synRecvLost_of_not_synRecv hnotSr
+          fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le stEq cgEq hunaEq
           fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong stEq cgEq
             (congrArg (·.send_mss) agEq) (congrArg (·.prev_loss_end) scEq) hunaEq hissEq
             (congrArg (·.next) sendEq) rfl rfl
@@ -666,6 +667,7 @@ private theorem rowRecords_open_rto_backoff
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
       syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+      fast_una_le := fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
       -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
       fw1_syn_cong := fun hfw hu => by
         have hu0 : row.send.una = row.send.iss := by rw [← huna, ← hiss]; exact hu
@@ -865,6 +867,7 @@ private theorem rowRecords_open_ecn_release
         closing_no_text := closingNoText_of_openData (hst1 ▸ openRow)
         syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
         syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+        fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le hst1 hcong1 (congrArg (·.una) hsend1)
         fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong hst1 hcong1
           (congrArg (·.send_mss) hag1) (congrArg (·.prev_loss_end) hsc1) (congrArg (·.una) hsend1)
           (congrArg (·.iss) hsend1) (congrArg (·.next) hsend1) (by rw [hproto]) (by rw [hproto])
@@ -1286,6 +1289,19 @@ private theorem waiting_rowMatchesInc
       (.timerExpired now.val)
       (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb_def, rtoBackoffEntries_eq]; rfl)
     simp [Entry.ecnHoldExpiry?] at hne
+  case cubic_sync =>
+    have noOutstanding : earliestOutstanding inc.agreed inc.proto = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
+    have bounds := TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff
+      inc.agreed (entries inc.log) now.val na rep (by
+        change ((earliestOutstanding inc.agreed inc.proto).isSome && _) = false
+        rw [noOutstanding]
+        rfl)
+    intro four live active
+    rw [hproto']
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, hwb_def, bounds,
+      hwf.settings, hwf.congestion, hwf.send, hwf.cc] at active ⊢
+    exact hm.cubic_sync (hwf.state ▸ four) (hwf.state ▸ live) active
   case owed_sync =>
     simp only [Fld.holds, hwf.state, hwf.send, hwf.recv]
     intro four r0 hr0
@@ -1518,6 +1534,7 @@ private theorem rowRecords_open_deferred_backoff
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
       syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+      fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le hst1 hwf.congestion huna1
       fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong hst1 hwf.congestion
         (congrArg (·.send_mss) hwf.agreed) (by rw [hwf.send_cold]) huna1 hiss1
         (congrArg (·.next) hwf.send) (by rw [hproto]) (by rw [hproto])

@@ -49,7 +49,7 @@ theorem synAckNeeds_bare :
       [.no_owed_rst, .no_pending_obl, .phase_eq, .agreed_scaling_sync, .agreed_sack_sync,
         .repair_sack_sync, .live_sync, .snd_sync,
         .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .ts_sync, .cong_sync,
-        .ecn_sync, .owed_sync, .receive_mss_ok, .alive_sync, .ack_allowance_sync,
+        .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .alive_sync, .ack_allowance_sync,
         .ack_timer_unacked, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,

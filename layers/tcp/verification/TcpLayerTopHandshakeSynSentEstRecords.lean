@@ -271,7 +271,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have hissA : after.send.iss = c.send.iss := by rw [hsendA]
   have heqA : after.send.una.val = after.send.max.val := by rw [hunaA, hmaxA]; omega
   -- the congestion state `opened` gives (RFC 5681 section 3.1, RFC 6582 section 3.2)
-  obtain ⟨c0, hc0, hc0m, -, -, hc0r, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
+  obtain ⟨c0, hc0, hc0m, -, -, hc0r, hc0rec, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
     c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) (by omega)
   obtain rfl := TcpLayerArrive.ok_inj (h.opened.symm.trans hc0)
   have hcgA : after.congestion.mss = smss ∧ after.congestion.recover = c.send.iss := by
@@ -279,6 +279,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       after.incarnation.congestion.recover = c.incarnation.send.iss
     rw [h.congestion]
     split <;> exact ⟨hc0m, hc0r⟩
+  have hrecA : after.congestion.recovery = .None := by
+    show after.incarnation.congestion.recovery = .None
+    rw [h.congestion]
+    split <;> exact hc0rec
   -- the log after the arrival
   have hE' := synAck_entries inc a' x m rtt cg urg
   have tailQ := estTail_quiet x.t rtt cg urg
@@ -348,16 +352,6 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         at ho
       rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnp']
       exact (oldRec.deferred_origin fourC).syn_prefix_sync pre hpre o ho
-    have hrecA : after.congestion.recovery = .None := by
-      obtain ⟨c1, hc1, -, -, -, -, hc1rec, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec
-        smss c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) (by omega)
-      have heq := TcpLayerArrive.ok_inj (h.opened.symm.trans hc1)
-      show after.incarnation.congestion.recovery = .None
-      rw [h.congestion]
-      split
-      · show _ = _
-        rw [heq]; exact hc1rec
-      · rw [heq]; exact hc1rec
     have resent : TcpLayerTopRowRecovery.ResentSync after (synAckInc inc a' x m rtt cg urg) :=
       TcpLayerTopRowRecovery.ResentSync.of_idle (Nat.le_of_eq heqA.symm)
         (by
@@ -460,6 +454,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have reads : TcpLayerTopRowReads.RowReads after (synAckInc inc a' x m rtt cg urg) := by
     refine TcpLayerTopRowReads.RowReads.of_states [.Established] (TcpLayerTopRowReads.state_mem_single hstA) ?_
     states_rest
+    case fast_una_le =>
+      exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by rw [hrecA]; intro e; cases e)
     case ka_off_probes =>
       intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by

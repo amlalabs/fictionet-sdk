@@ -94,6 +94,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
     sv.congestion.recovery ≠ .Timeout
   /-- The SACK history of the TIME-WAIT log is empty (SND.UNA = SND.MAX there). -/
   sack_nil : sackedBlocksSinceRto prev.agreed (entries prev.log.dropLast) = []
+  /-- In fast recovery SND.UNA is at most `recover` (`RowReads.fast_una_le`). -/
+  fast_una_le : sv.congestion.recovery = .Fast → sv.send.una.val ≤ sv.congestion.recover.val
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

@@ -77,7 +77,8 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
     (hok : ProcRowOk mem laws config key s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckRest (slotRecordId at_ row) x.t rtt cg)
-      at_ after (synAckInc inc a' x m rtt cg none)) :
+      at_ after (synAckInc inc a' x m rtt cg none))
+    (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg none)) :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l t at_ row after init inc x m
       (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none where
   time := hxt
@@ -118,6 +119,7 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
   reports_some := fun n hn => by cases hn
   advice := hadvice
   ok := hok
+  rto_est := est
   burst := by
     refine ⟨TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg none, ?_, ?_⟩
     · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
