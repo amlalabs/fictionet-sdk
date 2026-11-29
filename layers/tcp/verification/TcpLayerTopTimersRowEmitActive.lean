@@ -1209,7 +1209,7 @@ theorem synMask_testBit (f : U8) :
 
 /-- **`RowMatchesInc.snd_sync` discharge** across `Layer.emit`:
 handles both subsequent sends (`row.send.iss.val < row.send.max.val`, unconditional) and the
-first SYN / SYN-ACK (`row.send.max.val = row.send.iss.val`, requiring `row.send.max_window = 0#u64`
+first SYN / SYN-ACK (`row.send.max.val = row.send.iss.val`, requiring native `max_window` = the peer SYN window, or 0 with none
 which `start_sending` and `accept_syn` both establish). -/
 theorem snd_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -1238,7 +1238,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     (hfirst_syn : row.incarnation.send.max.val = row.incarnation.send.iss.val →
       row.incarnation.send.iss.val < row'.incarnation.send.max.val →
       tx.seg.isSyn = true ∧ pl.seq = row.incarnation.send.iss ∧
-      row.incarnation.send.max_window = 0#u64 ∧
+      row.incarnation.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
       (sndState inc.agreed inc.proto).maxWnd = 0 ∧ (sndState inc.agreed inc.proto).wnd = none) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
@@ -1419,8 +1419,11 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     have huna_iss : row.incarnation.send.una.val = row.incarnation.send.iss.val := by omega
     have hmax_end : row'.incarnation.send.max.val = end1.val := by
       rw [hcur.max_val]; rw [hcur.max_val] at hlt'_row; omega
-    rw [hcore.send_iss_eq, hcore.send_una_eq, hcore.send_max_window_eq, hend_u32, hseq, hseq_iss, hmax_end, hmw_zero]
-    refine ⟨rfl, congrArg UInt32.ofNat huna_iss.symm, rfl, ?_, hmw_st0, fun _ _ _ _ h => by rw [hwnd_none] at h; cases h⟩
+    rw [hcore.send_iss_eq, hcore.send_una_eq, hcore.send_max_window_eq, hend_u32, hseq, hseq_iss, hmax_end]
+    -- (a''): our first SYN takes the peer SYN's window (0 with none) into MAX.SND.WND; the native
+    -- row already holds it (accept_syn, a3e0445d86)
+    refine ⟨rfl, congrArg UInt32.ofNat huna_iss.symm, rfl, ?_,
+      by rw [hmw_st0, Nat.zero_max]; exact hmw_zero.symm, fun _ _ _ _ h => by rw [hwnd_none] at h; cases h⟩
     rw [huna_iss]; simp [hiss_none.2]
 
 /-- **100% unconditional `RowMatchesInc.crossing_offers` discharge** across `Layer.emit`

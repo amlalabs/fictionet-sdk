@@ -3256,7 +3256,10 @@ def lastRcvNxtSent (tr : List Event) : Option UInt32 :=
 
 * A sent segment other than an <RST>: the first SYN fixes ISS, with
   SND.UNA = ISS and SND.NXT just past it (§3.10.7.2, §3.10.7.3, §3.10.4);
-  after that SND.NXT is just past the furthest sequence number sent.
+  after that SND.NXT is just past the furthest sequence number sent. When
+  that SYN answers a processed peer <SYN> (passive open, §3.10.7.2), the
+  SYN's window (unscaled, RFC 7323 §2.2) counts toward MAX.SND.WND; before
+  ISS is fixed a received segment changes nothing.
 * A processed segment with ACK (§3.10.7.3 fourth check, §3.10.7.4 fifth
   check): "If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK";
   the window is taken when SND.UNA =< SEG.ACK =< SND.NXT and, once a window
@@ -3276,7 +3279,9 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
       let e := t.seg.header.seq + UInt32.ofNat t.seg.segLen
       match st.iss with
       | none =>
-        if t.seg.isSyn then { st with iss := some t.seg.header.seq, nxt := e, una := t.seg.header.seq }
+        if t.seg.isSyn then
+          { st with iss := some t.seg.header.seq, nxt := e, una := t.seg.header.seq,
+                    maxWnd := max st.maxWnd ((peerSyn pe.1).elim 0 fun r => peerWindow r.seg 0) }
         else st
       | some _ => { st with nxt := if lt32 st.nxt e then e else st.nxt }
   | .received r =>
