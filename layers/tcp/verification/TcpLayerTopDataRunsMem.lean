@@ -1551,7 +1551,8 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
       (let b0 := boardOf (lwE.view c.early.rows) c.early.len
        let b1 := boardOf (lwE.view c'.early.rows) c'.early.len
        let cnt := min text.val (c.recv.edge.val - position.val)
-       (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt)) ∧
+       (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt ∧
+         (c.recv.next.val ≤ c.recv_cold.early_fin.val → p < c.recv_cold.early_fin.val))) ∧
        (∀ p, inBoard b1 p →
          let k := c.recv_buffer.len.val + (p - c.recv.next.val)
          ringByteAt lwB c'.recv_buffer k =
@@ -1563,8 +1564,10 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
   obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM { c with incarnation.ack_owed := true }
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB { c with incarnation.ack_owed := true } hwf_buf
   obtain ⟨room, hroom, hroomVal⟩ := min64_spec win rm
-  obtain ⟨finCap, hfin, _⟩ := fin_room_spec bR bM eR eM { c with incarnation.ack_owed := true }
+  obtain ⟨finCap, hfin, hfinCapV⟩ := fin_room_spec bR bM eR eM { c with incarnation.ack_owed := true }
   obtain ⟨lim, hlim, hlimv⟩ := min64_spec room finCap
+  change finCap.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
+    c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) at hfinCapV
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   change rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val at hrmv
   have limitWindow : lim.val ≤ c.recv.edge.val - c.recv.next.val := by
@@ -1587,6 +1590,13 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     have countWindow : cnt.val ≤ min text.val (c.recv.edge.val - position.val) := by
       rw [hcntv, htext64, hi1v, hoffv]
       exact Nat.le_min.mpr ⟨Nat.min_le_left _ _, (Nat.min_le_right _ _).trans (by omega)⟩
+    have countFin : c.recv.next.val ≤ c.recv_cold.early_fin.val →
+        position.val + cnt.val ≤ c.recv_cold.early_fin.val := by
+      intro hk
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hk)] at hfinCapV
+      have hl2 : lim.val ≤ finCap.val := by rw [hlimv]; exact Nat.min_le_right _ _
+      have hc2 : cnt.val ≤ i1.val := by rw [hcntv]; exact Nat.min_le_right _ _
+      omega
     have hnb : Usize.numBits = UScalarTy.Usize.numBits := by simp [Usize.numBits, UScalarTy.numBits]
     have hcnt_us : cnt.val ≤ Usize.max := by have := text.hBounds; rw [Usize.max_def, hnb]; omega
     have hcnt_cast : (UScalar.cast .Usize cnt).val = cnt.val := cast_u64_usize cnt hcnt_us
@@ -1653,7 +1663,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         · intro p hp
           rw [hc'eq] at hp; dsimp only [c2] at hp; rw [hc1_early] at hp
           rw [hmem_r p, hi2v, hz] at hp
-          exact hp.imp_right (fun h => ⟨h.1, by omega⟩)
+          exact hp.imp_right (fun h => ⟨h.1, by omega, fun hk => by have := countFin hk; omega⟩)
         · intro p hp
           rw [hc'eq] at hp ⊢; dsimp only [c2] at hp ⊢; rw [hc1_early] at hp
           rw [hmem_r p, hb0_nil] at hp
@@ -1725,7 +1735,8 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
             (let b0 := boardOf (lwE.view c.early.rows) c.early.len
              let b1 := boardOf (lwE.view c'.early.rows) c'.early.len
              let cnt := min text.val (c.recv.edge.val - position.val)
-             (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt)) ∧
+             (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt ∧
+         (c.recv.next.val ≤ c.recv_cold.early_fin.val → p < c.recv_cold.early_fin.val))) ∧
              (∀ p, inBoard b1 p →
                let k := c.recv_buffer.len.val + (p - c.recv.next.val)
                ringByteAt lwB c'.recv_buffer k =
@@ -1735,8 +1746,9 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         have hbuf : base.recv_buffer = c1.recv_buffer := by rw [hbase]
         have hsub_window (p : Nat) (hp : inBoard (boardOf (lwE.view r1.rows) r1.len) p) :
             inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
-              (position.val ≤ p ∧ p < position.val + min text.val (c.recv.edge.val - position.val)) :=
-          (hsub_r1 p hp).imp_right (fun h => ⟨h.1, by omega⟩)
+              (position.val ≤ p ∧ p < position.val + min text.val (c.recv.edge.val - position.val) ∧
+              (c.recv.next.val ≤ c.recv_cold.early_fin.val → p < c.recv_cold.early_fin.val)) :=
+          (hsub_r1 p hp).imp_right (fun h => ⟨h.1, by omega, fun hk => by have := countFin hk; omega⟩)
         have hbytes_r1 : ∀ p, inBoard (boardOf (lwE.view r1.rows) r1.len) p →
             let k := c.recv_buffer.len.val + (p - c.recv.next.val)
             ringByteAt lwB c1.recv_buffer k =
