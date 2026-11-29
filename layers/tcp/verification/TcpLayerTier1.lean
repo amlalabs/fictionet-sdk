@@ -2788,10 +2788,12 @@ private theorem hold_preserves_iss {B E : Type}
     · rw [← ok_inj hc1]
     · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
       split at hc1
-      · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
-        simp only [lift, bind_ok] at hc1
-        rw [← ok_inj hc1]
       · rw [← ok_inj hc1]
+      · split at hc1
+        · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
+          simp only [lift, bind_ok] at hc1
+          rw [← ok_inj hc1]
+        · rw [← ok_inj hc1]
 
 private theorem check_retrans_r1_r2_preserves_iss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
