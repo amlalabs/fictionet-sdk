@@ -2877,8 +2877,9 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
           hold.zwp_armed inc b ha_old hpaw (by rw [← hframe.send_buffer]; exact hlen)
       fin_queued_progress := fun inc0 ha hfin => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.send,
-          hframe.timers, hframe.rtt] using
+        simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,
+          TcpLayerTopInv.QueuedTimerArmed, hframe.owes, hframe.cold_mask, hframe.send,
+          hframe.timers, hframe.rtt, hframe.ecn] using
           hold.fin_queued_progress inc ha_old (by rw [← hframe.send]; exact hfin)
       fin_queued_ready := fun inc0 ha hfin huna hlen => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
@@ -2887,8 +2888,9 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
             (by rw [← hframe.send]; exact huna) (by rw [← hframe.send_buffer]; exact hlen)
       unsent_progress := fun inc0 ha hft hns hlen huna => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.timers,
-          hframe.rtt] using hold.unsent_progress inc ha_old
+        simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,
+          TcpLayerTopInv.QueuedTimerArmed, hframe.owes, hframe.cold_mask, hframe.timers,
+          hframe.rtt, hframe.ecn] using hold.unsent_progress inc ha_old
             (by rw [← hframe.state]; exact hft) (by rw [← hframe.state]; exact hns)
             (by rw [← hframe.send_buffer]; exact hlen) (by rw [← hframe.send]; exact huna)
       pending_reset_tracked := fun hnr => by

@@ -190,7 +190,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
   · have hx := hL1 hlim2
     have hxcl : x.state = .Closed := by
       have := TcpLayerArrive.reset_state iR iM eR eM c2 x hx
-      rw [show c2.incarnation.state = .Established from hc2st] at this
+      rw [TcpLayerArrive.resetStateAfter, show c2.incarnation.state = .Established from hc2st] at this
       exact this
     have htext' : arrive.Conn.arrive_text iR iM eR eM (tsAfter y seg.stamps) seg bytes = ok x := by
       rw [htext]; simp only [hlim2, ↓reduceIte]; exact hx
@@ -383,7 +383,8 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
   · have hx := hL1 hlim2
     have hxcl : x.state = .Closed := by
       have := TcpLayerArrive.reset_state iR iM eR eM _ x hx
-      rw [show (tsAfter y seg.stamps).incarnation.state = .Established from hx4st] at this
+      rw [TcpLayerArrive.resetStateAfter,
+        show (tsAfter y seg.stamps).incarnation.state = .Established from hx4st] at this
       exact this
     have htext' : arrive.Conn.arrive_text iR iM eR eM (tsAfter y seg.stamps) seg bytes = ok x := by
       rw [htext, hx4recv]; simp only [hlim2, ↓reduceIte]; exact hx

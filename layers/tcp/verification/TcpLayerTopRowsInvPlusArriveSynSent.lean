@@ -1689,14 +1689,14 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names; rw [list] at hrecs
     exact start_fresh_or_listen_of_noProc hrecs noProc
-  have out := TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch traceAll clock.symm (fun hcr => matched.our_syns_ws hcr)
     hf.generation hf.ends (Or.inl hf.state)
     (by show after.now.val ≤ _; rw [clock, hf.now]; exact callTime.le)
     hf.cold_deferred hf.reports (by show after.incarnation.retrans.negative_advice_owed = _; rw [hf.retrans])
-    rowClauses
+    rowClauses est
   have repEq : afterHost.reports_owed = (base.reports_owed || row.reports.pending || after.reports.pending) := by
     show (after.reports.pending || (row.reports.pending || base.reports_owed)) = _
     cases after.reports.pending <;> cases row.reports.pending <;> cases base.reports_owed <;> rfl
@@ -1718,7 +1718,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR rtoEst
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     arrive_process_step_records_of_out (b := b) (now := effective) baseRel
-      reads rows notBefore due slot fourTuple list matched reading out clockAtMax rfl rfl rfl rfl rfl
+      reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst)) clockAtMax rfl rfl rfl rfl rfl
       repEq advEq rfl rfl count other atRow hrecStep hkept
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
