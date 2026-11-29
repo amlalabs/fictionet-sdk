@@ -160,6 +160,6 @@ theorem ack_lastSend {c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
   rw [hlog, show entries inc.log ++ Entry.received x m :: es =
       (entries inc.log ++ [Entry.received x m]) ++ es by simp,
     lastTextSendAt_append_reaction _ es (fun e he => reaction_of_react (hes e he)),
-    TcpLayerTopRowsInvPlusTwRecords.lastTextSendAt_snoc_received]
+    TcpLayerTopRowsInvPlusClose.lastTextSendAt_snoc_received]
 
 end TcpLayerTopOpenGoFacts
