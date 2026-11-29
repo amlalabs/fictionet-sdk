@@ -3603,8 +3603,9 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           ttlNow, openedPassively, hlc] using hrm.settings_sync
       cubic_sync := fun four active => by
         rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent]
-        rw [show _ ++ [Entry.icmp t ie, Entry.report t rep] =
-          (_ ++ [Entry.icmp t ie]) ++ [Entry.report t rep] from (List.append_assoc _ _ _).symm]
+        rw [show entries inc.log ++ [Entry.icmp t ie, Entry.report t rep] =
+          (entries inc.log ++ [Entry.icmp t ie]) ++ [Entry.report t rep] from
+          (List.append_assoc (entries inc.log) [Entry.icmp t ie] [Entry.report t rep]).symm]
         rw [cubicCaBounds_snoc_quiet _ _ (.report t rep)
           (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
         rw [cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
@@ -4707,8 +4708,9 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           ttlNow, openedPassively, hlc] using hrm.settings_sync
       cubic_sync := fun four active => by
         rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent]
-        rw [show _ ++ [Entry.icmp t ie, Entry.congestion t cv] =
-          (_ ++ [Entry.icmp t ie]) ++ [Entry.congestion t cv] from (List.append_assoc _ _ _).symm]
+        rw [show entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv] =
+          (entries inc.log ++ [Entry.icmp t ie]) ++ [Entry.congestion t cv] from
+          (List.append_assoc (entries inc.log) [Entry.icmp t ie] [Entry.congestion t cv]).symm]
         have bound : cubicCaBounds inc.agreed
             ((entries inc.log ++ [Entry.icmp t ie]) ++ [Entry.congestion t cv]) =
             cubicCaBounds inc.agreed (entries inc.log ++ [Entry.icmp t ie]) := by
