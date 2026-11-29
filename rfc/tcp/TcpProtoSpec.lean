@@ -6537,8 +6537,8 @@ def offeredEdge (a : Agreed) (pe : List Event × Event) : Option UInt32 :=
 private theorem ite_eq_else_or_then {α : Type} (c : Prop) [Decidable c] (x y : α) :
     (if c then x else y) = y ∨ (if c then x else y) = x := by
   by_cases h : c
-  · exact Or.inr (if_pos h)
-  · exact Or.inl (if_neg h)
+  · exact Or.inr (ite_eq_left h)
+  · exact Or.inl (ite_eq_right h)
 
 /-- A usable processed ACK leaves UNA at its ACK number, whether or not
 its window passes the update ordering test. Its offered edge therefore has
