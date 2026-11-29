@@ -653,7 +653,7 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
             · exact Or.inl a1
             · exact Or.inr (Or.inl a2)
             · exact Or.inr (Or.inr (a3.clock_mono (by dsimp only [s1]; omega)))
-        fin_queued_ready := fun i row inc ha hfree => hdue.fin_queued_ready i row inc (hact_mp i row inc ha hfree)
+        fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
         fin_queued_progress := fun i row inc ha hq => by
           rcases hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hq with a1 | a2 | a3 | a4
           · exact Or.inl a1

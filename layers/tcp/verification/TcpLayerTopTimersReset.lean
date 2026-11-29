@@ -534,7 +534,7 @@ private theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
       fin_queued_progress := fun i row inc ha hfin =>
         (hdue.fin_queued_progress i row inc (hact_back i row inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hfar => by omega)))
-      fin_queued_ready := fun i row inc ha hfree => hdue.fin_queued_ready i row inc (hact_back i row inc ha hfree)
+      fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_back i row inc ha)
       unsent_progress := fun i row inc ha hft hns hbuf huna =>
         (hdue.unsent_progress i row inc (hact_back i row inc ha) hft hns hbuf huna).imp id
           (fun h => h.imp id (fun hfar => by omega))
@@ -2424,7 +2424,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
             change seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val; rw [h2_clk, hs1_clk]; omega)))
-      fin_queued_ready := fun j r' inc ha hfree => hdue.fin_queued_ready j r' inc (hact_back j r' inc ha hfree)
+      fin_queued_ready := fun j r' inc ha => hdue.fin_queued_ready j r' inc (hact_back j r' inc ha)
       unsent_progress := fun j r' inc ha hft hns hbuf huna =>
         (hdue.unsent_progress j r' inc (hact_back j r' inc ha) hft hns hbuf huna).imp id
           (fun h => h.imp id (fun hf => by
