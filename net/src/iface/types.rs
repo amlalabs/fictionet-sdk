@@ -36,6 +36,8 @@ pub struct Config {
     pub reassembly_limit: Option<usize>,
     /// Maximum number of outbound ICMP messages waiting to be sent.
     pub icmp_queue_capacity: usize,
+    /// Burst and refill rate for ICMP errors in each IP family.
+    pub icmp_error_rate: super::IcmpErrorRate,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
     /// The key of TCP's SYN cookies (RFC 4987 section 3.6).
@@ -88,6 +90,7 @@ impl Config {
             receive_limit: usize::MAX,
             reassembly_limit: None,
             icmp_queue_capacity: fictionet_layer_ip::QUEUE,
+            icmp_error_rate: super::IcmpErrorRate::DEFAULT,
             isn_key,
             cookie_key,
             ports,

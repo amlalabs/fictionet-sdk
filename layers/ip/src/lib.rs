@@ -29,7 +29,9 @@ mod routes;
 mod v4;
 mod v6;
 
-pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE};
+pub use icmp::{
+    BURST, ErrorRate, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE,
+};
 pub use memory::{Arenas, Layout, Limits, Memory, layout};
 pub use multicast::{
     GROUPS, IGMP_PACKET_LEN, MLD_REPORT_PACKET_LEN, NO_GROUP4, NO_GROUP6, has_group4, has_group6,
@@ -247,6 +249,8 @@ pub struct Config {
     pub hop_limit: u8,
     /// The link's MTU, the largest datagram it carries.
     pub mtu: usize,
+    /// The independent error budget granted to IPv4 and IPv6.
+    pub icmp_error_rate: ErrorRate,
     /// The IPv4 reassembly timeout, in milliseconds: a fixed value (RFC
     /// 1122 section 3.3.2: "There MUST be a reassembly timeout. The
     /// reassembly timeout value SHOULD be a fixed value"), by default
@@ -273,6 +277,7 @@ impl Config {
             gateway6: 0,
             hop_limit: 64,
             mtu,
+            icmp_error_rate: ErrorRate::DEFAULT,
             reassembly_timeout_ms: 30_000,
             any_ip: false,
             loopback: false,
@@ -472,7 +477,7 @@ impl<M: Memory> Host<M> {
             v6_len: 0,
             last4: (0, None),
             last6: (0, 0, None),
-            limit: Limit::new(),
+            limit: Limit::with_burst(config.icmp_error_rate.burst),
             icmp: owed,
             payload_max: payload_limits(config.mtu),
             routes4_len: 0,
@@ -483,7 +488,7 @@ impl<M: Memory> Host<M> {
             routes4: rt4,
             routes6: rt6,
             want_wake: u64::MAX,
-            limit4: Limit::new(),
+            limit4: Limit::with_burst(config.icmp_error_rate.burst),
             redirect4_src: 0,
             redirect4_dst: 0,
             redirect4_tos: 0,
@@ -503,6 +508,13 @@ impl<M: Memory> Host<M> {
         host.routes4.as_mut().fill(NO_ROUTE4);
         host.routes6.as_mut().fill(NO_ROUTE6);
         host
+    }
+
+    /// Sets the error rate and starts both IP families with fresh tokens.
+    pub const fn set_icmp_error_rate(&mut self, rate: ErrorRate) {
+        self.config.icmp_error_rate = rate;
+        self.limit = Limit::with_burst(rate.burst);
+        self.limit4 = Limit::with_burst(rate.burst);
     }
 
     /// The last IPv6 link MTU, capped at `config.mtu`, or `config.mtu` before any notice.

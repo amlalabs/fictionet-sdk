@@ -1169,7 +1169,7 @@ fn report<M: Memory>(
     if (h.protocol == ICMP) && is_icmp_error(&d[h.header_len..]) {
         return;
     }
-    if !host.limit4.take(now) {
+    if !host.limit4.take_with_rate(now, host.config.icmp_error_rate) {
         return;
     }
     let quoted = if d.len() < h.header_len + 8 {

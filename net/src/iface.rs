@@ -50,6 +50,8 @@ use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
+pub use fictionet_layer_ip::ErrorRate as IcmpErrorRate;
+
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
     RouteTableFull, Routes, SocketHandle, SocketStorage,
@@ -211,6 +213,7 @@ impl Interface {
         .expect("interface configuration fits the stack arenas");
         stack.set_loopback(caps.loopback);
         stack.set_receive_limit(config.receive_limit);
+        stack.set_icmp_error_rate(config.icmp_error_rate);
         Self {
             inner: Context {
                 now,

@@ -924,7 +924,7 @@ fn report<M: Memory>(
     if host.next_hop6(source).is_none() || (host.icmp.len >= host.icmp.count) {
         return;
     }
-    if !host.limit.take(now) {
+    if !host.limit.take_with_rate(now, host.config.icmp_error_rate) {
         return;
     }
     let room = MTU_MIN - HEADER - 8;

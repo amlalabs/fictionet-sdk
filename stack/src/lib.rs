@@ -367,6 +367,12 @@ impl<A: IpMemory> Stack<A> {
         self.link.set_receive_limit(limit);
     }
 
+    /// Sets the token budget for ICMP errors, separately applied to each
+    /// IP family.
+    pub const fn set_icmp_error_rate(&mut self, rate: fictionet_layer_ip::ErrorRate) {
+        self.ip.host.set_icmp_error_rate(rate);
+    }
+
     /// The latest millisecond timestamp accepted by the stack.
     #[must_use]
     #[inline]

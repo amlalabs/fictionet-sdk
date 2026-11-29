@@ -286,16 +286,32 @@ pub const BURST: u64 = 10;
 /// The errors sent per second, at most, beyond the burst.
 pub const PER_SECOND: u64 = 10;
 
+/// The token budget for one IP family's ICMP errors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ErrorRate {
+    /// How many errors can be sent at once after a quiet period.
+    pub burst: u64,
+    /// How many tokens each second refills.
+    pub per_second: u64,
+}
+
+impl ErrorRate {
+    /// The default rate for each family.
+    pub const DEFAULT: Self = Self {
+        burst: BURST,
+        per_second: PER_SECOND,
+    };
+}
+
 /// The limit on the rate of ICMP and `ICMPv6` errors sent.
 ///
 /// RFC 4443 section 2.4 (f): "an IPv6 node MUST limit the rate of `ICMPv6`
 /// error messages it originates"; RFC 1122 section 3.2.2 lets an IPv4 host
-/// do the same. A token bucket of `BURST` errors refilled with
-/// `PER_SECOND` errors each second: in any `w` seconds at most `BURST +
-/// PER_SECOND * w` errors leave (`Icmp6RateLimited`).
+/// do the same. The configured burst bounds the available tokens and the
+/// configured rate determines how fast consumed tokens return.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
-    /// Available error tokens (`0..=BURST`).
+    /// Available error tokens, up to the selected burst.
     pub tokens: u64,
     /// When the bucket was last filled, in milliseconds.
     pub last: u64,
@@ -305,23 +321,37 @@ impl Limit {
     /// A full bucket.
     #[must_use]
     pub const fn new() -> Self {
+        Self::with_burst(BURST)
+    }
+
+    /// A full bucket with the specified burst capacity.
+    #[must_use]
+    pub const fn with_burst(burst: u64) -> Self {
         Self {
-            tokens: BURST,
+            tokens: burst,
             last: 0,
         }
     }
 
-    /// Whether an error may be sent at `now`; takes its token when it may.
+    /// Takes one token using the default burst and refill.
     pub const fn take(&mut self, now: u64) -> bool {
-        let now_tick = now / 100;
-        let last_tick = self.last / 100;
+        self.take_with_rate(now, ErrorRate::DEFAULT)
+    }
+
+    /// Takes one token using the configured capacity and refill rate.
+    pub const fn take_with_rate(&mut self, now: u64, rate: ErrorRate) -> bool {
+        if self.tokens > rate.burst {
+            self.tokens = rate.burst;
+        }
+        let now_tick = (now as u128) * (rate.per_second as u128) / 1000;
+        let last_tick = (self.last as u128) * (rate.per_second as u128) / 1000;
         if now_tick > last_tick {
             let elapsed = now_tick - last_tick;
-            let room = BURST - self.tokens;
-            self.tokens = if elapsed >= room {
-                BURST
+            let room = rate.burst - self.tokens;
+            self.tokens = if elapsed >= room as u128 {
+                rate.burst
             } else {
-                self.tokens + elapsed
+                self.tokens + elapsed as u64
             };
             self.last = now;
         }

@@ -60,8 +60,12 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 /// The layer for an MTU of 1500, reassembling 1504 data octets: this
 /// host at `ME`/24 and `ME6`/64.
 fn layer() -> Ip<Heap> {
+    layer_with(Config::new(1500))
+}
+
+fn layer_with(config: Config) -> Ip<Heap> {
     let limits = Limits::new(1500, 1504);
-    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
         prefix: 24,
@@ -628,6 +632,32 @@ fn errors_are_rate_limited() {
         1,
         "one more a tenth of a second on"
     );
+}
+
+#[test]
+fn each_ip_family_uses_the_configured_error_burst_and_refill_rate() {
+    let mut config = Config::new(1500);
+    config.icmp_error_rate = fictionet_layer_ip::ErrorRate {
+        burst: 2,
+        per_second: 4,
+    };
+    let mut stack = layer_with(config);
+    let data = [0, 1, 0, 2, 0, 8, 0, 0];
+    let v4 = frag4(17, 1, 0, false, 0, &data);
+    let v6 = v6(17, YOU6, ME6, &data);
+    for (now, expected) in [(0, 2), (249, 0), (250, 1), (749, 1), (750, 1)] {
+        for (make, packet) in [(v4in as fn(&[u8]) -> ToIp<&[u8]>, &v4), (v6in, &v6)] {
+            let mut count = 0;
+            for _ in 0..3 {
+                let Arrival::Up(up) = stack.arrive(now, make(packet)) else {
+                    panic!("a datagram reaches the transport");
+                };
+                stack.refused(now, PairRefusal::Neither(up));
+                count += drain(&mut stack, now).len();
+            }
+            assert_eq!(count, expected, "the error budget at {now}");
+        }
+    }
 }
 
 #[test]
