@@ -1442,6 +1442,7 @@ private theorem call_close_sync
           TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h), hr1_eq']
         exact hm.agreed_sack_sync hft_r hr_ne_ss
           (by rcases hsync_st with h | h | h <;> rw [h] <;> intro h' <;> cases h')
+      repair_sack_sync := fun _ => by rw [hr1_eq']; exact hm.repair_sack_sync hft_r
       live_sync := fun _ => ⟨by rw [hinc1_ent, connectionLive_snoc_close]; exact (hm.live_sync hft_r).1,
         fun hss1 => by
           exfalso; rcases hsync_st with hst | hst | hst <;> simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst] at hss1⟩

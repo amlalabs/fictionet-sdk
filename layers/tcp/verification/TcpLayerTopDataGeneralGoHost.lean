@@ -472,7 +472,7 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, h5now, -, -, -, -, -, -, -, -, -,
-    stageRing, stageRuns, stageFin⟩ := hkeep
+    stageRing, stageRuns, stageFin, _⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -3023,6 +3023,7 @@ private theorem fld_exhaust (f : Fld)
     (h19 : f ≠ .sent_le_now) (h20 : f ≠ .rcv_sync) (h21 : f ≠ .recv_buf_bytes)
     (h22 : f ≠ .recv_early_bytes) (h23 : f ≠ .listening_eq) (h24 : f ≠ .agreed_scaling_sync)
     (h24s : f ≠ .agreed_sack_sync)
+    (hrepair : f ≠ .repair_sack_sync)
     (h25 : f ≠ .fin_called_iff) (h26 : f ≠ .fin_sent_iff) (h27 : f ≠ .phase_eq)
     (h28 : f ≠ .live_sync) (h29 : f ≠ .early_above_next) (h30 : f ≠ .state_sync)
     (h31 : f ≠ .rx_ack_window_sync) (h32 : f ≠ .rx_urgent_sync) (h33 : f ≠ .rx_urgent_floor)
@@ -3166,8 +3167,9 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [t_est]
     rfl
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro impossible; cases impossible
-  obtain ⟨finalNoKept, finalSettings⟩ :
-      (¬ TcpLayerArrive.KeptFin c') ∧ c'.settings = c.settings := by
+  obtain ⟨finalNoKept, finalSettings, finalRepair⟩ :
+      (¬ TcpLayerArrive.KeptFin c') ∧ c'.settings = c.settings ∧
+      c'.congestion.repair = c.congestion.repair := by
     obtain ⟨preText, text, textRun, stage, _, textFacts, _, tail⟩ :=
       goStep_slice_recv hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
         hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
@@ -3179,8 +3181,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at post
     obtain ⟨shape, _, _, _, _, _, _, _⟩ := post
     rw [rowEq]
-    refine ⟨?_, ?_⟩
-    · obtain ⟨recv, _, _, state, _, _, _, _, _, _, _, _, _, _, _, _, _, ring, runs, marker⟩ := stage
+    refine ⟨?_, ?_, ?_⟩
+    · obtain ⟨recv, _, _, state, _, _, _, _, _, _, _, _, _, _, _, _, _, ring, runs, marker, _⟩ := stage
       have wf := hRows.slot_wf at_ c hslot
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, le, -, -, edge, -, -, -, -, -, -, -, -, -, -,
         -, room, -⟩ := wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -3208,6 +3210,9 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     · change text.settings = c.settings
       rw [shape]
       exact stage.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    · change text.congestion.repair = c.congestion.repair
+      rw [shape]
+      exact stage.repair
   -- RCV.UP and the urgent signal of the processed row against the log after the arrival
   -- (`go_slice_text_urgent`, with or without URG)
   have urgentAfter :
@@ -3340,6 +3345,11 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [t_agr, hproto, hpeer1, hours]
     exact hmatch0.agreed_sack_sync hft (by rw [hest]; intro h; cases h)
       (by rw [hest]; intro h; cases h)
+  by_cases repairField : f = .repair_sack_sync
+  · subst f
+    intro _
+    rw [finalRepair, t_agr]
+    exact hmatch0.repair_sack_sync hft
   by_cases hfc : f = .fin_called_iff
   · subst f
     change HasFourTuple c'.state →
@@ -3587,7 +3597,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [t_st] at state
     cases state
   exact (fld_exhaust f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f
-    hretrans_f hkarn_f hrtimer_f hn hp hr he hw ha hc ht hs hb hy hl hg hgs hfc hfs hph hv hba hst
+    hretrans_f hkarn_f hrtimer_f hn hp hr he hw ha hc ht hs hb hy hl hg hgs repairField hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hfin_closing hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt
     hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco).elim

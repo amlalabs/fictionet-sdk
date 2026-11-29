@@ -406,7 +406,13 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
   c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
   c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧
-  c'.recv_cold.early_fin = c.recv_cold.early_fin
+  c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
+  c'.congestion.repair = c.congestion.repair
+
+theorem StageKeep.repair {c c' : conn.Conn B E} (keep : StageKeep c c') :
+    c'.congestion.repair = c.congestion.repair := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, repair⟩ := keep
+  exact repair
 
 /-- User settings read by the row's settings invariant. -/
 def receiveSettings {B E : Type} (row : conn.Conn B E) :=
@@ -436,8 +442,8 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', -, hout, hin⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+  obtain ⟨ack, step', c2', hstep', _, hout, hin, _, _, _, _, _, _, _, _, _, repair⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
       c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -483,7 +489,8 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       receiveSettings c3 = receiveSettings c ∧ c3.karn = c2.karn := by
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h3
     refine ⟨⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-      a16, by rw [hc3eq]; exact storage.1, by rw [hc3eq]; exact storage.2, by rw [a2]⟩,
+      a16, by rw [hc3eq]; exact storage.1, by rw [hc3eq]; exact storage.2, by rw [a2],
+      by rw [hc3eq]; exact repair⟩,
       by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_,
       by rw [hc3eq]⟩
     rw [hc3eq]
@@ -518,10 +525,10 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
     rw [hc5a hce.1 hce.2] at hm
     obtain rfl := TcpLayerArrive.ok_inj hm
-    obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20⟩,
+    obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, repair⟩,
       hhas4, hwindow4, hsettings4, hkarn4⟩ := hk4
     exact ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11, a12, a13, a14,
-      a15, a16, a17, a18, a19, a20⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
+      a15, a16, a17, a18, a19, a20, repair⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
   · have hoff : ce = true → c4.agreed.ecn = .Off := by
       intro hc
       cases he : c4.agreed.ecn
@@ -917,7 +924,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   -- The text stage.
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro hh; cases hh
-  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, stageRing, stageRuns, stageFin⟩ := hkeep
+  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, stageRing, stageRuns, stageFin, _⟩ := hkeep
   have hcg := rx_clauses_congr lwB lwE h5recv h5us h5cons stageFin stageRing stageRuns
     inc.agreed inc.proto (receivedStream (entries inc.log)).length
   have hrcv5 : RcvSyncAt lwE c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
@@ -1310,7 +1317,7 @@ theorem go_slice_recv_zero_window (rb : Usize) (key : Std.Array U8 32#usize) (ne
   obtain ⟨hkeep, hseen, hwin, hset, -, hagr5, hecn5⟩ :=
     go_stage_rx_untaken lwB lwE env hest hgo hc3 hc5
   have ⟨h5recv, h5us, h5cons, h5st, _⟩ := hkeep
-  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, stageRing, stageRuns, stageFin⟩ := hkeep
+  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, stageRing, stageRuns, stageFin, _⟩ := hkeep
   -- The text stage takes nothing.
   have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
     change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
@@ -4703,7 +4710,7 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, h5agr, -, -, h5now, -, -, -, -, -, -, -, -, -,
-    stageRing, stageRuns, stageFin⟩ := hkeep
+    stageRing, stageRuns, stageFin, _⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
   -- The ACK check keeps the timestamp fields.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -5089,7 +5096,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, h5agreed, -, -, h5now, -, -, -, -, -, -, -, -, -,
-    stageRing, stageRuns, stageFin⟩ := hkeep
+    stageRing, stageRuns, stageFin, _⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -6003,7 +6010,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, h5now, -, -, -, -, -, -, -, -, -,
-    stageRing, stageRuns, stageFin⟩ := hkeep
+    stageRing, stageRuns, stageFin, _⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
