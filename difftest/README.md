@@ -196,7 +196,10 @@ DNS clients are not built.
   `--linux-fresh` boots a new guest for every seed, so what one seed
   leaves in the guest (sockets still retransmitting, reassembly queues,
   route MTUs) does not reach the next. `DST_BACKTRACE=1` adds the
-  backtrace to a panic finding.
+  backtrace to a panic finding. `DST_PEER=ours|smol|lwip|gvisor` makes
+  every seed's in-process peer that stack instead of the drawn one (the
+  draw depends on the features built in), so a seed's scenario can be
+  replayed against each peer.
   With the `trace` feature, Fictionet's hosts are recorded for the clause
   checker as `difftest.dst.<pairing>.seed<S>.<side>`.
 
