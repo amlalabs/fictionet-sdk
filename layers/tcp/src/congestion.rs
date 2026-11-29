@@ -171,13 +171,13 @@ pub const fn open_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congest
         return out;
     }
     if c.cwnd < c.ssthresh {
-        out.cwnd = c.cwnd.saturating_add(min64(bytes, c.mss));
+        out.cwnd = min64(c.cwnd.saturating_add(min64(bytes, c.mss)), LARGEST_WINDOW);
         return out;
     }
     if una < c.round_end {
         return out;
     }
-    out.cwnd = c.cwnd.saturating_add(min64(bytes, c.mss));
+    out.cwnd = min64(c.cwnd.saturating_add(min64(bytes, c.mss)), LARGEST_WINDOW);
     out.round_end = next;
     out
 }
@@ -203,7 +203,7 @@ pub const fn recovery_ack(c: Congestion, bytes: u64, ack: u64) -> Congestion {
         return out;
     }
     if matches!(c.repair, Repair::Sack) {
-        out.cwnd = c.cwnd.saturating_add(c.mss);
+        out.cwnd = min64(c.cwnd.saturating_add(c.mss), LARGEST_WINDOW);
         return out;
     }
     let back = if bytes >= c.mss { c.mss } else { 0 };
@@ -243,8 +243,9 @@ pub const fn loss_threshold(flight: u64, mss: u64) -> u64 {
 /// SND.NXT at `next` (RFC 5681 section 3.2, RFC 6582 section 3.2 step 2).
 /// The third starts fast recovery when `una` covers more than `recover`:
 /// `recover` becomes `next - 1`, ssthresh equation 4 and cwnd ssthresh plus
-/// three segments; each later one inflates cwnd by one segment. A third
-/// that does not cover `recover` does not enter fast retransmit.
+/// three segments; each later one inflates cwnd by one segment up to the
+/// largest advertised window. A third that does not cover `recover` does
+/// not enter fast retransmit.
 /// Answers the new state and whether the first unacknowledged
 /// segment is to be sent again now (fast retransmit).
 #[cold]
@@ -259,7 +260,7 @@ pub const fn duplicate_ack(
     let mut out = c;
     out.duplicate_acks = c.duplicate_acks.saturating_add(1);
     if matches!(c.recovery, Recovery::Fast) {
-        out.cwnd = c.cwnd.saturating_add(c.mss);
+        out.cwnd = min64(c.cwnd.saturating_add(c.mss), LARGEST_WINDOW);
         return (out, Resend::No);
     }
     if out.duplicate_acks == 3 {
@@ -738,4 +739,67 @@ pub const fn cubic_duplicate_ack(
         return (out, cb, Resend::No);
     }
     (out, cb, Resend::No)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Congestion, LARGEST_WINDOW, Recovery, Repair, Resend, duplicate_ack, open_ack,
+        recovery_ack, sack_window,
+    };
+
+    #[test]
+    fn reno_fast_recovery_stops_inflating_at_the_window_ceiling() {
+        let mut congestion = Congestion::new(1460);
+        congestion.recovery = Recovery::Fast;
+        congestion.cwnd = LARGEST_WINDOW - congestion.mss - 1;
+        let flight = 4 * congestion.mss;
+        let una = 10;
+        let next = una + flight;
+
+        let (below_ceiling, resend) = duplicate_ack(congestion, flight, una, next);
+        assert_eq!(below_ceiling.cwnd, LARGEST_WINDOW - 1);
+        assert_eq!(resend, Resend::No);
+
+        let (at_ceiling, resend) = duplicate_ack(below_ceiling, flight, una, next);
+        assert_eq!(at_ceiling.cwnd, LARGEST_WINDOW);
+        assert_eq!(resend, Resend::No);
+
+        let (another, resend) = duplicate_ack(at_ceiling, flight, una, next);
+        assert_eq!(another.cwnd, LARGEST_WINDOW);
+        assert_eq!(another.recovery, Recovery::Fast);
+        assert_eq!(another.duplicate_acks, congestion.duplicate_acks + 3);
+        assert_eq!(resend, Resend::No);
+    }
+
+    #[test]
+    fn reno_open_ack_growth_respects_the_window_ceiling() {
+        let mut congestion = Congestion::new(1460);
+        congestion.cwnd = LARGEST_WINDOW - 1;
+        assert_eq!(open_ack(congestion, 2, 10, 20).cwnd, LARGEST_WINDOW);
+
+        congestion.cwnd = LARGEST_WINDOW;
+        assert_eq!(open_ack(congestion, 2, 10, 20).cwnd, LARGEST_WINDOW);
+    }
+
+    #[test]
+    fn sack_partial_ack_inflation_respects_the_window_ceiling() {
+        let mut congestion = Congestion::new(1460);
+        congestion.recovery = Recovery::Fast;
+        congestion.repair = Repair::Sack;
+        congestion.recover = 100;
+        congestion.cwnd = LARGEST_WINDOW - 1;
+
+        let after = recovery_ack(congestion, 1, 99);
+        assert_eq!(after.cwnd, LARGEST_WINDOW);
+        assert_eq!(after.recovery, Recovery::Fast);
+    }
+
+    #[test]
+    fn scoreboard_window_bound_saturates_without_overflow() {
+        let mut congestion = Congestion::new(1460);
+        congestion.cwnd = u64::MAX;
+        congestion.ssthresh = u64::MAX - 10;
+        assert_eq!(sack_window(congestion, 11, 0).cwnd, u64::MAX);
+    }
 }
