@@ -3613,4 +3613,32 @@ theorem offerWakeActive_iff {B E : Type} {row : conn.Conn B E} :
 #print axioms listen_syn_would_owe_reset_decoded
 #print axioms take_general_reset_queue_full
 
+/-- A segment without SYN is no crossed SYN,ACK and owes no no-room reset
+(`crossing_syn_ack_no_send_room`, arrive.rs). -/
+theorem crossing_no_send_room_of_no_syn {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false) :
+    arrive.Conn.crossing_syn_ack_no_send_room iR iM eR eM c sg = ok false := by
+  have hne : ¬ (sg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) = (arrive.SYN ||| arrive.ACK)) := by
+    intro he
+    have bit := congrArg (fun x : U8 => x.val.testBit 1) he
+    have m1 : (arrive.SYN ||| arrive.ACK ||| arrive.RST).val.testBit 1 = true := by
+      have bits : (arrive.SYN ||| arrive.ACK ||| arrive.RST).val = 22 := by
+        simp [UScalar.val_or, arrive.SYN, arrive.ACK, arrive.RST]
+      rw [bits]; decide
+    have m2 : (arrive.SYN ||| arrive.ACK).val.testBit 1 = true := by
+      have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
+        simp [UScalar.val_or, arrive.SYN, arrive.ACK]
+      rw [bits]; decide
+    simp only [UScalar.val_and, Nat.testBit_and, m1, m2, Bool.and_true] at bit
+    simp only [TcpProtoSpec.Flags.ofNat] at hsyn
+    rw [hsyn] at bit
+    cases bit
+  unfold arrive.Conn.crossing_syn_ack_no_send_room
+  simp only [lift, bind_ok, hne, ↓reduceIte]
+
+#print axioms crossing_no_send_room_of_no_syn
+
 end TcpLayerTier1
