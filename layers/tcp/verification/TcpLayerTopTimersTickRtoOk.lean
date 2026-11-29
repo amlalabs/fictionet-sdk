@@ -2482,7 +2482,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     refine ⟨state.trans syn, step.start_eq.trans started, sv, pre, prev,
       by rw [fields.reopen_eq]; exact saved,
       by rw [recordId, step.cs'_nm, records]; simp [after, es], ?_,
-      TcpLayerTopInv.ReopenSeatIss.frame bodySeat iss fields.reopen_eq
+      TcpLayerTopInv.ReopenSeatIss.frame bodySeat iss (by rw [fields.reopen_eq])
         (fun hd => ⟨fields.isn_eq.trans hd, maxSent⟩)⟩
     have retimed := reopenBody_now_mono body clockForward
     rw [fields.reopen_eq, ends, recvBuf, (backoff_kept slot branch run).1]

@@ -8314,10 +8314,6 @@ theorem syn_ack_ts_after_emit {B E : Type}
   | some first => exact (hprev_ts first hfind).symm
   | none => exact hfirst_ts hfind hsa noInitial syn hsyn_peer
 
-/-- **`RowEmitStepResidual.reopens_ok` discharge**: preserves `IncReopens` across
-`[.entry (.sent tx more)]` unconditionally whenever `inc.start ≠ .reopened ∧ inc.start.isResumed = false`
-OR `tx.seg.isSyn = false ∨ (sndState inc.agreed inc.proto).iss.isSome = true`, isolating ONLY
-`ReopenIsnOk` when `inc.start = .reopened ∧ tx.seg.isSyn = true ∧ (sndState inc.agreed inc.proto).iss = none`. -/
 /-- `IncReopens` of a record ending in `prev, inc`: the reopening of `inc` from `prev`. -/
 theorem incReopens_last_pair {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} : ∀ (xs : List (Inc Msg)) (prev inc : Inc Msg),
@@ -8331,6 +8327,10 @@ theorem incReopens_last_pair {Secret : Type} {cfgOf : Secret → LocalConfig} {s
   | _ :: y :: ys, prev, inc, h, hreop, net, hnet =>
     incReopens_last_pair (y :: ys) prev inc h.2 hreop net hnet
 
+/-- **`RowEmitStepResidual.reopens_ok` discharge**: preserves `IncReopens` across
+`[.entry (.sent tx more)]` unconditionally whenever `inc.start ≠ .reopened ∧ inc.start.isResumed = false`
+OR `tx.seg.isSyn = false ∨ (sndState inc.agreed inc.proto).iss.isSome = true`, isolating ONLY
+`ReopenIsnOk` when `inc.start = .reopened ∧ tx.seg.isSyn = true ∧ (sndState inc.agreed inc.proto).iss = none`. -/
 theorem reopens_ok_after_emit {config : memory.Config} {key : Std.Array U8 32#usize}
     {init : List (Inc Msg)} {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hre0 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc]))
@@ -9328,7 +9328,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hnotSync : phase inc.agreed inc.proto ≠ .synchronized := by
       intro h
       unfold phase at h
-      rw [if_neg (by simp [established, hnotAcked, hnoFin])] at h
+      rw [ite_eq_right (by simp [established, hnotAcked, hnoFin])] at h
       split at h
       · cases h
       · split at h <;> cases h
@@ -9346,7 +9346,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         rw [hreop] at hnr; cases hnr
       all_goals first
         | exact absurd hft (by rw [hs]; exact id)
-        | exact absurd (by rw [hph]; simp [rowPhase, hs]) hnotSync
+        | exact absurd (show phase inc.agreed inc.proto = .synchronized by
+            rw [hph]; simp [rowPhase, hs]) hnotSync
     have hftw : row.reopen.from_tw = true := hrm0.syn_recv_reopened hst hreop
     have hact0 : ActiveRowInc mem laws s' cs l at_ row inc :=
       ⟨hslot, by rw [hst]; exact fun h => by cases h, by rw [hcs_nm]; simp, hrm0⟩
@@ -9358,7 +9359,10 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         rw [hsplit]; simp [List.append_assoc]
       exact List.append_inj_left' h1 rfl
     have hprev_eq : prev = prev' := by
-      rw [hinit] at hprev; simpa using hprev.symm
+      have h := hprev
+      rw [hinit] at h
+      simp at h
+      exact h.symm
     subst hprev_eq
     -- The saved TIME-WAIT log: SND.NXT = the saved SND.MAX before the reopening SYN.
     unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
