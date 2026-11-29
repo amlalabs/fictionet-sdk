@@ -2667,7 +2667,7 @@ private theorem duplicate_rk {B E : Type}
   · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨_, _, _, rfl⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
+    · obtain ⟨_, _, _, rfl, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
       exact firstFrame
     · rw [← ok_inj h]; exact firstFrame
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -2719,7 +2719,7 @@ private theorem duplicate_rk {B E : Type}
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨_, _, _, rfl⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
+    · obtain ⟨_, _, _, rfl, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
       exact thirdFrame
     · rw [← ok_inj h]; exact thirdFrame
 
