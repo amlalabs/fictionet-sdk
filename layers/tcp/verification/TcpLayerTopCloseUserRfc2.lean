@@ -1104,7 +1104,7 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
     i + 1 < tr.length) ∧
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     let p := proj (tr.take i)
-    established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
     let consumed := (receivedStream (tr.take i)).length
     ∀ uOff, rxUrgentOffset a p x = some uOff → consumed < uOff →
     (match rcvUpOffset a p with
