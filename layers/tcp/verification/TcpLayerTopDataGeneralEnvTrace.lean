@@ -90,7 +90,7 @@ theorem iss_lt_max_of_slot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hY⟩ := hRows.slot_wf i row hslot
   obtain ⟨-, hiss_una, huna_nxt, hnxt_max, -⟩ := hY hft
   by_contra hge
-  exact hsyns (hm.unsent_syn_no_syns hft (by omega))
+  exact hsyns (hm.unsent_syn_no_syns hft (by omega)).1
 
 theorem lr_le_of_slot
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

@@ -2953,7 +2953,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           ⟨(fun _ h => by rw [hr'_sfin] at h; cases h),
            (fun _ => by rw [hinc_proto]; rfl)⟩
         snd_sync := fun _ hlt => by rw [hr'_iss, hr'_max] at hlt; omega
-        unsent_syn_no_syns := fun _ _ => by rw [hinc_proto]; rfl
+        unsent_syn_no_syns := fun _ _ => by
+          rw [hinc_proto, hr'_mwnd]; exact ⟨rfl, rfl⟩
         rcv_sync := fun _ hns => False.elim (hns hr'_st)
         rx_ack_window_sync := fun _ => by rw [hinc_proto, hr'_hrx]; rfl
         rx_urgent_sync := fun _ hns => False.elim (hns hr'_st)

@@ -1508,7 +1508,8 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     dsimp only [Fld.holds] at hsnd ⊢
     intro h1 h2
     have h := hsnd h1 h2
-    rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m _ (split_react hes2)] at h
+    rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m _ (split_react hes2),
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m _ (split_react hes2)] at h
   have hiu' : c'.send.iss.val ≤ c'.send.una.val := by
     rw [k.iss, k_una]
     exact env.iss_le_una

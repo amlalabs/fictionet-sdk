@@ -2404,7 +2404,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   let accepted : conn.Conn B E :=
     { s2 with
       incarnation.agreed := a, incarnation.state := .SynReceived,
-      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9 } }
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM accepted
   have hcms_m := refresh_cold_mask_sound bR bM eR eM accepted m hm
   rw [hm, bind_ok] at h
@@ -2457,7 +2457,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     by rw [s2_rtt]; exact s1_rlo,
     by rw [s2_rtt]; exact s1_rhi,
     s2_cgwf,
-    by show (0#u64 : U64).val ≤ 1073725440; decide,
+    by show i9.val ≤ 1073725440; omega,
     by show i9.val ≤ 1073741824; omega,
     by show edge'.val - s2.recv.next.val ≤ 1073741824; rw [s2_rcv]; exact hedge_diff,
     hedge_lim,

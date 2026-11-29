@@ -153,12 +153,7 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hfacts := take_window_go_facts (wv := sg.window.val) hpos32 hack32 hin hbelow
   dsimp only at hfacts
   obtain ⟨hupd, hkeep⟩ := hfacts
-  -- With our SYN acknowledged the window is the last update's.
   have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
-  have hwnd_some : (sndState inc.agreed inc.proto).wnd.isSome = true := by
-    obtain ⟨-, -, -, hsa', -⟩ := hm.snd_sync hft hiss_max
-    exact TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked _ _
-      (by rw [hsa']; exact decide_eq_true hsa)
   have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
   have hxwin : x.seg.header.window.toNat = sg.window.val := by
     rw [hxseg, hseg.window]
@@ -167,16 +162,18 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     rw [h2]
     exact Nat.mod_eq_of_lt hw_lt
   rw [hackv] at hupd hkeep hrange
-  exact snd_sync_go (es := []) (aw := sg.ack.val) (wv := sg.window.val) hm hft
+  obtain ⟨iss, una, nxt, acked, maxWnd, window, -⟩ :=
+    snd_sync_go (es := []) (aw := sg.ack.val) (wv := sg.window.val) hm hft
     notTimeWait (by simp) hiss_max (Or.inl hsa) hU env.una_le_max
     env.flight_le
-    env.max_window_le hshift hwnd_some hact (by rw [hxseg]; exact hack)
+    env.max_window_le hshift env.peer_syn hact (by rw [hxseg]; exact hack)
     (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack) haw hxwin hrange.1 hrange.2
     (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
     (by rw [hsend, h2una, ← hackv]; by_cases h : c.send.una.val < ack.val <;> simp [h])
     (by rw [hsend]; exact h2mw)
     (fun h1 h2 => by rw [hsend]; exact hupd h1 h2)
     (fun h => by rw [hsend]; exact hkeep h)
+  exact ⟨iss, una, nxt, acked, maxWnd, window⟩
 
 /-- `RowMatchesInc.snd_sync` of the row `c'` after an ACK that `arrive_ack_with`
 answered `Go` (row `c2`), with `c'`'s send fields those of `c2`, on an
@@ -209,11 +206,21 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
         wl1 = UInt32.ofNat c'.send.wl1.val ∧
         wl2 = UInt32.ofNat c'.send.wl2.val ∧
-        st.effWnd = c'.send.window.val) := by
+        st.effWnd = c'.send.window.val) ∧
+    (c'.state ≠ .TimeWait →
+      WndUnsetSync c'.send.wl1 c'.recv.irs c'.send.wl2 c'.send.iss
+        (peerSyn (procInc inc [.received x m]).proto) st.wnd) := by
   intro _ _
   obtain ⟨iss, una, nxt, acked, maxWnd, window⟩ :=
     go_snd_sync_open (m := m) lwB lwE env hm hsa hshift hseg hsyn hack hxa hact hgo hsend
-  exact ⟨iss, una, nxt, acked, maxWnd, fun _ => window⟩
+  have hft : HasFourTuple c.state := by rw [_hest]; trivial
+  have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
+  have hwnd_some : (sndState inc.agreed inc.proto).wnd.isSome = true := by
+    obtain ⟨-, -, -, hsa', -⟩ := hm.snd_sync hft hiss_max
+    exact TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked _ _
+      (by rw [hsa']; exact decide_eq_true hsa)
+  exact ⟨iss, una, nxt, acked, maxWnd, fun _ => window,
+    wnd_none_clause (wnd_isSome_procInc (es := []) (fun _ h => by cases h) hwnd_some)⟩
 
 #print axioms go_snd_sync
 
@@ -373,7 +380,7 @@ theorem zeroWindowRegime_nonadvancing_go
   have notWait : c.state ≠ .TimeWait := by
     rcases env.state with state | state | state | state | state | state <;>
       rw [state] <;> intro equal <;> cases equal
-  obtain ⟨logIss, _, _, logSyn, _, logWnd⟩ := hm.snd_sync four synSent
+  obtain ⟨logIss, _, _, logSyn, _, logWnd, -⟩ := hm.snd_sync four synSent
   have hasIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [logIss]; rfl
   have staysAcked : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked =
       (sndState inc.agreed inc.proto).synAcked := by
@@ -563,7 +570,7 @@ theorem go_peerAckWindow (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   intro newer w st
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
-  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, -, hs_wnd⟩ := hm.snd_sync hft hiss_max
+  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, -, hs_wnd, -⟩ := hm.snd_sync hft hiss_max
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una; omega
@@ -675,7 +682,7 @@ theorem go_peerAckWindow_zero (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hsync := go_snd_sync (m := m) lwB lwE env hm hest hsa hshift hseg hsyn hack hxa hact hgo
     hsend hft' hiss'
   dsimp only at hsync hwnd' heff hnew
-  obtain ⟨-, -, -, -, -, hsw⟩ := hsync
+  obtain ⟨-, -, -, -, -, hsw, -⟩ := hsync
   rw [hnew] at hz
   rw [huna]
   split at hz

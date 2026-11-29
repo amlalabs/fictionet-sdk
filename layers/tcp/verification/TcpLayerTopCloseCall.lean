@@ -1505,12 +1505,16 @@ private theorem call_close_sync
         refine ⟨(fun at' h0 => by rw [hr1_eq'] at h0; cases h0),
           fun _ => (hm.fin_sent_iff hft_r).2 (Or.inl hfin_none)⟩
       snd_sync := fun _ hlt0 => by
-        rw [hinc1_proto, sndState_snoc_closeRequested]; rw [hr1_eq'] at hlt0 ⊢
+        rw [hinc1_proto, sndState_snoc_closeRequested,
+          TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]; rw [hr1_eq'] at hlt0 ⊢
         have h0 := hm.snd_sync hft_r hlt0
-        refine ⟨h0.1, h0.2.1, h0.2.2.1, h0.2.2.2.1, h0.2.2.2.2.1,
-          fun _ => h0.2.2.2.2.2 (by rcases hsync_st with hst | hst | hst <;> simp [hst])⟩
+        have hntw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
+        exact ⟨h0.1, h0.2.1, h0.2.2.1, h0.2.2.2.1, h0.2.2.2.2.1,
+          fun _ => h0.2.2.2.2.2.1 hntw, fun _ => h0.2.2.2.2.2.2 hntw⟩
       unsent_syn_no_syns := fun _ heq0 => by
-        rw [hinc1_proto, ourSyns_snoc_closeRequested]; rw [hr1_eq'] at heq0; exact hm.unsent_syn_no_syns hft_r heq0
+        rw [hinc1_proto, ourSyns_snoc_closeRequested,
+          TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]; rw [hr1_eq'] at heq0 ⊢
+        exact hm.unsent_syn_no_syns hft_r heq0
       rcv_sync := fun _ _ => by
         rw [hinc1_proto, receiveState_snoc_closeRequested, peerFinSeq_snoc_closeRequested,
           sentAcks_snoc_closeRequested, hr1_eq']

@@ -1308,7 +1308,7 @@ private theorem fin_not_sent_of_pre_sync {Bf Rn : Type}
       · exfalso
         cases hest : established inc.agreed inc.proto <;> simp [hps, hest, hof] at hph
     have hNoSyns : ourSyns inc.proto = [] :=
-      hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)
+      (hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)).1
     unfold ourFinSeq at hof
     obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
     have htxMem : tx ∈ txs inc.proto := List.mem_of_find?_eq_some hfind
@@ -2055,7 +2055,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         live.2.2 four notTimeWait issued zero)
     · have unsent : row.send.max.val = row.send.iss.val := by omega
       have initial := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil inc.agreed inc.proto
-        (live.2.2.unsent_syn_no_syns four unsent)
+        (live.2.2.unsent_syn_no_syns four unsent).1
       unfold TcpProtoSpec.peerAckWindow at zero
       rw [initial] at zero
       simp [TcpProtoSpec.SndState.init] at zero
