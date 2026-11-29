@@ -10011,7 +10011,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     -- whenever the log after the receive is established and an urgent offset is past the
     -- octets received. The reactions are the pinned list's, each at `now` (`pin_facts`).
     have hnss : c.state ≠ .SynSent := by
-      rcases hpre.2 with e | e | e <;> rw [e] <;> decide
+      rcases hpre.2 with e | e | e <;> rw [e] <;> intro h0 <;> cases h0
     have hph : phase inc.agreed inc.proto ≠ .synSent := by
       rw [hmatch0.phase_eq]
       rcases hpre.2 with e | e | e <;> simp [rowPhase, e]
