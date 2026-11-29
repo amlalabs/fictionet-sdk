@@ -4113,11 +4113,31 @@ def newData (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
   or the CWR bit on window probe packets.
 -/
 
+/-- The engine's effective send window: SND.UNA and the distance to the
+last adopted right edge (`SndState.effWnd`), zero once SND.UNA reaches or
+passes that edge. A window update sets the width to SND.WND, so before our
+SYN is acknowledged the peer's unscaled SYN window starts at SND.UNA; an ACK
+that moves SND.UNA without an update takes the octets acknowledged off the
+width, saturating at 0. The width is kept step by step, not recomputed as
+SND.WL2 + SND.WND - SND.UNA in sequence space: stale ACKs can move SND.UNA
+any distance past the retained edge, and past half the sequence space the
+modular comparison would call that edge ahead again. None before a window
+has been adopted. The literal window remains `peerAckWindow`, and the
+historical bound `maxOfferedEdge`. -/
+def effectiveWindow (a : Agreed) (tr : List Event) : Option (UInt32 × Nat) :=
+  let st := sndState a tr
+  st.wnd.map fun _ => (st.una, st.effWnd)
+
 /-- A window probe (RFC 9293 §3.8.6.1, RFC 3168 §6.1.6): data sent while the
-peer's window is zero. -/
+send window is zero. The window is the effective one (`effectiveWindow`),
+the window the sender may use: an ACK that advances SND.UNA without a
+window update closes it as the ACKed octets come off it, while the literal
+SND.WND (`peerAckWindow`) is unchanged. §3.8.6.1 probes a zero send
+window, which the sender cannot use for new data; §6.1.6 keeps ECT and CWR
+off those probes. -/
 def isProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
   !s.data.isEmpty &&
-  match peerAckWindow a tr with
+  match effectiveWindow a tr with
   | some (_, w) => w == 0
   | none => false
 
@@ -6535,21 +6555,6 @@ def laterEdge (e : Option UInt32) (c : Option UInt32) : Option UInt32 :=
 def maxOfferedEdge (a : Agreed) (tr : List Event) : Option UInt32 :=
   (withPrefix tr).foldl (fun e pe => laterEdge e (offeredEdge a pe)) none
 
-/-- The engine's effective send window: SND.UNA and the distance to the
-last adopted right edge (`SndState.effWnd`), zero once SND.UNA reaches or
-passes that edge. A window update sets the width to SND.WND, so before our
-SYN is acknowledged the peer's unscaled SYN window starts at SND.UNA; an ACK
-that moves SND.UNA without an update takes the octets acknowledged off the
-width, saturating at 0. The width is kept step by step, not recomputed as
-SND.WL2 + SND.WND - SND.UNA in sequence space: stale ACKs can move SND.UNA
-any distance past the retained edge, and past half the sequence space the
-modular comparison would call that edge ahead again. None before a window
-has been adopted. The literal window remains `peerAckWindow`, and the
-historical bound `maxOfferedEdge`. -/
-def effectiveWindow (a : Agreed) (tr : List Event) : Option (UInt32 × Nat) :=
-  let st := sndState a tr
-  st.wnd.map fun _ => (st.una, st.effWnd)
-
 /-- The effective send window (`effectiveWindow`) is zero: the last adopted
 edge is not ahead of SND.UNA. This is the one zero-window test the engine's
 observers read (zero-window probes, the zero-window regime of the
@@ -8545,7 +8550,7 @@ theorem wireSynTrace :
       owedReplies, withPrefix, withPrefixAux, sndState, SndState.init,
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
       Event.tx?, Event.rx?, ourSyns, tsOkNow, handshakeSeen, peerSyns,
-      tsState, synced, isProbe, peerAckWindow, ectEver, cwrPending,
+      tsState, synced, isProbe, effectiveWindow, peerAckWindow, ectEver, cwrPending,
       exWireSend, exWireConfig, exWireAgreed, exNet, Network.version,
       defaultSendMss, maxSegmentLen, Segment.isSyn,
       Segment.isInitialSyn, Segment.isSynAck, Segment.mssValues,
