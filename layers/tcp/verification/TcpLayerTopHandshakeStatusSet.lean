@@ -3116,7 +3116,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           fin_queued_ready := fun j rj c0 ha hfq hum hbl hfree => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rcases hdue.fin_queued_ready i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-                (hpres.send ▸ hfq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl) with h1 | h2
+                (hpres.send ▸ hfq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl)
+                (hpres.ecn_hold ▸ hfree) with h1 | h2
               · exact Or.inl (hpres.owes_mono h1)
               · exact Or.inr (by rw [hpres.cold_deferred]; exact h2)
             · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl hfree
@@ -3925,7 +3926,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           fin_queued_ready := fun j rj c0 ha hfq hum hbl hfree => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · rcases hdue.fin_queued_ready nm.row row c0 ha0
-                (hpres.send ▸ hfq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl) with h1 | h2
+                (hpres.send ▸ hfq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl)
+                (hpres.ecn_hold ▸ hfree) with h1 | h2
               · exact Or.inl (hpres.owes_mono h1)
               · exact Or.inr (by rw [hpres.cold_deferred]; exact h2)
             · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl hfree
