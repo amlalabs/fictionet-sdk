@@ -535,6 +535,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.SynSent]
       (TcpLayerTopRowReads.state_mem_single hstSs) ?_
     states_rest
+    case fast_una_le =>
+      exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))

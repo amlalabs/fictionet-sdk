@@ -1386,6 +1386,8 @@ theorem selected_crossing_row_reads {B E : Type}
         intro he
         have hv := congrArg UScalar.val he
         omega)
+      fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_not_fast
+        (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
         { mss_eq := opened.1
           not_fast := by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide
