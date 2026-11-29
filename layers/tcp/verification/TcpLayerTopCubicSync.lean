@@ -132,9 +132,12 @@ theorem cubicCaBounds_snoc_received_mono {M : Type} (a : Agreed) (tr : List (Ent
   cases hpc : congestionNow tr with
   | none => exact Nat.le_refl _
   | some pc =>
-    split
-    · exact (le_max_left _ _).trans (Nat.le_add_right _ _)
-    · exact Nat.le_refl _
+    cases step : (cubicOn tr && acksNew a (proj tr) x && !inRecovery a tr &&
+        (lossEpisode a tr).1.isNone && decide (pc.ssthresh < pc.cwnd))
+    · simp only [step, Bool.false_eq_true, ↓reduceIte]
+      exact Nat.le_refl _
+    · simp only [step, ↓reduceIte]
+      exact (le_max_left _ _).trans (Nat.le_add_right _ _)
 
 /-- A congestion record that does not lower cwnd leaves both bounds. -/
 theorem cubicCaBounds_snoc_congestion_ge {M : Type} (a : Agreed) (tr : List (Entry M))
@@ -401,13 +404,13 @@ theorem rowCubicSync_ack_record {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
   · apply rowCubicSync_keep hcs epoch (fun _ => four) (fun _ => live)
     intro _ _
     have bounds := tail (by rw [window])
+    refine ⟨established', algorithm, stillNonFast, iss, una, by rw [window], ?_⟩
     rw [hagreed]
-    exact ⟨established', algorithm, stillNonFast, iss, una, by rw [window],
-      (cubicCaBounds_snoc_received_mono inc.agreed (entries inc.log) x m).trans (by
-        rw [show entries inc.log ++ Entry.received x m :: es =
-            (entries inc.log ++ [Entry.received x m]) ++ es by simp,
-          cubicCaBounds_append_quiet _ _ es quiet] at bounds
-        exact bounds)⟩
+    apply (cubicCaBounds_snoc_received_mono inc.agreed (entries inc.log) x m).trans
+    rw [show entries inc.log ++ Entry.received x m :: es =
+        (entries inc.log ++ [Entry.received x m]) ++ es by simp,
+      cubicCaBounds_append_quiet _ _ es quiet] at bounds
+    exact bounds
   · intro _ _ active
     rw [epoch] at active
     have cubic := (hcs four live active).2.1
