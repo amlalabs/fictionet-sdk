@@ -636,7 +636,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
         exact (noEntry before after.congestion bu bm brec entered
           (by rw [← tail.1]; exact recover)).elim
     by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
-    · obtain ⟨ce, before, after, frame, -, bcong, -, bu, bm, -, -, tail, branch, -⟩ :=
+    · obtain ⟨ce, before, after, frame, -, -, bcong, -, bu, bm, -, -, tail, branch, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.sacked
           unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
           echo.1 echo.2
@@ -2582,7 +2582,7 @@ theorem ack_cwndLe
       · rw [same]; exact ble
       · exact entryLe before _ after.congestion (by rw [bu, bm]; omega) bmss entered
     · by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
-      · obtain ⟨ce, before, after, frame, -, bcong, -, bu, bm, -, -, tail, branch, -⟩ :=
+      · obtain ⟨ce, before, after, frame, -, -, bcong, -, bu, bm, -, -, tail, branch, -⟩ :=
           TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.sacked
             unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
             echo.1 echo.2
@@ -2681,6 +2681,27 @@ theorem go_cwndLe (k : TailKeep c2 c') : CwndLeLargest c' := by
   rw [k.cong]
   exact ack_cwndLe hR hRows hslot hst hcs hm hrec henv hack (hrec.2.1.cwnd_le_largest hst.four)
 
+set_option warningAsError false in
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 20): `RowReads.fin_past_iss` of the final row. The ACK
+stage and the tail keep ISS (`GoKeeps.iss`) and SND.MAX, and move our FIN only from `Sent` to
+`Acked`. NEEDS those FIN / SND.MAX facts read off the step (not in `TailKeep` / `GoKeeps`).
+Witness: tests/falsify_rest.rs `fin_past_iss`. -/
+theorem go_finPastIss (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
+    FinPastIss c' := by
+  sorry
+
+set_option warningAsError false in
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 20): `RowReads.iss_guard` of the final row. Only FIN-WAIT-1
+and CLOSING reach this step at SND.UNA = ISS (`syn_una_iss_sync`); there the step keeps SND.UNA,
+ISS and the data end, and an ECE cut (`handle_ece`) moves cwnd and the reduction marker together.
+NEEDS the cut's marker fact (the guard-wire `cut_not_reduced` direction) at a cut row.
+Witness: tests/falsify_rest.rs `iss_guard`. -/
+theorem go_issGuard (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
+    IssGuard c' := by
+  sorry
+
 omit hrel hNB hDue hrun in
 /-- **`RowReads` of the final row** against the new log, field by field. -/
 theorem go_rowReads
@@ -2727,6 +2748,8 @@ theorem go_rowReads
   mss_pos _ := by
     rw [k.cong, TcpLayerTopOpenGoReads.ack_mss (bufLaw laws) (runsLaw laws) henv hack]
     exact hrec.2.1.mss_pos hst.four
+  fin_past_iss := go_finPastIss k gk
+  iss_guard := go_issGuard k gk
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
 /-- The ACK stage keeps SMSS (`TcpLayerTopOpenGoReads.ack_mss`: `open_ack`,

@@ -2264,18 +2264,6 @@ private theorem sentOnce_snoc_idleRestart (a : Agreed) (tr : List (Entry Msg))
     rw [← hproj l hl_le]
     exact hout l hl1 hl2
 
-set_option warningAsError false in
-/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across an idle restart. The
-restart window is `initialWindow mss` (`cwnd_iw`), above one SMSS when `0 < mss`, and the restart
-keeps the send state and the ECN state. NEEDS `0 < mss` at SND.UNA = ISS (no clause carries it;
-proposed: add it to `IssGuard`'s conclusion, proved at the new rows from the send MSS checks
-lib.rs:2932, arrive.rs:645, arrive_syn_sent). False as stated for `mss = 0`.
-Witness: tests/falsify_rest.rs `iss_guard`. -/
-private theorem issGuard_of_idle_restart {B E : Type} {row restarted : conn.Conn B E}
-    (old : TcpLayerTopRowReads.IssGuard row) (hframe : IdleRestartFullFrame row restarted) :
-    TcpLayerTopRowReads.IssGuard restarted := by
-  sorry
-
 private def idleRestartChangedParts : List Part := [.congestion, .cubic]
 
 /-- An idle restart keeps every part of the row but the congestion and CUBIC state. -/
@@ -3343,7 +3331,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
               exact TcpLayerTopRowReads.mssPos_of_kept hOldRec.2.1.mss_pos
                 (fun h => hframe.state ▸ h) hframe.mss
           case iss_guard =>
-              exact issGuard_of_idle_restart hOldRec.2.1.iss_guard hframe),
+              exact TcpLayerTopRowReads.issGuard_of_restart hOldRec.2.1.iss_guard hOldRec.2.1.mss_pos
+                hframe.state (by rw [hframe.send]) (by rw [hframe.ecn]) (by rw [hframe.ecn]) hframe.mss
+                (Or.inr hframe.cwnd_iw)),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])
