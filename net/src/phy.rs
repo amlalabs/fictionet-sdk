@@ -72,8 +72,7 @@ impl ChecksumCapabilities {
 pub struct DeviceCapabilities {
     /// What the medium carries.
     pub medium: Medium,
-    /// The largest packet, link header included, the device sends or
-    /// receives.
+    /// The largest packet the device sends, including the link header.
     pub max_transmission_unit: usize,
     /// The most packets the device sends or receives in one burst.
     pub max_burst_size: Option<usize>,

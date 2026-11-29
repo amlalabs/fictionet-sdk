@@ -586,6 +586,12 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         "truncated 45-byte IPv4 frame must not be padded or delivered"
     );
 
+    w.a.set_receive_limit(eth46.len() - 1);
+    w.da.rx.borrow_mut().push_back(eth46.clone());
+    w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
+    assert!(w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err());
+
+    w.a.set_receive_limit(eth46.len());
     w.da.rx.borrow_mut().push_back(eth46);
     w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
     let (got, _) =
@@ -593,6 +599,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
             .recv()
             .expect("complete 46-byte unpadded IPv4 UDP frame must be delivered");
     assert_eq!(got, payload);
+    w.a.set_receive_limit(usize::MAX);
 
     // 4. Blind-pad forgery check: configure 10.0.0.0/23 (valid host address in
     //    a /23), receive a 41-byte ARP request truncated from target 10.0.0.1
@@ -723,8 +730,9 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         fictionet_net::iface::PollIngressSingleResult::PacketProcessed
     );
 
-    // A padded IPv4 frame must fit the device's advertised receive capacity.
-    let frame_limit = w.da.capabilities().max_transmission_unit;
+    // A padded IPv4 frame may exceed the transmit MTU up to the receive limit.
+    let frame_limit = w.da.capabilities().max_transmission_unit + 64;
+    w.a.set_receive_limit(frame_limit);
     let mut frame = Vec::with_capacity(frame_limit);
     frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
     frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
@@ -737,7 +745,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         w.a.poll(t6, &mut w.da, &mut w.sa);
         assert!(
             w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
-            "a {len}-byte frame exceeds the device receive capacity of {frame_limit}"
+            "a {len}-byte frame exceeds the configured receive limit of {frame_limit}"
         );
     }
     frame.resize(frame_limit, 0);

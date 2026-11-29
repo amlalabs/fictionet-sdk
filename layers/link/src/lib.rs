@@ -234,6 +234,7 @@ pub struct Link<M: Memory> {
     pub medium: Medium,
     /// Maximum IP datagram size supported by the device.
     device_mtu: u32,
+    receive_limit: usize,
     /// This interface's Ethernet address.
     pub address: [u8; 6],
     /// The IPv4 addresses it answers ARP for, first `addresses_len`.
@@ -385,6 +386,7 @@ impl<M: Memory> Link<M> {
         let mut link = Self {
             medium,
             device_mtu,
+            receive_limit: usize::MAX,
             address,
             addresses,
             addresses_len: 0,
@@ -418,11 +420,24 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// The largest Ethernet frame the device can receive without its FCS.
+    /// The maximum receive length, including any link header and excluding
+    /// the Ethernet FCS.
+    #[must_use]
+    #[inline]
+    pub const fn receive_limit(&self) -> usize {
+        self.receive_limit
+    }
+
+    /// Sets the receive limit independently of the device's transmit MTU.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.receive_limit = limit;
+    }
+
+    /// The maximum Ethernet frame length accepted before the FCS.
     #[must_use]
     #[inline]
     pub const fn ethernet_frame_limit(&self) -> usize {
-        (self.device_mtu as usize).saturating_add(HEADER)
+        self.receive_limit()
     }
 
     /// Sets the IPv4 addresses the link answers ARP for to the first of
@@ -1501,23 +1516,31 @@ fn write_header(out: &mut [u8], destination: [u8; 6], source: [u8; 6], kind: u16
     out[12..14].copy_from_slice(&kind.to_be_bytes());
 }
 
-impl<'a, M: Memory> Takes<'a> for Link<M> {
-    type Below = Wire<&'a [u8]>;
-    type Above = ToIp<&'a [u8]>;
-    type Refusal = Device;
-    type UpperRefusal = Taken;
+impl<M: Memory> Link<M> {
+    /// Receives a complete short frame after a virtual device omitted its
+    /// padding. The receive limit applies to the original input length.
+    #[cold]
+    pub fn arrive_padded_ethernet<'a>(
+        &mut self,
+        now: u64,
+        octets: &'a [u8; MIN_FRAME],
+        original_len: usize,
+    ) -> Arrival<ToIp<&'a [u8]>, Device> {
+        if original_len >= MIN_FRAME || original_len > self.receive_limit() {
+            return Arrival::Done;
+        }
+        self.arrive_ethernet(now, octets, MIN_FRAME)
+    }
 
     #[inline]
-    fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
-        let octets = below.bytes;
-        if matches!(self.medium, Medium::Ip) {
-            return arrive_ip(octets);
-        }
+    fn arrive_ethernet<'a>(
+        &mut self,
+        now: u64,
+        octets: &'a [u8],
+        limit: usize,
+    ) -> Arrival<ToIp<&'a [u8]>, Device> {
         self.advance(now);
-        // Decode Ethernet with the receive limit for the configured device.
-        let Ok(frame) =
-            fictionet_proto_link::ethernet::decode_with_limit(octets, self.ethernet_frame_limit())
-        else {
+        let Ok(frame) = fictionet_proto_link::ethernet::decode_with_limit(octets, limit) else {
             return Arrival::Done;
         };
         // The station is one untagged interface: an IP frame's type field is
@@ -1538,6 +1561,25 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
             }
             fictionet_proto_link::ethernet::Payload::Llc(_) => Arrival::Done,
         }
+    }
+}
+
+impl<'a, M: Memory> Takes<'a> for Link<M> {
+    type Below = Wire<&'a [u8]>;
+    type Above = ToIp<&'a [u8]>;
+    type Refusal = Device;
+    type UpperRefusal = Taken;
+
+    #[inline]
+    fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
+        let octets = below.bytes;
+        if matches!(self.medium, Medium::Ip) {
+            if octets.len() > self.receive_limit() {
+                return Arrival::Done;
+            }
+            return arrive_ip(octets);
+        }
+        self.arrive_ethernet(now, octets, self.receive_limit())
     }
 
     fn refused(&mut self, _now: u64, _why: Taken) {}

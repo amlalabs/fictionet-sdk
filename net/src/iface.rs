@@ -120,6 +120,7 @@ impl Interface {
         let mut stack = Stack::new(medium, address, mtu, config.nd, instant_to_ms(now))
             .expect("default stack arenas fit");
         stack.set_loopback(caps.loopback);
+        stack.set_receive_limit(config.receive_limit);
         Self {
             inner: Context {
                 now,
@@ -140,6 +141,18 @@ impl Interface {
             receive_budget: RECEIVE_BUDGET,
             receive_more: false,
         }
+    }
+
+    /// The maximum receive length including any link header and excluding
+    /// the Ethernet FCS.
+    #[must_use]
+    pub const fn receive_limit(&self) -> usize {
+        self.stack.receive_limit()
+    }
+
+    /// Sets the maximum receive length independently of the transmit MTU.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.stack.set_receive_limit(limit);
     }
 
     /// The most frames one poll takes from the device.

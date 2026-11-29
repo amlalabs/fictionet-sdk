@@ -71,6 +71,7 @@ fn iface(device: &mut Pipe, last: u8, seed: u64) -> Interface {
     let mut config = Config::new(HardwareAddress::Ethernet(EthernetAddress([
         2, 0, 0, 0, 0, last,
     ])));
+    config.receive_limit = 1500 + 14;
     support::seed_sources(&mut config, seed);
     let mut iface = Interface::new(config, device, Instant::from_millis(0));
     iface.update_ip_addrs(|a| {

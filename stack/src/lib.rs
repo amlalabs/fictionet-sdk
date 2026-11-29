@@ -302,6 +302,18 @@ impl Stack {
         Some(stack)
     }
 
+    /// The maximum receive length, including any link header and excluding
+    /// the Ethernet FCS.
+    #[must_use]
+    pub const fn receive_limit(&self) -> usize {
+        self.link.receive_limit()
+    }
+
+    /// Sets the receive limit independently of the device's transmit MTU.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.link.set_receive_limit(limit);
+    }
+
     /// The latest millisecond timestamp accepted by the stack.
     #[must_use]
     #[inline]
@@ -1023,7 +1035,7 @@ impl Stack {
         let now = self.last_now;
         let link = &mut self.link;
         let ip = &mut self.ip;
-        match link.arrive(now, Wire { bytes: &padded[..] }) {
+        match link.arrive_padded_ethernet(now, &padded, frame.len()) {
             Arrival::Up(packet) => {
                 if let Some(why) = deliver_ip_packet(ip, upper, now, packet) {
                     link.refused(now, why);
@@ -1047,6 +1059,9 @@ impl Stack {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
+        if frame.len() > self.receive_limit() {
+            return;
+        }
         if matches!(self.link.medium, LinkMedium::Ethernet) && is_complete_short_eth(frame) {
             self.deliver_short_eth(upper, frame);
             return;
@@ -1087,7 +1102,7 @@ impl Stack {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame_ip<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         let now = self.last_now;
-        if !frame.is_empty() {
+        if !frame.is_empty() && frame.len() <= self.receive_limit() {
             let ver = frame[0] >> 4;
             if ver == 4 {
                 let packet = fictionet_interface_packets::ToIp::Packet(
@@ -1118,7 +1133,7 @@ impl Stack {
         let now = self.last_now;
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::HEADER)
-            && (frame.len() <= self.link.ethernet_frame_limit())
+            && (frame.len() <= self.receive_limit())
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
                 & ((frame[0] & 1) == 0)
