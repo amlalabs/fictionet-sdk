@@ -46,10 +46,11 @@ The highest edge the peer offered is 1022. Octets 1022..1025 lie past it.
   exception (`isEffProbe`) is exercised.
 * `preZ_state` .. `unaByte_timing`: one octet at SND.UNA while the literal
   window is 15 and the effective window (to the last adopted edge) is 0.
-  The old rule's per-octet SND.UNA exception accepted it with `isProbe`
-  false. The current rule admits it only as a probe on the effective window,
-  which it is in shape (`unaByte_valid`); `ProbeTimingEffOk` rejects its
-  timing at the endpoint, where the literal `ProbeTimingOk` accepts it.
+  The old rule's per-octet SND.UNA exception accepted it. The current rule
+  admits it only as a probe on the effective window, which it is in shape
+  (`unaByte_valid`; `isProbe`, judged on the effective window, is true);
+  `ProbeTimingEffOk` rejects its timing at the endpoint, where the literal
+  `ProbeTimingOk` accepts it (the literal window never closed).
   `probe_timing` is the real probe, accepted by both.
 * `laterEdge_exact`, `offer_past_2_30`, `crossing_zero`: `lt32` orders the
   retained edge and a new offer correctly when both lie less than half the
@@ -290,15 +291,17 @@ SEG.SEQ 5001 < SND.WL1, so the literal window stays (WL1 5003, WL2 1006, 15):
 `peerAckWindow` is (1021, 15). The highest offered edge is 1021 = SND.UNA, so
 the effective width is 0. One millisecond later we send one octet at 1021.
 
-The rule before this change exempted any octet at SND.UNA and accepted it,
-with `isProbe` false. The current `OfferedEdgeOk` admits it only as a
+The rule before this change exempted any octet at SND.UNA and accepted it.
+The current `OfferedEdgeOk` admits it only as a
 zero-window probe on the effective window, and so it does (one octet at
 SND.UNA, effective width 0): at the protocol level that octet has exactly the
 shape of a probe, and §3.8.6.1 times probes only with a SHOULD (SHLD-29)
 that needs the RTO. The send is told apart from a probe at the endpoint:
 `ProbeTimingEffOk` rejects it (the effective window closed at 21, one RTO is
 1000 ms, the octet went at 22), while the literal `ProbeTimingOk` accepts it,
-since the literal window is 15 and `isProbe` is false. -/
+since the literal window is 15 and never closed (`zeroSince` is none).
+`isProbe` judges the effective window (RFC 3168 §6.1.6 keeps ECT and CWR off
+the octet), so it is true. -/
 
 /-- The peer's two octets at 5001: they acknowledge 1021 and offer 0. -/
 def retransZero : Rx := rx 21 (wire rp lp 5001 1021 24 0 [] [119, 119]) [] 5001
@@ -325,7 +328,7 @@ theorem preZ_state :
     peerAckWindow agreed preZ = some (1021, 15) ∧
     maxOfferedEdge agreed preZ = some 1021 ∧
     effectiveWindow agreed preZ = some (1021, 0) ∧
-    isProbe agreed preZ unaByte.seg = false ∧
+    isProbe agreed preZ unaByte.seg = true ∧
     isEffProbe agreed preZ unaByte.seg = true := by
   decide +kernel
 
@@ -406,8 +409,9 @@ theorem prefixes_epZ : prefixes epZ =
 
 theorem proj_epZ : proj (epZ.take 6) = preZ := rfl
 
-/-- **Negative, endpoint.** The literal `ProbeTimingOk` accepts the log (no
-send is a probe on the literal window); `ProbeTimingEffOk` rejects it: the
+/-- **Negative, endpoint.** The literal `ProbeTimingOk` accepts the log (the
+literal window never closed, so `zeroSince` is none at the octet);
+`ProbeTimingEffOk` rejects it: the
 octet is a probe on the effective window, sent 1 ms after that window closed
 at 21, before one RTO (1000 ms). -/
 theorem unaByte_timing :
@@ -421,6 +425,10 @@ theorem unaByte_timing :
       first
       | trivial
       | (intro h; exact absurd h (by decide +kernel))
+      | (intro _ z hz
+         change zeroSince agreed (proj (epZ.take 6)) = some z at hz
+         rw [proj_epZ, show zeroSince agreed preZ = none by decide +kernel] at hz
+         cases hz)
   · intro h
     have h7 := h (epZ.take 6, .sent unaByte ZeroWindow.sendMore) (by rw [prefixes_epZ]; simp)
     have hp : isEffProbe agreed (proj (epZ.take 6)) unaByte.seg = true := by decide +kernel

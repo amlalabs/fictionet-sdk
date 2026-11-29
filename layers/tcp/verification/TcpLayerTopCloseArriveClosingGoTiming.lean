@@ -567,6 +567,94 @@ theorem closeWait_go_rto_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
 
 #print axioms closeWait_go_rto_armed
 
+/-- **`EcnHoldClock` of the processed CLOSE-WAIT, CLOSING or LAST-ACK row**
+(the `ecn_hold_clock` clause of `ProcRowOk`). Entering TIME-WAIT stops the
+timer. Otherwise the ACK stage's row `c2` is live, so a held, saturated
+retransmission deadline of `c2` was held and saturated on the old row or
+allocated saturated (`AckHoldSource`,
+`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_hold_source`); the
+receive tail keeps the clock, the RTT state, the hold and the retransmission
+timer (`close_tail_any`), and `TcpLayerTopDataGeneralGo.ack_hold_source_at_host`
+puts the host clock in the upper half of its range. `hprior` is the old row's
+clause at the old clock `clk`, `hrto` and `hrto'` the old and the processed
+row's RTO bounds. -/
+theorem close_go_ecn_hold_clock (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hrfin : c.recv.fin = true)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true)
+    (hverd : rxVerd c s = .accept ∨
+      (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+         (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true))))
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    {clk clk' : U64}
+    (hprior : EcnHoldClock c clk) (hrto : c.rtt.rto.val ≤ 60000) (hrto' : c'.rtt.rto.val ≤ 60000)
+    (hclk : clk.val ≤ clk'.val) (hnow : c.now.val ≤ clk'.val) :
+    EcnHoldClock c' clk' := by
+  obtain ⟨-, h2st, k_st, k_now, k_rtt, -, -, -, -, -, -, -, -, -, -, htm, -, -, -, k_ecn, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn hack
+      hverd hgo hrun
+  by_cases htw : c2.state = .TimeWait
+  · exact EcnHoldClock.of_time_wait (k_st.trans htw)
+  have h2nc : c2.state ≠ .Closed := by
+    rcases h2st with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  have k_rt : c'.timers.retransmit = c2.timers.retransmit := by
+    rcases htm with ⟨h, -⟩ | ⟨h, -⟩
+    · exact h
+    · exact absurd h htw
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', hlift, hout, hin2⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨step2, c2'', hstep2, hold2⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_hold_source _ _ _ _
+      lwB lwE c sg sack sack_len ack hlift hrange env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep2
+  obtain ⟨hs3, hs4⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep2)
+  subst hs3 hs4
+  have hsource : TcpLayerTopCloseArriveAckSpec.AckHoldSource c c' := by
+    have actual := hold2 h2nc htw
+    have k_hold : c'.ecn.timer_hold = c2.ecn.timer_hold := by rw [k_ecn]
+    unfold TcpLayerTopCloseArriveAckSpec.AckHoldSource at actual ⊢
+    rw [k_rtt, k_now, k_rt, k_hold]
+    exact actual
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
+  have hntw : c.state ≠ .TimeWait := by
+    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  have hnow2 : c2.now = c.now := by
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_now, -⟩ := hin2 hrange
+    exact a_now
+  exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host hsource hprior hft hntw hrto hrto' hclk
+    hnow (by rw [k_now, hnow2]; exact hnow)
+
+#print axioms close_go_ecn_hold_clock
+
 end Stage
 
 
@@ -867,7 +955,7 @@ ACK the run restarts SND.UNA's stall clock at now, clears the R1 advice, with
 idle on sets the outstanding time, and with the send window zero clears the
 probe time (`AckAdvancingTimers`); the row stays out of TIME-WAIT, as the ACK
 stops short of SND.MAX and our FIN is just below it (`hfin_flight`,
-`TcpLayerTopCloseArriveClosingGoRest.close_fin_flight`). A full ACK leaves
+`TcpLayerTopDataGeneralGoTakesText.close_fin_flight`). A full ACK leaves
 nothing outstanding. -/
 theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -1882,7 +1970,7 @@ theorem close_go_ts_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   obtain ⟨hmiss, -, hm', hpass⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hrst hsyn hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len
+    TcpLayerTopDataGeneralGo.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len
       ce reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
   have hAcc : isAcc = rxInWin c arv.segment := by
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c

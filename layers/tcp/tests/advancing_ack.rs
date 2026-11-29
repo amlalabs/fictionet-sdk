@@ -152,6 +152,72 @@ fn ack(a: &mut Host, iss: u32, ack: u64, flags: u8, now: u64) {
     a.take(&FROM_B, &s, Syns::Taken, now);
 }
 
+#[cfg(feature = "cubic")]
+#[test]
+fn switching_congestion_control_restarts_cubic_growth() {
+    use fictionet_layer_tcp::{Cubic, cubic_new_ack};
+
+    let (mut a, iss) = open(true, 131_072);
+    a.rows[0].set_nagle_off();
+    a.rows[0].send(&[0; MSS as usize]).unwrap();
+    assert_eq!(pull_all(&mut a, 20).len(), 1);
+    let base = 1 + MSS;
+    ack(&mut a, iss, base, 0, 30);
+
+    let row = &mut a.rows[0];
+    row.set_congestion_control(Algorithm::Cubic);
+    let mut congestion = row.incarnation.congestion;
+    congestion.cwnd = 100 * MSS;
+    congestion.ssthresh = 90 * MSS;
+    let mut cubic = Cubic::INITIAL;
+    let mut offset = 1;
+    for now in (50..=1000).step_by(50) {
+        let acked = congestion.cwnd;
+        offset += acked;
+        (congestion, cubic) = cubic_new_ack(congestion, cubic, acked, offset, 50, now, false);
+    }
+    assert!(cubic.epoch_active);
+    row.incarnation.congestion = congestion;
+    row.incarnation.cc.cubic = cubic;
+    row.set_congestion_control(Algorithm::Cubic);
+    assert_eq!(row.incarnation.cc.cubic, cubic);
+
+    row.set_congestion_control(Algorithm::Reno);
+    let reno_entry = row.incarnation.cc.cubic;
+    let flight = congestion.cwnd as usize;
+    assert_eq!(row.send(&vec![0; flight]).unwrap(), flight);
+    assert_eq!(
+        pull_all(&mut a, 40).iter().map(|s| s.text).sum::<usize>(),
+        flight
+    );
+    ack(&mut a, iss, base + flight as u64, ECE, 50);
+    let reduced = a.rows[0].incarnation.congestion.cwnd;
+    assert_eq!(reduced, congestion.cwnd / 2);
+
+    a.rows[0].send(&[0; MSS as usize]).unwrap();
+    assert_eq!(pull_all(&mut a, 60).len(), 1);
+    let una = base + flight as u64 + MSS;
+    ack(&mut a, iss, una, 0, 70);
+    let row = &mut a.rows[0];
+    let before = row.incarnation.congestion.cwnd;
+    assert_eq!(before, reduced + MSS);
+    assert!(before > row.incarnation.congestion.ssthresh);
+    row.set_congestion_control(Algorithm::Cubic);
+    let cubic_entry = row.incarnation.cc.cubic;
+
+    // Leave queued data so the ACK exercises CUBIC congestion avoidance.
+    row.send(&vec![0; 2 * before as usize]).unwrap();
+    assert!(pull_all(&mut a, 80).len() > 1);
+    ack(&mut a, iss, una + MSS, 0, 90);
+    let after = a.rows[0].incarnation.congestion.cwnd;
+    assert!(
+        after <= before + MSS,
+        "first ACK after switching back grew cwnd from {before} to {after}"
+    );
+    assert_eq!(reno_entry, Cubic::INITIAL);
+    assert_eq!(cubic_entry, Cubic::INITIAL);
+}
+
 /// Four segments of SMSS in flight, the first lost: three duplicate ACKs
 /// start NewReno fast recovery (RFC 6582 section 3.2 step 2) and the
 /// first segment goes again.
@@ -320,4 +386,56 @@ fn stale_echo_during_deflation_is_no_reduction_and_the_next_window_cuts() {
     ack(&mut a, iss, recover + 50, ECE, now);
     assert_eq!(a.rows[0].incarnation.ecn.reduced_until, m0 + 100);
     assert!(a.rows[0].incarnation.ecn.cwr_owed);
+}
+
+/// The ACK of our FIN (FIN-WAIT-1 to FIN-WAIT-2) counts acknowledged data
+/// octets only. The FIN takes a sequence number but is not data: RFC 5681
+/// section 3.1 grows cwnd in slow start by "the number of previously
+/// unacknowledged bytes acknowledged", and RFC 6582 section 3.2 step 3
+/// deflates by "the amount of new data acknowledged". An ACK covering 100
+/// octets and the FIN grows Reno's cwnd by 100; an ACK covering only the
+/// FIN leaves cwnd unchanged. CUBIC does not grow on either: once the FIN
+/// is acknowledged nothing is unsent or in flight, so the ACK is
+/// application-limited (RFC 9438 section 5.8).
+#[test]
+fn ack_of_fin_counts_data_octets_only() {
+    for algorithm in [Algorithm::Reno, Algorithm::Cubic] {
+        // Text and FIN acknowledged by one ACK.
+        let (mut a, iss) = open(false, 8192);
+        a.rows[0].set_congestion_control(algorithm);
+        a.rows[0].send(&[1u8; 100]).expect("send");
+        a.rows[0].close().expect("close");
+        assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
+        let sent = pull_all(&mut a, 20);
+        assert_eq!(sent.iter().map(|s| s.text).sum::<usize>(), 100);
+        let c = a.rows[0].incarnation.congestion;
+        assert!(c.cwnd < c.ssthresh, "slow start");
+        ack(&mut a, iss, 1 + 100 + 1, 0, 30);
+        assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
+        let grown = match algorithm {
+            Algorithm::Reno => c.cwnd + 100,
+            Algorithm::Cubic => c.cwnd,
+        };
+        assert_eq!(
+            a.rows[0].incarnation.congestion.cwnd, grown,
+            "{algorithm:?}: text and FIN acknowledged"
+        );
+
+        // Text acknowledged first, then an ACK of the FIN alone.
+        let (mut a, iss) = open(false, 8192);
+        a.rows[0].set_congestion_control(algorithm);
+        a.rows[0].send(&[1u8; 100]).expect("send");
+        let _ = pull_all(&mut a, 20);
+        ack(&mut a, iss, 1 + 100, 0, 30);
+        a.rows[0].close().expect("close");
+        let fin = pull_all(&mut a, 40);
+        assert_eq!(fin.len(), 1);
+        let cwnd = a.rows[0].incarnation.congestion.cwnd;
+        ack(&mut a, iss, 1 + 100 + 1, 0, 50);
+        assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
+        assert_eq!(
+            a.rows[0].incarnation.congestion.cwnd, cwnd,
+            "{algorithm:?}: FIN alone acknowledged"
+        );
+    }
 }

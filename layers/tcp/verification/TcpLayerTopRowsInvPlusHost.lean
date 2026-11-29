@@ -3857,10 +3857,9 @@ theorem apply_setting_records_fields {B E : Type}
     obtain rfl := ok_inj hset
     exact ⟨rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩
   | Cubic on =>
-    unfold conn.Conn.apply_setting conn.Conn.set_congestion_control at hset
-    cases on <;> simp only [Bool.false_eq_true, ↓reduceIte] at hset <;>
-      (obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset;
-       exact ⟨hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes⟩)
+    rw [TcpLayerTopHandshakeRowSpecs.apply_setting_cubic_readback bR bM eR eM c on] at hset
+    obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
+    exact ⟨hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes⟩
   | ChallengeAckLimit limit =>
     have hf := TcpLayerTopHandshakeRowSpecs.apply_setting_challengeLimit_readback bR bM eR eM c limit
     rw [hf.1] at hset; obtain rfl := ok_inj hset
