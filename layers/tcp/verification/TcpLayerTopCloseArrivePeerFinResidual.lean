@@ -2399,7 +2399,8 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     let inc' := procInc inc (Entry.received x m :: es)
     Fld.written_eq.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     Fld.send_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    c'.congestion.repair = c.congestion.repair := by
   intro inc'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hst6 := open_data_state6 hst
@@ -2411,7 +2412,7 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', -, hout, hin2, -, -, -, -, hwinp, -, -⟩ :=
+  obtain ⟨ack, step', c2', hstep', -, hout, hin2, -, -, -, -, hwinp, -, -, _, _, hrepair⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -2460,7 +2461,7 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     TcpLayerTopDataGeneralGoAckBuf.send_buf_bytes_go hmatch0 hft hes hiss_max env.iss_le_una
       env.una_le_max hmax_far hsmb hfinpos hrange.2 hiss' hfin' huna' hlen' hbytes,
     peerFin_sent_before_go htr env hmatch0 hft hiss_max hsmb hfinpos hrange.2 hiss' hmax'
-      huna' hlen' hes hsnd⟩
+      huna' hlen' hes hsnd, by rw [htk.congestion]; exact hrepair⟩
 
 theorem burstEs_react {t : Nat} {optRtt : Option Nat} {optCong : Option CongestionVars}
     {emitCwndRed : Bool} {rs : List (Entry Msg)} (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = t) :
@@ -2724,7 +2725,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     rw [procInc_entries]
     simpa only [es, x, openRx, List.cons_append, List.append_assoc] using htr_full.2
   -- Send-buffer & `sent_before` fields
-  obtain ⟨wf1, wf2, sb⟩ := peerFin_send_buf_and_sent_before hR hRows hslot hst hcs_nm hmatch0
+  obtain ⟨wf1, wf2, sb, hrepair⟩ := peerFin_send_buf_and_sent_before hR hRows hslot hst hcs_nm hmatch0
     env hgo htk hfin' hes hsnd
   -- `state_sync` transported across `proj es`
   have hst_sync' : Fld.state_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -2845,6 +2846,10 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
         (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
       TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hpeer1, hours]
     exact hmatch0.agreed_sack_sync hft hnss (open_data_state_ne hst).2.1
+  | repair_sack_sync =>
+    intro _
+    rw [hrepair, hagr']
+    exact hmatch0.repair_sack_sync hft
   | live_sync =>
     intro _
     refine ⟨?_, fun h => absurd h hnss'⟩

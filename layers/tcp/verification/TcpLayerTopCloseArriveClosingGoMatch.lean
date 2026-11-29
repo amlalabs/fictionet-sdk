@@ -86,6 +86,7 @@ structure CloseGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
   tw_fin_sent : c'.state = .TimeWait → ∃ at' : U64, c.send.fin = .Sent at'
   /-- Entering TIME-WAIT stops the retransmission timer. -/
   tw_retransmit : c'.state = .TimeWait → c'.timers.retransmit = seq.FAR
+  repair : c'.congestion.repair = c.congestion.repair
 
 /-- **What the processed CLOSING or LAST-ACK row keeps** (see `CloseGoKeep`),
 for any segment the ACK check takes: acceptable, or outside the window with
@@ -121,7 +122,7 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', -, hout, hin2, -⟩ :=
+  obtain ⟨ack, step', c2', hstep', _, hout, hin2, _, _, _, _, _, _, _, _, _, ackRepair⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -197,7 +198,8 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     hnagle.trans a_nagle, hidle.trans a_idle, hopened.trans a_opened, hkam.trans a_kam,
     hutm.trans a_utm, hgen, htos.trans a_tos, hhop.trans a_hop, hsettings.trans a_settings,
     hhas.trans a_has, hlast.trans a_last, hrb.trans storage.1, hea.trans storage.2,
-    by rw [hrc, a_rc], fun hne => ?_, fun htw => ?_, fun at' hf => ?_, fun htw => ?_, fun htw => ?_⟩
+    by rw [hrc, a_rc], fun hne => ?_, fun htw => ?_, fun at' hf => ?_, fun htw => ?_, fun htw => ?_,
+    by rw [hshape]; exact ackRepair⟩
   · rw [hstate] at hne ⊢; exact a_fin.2.1 hne
   · rw [hstate] at htw; exact a_fin.2.2.1 htw
   · have hu : c'.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
@@ -307,6 +309,7 @@ structure CloseGoLogFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   live_sync : Fld.live_sync.holds lwB lwE l nm row inc
   agreed_scaling_sync : Fld.agreed_scaling_sync.holds lwB lwE l nm row inc
   agreed_sack_sync : Fld.agreed_sack_sync.holds lwB lwE l nm row inc
+  repair_sack_sync : Fld.repair_sack_sync.holds lwB lwE l nm row inc
   agreed_sync : Fld.agreed_sync.holds lwB lwE l nm row inc
   rx_ack_window_sync : Fld.rx_ack_window_sync.holds lwB lwE l nm row inc
   fin_in_closing : Fld.fin_in_closing.holds lwB lwE l nm row inc
@@ -422,6 +425,7 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           hpeer1, hours]
         exact hm.agreed_sack_sync hft hnss
           (by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'),
+      repair_sack_sync := fun _ => by rw [k.repair, k.agreed]; exact hm.repair_sack_sync hft,
       agreed_sync := ?_,
       rx_ack_window_sync := ?_, fin_in_closing := ?_, unsent_syn_no_syns := ?_,
       ecn_setup_syn_ack := ?_,

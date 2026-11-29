@@ -789,7 +789,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .settings_sync → f ≠ .path_room → f ≠ .our_syns_ws → f ≠ .rx_ack_window_sync →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_owed_rst →
       f ≠ .listening_eq → f ≠ .phase_eq →
-      f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync →
+      f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync → f ≠ .repair_sack_sync →
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
@@ -892,7 +892,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     · rw [h]
   -- The receive tail.
   obtain ⟨t_rt, -, -, t_wake, t_send, t_now, t_st, t_rtt, t_cfg, t_retrans, t_os, t_reopen,
-    t_idle, t_kam, t_utm, -, t_cold, -, -, -, -, t_off, t_on, -, -⟩ :=
+    t_idle, t_kam, t_utm, -, t_cold, -, -, -, storageFrame, t_off, t_on, -, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
       hrfin (Or.inl hnoKept) hfin hverd hbytes
@@ -1457,6 +1457,11 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
         ourSyns_cwnd _ _ hws, hpeer1, hours1]
       exact hmatch0.agreed_sack_sync hft hnss (by rw [hest]; intro hh; cases hh)
+    by_cases repairField : f = .repair_sack_sync
+    · subst f
+      intro _
+      rw [storageFrame.repair, t_agr]
+      exact hmatch0.repair_sack_sync hft
     by_cases h40 : f = .rx_urgent_sync
     · subst h40
       intro _ _ _
@@ -1574,7 +1579,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     · subst h53
       exact hlast_send_rto
     exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
-      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s h40 h41 h42 h43 h44 h45
+      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45
       h46 h47 h48 h49 h50 h51 h52 h53
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot

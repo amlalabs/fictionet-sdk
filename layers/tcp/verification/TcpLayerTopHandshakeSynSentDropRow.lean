@@ -280,6 +280,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       agreed_scaling_sync := fun _ h => hnot h
       agreed_sack_sync := fun _ h => hnot h
+      repair_sack_sync := hm.repair_sack_sync
       live_sync := fun h => by
         obtain ⟨h1, h2⟩ := hm.live_sync h
         refine ⟨by rw [hent, connectionLive_snoc_drop hact]; exact h1, fun hs => ?_⟩
