@@ -1516,7 +1516,7 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
       have bound : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
       rw [bound] at maximum
       omega
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_fast_cases (runsLaw laws) env.sacked limit env.cong
         notSynReceived live issued go lifted advances within fast env.cold sum
     intro _ _ active
@@ -2116,10 +2116,16 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hlocal : m.localAddress = net.localAddress :=
     hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm
   obtain ⟨c5, c6, -, -, hearly, hout⟩ := TcpLayerTopDataGeneralGoReact.goStep_slice_react (s' := s')
+    (Secret := Unit) (cfgOf := fun _ => tcpLocalConfigOf config.receive_bytes key) (secret := ())
+    (traceNet := net) (tolPpm := 0)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
-    hest hrfin hnoKept hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret none
+    hest hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin hverd hurgp hnoadv hce_back hbytes
+    hdata hnet m hlocal hret none
     (fun _ _ hs => nomatch hs) hports ⟨hdst, hsrc, hloc⟩ hdispatch hfresh rs
     (fun e he => ⟨quietReact_reaction (hrs e he), hrt e he⟩) hstep
+  have noFinKept : keptPeerFin c = none :=
+    (keptPeerFin_none_iff c).mpr (fun h => hnoKept ⟨h.2.1, h.2.2⟩)
+  simp only [noFinKept, Option.toList, List.append_nil] at hout
   -- without URG there is no urgent report
   have hu_none : arv.segment.header.flags.urg = false →
       TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg = none := by
@@ -2132,7 +2138,6 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hx6 : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)) none := by
     rw [hx, hearly]
-  dsimp only at hout
   rw [← hx6] at hout
   obtain ⟨-, hnp2, himp⟩ := hout
   generalize TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg = u at hu_none hnp2 himp
