@@ -48,7 +48,7 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
      and all preserved observables (`live`, `obl`, `calls`, `rcv`, `sack`, `cong`, `loss`, `rto`).
    * `rto_sync_after_emit`, `last_send_rto_after_emit`, `rcv_sync_after_emit`, and
      `rowMatchesInc_after_emit_of_minimal` (discharging 45 of 62 `RowMatchesInc` fields via
-     `rowMatchesInc_frame`, isolating the remaining 15 write-affected fields in `EmitTouchedResidual`).
+     `rowMatchesInc_frame`, isolating the remaining 14 write-affected fields in `EmitTouchedResidual`).
 
 5. **Section 5 (`SynAckTsAndReopens`):**
    * `options_ts_of_syn_ack`, `outgoing_ts_of_syn_ack`, `write_syn_ack_ts_iff`: unconditional
@@ -7038,7 +7038,6 @@ structure EmitTouchedResidual {Bf Rn : Type}
     (l' : List (CallsEv Msg)) (nm : Nat) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   syn_sent_syns : Fld.holds lwB lwE l' nm row' inc2 .syn_sent_syns
   our_syns_ws : Fld.holds lwB lwE l' nm row' inc2 .our_syns_ws
-  crossing_offers : Fld.holds lwB lwE l' nm row' inc2 .crossing_offers
   agreed_sack_sync : Fld.holds lwB lwE l' nm row' inc2 .agreed_sack_sync
   phase_eq : Fld.holds lwB lwE l' nm row' inc2 .phase_eq
   state_sync : Fld.holds lwB lwE l' nm row' inc2 .state_sync
@@ -7122,6 +7121,42 @@ theorem emit_win_le_nonSyn {Bf Rn : Type}
   have hB := le_max_right row.incarnation.recv.edge.val
     (row.incarnation.recv.next.val + b.window.val * 2 ^ row.incarnation.agreed.receive_shift.val)
   omega
+
+/-- A row emit makes no new crossing (RFC 7323 section 3.2: crossing SYNs need our initial
+<SYN> and the peer's, processed): outside SYN-SENT every plan carries ACK
+(`PlanFlagFacts.ack_unless_synSent`), so the segment is no initial <SYN>; in SYN-SENT the peer's
+SYN is not processed (`peerSyn_none_of_synSent`), and a sent segment adds none. -/
+theorem emit_crossingSyns_of_snoc {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {pl : output.Plan} {tx : Tx}
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hff : PlanFlagFacts row pl)
+    (hack_iff : tx.seg.header.flags.ack = true ↔ (pl.flags &&& arrive.ACK) ≠ 0#u8) :
+    crossingSyns (inc.proto ++ [.sent tx]) = true → crossingSyns inc.proto = true := by
+  intro h
+  by_cases hss : row.incarnation.state = .SynSent
+  · exfalso
+    have hsome := peerSyn_isSome_of_crossingSyns h
+    have hnone := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hss hrm0
+    have heq : peerSyn (inc.proto ++ [.sent tx]) = peerSyn inc.proto := by
+      unfold peerSyn; rw [TcpLayerTopTimersSendRfc.rxs_snoc_sent]
+    rw [heq, hnone] at hsome
+    simp at hsome
+  · have hack : tx.seg.header.flags.ack = true :=
+      hack_iff.mpr (and_ack_ne_zero_of_bit4 (hff.ack_unless_synSent hss))
+    have hinit : tx.seg.isInitialSyn = false := by
+      show (tx.seg.header.flags.syn && !tx.seg.header.flags.ack) = false
+      rw [hack]; simp
+    have hx : (if tx.seg.isSyn then [tx.seg] else []).any (·.isInitialSyn) = false := by
+      split <;> simp [hinit]
+    unfold crossingSyns at h ⊢
+    rw [TcpLayerTopTimersSendRfc.rxs_snoc_sent, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent,
+      List.any_append] at h
+    simp only [hx, Bool.or_false] at h
+    exact h
 
 /-- **Full `RowMatchesInc` frame producer across `Layer.emit`** via
 `TcpLayerTopFrame.rowMatchesInc_frame` (ZERO 61-field constructors): discharges 45 of the 62
@@ -7308,7 +7343,10 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   -- Irreducible residual fields:
   case syn_sent_syns => exact htr_res.syn_sent_syns
   case our_syns_ws => exact htr_res.our_syns_ws
-  case crossing_offers => exact htr_res.crossing_offers
+  case crossing_offers =>
+    dsimp only [Fld.holds]
+    exact TcpLayerTopTimersRowEmitActive.crossing_offers_after_emit hft hrm0 hcore
+      (emit_crossingSyns_of_snoc hrm0 hff hack_iff)
   case agreed_sack_sync => exact htr_res.agreed_sack_sync
   case repair_sack_sync =>
     intro _
@@ -9297,6 +9335,7 @@ end ValidSentAndMinimalResidual
 #print axioms plan_ack_no_rst_bit
 #print axioms plan_ack_flag_facts
 #print axioms emit_win_le_nonSyn
+#print axioms emit_crossingSyns_of_snoc
 #print axioms plan_flag_facts
 #print axioms plan_no_rst_bit
 #print axioms plan_row_flag_facts
