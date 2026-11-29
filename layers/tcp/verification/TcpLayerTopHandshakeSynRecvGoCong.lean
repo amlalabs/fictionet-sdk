@@ -108,13 +108,14 @@ cold send state: ESTABLISHED is kept, FIN-WAIT-1 moves to FIN-WAIT-2 with
 the idle timers re-armed at most. -/
 theorem after_ack_opened_cc {x d : conn.Conn Bf Rn} {st : arrive.Step}
     (h : arrive.Conn.after_ack bR bM eR eM x = ok (st, d))
-    (hst : x.state = .Established ∨ x.state = .FinWait1) : CcKeep x d ∧ d.cc.cubic = x.cc.cubic := by
+    (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .Closing) :
+    CcKeep x d ∧ d.cc.cubic = x.cc.cubic := by
   obtain ⟨st', d', hrun, hnot, hfa⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec bR bM eR eM x
   rw [hrun] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
   by_cases hf : (match x.send.fin with | .Sent at' => x.send.una.val > at'.val | _ => false)
-  · obtain ⟨hfw, -, -, other⟩ := hfa hf
-    rcases hst with hst | hst
+  · obtain ⟨hfw, hcl, -, other⟩ := hfa hf
+    rcases hst with hst | hst | hst
     · rw [(other (by change x.state ≠ _; rw [hst]; intro h; cases h)
         (by change x.state ≠ _; rw [hst]; intro h; cases h)
         (by change x.state ≠ _; rw [hst]; intro h; cases h)).2]
@@ -125,6 +126,8 @@ theorem after_ack_opened_cc {x d : conn.Conn Bf Rn} {st : arrive.Step}
       | On =>
         obtain ⟨idl, w, heq, -⟩ := hon hidle
         rw [heq]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    · obtain ⟨-, tm, heq, -⟩ := hcl hst
+      rw [heq]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
   · rw [(hnot hf).2]; exact ⟨TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x, rfl⟩
 
 #print axioms after_ack_opened_cc
@@ -460,7 +463,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
   have s7State : self7.state = .Established ∨ self7.state = .FinWait1 := by
     rw [e7.2.1, e6.2.1, e5.2.1, s3State]; exact hst
-  have e8 := after_ack_opened_cc hgo s7State
+  have e8 := after_ack_opened_cc hgo (s7State.imp_right Or.inl)
   have keep : CcKeep self3 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
   have epoch := e8.2.trans (e7.2.2.trans (e6.2.2.trans e5.2.2))
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -603,7 +606,7 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     (hgo : arrive.Conn.accept_ack bR bM eR eM x seg sack sack_len ack = ok (st, c2))
     (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked x.send.una.val x.send.max.val)
     (hlim : x.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf x.congestion x.cc.cubic)
-    (hst : x.state = .Established ∨ x.state = .FinWait1)
+    (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .Closing)
     (hui : x.send.una = x.send.iss) (hmax2 : x.send.max.val ≤ x.send.una.val + 2)
     (hnadv : ack.val ≤ x.send.una.val) :
     c2.congestion.mss = x.congestion.mss ∧ c2.congestion.recovery = x.congestion.recovery ∧
@@ -616,11 +619,14 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨mw, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨⟨s0, b0⟩, hsb, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hsb' : s0 = x.incarnation.state ∧ b0 = false := by
-    rcases hst with h | h
+    rcases hst with h | h | h
     · rw [show x.incarnation.state = .Established from h] at hsb ⊢
       exact ⟨(Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).1.symm,
         (Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).2.symm⟩
     · rw [show x.incarnation.state = .FinWait1 from h] at hsb ⊢
+      exact ⟨(Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).1.symm,
+        (Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).2.symm⟩
+    · rw [show x.incarnation.state = .Closing from h] at hsb ⊢
       exact ⟨(Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).1.symm,
         (Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).2.symm⟩
   obtain ⟨hs0, rfl⟩ := hsb'
@@ -753,7 +759,7 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
       rw [hrun] at h7
       rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-  have s7State : self7.state = .Established ∨ self7.state = .FinWait1 := by
+  have s7State : self7.state = .Established ∨ self7.state = .FinWait1 ∨ self7.state = .Closing := by
     rw [e7.2, e6.2, e5.2, s2State]; exact hst
   have e8 := after_ack_opened_cc hgo s7State
   have keep : CcKeep self2 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
@@ -775,7 +781,7 @@ theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ack : U64} {st : arrive.Step}
     (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
-    (hst : c.state = .FinWait1) (hui : c.send.una = c.send.iss)
+    (hst : c.state = .FinWait1 ∨ c.state = .Closing) (hui : c.send.una = c.send.iss)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hmax_lt : c.send.max.val < seq.LIMIT.val) (hle : c.send.una.val ≤ c.send.max.val)
@@ -799,8 +805,7 @@ theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     simp [below, above]
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
-    rw [show c.incarnation.state = .FinWait1 from hst] at e
-    cases e
+    rcases hst with h | h <;> rw [show c.incarnation.state = _ from h] at e <;> cases e
   obtain ⟨wrapper, -⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     bR bM eR eM c sg sack sack_len ack low hlift lowRun inside hns
   rw [wrapper (fun h => absurd h.2 (by change ¬ c.send.una.val < ack.val; omega))] at hgo
