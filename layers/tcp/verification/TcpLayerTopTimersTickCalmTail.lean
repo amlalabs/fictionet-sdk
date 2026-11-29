@@ -265,12 +265,12 @@ theorem slotInv_ecn_hold_clear
         · exact Or.inr (Or.inr (Or.inr (sat.of_frame (le_refl _) (fun hh => by rw [hhold] at hh; cases hh) (le_refl _))))
       fin_queued_progress := fun inc ha hq =>
         (h.fin_queued_progress inc (activeAt_back' h ha rfl rfl) hq).imp hrd
-          (fun rest => rest.imp id (fun q => q.imp (fun a => TcpLayerTopInv.QueuedTimerArmed.of_frame (before := row) a id (fun hh => by rw [hhold] at hh; cases hh)) id))
+          (fun rest => rest.imp id (fun q => Or.imp (fun (a : TcpLayerTopInv.QueuedTimerArmed row) => TcpLayerTopInv.QueuedTimerArmed.of_frame (before := row) a id (fun hh => by rw [hhold] at hh; cases hh)) id q))
       fin_queued_ready := fun inc ha hq hm hl =>
         hrd (h.fin_queued_ready inc (activeAt_back' h ha rfl rfl) hq hm hl)
       unsent_progress := fun inc ha hf hs hp he =>
         (h.unsent_progress inc (activeAt_back' h ha rfl rfl) hf hs hp he).imp hrd
-          (fun q => q.imp (fun a => TcpLayerTopInv.QueuedTimerArmed.of_frame (before := row) a id (fun hh => by rw [hhold] at hh; cases hh)) id)
+          (fun q => Or.imp (fun (a : TcpLayerTopInv.QueuedTimerArmed row) => TcpLayerTopInv.QueuedTimerArmed.of_frame (before := row) a id (fun hh => by rw [hhold] at hh; cases hh)) id q)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (activeAt_back' h ha rfl rfl) }
 
