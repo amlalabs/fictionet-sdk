@@ -47,6 +47,7 @@ impl Violation {
         !matches!(
             self.rule,
             "fin-ack-delay"
+                | "mss-floor"
                 | "slow"
                 | "initial-window-unknown-smss"
                 | "loss-window-inferred"
@@ -55,6 +56,14 @@ impl Violation {
         )
     }
 }
+
+/// The fewest octets of data and options Linux puts in a full-sized segment.
+///
+/// Whatever the peer's MSS (`tcp_min_snd_mss`, default 48,
+/// `net/ipv4/tcp_output.c` `__tcp_mtu_to_mss`; the floor against the
+/// small-MSS resource attacks of CVE-2019-11479). RFC 9293 3.7.1 has no
+/// floor: a segment within it over a smaller MSS is a note, `mss-floor`.
+pub const MIN_SND_MSS: u64 = 48;
 
 /// The most segments the initial window may hold for an SMSS of `smss`.
 ///
@@ -677,8 +686,13 @@ impl Monitor {
             // A segment over the peer's MSS is the "mss" rule's; SMSS may
             // be no more than the peer's MSS (RFC 9293 3.7.1), so the
             // initial window is judged at that.
-            let over = side.largest > side.peer_mss;
-            let hi = side.peer_mss;
+            // Under Linux's floor, SMSS is the floor's (MIN_SND_MSS).
+            let hi = if side.peer_mss < MIN_SND_MSS && side.largest <= MIN_SND_MSS {
+                side.peer_mss.max(side.largest)
+            } else {
+                side.peer_mss
+            };
+            let over = side.largest > hi;
             let lo = side.largest.min(hi);
             let exact = lo == hi;
             let smss = if over {
@@ -850,8 +864,9 @@ impl Monitor {
         let default = if ip.src.is_ipv4() { 536 } else { 1220 };
         let send_mss = peer.and_then(|o| o.mss).map_or(default, usize::from);
         if t.payload.len() + t.options_len > send_mss {
+            let floor = (t.payload.len() + t.options_len) as u64 <= MIN_SND_MSS;
             self.flag(
-                "mss",
+                if floor { "mss-floor" } else { "mss" },
                 who,
                 now,
                 format!(
@@ -1386,6 +1401,64 @@ mod tests {
             transport: Transport::Tcp(syn.clone()),
         };
         (syn, ip)
+    }
+
+    #[test]
+    fn a_segment_over_a_tiny_mss_within_linuxs_48_octet_floor_is_a_note() {
+        // Round 11 (a peer's MSS of 1 to 60): Linux sends 48 octets of data
+        // and options to an MSS under 48 (tcp_min_snd_mss); over the floor
+        // is the MUST failure.
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        let peer = wire::TcpOptions {
+            mss: Some(20),
+            ..wire::TcpOptions::default()
+        };
+        let rules = |t: &Tcp| {
+            let mut monitor = Monitor::default();
+            monitor.mss_rule(0, Direction::Out, &ip, t, Some(&peer));
+            monitor
+                .violations
+                .iter()
+                .map(|v| (v.rule, v.must()))
+                .collect::<Vec<_>>()
+        };
+        t.payload = vec![7; 36];
+        t.options_len = 12;
+        assert_eq!(rules(&t), [("mss-floor", false)]);
+        t.payload = vec![7; 48];
+        t.options_len = 0;
+        assert_eq!(rules(&t), [("mss-floor", false)]);
+        t.payload = vec![7; 49];
+        assert_eq!(rules(&t), [("mss", true)]);
+        t.payload = vec![7; 20];
+        assert_eq!(rules(&t), []);
+    }
+
+    #[test]
+    fn an_initial_window_under_a_tiny_mss_is_judged_at_linuxs_floor() {
+        // Round 11, 10000087 (ours>smol): to a peer MSS of 28, three
+        // segments of 48 octets: within IW for an SMSS of 48, the floor.
+        let flight = |largest: u64| {
+            let mut monitor = Monitor::default();
+            let (t, ip) = syn_packet();
+            let side = Side {
+                who: Some(Direction::Out),
+                peer_mss: 28,
+                largest,
+                initial_flight: vec![(0, largest, 0, false); 3],
+                ..Side::default()
+            };
+            monitor.sides.insert(key_of(&ip, &t), side);
+            monitor.initial_window_rules();
+            monitor
+                .violations
+                .iter()
+                .map(|v| v.rule)
+                .collect::<Vec<_>>()
+        };
+        assert!(flight(48).is_empty(), "{:?}", flight(48));
+        assert!(flight(49).contains(&"initial-window"));
     }
 
     #[test]
