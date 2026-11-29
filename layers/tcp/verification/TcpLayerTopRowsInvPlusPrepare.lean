@@ -8499,7 +8499,9 @@ private theorem offer_tail_single_pass_plus
         omega
       obtain ⟨persist, wake, hHold, hSettled, hFloor, hArmed, _, _, hWake, hRmi⟩ :=
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
-          owes noReset hSynFalse rfl hp hPrevFloor hRtoPos
+          owes noReset hSynFalse rfl hp hPrevFloor hRtoPos (by
+            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+            exact ⟨(bounds four).2.2.1, (bounds four).2.2.2.1⟩)
       rw [clockSettled] at hHold hFloor hArmed hWake
       let nextRow : conn.Conn Bf Rn :=
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }

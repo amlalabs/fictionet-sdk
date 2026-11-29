@@ -833,6 +833,18 @@ private theorem plan_text_le_1460 {B E : Type}
                 have htxt_le := min64_val htxt
                 rw [hte]; dsimp only at hm_le; omega
           · unfold output.Conn.plan_first at ho
+            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨m0, hm0_ok, ho⟩ := bind_ok_inv ho
+            split at ho
+            · rename_i hc
+              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+              obtain rfl := Option.some.inj (ok_inj ho)
+              have hm_le := data_mss_le iR iM eR eM _ m0 hm0_ok
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+              have hpos : 0 < m0.val := hc.2
+              have h1 : (1#u64 : U64).val = 1 := rfl
+              dsimp only at hm_le ⊢; omega
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho

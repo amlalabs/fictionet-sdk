@@ -325,7 +325,8 @@ private theorem plan_persist_tail_facts {B E : Type}
     (hntw : c.incarnation.state ≠ .TimeWait)
     (h : (do
       let b1 ← seq.reached c.incarnation.timers.persist c.now
-      if (((gate && b1) && (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64) then do
+      if ((((gate && b1) && (c.incarnation.send.max = c.incarnation.send.una)) && (u > 0#u64)) &&
+          (mss > 0#u64)) && (ts_room > 0#u64) then do
         let i ← output.Conn.fits iR iM eR eM c_ack u mss
         let fits ← seq.min64 i ts_room
         let i1 ← lift (arrive.ACK ||| arrive.PSH)
@@ -351,7 +352,7 @@ private theorem plan_persist_tail_facts {B E : Type}
   · rename_i hgo
     have hreached : seq.reached c.incarnation.timers.persist c.now = ok true := by
       have hb : b1 = true := by
-        simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1.2
+        simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1.1.2
       rw [← hb]; exact hb1
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨fits, _, h⟩ := bind_ok_inv h
@@ -641,7 +642,7 @@ private theorem plan_new_text_facts {B E : Type}
       simp only [lift, bind_ok] at h
       have hreached : seq.reached c.incarnation.timers.persist c.now = ok true := by
         have h' : b2 = true := by
-          simp only [Bool.and_eq_true] at hgo; exact hgo.1.1
+          simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1
         rw [← h']; exact h2
       obtain ⟨fits, _, h⟩ := bind_ok_inv h
       split at h

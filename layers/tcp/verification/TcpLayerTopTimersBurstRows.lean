@@ -1357,7 +1357,7 @@ private theorem retransmit_timeout_burst {B E : Type}
       obtain ⟨t, ht, h⟩ := bind_ok_inv h
       obtain ⟨i3, _, h⟩ := bind_ok_inv h
       obtain ⟨i4, _, h⟩ := bind_ok_inv h
-      obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain rfl := ok_inj h
@@ -1365,11 +1365,8 @@ private theorem retransmit_timeout_burst {B E : Type}
         (config := self1.incarnation.rtt_config) (est := self1.incarnation.rtt)
         (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd) (by rw [hm_eq]; exact hmin) ht
       have hi5_pos : 0 < i5.val := rto_ms_pos iR iM eR eM _ i5 ht_ge hi5
-      have ht1_fields : t1.time_wait = self1.incarnation.timers.time_wait ∧ t1.idle = self1.incarnation.timers.idle ∧
-          t1.ack = self1.incarnation.timers.ack := by
-        split at ht1 <;> (obtain rfl := ok_inj ht1; exact ⟨rfl, rfl, rfl⟩)
       exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], hcm_def.trans hb1, by rw [hm_eq], ⟨by rw [hm_eq], by rw [hm_eq]⟩,
-        by rw [ht1_fields.1, hm_eq], by rw [ht1_fields.2.1, hm_eq], by rw [ht1_fields.2.2, hm_eq],
+        by rw [hm_eq], by rw [hm_eq], by rw [hm_eq],
         timerReached_sat_add_pos now i5 hi5_pos⟩)
 
 private theorem tick_body_burst_le {B E : Type}

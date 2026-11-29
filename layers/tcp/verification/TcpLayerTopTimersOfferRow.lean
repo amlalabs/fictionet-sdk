@@ -1081,6 +1081,13 @@ private theorem plan_open_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
                   rw [hvv]; exact Nat.le_max_left _ _
                 exact hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole)
           · unfold output.Conn.plan_first at ho
+            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            split at ho
+            · obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+              obtain rfl := Option.some.inj (ok_inj ho)
+              exact Nat.le_refl _
             obtain ⟨i, _, ho⟩ := bind_ok_inv ho
             obtain ⟨frm, hfrm, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨hs, he⟩, hhole, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho

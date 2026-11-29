@@ -1102,13 +1102,11 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨t, ht, h⟩ := bind_ok_inv h
       obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨i5_rto, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain rfl := ok_inj h
       let i6_ret := core.num.U64.saturating_add now i5_rto
-      have ht1_id : t1.idle = row.timers.idle := by
-        split at ht1 <;> (obtain rfl := ok_inj ht1; rw [hm_eq])
       have hi3_eq : i3 = if row.send.una = row.send.iss then self1.send.iss else self1.send.una := by
         have same : before.incarnation.send = row.incarnation.send := rfl
         rw [same] at hi3
@@ -1178,7 +1176,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       have kaFrom : updated.keep_alive_from = row.keep_alive_from := by change self1.keep_alive_from = _; rw [hm_eq]
       have kaOwed : updated.keep_alive_owed = row.keep_alive_owed := by change self1.keep_alive_owed = _; rw [hm_eq]
       have cfgRead : updated.rtt_config = row.rtt_config := by change self1.rtt_config = _; rw [hm_eq]
-      have idleTimerRead : updated.timers.idle = row.timers.idle := ht1_id
+      have idleTimerRead : updated.timers.idle = row.timers.idle := by rw [hm_eq]
       have snd : updated.send = { row.send with next := i3 } := by
         change { self1.send with next := i3 } = _
         rw [hm_eq]
