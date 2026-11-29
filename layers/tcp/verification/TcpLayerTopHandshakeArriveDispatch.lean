@@ -232,6 +232,8 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx (hact_mp i r inc ha)
           unacked_rto_armed := fun i r inc t0 ha => by
             rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 (hact_mp i r inc ha)
+          unacked_retransmit_armed := fun i r inc ha => by
+            rw [hclk]; exact hdue.unacked_retransmit_armed i r inc (hact_mp i r inc ha)
           zwp_armed := fun i r inc b ha => by
             rw [hclk]; exact hdue.zwp_armed i r inc b (hact_mp i r inc ha)
           fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc (hact_mp i r inc ha)
@@ -764,6 +766,11 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+          unacked_retransmit_armed := fun i row inc ha hlt => by
+            rcases hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt with h1 | h2 | h3
+            · exact Or.inl h1
+            · exact Or.inr (Or.inl (h2.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+            · exact Or.inr (Or.inr h3)
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1121,6 +1128,11 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
+          unacked_retransmit_armed := fun i row inc ha hlt => by
+            rcases hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt with h1 | h2 | h3
+            · exact Or.inl h1
+            · exact Or.inr (Or.inl (h2.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
+            · exact Or.inr (Or.inr h3)
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1926,6 +1938,11 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
           · subst j; subst r; exact hdue.unacked_rto_armed at_ row inc t0 hab
           · exact hdue.unacked_rto_armed j r inc t0 hab
+        unacked_retransmit_armed := fun j r inc ha => by
+          rw [h_ca, ← h_cb]
+          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
+          · subst j; subst r; exact hdue.unacked_retransmit_armed at_ row inc hab
+          · exact hdue.unacked_retransmit_armed j r inc hab
         zwp_armed := fun j r inc b ha => by
           rw [h_ca, ← h_cb]
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩

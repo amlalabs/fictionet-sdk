@@ -2067,6 +2067,15 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
         newText, gap⟩))
       noFin verdict fit
+  -- a partial ACK keeps the retransmission timer armed (RFC 6298 5.3)
+  have armedOf : ack.val < c.send.max.val → TcpLayerTopCloseArriveAckSpec.AckRtoArmed c final :=
+    fun remaining => TcpLayerTopDataGeneralGoHost.go_slice_advancing_retransmit_armed_geometry
+      (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
+      slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
+      segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
+      (Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
+        newText, gap⟩))
+      noFin verdict fit liftAck advancing remaining
   obtain ⟨sender, sendIss, sendFin⟩ := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
     establishedRow ackView rtt
   have keptFinal : TcpLayerArrive.KeptFin final := by
@@ -2710,6 +2719,14 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       unacked_rto_armed := fun t active => by
         obtain ⟨outstanding, ready⟩ := unackedArmed t active
         exact ⟨outstanding, ready.imp id (fun alternative => alternative.imp id Or.inl)⟩
+      unacked_retransmit_armed := fun outstanding => by
+        have remaining : ack.val < c.send.max.val := by
+          have h := outstanding
+          rw [finalUna, finalMax] at h
+          exact h
+        exact (TcpLayerTopDataGeneralGo.ack_rto_armed_at_host (armedOf remaining)
+          (relation.clock_inv.row_ecn_hold_clock at_ c slot) connected oldNotTimeWait oldCap
+          clockProgress (by rw [← finalNow]; exact nowLe) nowLe).imp id Or.inl
       zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl sendReady, fun _ => Or.inl sendReady⟩
       fin_queued_progress := fun _ => Or.inl sendReady
       fin_queued_ready := fun _ _ _ => sendReady
