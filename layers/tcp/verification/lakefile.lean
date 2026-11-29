@@ -1276,6 +1276,9 @@ lean_lib TcpLayerTopCloseArrivePeerFinQueue
 lean_lib TcpLayerTopCloseArrivePeerFinResidual
 
 @[default_target]
+lean_lib TcpLayerTopDataGeneralGoAdvSackStep
+
+@[default_target]
 lean_lib TcpLayerTopHandshakeSynRecvDuePlus
 
 @[default_target]
