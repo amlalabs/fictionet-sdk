@@ -255,7 +255,13 @@ theorem react_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
     exact ⟨e1.trans q1, e2.trans q2, e3.trans q3, fun hv => q4 (by rw [← e4]; exact hv), q5, q6⟩
   case cong_sync => exact (hk .congF (by decide)) _ _ _ _ _ _ lwB lwE row h
-  case cubic_sync => exact (hk .cubicF (by decide)) _ _ _ _ _ _ lwB lwE row h
+  case cubic_sync =>
+    have ks := hk .syns (by decide)
+    have kc := hk .cubicCa (by decide)
+    simp only [Obs.Kept, keptOf] at ks kc
+    intro hft hntw hep
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := h hft hntw hep
+    exact ⟨ks.2.2.2.2.2.2.trans e1, e2, e3, e4, le_trans e5 (max_le_max kc le_rfl), e6, e7⟩
   case ecn_sync => exact (hk .ecnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case karn_sync => exact (hk .karnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case rcv_sync =>

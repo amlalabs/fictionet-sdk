@@ -450,7 +450,7 @@ def ListenLog (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg)
 inductive Obs where
   | names | awaits | live | owed | obl | bytesSent | phase | calls | syns | stateFlags
   | snd | streams | rcv | sentAcks | ts | rxProc | alive | rto | stall | pfx
-  | congF | cubicF | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
+  | congF | cubicCa | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -555,7 +555,8 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       ∀ k, sameStall inc.agreed (entries inc.log) y k (entries inc.log).length → sameStall a' (entries inc'.log) y k (entries inc'.log).length
   | .pfx => ∃ s, (entries inc'.log) = (entries inc.log) ++ s
   | .congF => FieldKept .cong_sync nm l l' inc inc'
-  | .cubicF => FieldKept .cubic_sync nm l l' inc inc'
+  | .cubicCa =>
+    (cubicCaBounds inc.agreed (entries inc.log)).2 ≤ (cubicCaBounds a' (entries inc'.log)).2
   | .ecnF => FieldKept .ecn_sync nm l l' inc inc'
   | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
@@ -614,7 +615,7 @@ def Fld.logReads : Fld → List Obs
   | .rx_urgent_sync | .recv_buf_bytes | .rx_urgent_floor => [.rcv, .streams]
   | .ts_sync => [.ts, .bytesSent]
   | .cong_sync => [.congF]
-  | .cubic_sync => [.cubicF]
+  | .cubic_sync => [.syns, .cubicCa]
   | .ecn_sync => [.ecnF]
   | .path_room => [.pathRoom]
   | .urgent_sync => [.streams, .snd]

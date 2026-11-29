@@ -136,7 +136,13 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
     exact ⟨e1.trans q1, e2.trans q2, e3.trans q3, fun hv => q4 (by rw [← e4]; exact hv), q5, q6⟩
   case cong_sync => exact (hk .congF (by decide)) _ _ _ _ _ _ lwB lwE row h
-  case cubic_sync => exact (hk .cubicF (by decide)) _ _ _ _ _ _ lwB lwE row h
+  case cubic_sync =>
+    have ks := hk .syns (by decide)
+    have kc := hk .cubicCa (by decide)
+    simp only [Obs.KeptTo, keptOf] at ks kc
+    intro hft hntw hep
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := h hft hntw hep
+    exact ⟨ks.2.2.2.2.2.2.trans e1, e2, e3, e4, le_trans e5 (max_le_max kc le_rfl), e6, e7⟩
   case ecn_sync => exact (hk .ecnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case karn_sync => exact (hk .karnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case rcv_sync =>
@@ -248,7 +254,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
   case obl => exact fun x => h2 (h1 x)
   case pathRoom => exact fun x => h2 (h1 x)
   case listenLog => exact fun b port x => h2 b port (h1 b port x)
-  case congF | cubicF =>
+  case congF =>
     intro Bf Rn bR bM eR eM lwB lwE row x
     exact h2 Bf Rn bR bM eR eM lwB lwE row (h1 Bf Rn bR bM eR eM lwB lwE row x)
   case ecnF =>
@@ -275,6 +281,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     obtain ⟨a1, a2, a3⟩ := h1.2 y hy
     obtain ⟨b1, b2, b3⟩ := h2.2 y (by rw [h1.1]; exact hy)
     exact ⟨b1.trans a1, b2.trans a2, fun k hk => b3 k (a3 k hk)⟩
+  case cubicCa => exact h1.trans h2
   all_goals first
     | exact h2.trans h1
     | simp only [h2, h1, and_self, implies_true]
@@ -473,7 +480,7 @@ def Fld.offIn : Fld → conn.State → Bool
   | .syn_unacked_no_text, s => match s with | .FinWait1 => false | _ => true
   | .syn_ack_peer_sync, s => match s with | .SynReceived | .FinWait1 => false | _ => true
   | .tw_una_max, s | .tw_retransmit_clear, s => match s with | .TimeWait => false | _ => true
-  | .cubic_sync, s => match s with | .Closed | .Listen => true | _ => false
+  | .cubic_sync, s => match s with | .Closed | .Listen | .TimeWait => true | _ => false
   | _, _ => false
 
 /-- Field `f` says nothing once our SYN is acknowledged. -/
