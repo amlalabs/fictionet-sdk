@@ -442,7 +442,7 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
     hc6, postF, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack hverd hrfin
-      hnoKept hbytes hgo hrun state2 recv2 (fun _ => sound2)
+      hbytes hgo hrun state2 recv2 (fun _ => sound2)
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
     rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
     · rw [received]
@@ -520,7 +520,7 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
         rw [hq6, hk6]
         exact List.append_nil _
       exact (TcpLayerTopDataGeneralGoTextZero.text_open_zero_window (bufLaw laws) (runsLaw laws)
-        (postF hF) hfin5 (by rw [hacc, h0]; intro h; cases h) (by rw [h5recv]; exact hnxt) hq'
+        (postF hF hnoKept) hfin5 (by rw [hacc, h0]; intro h; cases h) (by rw [h5recv]; exact hnxt) hq'
         hpeer hruns5 hz hrcv5 hbuf5).1
   | true =>
     have hF' : x.seg.header.flags.fin = true := by rw [hxseg]; exact hF
