@@ -4352,7 +4352,7 @@ private theorem deferred_backoff_rowRecords
         rw [hwf.state] at opening
         have empty : row.send.max = row.send.iss := by simpa only [hwf.send] using unsent
         rw [hwf.isn] at due
-        have none := (old opening empty due).2
+        have none := (old opening empty due).2.1
         rw [hdef] at none
         cases none)
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
