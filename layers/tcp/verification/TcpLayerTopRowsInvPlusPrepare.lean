@@ -7090,10 +7090,10 @@ theorem peerSyn_none_of_phase_start {a : Agreed} {p : List Event}
     (h : phase a p = .start) : (peerSyn p).isSome = false := by
   unfold phase at h
   by_cases hc : (established a p || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true
-  · rw [if_pos hc] at h; cases h
-  · rw [if_neg hc] at h
+  · rw [ite_eq_left hc] at h; cases h
+  · rw [ite_eq_right hc] at h
     by_cases hp : (peerSyn p).isSome = true
-    · rw [if_pos hp] at h; cases h
+    · rw [ite_eq_left hp] at h; cases h
     · cases hx : (peerSyn p).isSome with
       | false => rfl
       | true => exact absurd hx hp
@@ -7104,14 +7104,14 @@ theorem ourFinSeq_none_of_phase_synReceived {a : Agreed} {p : List Event}
     (h : phase a p = .synReceived) : ourFinSeq p = none := by
   unfold phase at h
   by_cases hc : (established a p || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true
-  · rw [if_pos hc] at h; cases h
-  · rw [if_neg hc] at h
+  · rw [ite_eq_left hc] at h; cases h
+  · rw [ite_eq_right hc] at h
     by_cases hp : (peerSyn p).isSome = true
     · simp only [hp, Bool.true_and, Bool.or_eq_true, not_or] at hc
       cases hf : ourFinSeq p with
       | none => rfl
       | some n => rw [hf] at hc; exact absurd rfl hc.2
-    · rw [if_neg hp] at h
+    · rw [ite_eq_right hp] at h
       split at h <;> cases h
 
 /-- A SYN-SENT or SYN-RECEIVED row with nothing sent (SND.MAX = ISS, `seat_syn_iss`'s guard)
