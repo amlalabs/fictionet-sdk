@@ -149,7 +149,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact hten _ (by simp [synAckTen])
   · exact synAck_phase_eq hst' hest
@@ -168,6 +168,14 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   · exact hten _ (by simp [synAckTen])
   · exact hten _ (by simp [synAckTen])
   · exact hten _ (by simp [synAckTen])
+  · intro _ active
+    have oldEpoch : c.cc.cubic.epoch_active = true := by
+      change row.incarnation.cc.cubic.epoch_active = true at active
+      rwa [h.cc] at active
+    have previous := (hm.cubic_sync hft oldEpoch).2.2.2.1
+    rw [huna0] at previous
+    exfalso
+    omega
   · exact hten _ (by simp [synAckTen])
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf h.ack_owed
   · exact synAck_receive_mss_ok h
