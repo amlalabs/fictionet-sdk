@@ -307,6 +307,8 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
   exact endpointTraceUntimed_preEst_rx_stayLive cfgOf secret net tolPpm cfg a' tr reopened x m
     htr' hno' hchallenge ht (established_false a' hnp) (timeWait_false a' hnp)
     (established_snoc_initialSyn a' hnp x hinit)
+    (TcpProtoSpec.SendStream.ourFinSeq_none_of_peerSyn_none htr'.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+      (by rw [hps]; rfl))
     hsyn_req (fun _ _ hr => by rw [hact] at hr; cases hr) hnab hsi.1
     (fun y hy => by
       rw [hsi.1]

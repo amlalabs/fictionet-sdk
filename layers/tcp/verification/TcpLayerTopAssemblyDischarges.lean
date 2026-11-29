@@ -91,7 +91,7 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag 
   prepare_row_origin_spec emit_row_exec_spec emit_row_wire_spec changedPairs_of_fourTuple)
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil emit_ports_from_pair
   rowMatchesInc_after_emit)
-open TcpLayerTopTimersRowEmitResidual (RowEmitMinimalResidual rowEmitResidual_of_minimal)
+open TcpLayerTopTimersRowEmitResidual (RowEmitMinimalResidual rowEmitStep_of_minimal)
 open TcpLayerTopTimersRowUnsent (HostLinkMtuZero refused_chosen_row_eq_unsent_chosen)
 open TcpLayerTopTimersRowUnsentCond (WithHostLinkMtuZero meetsRfc_pair_hostLinkMtuZero
   rowMatchesInc_unsent_of_emit
@@ -473,7 +473,8 @@ structure RowEmitMinimalPlusResidual (mem : memory.Memory M Bf Rn Rw Ow)
       (RowReads row inc → RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
 
 /-- Build `TcpLayerTopRowsInvPlusPrepare.RowEmitPlusResidual` directly from
-`RowEmitMinimalPlusResidual` via `TcpLayerTopTimersRowEmitResidual.rowEmitResidual_of_minimal`. -/
+`RowEmitMinimalPlusResidual` via `TcpLayerTopTimersRowEmitResidual.rowEmitStep_of_minimal`
+(the row's `RowReads` from `RowsInvPlus`). -/
 theorem rowEmitPlusResidual_of_minimal
     (res : RowEmitMinimalPlusResidual mem laws config key) :
     RowEmitPlusResidual mem laws config key where
@@ -483,9 +484,10 @@ theorem rowEmitPlusResidual_of_minimal
     intro hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
       ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
       hrel hprepare hselected
-    have hbase := (rowEmitResidual_of_minimal res.minimal).step hR hRowsP.1 hNB hDue
+    have hbase := rowEmitStep_of_minimal res.minimal hR hRowsP.1 hNB hDue
       hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
       hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
+      (hRowsP.reads hslot (by rw [hcs_nm]; simp))
     have hrec := res.records_after hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
       ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
     exact
