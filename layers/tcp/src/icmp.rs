@@ -69,6 +69,8 @@ pub enum Effect {
 /// be able to forward a datagram of 68 octets without further
 /// fragmentation"): a smaller one reported is not believed.
 pub const MTU_MIN_V4: u32 = 68;
+// The IPv4 path MTU floor used by the IP layer.
+pub const PATH_MTU_FLOOR_V4: u64 = 552;
 /// The IPv6 minimum link MTU (RFC 8200 section 5).
 ///
 /// A Packet Too Big reporting less than 1280 is discarded (RFC 8201
@@ -148,7 +150,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if let Reading::TooBig(mtu) = said {
             let previous_mss = self.incarnation.agreed.send_mss;
-            self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
+            self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes, true);
             if (self.incarnation.agreed.send_mss < previous_mss)
                 & (self.incarnation.send.iss < self.incarnation.send.una)
             {
@@ -203,11 +205,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// greatest RFC 1191 section 7 plateau strictly less than the quoted
     /// datagram's Total Length (reduced by `4 * IHL` when not below the
     /// current PMTU estimate per RFC 1191 section 5) and ignores notices
-    /// that do not lower the current PMTU (RFC 1191 section 6.4). For IPv6,
+    /// that do not lower the current PMTU (RFC 1191 section 6.4). The IPv4
+    /// ICMP estimate stays at or above the IP layer's 552-octet floor. For IPv6,
     /// Packet Too Big reporting less than `MTU_MIN_V6` is discarded (RFC
     /// 8201 section 4). Also lowers `congestion.mss` to match the reduced
     /// SMSS (RFC 5681 section 2).
-    pub(crate) fn path_mtu(&mut self, mtu: u32, quoted_total_len: u16, quoted_ihl_bytes: u16) {
+    pub(crate) fn path_mtu(
+        &mut self,
+        mtu: u32,
+        quoted_total_len: u16,
+        quoted_ihl_bytes: u16,
+        from_icmp: bool,
+    ) {
         let v6 = matches!(self.incarnation.ends.network, Network::V6 { .. });
         let (ip, floor) = if v6 {
             (40, MTU_MIN_V6)
@@ -245,7 +254,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if reported < floor {
             return;
         }
-        let room = u64::from(reported);
+        let room = if from_icmp && !v6 {
+            crate::seq::max64(u64::from(reported), PATH_MTU_FLOOR_V4)
+        } else {
+            u64::from(reported)
+        };
         if room <= ip + 20 + options {
             return;
         }

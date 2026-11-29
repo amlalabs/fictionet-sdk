@@ -39,11 +39,12 @@ fn made(bytes: usize, seed: u32) -> Host {
     let need = layout(&config);
     let rows = (0..need.rows)
         .map(|_| {
-            Conn::closed(
+            Conn::closed_with_flight(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
                 vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; fictionet_layer_tcp::flight_runs_for(need.send_bytes)],
             )
         })
         .collect();
@@ -805,13 +806,8 @@ fn a_second_path_reduction_leaves_already_fitting_fragments_in_flight() {
     assert!(a.pull(&mut out, 4).is_none());
 }
 
-/// DST round 9 (seed 9100593, stress, ours>smol conn 4): an injected
-/// Fragmentation Needed of 68 made the stack resend its flight in 28-octet
-/// segments (70 of them at one instant). Linux never lowers an IPv4 path
-/// MTU below 552 (`ip_rt_min_pmtu`, `__ip_rt_update_pmtu` clamps a smaller
-/// report and locks the route), so its SMSS after that notice is 512 (552
-/// less the IPv4 and TCP headers); the IP layer here already floors its
-/// path MTU at 552 (N12), the TCP layer still takes 68.
+/// A valid low IPv4 MTU report cannot reduce the connection's SMSS
+/// below the IP layer's path MTU floor less the IPv4 and TCP headers.
 #[test]
 fn fragmentation_needed_below_552_lowers_the_smss_only_to_512() {
     let (mut a, _b) = pair(false, 16384);

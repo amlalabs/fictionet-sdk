@@ -196,7 +196,7 @@ fn packet_too_big_never_raises_and_below_1280_is_discarded() {
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(arrive(&mut ip, 40, &too_big(PEER6, 1280)));
     assert_eq!(ip.host.payload_max6(PEER6), 1240);
-    assert_eq!(ip.host.pmtu6[pmtu6_slot(PEER6)].too_big_at, 40);
+    assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 40);
 }
 
 fn echo_request(size: usize) -> Vec<u8> {
@@ -316,7 +316,7 @@ fn a_held_packet_too_big_that_is_dropped_lowers_its_path() {
     ip.release(20, None);
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(!fits(&ip, PEER6, 1361));
-    assert_eq!(ip.host.pmtu6[pmtu6_slot(PEER6)].too_big_at, 20);
+    assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 20);
 }
 
 #[test]

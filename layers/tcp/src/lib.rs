@@ -2156,7 +2156,7 @@ impl<M: Memory> Tcp<M> {
             && let Some(conn) = self.rows.row_mut(row)
         {
             let before = conn.incarnation.agreed.send_mss;
-            conn.path_mtu(mtu, 0, 0);
+            conn.path_mtu(mtu, 0, 0, false);
             if conn.incarnation.agreed.send_mss < before {
                 self.prepared = Prepared::Nothing;
                 return;

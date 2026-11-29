@@ -53,6 +53,32 @@ fn link() -> Link<Arrays> {
     l
 }
 
+#[test]
+fn a_cached_arp_slot_is_checked_after_the_address_becomes_a_broadcast() {
+    let mut link = link();
+    let broadcast = 0x0a00_0003;
+    let replacement = 0x0a00_0004;
+    let second = [2, 0, 0, 0, 0, 3];
+    assert!(!link.learn(YOU, PEER, 1, Insert::Yes));
+    assert!(!link.learn(broadcast, second, 1, Insert::Yes));
+    assert_eq!(
+        link.destination_for_send(&Address::v4(broadcast)),
+        Some(second)
+    );
+
+    link.add_ipv4_broadcast(broadcast);
+    assert_eq!(
+        link.destination_for_send(&Address::v4(broadcast)),
+        Some(BROADCAST)
+    );
+    assert!(!link.learn(replacement, second, 1, Insert::Yes));
+    assert_eq!(link.destination_for_send(&Address::v4(YOU)), Some(PEER));
+    assert_eq!(
+        link.destination_for_send(&Address::v4(replacement)),
+        Some(second)
+    );
+}
+
 fn frame(to: [u8; 6], from: [u8; 6], kind: u16, payload: &[u8]) -> Vec<u8> {
     let mut f = Vec::new();
     f.extend_from_slice(&to);
