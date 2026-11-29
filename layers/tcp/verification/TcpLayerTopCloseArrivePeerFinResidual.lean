@@ -5450,6 +5450,24 @@ theorem pin_facts {c c2 c' : conn.Conn Bf Rn} {ack : U64} {sg : arrive.Seg} {t :
     · unfold pinCong; exact ite_eq_right (fun h => hA h.1)
     · unfold pinCwndRed; exact ite_eq_right (fun h => hA h.1)
 
+/-- The SACK entry's reaction on a peer-`<FIN>` arrival at SEG.ACK = SND.UNA is the loss suffix
+`same_ack_sack_entry_step` reasons about: the FIN tail keeps the ACK check's send and congestion
+state (`FinTailKeep`), and SND.UNA does not move. -/
+theorem peerFin_entryReaction_eq_lossSuffix {c c2 c' : conn.Conn Bf Rn} {t : Nat} {red : Bool}
+    (huna : c'.send.una = c.send.una) (hcong : c'.congestion = c2.congestion) :
+    TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t red =
+      TcpLayerTopDataGeneralGoReact.lossSuffix c c2 t red := by
+  unfold TcpLayerTopDataGeneralGoAdvCongCc.entryReaction TcpLayerTopDataGeneralGoReact.lossSuffix
+  rw [huna, hcong, TcpLayerTopDataProcBurst.optEntry_some]
+  rfl
+
+/-- The burst of a same-ACK arrival that takes the SACK entry: no RTT sample, no congestion
+record, no `cwndReduced` (they travel in the entry's reaction): only the urgent report. -/
+theorem peerFin_burstEs_entry (t : Nat) (optUrg : Option Nat) :
+    burstEs t none optUrg none false =
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) t (.urgent n)) := by
+  cases optUrg <;> rfl
+
 /-- SND.UNA of the spec after a non-advancing peer arrival (SEG.ACK ≤ SND.UNA) is the one before
 (`peerFin_go_acks_new`: the ACK acknowledges nothing new; `una_snoc_process`). -/
 theorem peerFin_nonAdv_una_kept {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn Bf Rn}
@@ -9768,8 +9786,9 @@ structure PeerFinGoLeafResidual : Prop where
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         x m optRtt none optCong emitCwndRed
   /-- Remaining non-bare / non-`CloseWait`-dup peer-`<FIN>` `.Go` sub-cases. The urgent
-  report is the run's (`urgentReport c c' sg`); the reports it leaves (kept, or `UrgentSet`)
-  are proved in `peerFinGoInputsResidual_of_leaf` (`peerFin_go_host`). -/
+  report is the run's (`urgentReport c c' sg`); the reports it leaves (kept, or `UrgentSet`),
+  the converse urgent clause (`go_urgent_report_log`) and the reactions at `now` of the pinned
+  reaction list (`pin_facts`) are proved in `peerFinGoInputsResidual_of_leaf`. -/
   other_fin :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -9870,18 +9889,8 @@ structure PeerFinGoLeafResidual : Prop where
              | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                  decide (v < uOff)) = true ∧
             n = uOff - (receivedStream (entries inc.log)).length) ∧
-        (established inc.agreed (inc.proto ++ [.received x]) = true →
-          (peerFinSeq inc.agreed inc.proto).isNone = true →
-          ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
-            (receivedStream (entries inc.log)).length < uOff →
-            (match rcvUpOffset inc.agreed inc.proto with
-             | none => true
-             | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
-                 decide (v < uOff)) = true →
-            ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
           x m optRtt optUrg optCong emitCwndRed ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
         ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
           (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt optUrg optCong emitCwndRed)
           rs ∧
@@ -10022,7 +10031,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
       hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey hturn
       hrepo hadvo hdm hda hcnt hother hat
-    obtain ⟨hrq, hurg_ok, hurg_new, hreact, hrs, hstep, hfour', hok⟩ :=
+    obtain ⟨hrq, hurg_ok, hreact, hstep, hfour', hok⟩ :=
       leaf.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
         hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
         hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
@@ -10054,9 +10063,25 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       omega
     obtain ⟨-, -, -, hreports⟩ := TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_host
       (bufLaw laws) (runsLaw laws) env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun hbound
-    obtain ⟨hnone, hsome, -⟩ := hreports hcap hpre.1 hpre.2
+    obtain ⟨hnone, hsome, hrem⟩ := hreports hcap hpre.1 hpre.2
+    -- The converse urgent clause, against the log (`go_urgent_report_log`): the run's report
+    -- whenever the log after the receive is established and an urgent offset is past the
+    -- octets received. The reactions are the pinned list's, each at `now` (`pin_facts`).
+    have hnss : c.state ≠ .SynSent := by
+      rcases hpre.2 with e | e | e <;> rw [e] <;> intro h0 <;> cases h0
+    have hph : phase inc.agreed inc.proto ≠ .synSent := by
+      rw [hmatch0.phase_eq]
+      rcases hpre.2 with e | e | e <;> simp [rowPhase, e]
     exact ⟨_, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg, _, _, _, hrq,
-      hurg_ok, hurg_new, hreact, hrs, hstep,
+      hurg_ok,
+      fun hestA => (TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws)
+        (c6 := c') (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) _ _) hmatch0
+        (open_data_has_four_tuple hst) hnss hph hpre.1 hseg hestA rfl
+        hrem).2 hestA,
+      hreact,
+      fun e he => ((pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
+        (t := c.now.val)).1 e he).1,
+      hstep,
       fun h0 => ⟨congrArg conn.Reports.pending (hnone h0),
         by unfold rowPendingReports; rw [hnone h0]⟩,
       hsome, hfour', hok⟩

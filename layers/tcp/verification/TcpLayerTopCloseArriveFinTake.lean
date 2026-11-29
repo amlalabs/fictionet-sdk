@@ -61,6 +61,8 @@ open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 open TcpLayerArrive (ok_inj)
 open TcpLayerAcceptable (ok_of_spec)
+export TcpLayerTopCloseArriveTextSpec (TailFrame tailFrame_refl tailFrame_trans
+  arrive_fin_tailFrame OpenTailState arrive_fin_open_state openTailState_of_same)
 
 /-- The FIN bit read the way `arrive.has` reads it. -/
 theorem fin_testBit (f : U8) : (TcpProtoSpec.Flags.ofNat f.val).fin = f.val.testBit 0 := by
@@ -737,47 +739,13 @@ theorem textFrame_ack {c c0 x : conn.Conn B E} (h : TextFrame c c0)
   obtain ⟨a, rfl⟩ : ∃ a : Bool, x = { c0 with incarnation.ack_owed := a } := ⟨_, hx⟩
   exact (congrArg (fun y : conn.Conn B E => { y with incarnation.ack_owed := a }) h).trans rfl
 
-/-- The row `x` is `c` with only what `arrive_text` writes on a row that takes
-text, a FIN included, changed: `TextFrame`'s fields, the peer's FIN taken, the
-state, the keep-alive and user-timeout deadlines and the TIME-WAIT flag
-(`arrive_fin`). Everything else (the send side, the generation, the
-agreement, the clock, the ends, the settings, the RTT and retransmission
-state, the ECN state) is `c`'s. -/
-def TailFrame (c x : conn.Conn B E) : Prop :=
-  x = { c with
-    incarnation.ack_owed := x.ack_owed
-    changed := x.changed
-    incarnation.cold_mask := x.cold_mask
-    incarnation.timers := x.timers
-    reports := x.reports
-    incarnation.recv_cold := x.recv_cold
-    incarnation.recv := { c.recv with
-      next := x.recv.next
-      urgent := x.recv.urgent
-      unacknowledged := x.recv.unacknowledged
-      fin := x.recv.fin }
-    recv_buffer := x.recv_buffer
-    early := x.early
-    incarnation.state := x.state
-    incarnation.keep_alive_at := x.keep_alive_at
-    incarnation.user_timeout_at := x.user_timeout_at
-    incarnation.tw_at_far := x.tw_at_far }
-
-theorem tailFrame_refl (c : conn.Conn B E) : TailFrame c c := rfl
-
-theorem tailFrame_trans {a b c : conn.Conn B E} (h1 : TailFrame a b) (h2 : TailFrame b c) :
-    TailFrame a c := by
-  unfold TailFrame at h1 h2 ⊢
-  conv_lhs => rw [h2]
-  conv_lhs => rw [h1]
-
 theorem textFrame_tail {c x : conn.Conn B E} (h : TextFrame c x) : TailFrame c x := by
   have hf : x.recv.fin = c.recv.fin := by rw [h]
   have hs : x.state = c.state := by rw [h]
   have hk : x.keep_alive_at = c.keep_alive_at := by rw [h]
   have hu : x.user_timeout_at = c.user_timeout_at := by rw [h]
   have ht : x.tw_at_far = c.tw_at_far := by rw [h]
-  unfold TailFrame
+  unfold TcpLayerTopCloseArriveTextSpec.TailFrame
   rw [hf, hs, hk, hu, ht]
   exact h
 
@@ -790,131 +758,6 @@ theorem textFrame_state {c x : conn.Conn B E} (h : TextFrame c x) :
 theorem tailFrame_ack {c c0 : conn.Conn B E} (h : TailFrame c c0) (a : Bool) :
     TailFrame c { c0 with incarnation.ack_owed := a } :=
   tailFrame_trans h rfl
-
-/-- **`arrive_fin` changes only `TailFrame`'s fields**, from ESTABLISHED,
-FIN-WAIT-1 or FIN-WAIT-2 with RCV.NXT below the limit, whatever the peer's FIN
-and ours (`TcpLayerTopCloseArriveSpec.arrive_fin_spec`): the cold mask,
-RCV.NXT, the FIN taken, the held runs, the state, the ACK and changed bits,
-the timers, the keep-alive and user-timeout deadlines and the TIME-WAIT flag. -/
-theorem arrive_fin_tailFrame {x c6 : conn.Conn B E}
-    (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2)
-    (hlim : x.recv.next.val < seq.LIMIT.val)
-    (run : arrive.Conn.arrive_fin iR iM eR eM x = ok c6) : TailFrame x c6 := by
-  obtain ⟨c', run', again, first⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM x hlim
-  rw [run] at run'
-  obtain rfl := ok_inj run'
-  cases hf : x.recv.fin
-  · obtain ⟨_, _, _, _, _, est, wait1, wait2, -⟩ := first hf
-    rcases hst with hE | hW | h2
-    · obtain ⟨off, on⟩ := est hE
-      cases idle : x.idle
-      · rw [off idle]; rfl
-      · obtain ⟨_, _, e, -⟩ := on idle
-        rw [e]; rfl
-    · obtain ⟨unsent, sent⟩ := wait1 hW
-      cases hxf : x.send.fin with
-      | Sent at' =>
-        obtain ⟨acked, pending⟩ := sent at' hxf
-        by_cases done : x.send.una.val > at'.val
-        · obtain ⟨_, e, -⟩ := acked done
-          rw [e]; rfl
-        · obtain ⟨off, on⟩ := pending done
-          cases idle : x.idle
-          · rw [off idle]; rfl
-          · obtain ⟨_, _, e, -⟩ := on idle
-            rw [e]; rfl
-      | None =>
-        obtain ⟨off, on⟩ := unsent (Or.inl hxf)
-        cases idle : x.idle
-        · rw [off idle]; rfl
-        · obtain ⟨_, _, e, -⟩ := on idle
-          rw [e]; rfl
-      | Queued =>
-        obtain ⟨off, on⟩ := unsent (Or.inr hxf)
-        cases idle : x.idle
-        · rw [off idle]; rfl
-        · obtain ⟨_, _, e, -⟩ := on idle
-          rw [e]; rfl
-    · obtain ⟨_, e, -⟩ := wait2 h2
-      rw [e]; rfl
-  · have hntw : x.incarnation.state ≠ .TimeWait := by
-      rcases hst with h | h | h <;> (change x.incarnation.state = _ at h; rw [h]; intro h'; cases h')
-    rw [(again hf).2 hntw]; rfl
-
-/-- **The state `arrive_text` leaves on an open row** (RFC 9293 section
-3.10.7.4, eighth check): the row's state, or, on the peer's FIN taken in
-order, CLOSE-WAIT from ESTABLISHED ("Enter the CLOSE-WAIT state"), CLOSING
-from FIN-WAIT-1 with our FIN not acknowledged, TIME-WAIT from FIN-WAIT-1 with
-our FIN acknowledged ("If our FIN has been ACKed ... enter TIME-WAIT"), and
-TIME-WAIT from FIN-WAIT-2 ("Enter the TIME-WAIT state"). -/
-def OpenTailState (a b : conn.Conn B E) : Prop :=
-  b.state = a.state ∨
-  (a.state = .Established ∧ b.state = .CloseWait) ∨
-  (a.state = .FinWait1 ∧ b.state = .Closing) ∨
-  (a.state = .FinWait1 ∧ b.state = .TimeWait ∧
-    ∃ at' : U64, a.send.fin = .Sent at' ∧ at'.val < a.send.una.val) ∨
-  (a.state = .FinWait2 ∧ b.state = .TimeWait)
-
-/-- **`arrive_fin` from ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2** leaves one of
-`OpenTailState`'s states (`TcpLayerTopCloseArriveSpec.arrive_fin_spec`, the
-arms of `arrive_fin_tailFrame`). -/
-theorem arrive_fin_open_state {x c6 : conn.Conn B E}
-    (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2)
-    (hlim : x.recv.next.val < seq.LIMIT.val)
-    (run : arrive.Conn.arrive_fin iR iM eR eM x = ok c6) : OpenTailState x c6 := by
-  obtain ⟨c', run', again, first⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM x hlim
-  rw [run] at run'
-  obtain rfl := ok_inj run'
-  cases hf : x.recv.fin
-  · obtain ⟨_, _, _, _, _, est, wait1, wait2, -⟩ := first hf
-    rcases hst with hE | hW | h2
-    · obtain ⟨off, on⟩ := est hE
-      cases idle : x.idle
-      · rw [off idle]; exact Or.inr (Or.inl ⟨hE, rfl⟩)
-      · obtain ⟨_, _, e, -⟩ := on idle
-        rw [e]; exact Or.inr (Or.inl ⟨hE, rfl⟩)
-    · obtain ⟨unsent, sent⟩ := wait1 hW
-      cases hxf : x.send.fin with
-      | Sent at' =>
-        obtain ⟨acked, pending⟩ := sent at' hxf
-        by_cases done : x.send.una.val > at'.val
-        · obtain ⟨_, e, -⟩ := acked done
-          rw [e]; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hW, rfl, at', hxf, done⟩)))
-        · obtain ⟨off, on⟩ := pending done
-          cases idle : x.idle
-          · rw [off idle]; exact Or.inr (Or.inr (Or.inl ⟨hW, rfl⟩))
-          · obtain ⟨_, _, e, -⟩ := on idle
-            rw [e]; exact Or.inr (Or.inr (Or.inl ⟨hW, rfl⟩))
-      | None =>
-        obtain ⟨off, on⟩ := unsent (Or.inl hxf)
-        cases idle : x.idle
-        · rw [off idle]; exact Or.inr (Or.inr (Or.inl ⟨hW, rfl⟩))
-        · obtain ⟨_, _, e, -⟩ := on idle
-          rw [e]; exact Or.inr (Or.inr (Or.inl ⟨hW, rfl⟩))
-      | Queued =>
-        obtain ⟨off, on⟩ := unsent (Or.inr hxf)
-        cases idle : x.idle
-        · rw [off idle]; exact Or.inr (Or.inr (Or.inl ⟨hW, rfl⟩))
-        · obtain ⟨_, _, e, -⟩ := on idle
-          rw [e]; exact Or.inr (Or.inr (Or.inl ⟨hW, rfl⟩))
-    · obtain ⟨_, e, -⟩ := wait2 h2
-      rw [e]; exact Or.inr (Or.inr (Or.inr (Or.inr ⟨h2, rfl⟩)))
-  · have hntw : x.incarnation.state ≠ .TimeWait := by
-      rcases hst with h | h | h <;> (change x.incarnation.state = _ at h; rw [h]; intro h'; cases h')
-    rw [(again hf).2 hntw]; exact Or.inl rfl
-
-#print axioms arrive_fin_open_state
-
-/-- A row with the state and the send side of `a` stands in for `a` in
-`OpenTailState`. -/
-theorem openTailState_of_same {a x b : conn.Conn B E} (h : OpenTailState x b)
-    (hs : x.state = a.state) (hsend : x.send = a.send) : OpenTailState a b := by
-  rcases h with e | ⟨h1, e⟩ | ⟨h1, e⟩ | ⟨h1, e, at', hf, hlt⟩ | ⟨h1, e⟩
-  · exact Or.inl (e.trans hs)
-  · exact Or.inr (Or.inl ⟨hs.symm.trans h1, e⟩)
-  · exact Or.inr (Or.inr (Or.inl ⟨hs.symm.trans h1, e⟩))
-  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hs.symm.trans h1, e, at', (by rw [← hsend]; exact hf), (by rw [← hsend]; exact hlt)⟩)))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hs.symm.trans h1, e⟩)))
 
 /-- **An open row's text stage leaves a synchronized state**: from
 ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2, `OpenTailState` never reaches SYN-SENT,
