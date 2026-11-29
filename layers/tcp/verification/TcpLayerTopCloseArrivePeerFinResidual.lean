@@ -3790,6 +3790,12 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       TcpLayerTopDataGeneralGoSameAckFields.eceGuard c := fun hr hece hon => by
     by_contra hng
     exact absurd (hcut_of hece hon hng) (of_decide_eq_false hr)
+  have hhi : ack.val ≤ c.send.max.val := by
+    obtain ⟨ack', hlift', -, hhi'⟩ :=
+      TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
+    rw [hlift] at hlift'
+    rw [TcpLayerArrive.ok_inj hlift']
+    exact hhi'
   have hnew : acksNew inc.agreed inc.proto x = true := by
     unfold acksNew
     rw [env.snd_una, huna', ← TcpProtoSpec.SerialEquivalence.lt32_eq]
@@ -3803,10 +3809,6 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       x.seg.header.flags.ece = true → c.agreed.ecn = .On → c.congestion.recovery ≠ .Fast →
       c.congestion.cwnd.val ≤ cv.cwnd := by
     intro hr hece hon hnf
-    obtain ⟨ack', hlift', -, hhi⟩ :=
-      TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
-    rw [hlift] at hlift'
-    obtain rfl := TcpLayerArrive.ok_inj hlift'
     have quiet : c2.congestion.recovery ≠ .Fast := fun h2 => hno_ent ⟨h2, fun h => hnf h.1⟩
     have h2 := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_guard_cwnd (runsLaw laws) env.sacked
       (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong
