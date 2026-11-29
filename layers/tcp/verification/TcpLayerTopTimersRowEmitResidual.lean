@@ -7012,7 +7012,7 @@ theorem eceDataEnd_after_emit_le {B E : Type}
     intro hs
     obtain ⟨e1, e2⟩ := hsynv hs
     rw [hcur.end_val]; repeat' split
-    all_goals first | omega | contradiction
+    all_goals omega
   have hendN : (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false →
       end1.val = b.plan.seq.val + b.plan.text.val +
         (if (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
