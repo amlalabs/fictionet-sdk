@@ -2015,10 +2015,10 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           have hgl := hact.2.2.1
           rw [hrec_id'] at hgl; simp [cs', last'] at hgl; exact hgl.symm
         subst hinc_eq
-        obtain ⟨h1, h2, saved, pre, prev, savedRead, hcs_eq, hbody⟩ :=
+        obtain ⟨h1, h2, saved, pre, prev, savedRead, hcs_eq, hbody, hbodySeat⟩ :=
           hrows.reopen_saved_sync nm.row row last hact0 hftw0
         refine ⟨by rw [hr_state]; exact h1, h2, saved, pre, prev,
-          by rw [hr_reopen]; exact savedRead, ?_, ?_⟩
+          by rw [hr_reopen]; exact savedRead, ?_, ?_, by reopen_seat hbodySeat⟩
         · rw [hrec_id']; simp only [cs', ↓reduceIte]
           rw [hrec_id] at hcs_eq
           have hinit_eq : init = pre ++ [prev] := by

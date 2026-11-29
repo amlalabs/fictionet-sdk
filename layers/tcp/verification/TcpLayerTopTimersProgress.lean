@@ -1748,10 +1748,10 @@ theorem slotInv_denied_ack_selected
       a25, a26, a27, a28, ?_, inc, last, frame inc matched, generation⟩
     exact a29.imp_right fun old => old.trans nowLe
   · intro inc active reopened
-    obtain ⟨state, start, saved, pre, prev, found, history, body⟩ :=
+    obtain ⟨state, start, saved, pre, prev, found, history, body, bodySeat⟩ :=
       h.reopen_saved_sync inc (hback inc active) reopened
     exact ⟨state, start, saved, pre, prev, found, history,
-      TcpLayerTopTimersTickSlot.reopenBody_now_mono body nowLe⟩
+      TcpLayerTopTimersTickSlot.reopenBody_now_mono body nowLe, by reopen_seat bodySeat⟩
   · intro inc active finite
     obtain ⟨at_, before, floor⟩ := h.rto_floor inc (hback inc active) finite
     exact ⟨at_, before.trans nowLe, floor⟩

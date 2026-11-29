@@ -2283,11 +2283,11 @@ private theorem deferred_backoff_step_plus
       reopen_saved_sync := fun inc1 ha htw' => by
         obtain rfl := hcur inc1 ha
         rw [hwf.reopen] at htw'
-        obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb⟩ := hS.reopen_saved_sync inc hact0 htw'
+        obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
         have hpre : pre = pre0 ++ [prev] := List.append_inj_left' (by rw [← hcs, hc]; simp) rfl
         refine ⟨hwf.state.trans b1, b2, sv, pre0, prev, by rw [hwf.reopen]; exact hs,
           by rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
-            TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_⟩
+            TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, by reopen_seat hbSeat⟩
         rw [hwf.settings, hwf.reopen, hwf.ends, hwf.recv_buffer, hwf.now]
         exact reopenBody_now_mono (reopenBody_backoff clk.val none false na rep hb) hle
       rto_floor := fun _ _ hne => hrtoFloor hne

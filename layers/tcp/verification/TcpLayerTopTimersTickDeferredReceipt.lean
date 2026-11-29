@@ -3007,7 +3007,7 @@ private theorem deferred_return_tw_branch
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hF⟩ := hS.slot_wf
   obtain ⟨_, hiss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b21, hus, _, _, _, _,
     _, _, hps, inc, hlast, hm, _⟩ := hF hft
-  obtain ⟨_, hreop, stored, pre, prev, found, hcs, hsv⟩ := hS.reopen_saved_sync inc
+  obtain ⟨_, hreop, stored, pre, prev, found, hcs, hsv, -⟩ := hS.reopen_saved_sync inc
     ⟨ne_closed_of_ft hft, hlast, hm⟩ hftw
   have hstoredEq : stored = saved := Option.some.inj (found.symm.trans savedRead)
   subst stored
@@ -4969,11 +4969,11 @@ private theorem deferred_backoff_branch
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'
-          obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb⟩ := hS.reopen_saved_sync inc hact0 htw'
+          obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
           have hpre : pre = pre0 ++ [prev] := List.append_inj_left' (by rw [← hcs, hc]; simp) rfl
           refine ⟨hwf.state.trans b1, b2, sv, pre0, prev, by rw [hwf.reopen]; exact hs,
             by rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
-              TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_⟩
+              TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, by reopen_seat hbSeat⟩
           rw [hwf.settings, hwf.reopen, hwf.ends, hwf.recv_buffer, hwf.now]
           exact TcpLayerTopTimersTickSlot.reopenBody_now_mono
             (reopenBody_backoff now.val none false na rep hb) hle
