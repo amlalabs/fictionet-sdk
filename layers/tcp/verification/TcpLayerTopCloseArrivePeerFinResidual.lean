@@ -2171,11 +2171,11 @@ theorem peerFin_bare_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hopen).2.2.2.2
   obtain ⟨_, _, _, _, _, _, _, _, _, _, htk, _, _, _, hnext', hrfin', hearly0, _, _, _, _, _, _, _, _,
-      _, hfin_io, hrcv_at, -⟩ :=
+      _, hfin_io, hrcv_at, -, -, hbuf_k⟩ :=
     peerFin_bare_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hroom hseg hrst hsyn
       hack hfin hurg htext0 hpos hverd hm hpass hgo hrun samp hready
   have hstorage := TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg sack sackLen hgo
-  have hbuf' : c'.recv_buffer = c.recv_buffer := htk.recv_buffer.trans hstorage.1
+  have hbuf' : c'.recv_buffer = c.recv_buffer := hbuf_k.trans hstorage.1
   have hws := cwndOnly_proj hes
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es
   have hagreed : inc'.agreed = inc.agreed := rfl
@@ -3024,6 +3024,31 @@ private theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host hsource hHoldClock hft hntw0 o_rhi hrhi
       hclk hnow_le (by rw [hnow']; exact hnow_le)
 
+/-- The four facts about the receive ring that `peerFin_procRowOk_of_match`
+reads (the window shift, the ring's well-formedness, its capacity, and the
+open window inside the free room), for a row whose ring is the old row's and
+whose RCV.NXT did not move back. -/
+theorem peerFin_ring_of_eq {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c c' : conn.Conn Bf Rn}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hst : IsOpenDataState c.state)
+    (hbuf : c'.recv_buffer = c.recv_buffer) (hedge' : c'.recv.edge = c.recv.edge)
+    (hnext_ge : c.recv.next.val ≤ c'.recv.next.val) :
+    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+        tcpShiftFor config.receive_bytes.val ∧
+      RingWf (bufLaw laws) c'.recv_buffer ∧
+      config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
+      c'.recv.edge.val - c'.recv.next.val ≤
+        ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
+  have hft : HasFourTuple c.state := open_data_has_four_tuple hst
+  obtain ⟨w_rr, -, w_rc, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_room,
+    -⟩ := w_four hft
+  refine ⟨by rw [hbuf]; exact hRows.rx_shift_eq at_ c hslot, by rw [hbuf]; exact w_rr,
+    by rw [hbuf]; exact w_rc, ?_⟩
+  rw [hedge', hbuf]
+  omega
+
 /-- **Unified `ProcRowOk` assembler for open-data peer-`<FIN>` arrivals**:
 discharges ALL 34 outer fields of `ProcRowOk` (including `gen_mono`, `cold_mask_sound`, all 28
 non-`RowMatchesInc` `slot_wf` conjuncts, all 10 `NotBeforeInv` clauses, all 10 `DueInv` clauses
@@ -3053,7 +3078,12 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hack_owed' : c'.ack_owed = true) (howes' : c'.owes = true)
     (hcms' : ColdMaskSound c')
     (hrep' : c'.reports = c.reports)
-    (hrecv_buf' : c'.recv_buffer = c.recv_buffer)
+    (hring' : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+        tcpShiftFor config.receive_bytes.val ∧
+      RingWf (bufLaw laws) c'.recv_buffer ∧
+      config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
+      c'.recv.edge.val - c'.recv.next.val ≤
+        ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val)
     (hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length)
     (hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
@@ -3129,9 +3159,9 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hnss' : c'.state ≠ .SynSent := by rcases hst'3 with h0 | h0 | h0 <;> (rw [h0]; intro h; cases h)
   have hrid : slotRecordId at_ c' = slotRecordId at_ c := by unfold slotRecordId; rw [hgen]
   have hreadyR : RowReadyOrDeferred c' := Or.inl howes'
-  obtain ⟨w_rr, -, w_rc, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
   obtain ⟨o_ci, o_iu, -, -, o_ml, o_fl, -, -, o_ss, o_rs, o_cirs, o_in, _, o_ew, o_es, o_el,
-    -, -, -, -, -, -, -, -, -, -, -, o_er2, -, -, -, -, o_gen⟩ := w_four hft
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_gen⟩ := w_four hft
   obtain ⟨g_sr, g_sc, g_kc, g_ad, g_ch, g_iss, g_max, g_uge, g_un, g_nm, g_win, g_mw, g_rv, g_rb,
       g_tx, g_cw, g_sb, g_agr, g_ends, -, -, -⟩ :=
     peerFin_slot_rows hRows hslot hst env hgo htk had_eq hch_eq hsum_eq hlen_eq
@@ -3166,7 +3196,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       live_no_close_report := fun _ => by rw [hrep']; exact hRows.live_no_close_report at_ c hslot hncl
       est_fin_none := fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
       est_recv_fin := fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
-      rx_shift_eq := by rw [hrecv_buf']; exact hRows.rx_shift_eq at_ c hslot
+      rx_shift_eq := hring'.1
       retrans_limits_wf := by rw [htk.retrans, hr2s2]; exact hRows.retrans_limits_wf at_ c hslot
       syn_una_iss_sync := hsyn_una
       ts_offset_sync := fun _ => by
@@ -3189,8 +3219,8 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · simp [IsOpenDataState, h0] at hst
       pre_sync_clean := ⟨fun h => absurd h hncl', fun h => absurd h hnl', fun h => absurd h hnss'⟩
       send_max_le_buf := fun _ => f_smb
-      slot_wf := ⟨by rw [hrecv_buf']; exact w_rr, g_sr,
-        by rw [hrecv_buf']; exact w_rc, g_sc, hearly_cap, g_kc, g_sb, hearly_runs,
+      slot_wf := ⟨hring'.2.1, g_sr,
+        hring'.2.2.1, g_sc, hearly_cap, g_kc, g_sb, hearly_runs,
         g_ad, g_ch, hkam_wf, hutm_wf, hidle_iff,
         fun h => absurd h hncl', fun h => absurd h hnl',
         fun _ => ⟨by rw [g_iss]; exact o_ci,
@@ -3202,7 +3232,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           by rw [hedge']; exact hnext_le, by rw [hedge']; omega,
           by rw [hedge', g_agr]; omega, by rw [hedge']; exact o_el,
           g_rv, g_rb, hrlo, hrhi, hkaf, hus, hos, hlh, g_tx, g_cw, f_fp,
-          by rw [hedge', hrecv_buf']; omega, hps,
+          hring'.2.2.2, hps,
           by rw [hrid]; exact hmatch', by rw [hgen]; exact o_gen⟩⟩
       rto_floor := hrto_fl
       persist_floor := hpers_fl
@@ -4741,7 +4771,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hes : ∀ e ∈ es, ReactEntry e := burstEs_react hrs
   have hes_nortt : ∀ e ∈ es, e.isRtt = false := burstEs_nortt hrs_nortt
   obtain ⟨_, _, _, _, _, _, _, _, _, _, htk, _, hack_owed', howes', hnext', hrfin',
-      hearly0, hrep', hgen, hends', _, _, hnow', _, _, hrq, _, _, _, _⟩ :=
+      hearly0, hrep', hgen, hends', _, _, hnow', _, _, hrq, _, _, _, _, hbuf_k⟩ :=
     peerFin_bare_in_order_step hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hroom
       hseg hrst hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun none hready
   obtain ⟨htw_st, _, _, _, htw_ent, hst_sync, _, _, htw_ex0⟩ :=
@@ -4871,8 +4901,9 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [hagr_inc', proto_procInc, htw_cw]
     exact htw_ex0
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
-    hst'3 hack_owed' howes' hcms' hrep' (htk.recv_buffer.trans
-      (TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo).1)
+    hst'3 hack_owed' howes' hcms' hrep' (peerFin_ring_of_eq hRows hslot hopen
+      (hbuf_k.trans (TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo).1)
+      hedge' (by omega))
     hearly_cap hearly_runs hirs' hedge' (by omega)
     (by have : c.recv.next.val < c.recv.edge.val := hroom; omega)
     had_eq hch_eq hsum_eq hlen_eq hfin_flight
@@ -5234,7 +5265,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     rw [hes2_eq]; exact burstEs_nortt hrs_nortt
   have hes : ∀ e ∈ es, ReactEntry e := burstEs_react hrs
   obtain ⟨_, _, _, _, _, _, _, _, _, _, htk, _, hack_owed', howes', hnext', hrfin',
-      hearly0, hrep', hgen, hends', _, _, hnow', _, _, hrq, _, _, _, _⟩ :=
+      hearly0, hrep', hgen, hends', _, _, hnow', _, _, hrq, _, _, _, _, hbuf_k⟩ :=
     peerFin_bare_in_order_step hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hroom
       hseg hrst hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun samp hready
   obtain ⟨hcw_st, _, _, _, hst_sync, _, _⟩ :=
@@ -5590,8 +5621,9 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       by simp [TcpLayerSackInv.boardOf, hearly0, TcpProtoSpec.SackRecovery.Apart],
       fun _ hx => by simp [TcpLayerSackInv.boardOf, hearly0] at hx⟩
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
-    hst'3 hack_owed' howes' hcms' hrep' (htk.recv_buffer.trans
-      (TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo).1)
+    hst'3 hack_owed' howes' hcms' hrep' (peerFin_ring_of_eq hRows hslot hopen
+      (hbuf_k.trans (TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo).1)
+      hedge' (by omega))
     hearly_cap hearly_runs hirs' hedge' (by omega)
     (by have : c.recv.next.val < c.recv.edge.val := hroom; omega)
     had_eq hch_eq hsum_eq hlen_eq hfin_flight
@@ -5722,7 +5754,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
   have hes : ∀ e ∈ es, ReactEntry e := burstEs_react hrs
   have hes_nortt : ∀ e ∈ es, e.isRtt = false := burstEs_nortt hrs_nortt
   obtain ⟨_, _, _, _, _, _, _, _, _, _, htk, _, hack_owed', howes', hnext', hrfin',
-      hearly0, hrep', hgen, hends', _, _, hnow', _, _, hrq, _, _, _, _⟩ :=
+      hearly0, hrep', hgen, hends', _, _, hnow', _, _, hrq, _, _, _, _, hbuf_k⟩ :=
     peerFin_bare_in_order_step hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hroom
       hseg hrst hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun none hready
   obtain ⟨hcw_st, _, _, _, hst_sync, _, _⟩ :=
@@ -5990,8 +6022,9 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
       by simp [TcpLayerSackInv.boardOf, hearly0, TcpProtoSpec.SackRecovery.Apart],
       fun _ hx => by simp [TcpLayerSackInv.boardOf, hearly0] at hx⟩
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
-    hst'3 hack_owed' howes' hcms' hrep' (htk.recv_buffer.trans
-      (TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo).1)
+    hst'3 hack_owed' howes' hcms' hrep' (peerFin_ring_of_eq hRows hslot hopen
+      (hbuf_k.trans (TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo).1)
+      hedge' (by omega))
     hearly_cap hearly_runs hirs' hedge' (by omega)
     (by have : c.recv.next.val < c.recv.edge.val := hroom; omega)
     had_eq hch_eq hsum_eq hlen_eq hfin_flight
@@ -6145,7 +6178,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     · exact hr
   refine ⟨optCong, emitCwndRed, rs, hreact_full, hrs, hstep, ?_⟩
   have hes : ∀ e ∈ es, ReactEntry e := burstEs_react hrs
-  obtain ⟨hcw_st, hrecv', hrep', _, hearly_eq, htk, hgen, _, _, _, hnow', _, _, hrq, _, _, _, howes_acc⟩ :=
+  obtain ⟨hcw_st, hrecv', hrep', hbuf_cw, hearly_eq, htk, hgen, _, _, _, hnow', _, _, hrq, _, _, _,
+    howes_acc⟩ :=
     peerFin_closeWait_dup_step (bts := bts) hRows hslot hmatch0 env offers hcw hrfin hseg hrst hsyn
       hack hfin hchecks.1 hchecks.2 hgo hrun samp
   have hack_owed' : c'.ack_owed = true := howes_acc.1
@@ -6789,11 +6823,11 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     ⟨hcong', hecn', howed', hrlku.2.2.2, halive', hretrans', hrlku.1, hrt_ge', hrlku.2.1, hrlku.2.2.1⟩
   obtain ⟨-, -, -, -, w_ecap, -, -, w_eruns, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, o_ne, -⟩ := w_four hft
-  have hstorage := TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
-    (Or.inl hcw_st) hack_owed' howes' hcms' hrep' (htk.recv_buffer.trans hstorage.1)
+    (Or.inl hcw_st) hack_owed' howes' hcms' hrep'
+    (peerFin_ring_of_eq hRows hslot hopen hbuf_cw (by rw [hrecv']) (by rw [hrecv']))
     (by rw [hearly_eq]; exact w_ecap)
-    (by rw [hearly_eq, hrecv', htk.recv_buffer, hstorage.1]; exact w_eruns)
+    (by rw [hearly_eq, hrecv', hbuf_cw]; exact w_eruns)
     (by rw [hrecv']) (by rw [hrecv']) (by rw [hrecv']) (by rw [hrecv']; exact o_ne)
     had_eq hch_eq hsum_eq hlen_eq hfin_flight
     (fun _ => ⟨(fun h => by rcases h with h | h <;> rw [hcw_st] at h <;> cases h),
@@ -7303,7 +7337,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val → at'.val + 1 = c.send.max.val := fun at' hs _ => (hflight at' hs).2
   obtain ⟨_, _, _, _, _, _, _, _, _, _, htk, _, hack_owed', howes', hnext', hrfin',
-      hearly0, hrep', hgen, _, _, _, hnow', _, _, hrq, _, _, _, _⟩ :=
+      hearly0, hrep', hgen, _, _, _, hnow', _, _, hrq, _, _, _, _, hbuf_k⟩ :=
     peerFin_bare_in_order_step hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hroom
       hseg hrst hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun samp hready
   obtain ⟨hcl_tw, hst_sync, hTW, hcl_fin, hcl_nacked⟩ :=
@@ -8135,8 +8169,9 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [hagr_inc', proto_procInc, htw_cw]
     exact (hTW htw).2.1
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
-    hst'3 hack_owed' howes' hcms' hrep' (htk.recv_buffer.trans
-      (TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo).1)
+    hst'3 hack_owed' howes' hcms' hrep' (peerFin_ring_of_eq hRows hslot hopen
+      (hbuf_k.trans (TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg _ _ hgo).1)
+      hedge' (by omega))
     hearly_cap hearly_runs hirs' hedge' (by omega)
     (by have : c.recv.next.val < c.recv.edge.val := hroom; omega)
     had_eq hch_eq hsum_eq hlen_eq hfin_flight
