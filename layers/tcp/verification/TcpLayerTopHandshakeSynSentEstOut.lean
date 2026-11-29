@@ -116,6 +116,18 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
   reports_some := fun n hn => by cases hn
   advice := hadvice
   ok := hok
+  burst := by
+    refine ⟨TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg none, ?_, ?_⟩
+    · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
+    · intro e he
+      simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.mem_append, List.mem_singleton] at he
+      rcases he with (he | he) | he
+      · cases rtt with
+        | none => simp at he
+        | some r => exact Or.inr (Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩)
+      · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩)))
+      · simp at he
 
 end TcpLayerTopHandshakeSynSentEstOut
 
