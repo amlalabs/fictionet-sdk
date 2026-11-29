@@ -183,6 +183,30 @@ theorem takesText_after_ack {c c' : conn.Conn B E} {ack : U64} {step : arrive.St
     · obtain ⟨go, st, rest⟩ := (afterFin.2 hf).2.2.2 hs h.ne_closing h.ne_lastAck
       exact ⟨go, st.trans (ackedState_of_not_finWait1 hs).symm, rest⟩
 
+
+/-- **On FIN-WAIT-1, this segment's ACK does not acknowledge our FIN**, so the
+ACK check leaves the state as it was (`after_ack`; RFC 9293 section 3.10.7.4,
+FIN-WAIT-1 STATE). Every other state satisfies it trivially. -/
+def KeepsFinWait1 (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
+  c.state = .FinWait1 → ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
+    finAckedBy c ack = false
+
+theorem KeepsFinWait1.of_ne {c : conn.Conn B E} {sg : arrive.Seg} (h : c.state ≠ .FinWait1) :
+    KeepsFinWait1 c sg :=
+  fun e => absurd e h
+
+theorem KeepsFinWait1.of_established {c : conn.Conn B E} {sg : arrive.Seg}
+    (h : c.state = .Established) : KeepsFinWait1 c sg :=
+  KeepsFinWait1.of_ne (by rw [h]; intro e; cases e)
+
+/-- The ACK check's FIN-acknowledged branch is not FIN-WAIT-1 under `KeepsFinWait1`. -/
+theorem KeepsFinWait1.not_finWait1 {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+    (k : KeepsFinWait1 c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hf : finAckedBy c ack = true) : c.state ≠ .FinWait1 := by
+  intro e
+  rw [k e ack hl] at hf
+  cases hf
+
 end conn
 
 #print axioms takesText_after_ack
@@ -381,6 +405,26 @@ theorem ackedState_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   · exact ackedState_of_not_finWait1 hs
 
 #print axioms ackedState_not_advancing
+
+
+/-- **An ACK that does not advance SND.UNA keeps FIN-WAIT-1** (`KeepsFinWait1`), by
+`ackedState_not_advancing`. -/
+theorem keepsFinWait1_of_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {sg : arrive.Seg}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hna : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack → ¬ c.send.una.val < ack.val) :
+    KeepsFinWait1 c sg := by
+  intro hs ack hl
+  have h := ackedState_not_advancing (ack := ack) hR hRows hslot hcs_nm hmatch0 (hna ack hl)
+  cases hf : finAckedBy c ack with
+  | false => rfl
+  | true => rw [ackedState_of_acked hs hf, hs] at h; cases h
+
+#print axioms keepsFinWait1_of_not_advancing
 
 end rows
 
