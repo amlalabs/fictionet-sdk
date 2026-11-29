@@ -3913,10 +3913,15 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         · exact (hdue.unacked_retransmit_armed j r0 inc ha0 hlt).imp id
             (fun h => h.imp (fun bound => bound.clock_mono hclk_le) id)
         · rcases armFields with same | ⟨noFlight, _, _, _, shape, _, _⟩
-          · simpa only [marked, same, deferRow, RtoProgressClock] using
-              (hdue.unacked_retransmit_armed j r0 inc ha0
-                (by simpa only [marked, same, deferRow] using hlt)).imp id
-                (fun h => h.imp (fun bound => bound.clock_mono hclk_le) id)
+          · have hlt0 : r0.send.una.val < r0.send.max.val := by
+              simpa only [marked, same, deferRow] using hlt
+            rcases hdue.unacked_retransmit_armed j r0 inc ha0 hlt0 with h1 | h2 | ⟨h3, _⟩ | h4
+            · exact Or.inl (by simpa only [marked, same, deferRow] using h1)
+            · exact Or.inr (Or.inl (by
+                simpa only [marked, same, deferRow, RtoProgressClock] using h2.clock_mono hclk_le))
+            · exact Or.inr (Or.inr (Or.inl ⟨by simpa only [marked, same, deferRow] using h3,
+                hready_defer armed⟩))
+            · exact Or.inr (Or.inr (Or.inr (by simpa only [marked, same, deferRow] using h4)))
           · exact absurd hlt (by
               simp only [marked, shape, deferRow, conn.Conn.send, noFlight, lt_irrefl,
                 not_false_eq_true])
