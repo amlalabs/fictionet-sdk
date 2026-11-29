@@ -1537,6 +1537,20 @@ def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :
     row.cc.cubic.est_rem.val < 17 * row.congestion.cwnd.val ∧
     row.cc.cubic.cwnd_cnt.val < row.congestion.cwnd.val
 
+/-- `snd_sync`'s last conjunct: with the peer's SYN `ps` taken and no window
+update yet (`wnd = none`), the row's SND.WL1 is IRS, its SND.WL2 (on the wire)
+the initial WL2 of the spec's update test (`initialWl2`: ISS on a passive open,
+the SYN's SEG.ACK when it arrived in SYN-SENT, native arrive.rs SYN-SENT ->
+SYN-RECEIVED storing it with the CYCLE offset), and the SYN's sequence number
+is IRS. One `ps` binder, so the conjunct names `peerSyn` once; the row's fields are
+arguments, so rewriting them reaches the conjunct. -/
+def WndUnsetSync (wl1 irs wl2 iss : U64) (ps : Option Rx)
+    (wnd : Option (UInt32 × UInt32 × Nat)) : Prop :=
+  ∀ p, ps = some p → wnd = none →
+    wl1 = irs ∧
+    UInt32.ofNat wl2.val = initialWl2 p (UInt32.ofNat iss.val) ∧
+    p.seg.header.seq = UInt32.ofNat irs.val
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -1659,9 +1673,8 @@ structure RowMatchesInc {Bf Rn : Type}
         wl1 = UInt32.ofNat row.send.wl1.val ∧
         wl2 = UInt32.ofNat row.send.wl2.val ∧
         st.effWnd = row.send.window.val) ∧
-    (row.state ≠ .TimeWait → (peerSyn inc.proto).isSome = true → st.wnd = none →
-      row.send.wl1 = row.recv.irs ∧ row.send.wl2 = row.send.iss ∧
-      ∀ ps, peerSyn inc.proto = some ps → ps.seg.header.seq = UInt32.ofNat row.recv.irs.val)
+    (row.state ≠ .TimeWait → WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss
+      (peerSyn inc.proto) st.wnd)
   unsent_syn_no_syns : HasFourTuple row.state → row.send.max.val = row.send.iss.val →
     TcpProtoSpec.ourSyns inc.proto = [] ∧
       row.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0)

@@ -1240,11 +1240,8 @@ theorem snd_sync_after_emit {Bf Rn : Type}
       tx.seg.isSyn = true ∧ pl.seq = row.incarnation.send.iss ∧
       row.incarnation.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
       (sndState inc.agreed inc.proto).maxWnd = 0 ∧ (sndState inc.agreed inc.proto).wnd = none ∧
-      ((peerSyn inc.proto).isSome = true →
-        row.incarnation.send.wl1 = row.incarnation.recv.irs ∧
-        row.incarnation.send.wl2 = row.incarnation.send.iss ∧
-        ∀ ps, peerSyn inc.proto = some ps →
-          ps.seg.header.seq = UInt32.ofNat row.incarnation.recv.irs.val)) :
+      WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss
+        (peerSyn inc.proto) (sndState inc.agreed inc.proto).wnd) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
       let st := sndState inc2.agreed inc2.proto
@@ -1258,25 +1255,23 @@ theorem snd_sync_after_emit {Bf Rn : Type}
           wl1 = UInt32.ofNat row'.send.wl1.val ∧
           wl2 = UInt32.ofNat row'.send.wl2.val ∧
           st.effWnd = row'.send.window.val) ∧
-      (row'.state ≠ .TimeWait → (peerSyn inc2.proto).isSome = true → st.wnd = none →
-        row'.send.wl1 = row'.recv.irs ∧ row'.send.wl2 = row'.send.iss ∧
-        ∀ ps, peerSyn inc2.proto = some ps → ps.seg.header.seq = UInt32.ofNat row'.recv.irs.val) := by
+      (row'.state ≠ .TimeWait → WndUnsetSync row'.send.wl1 row'.recv.irs row'.send.wl2 row'.send.iss
+        (peerSyn inc2.proto) st.wnd) := by
   intro inc2 _ hlt'
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl
   -- The wnd-none conjunct: a sent segment keeps the log's window and the peer's SYN, and
   -- emitting keeps SND.WL1, SND.WL2, IRS and ISS (`SentCorePreserved`).
-  have h7 : row'.state ≠ .TimeWait → (peerSyn inc2.proto).isSome = true →
-      (sndState inc2.agreed inc2.proto).wnd = none →
-      row'.send.wl1 = row'.recv.irs ∧ row'.send.wl2 = row'.send.iss ∧
-      ∀ ps, peerSyn inc2.proto = some ps → ps.seg.header.seq = UInt32.ofNat row'.recv.irs.val := by
-    intro hntw hps hw
+  have h7 : row'.state ≠ .TimeWait →
+      WndUnsetSync row'.send.wl1 row'.recv.irs row'.send.wl2 row'.send.iss
+        (peerSyn inc2.proto) (sndState inc2.agreed inc2.proto).wnd := by
+    intro hntw ps hps hw
     have hwk : (sndStep inc.agreed (sndState inc.agreed inc.proto) (inc.proto, .sent tx)).wnd =
         (sndState inc.agreed inc.proto).wnd := by
       unfold sndStep; dsimp only
       split <;> (try split) <;> (try split) <;> rfl
     rw [hproto2, hag2, TcpLayerTopTimersSendRfc.sndState_snoc_sent, hwk] at hw
-    rw [hproto2, TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)] at hps ⊢
+    rw [hproto2, TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)] at hps
     have htw0 : row.state ≠ .TimeWait := by
       intro h
       apply hntw
@@ -1287,13 +1282,14 @@ theorem snd_sync_after_emit {Bf Rn : Type}
       · rw [h'] at e1; cases e1
       · rw [h'] at e1; cases e1
     show row'.incarnation.send.wl1 = row'.incarnation.recv.irs ∧
-      row'.incarnation.send.wl2 = row'.incarnation.send.iss ∧
-      ∀ ps, peerSyn inc.proto = some ps → ps.seg.header.seq = UInt32.ofNat row'.incarnation.recv.irs.val
+      UInt32.ofNat row'.incarnation.send.wl2.val =
+        initialWl2 ps (UInt32.ofNat row'.incarnation.send.iss.val) ∧
+      ps.seg.header.seq = UInt32.ofNat row'.incarnation.recv.irs.val
     rw [hcore.send_wl1_eq, hcore.send_wl2_eq, hcore.recv_irs_eq, hcore.send_iss_eq]
     by_cases hlt0 : row.incarnation.send.iss.val < row.incarnation.send.max.val
-    · exact (hrm0.snd_sync hft hlt0).2.2.2.2.2.2 htw0 hps hw
+    · exact (hrm0.snd_sync hft hlt0).2.2.2.2.2.2 htw0 ps hps hw
     · have hmi : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
-      exact (hfirst_syn hmi (by rw [← hcore.send_iss_eq]; exact hlt')).2.2.2.2.2 hps
+      exact (hfirst_syn hmi (by rw [← hcore.send_iss_eq]; exact hlt')).2.2.2.2.2 ps hps hw
   suffices H : let st := sndState inc2.agreed inc2.proto
       st.iss = some (UInt32.ofNat row'.send.iss.val) ∧
       st.una = UInt32.ofNat row'.send.una.val ∧

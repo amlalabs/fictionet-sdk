@@ -221,9 +221,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         wl1 = UInt32.ofNat row.send.wl1.val ∧
         wl2 = UInt32.ofNat row.send.wl2.val ∧
         st.effWnd = row.send.window.val) ∧
-    (row.state ≠ .TimeWait → (peerSyn inc.proto).isSome = true → st.wnd = none →
-      row.send.wl1 = row.recv.irs ∧ row.send.wl2 = row.send.iss ∧
-      ∀ ps, peerSyn inc.proto = some ps → ps.seg.header.seq = UInt32.ofNat row.recv.irs.val)
+    (row.state ≠ .TimeWait → WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss
+      (peerSyn inc.proto) st.wnd)
   | .unsent_syn_no_syns => HasFourTuple row.state → row.send.max.val = row.send.iss.val →
     TcpProtoSpec.ourSyns inc.proto = [] ∧
       row.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0)

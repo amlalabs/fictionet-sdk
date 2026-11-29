@@ -166,8 +166,9 @@ theorem wnd_isSome_procInc {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (E
   exact TcpProtoSpec.SendStream.sndStep_wnd_isSome _ _ _ h
 
 /-- `snd_sync`'s `wnd = none` conjunct, for a log whose send window is set. -/
-theorem wnd_none_clause {st : SndState} {P Q R : Prop} (h : st.wnd.isSome = true) :
-    P → Q → st.wnd = none → R := fun _ _ hw => by rw [hw] at h; cases h
+theorem wnd_none_clause {st : SndState} {P : Prop} {wl1 irs wl2 iss : U64} {ps : Option Rx}
+    (h : st.wnd.isSome = true) : P → WndUnsetSync wl1 irs wl2 iss ps st.wnd :=
+  fun _ _ _ hw => by rw [hw] at h; cases h
 
 /-- SND.UNA, SND.NXT, ISS, SND.WND with SND.WL1 and SND.WL2, and MAX.SND.WND
 after an ACK on a row whose SYN is acknowledged (`iss < una`) or whose
@@ -225,8 +226,10 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
       wl1 = UInt32.ofNat c'.send.wl1.val ∧
       wl2 = UInt32.ofNat c'.send.wl2.val ∧
       st.effWnd = c'.send.window.val) ∧
-    (st.wnd = none → c'.send.wl1 = c.recv.irs ∧ c'.send.wl2 = c'.send.iss ∧
-      ∀ ps, peerSyn inc.proto = some ps → ps.seg.header.seq = UInt32.ofNat c.recv.irs.val) := by
+    (∀ ps, peerSyn inc.proto = some ps → st.wnd = none →
+      c'.send.wl1 = c.recv.irs ∧
+      UInt32.ofNat c'.send.wl2.val = initialWl2 ps (UInt32.ofNat c'.send.iss.val) ∧
+      ps.seg.header.seq = UInt32.ofNat c.recv.irs.val) := by
   obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, hs_wnd, hs_last⟩ := hm.snd_sync hft hsyn
   set U := c.send.una.val with hU
   set N := c.send.max.val with hN
@@ -257,16 +260,15 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
         exact (of_decide_eq_false hsaF) h
       · exact h
     obtain ⟨ps, hpsEq⟩ := Option.isSome_iff_exists.mp hps
-    obtain ⟨hwl1, hwl2, hlink⟩ := hs_last htw hps hwn
-    have hl := hlink ps hpsEq
+    obtain ⟨hwl1, hwl2, hl⟩ := hs_last htw ps hpsEq hwn
     have hdF : decide (U < A) = false := decide_eq_false hnadv
     have hfresh0 : (lt32 ps.seg.header.seq x.seg.header.seq ||
         (ps.seg.header.seq == x.seg.header.seq &&
-          le32 (UInt32.ofNat c.send.iss.val) (UInt32.ofNat aw))) =
+          le32 (initialWl2 ps (UInt32.ofNat c.send.iss.val)) (UInt32.ofNat aw))) =
         (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
           (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
             le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) := by
-      rw [hl, hwl1, hwl2, hackw]
+      rw [hl, hwl1, ← hwl2, hackw]
     unfold sndStep
     simp only [hact, hackf, hisSome, beq_self_eq_true, Bool.and_self, ↓reduceIte, hpw]
     rw [hs_una, hs_nxt, hackw, hlt, hnxt32, hwn, hpsEq, hs_iss, hdF]
@@ -296,7 +298,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
         rw [hl2', hofA]
       · rw [hle32, Bool.eq_false_iff.mpr hc] at hwnd
         simp at hwnd
-    · intro hw
+    · intro ps' hps' hw
       by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
           (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
             le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
@@ -310,9 +312,8 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
           rw [Bool.and_eq_true, decide_eq_true_eq]
           exact hh
         obtain ⟨-, hk1, hk2⟩ := hkeep hnot
-        refine ⟨hk1.trans hwl1, by rw [hk2, hwl2, hiss'], fun ps' hps' => ?_⟩
         obtain rfl := Option.some.inj hps'
-        exact hl
+        exact ⟨hk1.trans hwl1, by rw [hk2, hiss']; exact hwl2, hl⟩
   obtain ⟨wl1₀, wl2₀, wnd₀, hw0⟩ : ∃ a b d, (sndState inc.agreed inc.proto).wnd = some (a, b, d) := by
     cases h : (sndState inc.agreed inc.proto).wnd with
     | none => exact absurd h hwn
@@ -332,7 +333,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     simp only [Bool.and_true, Bool.not_true, Bool.false_and, Bool.false_or, Bool.true_or]
     rw [hfresh]
     refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_,
-      fun hw => by split at hw <;> simp at hw⟩
+      fun _ _ hw => by split at hw <;> simp at hw⟩
     · by_cases h : U < A
       · rw [decide_eq_true h, huna']
         simp only [h, ↓reduceIte]
@@ -397,7 +398,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
       ↓reduceIte]
     rw [hfresh]
     refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_,
-      fun hw => by split at hw <;> simp at hw⟩
+      fun _ _ hw => by split at hw <;> simp at hw⟩
     · rw [huna']
       simp only [hnadv, ↓reduceIte]
     · rw [hs_sa, huna', hiss']
