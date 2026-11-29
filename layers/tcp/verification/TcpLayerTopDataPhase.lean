@@ -257,8 +257,9 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
   obtain ⟨rows', take, _, related, atTime, onTime, _⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.take_general_go_same_ack_quiet
       hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet hfar hroute hgo hrun
-      hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg hak
-      hce_back hnet m hlocal hret samp hsamp hfits hfresh hquietc hmay hrecKept hsentKept hstep
+      hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
+      (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+      hce_back hnet m hlocal hret samp hsamp hfits hfresh (fun _ => hquietc) hmay hrecKept hsentKept hstep
       hx hinc' hl' hb hlatch hoff hclock halive hretrans hrtimer_armed
   exact ⟨at_, _, _, take, by simpa only [prelude, ↓reduceIte, List.append_nil] using related,
     atTime, by simpa only [prelude, ↓reduceIte, List.append_nil, t, r] using onTime⟩
