@@ -1278,10 +1278,7 @@ theorem sat_add_one_bounds (a : U8) :
       (core.num.U8.saturating_add a 1#u8).val ≤ a.val + 1 := by
   rw [core.num.U8.saturating_add_val_eq]
   have hm : UScalar.max .U8 = 255 := by
-    first
-    | simp [UScalar.max, U8.max, U8.numBits, UScalarTy.numBits]
-    | (simp only [UScalar.max]; rw [U8.max_def]; rfl)
-    | decide
+    simp [UScalar.max, U8.max, U8.numBits, UScalarTy.numBits]
   rw [hm]
   have h1 : (1#u8 : U8).val = 1 := rfl
   omega
