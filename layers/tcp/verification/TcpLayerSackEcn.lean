@@ -2791,9 +2791,6 @@ theorem arrive_open_with_ce_ece_rfc
   simp only [TcpLayerTier1.time_wait_syn_freshness_rfc, hscope, Bool.false_eq_true,
     ↓reduceIte, bind_ok] at h
   obtain ⟨aw, haw, h⟩ := bind_ok_inv h
-  -- a segment without SYN owes no crossed-SYN,ACK no-room reset: both branches coincide
-  rw [TcpLayerTier1.crossing_no_send_room_of_no_syn iR iM eR eM c seg hno_syn, bind_ok] at h
-  simp only [Bool.false_eq_true, ↓reduceIte, ite_self] at h
   obtain ⟨has_ack, hack_eq, h⟩ := bind_ok_inv h
   rw [hc_ecn] at h
   simp only [bind_ok, uncurry_apply_pair, Bool.true_and, Bool.or_true, ↓reduceIte] at h

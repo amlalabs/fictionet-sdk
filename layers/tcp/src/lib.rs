@@ -1167,9 +1167,8 @@ impl<M: Memory> Tcp<M> {
     /// `self.owed`.
     ///
     /// Covers RFC 9293 §3.10.7.2 LISTEN+ACK, §3.10.7.3 SYN-SENT bad ACK,
-    /// §3.10.7.4 SYN-RECEIVED bad ACK, a crossed SYN,ACK with no send room,
-    /// CLOSED non-RST, or an expired timer that closes the row before
-    /// processing. Checked only when `self.owed`
+    /// §3.10.7.4 SYN-RECEIVED bad ACK, CLOSED non-RST, or an expired timer
+    /// that closes the row before processing. Checked only when `self.owed`
     /// is full so no owed reset is silently dropped while open connections
     /// continue taking segments.
     #[cold]
@@ -1191,12 +1190,11 @@ impl<M: Memory> Tcp<M> {
                 }
             }
             State::SynReceived => {
-                has(seg.flags, ACK)
-                    && ({
-                        let ack = lift_seq(row.incarnation.send.una, seg.ack);
-                        let low = sub0(row.incarnation.send.una, row.incarnation.send.max_window);
-                        (low <= ack) & (ack <= row.incarnation.send.una)
-                    } || row.crossing_syn_ack_no_send_room(seg))
+                has(seg.flags, ACK) && {
+                    let ack = lift_seq(row.incarnation.send.una, seg.ack);
+                    let low = sub0(row.incarnation.send.una, row.incarnation.send.max_window);
+                    (low <= ack) & (ack <= row.incarnation.send.una)
+                }
             }
             _ => false,
         }
