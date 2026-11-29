@@ -934,7 +934,7 @@ theorem duplicate_quiet_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
   by_cases hw : c.has_rx_ack_window = true ∧ c.last_rx_ack_window = window
   · exact ColdKeep.of_rowFrame
       (TcpLayerTopDataGeneralGoReactCong.duplicate_quiet_same_window hmss hw.1 hw.2
-        (hguard hw.1 hw.2) h).2.2
+        (hguard hw.1 hw.2) h).2.2.1
   · have moved : c.incarnation.has_rx_ack_window = false ∨
         c.incarnation.last_rx_ack_window ≠ window := by
       cases hh : c.incarnation.has_rx_ack_window
