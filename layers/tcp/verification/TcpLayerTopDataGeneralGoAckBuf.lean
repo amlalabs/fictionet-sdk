@@ -76,6 +76,49 @@ theorem ackedText_eq_before_max {c : conn.Conn Bf Rn} {ack : Nat}
         omega
   rw [Nat.min_eq_left beforeFin, start]
 
+/-- The text an advancing ACK counts never exceeds `ack - SND.UNA`: the
+SYN's and the FIN's positions are not text. -/
+theorem ackedText_le (c : conn.Conn Bf Rn) (ack : Nat) :
+    min ack (finAt c) - textStart c ≤ ack - c.send.una.val := by
+  unfold textStart
+  omega
+
+/-- The text an advancing ACK up to SND.MAX counts (`advance_una_inner`'s
+`acked`, the octets the congestion code reads): `ack - SND.UNA`, less one
+when the ACK covers our sent FIN. The FIN occupies a sequence number but is
+not data (RFC 5681 section 3.1 counts "previously unacknowledged bytes",
+RFC 6582 section 3.2 step 3 "new data acknowledged"). On that ACK
+(FIN-WAIT-1 to FIN-WAIT-2, CLOSING to TIME-WAIT, LAST-ACK) the count is one
+below `CongestionStepOk`'s `ack - una`; every cwnd bound there grows with
+the count except the non-SACK partial deflation, and a partial ACK is below
+SND.MAX (`ackedText_eq_before_max`), where the two are equal. -/
+theorem ackedText_eq_fin {c : conn.Conn Bf Rn} {ack : Nat}
+    (synAcked : c.send.iss.val < c.send.una.val)
+    (advancing : c.send.una.val < ack) (atMost : ack ≤ c.send.max.val)
+    (maxFar : c.send.max.val ≤ seq.FAR.val)
+    (sendMax : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (finPosition : ∀ at' : U64, c.send.fin = .Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0)) :
+    min ack (finAt c) - textStart c = ack - c.send.una.val -
+      (match c.send.fin with | .Sent at' => if at'.val < ack then 1 else 0 | _ => 0) := by
+  have start : textStart c = c.send.una.val := by
+    unfold textStart
+    omega
+  cases fin : c.send.fin with
+  | None | Queued =>
+    simp only [finAt, fin, start]
+    omega
+  | Sent at' =>
+    obtain ⟨position, empty⟩ := finPosition at' fin
+    simp only [finAt, fin, start] at sendMax position ⊢
+    by_cases outstanding : c.send.una.val ≤ at'.val
+    · have endText := position outstanding
+      split at sendMax <;> split <;> omega
+    · have noText := empty (Nat.lt_of_not_ge outstanding)
+      split at sendMax <;> split <;> omega
+
 private theorem react_not_sent {e : Entry Msg} (h : ReactEntry e) : ∀ s m, e ≠ .sent s m := by
   intro s m he
   rcases h with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases he
