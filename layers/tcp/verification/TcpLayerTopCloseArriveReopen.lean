@@ -1431,6 +1431,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         show _ ↔ y_syn.seg.hasSackPermitted = true
         rw [hy_seg, ← hsp]
         cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
+      repair_sack_sync := fun _ => hrf.repair_sack_sync
       live_sync := fun _ => by
         refine ⟨?_, ?_⟩
         · unfold connectionLive
@@ -2813,7 +2814,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
         have mtuKept : row2.incarnation.tx_max_len = row.incarnation.tx_max_len := htp02.tx_max_len
         have savedWf : TcpLayerTopTimersTickSlot.SavedRestoreWf row2.incarnation r'.now.val := by
           refine ⟨rttConfigKept.trans (hNb.rtt_min_floor j row hslot).2,
-            ?_, ?_, ?_, ?_, ?_, htp02.probe_clear (hrmi.tw_probe_clear htw)⟩
+            ?_, ?_, ?_, ?_, ?_, htp02.probe_clear (hrmi.tw_probe_clear htw), ?_⟩
           · rw [retransKept]
             exact hRows.retrans_limits_wf j row hslot
           · rw [endsKept, sumKept, mtuKept]
@@ -2824,6 +2825,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
             exact outstandingTime.trans oldClock
           · rw [retransKept, hrf.now_eq]
             exact probeTime.imp id (·.trans oldClock)
+          · rw [congestionKept, agreedKept]
+            exact hrmi.repair_sack_sync h4t
         have hOldAgreed : cOld'.agreed = inc.agreed := rfl
         refine ⟨rfl, rfl, row2.incarnation, pre, cOld', rfl, by rw [hid_eq, hcs'_nm], rfl,
           by rw [hdl_proto]; exact oldFlags.1,
