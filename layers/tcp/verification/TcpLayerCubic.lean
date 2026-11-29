@@ -2026,6 +2026,71 @@ private theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : c
                 rw [ht_eq_c, hcb_cnt, hi5_eq]
                 ring
 
+/-- A CUBIC congestion-avoidance ACK does not lower the congestion
+window, including when the incoming window exceeds the target cap. -/
+theorem cubic_new_ack_ca_window_mono
+    (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
+    (acked ack rtt_ms now : U64) (appLimited : Bool)
+    (run : congestion.cubic_new_ack c cb acked ack rtt_ms now appLimited = ok (c', cb'))
+    (nonFast : c.recovery ≠ .Fast) (avoidance : c.ssthresh < c.cwnd) :
+    c.cwnd.val ≤ c'.cwnd.val := by
+  unfold congestion.cubic_new_ack at run
+  obtain ⟨⟨mode, fast⟩, hmode, run⟩ := bind_ok_inv run
+  have notFast : fast = false := by
+    cases he : c.recovery with
+    | None => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
+    | Fast => exact absurd he nonFast
+    | Timeout => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
+  subst fast
+  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+  by_cases empty : acked = 0#u64
+  · simp only [empty, ↓reduceIte] at run
+    rw [← (Prod.mk.inj (ok_inj run)).1]
+  simp only [empty, ↓reduceIte] at run
+  cases appLimited
+  · simp only [Bool.false_eq_true, ↓reduceIte, not_le_of_gt avoidance] at run
+    obtain ⟨⟨_, _, _, _, _, _, _, _⟩, -, run⟩ := bind_ok_inv run
+    obtain ⟨elapsed, -, run⟩ := bind_ok_inv run
+    obtain ⟨updated, -, run⟩ := bind_ok_inv run
+    obtain ⟨wNow, -, run⟩ := bind_ok_inv run
+    by_cases reno : wNow < updated.w_est
+    · simp only [reno, ↓reduceIte] at run
+      obtain ⟨w, hw, run⟩ := bind_ok_inv run
+      rw [← (Prod.mk.inj (ok_inj run)).1]
+      change c.cwnd.val ≤ w.val
+      rw [max64_val hw]
+      exact Nat.le_max_left _ _
+    · simp only [reno, ↓reduceIte] at run
+      obtain ⟨target, targetRun, run⟩ := bind_ok_inv run
+      obtain ⟨delta, deltaRun, run⟩ := bind_ok_inv run
+      have positive : c.cwnd > 0#u64 := by
+        have h : c.ssthresh.val < c.cwnd.val := avoidance
+        change 0 < c.cwnd.val
+        omega
+      by_cases grow : delta > 0#u64
+      · simp only [grow, positive, decide_true, Bool.and_self, ↓reduceIte, lift, bind_ok] at run
+        have increases : c.cwnd.val < target.val := by
+          have h : 0 < delta.val := grow
+          rw [sub0_val deltaRun] at h
+          omega
+        have bounded := cubic_target_increase_le_largest_window c.cwnd updated.w_max
+          updated.k_ms c.mss elapsed rtt_ms target targetRun increases
+        iterate 3 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
+        obtain ⟨inc, -, run⟩ := bind_ok_inv run
+        obtain ⟨cap, capRun, run⟩ := bind_ok_inv run
+        obtain ⟨window, windowRun, run⟩ := bind_ok_inv run
+        obtain ⟨_, -, run⟩ := bind_ok_inv run
+        rw [← (Prod.mk.inj (ok_inj run)).1]
+        change c.cwnd.val ≤ window.val
+        rw [min64_val windowRun, largest_window_val capRun, sat_add_u64_val]
+        have capFits : (65535 * 2 ^ 14 : Nat) ≤ 2 ^ 64 - 1 := by decide
+        change c.cwnd.val ≤ min (min (2 ^ 64 - 1) (c.cwnd.val + inc.val)) (65535 * 2 ^ 14)
+        omega
+      · simp only [grow, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
+        rw [← (Prod.mk.inj (ok_inj run)).1]
+  · simp only [↓reduceIte] at run
+    rw [← (Prod.mk.inj (ok_inj run)).1]
+
 /-- RFC 9438 §§4.2–4.5, 4.10, and 5.8: `congestion.cubic_new_ack` refines the
 real-arithmetic RFC 9438 specification across all phases:
 - fast recovery exit (`cwnd := ssthresh`, `epoch_active := false`);
