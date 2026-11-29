@@ -256,7 +256,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (sinceFar : TcpLayerTopRowRecovery.UnaSinceFar row → TcpLayerTopRowRecovery.UnaSinceFar row')
     (synAckAck : TcpLayerTopRowReads.SynAckAckOwed row inc →
       TcpLayerTopRowReads.SynAckAckOwed row' inc')
-    (seat : TcpLayerTopRowReads.SeatReads row → TcpLayerTopRowReads.SeatReads row')
+    (seat : TcpLayerTopRowReads.SeatReads row inc → TcpLayerTopRowReads.SeatReads row' inc')
     (rtoArmed : TcpLayerTopRowReads.RtoArmed row → TcpLayerTopRowReads.RtoArmed row')
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (recvFin : row'.recv.fin = row.recv.fin)
@@ -389,7 +389,10 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (isn : row'.isn = row.isn)
     (rto : row'.rtt.rto = row.rtt.rto)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
-    (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl) :
+    (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl)
+    (noRed : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
+      row.isn = .Due → ∀ e ∈ es, TcpLayerTopRowReads.NoRedEntry e :=
+      by intro _ _ _ e he; simp at he) :
     RowRecords lwE row' inc' :=
   rowRecords_of_append_finAckOwed h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnBefore
@@ -407,8 +410,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
         rw [log] at hm
         exact synAck_mem_append_quiet inc.agreed _ es quiet hm)
       (by rw [send]) (by rw [send]) ackOwed (by rw [send]))
-    (fun old => TcpLayerTopRowReads.seatReads_of_same old state (by rw [send]) (by rw [send])
-      reduced isn (by rw [retrans]))
+    (fun old => TcpLayerTopRowReads.seatReads_of_append old state (by rw [send]) (by rw [send])
+      reduced isn (by rw [retrans]) hold agreed es log noRed)
     (fun old => TcpLayerTopRowReads.rtoArmed_of_same old state hold (by rw [send]) (by rw [send])
       retransmit rto clock)
     earlyFin recvFin dropped
@@ -497,7 +500,10 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       exact not_path_of_dataUser he)
     (fun hm => by rw [hproto]; exact hm) recvNext recvEdge recvIrs fromTw recvFin ackTimer ackOwed
     lastAck offer tsBytes tsBytesAt closingNoText retransmit (by rw [ecn]) (by rw [ecn]) isn
-    (by rw [rtt]) earlyFin (by rw [sacked])
+    (by rw [rtt]) earlyFin (by rw [sacked]) (fun _ _ _ x hx => by
+      rw [List.mem_singleton] at hx
+      subst hx
+      rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial)
 
 /-! ## A step that moves only clocks -/
 

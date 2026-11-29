@@ -196,7 +196,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       (by rw [k2.2.2.2.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
   have k' : c'.send = c2.send ∧ c'.generation = c2.generation ∧
       c'.send_buffer = c2.send_buffer := by
-    unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
+    unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame
     rw [hc', frame, hc5s]; exact ⟨rfl, rfl, rfl⟩
   have afterOwes := congrArg (fun row : conn.Conn B E => row.state) hc'
   change c'.state = c6.state at afterOwes
