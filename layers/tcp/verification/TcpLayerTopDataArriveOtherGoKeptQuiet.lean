@@ -289,7 +289,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     (hncut : ¬ eceCut c sg)
     (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (hurg_ok : ∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-      established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none)]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none)]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -298,7 +298,7 @@ theorem peerFin_est_kept_quiet_procRowOk
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none)]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none)]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -1169,7 +1169,7 @@ theorem kept_urg_report_log
     ∀ q samp,
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
       (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
         (peerFinSeq inc.agreed inc.proto).isNone = true ∧
         ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
           (receivedStream (entries inc.log)).length < uOff ∧
@@ -1178,7 +1178,7 @@ theorem kept_urg_report_log
            | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                decide (v < uOff)) = true ∧
           n = uOff - (receivedStream (entries inc.log)).length) ∧
-      (established inc.agreed (inc.proto ++ [.received x]) = true →
+      (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
         (peerFinSeq inc.agreed inc.proto).isNone = true →
         ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
           (receivedStream (entries inc.log)).length < uOff →
@@ -1210,7 +1210,7 @@ theorem kept_urg_report_log
       hrun hbytes (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice)
   exact TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws) (c6 := c')
     (x := x) hmatch0 hft (by rw [hest]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
-    hrfin hseg hready rfl (fun ht => (hrepU.1 ht).2)
+    hrfin hseg (phase_synchronized_of_established hready) rfl (fun ht => (hrepU.1 ht).2)
 
 /-- **`ProcRowOk` of the row a `KeptJoinUrgSlice` receive leaves on an advancing
 ACK**: `peerFin_est_kept_adv_procRowOk` with the urgent report

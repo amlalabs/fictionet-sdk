@@ -83,7 +83,7 @@ theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
     (hseg : SegRel sg x.seg)
     (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hph : phase a p ≠ .synSent)
-    (hest : established a (p ++ [.received x]) = true)
+    (hest : phase a (p ++ [.received x]) = .synchronized)
     (hpfin : (peerFinSeq a p).isNone = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hnxt_rcvd : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p)
@@ -95,13 +95,13 @@ theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
       max c.recv.urgent.val (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
         (c.recv.next.val - c.recv_buffer.len.val)) :
     (∀ n, urgentReport c c6 sg = some n →
-      established a (p ++ [.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
+      phase a (p ++ [.received x]) = .synchronized ∧ (peerFinSeq a p).isNone = true ∧
       ∃ uOff, rxUrgentOffset a p x = some uOff ∧ dl < uOff ∧
         (match rcvUpOffset a p with
          | none => true
          | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧
         n = uOff - dl) ∧
-    (established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    (phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
       ∀ uOff, rxUrgentOffset a p x = some uOff → dl < uOff →
       (match rcvUpOffset a p with
        | none => true
@@ -231,7 +231,7 @@ theorem text_urgent_open {B E : Type}
     (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hact : x.d.action = .process)
     (hph : phase a p ≠ .synSent)
-    (hest : established a (p ++ [.received x]) = true)
+    (hest : phase a (p ++ [.received x]) = .synchronized)
     (hpfin : (peerFinSeq a p).isNone = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hnxt_rcvd : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p)
