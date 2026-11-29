@@ -1312,6 +1312,10 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvArms
 
+-- Route 8 of the carried SYN-RECEIVED arrival (idle / user-timeout close).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
+
 -- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
