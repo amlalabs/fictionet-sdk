@@ -100,6 +100,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
@@ -348,7 +349,6 @@ public import FictionetLayerTcp.Groups.conn_Conn_urgent_remaining
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_has_report
 public import FictionetLayerTcp.Groups.conn_Conn_set_persist
-public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
