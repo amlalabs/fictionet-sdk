@@ -16,6 +16,7 @@ ACK of `TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinAdv`:
   `kept_quiet_adv_reaction_ok` (no octet newly acknowledged),
   `kept_quiet_reaction_step` and `peerFin_est_kept_quiet_procRowOk`.
 `otherGoKeptJoinStep_holds` joins the two arms.
+-/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
