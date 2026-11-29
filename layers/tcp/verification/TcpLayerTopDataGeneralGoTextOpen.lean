@@ -147,7 +147,7 @@ theorem text_open_accept {B E : Type}
     rw [hpos_eq, hlen_eq]; exact hb1sub
   -- The log after the arrival.
   obtain ⟨hrq, hrs', hpf', hrcvd'⟩ := receiveArrival_open_nofin a p x rs b0 b1
-    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn hnoOffer hpeer hest hrs hrn
+    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn hnoOffer hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hrs hrn
     hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hn_ge hn_le hcov' hstop'
     hb1_win hb1sub' hq
   have hoct := recvOctets_and_acceptedBytes_snoc_process_nofin a p x rs b0 b1 c.recv.irs.val

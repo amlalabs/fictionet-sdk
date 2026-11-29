@@ -46,7 +46,7 @@ theorem arrival_fin_kept (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveSta
     (F N' : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
     (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
     (hoffers : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
-    (hrfin : rs.fin = none) (hest : established a (p ++ [.received r]) = true)
+    (hrfin : rs.fin = none) (hest : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hcons : consumePositions
       ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)).length
       rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)) =
@@ -70,7 +70,7 @@ theorem arrival_fin_discarded (a : Agreed) (p : List Event) (r : Rx) (rs : Recei
     (F N' : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
     (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
     (hoffers : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
-    (hrfin : rs.fin = none) (hest : established a (p ++ [.received r]) = true)
+    (hrfin : rs.fin = none) (hest : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hcons : consumePositions
       ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)).length
       rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)) =
@@ -99,7 +99,7 @@ theorem receiveQueueOk_open_fin_offered (a : Agreed) (p : List Event) (r : Rx)
     (hnosyn : r.seg.header.flags.syn = false)
     (hfin : r.seg.header.flags.fin = true)
     (hpeer : (peerSyn p).isSome = true)
-    (hest : established a (p ++ [.received r]) = true)
+    (hest : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hrs : receiveState a p = some rs)
     (hrn : rs.next = UInt32.ofNat nxt)
     (hrfd : rs.finDone = false)
@@ -872,12 +872,12 @@ theorem receiveArrival_open_fin_held (a : Agreed) (p : List Event) (r : Rx)
     rw [hstep, hrs]
     cases hc : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) with
     | true =>
-      have arrived := arrival_fin_kept a p r rs _ _ htak hrfd hfp hoffers hrfin hest hcons
+      have arrived := arrival_fin_kept a p r rs _ _ htak hrfd hfp hoffers hrfin (Bool.or_eq_true_iff.mpr (Or.inl hest)) hcons
         hnotDone hc
       simp only [receiveStep, arrived, Option.map_some, Option.filter_some, Bool.false_or, hc,
         ↓reduceIte]
     | false =>
-      have arrived := arrival_fin_discarded a p r rs _ _ htak hrfd hfp hoffers hrfin hest hcons
+      have arrived := arrival_fin_discarded a p r rs _ _ htak hrfd hfp hoffers hrfin (Bool.or_eq_true_iff.mpr (Or.inl hest)) hcons
         hnotDone hc
       simp only [receiveStep, arrived, Option.map_some, Option.filter_none, Bool.false_eq_true,
         ↓reduceIte]
