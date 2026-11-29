@@ -53,11 +53,18 @@ theorem maxWnd_noProc (a : Agreed) :
       have hb : (r.d.action == .process) = false := beq_false_of_ne (noProc_snoc_received hnp)
       simp [sndStep, hb, ih']
     | sent t =>
+      -- no processed segment, so no peer SYN for our SYN to take a window from
+      have hps : peerSyn p = none := by
+        unfold peerSyn
+        rw [List.find?_eq_none]
+        intro r hr
+        have hnp' := TcpLayerTopHandshakeSynSentAgreedBase.noProc_append_left hnp r hr
+        simp [hnp']
       simp only [sndStep]
       split
       · exact ih'
       · split
-        · split <;> simp [ih']
+        · split <;> simp [ih', hps]
         · simp [ih']
     | _ => simp [sndStep, ih']
 
