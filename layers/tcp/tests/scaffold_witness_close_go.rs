@@ -24,6 +24,10 @@
 //! * `classF_ecn`: `class_e_f_ecn_sync_row_facts`
 //! * `classS_out`: `class_s_ack_of_our_syn_in_closing`
 //! * `classB_out`: `class_b_ack_in_fast_recovery`
+//! * `classB_adv_cut_out`: `class_b_ece_in_fast_recovery_is_no_cut`
+//! * `classS_cut_out`: `class_s_ece_at_iss_cuts_once`
+//! * `close_go_retransmit_armed_closing`:
+//!   `closing_retransmit_armed_with_data_outstanding`
 //! * `classC_out`: `class_c_advancing_ack_with_sack_entry`
 //! * `classE3_out` (third duplicate): `class_e3_third_duplicate_loss_reaction`
 //! * `classE3_sack_out`: `class_e3_sack_entry_on_a_same_ack`
@@ -811,6 +815,89 @@ fn class_d_ece_cut_at_one_smss_holds_the_timer() {
     assert_eq!(n, 8 * 2);
 }
 
+/// A passive row (B) in CLOSING with SND.UNA = ISS: CLOSE in SYN-RECEIVED,
+/// then the peer's FIN acknowledging only ISS; with `after_rto` after the
+/// retransmission timeout. ECN agreed when `ecn` (the SYN carries ECE and
+/// CWR, RFC 3168 6.1.1). Returns (B, ISS, the peer's next sequence number,
+/// now).
+fn closing_at_iss(ecn: bool, after_rto: bool) -> (Host, u64, u32, u64) {
+    use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
+    let mut b = made(4096, 9);
+    let mut out = [0u8; 0];
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut out,
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("{other:?}"),
+    };
+    b.rows[0].set_ecn(ecn);
+    let syn = if ecn { F_SYN | F_ECE | F_CWR } else { F_SYN };
+    let _ = b.take(&A_TO_B, &peer(IRS, 0, syn), Syns::Taken, 0);
+    let _ = drain(&mut b, 0);
+    let iss = b.rows[0].incarnation.send.iss;
+    let _ = b.host_call(
+        10,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+        &[],
+        &mut out,
+    );
+    let _ = drain(&mut b, 10);
+    let _ = b.take(
+        &A_TO_B,
+        &peer(IRS + 1, wire(iss), F_FIN | F_ACK),
+        Syns::Taken,
+        20,
+    );
+    let _ = drain(&mut b, 20);
+    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(b.rows[0].incarnation.send.una, iss);
+    assert_eq!(
+        matches!(
+            b.rows[0].incarnation.agreed.ecn,
+            fictionet_layer_tcp::Ecn::On
+        ),
+        ecn
+    );
+    let mut now = 30;
+    if after_rto {
+        now = b.rows[0].incarnation.timers.retransmit;
+        let _ = drain(&mut b, now);
+        now += 5;
+    }
+    (b, iss, IRS + 2, now)
+}
+
+/// The peer's first sequence number in `closing_at_iss`.
+const IRS: u32 = 7000;
+
+/// A segment from the peer of `closing_at_iss`.
+fn peer(seq: u32, ack: u32, flags: u8) -> Vec<u8> {
+    let o = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: seq,
+        acknowledgment: ack,
+        flags,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let h = segment::encode(&A_TO_B, &o, &[]).expect("fits");
+    h.bytes[..h.len as usize].to_vec()
+}
+
 /// `classS_out`: SND.UNA = ISS in CLOSING (CLOSE in SYN-RECEIVED, the peer's
 /// FIN acknowledging only ISS), before and after the retransmission timeout:
 /// an ACK of nothing (ISS), of the SYN (ISS + 1) and of SYN and FIN (ISS + 2,
@@ -819,78 +906,11 @@ fn class_d_ece_cut_at_one_smss_holds_the_timer() {
 /// (Karn).
 #[test]
 fn class_s_ack_of_our_syn_in_closing() {
-    use fictionet_core::Address;
-    use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
-    const IRS: u32 = 7000;
     for after_rto in [false, true] {
         for k in 0..3u64 {
-            let mut b = made(4096, 9);
-            let mut out = [0u8; 0];
-            let name = match b.host_call(
-                0,
-                TcpHostCall::OpenPassive {
-                    row: 0,
-                    local_port: 80,
-                    bound: TcpBound::Any,
-                },
-                &[],
-                &mut out,
-            ) {
-                TcpHostAnswer::Named(n) => n,
-                other => panic!("{other:?}"),
-            };
-            let _ = Address::V4([0; 4]);
-            let mk = |seq: u32, ack: u32, flags: u8| {
-                let o = Outgoing {
-                    source_port: 10000,
-                    destination_port: 80,
-                    sequence: seq,
-                    acknowledgment: ack,
-                    flags,
-                    window: 65535,
-                    urgent: 0,
-                    options: Summary::absent(),
-                };
-                let h = segment::encode(&A_TO_B, &o, &[]).expect("fits");
-                h.bytes[..h.len as usize].to_vec()
-            };
-            let _ = b.take(&A_TO_B, &mk(IRS, 0, F_SYN), Syns::Taken, 0);
-            let _ = drain(&mut b, 0);
-            let iss = b.rows[0].incarnation.send.iss;
-            let _ = b.host_call(
-                10,
-                TcpHostCall::Close {
-                    name: TcpName {
-                        row: name.row,
-                        generation: name.generation,
-                    },
-                },
-                &[],
-                &mut out,
-            );
-            let _ = drain(&mut b, 10);
-            let _ = b.take(
-                &A_TO_B,
-                &mk(IRS + 1, wire(iss), F_FIN | F_ACK),
-                Syns::Taken,
-                20,
-            );
-            let _ = drain(&mut b, 20);
-            assert_eq!(b.rows[0].incarnation.state, State::Closing);
-            assert_eq!(b.rows[0].incarnation.send.una, iss);
-            let mut now = 30;
-            if after_rto {
-                now = b.rows[0].incarnation.timers.retransmit;
-                let _ = drain(&mut b, now);
-                now += 5;
-            }
+            let (mut b, iss, seq, now) = closing_at_iss(false, after_rto);
             let before = snap(&b);
-            let _ = b.take(
-                &A_TO_B,
-                &mk(IRS + 2, wire(iss + k), F_ACK),
-                Syns::Taken,
-                now,
-            );
+            let _ = b.take(&A_TO_B, &peer(seq, wire(iss + k), F_ACK), Syns::Taken, now);
             let after = snap(&b);
             let l = format!("after_rto {after_rto} ack ISS+{k}");
             let want = match k {
@@ -917,4 +937,251 @@ fn class_s_ack_of_our_syn_in_closing() {
             }
         }
     }
+}
+
+/// `classB_adv_cut_out`: ECN on, an ECN-Echo on an advancing ACK in fast
+/// recovery (entered by three duplicates, or with SACK by an advancing ACK
+/// whose blocks show a hole) in CLOSING and LAST-ACK. The entry set the
+/// reduced window to SND.MAX (RFC 3168 6.1.2: one reduction per window of
+/// data) and SND.MAX cannot grow once the FIN is sent, so before the ACK
+/// SND.UNA < reduced_until and the data end is at most reduced_until:
+/// `handle_ece`'s guard holds and there is no cut (eceCut is false here; the
+/// lemma's case is empty). Partial ACKs (one SMSS, up to SND.MAX - 1) and, in
+/// CLOSING, the ACK of everything; reduced_until, ssthresh and the CWR state
+/// are kept.
+#[test]
+fn class_b_ece_in_fast_recovery_is_no_cut() {
+    let mut n = 0;
+    for o in row_opts().into_iter().filter(|o| o.ecn) {
+        for which in CLOSES {
+            for sack_entry in [false, true] {
+                if sack_entry && !o.sack {
+                    continue;
+                }
+                for variant in 0..3 {
+                    if variant == 2 && which == Close::LastAck {
+                        continue;
+                    }
+                    let (mut a, _, _, t) = closed(o, which, 8);
+                    if sack_entry {
+                        let r = &a.rows[0].incarnation;
+                        let mss = r.congestion.mss;
+                        let blocks = [(r.send.una + 2 * mss, r.send.max - 1)];
+                        let ack = r.send.una + mss;
+                        ack_a(&mut a, ack, F_ACK, &blocks, t);
+                    } else {
+                        third_duplicate(&mut a, t);
+                    }
+                    let _ = drain(&mut a, t);
+                    let before = snap(&a);
+                    let r = &before.inc;
+                    let l = format!("{o:?} {which:?} sack_entry {sack_entry} variant {variant}");
+                    assert_eq!(r.congestion.recovery, Recovery::Fast, "{l}");
+                    assert!(
+                        r.send.una < r.ecn.reduced_until,
+                        "{l}: marker covers SND.UNA"
+                    );
+                    assert!(
+                        r.send.max - 1 <= r.ecn.reduced_until,
+                        "{l}: data end covered"
+                    );
+                    assert!(r.congestion.recover < r.ecn.reduced_until, "{l}");
+                    let mss = r.congestion.mss;
+                    let ack = match variant {
+                        0 => r.send.una + mss,
+                        1 => r.send.max - 1,
+                        _ => r.send.max,
+                    };
+                    assert!(r.send.una < ack, "{l}: advancing");
+                    ack_a(&mut a, ack, F_ACK | F_ECE, &[], t);
+                    let after = snap(&a);
+                    state_ok(which, &before, &after, &l);
+                    assert_eq!(after.inc.send.una, ack, "{l}");
+                    assert_eq!(
+                        after.inc.ecn.reduced_until, r.ecn.reduced_until,
+                        "{l}: no cut"
+                    );
+                    assert_eq!(after.inc.ecn.cwr_owed, r.ecn.cwr_owed, "{l}: no new CWR");
+                    assert_eq!(
+                        after.inc.congestion.ssthresh, r.congestion.ssthresh,
+                        "{l}: ssthresh kept"
+                    );
+                    n += 1;
+                }
+            }
+        }
+    }
+    // 8 ECN option sets x (3 CLOSING + 2 LAST-ACK) x (1 + SACK) entries.
+    assert_eq!(n, 8 * 5 + 4 * 5);
+}
+
+/// `classS_cut_out`: ECN agreed, SND.UNA = ISS in CLOSING (the class S row of
+/// `class_s_ack_of_our_syn_in_closing`), before the retransmission timeout:
+/// the reduced window starts at 0, so an ECN-Echo on an ACK of nothing (ISS),
+/// of the SYN (ISS + 1) or of SYN and FIN (ISS + 2, TIME-WAIT) cuts once:
+/// CWR owed, reduced_until to the data end (SND.MAX - 1 = ISS + 1, the FIN
+/// sent), cwnd not above the old one and at least one SMSS, ssthresh not
+/// raised, no fast recovery. A second ECN-Echo on the same window (ISS + 1)
+/// is no cut. After the timeout the reduced window is SND.MAX, so an
+/// ECN-Echo there is no cut (eceCut false: class S without a cut).
+#[test]
+fn class_s_ece_at_iss_cuts_once() {
+    for after_rto in [false, true] {
+        for k in 0..3u64 {
+            let (mut b, iss, seq, now) = closing_at_iss(true, after_rto);
+            let before = snap(&b);
+            let r = &before.inc;
+            let l = format!("after_rto {after_rto} ack ISS+{k}");
+            assert_eq!(r.send.max, iss + 2, "{l}: SYN and FIN outstanding");
+            let _ = b.take(
+                &A_TO_B,
+                &peer(seq, wire(iss + k), F_ACK | F_ECE),
+                Syns::Taken,
+                now,
+            );
+            let after = snap(&b);
+            let want = match k {
+                2 => State::TimeWait,
+                _ => State::Closing,
+            };
+            assert_eq!(after.inc.state, want, "{l}");
+            assert_eq!(after.inc.send.una, iss + k, "{l}");
+            let (g0, g) = (r.congestion, after.inc.congestion);
+            assert_ne!(g.recovery, Recovery::Fast, "{l}");
+            assert!(g.ssthresh <= g0.ssthresh, "{l}");
+            assert!(g.cwnd >= g.mss, "{l}");
+            if after_rto {
+                assert_eq!(r.ecn.reduced_until, r.send.max, "{l}: timeout marker");
+                assert_eq!(
+                    after.inc.ecn.reduced_until, r.ecn.reduced_until,
+                    "{l}: no cut"
+                );
+                assert_eq!(g.ssthresh, g0.ssthresh, "{l}");
+                continue;
+            }
+            assert!(
+                r.ecn.reduced_until <= r.send.una && r.ecn.reduced_until < iss + 1,
+                "{l}: guard fails before the ACK"
+            );
+            assert!(after.inc.ecn.cwr_owed && !r.ecn.cwr_owed, "{l}: the cut");
+            assert_eq!(after.inc.ecn.reduced_until, iss + 1, "{l}: data end");
+            assert!(g.cwnd <= g0.cwnd, "{l}");
+            if k < 2 {
+                let _ = drain(&mut b, now);
+                let mid = snap(&b);
+                let _ = b.take(
+                    &A_TO_B,
+                    &peer(seq, wire(iss + 1), F_ACK | F_ECE),
+                    Syns::Taken,
+                    now + 1,
+                );
+                let again = snap(&b);
+                assert_eq!(
+                    again.inc.ecn.reduced_until, mid.inc.ecn.reduced_until,
+                    "{l}: one cut per window"
+                );
+                assert_eq!(
+                    again.inc.congestion.ssthresh, mid.inc.congestion.ssthresh,
+                    "{l}"
+                );
+            }
+        }
+    }
+}
+
+/// `close_go_retransmit_armed_closing`: a CLOSING or LAST-ACK row with data
+/// (or, at SND.UNA = ISS, the SYN) still outstanding after a go arrival has
+/// its retransmission timer armed (RFC 6298 5.1; the FIN is sent, so the
+/// queued-FIN arm is empty, and the clock is far from u64::MAX, so
+/// RtoProgressClock's saturated arm is not used). Arrivals: an old ACK, the
+/// same ACK (first and third duplicate, the third entering fast recovery),
+/// partial ACKs (one SMSS, SND.MAX - 1), each with and without ECN-Echo when
+/// ECN is on; a partial ACK in fast recovery; the same after a
+/// retransmission timeout; the one-SMSS row whose ECN-Echo holds the timer;
+/// and the SND.UNA = ISS row (ACK of ISS, of ISS + 1).
+#[test]
+fn closing_retransmit_armed_with_data_outstanding() {
+    use fictionet_layer_tcp::Fin;
+    let armed = |s: &Snap, l: &str| {
+        if s.inc.send.una < s.inc.send.max {
+            assert!(matches!(s.inc.send.fin, Fin::Sent(_)), "{l}: FIN sent");
+            assert_ne!(s.inc.timers.retransmit, u64::MAX, "{l}: timer armed");
+            assert!(
+                matches!(s.inc.state, State::Closing | State::LastAck),
+                "{l}"
+            );
+            true
+        } else {
+            false
+        }
+    };
+    let mut checked = 0;
+    for o in row_opts() {
+        let eces: &[u8] = if o.ecn { &[0, F_ECE] } else { &[0] };
+        for which in CLOSES {
+            for after_rto in [false, true] {
+                for &ece in eces {
+                    for variant in 0..6 {
+                        let (mut a, _, _, mut t) = closed(o, which, 8);
+                        if after_rto {
+                            t = a.rows[0].incarnation.timers.retransmit;
+                            let _ = drain(&mut a, t);
+                            t += 1;
+                        }
+                        let r = snap(&a).inc;
+                        let mss = r.congestion.mss;
+                        let l = format!(
+                            "{o:?} {which:?} after_rto {after_rto} ece {ece} variant {variant}"
+                        );
+                        match variant {
+                            0 => ack_a(&mut a, r.send.una - 1, F_ACK | ece, &[], t),
+                            1 => ack_a(&mut a, r.send.una, F_ACK | ece, &[], t),
+                            2 => {
+                                ack_a(&mut a, r.send.una, F_ACK, &[], t);
+                                ack_a(&mut a, r.send.una, F_ACK, &[], t);
+                                ack_a(&mut a, r.send.una, F_ACK | ece, &[], t);
+                            }
+                            3 => ack_a(&mut a, r.send.una + mss, F_ACK | ece, &[], t),
+                            4 => ack_a(&mut a, r.send.max - 1, F_ACK | ece, &[], t),
+                            _ => {
+                                third_duplicate(&mut a, t);
+                                let _ = drain(&mut a, t);
+                                ack_a(&mut a, r.send.una + mss, F_ACK | ece, &[], t);
+                            }
+                        }
+                        let after = snap(&a);
+                        assert!(armed(&after, &l), "{l}: data outstanding");
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        if o.ecn {
+            for advancing in [false, true] {
+                let (mut a, _, t) = closing_one_smss(o);
+                let una = a.rows[0].incarnation.send.una;
+                let ack = if advancing { una + 1 } else { una };
+                ack_a(&mut a, ack, F_ACK | F_ECE, &[], t + 1);
+                let after = snap(&a);
+                let l = format!("{o:?} one SMSS advancing {advancing}");
+                assert!(after.inc.ecn.timer_hold, "{l}: held");
+                assert!(armed(&after, &l), "{l}");
+                checked += 1;
+            }
+        }
+    }
+    for ecn in [false, true] {
+        for after_rto in [false, true] {
+            for k in 0..2u64 {
+                let (mut b, iss, seq, now) = closing_at_iss(ecn, after_rto);
+                let flags = if ecn { F_ACK | F_ECE } else { F_ACK };
+                let _ = b.take(&A_TO_B, &peer(seq, wire(iss + k), flags), Syns::Taken, now);
+                let after = snap(&b);
+                let l = format!("ISS row ecn {ecn} after_rto {after_rto} ack ISS+{k}");
+                assert!(armed(&after, &l), "{l}");
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 16 * 2 * 2 * 6 + 8 * 2 * 2 * 6 + 8 * 2 + 8);
 }
