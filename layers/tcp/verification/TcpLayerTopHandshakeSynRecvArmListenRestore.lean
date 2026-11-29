@@ -236,7 +236,7 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       · rw [← hxt, hx_t]
         exact atClose e closed t time
     · intro recoverable
-      rw [← hxt, hx_t] at onRestore
+      rw [← hxt, hx_t] at onRestore recoverable
       simpa only [List.append_assoc, ← hxt, hx_t] using onClose (onRestore recoverable)
 
 /-- The taken step supplies the public arrival obligation. -/
