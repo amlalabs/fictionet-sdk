@@ -423,7 +423,7 @@ theorem go_slice_unack {B E : Type}
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
-  obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stageFin⟩ := hkeep
+  obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stageFin, _⟩ := hkeep
   have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
     change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
     rw [h5recv, stageFin]

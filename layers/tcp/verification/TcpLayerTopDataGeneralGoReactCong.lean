@@ -1543,7 +1543,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         have hlt : self2.send.una.val < self2.send.max.val := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hd; exact hd.1.2
         obtain ⟨cm, rs, cg', ka, ecn', sc, cb, hrun, hwf3, -, -, -, -, -, -, -, -, -, -, -,
-            hfirst, -, -⟩ :=
+            hfirst, -, -, -⟩ :=
           TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window
             _ newSack s2cms s2runs (by rw [huna]; exact hfloor) hlt (by rw [hmax]; exact hceil) s2wf
         rw [hrun] at h3

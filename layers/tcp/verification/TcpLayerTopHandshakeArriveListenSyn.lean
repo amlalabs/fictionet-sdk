@@ -1265,6 +1265,10 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         show _ ↔ rx.seg.hasSackPermitted = true
         rw [hrx_seg, ← hsp_oc]
         cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
+      repair_sack_sync := fun _ =>
+        (accept_syn_retrans_and_repair _ _ _ _ (bufLaw laws) { row with now := eff } row'
+          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+          sg ends eff hlis hacc).2.2
       live_sync := fun _ =>
         ⟨by
           rw [hlog', hreop_f']
@@ -3459,6 +3463,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       syn_recv_listen_carried := ?_
       agreed_scaling_sync := ?_
       agreed_sack_sync := ?_
+      repair_sack_sync := fun four => (noTuple four).elim
       live_sync := ?_
       state_sync := ?_
       fin_called_iff := ?_
