@@ -1075,6 +1075,9 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
   have hD : ∀ r, output.Conn.data_mss iR iM eR eM
       { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } =
       output.Conn.data_mss iR iM eR eM row := fun _ => rfl
+  have hP : ∀ r st t, output.Conn.plan_again iR iM eR eM
+      { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } st t =
+      output.Conn.plan_again iR iM eR eM row st t := fun _ _ _ => rfl
   obtain ⟨u0, hu0, hu0v⟩ := unsent_total iR iM eR eM row
   obtain ⟨d0, hd0, _⟩ := data_mss_total iR iM eR eM row
   cases hrec : row.incarnation.congestion.recovery <;> simp only [bind_ok, uncurry_apply_pair]
@@ -1085,7 +1088,8 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
       have hand := (Bool.and_eq_true _ _).mp hc
       have hu_gt : u0 > 0#u64 := of_decide_eq_true ((Bool.and_eq_true _ _).mp hand.1).2
       have hupos : 0 < u0.val := hu_gt
-      refine ⟨_, by first | rfl | simp only [lift, bind_ok], fun plan same => ?_⟩
+      refine ⟨some { seq := row.incarnation.send.una, text := 1#u64, flags := arrive.ACK ||| arrive.PSH },
+        by simp only [lift, bind_ok], fun plan same => ?_⟩
       obtain rfl := Option.some.inj same
       have hlen : u0.val ≤ row.send_buffer.len.val := by omega
       show (1#u64 : U64).val ≤ row.send_buffer.len.val
@@ -1129,15 +1133,14 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
     obtain ⟨st, av, hsa, hsum, avBound⟩ := hsa
     rw [hsa, bind_ok]; simp only [uncurry_apply_pair]
     obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) st
-    obtain ⟨dm, hdm, _⟩ := data_mss_total iR iM eR eM row
-    obtain ⟨txt, htxt, htxtv⟩ := min64_exists av dm
+    obtain ⟨txt, htxt, htxtv⟩ := min64_exists av d0
     obtain ⟨txt', htxt', htxtv'⟩ := min64_exists txt room
     simp only [lift, bind_ok]
-    rw [hroom, bind_ok, hdm, bind_ok, htxt, bind_ok, htxt', bind_ok]
+    rw [hroom, bind_ok, htxt, bind_ok, htxt', bind_ok]
     have hlim := limit_val
     have hu64 := u64_max_val
     obtain ⟨p, hp, textEq⟩ := plan_again_total_with_text iR iM eR eM row st txt' (by omega)
-    rw [hp, bind_ok]
+    rw [hP, hp, bind_ok]
     split
     · exact ⟨none, rfl, fun plan impossible => by cases impossible⟩
     · exact ⟨some p, rfl, fun plan same => by

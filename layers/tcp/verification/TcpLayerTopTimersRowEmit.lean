@@ -1998,7 +1998,7 @@ private theorem sent_finish_syn_fin_cold {B E : Type}
   exact sent_finish_after_cold bR bM eR eM c self6 now idle tc1 hp6
 
 private theorem sent_close_arm {B E : Type}
-    (c self5 s7 : conn.Conn B E) (pl : output.Plan) (end1 now rto pers0 : U64) (tc2 b2 : Bool)
+    (c self5 s7 : conn.Conn B E) (pl : output.Plan) (end1 now rto pers0 : U64) (tc2 : Bool)
     (hcms7 : pl.text = 0#u64 → ColdMaskSound s7) :
     ∃ (i49 : U64) (rl2 : conn.RetransLimits) (es2 : conn.EcnState) (b14 : Bool),
       (if (end1 != pl.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
@@ -2401,17 +2401,6 @@ theorem sent_total_and_core {B E : Type}
     · exact ⟨_, idle, rfl, hp4.trans (by sent_core_rfl), hcms4, hmss4⟩
   obtain ⟨self5, tc0, hs5, hp5, hcms5, _⟩ := hs5_ex
   apply exists_bind_step hs5 rfl; simp only [uncurry_apply_pair]
-  -- the recovery read (N14's fast-retransmit guard): the same recovery back, and whether it is Fast
-  have hrb : ∃ (r : congestion.Recovery) (b2 : Bool),
-      (match self5.incarnation.congestion.recovery with
-        | congestion.Recovery.None => ok (congestion.Recovery.None, false)
-        | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
-        | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)) = ok (r, b2) ∧
-      r = self5.incarnation.congestion.recovery := by
-    cases self5.incarnation.congestion.recovery <;> exact ⟨_, _, rfl, rfl⟩
-  obtain ⟨r1, b2, hrb_eq, hr1⟩ := hrb
-  apply exists_bind_step hrb_eq rfl; simp only [uncurry_apply_pair]
-  subst hr1
   -- Step 6: tuple block + `sent_finish_syn_fin_cold`, zero `simp` on 57-tuples!
   split
   · obtain ⟨rto, hrto, _⟩ := TcpLayerTopHandshakeConnSpecs.rto_ms_spec bR bM eR eM self5
@@ -2451,7 +2440,7 @@ theorem sent_total_and_core {B E : Type}
       let s6_ls : conn.Conn B E := { self6 with incarnation := { self6.incarnation with last_send := now } }
       have hp6_ls : SentCorePreserved c s6_ls := hp6_t.trans (by sent_core_rfl)
       obtain ⟨i49', rl2, es2, b14', harm_eq, hes_en, held, hrl_neg, hcms_arm⟩ :=
-        sent_close_arm c self5 s6_ls b.plan end1 now rto pers0 b14 b2 (fun h0 => (hnot_zero h0).elim)
+        sent_close_arm c self5 s6_ls b.plan end1 now rto pers0 b14 (fun h0 => (hnot_zero h0).elim)
       apply exists_bind_bind_step harm_eq rfl
       apply exists_bind_ok_step rfl
       exact sent_finish_syn_fin_cold bR bM eR eM c
@@ -2466,7 +2455,7 @@ theorem sent_total_and_core {B E : Type}
     · -- `¬ (b.plan.text > 0#u64)`
       apply exists_bind_bind_ok_step rfl
       obtain ⟨i49', rl2, es2, b14', harm_eq, hes_en, held, hrl_neg, hcms_arm⟩ :=
-        sent_close_arm c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0 b2 (fun _ => hcms5)
+        sent_close_arm c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0 (fun _ => hcms5)
       apply exists_bind_bind_step harm_eq rfl
       apply exists_bind_ok_step rfl
       exact sent_finish_syn_fin_cold bR bM eR eM c

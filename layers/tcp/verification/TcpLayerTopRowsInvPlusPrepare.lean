@@ -9888,7 +9888,7 @@ private theorem sent_finish_syn_fin_cold_plus {B E : Type}
   exact sent_finish_after_cold_plus bR bM eR eM c self6 c1 now idle tc1 hs6_p.1 hs6_p.2.1 hs6_p.2.2 ht
 
 private theorem sent_close_arm_cms {B E : Type}
-    (c self5 s7 : conn.Conn B E) (pl : output.Plan) (end1 now rto pers0 : U64) (tc2 b2 : Bool)
+    (c self5 s7 : conn.Conn B E) (pl : output.Plan) (end1 now rto pers0 : U64) (tc2 : Bool)
     (hcms7 : pl.text = 0#u64 → ColdMaskSound s7) :
     ∃ (i49 : U64) (rl2 : conn.RetransLimits) (es2 : conn.EcnState) (b14 : Bool),
       (if (end1 != pl.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
@@ -10157,12 +10157,6 @@ theorem sent_preserves_path_and_cmss {B E : Type}
         exact hs4_p
     · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs5)
       exact hs4_p
-  -- the recovery read (N14's fast-retransmit guard) returns the same recovery
-  obtain ⟨⟨r1p, b2p⟩, hrbp, hsent⟩ := bind_ok_inv hsent; simp only [uncurry_apply_pair] at hsent
-  have hr1p : r1p = self5.incarnation.congestion.recovery := by
-    cases hr : self5.incarnation.congestion.recovery <;> rw [hr] at hrbp <;>
-      exact (Prod.mk.inj (ok_inj hrbp)).1.symm
-  subst hr1p
   -- Step 6: step through the 57-field tuple block with `step_bind*_ok` (zero `simp` on 57-tuples!).
   split at hsent
   · obtain ⟨rto, hrto, _⟩ := TcpLayerTopHandshakeConnSpecs.rto_ms_spec bR bM eR eM self5
@@ -10205,7 +10199,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
       have hsent := step_bind2_ok rfl rfl hsent
       let s6_ls : conn.Conn B E := { self6 with incarnation := { self6.incarnation with last_send := now } }
       obtain ⟨i49', rl2, es2, b14', harm_eq, hcms_arm⟩ :=
-        sent_close_arm_cms c self5 s6_ls b.plan end1 now rto pers0 b14 b2p (fun h0 => (hnot_zero h0).elim)
+        sent_close_arm_cms c self5 s6_ls b.plan end1 now rto pers0 b14 (fun h0 => (hnot_zero h0).elim)
       have hsent := step_bind2_ok harm_eq rfl hsent
       have hsent := step_bind_ok rfl rfl hsent
       exact sent_finish_syn_fin_cold_plus bR bM eR eM c
@@ -10218,7 +10212,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
         hs6_p.1 hs6_p.2.1 hs6_p.2.2 hcms_arm hsent
     · have hsent := step_bind2_ok rfl rfl hsent
       obtain ⟨i49', rl2, es2, b14', harm_eq, hcms_arm⟩ :=
-        sent_close_arm_cms c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0 b2p
+        sent_close_arm_cms c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0
           (fun _ => hs5_p.2.2.2)
       have hsent := step_bind2_ok harm_eq rfl hsent
       have hsent := step_bind_ok rfl rfl hsent
