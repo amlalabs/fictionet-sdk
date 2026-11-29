@@ -26,8 +26,8 @@ use std::sync::OnceLock;
 
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
-    Algorithm, Bound, Ecn, Ends, FAR, Fin, Incarnation, KeepAlive, Recovery, Sack, Stamps, State,
-    Syns, lift_seq, wire,
+    Algorithm, Bound, CYCLE, Ecn, Ends, FAR, Fin, Incarnation, KeepAlive, Recovery, Sack, Stamps,
+    State, Syns, lift_seq, wire,
 };
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 use witness_common::*;
@@ -1790,10 +1790,13 @@ fn syn_sent_before_its_syn_left_takes_the_peer_syn() {
         assert!(r.send.iss < r.send.max, "the SYN,ACK is sent");
         assert_eq!(r.send.una, r.send.iss);
         assert_eq!(r.send.wl1, r.recv.irs, "ecn {ecn}: wl1 = IRS");
+        // The peer SYN arrived in SYN-SENT (active open): the initial WL2 is
+        // that SYN's SEG.ACK field, lifted (TcpProtoSpec.initialWl2).
+        let syn_ack_field = CYCLE + u64::from(ack_of(&from_b[0]));
         assert_eq!(
-            r.send.wl2, r.send.iss,
-            "ecn {ecn}: wl2 = ISS while the spec window is none (wl2 {} ISS {})",
-            r.send.wl2, r.send.iss
+            r.send.wl2, syn_ack_field,
+            "ecn {ecn}: wl2 = CYCLE + the SYN's ACK field while the spec window is none (wl2 {} want {})",
+            r.send.wl2, syn_ack_field
         );
     }
 }

@@ -550,8 +550,23 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hopened : row1.opened = row.opened := by
+    rw [hrow1, hready]
+    change rowI.opened = row.opened
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hftw : row1.reopen.from_tw = row.reopen.from_tw := by
+    rw [hrow1, hready]
+    change rowI.reopen.from_tw = row.reopen.from_tw
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
-    rowRecords_of_append_finAckOwed (es := [release]) (dropped := by rw [hsacked]) hold hstate hsend hcong hretrans
+    rowRecords_of_append_finAckOwed (es := [release]) (dropped := by rw [hsacked])
+      (isnDue := fun o => TcpLayerTopRowReads.isnDuePassive_of_same o hstate (by rw [hsend])
+        (by rw [hsend]) hisn hopened hftw)
+      hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa (by rw [protoEq]; rfl)
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old hstate

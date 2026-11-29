@@ -1479,6 +1479,8 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
     (hNoRed : lastReductionOffset inc.agreed (entries inc.log) = none)
     (hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
+    (hPassive : row.state = .SynReceived →
+      row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -1558,7 +1560,21 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
   case snd_sync =>
     intro _ hlt; exact (Nat.lt_irrefl _ hlt).elim
   case unsent_syn_no_syns =>
-    intro hft _; exact hm.unsent_syn_no_syns hft (congrArg UScalar.val hMaxIss)
+    -- The seat sets SND.WL2 = ISS = start; the peer's SYN, if any, is passive
+    -- (`IsnDuePassive`; none in SYN-SENT), so its initial WL2 is the new ISS.
+    intro hft _
+    obtain ⟨h1, h2, h3⟩ := hm.unsent_syn_no_syns hft (congrArg UScalar.val hMaxIss)
+    refine ⟨h1, h2, fun p hp hw => ?_⟩
+    obtain ⟨w1, _, w3⟩ := h3 p hp hw
+    have hact : p.d.activeOpen = false := by
+      rcases hState with hs | hs
+      · rw [TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hs hm] at hp; cases hp
+      · have hpo := (hm.syn_recv_passive hs).2 (hPassive hs)
+        unfold passiveOpen at hpo
+        rw [hp] at hpo
+        simpa using hpo
+    refine ⟨w1, ?_, w3⟩
+    simp [initialWl2, hact]
   case ts_sync =>
     intro hft hst
     obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := hm.ts_sync hft hst
@@ -1765,6 +1781,8 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hReopen : row.reopen.from_tw = true →
       lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
         (UInt32.ofNat start.val) = true)
+    (hPassive : row.state = .SynReceived →
+      row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -1793,7 +1811,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc hmem
     rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
     exact rmi_seat_syn_iss ha.2.2 trace.1 trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
-      hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hEq
+      hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
   have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
     obtain ⟨_, _, _, _, _, _, hS, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf

@@ -1401,7 +1401,7 @@ theorem accept_syn_full_spec {B E : Type}
       c'.recv.edge.val ≤ c'.recv.next.val + 65535 ∧
       c'.send_cold = conn.SendCold.EMPTY ∧
       c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
-      c'.send.wl2 = c'.send.iss := by
+      c'.send.wl2 = c'.send.iss ∧ c'.opened = c.opened := by
   unfold user.Conn.accept_syn
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
@@ -1416,7 +1416,7 @@ theorem accept_syn_full_spec {B E : Type}
   rw [hi4, bind_ok]
   obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
   rw [hml, bind_ok]
-  obtain ⟨s1, hs1, -, h1_gen, h1_ends, h1_bnd, -, -, h1_now, h1_owes, h1_txb, h1_txm,
+  obtain ⟨s1, hs1, -, h1_gen, h1_ends, h1_bnd, h1_op, -, h1_now, h1_owes, h1_txb, h1_txm,
       h1_ack, h1_isn, h1_rst, h1_rep, h1_iss, h1_una, h1_nxt, h1_max, -, -,
       h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
       h1_sr, h1_sl, h1_shle, -, -, -, -, -, -, h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ :=
@@ -1436,7 +1436,7 @@ theorem accept_syn_full_spec {B E : Type}
   rw [hi7, bind_ok]
   obtain ⟨i8, hi8, hi8v⟩ := ok_of_spec (UScalar.add_spec (x := i7) (y := 1#u64) (by scalar_tac))
   rw [hi8, bind_ok]
-  obtain ⟨s2, ⟨hs2, -, h2_gen, h2_ends, h2_bnd, -, -, h2_now, h2_owes, h2_txb, h2_txm,
+  obtain ⟨s2, ⟨hs2, -, h2_gen, h2_ends, h2_bnd, h2_op, -, h2_now, h2_owes, h2_txb, h2_txm,
       h2_ack, h2_isn, h2_rst, h2_snd, h2_rcv, h2_sck, h2_tm, h2_rep, -, h2_smss, -,
       h2_ss, h2_rs, -, -, -, h2_cd, h2_send_buffer, h2_recv_buffer, h2_early⟩, h2_cold, -⟩ :=
     agree_full_spec bR bM eR eM
@@ -1515,7 +1515,8 @@ theorem accept_syn_full_spec {B E : Type}
     (cold_mask_val_and_eq hcd3).trans (h2_cd.trans h1_cd)⟩, hed_le, h2_cold.trans h1_cold,
     hi9, rfl, by
       show s2.send.wl2 = s2.send.iss
-      rw [h2_snd, h1_iss]; exact start_sending_send_wl2 bR bM eR eM lw _ s1 hs1⟩
+      rw [h2_snd, h1_iss]; exact start_sending_send_wl2 bR bM eR eM lw _ s1 hs1,
+    h2_op.trans h1_op⟩
 
 theorem accept_syn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1583,12 +1584,30 @@ theorem accept_syn_send_sync {B E : Type}
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
     c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
       c'.send.wl2 = c'.send.iss := by
-  obtain ⟨actual, ⟨selected, -⟩, -, -, facts⟩ := accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
+  obtain ⟨actual, ⟨selected, -⟩, -, -, f1, f2, f3, -⟩ :=
+    accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
   rw [run] at selected
   obtain rfl := Result.ok_injective selected
-  exact facts
+  exact ⟨f1, f2, f3⟩
+
+/-- `accept_syn` keeps how the row was opened (the LISTEN row's passive OPEN). -/
+theorem accept_syn_opened {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
+    c'.opened = c.opened := by
+  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, hop⟩ :=
+    accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact hop
 
 #print axioms accept_syn_full_spec
+#print axioms accept_syn_opened
 #print axioms agree_full_spec
 
 end TcpLayerTopHandshakeConnOps
