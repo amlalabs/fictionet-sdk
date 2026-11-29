@@ -495,26 +495,27 @@ def advRest (nm t : Nat) (optRtt optUrg : Option Nat) (optCong : Option Congesti
      | some n => [.queueReport nm t (.urgent n)]) ++
     (tailEs t optCong emitCwndRed rs).map (reactCall nm)
 
-/-- The burst of an advancing arrival and its reactions: burst entries. -/
-theorem burstEs_burstEntry (t : Nat) (optRtt optUrg : Option Nat)
+/-- The burst of an advancing arrival after its segment, and its reactions:
+reaction entries. -/
+theorem burstEs_reactEntry (t : Nat) (optRtt optUrg : Option Nat)
     (optCong : Option CongestionVars) (emitCwndRed : Bool) {rs : List (Entry Msg)}
     (h : ∀ e ∈ rs, Reaction e) :
     ∀ e ∈ burstEs t optRtt optUrg optCong emitCwndRed ++ rs,
-      TcpLayerTopDataGeneralGoLog.BurstEntry e := by
+      TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
   intro e he
   simp only [burstEs, List.mem_append] at he
   rcases he with (((he | he) | he) | he) | he
   · cases optRtt with
     | none => simp [optEntry] at he
-    | some r => exact Or.inr (Or.inl ⟨t, r, List.mem_singleton.mp he⟩)
-  · exact TcpLayerTopDataGeneralGo.burstEntry_optUrgent optUrg t e he
+    | some r => exact Or.inl ⟨t, r, List.mem_singleton.mp he⟩
+  · exact TcpLayerTopDataGeneralGo.reactEntry_optUrgent optUrg t e he
   · cases optCong with
     | none => simp [optEntry] at he
-    | some cg => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨t, cg, List.mem_singleton.mp he⟩)))
+    | some cg => exact Or.inr (Or.inr (Or.inl ⟨t, cg, List.mem_singleton.mp he⟩))
   · cases emitCwndRed with
     | false => simp [optCwnd] at he
-    | true => exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨t, List.mem_singleton.mp he⟩))))
-  · exact reaction_burstEntry (h e he)
+    | true => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨t, List.mem_singleton.mp he⟩)))
+  · exact reaction_ackObs (h e he)
 
 theorem burstEs_append (t : Nat) (optRtt optUrg : Option Nat) (optCong : Option CongestionVars)
     (emitCwndRed : Bool) (rs : List (Entry Msg)) :
@@ -1121,7 +1122,7 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       advice := adv
       ok := hok
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
-        (burstEs_burstEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1) }
+        (burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1) }
   · intro e he
     rcases hrestMem e he with ⟨en, hen, ht, rfl⟩ | ⟨n, -, rfl⟩
     · exact reactCall_internal hen ht
@@ -1408,7 +1409,7 @@ theorem go_adv_no_urgent_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     advice := native.advice
     ok := ok
     burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
-      fun e he => reaction_burstEntry (reacts e he).1 }
+      fun e he => reaction_ackObs (reacts e he).1 }
   · intro e member
     rw [restEntries] at member
     obtain ⟨entry, seen, rfl⟩ := List.mem_map.mp member
