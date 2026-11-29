@@ -430,7 +430,7 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
         · rename_i hc
           have hbt : b1 = true := by
             simp only [Bool.and_eq_true] at hc
-            exact hc.1.1.1
+            exact hc.1.1.1.2
           obtain ⟨i, hi, h⟩ := bind_ok_inv h
           have f0 := fits_zero hi hw hun
           obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
@@ -476,7 +476,7 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
       · rename_i hc
         have hbt : b1 = true := by
           simp only [Bool.and_eq_true] at hc
-          exact hc.1.1.1
+          exact hc.1.1.1.2
         obtain ⟨i, hi, h⟩ := bind_ok_inv h
         have f0 := fits_zero hi hw hun
         obtain ⟨fits, hfits, h⟩ := bind_ok_inv h

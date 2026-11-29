@@ -4082,7 +4082,7 @@ private theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes
 
 private theorem arrive_text_tsKeep {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
-    c'.state = .TimeWait ∨ tsKeep c' = tsKeep c := by
+    (c'.state = .TimeWait ∨ c'.state = .Closed) ∨ tsKeep c' = tsKeep c := by
   unfold arrive.Conn.arrive_text at h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -4131,8 +4131,14 @@ private theorem arrive_text_tsKeep {c c' : conn.Conn B E} {seg : arrive.Seg} {by
     split at h
     · rename_i restoring
       simp only [Bool.and_eq_true] at restoring
-      exact Or.inl (TcpLayerArrive.restore_time_wait_state iR iM eR eM
-        { c3 with incarnation.state := state } c' restoring.2 h)
+      obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp restoring.2
+      have restored := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM
+        { c3 with incarnation.state := state } c' c3.now saved selected h
+      left
+      change c'.incarnation.state = .TimeWait ∨ c'.incarnation.state = .Closed
+      rw [restored]
+      unfold TcpLayerTier1.restoredTimeWaitState
+      split <;> simp
     · right
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
@@ -4176,12 +4182,13 @@ private theorem arrive_text_tsKeep {c c' : conn.Conn B E} {seg : arrive.Seg} {by
   · right; rw [← ok_inj h]; exact h3.trans (h2.trans h1)
 
 /-- `arrive_text` keeps the Timestamps receive state (when TS.Recent was
-recorded, TS.Recent and Last.ACK.sent) unless it ends in TIME-WAIT: only the
-restore of a saved TIME-WAIT incarnation in `reset` writes them, and that
-restore leaves the row in TIME-WAIT. -/
+recorded, TS.Recent and Last.ACK.sent) on a row that remains open.
+A reset of a reopened connection restores the saved timestamps and leaves
+the row in TIME-WAIT or closes it if the saved deadline expired. -/
 theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
-    c'.state = .TimeWait ∨ (c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
+    (c'.state = .TimeWait ∨ c'.state = .Closed) ∨
+      (c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
       c'.ts_recent = c.ts_recent ∧ c'.last_ack_sent = c.last_ack_sent) := by
   rcases arrive_text_tsKeep iR iM eR eM h with h' | h'
   · exact Or.inl h'
@@ -4869,7 +4876,8 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
   have h6st : c6.state = .Established := by rw [heq]; exact h5st
   have h6at : c6.recv_cold.ts_recent_at = c5.recv_cold.ts_recent_at := by
-    rcases arrive_text_ts_at iR iM eR eM hc6 with h | h
+    rcases arrive_text_ts_at iR iM eR eM hc6 with (h | h) | h
+    · rw [h6st] at h; cases h
     · rw [h6st] at h; cases h
     · exact h.1
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
@@ -5850,6 +5858,7 @@ theorem reset_closed_of_ne {c d : conn.Conn B E} (hst : c.state ≠ .SynReceived
   have e := TcpLayerArrive.reset_state iR iM eR eM c d h
   change d.incarnation.state = .Closed
   rw [e]
+  unfold TcpLayerArrive.resetStateAfter
   split
   · exfalso; apply hst'; assumption
   · exfalso; apply hst'; assumption

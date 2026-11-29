@@ -403,7 +403,8 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
         else do
           let b1 ← seq.reached c.incarnation.timers.persist c.now
-          if ((b1 && (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64) then do
+          if ((((c.incarnation.send.window = 0#u64) && b1) && (u > 0#u64)) &&
+              (mss > 0#u64)) && (ts_room > 0#u64) then do
             let i2 ← output.Conn.fits bR bM eR eM c u mss
             let fits ← seq.min64 i2 ts_room
             let i3 ← lift (arrive.ACK ||| arrive.PSH)
@@ -5481,7 +5482,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
             rw [← hcore.send_buffer_eq]; exact hbuf0)
           exact Or.inl (hready_of_owes how (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0_0))
         · rcases hpersist_or_sat (Nat.pos_of_ne_zero hbuf0) hun' with h1 | h2
-          · exact Or.inr (Or.inr (Or.inl h1))
+          · exact Or.inr (Or.inr (Or.inl (Or.inl h1)))
           · exact Or.inr (Or.inr (Or.inr h2))
     · exact Or.inr (Or.inr (Or.inr (by dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat)))
   · -- `fin_queued_ready`
@@ -5519,7 +5520,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       have heq := congrArg UScalar.val hum'
       omega)
     rcases hpersist_or_sat hbuf' hun' with h1 | h2
-    · exact Or.inr (Or.inl h1)
+    · exact Or.inr (Or.inl (Or.inl h1))
     · exact Or.inr (Or.inr h2)
 
 /-- Combined `post_slot` discharge (`ChangedRows ∧ ChangedNotBefore ∧ ChangedDue`) across `Layer.emit`. -/
