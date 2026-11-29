@@ -1706,7 +1706,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       { row with
         incarnation.cold_mask := mask,
         incarnation.timers := { row.timers with retransmit := seq.FAR },
-        incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn row }
+        incarnation.ecn := TcpLayerTier1.releasedEcn row }
       (extendLast inc (.entry (.timerExpired now.val))) := by
   set inc' := extendLast inc (.entry (.timerExpired now.val)) with hinc'_def
   have htr' : entries inc'.log = entries inc.log ++ [.timerExpired now.val] := by

@@ -536,7 +536,7 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
           obtain ⟨mask, hm, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
             ({ X with
               incarnation.timers.retransmit := seq.FAR,
-              incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn X } : conn.Conn B E)
+              incarnation.ecn := TcpLayerTier1.releasedEcn X } : conn.Conn B E)
           obtain rfl := TcpLayerArrive.ok_inj (hm.symm.trans h3)
           exact ⟨owesX, nowX, not_reached_of_far rfl, hut0, hfar0, kaX⟩
         | Deferred =>
@@ -546,7 +546,7 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
           split at h3
           · obtain ⟨o, n, r, u, f, k⟩ := rto_settles_open bR bM eR eM
               ({ X with
-                incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn X,
+                incarnation.ecn := TcpLayerTier1.releasedEcn X,
                 incarnation.timers.retransmit := deadline,
                 incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX hns hcl h3 kept2
             exact ⟨o.trans owesX, n.trans nowX, r, u hut0, fun h => hfar0 (f h), k kaX⟩

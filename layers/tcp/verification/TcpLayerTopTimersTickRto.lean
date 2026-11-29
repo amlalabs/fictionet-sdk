@@ -9,6 +9,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
+open TcpLayerTier1 (releasedEcn)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 open TcpLayerTopTimersTickRow
 
@@ -33,10 +34,6 @@ private theorem tick_bind_exists {α β : Type _} {m : Result α} {f : α → Re
 
 private local instance : DecidableEq conn.State := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
-
-/-- The retransmission deadline ends ECN pacing and records the current data end. -/
-def releasedEcn {B E : Type} (row : conn.Conn B E) : conn.EcnState :=
-  { row.ecn with timer_hold := false, reduced_until := TcpLayerTier1.eceDataEnd row.send }
 
 /-- The idle hold releases the ECN wait, using a retained first handoff to
 restore the ordinary deadline before checking whether its retry is due. -/
