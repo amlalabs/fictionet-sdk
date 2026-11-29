@@ -1737,7 +1737,7 @@ private theorem tick_deferred_heldExpiry_shape_exact
     rw [hdead]; exact hdue
   rw [ite_eq_left hreached, hrelRun] at hrelStep
   unfold TcpLayerTopTimersTickRto.deferredReleaseEcn at hrelStep hrefRun
-  rw [if_pos hreached] at hrelStep hrefRun
+  rw [ite_eq_left hreached] at hrelStep hrefRun
   obtain ⟨maskSpec, hrefSpec, hbitSpec⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2334,7 +2334,7 @@ private theorem rmi_listenOf_ready
       cases part <;>
         first
         | exact False.elim (hnot (by decide))
-        | simp only [Part.Same, listenOf, listenRow, clearLimitedTransmit,
+        | simp only [Part.Same, listenOf, listenRow, clearLimitedTransmit, TcpLayerTier1.releasedEcn,
             TcpLayerUser.connSynTimestampOffer, and_self, le_refl]
     frame_rest
     case ecn_sync => exact fun h => False.elim h
@@ -4523,7 +4523,7 @@ private theorem deferred_backoff_branch
         have hth : row.ecn.timer_hold = false := by
           have := hready.timer_hold_false; rw [hrI] at this; exact this
         cases he : row.ecn; simp only [he] at hth ⊢; simp [hth]
-      · rw [hrI]
+      · simp [hrI, TcpLayerTier1.releasedEcn]
     have hmarkedSc : marked.send_cold = { ready.send_cold with
         limited_sent := marked.send_cold.limited_sent,
         limited_credit := marked.send_cold.limited_credit } := by
