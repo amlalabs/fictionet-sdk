@@ -1578,7 +1578,7 @@ theorem output_tick_open_spec {B E : Type}
                         rw [hends2, htxb2, htxm2]; exact h }
                   exact Or.inr ⟨hwf2, by rw [hdef2, hc1eq], fun h => by rw [hack2, hc1eq]; exact h⟩
             · -- The hold release restores a retained deadline and runs the ordinary retry when due.
-              simp only [hhold, ↓reduceIte]
+              simp only [hhold, ↓reduceIte, TcpLayerTier1.eceDataEnd_read, bind_ok]
               refine take_bind_cont (P := fun _ : conn.FirstHandoff × Bool => True) ?_ ?_
               · cases c1.incarnation.retrans.first_handoff <;> exact ⟨_, rfl, trivial⟩
               rintro ⟨fh, pending⟩ -
@@ -1587,7 +1587,8 @@ theorem output_tick_open_spec {B E : Type}
                 · obtain ⟨r, hr, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM
                     ({ c1 with
                       incarnation.retrans.first_handoff := fh,
-                      incarnation.ecn.timer_hold := false } : conn.Conn B E)
+                      incarnation.ecn := { c1.ecn with
+                        timer_hold := false, reduced_until := TcpLayerTier1.eceDataEnd c1.send } } : conn.Conn B E)
                   exact ⟨_, by rw [hr, bind_ok]⟩
                 · exact ⟨_, rfl⟩
               intro deadline
@@ -1595,7 +1596,8 @@ theorem output_tick_open_spec {B E : Type}
                 ({ c1 with
                   incarnation.timers.retransmit := deadline,
                   incarnation.retrans.first_handoff := fh,
-                  incarnation.ecn.timer_hold := false } : conn.Conn B E)
+                  incarnation.ecn := { c1.ecn with
+                        timer_hold := false, reduced_until := TcpLayerTier1.eceDataEnd c1.send } } : conn.Conn B E)
               refine take_bind_cont (P := fun r => r = c2) ⟨c2, hc2, rfl⟩ ?_
               intro r2 hr2
               rw [hr2]
