@@ -2893,11 +2893,12 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
           TcpLayerTopInv.QueuedTimerArmed, hframe.owes, hframe.cold_mask, hframe.send,
           hframe.timers, hframe.rtt, hframe.ecn] using
           hold.fin_queued_progress inc ha_old (by rw [← hframe.send]; exact hfin)
-      fin_queued_ready := fun inc0 ha hfin huna hlen => by
+      fin_queued_ready := fun inc0 ha hfin huna hlen hfree => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask] using
           hold.fin_queued_ready inc ha_old (by rw [← hframe.send]; exact hfin)
             (by rw [← hframe.send]; exact huna) (by rw [← hframe.send_buffer]; exact hlen)
+            (by rw [hframe.eq] at hfree; exact hfree)
       unsent_progress := fun inc0 ha hft hns hlen huna => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,

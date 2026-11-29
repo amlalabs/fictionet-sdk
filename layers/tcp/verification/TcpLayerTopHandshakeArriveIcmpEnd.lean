@@ -4480,7 +4480,7 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
       unacked_retransmit_armed := fun _ outstanding => ?_
       zwp_armed := fun window _ read hasData => ?_
       fin_queued_progress := fun _ queued => ?_
-      fin_queued_ready := fun _ queued matched hasData => ?_
+      fin_queued_ready := fun _ queued matched hasData free => ?_
       unsent_progress := fun _ four notSyn hasData matched => ?_
       pending_reset_tracked := fun pending => ?_ }
   · rw [repliesRead] at pending
@@ -4546,8 +4546,8 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     · exact Or.inr (Or.inr (Or.inl (by rw [rowShape]; exact timer)))
     · exact Or.inr (Or.inr (Or.inr (clockFloor saturated)))
   · apply readyAfter
-    rw [rowShape] at queued matched hasData
-    exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
+    rw [rowShape] at queued matched hasData free
+    exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData free
   · rw [rowShape] at four notSyn hasData matched
     rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
       ready | timer | saturated

@@ -5285,7 +5285,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       unacked_retransmit_armed := fun _ hlt' => ?_
       zwp_armed := fun b _ hpw hbuf => ?_
       fin_queued_progress := fun _ hfq' => ?_
-      fin_queued_ready := fun _ hfq' hum' hbuf0' => ?_
+      fin_queued_ready := fun _ hfq' hum' hbuf0' hfree' => ?_
       unsent_progress := fun _ _ _ hbuf' hum' => ?_
       pending_reset_tracked := fun hres => by
         exfalso; exact hres (hcore.reset_eq.trans (hRows.live_no_reset at_ row hslot hnc)) }
@@ -5536,7 +5536,9 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
             omega)
           have hbuf0_0 : row.send_buffer.len = 0#usize := UScalar.eq_of_val_eq (by
             rw [← hcore.send_buffer_eq]; exact hbuf0)
-          exact Or.inl (hready_of_owes how (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0_0))
+          cases hheld : row.ecn.timer_hold
+          · exact Or.inl (hready_of_owes how (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0_0 hheld))
+          · exact Or.inr (Or.inr (Or.inl (Or.inr (hpost.ecn_hold_kept.trans hheld))))
         · rcases hpersist_or_sat (Nat.pos_of_ne_zero hbuf0) hum'.symm with h1 | h2
           · exact Or.inr (Or.inr (Or.inl (Or.inl h1)))
           · exact Or.inr (Or.inr (Or.inr h2))
@@ -5559,7 +5561,8 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       omega)
     have hbuf0 : row.send_buffer.len = 0#usize := by
       rw [← hcore.send_buffer_eq]; exact hbuf0'
-    exact hready_of_owes how (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0)
+    exact hready_of_owes how (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0
+      (hpost.ecn_hold_kept.symm.trans hfree'))
   · -- `unsent_progress`
     rcases hpersist_or_sat hbuf' hum'.symm with h1 | h2
     · exact Or.inr (Or.inl (Or.inl h1))
