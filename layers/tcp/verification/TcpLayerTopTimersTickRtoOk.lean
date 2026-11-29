@@ -1830,6 +1830,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
         cubicCaBounds inc.agreed (entries inc.log) := by
       unfold cubicCaBounds
       rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      change zeroWindowRegime inc.agreed (proj (entries inc.log)) = true at zeroRegime
       simp [zeroRegime]
     have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
       rw [appendOwn_entries, entries_map_entry]
@@ -1855,18 +1856,23 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
         simp only [TcpLayerTopTimersTickRtoRmiLog.backoffRest, advice, report, Bool.false_eq_true,
           ↓reduceIte, List.nil_append, List.append_nil, ← List.append_assoc, negative, reported, timerBound]
     have protoAfter : (Inc.appendOwn inc (es.map Ev.entry)).proto = inc.proto := by
-      change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
+      change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = proj (entries inc.log)
       rw [logAfter]
-      simpa [probe, cwOpt] using
+      simpa [es, rtoEntries, probe, cwOpt] using
         (proj_backoff (entries inc.log) clk.val (rtoCong inc r row.congestion)
           (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk))
     have settings : row.settings.algorithm = r.settings.algorithm := unchanged .ccAlgorithm (by decide)
     have iss : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
     have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
     refine ⟨?_, settings.trans algorithm, CongestionBackoff.not_fast congestionAfter, ?_, ?_, ?_, ?_⟩
-    · simpa only [appendOwn_agreed, protoAfter] using establishedBefore
+    · change established (Inc.appendOwn inc (es.map Ev.entry)).agreed
+        (Inc.appendOwn inc (es.map Ev.entry)).proto = true
+      simpa only [appendOwn_agreed, protoAfter] using establishedBefore
     · simpa only [iss, una] using sentData
-    · simpa only [appendOwn_agreed, logAfter, boundAfter, cubic, sizes.1] using estimate
+    · change row.cc.cubic.w_est.val ≤ max
+        (cubicCaBounds (Inc.appendOwn inc (es.map Ev.entry)).agreed
+          (entries (Inc.appendOwn inc (es.map Ev.entry)).log)).2 row.congestion.cwnd.val
+      simpa only [appendOwn_agreed, logAfter, boundAfter, cubic, sizes.1] using estimate
     · simpa only [cubic, sizes.1] using remainder
     · simpa only [cubic, sizes.1] using count
   case ecn_sync =>
