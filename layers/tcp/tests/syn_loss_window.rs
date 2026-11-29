@@ -399,16 +399,10 @@ fn lost_syn_ack_small_writes_send_one_segment() {
     assert_one_segment("B", smss, &sizes);
 }
 
-/// After a lost SYN the initial window is one segment (RFC 5681 section
-/// 3.1). When IP refuses the first segment as larger than the path to the
-/// destination (a PMTU IP learned from another connection's Packet Too
-/// Big, RFC 1191 section 6.4), the SMSS drops to the path's and the
-/// window must stay one segment of the new SMSS, as it does when the
-/// connection's own Packet Too Big lowers it (`icmp_error_with_quote`
-/// scales cwnd with the SMSS while SND.UNA = ISS + 1).
-/// DST seed 1300833 (default draw, ours>smol, conn 1): cwnd 1460 from the
-/// SYN,ACK's timeout, SMSS 1460 -> 536 at the refusal, two 536-octet
-/// segments sent before any ACK of new data.
+/// After losing a SYN, TCP keeps a one-segment initial window (RFC 5681
+/// section 3.1). A local IP refusal can lower the SMSS using a path MTU
+/// learned from another connection. The next send must fit one segment
+/// at the smaller SMSS.
 #[test]
 fn lost_syn_then_path_refusal_sends_one_segment() {
     let mut w = World::new();
