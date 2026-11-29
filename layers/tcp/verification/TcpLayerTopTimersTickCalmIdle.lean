@@ -212,7 +212,9 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         exact ⟨n1, n2, n3, hd.imp (fun hh => ⟨hh.1, rfl⟩) id⟩
       unacked_rto_armed := fun inc t0 ha ht0 =>
         ⟨(h.unacked_rto_armed inc t0 (hback inc ha) ht0).1, Or.inl hrd⟩
-      unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (hback inc ha)
+      unacked_retransmit_armed := fun inc ha hlt =>
+        (h.unacked_retransmit_armed inc (hback inc ha) hlt).imp id
+          (fun h' => h'.imp id (fun h'' => h''.imp (fun c => ⟨c.1, hrd⟩) id))
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ => hrd
