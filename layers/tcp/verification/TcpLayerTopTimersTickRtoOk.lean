@@ -1822,39 +1822,17 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     change ((earliestOutstanding inc.agreed inc.proto).isSome &&
       !zeroWindowRegime inc.agreed inc.proto) =
       (match row.congestion.recovery with | .Timeout => true | _ => false) at phase
-    have first : (earliestOutstanding inc.agreed inc.proto).isSome = true := outstandingInLog
-    rw [first, recovery] at phase
-    have zeroRegime : zeroWindowRegime inc.agreed inc.proto = true := by
-      cases zero : zeroWindowRegime inc.agreed inc.proto <;> simp [zero] at phase ⊢
-    have timerBound : cubicCaBounds inc.agreed (entries inc.log ++ [Entry.timerExpired clk.val]) =
-        cubicCaBounds inc.agreed (entries inc.log) := by
-      unfold cubicCaBounds
-      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      change zeroWindowRegime inc.agreed (proj (entries inc.log)) = true at zeroRegime
-      simp [zeroRegime]
+    rw [recovery] at phase
+    have quiet : ((earliestOutstanding inc.agreed (proj (entries inc.log))).isSome &&
+        !zeroWindowRegime inc.agreed (proj (entries inc.log))) = false := phase
     have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
       rw [appendOwn_entries, entries_map_entry]
     have bare : es = rtoBackoffEntries clk.val none false (rtoR1Hit r clk) (rtoR1Report r clk) := by
       simp [es, rtoEntries, rtoCong, probe]
     have boundAfter : cubicCaBounds inc.agreed (entries inc.log ++ es) =
         cubicCaBounds inc.agreed (entries inc.log) := by
-      rw [bare, TcpLayerTopTimersTickRtoRmiLog.append_backoff_eq]
-      have negative (tr : List (Entry Msg)) :
-          cubicCaBounds inc.agreed (tr ++ [Entry.negativeAdvice clk.val]) = cubicCaBounds inc.agreed tr :=
-        cubicCaBounds_snoc_quiet _ _ _
-          (fun _ _ impossible => by cases impossible)
-          (fun _ _ impossible => by cases impossible)
-          (fun _ impossible => by cases impossible)
-      have reported (tr : List (Entry Msg)) :
-          cubicCaBounds inc.agreed (tr ++ [Entry.report clk.val .excessiveRetransmission]) =
-            cubicCaBounds inc.agreed tr :=
-        cubicCaBounds_snoc_quiet _ _ _
-          (fun _ _ impossible => by cases impossible)
-          (fun _ _ impossible => by cases impossible)
-          (fun _ impossible => by cases impossible)
-      cases advice : rtoR1Hit r clk <;> cases report : rtoR1Report r clk <;>
-        simp only [TcpLayerTopTimersTickRtoRmiLog.backoffRest, advice, report, Bool.false_eq_true,
-          ↓reduceIte, List.nil_append, List.append_nil, ← List.append_assoc, negative, reported, timerBound]
+      rw [bare]
+      exact TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff _ _ _ _ _ quiet
     have protoAfter : (Inc.appendOwn inc (es.map Ev.entry)).proto = inc.proto := by
       change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = proj (entries inc.log)
       rw [logAfter]
