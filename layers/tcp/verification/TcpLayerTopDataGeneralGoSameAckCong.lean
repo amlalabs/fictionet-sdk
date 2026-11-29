@@ -1414,7 +1414,7 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
         · rw [← frecov]; exact g1
         · rw [← fdup]; exact g2
         · rw [← frec]; exact g3
-      obtain ⟨heq, -, -, hnf⟩ := hdupq positionEq hiu tests hng
+      obtain ⟨heq, -, -, hnf, -⟩ := hdupq positionEq hiu tests hng
       have hcg : cg.recovery ≠ .Fast := by rw [frecov]; exact hF
       refine ⟨by rw [hnf hcg]; exact fcw, ?_⟩
       rw [heq]
@@ -2343,7 +2343,7 @@ private theorem duplicate_epoch {c d : conn.Conn B E} {window : U16} {ece newSac
     · exact Or.inr ⟨cc, fun cubic => by rw [reno] at cubic; cases cubic⟩
   · obtain ⟨congestion, cc, _⟩ := quiet.2 heard last first
     exact Or.inr ⟨congrArg conn.Cc.cubic cc,
-      fun _ => ⟨by rw [congestion.1], congestion.2.2.2⟩⟩
+      fun _ => ⟨by rw [congestion.1], congestion.2.2.2.1⟩⟩
 
 open TcpLayerTopDataGeneralGoReactCong (ColdFrame ColdFrame.of_eq handle_ece_round_cold
   take_window_cong_with_epoch zwp_acked_cong_with_epoch after_ack_cong_with_epoch SackEntryCong) in

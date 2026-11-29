@@ -3087,10 +3087,11 @@ theorem finish_after_closing_tick_listener_plus
 /-- Complete post-closing-tick `ArriveOblPlus` dispatcher covering all 8 second-lookup arms
 (listener ignored, listener full-queue untaken, listener ACK reset, listener zero-MSS SYN reset,
 listener usable-MSS SYN accept, closed-port full-queue untaken, closed-port `<RST>` drop, and
-closed-port non-`<RST>` reset), generalized over `start` / `startNow` / `TcpObsEq` so it serves
-both `ce = true` and `ce = false` (`take_route` + `fold`) identically. -/
+closed-port non-`<RST>` reset), generalized over `start` / `startNow` / `TcpObsEq` and the start
+log so it serves both `ce = true` and `ce = false` (`take_route` + `fold`) identically and any
+four-tuple row whose tick closed it (open-data, `CLOSING`, `LAST-ACK`). -/
 theorem finish_open_after_closing_tick_plus
-    {s start after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s start after : Tcp M Bf Rn Rw Ow} {l events L0 : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
@@ -3100,7 +3101,7 @@ theorem finish_open_after_closing_tick_plus
     (four : HasFourTuple row.state)
     (unicast : DestinationUnicast b)
     (sameOwedStart : start.owed = s.owed ∧ start.owed_len = s.owed_len)
-    (startRel : TcpTopRel mem laws config key start (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)])) h)
+    (startRel : TcpTopRel mem laws config key start L0 h)
     (clockMatch : (effNow start startNow).val = (tcpHostForm config.receive_bytes key).clock l now)
     (observed : ∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
