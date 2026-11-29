@@ -1199,7 +1199,9 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
     go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   -- the ACK check's row
-  have lifted := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak
+  obtain ⟨_, lifted, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  rw [same.mp hak] at lifted
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -2482,7 +2484,9 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
     go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   -- the ACK check's row
-  have lifted := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak
+  obtain ⟨_, lifted, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  rw [same.mp hak] at lifted
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -2512,8 +2516,9 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
       (by rw [← hfl']; exact hfin)
   have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by simp [hfin0]
-  obtain ⟨before, hbu, hbm, hbi, -, -, -, hframeB, hiffB, hout⟩ :=
-    TcpLayerTopDataGeneralGoReact.same_ack_decision lwB lwE env hest hgo hseg hak
+  obtain ⟨_, before, same, hbu, hbm, hbi, -, -, -, hframeB, hiffB, hout⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_decision lwB lwE env hest hgo hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  rw [same.mp hak] at hout
   have hdupT := TcpLayerTopDataGeneralGoReact.same_ack_duplicate_test hseg hfin hbu hbm hbi hiu ht hfl
   obtain ⟨-, -, -, hfirst, -⟩ := hout
   obtain ⟨-, -, -, hlf, hrecovery, hrecover, hmssB, -⟩ := hfirst hdupT (hiffB.mpr hgd)
@@ -2625,7 +2630,9 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨vcold, -, -, -⟩ :=
     go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
-  have lifted := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak
+  obtain ⟨_, lifted, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  rw [same.mp hak] at lifted
   obtain ⟨ht, hfl, hgd⟩ := hthird
   have hfl' : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
