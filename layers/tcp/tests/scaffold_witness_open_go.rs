@@ -721,22 +721,45 @@ fn to_a_at(a: &Host, seq: u64, ack: u64, flags: u8, window: u16, text: &[u8]) ->
     s
 }
 
-/// `open_tail_kept` (scaffold commit 5bba06a07c): a row in ESTABLISHED,
-/// FIN-WAIT-1 or FIN-WAIT-2 holding the peer's FIN beyond RCV.NXT
-/// (`KeptFin`: 30 octets and FIN at RCV.NXT + 50) takes text that fills the
-/// gap (the held FIN is taken: CLOSE-WAIT, CLOSING or TIME-WAIT), part of it,
-/// or none, with an ACK of new data where there is a flight (FIN-WAIT-1 also
-/// with the ACK of everything, our FIN included). Against the twin (the header
-/// alone, the ACK stage's row `c2`): the tail keeps every `TailKeep` field and
-/// the SACK scoreboard, the retransmission timer is kept or off in TIME-WAIT,
-/// the state moves only as `OpenTailState` allows, and the row is not closed.
+/// `open_tail_kept` (scaffold commit 5bba06a07c) and the general text-stage
+/// spec behind it: a row in ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 holding the
+/// peer's FIN beyond RCV.NXT (`KeptFin`: 30 octets from RCV.NXT + 50, the FIN
+/// after them) takes a segment in one of the four arms: (a) text out of order below
+/// the held FIN (at RCV.NXT + 10, with or without its own FIN); (b) text in
+/// order short of it (20 octets, with or without FIN); (c) text in order
+/// joining up to it (50 octets: the held FIN is taken by `arrive_fin`, with or
+/// without the segment's own FIN); (d) a bare FIN at RCV.NXT (taken), or at
+/// or beyond RCV.NXT + 1 (`hold_fin`: below, at and beyond the held run). Each
+/// with an ACK of new data where there is a flight (FIN-WAIT-1 also with the
+/// ACK of everything, our FIN included). Against the twin (the header alone,
+/// the ACK stage's row `c2`): the tail keeps every `TailKeep` field and the
+/// SACK scoreboard, the retransmission timer is kept or off in TIME-WAIT,
+/// the state moves only as `OpenTailState` allows, the FIN conjunct (state
+/// and receive FIN kept, or the FIN taken with an ACK owed and the state
+/// left), an owed ACK stays owed, and the row is not closed.
 #[test]
 fn open_tail_kept_fin() {
     let mut cases = 0;
     let mut reached = [0usize; 3];
+    // (a) out of order, (b) in order short, (c) joining, (d) bare FIN
+    let mut arms = [0usize; 4];
     for o in row_opts() {
         for st in [St::Established, St::FinWait1, St::FinWait2] {
-            for fill in [50usize, 20, 0] {
+            // (offset from RCV.NXT, octets, FIN on the segment)
+            for (off, fill, fin) in [
+                (0u64, 50usize, false),
+                (0, 20, false),
+                (0, 0, false),
+                (10, 10, false),
+                (10, 10, true),
+                (0, 20, true),
+                (0, 50, true),
+                (0, 0, true),
+                (40, 0, true),
+                (60, 0, true),
+                (80, 0, true),
+                (90, 0, true),
+            ] {
                 for all in [false, true] {
                     if all && st != St::FinWait1 {
                         continue;
@@ -756,7 +779,7 @@ fn open_tail_kept_fin() {
                         );
                         let _ = h.take(&B_TO_A, &s, Syns::Taken, now);
                     }
-                    let l = format!("{o:?} {st:?} fill {fill} all {all}");
+                    let l = format!("{o:?} {st:?} off {off} fill {fill} fin {fin} all {all}");
                     let r = a.rows[0].incarnation;
                     assert!(
                         r.recv.next <= r.recv_cold.early_fin
@@ -775,9 +798,11 @@ fn open_tail_kept_fin() {
                         r.send.una
                     };
                     let w = r.last_rx_ack_window;
-                    let seg = to_a_at(&a, r.recv.next, ack, F_ACK, w, &vec![7u8; fill]);
+                    let flags = if fin { F_ACK | F_FIN } else { F_ACK };
+                    let seg = to_a_at(&a, r.recv.next + off, ack, flags, w, &vec![7u8; fill]);
                     let tr = ta.rows[0].incarnation;
-                    let twin_seg = to_a_at(&ta, tr.recv.next, ack, F_ACK, w, &[]);
+                    // the twin at the same sequence number: the ACK stage records SND.WL1 = SEG.SEQ
+                    let twin_seg = to_a_at(&ta, tr.recv.next + off, ack, F_ACK, w, &[]);
                     let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
                     let _ = ta.take(&B_TO_A, &twin_seg, Syns::Taken, now);
                     let after = snap(&a);
@@ -837,11 +862,32 @@ fn open_tail_kept_fin() {
                     assert_eq!(after.sacked_len, twin.sacked_len, "{l}: sacked");
                     assert_eq!(sacked(&a), sacked(&ta), "{l}: sacked");
                     assert!(!owed0 || r.ack_owed, "{l}: an owed ACK stays owed");
+                    assert!(
+                        (r.state == c2.state && r.recv.fin == c2.recv.fin)
+                            || (r.recv.fin && r.ack_owed && r.state != c2.state),
+                        "{l}: FIN conjunct"
+                    );
+                    if r.recv.fin {
+                        arms[match (off, fill, fin) {
+                            (0, 50, _) => 2,
+                            (0, 0, true) => 3,
+                            _ => 1,
+                        }] += 1;
+                    } else if off > 0 && fill > 0 {
+                        arms[0] += 1;
+                    } else if fill > 0 {
+                        arms[1] += 1;
+                    } else if fin {
+                        arms[3] += 1;
+                    }
                 }
             }
         }
     }
-    eprintln!("open_tail_kept: {cases} cases, held FIN taken from (Est, FW1, FW2) = {reached:?}");
+    eprintln!(
+        "open_tail_kept: {cases} cases, held FIN taken from (Est, FW1, FW2) = {reached:?}, arms (a, b, c, d) = {arms:?}"
+    );
+    assert!(arms.iter().all(|&n| n > 0), "every arm reached: {arms:?}");
     assert!(
         reached.iter().all(|&n| n > 0),
         "every open state takes its held FIN"
