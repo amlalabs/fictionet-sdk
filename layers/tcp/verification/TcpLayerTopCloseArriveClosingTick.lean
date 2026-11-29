@@ -448,7 +448,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
             obtain ⟨mask, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
               ({ owed row now with
                 incarnation.timers.retransmit := seq.FAR,
-                incarnation.ecn.timer_hold := false } : conn.Conn B E)
+                incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn (owed row now) } : conn.Conn B E)
             obtain rfl := TcpLayerArrive.ok_inj (hm.symm.trans h3)
             exact ⟨rfl, rfl, not_reached_of_far rfl, hut0, hfar0⟩
           | Deferred =>
@@ -458,7 +458,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
             split at h3
             · obtain ⟨o, n, r, u, f⟩ := rto_settles bR bM eR eM
                 ({ owed row now with
-                  incarnation.ecn.timer_hold := false,
+                  incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn (owed row now),
                   incarnation.timers.retransmit := deadline,
                   incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX state h3 kept2
               exact ⟨o, n, r, u hut0, fun h => hfar0 (f h)⟩

@@ -281,7 +281,7 @@ theorem synRecv_ecn_release_quiet_fields
     _, _, _, _, _, idleRtt, _⟩ := idleKept_fields kept
   have prepared :
       ∃ deadline mask, ready = { idleRow with
-        incarnation.ecn.timer_hold := false,
+        incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn idleRow,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask } ∧
         ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by
@@ -291,7 +291,7 @@ theorem synRecv_ecn_release_quiet_fields
       obtain ⟨mask, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
         { idleRow with
           incarnation.timers.retransmit := seq.FAR,
-          incarnation.ecn.timer_hold := false }
+          incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn idleRow }
       exact ⟨seq.FAR, mask, ok_inj (released.symm.trans refreshed),
         fun reached => (Nat.lt_irrefl _) reached.2⟩
     · have idlePending : idleRow.retrans.first_handoff = .Deferred := by rw [idleRet, pending]
@@ -347,7 +347,7 @@ theorem tick_ecn_shape
       conn.Conn.refresh_cold_mask bR bM eR eM
         { rowI with
           incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-          incarnation.ecn := { rowI.ecn with timer_hold := false } } = ok r2 ∧
+          incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn rowI } = ok r2 ∧
       (if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
        then a' = true ∧ at' = seq.FAR
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
@@ -384,7 +384,7 @@ theorem tick_ecn_deferred_due
     ∃ (rowI rowRto : conn.Conn Bf Rn) (mask : U8) (deadline : U64)
       (ack : Bool) (ackAt persist wake : U64),
       let ready : conn.Conn Bf Rn := { rowI with
-        incarnation.ecn.timer_hold := false,
+        incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn rowI,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
       IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now ∧
@@ -438,7 +438,7 @@ theorem tick_ecn_deferred_not_due
     ∃ (idleRow : conn.Conn Bf Rn) (mask : U8) (deadline : U64)
       (ack : Bool) (ackAt persist wake : U64),
       let ready : conn.Conn Bf Rn := { idleRow with
-        incarnation.ecn.timer_hold := false,
+        incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn idleRow,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
       IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now ∧
@@ -492,7 +492,7 @@ theorem tick_ecn_pacing_only_fields
     after.state = row.state ∧ after.send = row.send ∧ after.retrans = row.retrans ∧
     after.rtt = row.rtt ∧ after.karn = row.karn ∧ after.resend = row.resend ∧
     after.send_cold = row.send_cold ∧ after.reports = row.reports ∧
-    after.ecn = { row.ecn with timer_hold := false } ∧
+    after.ecn = TcpLayerTopTimersTickRto.releasedEcn row ∧
     after.timers.retransmit.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val := by
   obtain ⟨idleRow, mask, deadline, ack, ackAt, persist, wake, kept, exactAt, send,
     retrans, _, _, _, tail⟩ :=
@@ -502,7 +502,7 @@ theorem tick_ecn_pacing_only_fields
   obtain ⟨_, _, _, sendCold, _, karn, resend, _⟩ := TcpLayerTopTimersTickRtoShape.idleKept_more kept
   rw [tail]
   exact ⟨state, send, retrans, rtt, karn, resend, sendCold, reports,
-    congrArg (fun state : conn.EcnState => { state with timer_hold := false }) ecn, exactAt⟩
+    (by unfold TcpLayerTopTimersTickRto.releasedEcn; rw [ecn, send]), exactAt⟩
 
 
 end
