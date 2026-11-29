@@ -505,6 +505,8 @@ theorem rowRecords_of_held_future
         rw [hsend] at hfl; rw [hretrans]; exact old.flight_no_handoff hfl
       non_live_no_handoff := fun hnl => by
         rw [hstate] at hnl; rw [hretrans]; exact old.non_live_no_handoff hnl
+      fin_acked_no_handoff := fun hfw => by
+        rw [hstate] at hfw; rw [hretrans]; exact old.fin_acked_no_handoff hfw
       syn_prefix_sync := old.syn_prefix_sync
       idle_probe_sync := fun h4 huna hd o ho => by
         rw [hstate] at h4; rw [hsend] at huna ⊢; rw [hretrans] at hd ⊢

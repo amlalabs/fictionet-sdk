@@ -4451,7 +4451,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       (procInc inc (Entry.received x m ::
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' x.t reduced)) := by
   intro x
-  obtain ⟨hum, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
+  obtain ⟨hum, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 hfw2
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
     have h1 := TcpLayerArrive.has_fin sg.flags
@@ -4713,7 +4713,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw2]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨hum, _, at0, hfin0, hat0_lt⟩ :=
-    TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
+    TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 hfw2
   have hnadv : ¬ c.send.una.val < ack.val := by rw [hum]; omega
   have hsamp_none : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
   have hrtt_none : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
@@ -8834,7 +8834,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
           hurg htext0 hpos hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
           ⟨optCong, emitCwndRed, rs, h0, h1, h2, h3, h4, h5, h6, h7, fun hui => by
             rw [hui] at hiu; exact absurd hiu (Nat.lt_irrefl _)⟩
-    · obtain ⟨hum, -, -, -, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
+    · obtain ⟨hum, -, -, -, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 hfw2
       have hnadv : ¬ c.send.una.val < ack.val := by rw [hum]; omega
       have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
       have hready0 : established inc.agreed

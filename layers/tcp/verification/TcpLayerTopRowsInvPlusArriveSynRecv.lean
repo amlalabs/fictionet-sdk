@@ -239,6 +239,7 @@ theorem rowRecovery_synRecv_nonProc
         { unheld_deferred := (old.deferred_origin four).unheld_deferred
           flight_no_handoff := (old.deferred_origin four).flight_no_handoff
           non_live_no_handoff := (old.deferred_origin four).non_live_no_handoff
+          fin_acked_no_handoff := (old.deferred_origin four).fin_acked_no_handoff
           syn_prefix_sync := by
             rw [hag, hlog]
             exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m
@@ -618,6 +619,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         { unheld_deferred := (hrec1.1.deferred_origin four).unheld_deferred
           flight_no_handoff := (hrec1.1.deferred_origin four).flight_no_handoff
           non_live_no_handoff := (hrec1.1.deferred_origin four).non_live_no_handoff
+          fin_acked_no_handoff := (hrec1.1.deferred_origin four).fin_acked_no_handoff
           syn_prefix_sync := by
             intro pre hpre o ho
             rw [hent2] at hpre

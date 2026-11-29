@@ -174,6 +174,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           non_live_no_handoff := fun hnl => by
             exfalso
             rcases st' with e | e <;> rcases hnl with h | h | h <;> rw [e] at h <;> cases h
+          fin_acked_no_handoff := fun hfw => by
+            exfalso
+            rcases st' with e | e <;> rw [e] at hfw <;> cases hfw
           syn_prefix_sync := old.syn_prefix_sync
           idle_probe_sync := fun _ huna hdef o ho => by
             rw [send] at huna ⊢; rw [hfh] at hdef

@@ -404,6 +404,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         { unheld_deferred := od.unheld_deferred
           flight_no_handoff := od.flight_no_handoff
           non_live_no_handoff := od.non_live_no_handoff
+          fin_acked_no_handoff := od.fin_acked_no_handoff
           syn_prefix_sync := by
             rw [hag, hlog]
             intro pre hpre o ho
