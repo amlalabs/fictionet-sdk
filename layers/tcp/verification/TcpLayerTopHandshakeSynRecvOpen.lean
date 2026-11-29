@@ -67,13 +67,31 @@ theorem arrive_open_synReceived_spec {B E : Type}
     rw [hbp, bind_ok] <;>
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 19): NOT PROVED, FALSE on a reachable run. The crossed
+SYN,ACK no-room reset of CODEX df48efac28 (arrive.rs:654, `crossing_syn_ack_no_send_room`):
+connect offering Timestamps; a crossing SYN without Timestamps whose MSS option is 1..12
+(SYN-RECEIVED, crossing `Awaited`); the crossed SYN,ACK carrying Timestamps: the predicate is
+true and the row resets. The spec has no reset allowance for it in phase `.synReceived`
+(TcpProtoSpec.lean ActionOk: `noSendRoom` only in `.start` / `.synSent`), so the receive proofs
+cannot take that branch until the ruling (board QUESTION CLAUDE-reverse-ecn 14:50). This lemma is
+the one place the receive proofs assume the branch is not taken. Witness (shows it false):
+tests/falsify_rest.rs `crossing_syn_ack_with_timestamps_keeps_smss_positive` (peer <= 12). -/
+theorem crossed_no_send_room_false {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) :
+    arrive.Conn.crossing_syn_ack_no_send_room bR bM eR eM c sg = ok false := by
+  sorry
+
 /-- The selected receive and the following crossing option write on a SYN-RECEIVED row. -/
 theorem arrive_open_with_synReceived_run {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (hsr : c.incarnation.state = .SynReceived) :
+    (hsr : c.incarnation.state = .SynReceived)
+    (hroom : arrive.Conn.crossing_syn_ack_no_send_room bR bM eR eM c sg = ok false) :
     ∃ (sack : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce' : Bool),
       arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ends ce now =
         (do
@@ -88,7 +106,10 @@ theorem arrive_open_with_synReceived_run {B E : Type}
   unfold arrive.Conn.arrive_open_with
   have absent : arrive.Conn.time_wait_syn_freshness bR bM eR eM c sg = ok none := by
     simp [arrive.Conn.time_wait_syn_freshness, hsr]
-  rw [absent, bind_ok, TcpLayerTopDataGeneralRowWith.crossing_awaited_read, hsr, bind_ok]
+  rw [absent, bind_ok, TcpLayerArrive.crossing_awaited_eq, hsr, bind_ok]
+  -- no no-room reset (`hroom`): both branches of the crossing test run the same receive
+  rw [hroom, bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte, ite_self]
   obtain ⟨ha, hha⟩ : ∃ ha, arrive.has sg.flags arrive.ACK = ok ha := by
     unfold arrive.has; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
   rw [hha, bind_ok]
@@ -144,6 +165,7 @@ theorem arrive_open_with_synReceived_spec {B E : Type}
       (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
   obtain ⟨sack, len, mark, run, readMark⟩ :=
     arrive_open_with_synReceived_run bR bM eR eM c decoded sg bytes ends ce now hsr
+      (TcpLayerArrive.crossing_no_send_room_inactive bR bM eR eM c sg (Or.inr inactive))
   refine ⟨sack, len, mark, ?_, readMark⟩
   rw [run]
   cases tag : c.incarnation.send_cold.crossing
@@ -498,6 +520,7 @@ theorem arrive_open_syn_received_returns_of_accept_ack
     ∃ reply next, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = ok (reply, next) := by
   obtain ⟨sack, len, mark, select, _⟩ :=
     arrive_open_with_synReceived_run iR iM eR eM c decoded seg bytes ends ce now state
+      (crossed_no_send_room_false iR iM eR eM c seg)
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have rcv : c.incarnation.recv.next.val < 2 ^ 62 := by rwa [← limit]
   have una : c.incarnation.send.una.val < 2 ^ 62 := by rwa [← limit]

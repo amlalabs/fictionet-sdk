@@ -807,7 +807,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -1011,6 +1011,15 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [isnEq] at due
     rw [openedEq, fromTw]
     exact old.isn_due_passive (sr' st) hmax due
+  · -- CLOSE queues the FIN in SYN-RECEIVED, ESTABLISHED or CLOSE-WAIT: never SYN-SENT
+    intro st
+    rw [state] at st
+    rcases sync with h | h | h <;> rw [h] at st <;>
+      simp [TcpLayerTopCloseSpec.finQueuedState] at st
+  · -- CLOSE keeps the state's four-tuple and the congestion state
+    intro four
+    rw [congestion]
+    exact old.mss_pos four0
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log

@@ -6124,6 +6124,9 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         have e2 : row.send.iss = r.send.iss := kept .sendIss (by decide)
         exact TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss congestion
           (by rw [← e1, ← e2]; exact hu)
+      case mss_pos =>
+        -- the RTO keeps SMSS (`CongestionBackoff`)
+        exact fun _ => by rw [congestion.1]; exact hrd0.mss_pos four
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -7277,6 +7280,12 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     case cwnd_le_largest =>
         rw [hSeatNowEq]
         exact TcpLayerTopRowReads.cwndLeLargest_of_kept hrd0.cwnd_le_largest rfl rfl rfl
+    case mss_pos =>
+        -- seating keeps SMSS
+        intro _
+        have four0 : HasFourTuple row.state := by rcases hState with h | h <;> rw [h] <;> trivial
+        rw [hSeatNowEq]
+        exact hrd0.mss_pos four0
     case syn_sent_timeout =>
         -- seating keeps cwnd, SMSS and the recovery; the old row was at SND.UNA = ISS
         intro st hr _
@@ -7628,6 +7637,14 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [hrest_eq]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcw_le hss_eq
+    case mss_pos =>
+      -- the restart keeps SMSS
+      intro four
+      have four0 : HasFourTuple row.state := by rw [hrest_eq] at four; exact four
+      rw [hrest_eq]
+      change 0 < c2.mss.val
+      rw [hmss_eq]
+      exact hrd0.mss_pos four0
     case syn_sent_timeout =>
       -- RFC 5681 section 4.1: the restart keeps SMSS and the recovery and does not raise cwnd
       intro st hr hu

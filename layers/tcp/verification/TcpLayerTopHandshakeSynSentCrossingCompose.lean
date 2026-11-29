@@ -333,6 +333,39 @@ theorem crossing_more_native {B E : Type}
 
 #print axioms crossing_more_native
 
+/-- **The crossing row's SMSS is positive**: it is the send MSS `v ≠ 0`
+(`crossing_congestion_opened`, `crossing_more_native`, `send_mss_for_val`). -/
+theorem crossing_mssPos {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14)
+    (hst : row.incarnation.state = .SynSent) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    0 < after.congestion.mss.val := by
+  have opened := crossing_congestion_opened bR bM eR eM { row with now := clock } mss ws
+    sack_perm seg bytes shift v noAck noRst synSet room positive hshift after harr
+  obtain ⟨-, -, smss, -⟩ := crossing_more_native bR bM eR eM row clock mss ws sack_perm seg bytes
+    shift v noAck noRst synSet room positive hshift hst after harr
+  have hv := TcpLayerTier1.send_mss_for_val bR bM eR eM _ _ _ v room
+  have hv0 : v.val ≠ 0 := fun h => positive (UScalar.eq_of_val_eq (by rw [h]; rfl))
+  rw [opened.1]
+  change 0 < after.incarnation.agreed.send_mss.val
+  rw [smss]
+  rw [hv] at hv0
+  exact Nat.pos_of_ne_zero hv0
+
+#print axioms crossing_mssPos
+
 /-- **`RowReads.iss_guard` of the crossing row.** From the SYN-SENT row's reads: the crossing
 keeps the hold, the marker, SND.UNA, the ISS, SND.MAX and the FIN (`crossing_hrow`,
 `arrive_syn_sent_crossing_facts`), opens the window at `initialWindow v` with `v ≠ 0`, or at
@@ -368,16 +401,8 @@ theorem crossing_issGuard {B E : Type}
   simp only [Part.Same] at ece
   have opened := crossing_congestion_opened bR bM eR eM { row with now := clock } mss ws
     sack_perm seg bytes shift v noAck noRst synSet room positive hshift after harr
-  obtain ⟨-, -, smss, -⟩ := crossing_more_native bR bM eR eM row clock mss ws sack_perm seg bytes
-    shift v noAck noRst synSet room positive hshift hst after harr
-  have hv := TcpLayerTier1.send_mss_for_val bR bM eR eM _ _ _ v room
-  have hv0 : v.val ≠ 0 := fun h => positive (UScalar.eq_of_val_eq (by rw [h]; rfl))
-  have mssPos : 0 < after.congestion.mss.val := by
-    rw [opened.1]
-    change 0 < after.incarnation.agreed.send_mss.val
-    rw [smss]
-    rw [hv] at hv0
-    exact Nat.pos_of_ne_zero hv0
+  have mssPos := crossing_mssPos bR bM eR eM row clock mss ws sack_perm seg bytes shift v noAck
+    noRst synSet room positive hshift hst after harr
   have st : row.state = .SynSent := hst
   exact issGuard_of_crossing old.iss_guard (old.syn_sent st).hold_clear ece.2.2.2 ece.2.2.1 st
     una iss (TcpLayerTier1.eceDataEnd_congr finRead maxRead)
@@ -1415,6 +1440,10 @@ theorem selected_crossing_row_reads {B E : Type}
   states_rest
   case fin_past_iss =>
     exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss maxRead
+  case mss_pos =>
+    exact fun _ => crossing_mssPos bR bM eR eM row clock decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
+      v noAck noRst synSet room positive shiftBound state after run
   case iss_guard =>
     exact crossing_issGuard bR bM eR eM row clock oldClock decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift

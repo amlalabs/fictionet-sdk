@@ -477,6 +477,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       stay.send_iss stay.send_max
   case cwnd_le_largest =>
     exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq stay.congestion
+  case mss_pos =>
+    exact mssPos_of_same old.mss_pos hst_eq stay.congestion
   case fast_una_le =>
     exact fastUnaLe_of_kept old.fast_una_le hst_eq (by rw [stay.congestion])
       (by rw [stay.congestion]) (by rw [stay.send_una])
@@ -937,7 +939,10 @@ theorem savedEst_tw_reopen
           exact saved.fast_una_le
         cwnd_le_largest := by
           rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
-          exact saved.cwnd_le_largest }
+          exact saved.cwnd_le_largest
+        mss_pos := by
+          rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.mss_pos }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1160,6 +1165,11 @@ theorem rowReads_tw_reopen
     · rw [facts.cong_cwnd, facts.cong_mss]
       unfold initialWindow initialWindowSegments
       split_ifs <;> omega
+  case mss_pos =>
+    -- the reopen kept a usable (nonzero) send MSS, the congestion MSS
+    intro _
+    rw [facts.cong_mss]
+    exact Nat.pos_of_ne_zero (fun z => usable (UScalar.eq_of_val_eq z))
   case cwnd_le_largest =>
     intro _
     have hm := facts.cg_wf.1
