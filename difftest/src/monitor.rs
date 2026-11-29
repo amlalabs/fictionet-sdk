@@ -152,6 +152,8 @@ struct Side {
     /// until an ACK of new data; whether it was flagged; and whether the
     /// wire identifies the timer (else the 50 ms heuristic inferred it).
     loss_window: Option<(u64, bool, bool)>,
+    /// The data segments counted in the open loss window: (SEG.SEQ, octets).
+    loss_segments: Vec<(u32, u64)>,
     /// Each starting sequence number's first send: the segments delivered
     /// to this side by then, and the segment's end.
     first_sent: HashMap<u32, (u64, u32)>,
@@ -618,8 +620,10 @@ impl Monitor {
                     heard == side.heard_count && side.snd_max.is_some_and(|m| seq_lt(first_end, m))
                 });
             side.loss_window = Some((0, false, identified));
+            side.loss_segments.clear();
         }
         if let Some((sent, flagged, identified)) = side.loss_window {
+            side.loss_segments.push((t.seq, len));
             let total = sent + len;
             side.loss_window = Some((total, flagged || total > smss, identified));
             if !flagged && total > smss {
@@ -1241,7 +1245,9 @@ impl Monitor {
     /// (`tcp_v4_mtu_reduced` and `tcp_v6_mtu_reduced` call
     /// `tcp_simple_retransmit`, which does not back off), and RFC 1191 and
     /// RFC 8201 let the sender retransmit at the new size. A retransmission
-    /// series restarts there.
+    /// series restarts there. A segment the link refused as too large
+    /// never left: it is taken out of the open loss window, so the resend
+    /// at the new size is not counted twice.
     fn path_mtu_told(&mut self, v6: bool, kind: u8, code: u8, body: &[u8]) {
         let ptb = (v6 && kind == 2) || (!v6 && kind == 3 && code == 4);
         if !ptb || body.len() < 4 {
@@ -1275,6 +1281,15 @@ impl Monitor {
         );
         if let Some(side) = self.sides.get_mut(&key) {
             side.generation += 1;
+            let seq = quoted
+                .get(v.header + 4..v.header + 8)
+                .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+            if let (Some((sent, flagged, identified)), Some(seq)) = (side.loss_window, seq)
+                && let Some(i) = side.loss_segments.iter().position(|(s, _)| *s == seq)
+            {
+                let (_, len) = side.loss_segments.remove(i);
+                side.loss_window = Some((sent.saturating_sub(len), flagged, identified));
+            }
         }
     }
 
@@ -1734,5 +1749,70 @@ mod tests {
             "{:?}",
             monitor.violations
         );
+    }
+
+    #[test]
+    fn a_segment_the_link_refused_as_too_large_is_not_counted_in_the_loss_window() {
+        // 9106399: the timer's resend (940 octets at SND.UNA, then 8) goes
+        // into a link whose MTU just fell to 552; the link refuses the 940
+        // and its router sends the sender a Fragmentation Needed. The
+        // sender resends at once at the new size (492 + 448, from 8 past
+        // SND.UNA, as its first send cut the octets): 948 octets went out
+        // after the timeout, within LW = 1 SMSS (1240).
+        let (syn, ip) = syn_packet();
+        let sender = key_of(&ip, &syn);
+        let seg = |seq: u32, len: usize| Tcp {
+            seq,
+            ack: 501,
+            flags: flag::ACK,
+            payload: vec![7; len],
+            ..syn.clone()
+        };
+        let loss_window = |told: bool| {
+            let mut monitor = Monitor::default();
+            monitor.sides.insert(
+                reverse(&sender),
+                Side {
+                    syn: Some(wire::TcpOptions {
+                        mss: Some(1240),
+                        ..wire::TcpOptions::default()
+                    }),
+                    ..Side::default()
+                },
+            );
+            monitor.sides.insert(
+                sender,
+                Side {
+                    syn: Some(wire::TcpOptions::default()),
+                    isn: Some(299),
+                    heard_una: Some(1000),
+                    latest_edge: Some(100_000),
+                    initial_open: false,
+                    ..Side::default()
+                },
+            );
+            // First sends: 8 octets at 1000, then 940.
+            monitor.sent_tcp(0, Direction::Out, &ip, &seg(1000, 8));
+            monitor.sent_tcp(0, Direction::Out, &ip, &seg(1008, 940));
+            // The timer's resend at 1 s: 940 at 1000, refused by the link,
+            // and the last 8.
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &seg(1000, 940));
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &seg(1940, 8));
+            if told {
+                let body = frag_needed_body(&ip, &seg(1000, 940), 992, 552);
+                monitor.path_mtu_told(false, 3, 4, &body);
+            }
+            monitor.sent_tcp(1_000_001, Direction::Out, &ip, &seg(1008, 492));
+            monitor.sent_tcp(1_000_001, Direction::Out, &ip, &seg(1500, 448));
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule.starts_with("loss-window"))
+                .count()
+        };
+        assert_eq!(loss_window(true), 0);
+        // Control: without the Fragmentation Needed the refused 940 octets
+        // count, and 940 + 8 + 492 is over LW.
+        assert_eq!(loss_window(false), 1);
     }
 }
