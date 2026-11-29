@@ -5254,11 +5254,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowI with
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } }
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
   have hr2eq : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } } := ok_inj (hr2.symm.trans hm)
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI } := ok_inj (hr2.symm.trans hm)
   have hI_fields :
       rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
       rowI.send = row.send ∧ rowI.congestion = row.congestion ∧
