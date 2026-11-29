@@ -610,3 +610,155 @@ fn ae_arm_after_rto_clears_the_old_point() {
     eprintln!("AE after RTO: {n} option sets");
     assert!(n > 0, "the case is reached");
 }
+
+/// B's segment to A at sequence number `seq` (`to_a` sends at RCV.NXT).
+fn to_a_at(a: &Host, seq: u64, ack: u64, flags: u8, window: u16, text: &[u8]) -> Vec<u8> {
+    let r = &a.rows[0].incarnation;
+    let mut options = Summary::absent();
+    if matches!(r.agreed.stamps, Stamps::On) {
+        options.timestamps = Some(Timestamps {
+            value: r.ts_recent,
+            echo: a.rows[0].tx_tsval(),
+        });
+    }
+    options.sack_permitted = Permitted::No;
+    let out = Outgoing {
+        source_port: r.ends.remote_port,
+        destination_port: r.ends.local_port,
+        sequence: wire(seq),
+        acknowledgment: wire(ack),
+        flags,
+        window,
+        urgent: 0,
+        options,
+    };
+    let header = segment::encode(&B_TO_A, &out, text).expect("fits");
+    let mut s = header.bytes[..header.len as usize].to_vec();
+    s.extend_from_slice(text);
+    s
+}
+
+/// `open_tail_kept` (scaffold commit 5bba06a07c): a row in ESTABLISHED,
+/// FIN-WAIT-1 or FIN-WAIT-2 holding the peer's FIN beyond RCV.NXT
+/// (`KeptFin`: 30 octets and FIN at RCV.NXT + 50) takes text that fills the
+/// gap (the held FIN is taken: CLOSE-WAIT, CLOSING or TIME-WAIT), part of it,
+/// or none, with an ACK of new data where there is a flight (FIN-WAIT-1 also
+/// with the ACK of everything, our FIN included). Against the twin (the header
+/// alone, the ACK stage's row `c2`): the tail keeps every `TailKeep` field and
+/// the SACK scoreboard, the retransmission timer is kept or off in TIME-WAIT,
+/// the state moves only as `OpenTailState` allows, and the row is not closed.
+#[test]
+fn open_tail_kept_fin() {
+    let mut cases = 0;
+    let mut reached = [0usize; 3];
+    for o in row_opts() {
+        for st in [St::Established, St::FinWait1, St::FinWait2] {
+            for fill in [50usize, 20, 0] {
+                for all in [false, true] {
+                    if all && st != St::FinWait1 {
+                        continue;
+                    }
+                    let (mut a, _b, t) = at_state(o, st, false);
+                    let (mut ta, _tb, _) = at_state(o, st, false);
+                    let now = t + 1;
+                    for h in [&mut a, &mut ta] {
+                        let r = h.rows[0].incarnation;
+                        let s = to_a_at(
+                            h,
+                            r.recv.next + 50,
+                            r.send.una,
+                            F_ACK | F_FIN,
+                            r.last_rx_ack_window,
+                            &[6u8; 30],
+                        );
+                        let _ = h.take(&B_TO_A, &s, Syns::Taken, now);
+                    }
+                    let l = format!("{o:?} {st:?} fill {fill} all {all}");
+                    let r = a.rows[0].incarnation;
+                    assert!(
+                        r.recv.next <= r.recv_cold.early_fin
+                            && r.recv_cold.early_fin < r.recv.edge
+                            && !r.recv.fin,
+                        "{l}: the FIN is held (KeptFin), not taken"
+                    );
+                    let flight = r.send.max - r.send.una;
+                    let mss = r.congestion.mss;
+                    let ack = if all {
+                        r.send.max
+                    } else if flight > mss {
+                        r.send.una + mss
+                    } else {
+                        r.send.una
+                    };
+                    let w = r.last_rx_ack_window;
+                    let seg = to_a_at(&a, r.recv.next, ack, F_ACK, w, &vec![7u8; fill]);
+                    let tr = ta.rows[0].incarnation;
+                    let twin_seg = to_a_at(&ta, tr.recv.next, ack, F_ACK, w, &[]);
+                    let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
+                    let _ = ta.take(&B_TO_A, &twin_seg, Syns::Taken, now);
+                    let after = snap(&a);
+                    let twin = snap(&ta);
+                    let (r, c2) = (&after.inc, &twin.inc);
+                    cases += 1;
+                    assert_ne!(r.state, State::Closed, "{l}: not closed");
+                    let allowed = r.state == c2.state
+                        || (c2.state == State::Established && r.state == State::CloseWait)
+                        || (c2.state == State::FinWait1
+                            && matches!(r.state, State::Closing | State::TimeWait))
+                        || (c2.state == State::FinWait2 && r.state == State::TimeWait);
+                    assert!(
+                        allowed,
+                        "{l}: OpenTailState ({:?} -> {:?})",
+                        c2.state, r.state
+                    );
+                    if r.state != c2.state {
+                        reached[match c2.state {
+                            State::Established => 0,
+                            State::FinWait1 => 1,
+                            _ => 2,
+                        }] += 1;
+                    }
+                    assert!(
+                        r.send.una == c2.send.una
+                            && r.send.next == c2.send.next
+                            && r.send.max == c2.send.max
+                            && r.send.window == c2.send.window
+                            && r.send.wl1 == c2.send.wl1
+                            && r.send.wl2 == c2.send.wl2
+                            && r.send.fin == c2.send.fin,
+                        "{l}: TailKeep send"
+                    );
+                    assert_eq!(r.congestion, c2.congestion, "{l}: TailKeep cong");
+                    assert_eq!(r.send_cold, c2.send_cold, "{l}: TailKeep cold");
+                    assert_eq!(r.retrans, c2.retrans, "{l}: TailKeep retrans");
+                    assert!(
+                        r.karn.active == c2.karn.active
+                            && r.karn.seq == c2.karn.seq
+                            && r.karn.sent_at == c2.karn.sent_at,
+                        "{l}: TailKeep karn"
+                    );
+                    assert_eq!(
+                        (after.rto, after.srtt),
+                        (twin.rto, twin.srtt),
+                        "{l}: TailKeep rtt"
+                    );
+                    assert_eq!(r.agreed.stamps, c2.agreed.stamps, "{l}: TailKeep agreed");
+                    assert_eq!(r.last_send, c2.last_send, "{l}: TailKeep lastSend");
+                    assert_eq!(r.ecn.timer_hold, c2.ecn.timer_hold, "{l}: TailKeep hold");
+                    assert!(
+                        r.timers.retransmit == c2.timers.retransmit
+                            || (r.state == State::TimeWait && r.timers.retransmit == FAR),
+                        "{l}: text-stage timer"
+                    );
+                    assert_eq!(after.sacked_len, twin.sacked_len, "{l}: sacked");
+                    assert_eq!(sacked(&a), sacked(&ta), "{l}: sacked");
+                }
+            }
+        }
+    }
+    eprintln!("open_tail_kept: {cases} cases, held FIN taken from (Est, FW1, FW2) = {reached:?}");
+    assert!(
+        reached.iter().all(|&n| n > 0),
+        "every open state takes its held FIN"
+    );
+}
