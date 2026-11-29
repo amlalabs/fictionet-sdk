@@ -1609,7 +1609,21 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (_hclock : c.now.val + c.rtt.rto.val < seq.FAR.val ∧
       c.now.val + c'.rtt.rto.val < seq.FAR.val) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
-      let q := by
+      let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)
+      let samp := sampOf c sg.stamps ack tv
+      let optRtt := rttOf c sg.stamps ack tv
+      let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
+      let cv : CongestionVars :=
+        ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
+      let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
+      let es := burstEs x.t optRtt optUrg (some cv) false
+      let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false []
+      let inc' := procInc inc (Entry.received x m :: es)
+      ProcOut mem laws config key s' cs l
+        ((tcpHostForm config.receive_bytes key).clock l now)
+        at_ c c' init inc x m rest inc' optUrg ∧
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
   sorry
 
 /-- The host events of the optional urgent report and the reaction after a
