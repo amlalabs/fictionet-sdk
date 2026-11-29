@@ -5,7 +5,10 @@ use crate::seq::{max64, min64};
 
 // IPv4 can lose two fixed headers and timestamps from its ICMP MTU floor.
 // Packets at or below this length fit every supported ICMP estimate.
-pub const SMALLEST_MSS: u64 = crate::icmp::PATH_MTU_FLOOR_V4 - 20 - 20 - 12;
+pub const SMALLEST_MSS: u64 = crate::icmp::PATH_MTU_FLOOR_V4
+    - fictionet_proto_ip::ipv4::HEADER_MIN as u64
+    - fictionet_proto_tcp::segment::FIXED_LEN as u64
+    - crate::arrive::TIMESTAMPS_LEN;
 
 #[derive(Clone, Copy)]
 struct PacketRun {

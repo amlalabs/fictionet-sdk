@@ -884,7 +884,7 @@ fn fragment<'a, M: Memory>(
         return Arrival::Done;
     };
     let more = h.more_fragments;
-    let start = (h.fragment_offset as usize) * 8;
+    let start = (h.fragment_offset as usize) * ipv4::FRAGMENT_OFFSET_UNIT;
     let data = &p[h.header_len..h.total_len];
     // RFC 791 section 3.2: every fragment but the last carries a
     // multiple of eight octets; one that does not is refused.

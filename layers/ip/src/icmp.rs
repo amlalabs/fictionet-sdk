@@ -2,8 +2,8 @@
 //! whole, its IP header included, when it is owed, and sent in order; and
 //! the limit on the rate of the errors it sends.
 
-use fictionet_core::Address;
 use fictionet_core::layer::Header;
+use fictionet_core::{Address, MILLIS_PER_SECOND};
 use fictionet_interface_datagrams::length;
 use fictionet_interface_packets::Frame;
 
@@ -339,8 +339,8 @@ impl Limit {
         if self.tokens > rate.burst {
             self.tokens = rate.burst;
         }
-        let now_tick = (now as u128) * (rate.per_second as u128) / 1000;
-        let last_tick = (self.last as u128) * (rate.per_second as u128) / 1000;
+        let now_tick = (now as u128) * (rate.per_second as u128) / MILLIS_PER_SECOND as u128;
+        let last_tick = (self.last as u128) * (rate.per_second as u128) / MILLIS_PER_SECOND as u128;
         if now_tick > last_tick {
             let elapsed = now_tick - last_tick;
             let room = rate.burst - self.tokens;

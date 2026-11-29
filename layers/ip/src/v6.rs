@@ -583,7 +583,7 @@ fn gather<'a, M: Memory>(
     let Some(f) = ipv6::fragment_at(p, at_f) else {
         return Arrival::Done;
     };
-    let start = (f.offset as usize) * 8;
+    let start = (f.offset as usize) * ipv6::FRAGMENT_OFFSET_UNIT;
     let more = f.more;
     let data = &p[at_f + 8..h.end];
     if data.is_empty()

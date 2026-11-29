@@ -4,7 +4,8 @@
 use fictionet_interface_datagrams::IcmpMessage;
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
-use fictionet_proto_tcp::segment::Network;
+use fictionet_proto_ip::{ipv4, ipv6};
+use fictionet_proto_tcp::segment::{FIXED_LEN, Network};
 
 use crate::arrive::TIMESTAMPS_LEN;
 use crate::assemble::Run;
@@ -219,9 +220,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ) {
         let v6 = matches!(self.incarnation.ends.network, Network::V6 { .. });
         let (ip, floor) = if v6 {
-            (40, MTU_MIN_V6)
+            (ipv6::HEADER as u64, MTU_MIN_V6)
         } else {
-            (20, MTU_MIN_V4)
+            (ipv4::HEADER_MIN as u64, MTU_MIN_V4)
         };
         let options = match self.incarnation.agreed.stamps {
             Stamps::On => TIMESTAMPS_LEN,
@@ -240,7 +241,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.send_cold.path_mss,
                 self.incarnation.agreed.send_mss.saturating_add(options),
             );
-            let cur_pmtu = cur_raw.saturating_add(ip + 20);
+            let cur_pmtu = cur_raw.saturating_add(ip + FIXED_LEN as u64);
             let total = u64::from(quoted_total_len);
             let corrected = if total >= cur_pmtu {
                 total.saturating_sub(u64::from(quoted_ihl_bytes))
@@ -259,10 +260,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             u64::from(reported)
         };
-        if room <= ip + 20 + options {
+        let header_len = ip + FIXED_LEN as u64;
+        if room <= header_len + options {
             return;
         }
-        let raw_mss = room - ip - 20;
+        let raw_mss = room - header_len;
         if raw_mss < self.incarnation.send_cold.path_mss {
             self.incarnation.send_cold.path_mss = raw_mss;
         }

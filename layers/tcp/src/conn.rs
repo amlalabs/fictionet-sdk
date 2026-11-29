@@ -5,6 +5,7 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_interface_datagrams::IcmpMessage;
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
+use fictionet_proto_ip::{ipv4, ipv6};
 use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::assemble::{Run, Runs};
@@ -1113,8 +1114,8 @@ pub const MSS_V6: u64 = 1220;
 /// and TCP headers, capped at the protocol's maximum segment length.
 pub const fn device_mss(network: &Network, mtu: u32) -> u64 {
     let (ip_header, default) = match network {
-        Network::V4 { .. } => (20, MSS_V4),
-        Network::V6 { .. } => (40, MSS_V6),
+        Network::V4 { .. } => (ipv4::HEADER_MIN as u64, MSS_V4),
+        Network::V6 { .. } => (ipv6::HEADER as u64, MSS_V6),
     };
     if mtu == 0 {
         return default;

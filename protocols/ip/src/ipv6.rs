@@ -17,7 +17,7 @@
 use crate::ip::Extension;
 use fictionet_codec::parse::Span;
 
-/// The fixed header's length in octets.
+/// The fixed header length in octets (RFC 8200 section 3).
 pub const HEADER: usize = 40;
 /// Hop-by-Hop Options.
 pub const HOP_BY_HOP: u8 = 0;
@@ -835,11 +835,16 @@ pub const fn fragment_at(p: &[u8], at: usize) -> Option<Fragment> {
     })
 }
 
+/// The size of the Fragment header (RFC 8200 section 4.5).
+pub const FRAGMENT_HEADER_LEN: usize = 8;
+/// The fragment offset unit in octets (RFC 8200 section 4.5).
+pub const FRAGMENT_OFFSET_UNIT: usize = crate::ipv4::FRAGMENT_OFFSET_UNIT;
+
 /// The eight octets of the Fragment header `fragment`, its two reserved
 /// fields zero ("Initialized to zero for transmission", RFC 8200 section
 /// 4.5). The offset's top three bits do not fit the field and are dropped.
 #[must_use]
-pub const fn fragment_octets(fragment: &Fragment) -> [u8; 8] {
+pub const fn fragment_octets(fragment: &Fragment) -> [u8; FRAGMENT_HEADER_LEN] {
     let more: u16 = if fragment.more { 1 } else { 0 };
     let word = ((fragment.offset & 0x1fff) << 3) | more;
     let id = fragment.identification;

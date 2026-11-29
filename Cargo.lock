@@ -1163,6 +1163,7 @@ dependencies = [
  "fictionet-interface-datagrams",
  "fictionet-interface-streams",
  "fictionet-layer-tcp-trace-derive",
+ "fictionet-proto-ip",
  "fictionet-proto-tcp",
 ]
 

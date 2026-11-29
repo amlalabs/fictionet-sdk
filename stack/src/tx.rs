@@ -11,7 +11,9 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Header, Layer, Rows, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
-use fictionet_layer_ip::{FRAGMENT6_LEN, HEADER4, HEADER6, Memory as IpMemory, SourceFragment};
+use fictionet_layer_ip::{
+    FRAGMENT_OFFSET_UNIT, FRAGMENT6_LEN, HEADER4, HEADER6, Memory as IpMemory, SourceFragment,
+};
 use fictionet_layer_tcp::{Memory as TcpMemory, Prepared, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, SendProgress, Udp};
 
@@ -606,7 +608,11 @@ impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
         let room = mtu.saturating_sub(hdr_len);
         let remaining = unit.len - fragment.offset;
         let more = remaining > room;
-        let count = if more { room & !7 } else { remaining };
+        let count = if more {
+            room & !(FRAGMENT_OFFSET_UNIT - 1)
+        } else {
+            remaining
+        };
         if count == 0 || (fragment.offset == 0 && count < fictionet_layer_udp::HEADER) {
             return Sending::Never(SendRefusal::TooLarge);
         }
@@ -683,7 +689,7 @@ impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
                 &plan.request,
                 SourceFragment {
                     identification: part.identification,
-                    offset: (part.offset / 8) as u16,
+                    offset: (part.offset / FRAGMENT_OFFSET_UNIT) as u16,
                     more: plan.more,
                 },
                 &mut out[..plan.total],

@@ -29,6 +29,7 @@ mod routes;
 mod v4;
 mod v6;
 
+pub use fictionet_proto_ip::ipv4::FRAGMENT_OFFSET_UNIT;
 pub use icmp::{
     BURST, ErrorRate, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE,
 };
@@ -50,8 +51,8 @@ pub use routes::{
 pub use v4::HEADER as HEADER4;
 pub use v6::{HEADER as HEADER6, Problem};
 
-use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes};
+use fictionet_core::{Address, MILLIS_PER_SECOND};
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, PortUnreachable, SendRefusal, Up, Upward, length,
 };
@@ -1843,7 +1844,11 @@ impl<M: Memory> Layer for Ip<M> {
             } else {
                 self.host.now
             };
-            self.host.want_wake = if eff < u64::MAX - 1000 { eff + 1000 } else { 0 };
+            self.host.want_wake = if eff < u64::MAX - MILLIS_PER_SECOND {
+                eff + MILLIS_PER_SECOND
+            } else {
+                0
+            };
         }
     }
 
@@ -1959,7 +1964,7 @@ pub struct SourceFragment {
 }
 
 /// The size of the IPv6 Fragment extension header.
-pub const FRAGMENT6_LEN: usize = 8;
+pub const FRAGMENT6_LEN: usize = ipv6::FRAGMENT_HEADER_LEN;
 
 impl<M: Memory> Ip<M> {
     /// Wraps the transport octets of one source fragment.
