@@ -1570,14 +1570,14 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsPlus0.1.slot_wf _ row hslot0
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, inc0, last0, _⟩ := bounds four0
-    exact fun _ => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0).1
+    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).1
   have noHandoff : row.isn = .Due → row.retrans.first_handoff = .None := by
     obtain ⟨_, _, rowsPlus0, _, _⟩ := H.witness
     obtain ⟨maxIss0, _, _, _⟩ := unsent_synSent_send_eqs rowsPlus0.1 hslot0 state unsent
     have four0 : HasFourTuple row.state := by rw [state]; trivial
     obtain ⟨_, last0, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hslot0 four0
-    exact ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0).2
+    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2
   have hpath : 12 < row.send_cold.path_mss.val :=
     TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus H hslot0 state
   have stampsOff : row.agreed.stamps = .Off ∧ row.send_cold.active_ts_offer = .Current := by
@@ -3229,11 +3229,10 @@ private theorem crossing_row_reads_unsent {B E : Type}
     rw [owed]
     exact ⟨(TcpLayerTopHandshakeSynSentDropSpec.ourFinSeq_snoc_rx x inc.proto).trans noFin,
       rfl, by simp⟩
-  · obtain ⟨hr, hh⟩ := old.seat_reads (Or.inl state) maxIss
-    refine ⟨?_, fun hd => ?_⟩
-    · have red : after.ecn.reduced_until = row.ecn.reduced_until := ece.2.2.1
-      rw [red]; exact hr
-    · rw [handoffEq]; exact hh (by rw [← isnEq]; exact hd)
+  · intro due
+    have red : after.ecn.reduced_until = row.ecn.reduced_until := ece.2.2.1
+    rw [red, handoffEq]
+    exact old.seat_reads (Or.inl state) maxIss (by rwa [isnEq] at due)
 
 private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -3262,14 +3261,14 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsPlus0.1.slot_wf _ row hslot0
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, inc0, last0, _⟩ := bounds four0
-    exact fun _ => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0).1
+    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).1
   have noHandoff : row.isn = .Due → row.retrans.first_handoff = .None := by
     obtain ⟨_, _, rowsPlus0, _, _⟩ := H.witness
     obtain ⟨maxIss0, _, _, _⟩ := unsent_synSent_send_eqs rowsPlus0.1 hslot0 state unsent
     have four0 : HasFourTuple row.state := by rw [state]; trivial
     obtain ⟨_, last0, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hslot0 four0
-    exact ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0).2
+    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus
     H target ?_
   intro proto dg src dst net bytes sy ce base effective cs _ t prelude hb addresses netRead datagram

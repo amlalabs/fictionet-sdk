@@ -1582,8 +1582,8 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
           row.ecn.reduced_until.val at hbad
       rw [hde] at hbad
       omega
-    · change row.ecn.reduced_until.val ≤ start.val
-      omega
+    · change row.ecn.reduced_until.val ≤ max start.val (start.val + 1)
+      exact (show row.ecn.reduced_until.val ≤ start.val by omega).trans (Nat.le_max_left _ _)
   case owed_sync =>
     intro hft r hr
     rcases hm.owed_sync hft r hr with h1 | h2 | ⟨h3, _⟩

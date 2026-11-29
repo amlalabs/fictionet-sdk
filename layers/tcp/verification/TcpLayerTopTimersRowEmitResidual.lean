@@ -48,7 +48,7 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
      and all preserved observables (`live`, `obl`, `calls`, `rcv`, `sack`, `cong`, `loss`, `rto`).
    * `rto_sync_after_emit`, `last_send_rto_after_emit`, `rcv_sync_after_emit`, and
      `rowMatchesInc_after_emit_of_minimal` (discharging 45 of 62 `RowMatchesInc` fields via
-     `rowMatchesInc_frame`, isolating the remaining 15 write-affected fields in `EmitTouchedResidual`).
+     `rowMatchesInc_frame`, isolating the remaining 14 write-affected fields in `EmitTouchedResidual`).
 
 5. **Section 5 (`SynAckTsAndReopens`):**
    * `options_ts_of_syn_ack`, `outgoing_ts_of_syn_ack`, `write_syn_ack_ts_iff`: unconditional
@@ -121,7 +121,7 @@ structure PlanFlagFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
   tw_ack_only : c.incarnation.state = .TimeWait →
     pl.text = 0#u64 ∧ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8
   synSent_only : c.incarnation.state = .SynSent →
-    pl.text = 0#u64 ∧ pl.flags.val.testBit 0 = false
+    pl.text = 0#u64 ∧ pl.flags.val.testBit 0 = false ∧ pl.flags.val.testBit 1 = true
   fin_queued_at_next : pl.flags.val.testBit 0 = true →
     c.incarnation.send.fin = conn.Fin.Queued →
     pl.seq = c.incarnation.send.next ∧ c.incarnation.send.next ≠ c.incarnation.send.iss
@@ -228,11 +228,16 @@ theorem plan_ack_flag_facts {B E : Type}
     (h : output.Conn.plan_ack bR bM eR eM c = ok (some p)) :
     PlanFlagFacts c p := by
   unfold output.Conn.plan_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨bb, hbb, h⟩ := bind_ok_inv h
   split at h
-  · obtain rfl := Option.some.inj (ok_inj h)
+  · rename_i hcond
+    obtain rfl := Option.some.inj (ok_inj h)
     exact ⟨ack_bit2_false, (fun h1 => by rw [ack_bit1_false] at h1; cases h1),
-      (fun _ => ⟨rfl, ack_no_syn_fin⟩), (fun _ => ⟨rfl, ack_bit0_false⟩),
+      (fun _ => ⟨rfl, ack_no_syn_fin⟩),
+      (fun hss => by
+        exfalso
+        simp only [hss] at hbb
+        simp_all),
       (fun h0 _ => by rw [ack_bit0_false] at h0; cases h0),
       (fun h0 _ _ => by rw [ack_bit0_false] at h0; cases h0),
       (fun _ h1 => by rw [ack_bit1_false] at h1; cases h1),
@@ -754,19 +759,21 @@ private theorem plan_syn_flag_facts {B E : Type}
     (p.flags.val.testBit 1 = true → p.seq = c.incarnation.send.iss ∧ p.text = 0#u64 ∧ p.flags.val.testBit 0 = false) ∧
     p.text = 0#u64 ∧ p.flags.val.testBit 0 = false ∧
     (p.flags.val.testBit 1 = true → p.flags = fl) ∧
-    (p.flags.val.testBit 1 = false → p.flags.val.testBit 4 = true) := by
+    (p.flags.val.testBit 1 = false → p.flags.val.testBit 4 = true) ∧
+    (c.incarnation.state = .SynSent → p.flags.val.testBit 1 = true) := by
   unfold output.Conn.plan_syn at h
   split at h
   · obtain rfl := Option.some.inj (ok_inj h)
     exact ⟨hfl2, fun _ => ⟨rfl, rfl, hfl0⟩, rfl, hfl0, fun _ => rfl,
-      fun h1 => by rw [hfl1] at h1; cases h1⟩
+      (fun h1 => by rw [hfl1] at h1; cases h1), fun _ => hfl1⟩
   · have hf := plan_ack_flag_facts bR bM eR eM c p h
     unfold output.Conn.plan_ack at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain rfl := Option.some.inj (ok_inj h)
       exact ⟨hf.no_rst, hf.syn_at_iss, rfl, ack_bit0_false,
-        (fun hs => by rw [ack_bit1_false] at hs; cases hs), (fun _ => ack_bit4_true)⟩
+        (fun hs => by rw [ack_bit1_false] at hs; cases hs), (fun _ => ack_bit4_true),
+        (fun hss => (hf.synSent_only hss).2.2)⟩
     · cases ok_inj h
 
 private theorem plan_open_flag_facts {B E : Type}
@@ -793,7 +800,7 @@ private theorem plan_open_flag_facts {B E : Type}
     | none => cases ok_inj h
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      obtain ⟨h2, hs, _, hf0, synFlags, h4⟩ := plan_syn_flag_facts bR bM eR eM c _ p
+      obtain ⟨h2, hs, _, hf0, synFlags, h4, -⟩ := plan_syn_flag_facts bR bM eR eM c _ p
         (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) ho
       exact ⟨h2, hs, (fun h0 _ => by rw [hf0] at h0; cases h0),
@@ -854,9 +861,9 @@ theorem plan_flag_facts {B E : Type}
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
     cases o with | none => cases ok_inj h | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      obtain ⟨h2, hs, ht0, hf0, synFlags, h4⟩ := plan_syn_flag_facts bR bM eR eM c arrive.SYN p syn_bit2_false syn_bit0_false
+      obtain ⟨h2, hs, ht0, hf0, synFlags, h4, hss1⟩ := plan_syn_flag_facts bR bM eR eM c arrive.SYN p syn_bit2_false syn_bit0_false
         syn_bit1_true ho
-      exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun _ => ⟨ht0, hf0⟩),
+      exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => ⟨ht0, hf0, hss1 hss⟩),
         (fun h0 _ => by rw [hf0] at h0; cases h0), (fun h0 _ _ => by rw [hf0] at h0; cases h0),
         (fun hsr _ => by rw [hst] at hsr; cases hsr), (fun _ => Or.inl hst),
         (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
@@ -867,7 +874,7 @@ theorem plan_flag_facts {B E : Type}
       obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
       cases o with | none => cases ok_inj h | some p =>
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        obtain ⟨h2, hs, ht0, hf0, synFlags, h4⟩ := plan_syn_flag_facts bR bM eR eM c _ p
+        obtain ⟨h2, hs, ht0, hf0, synFlags, h4, -⟩ := plan_syn_flag_facts bR bM eR eM c _ p
           (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
           (or_bit_true_left syn_bit1_true) ho
         have hsa : p.flags.val.testBit 1 = true → (p.flags &&& arrive.ACK) ≠ 0#u8 := by
@@ -4225,7 +4232,7 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
               (hRows.syn_una_iss_sync at_ row hslot hft).2 hui
             have hbuf0 : row.send_buffer.len.val = 0 := by
               rcases hst_in with hss | hsr | hfw1 | hcl
-              · have := (hff.synSent_only hss).2; rw [this] at hbit0; cases hbit0
+              · have := (hff.synSent_only hss).2.1; rw [this] at hbit0; cases hbit0
               · have hfw1' : row'.state = .FinWait1 := by
                   change row'.incarnation.state = _; rw [hpost.state_eq, hfin_b]; simp [hsr]
                 have := hrm'.syn_unacked_no_text hft' (by dsimp only [conn.Conn.send]; rw [hcore.send_una_eq, hcore.send_iss_eq]; exact hui) hfw1'
@@ -4281,7 +4288,7 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
           have hst_in := (hRows.syn_una_iss_sync at_ row hslot hft).2 hui
           have hbuf0 : row.send_buffer.len.val = 0 := by
             rcases hst_in with hss | hsr | hfw1 | hcl
-            · have := (hff.synSent_only hss).2; rw [this] at hbit0; cases hbit0
+            · have := (hff.synSent_only hss).2.1; rw [this] at hbit0; cases hbit0
             · have hfw1' : row'.state = .FinWait1 := by
                 change row'.incarnation.state = _; rw [hpost.state_eq, hfin_b]; simp [hsr]
               have := hrm'.syn_unacked_no_text hft' (by dsimp only [conn.Conn.send]; rw [hcore.send_una_eq, hcore.send_iss_eq]; exact hui) hfw1'
@@ -4510,7 +4517,7 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
           by_cases hfin_b : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
           · exfalso
             have hbit0 := hbit0_of_fin hfin_b
-            have hbit0_f := (hff.synSent_only hss).2
+            have hbit0_f := (hff.synSent_only hss).2.1
             rw [hbit0_f] at hbit0; cases hbit0
           · have hfin_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false :=
               Bool.eq_false_iff.mpr hfin_b
@@ -7046,9 +7053,7 @@ structure EmitTouchedResidual {Bf Rn : Type}
     (l' : List (CallsEv Msg)) (nm : Nat) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   syn_sent_syns : Fld.holds lwB lwE l' nm row' inc2 .syn_sent_syns
   our_syns_ws : Fld.holds lwB lwE l' nm row' inc2 .our_syns_ws
-  crossing_offers : Fld.holds lwB lwE l' nm row' inc2 .crossing_offers
   agreed_sack_sync : Fld.holds lwB lwE l' nm row' inc2 .agreed_sack_sync
-  phase_eq : Fld.holds lwB lwE l' nm row' inc2 .phase_eq
   state_sync : Fld.holds lwB lwE l' nm row' inc2 .state_sync
   snd_sync : Fld.holds lwB lwE l' nm row' inc2 .snd_sync
   sent_before : Fld.holds lwB lwE l' nm row' inc2 .sent_before
@@ -7074,6 +7079,98 @@ private theorem and_ack_ne_zero_of_bit4 {f : U8} (h : f.val.testBit 4 = true) :
   rw [hval] at hv
   change 2 ^ 4 = 0 at hv
   omega
+
+/-- `RowMatchesInc.rcv_sync`'s window bound for a segment without SYN (RFC 7323 section 2.3:
+the window field is scaled by Rcv.Wind.Shift once scaling is in force): the written window is
+`b.window` (`write_ports_rst_and_data`), the sent edge is at least RCV.NXT plus `b.window`
+scaled by the row's receive shift (`SentPost.ack_set`), and Rcv.Wind.Shift in force is that
+shift or 0 (`agreed_sync`; in SYN-SENT the peer's SYN is not processed, so 0). -/
+theorem emit_win_le_nonSyn {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {b : output.Built} {len : Usize} {now end1 : U64} {out out' : Slice U8}
+    {seg : TcpProtoSpec.Segment}
+    (ready : PreparedRowReady bR bM eR eM row b len)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
+    (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
+    (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
+    (hpost : SentPost lwB row row' b now end1)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hsyn : seg.header.flags.syn = b.plan.flags.val.testBit 1)
+    (hnosyn : seg.isSyn = false) (hack : seg.header.flags.ack = true) :
+    seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto ≤
+      row'.incarnation.recv.edge.val - row.incarnation.recv.next.val := by
+  have hbuf : ∃ st, bR.as_ref row.send_buffer.storage = ok st :=
+    ⟨_, lwB.as_ref row.send_buffer.storage⟩
+  obtain ⟨-, -, -, hack_bit, hwin, -⟩ :=
+    write_ports_rst_and_data bR bM eR eM row b len out out' seg ready hspan hbuf hwr hencs
+  have hbit1 : b.plan.flags.val.testBit 1 = false := by
+    rw [← hsyn]; exact hnosyn
+  have hbit4 : b.plan.flags.val.testBit 4 = true := by
+    rw [← hack_bit]; exact hack
+  have hsyn0 : ((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
+    apply (syn_fin_syn_eq _).mpr
+    apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
+    have hs2 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+    rw [hs2, Nat.and_two_pow, hbit1]; rfl
+  have hedge := (hpost.ack_set (and_ack_ne_zero_of_bit4 hbit4)).2.2.2.2.2.2.2.2.2 hsyn0
+  have hshift : rcvShiftNow inc.agreed inc.proto ≤ row.incarnation.agreed.receive_shift.val := by
+    unfold rcvShiftNow
+    split
+    · rename_i hcond
+      by_cases hss : row.incarnation.state = .SynSent
+      · exfalso
+        have hps := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hss hrm0
+        simp [handshakeSeen, hps] at hcond
+      · exact le_of_eq (hrm0.agreed_sync ready.live hss).2.1
+    · exact Nat.zero_le _
+  have hwv : seg.header.window.toNat = b.window.val := by
+    rw [hwin, TcpSegmentRfc.u16_toNat]
+  rw [hwv, hedge]
+  have hpow : 2 ^ rcvShiftNow inc.agreed inc.proto ≤ 2 ^ row.incarnation.agreed.receive_shift.val :=
+    Nat.pow_le_pow_right (by norm_num) hshift
+  have hmul := Nat.mul_le_mul_left b.window.val hpow
+  have hB := le_max_right row.incarnation.recv.edge.val
+    (row.incarnation.recv.next.val + b.window.val * 2 ^ row.incarnation.agreed.receive_shift.val)
+  omega
+
+/-- A row emit makes no new crossing (RFC 7323 section 3.2: crossing SYNs need our initial
+<SYN> and the peer's, processed): outside SYN-SENT every plan carries ACK
+(`PlanFlagFacts.ack_unless_synSent`), so the segment is no initial <SYN>; in SYN-SENT the peer's
+SYN is not processed (`peerSyn_none_of_synSent`), and a sent segment adds none. -/
+theorem emit_crossingSyns_of_snoc {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {pl : output.Plan} {tx : Tx}
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hff : PlanFlagFacts row pl)
+    (hack_iff : tx.seg.header.flags.ack = true ↔ (pl.flags &&& arrive.ACK) ≠ 0#u8) :
+    crossingSyns (inc.proto ++ [.sent tx]) = true → crossingSyns inc.proto = true := by
+  intro h
+  by_cases hss : row.incarnation.state = .SynSent
+  · exfalso
+    have hsome := peerSyn_isSome_of_crossingSyns h
+    have hnone := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hss hrm0
+    have heq : peerSyn (inc.proto ++ [.sent tx]) = peerSyn inc.proto := by
+      unfold peerSyn; rw [TcpLayerTopTimersSendRfc.rxs_snoc_sent]
+    rw [heq, hnone] at hsome
+    simp at hsome
+  · have hack : tx.seg.header.flags.ack = true :=
+      hack_iff.mpr (and_ack_ne_zero_of_bit4 (hff.ack_unless_synSent hss))
+    have hinit : tx.seg.isInitialSyn = false := by
+      show (tx.seg.header.flags.syn && !tx.seg.header.flags.ack) = false
+      rw [hack]; simp
+    have hx : (if tx.seg.isSyn then [tx.seg] else []).any (·.isInitialSyn) = false := by
+      split <;> simp [hinit]
+    unfold crossingSyns at h ⊢
+    rw [TcpLayerTopTimersSendRfc.rxs_snoc_sent, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent,
+      List.any_append] at h
+    simp only [hx, Bool.or_false] at h
+    exact h
 
 /-- **Full `RowMatchesInc` frame producer across `Layer.emit`** via
 `TcpLayerTopFrame.rowMatchesInc_frame` (ZERO 61-field constructors): discharges 45 of the 62
@@ -7260,7 +7357,10 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   -- Irreducible residual fields:
   case syn_sent_syns => exact htr_res.syn_sent_syns
   case our_syns_ws => exact htr_res.our_syns_ws
-  case crossing_offers => exact htr_res.crossing_offers
+  case crossing_offers =>
+    dsimp only [Fld.holds]
+    exact TcpLayerTopTimersRowEmitActive.crossing_offers_after_emit hft hrm0 hcore
+      (emit_crossingSyns_of_snoc hrm0 hff hack_iff)
   case agreed_sack_sync => exact htr_res.agreed_sack_sync
   case repair_sack_sync =>
     intro _
@@ -7340,7 +7440,49 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       rcases hwire with hno | hy
       · simp [hsyn, hno, hold, hoff]
       · simp [hsyn, hold, hy, hoff]
-  case phase_eq => exact htr_res.phase_eq
+  case phase_eq =>
+    dsimp only [Fld.holds]
+    refine TcpLayerTopTimersRowEmitActive.phase_eq_after_emit hft hrm0 hno_rst ?_ ?_ ?_ ?_ ?_ ?_
+    · rw [hpost.state_eq, hfin_bit, hbit0_iff]
+      first
+        | done
+        | (cases row.incarnation.state <;> rfl)
+    · intro hfin hss
+      rw [hfin_bit, (hff.synSent_only hss).2.1] at hfin
+      cases hfin
+    · have h1 := ready.iss_una
+      have h2 := ready.una_max
+      omega
+    · intro hss _
+      show tx.seg.header.flags.syn = true
+      rw [hsyn_bit]
+      exact (hff.synSent_only hss).2.2
+    · intro hss
+      have hb1 := (hff.synSent_only hss).2.2
+      have hseq0 := (hff.syn_at_iss hb1).1
+      have hsynterm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) =
+          true := by
+        rw [← hbit1_iff]; exact hb1
+      have hend : s'.built.plan.seq.val + 1 ≤ end1.val := by
+        have hone : (if true = true then (1 : Nat) else 0) = 1 := rfl
+        rw [hcur.end_val, hsynterm, hone]
+        split <;> omega
+      rw [hseq0] at hend
+      have hmax' := hcur.max_val
+      have hle := le_max_left end1.val row.incarnation.send.max.val
+      show row'.incarnation.send.iss.val < row'.incarnation.send.max.val
+      rw [hcore.send_iss_eq, hmax']
+      omega
+    · intro hss hlt
+      have hph := hrm0.phase_eq
+      have hrp : rowPhase row = .synSent := by
+        simp [rowPhase, hss, hlt]
+      rw [hrp] at hph
+      cases he : (ourSyns inc.proto).isEmpty
+      · rfl
+      · exfalso
+        unfold phase at hph
+        split_ifs at hph
   case state_sync => exact htr_res.state_sync
   case snd_sync => exact htr_res.snd_sync
   case sent_before => exact htr_res.sent_before
@@ -9248,6 +9390,8 @@ end ValidSentAndMinimalResidual
 
 #print axioms plan_ack_no_rst_bit
 #print axioms plan_ack_flag_facts
+#print axioms emit_win_le_nonSyn
+#print axioms emit_crossingSyns_of_snoc
 #print axioms plan_flag_facts
 #print axioms plan_no_rst_bit
 #print axioms plan_row_flag_facts
