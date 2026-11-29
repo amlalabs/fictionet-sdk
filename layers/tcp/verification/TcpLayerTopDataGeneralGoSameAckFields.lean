@@ -2388,7 +2388,9 @@ theorem same_ack_cubic_sync_quiet
   have hestFull : established (procInc inc (Entry.received x m :: suffix)).agreed
       (procInc inc (Entry.received x m :: suffix)).proto = true := by
     change established inc.agreed (proj (entries (procInc inc _).log)) = true
-    rw [TcpLayerTopDataGeneralGoLog.procInc_entries, ← List.append_assoc]
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    change established inc.agreed (proj (entries inc.log ++ ([Entry.received x m] ++ suffix))) = true
+    rw [← List.append_assoc]
     apply TcpLayerTopDataGeneralGoAdvRtt.established_append_react _ _ _ allReact
     rw [TcpProtoSpec.SendStream.proj_append]
     exact establishedRx
