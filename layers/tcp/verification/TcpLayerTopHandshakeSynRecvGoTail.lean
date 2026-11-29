@@ -1039,7 +1039,7 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       h0open
   have a0 : (c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val) →
       c0.timers.ack ≠ seq.FAR → 0 < c0.recv.unacknowledged.val := fun hU =>
-    (TcpLayerTopDataGeneralGo.arrive_text_arm_open iR iM eR eM hst3 noKept hfF hU hrun0
+    (TcpLayerTopDataGeneralGo.arrive_text_arm_open iR iM eR eM hst3 (Or.inl noKept) hfF hU hrun0
       h0open).2.2.2.2.1
   -- The ACK owed, or the delayed-ACK timer of the FIN-free row, for a row that is `c0`
   -- up to its ACK bit (raised only) and fields other than its timers and receive side.
@@ -1054,7 +1054,7 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
             (y.recv.next ≠ c.recv.next → y.timers.ack ≠ c.timers.ack))) := by
     intro y ao hao hya hyt hyr hU
     obtain ⟨-, -, t3, t4, -, t6⟩ :=
-      TcpLayerTopDataGeneralGo.arrive_text_arm_open iR iM eR eM hst3 noKept hfF hU hrun0 h0open
+      TcpLayerTopDataGeneralGo.arrive_text_arm_open iR iM eR eM hst3 (Or.inl noKept) hfF hU hrun0 h0open
     rw [hya, hyt, hyr]
     refine ⟨fun h => hao (t3 h), ?_⟩
     cases hb : ao
