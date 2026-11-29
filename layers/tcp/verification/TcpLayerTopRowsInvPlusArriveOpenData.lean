@@ -102,7 +102,7 @@ open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row
   take_general_open_after_kept_tick_closed)
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoInputsResidual PeerFinGoPlusStep
   peerFinGoPlusStep_of_inputsResidual)
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_due_tick_plus)
+open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_due_tick_plus IsCloseOrOpenState)
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
@@ -717,7 +717,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowReads row inc)
-    (hopen : IsOpenDataState row.state)
+    (hopen : IsCloseOrOpenState row.state)
     (hpeer : (peerSyn inc.proto).isSome = true)
     (hne : x.d.action ≠ .process)
     (hnc : crossingSynAck inc.proto x = false)
@@ -736,8 +736,8 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
     RowReads (owing row ak ow ch ece cm) inc' := by
-  have hne_st := open_data_state_ne hopen
-  have hft := open_data_has_four_tuple hopen
+  have hne_st := hopen.ne_all
+  have hft := hopen.four
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
@@ -815,7 +815,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowRecords (runsLaw laws) row inc)
-    (hopen : IsOpenDataState row.state)
+    (hopen : IsCloseOrOpenState row.state)
     (hpeer : (peerSyn inc.proto).isSome = true)
     (hne : x.d.action ≠ .process)
     (hnc : crossingSynAck inc.proto x = false)
@@ -858,7 +858,7 @@ theorem arrive_nonProcess_step_records
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
-    (hopen : IsOpenDataState row.state)
+    (hopen : IsCloseOrOpenState row.state)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : IsNonProcessReply x.d.action)
@@ -930,11 +930,11 @@ theorem arrive_nonProcess_step_records
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc'] else cs n
   have hne := isNonProcessReply_ne_process hact
-  have hft : HasFourTuple row.state := open_data_has_four_tuple hopen
-  have hne_st := open_data_state_ne hopen
+  have hft : HasFourTuple row.state := hopen.four
+  have hne_st := hopen.ne_all
   have hphase : phase inc.agreed inc.proto = .synchronized := by
     rw [hmatch0.phase_eq]
-    cases hst : row.state <;> simp [IsOpenDataState, hst] at hopen <;> simp [rowPhase, hst]
+    cases hst : row.state <;> simp [IsCloseOrOpenState, IsOpenDataState, hst] at hopen <;> simp [rowPhase, hst]
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hphase]; nofun
   have hpeer := TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ hphase
   have hclk := hrel.clock_inv
@@ -1290,7 +1290,7 @@ theorem arrive_reset_step_records
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
-    (hopen : IsOpenDataState row.state)
+    (hopen : IsCloseOrOpenState row.state)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hrst : x.d.action = .reset)
@@ -1357,11 +1357,11 @@ theorem arrive_reset_step_records
     OnTime r l [ev1, ev2] t t ∧
     RecordsStep mem laws config key s cs s' (l ++ [ev1, ev2]) := by
   intro r t nm ev1 ev2
-  have hft : HasFourTuple row.state := open_data_has_four_tuple hopen
-  have hne_st := open_data_state_ne hopen
+  have hft : HasFourTuple row.state := hopen.four
+  have hne_st := hopen.ne_all
   have hph_sync : phase inc.agreed inc.proto = .synchronized := by
     rw [hmatch0.phase_eq]
-    cases hst : row.state <;> simp [IsOpenDataState, hst] at hopen <;> simp [rowPhase, hst]
+    cases hst : row.state <;> simp [IsCloseOrOpenState, IsOpenDataState, hst] at hopen <;> simp [rowPhase, hst]
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hph_sync]; decide
   obtain ⟨⟨hRel', hAt', hOT'⟩, hStepWit⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_with
     (x := x) (m := m) (s' := s') (now := now) (b := b) (rep := .aborted) (crep := .Aborted)
@@ -1386,7 +1386,9 @@ section UnifiedOpenStep
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `RowRecords` preservation predicate for open-data `.Go` steps (`hasFin = false` or `true`). -/
+/-- `RowRecords` preservation predicate for `.Go` steps on an open-data, CLOSING or LAST-ACK
+row (`hasFin = false` or `true`): the row stays open, so its records are those of the row the
+processed arrival leaves against the log it makes. -/
 def OpenGoRowRecords : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1402,7 +1404,7 @@ def OpenGoRowRecords : Prop :=
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-    SlotSome mem s at_ c → IsOpenDataState c.state →
+    SlotSome mem s at_ c → IsCloseOrOpenState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     RowRecords (runsLaw laws) c inc →
@@ -1613,7 +1615,7 @@ theorem openData_classified_step_records
     have hwf := hRows.slot_wf at_ row0 hslot
     have hnr0 : row0.reset = conn.Reset.None := hRows.live_no_reset at_ row0 hslot hne0.1
     obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_reset_step_records (x := xR) (m := m) (s' := s')
-      (now := now1) (b := b) hrel hR hRows hNB hDue hslot hopen hcs_eq hmatch rfl hL.symm hb_read
+      (now := now1) (b := b) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch rfl hL.symm hb_read
       ⟨hloc_port, hrem_port, hloc_a.symm⟩
       (fun hr => absurd hr (by simp [xR, arv, dgArrival, openRx]))
       ⟨hnd, rfl, (mem_held_tcbs_iff hR hRows inc.pair).mpr ⟨at_, row0, hslot, h4t0, hpair_eq⟩⟩
@@ -1669,7 +1671,7 @@ theorem openData_classified_step_records
       rw [show ece = row0.ecn.ece_owed from hece_eq]
       exact (hmatch.ecn_sync h4t0).2.2.2.1
     obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_nonProcess_step_records (x := xN) (m := m) (s' := s')
-      (now := now1) (b := b) hrel hR hRows hNB hDue hslot hopen hcs_eq hmatch hact.symm (hnc xN rfl)
+      (now := now1) (b := b) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch hact.symm (hnc xN rfl)
       (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
       hL.symm (congrArg UScalar.val hnow_row).symm hb_read ⟨hloc_port, hrem_port, hloc_a.symm⟩
       (fun hr => absurd hr (by simp [xN, arv, dgArrival, openRxWithThrottle, openRx]))
@@ -1719,7 +1721,7 @@ theorem openData_classified_step_records
       rw [hb]; exact below_of_dgArrival h proto dg ha hn hd rfl rfl hrem_a.symm hloc_a.symm
     have hrec_go : RowRecords (runsLaw laws) row0 inc → RowRecords (runsLaw laws) final inc' :=
       fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net)
-        (decoded := decoded) hrel hR hRows hNB hDue hslot hopen hcs_eq hmatch oldRec env hgo hrun hout
+        (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec env hgo hrun hout
     obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_process_step_records_of_out hrel hR hRows hNB hDue
       hslot h4t0 hcs_eq hmatch hb_read hout hrec_go hclk_s' rfl rfl rfl rfl rfl hrep_s'
       rfl rfl rfl ecount hother' hat'
