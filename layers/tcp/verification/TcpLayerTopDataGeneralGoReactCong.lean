@@ -893,7 +893,7 @@ def SackEntryCong (row : conn.Conn B E) (sacked : assemble.Runs E) (next : conge
   next.ssthresh.val ≤ lossThresholdFor (isCubic row.settings.algorithm)
     (row.send.max.val - row.send.una.val - row.send_cold.limited_sent.val)
     row.congestion.mss.val ∧
-  (next.cwnd.val ≤ next.ssthresh.val ∨ next.cwnd.val ≤ row.congestion.cwnd.val) ∧
+  next.cwnd.val ≤ next.ssthresh.val ∧
   (PrevLossCap row = true →
     next.ssthresh.val ≤ max (row.congestion.ssthresh.val - 1) (2 * row.congestion.mss.val) ∧
     next.cwnd.val ≤ (match row.settings.algorithm with
@@ -1115,26 +1115,26 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
         { capped with cwnd := self2.congestion.cwnd, ssthresh := self2.congestion.ssthresh } ∧
       self2.congestion.ssthresh.val ≤ self1.congestion.ssthresh.val ∧
       self2.congestion.cwnd.val ≤ self1.congestion.cwnd.val ∧
-      (self2.congestion.cwnd.val ≤ self2.congestion.ssthresh.val ∨
-        self2.congestion.cwnd.val ≤ row.congestion.cwnd.val) := by
+      self2.congestion.cwnd.val ≤ self2.congestion.ssthresh.val := by
     cases ece
     · simp only [Bool.false_eq_true, ↓reduceIte] at eceRun
       obtain rfl := (ok_inj eceRun).symm
-      exact ⟨c1sacked, c1send, c1settings, c1state, c1shape, le_rfl, le_rfl, Or.inl c1cw⟩
+      exact ⟨c1sacked, c1send, c1settings, c1state, c1shape, le_rfl, le_rfl, c1cw⟩
     · simp only [↓reduceIte] at eceRun
       obtain ⟨cwnd, minRun, eceRun⟩ := bind_ok_inv eceRun
       obtain rfl := (ok_inj eceRun).symm
       have cwndVal := TcpLayerCongestion.min64_val minRun
-      refine ⟨c1sacked, c1send, c1settings, c1state, ?_, le_rfl, ?_, Or.inr ?_⟩
+      -- the clamp lowers cwnd only: cwnd <= self1's cwnd <= self1's ssthresh, kept
+      refine ⟨c1sacked, c1send, c1settings, c1state, ?_, le_rfl, ?_, ?_⟩
       · have c1shape' : self1.incarnation.congestion = _ := c1shape
         change { self1.incarnation.congestion with cwnd := cwnd } = _
         rw [c1shape']
       · change cwnd.val ≤ _
         rw [cwndVal]
         exact Nat.min_le_left _ _
-      · change cwnd.val ≤ _
+      · change cwnd.val ≤ self1.incarnation.congestion.ssthresh.val
         rw [cwndVal]
-        exact Nat.min_le_right _ _
+        exact (Nat.min_le_left _ _).trans c1cw
   obtain ⟨c2sacked, c2send, c2settings, c2state, c2shape, c2ss, c2cw, c2win⟩ := eceFacts
   -- clearing Limited Transmit keeps the congestion state
   have clearFacts : self3.sacked = self2.sacked ∧ self3.send = self2.send ∧
@@ -1182,8 +1182,7 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
     rw [cong3]
     refine c2ss.trans (c1ss.trans (thresholdFacts.2.trans ?_))
     rw [start.2, dataVal, flightVal]
-  · change self3.congestion.cwnd.val ≤ self3.congestion.ssthresh.val ∨
-      self3.congestion.cwnd.val ≤ _
+  · change self3.congestion.cwnd.val ≤ self3.congestion.ssthresh.val
     rw [cong3]; exact c2win
   · obtain ⟨capSs, capCw⟩ := c1cap cap
     change self3.congestion.ssthresh.val ≤ _ ∧ self3.congestion.cwnd.val ≤ _
@@ -2230,7 +2229,7 @@ def SameAckSackEntry (c : conn.Conn B E) (sacked : assemble.Runs E) (next : cong
   next.recovery = .Fast ∧ next.recover.val = c.send.max.val - 1 ∧
   next.ssthresh.val ≤ lossThresholdFor (TcpLayerTopCloseArriveUnaSpec.isCubic c.settings.algorithm)
     (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
-  (next.cwnd.val ≤ next.ssthresh.val ∨ next.cwnd.val ≤ pc.cwnd) ∧
+  next.cwnd.val ≤ next.ssthresh.val ∧
   (TcpLayerTopCloseArriveUnaSpec.PrevLossCap c = true →
     next.ssthresh.val ≤ max (pc.ssthresh - 1) (2 * c.congestion.mss.val) ∧
     next.cwnd.val ≤ (match c.settings.algorithm with
@@ -2352,7 +2351,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         rw [same, hpcw]; exact hg3
   · -- the SACK entry: a loss reaction
     obtain ⟨enone, ecover, eflight, eedge, efast, emss, erecover, ess, ecw, ecap⟩ := entered
-    rw [pcong] at enone ecover eedge emss ess ecw ecap
+    rw [pcong] at enone ecover eedge emss ess ecap
     rw [pu] at ecover eflight eedge ess
     rw [pm] at eflight erecover ess
     rw [pset] at ess ecap
@@ -2366,9 +2365,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       by rw [← hm3]; exact eedge, efast, erecover, ?_, ?_, fun capOn => ?_⟩⟩
     · rw [← hm3]
       exact ess.trans (TcpLayerTopDataProcBurst.loss_threshold_flight_mono _ _ (Nat.sub_le _ _))
-    · rcases ecw with h | h
-      · exact Or.inl h
-      · right; rw [hpcw]; exact h.trans (hnf3 (by rw [enone]; intro h; cases h))
+    · exact ecw
     · obtain ⟨cs, cw⟩ := ecap (hcap.trans capOn)
       have hcw3' : c3.cwnd.val ≤ c.congestion.cwnd.val := hnf3 (by rw [enone]; intro h; cases h)
       refine ⟨?_, ?_⟩
@@ -2653,8 +2650,9 @@ options `hrep` and the SACK arguments the dispatch passes (`hsackArg`: the
 decoded blocks, or none when SACK is off or the segment carries no block,
 `arrive_open_with`). Named: `hsmssCap`; and, pending the board question of this lane, `hrtoStrict` (a
 post-RTO recovery point lies above SND.UNA), `hnewrenoNone` (no NewReno
-recovery end only once SND.UNA is past `recover + 1`) and `hcubicCap` (CUBIC's
-cwnd at most ssthresh after the successive-loss cap). -/
+recovery end only once SND.UNA is past `recover + 1`). CUBIC's cwnd is at most ssthresh
+after the entry (`SameAckSackEntry`: `enter_sack_recovery` sets cwnd to ssthresh, and the
+successive-loss cap and the ECN-Echo clamp only lower it). -/
 theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
@@ -2684,9 +2682,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     (hrtoStrict : rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
       c.send.una.val ≤ c.congestion.recover.val)
     (hnewrenoNone : newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
-      c.congestion.recover.val + 1 < c.send.una.val)
-    (hcubicCap : isCubic c.settings.algorithm = true → PrevLossCap c = true →
-      c2.congestion.cwnd.val ≤ c2.congestion.ssthresh.val) :
+      c.congestion.recover.val + 1 < c.send.una.val) :
     ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
@@ -2980,9 +2976,8 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     refine ⟨⟨pc, hcongLog, ?_⟩, ?_⟩
     · simp only [hfr', Bool.false_eq_true, ↓reduceIte]
       refine ⟨hthreshold, ?_⟩
-      rcases ecw with h | h
-      · exact Or.inr (by show c2.congestion.cwnd.val ≤ _; omega)
-      · exact Or.inl h
+      have h := ecw
+      exact Or.inr (by show c2.congestion.cwnd.val ≤ _; omega)
     · have hcapEq : smssCap (tcpLocalConfigOf rb key) net inc.agreed
           ((entries inc.log ++ Entry.received x m :: (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)))) ++
             [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)]) =
@@ -3042,7 +3037,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       rw [hctxAlg, hmss2]
       cases halg : c.settings.algorithm
       · rw [halg] at cw; simpa [isCubic] using cw
-      · simpa [isCubic] using hcubicCap (by rw [halg]; rfl) hcap
+      · simpa [isCubic] using ecw
 
 #print axioms same_ack_sack_entry_step
 #print axioms same_ack_cut_step
