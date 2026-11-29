@@ -1046,6 +1046,31 @@ theorem cubic_target_rfc (cwnd w_max k_ms mss t_ms rtt_ms target : U64)
 
 /-! ## 5. `cubic_w_max_update` (RFC 9438 §4.7) -/
 
+/-- A target above the current window is bounded by the largest window,
+even when the current window itself exceeds that bound. -/
+theorem cubic_target_increase_le_largest_window (cwnd w_max k_ms mss t_ms rtt_ms target : U64)
+    (h : congestion.cubic_target cwnd w_max k_ms mss t_ms rtt_ms = ok target)
+    (hgrow : cwnd.val < target.val) : target.val ≤ 65535 * 2 ^ 14 := by
+  unfold congestion.cubic_target at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨w_next, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
+  obtain ⟨upper, hupper, h⟩ := bind_ok_inv h
+  have hup : upper.val ≤ 65535 * 2 ^ 14 := by
+    rw [min64_val hupper, largest_window_val hcap]
+    exact Nat.min_le_right _ _
+  split at h
+  · rw [← ok_inj h] at hgrow
+    exact False.elim (Nat.lt_irrefl _ hgrow)
+  · split at h
+    · rw [← ok_inj h]
+      exact hup
+    · rename_i hle
+      rw [← ok_inj h]
+      have hn : ¬ upper.val < w_next.val := hle
+      exact (Nat.le_of_not_gt hn).trans hup
+
 /-- RFC 9438 §4.7: `congestion.cubic_w_max_update` refines exact real
 `TcpProtoSpec.Cubic.fastConvergenceWMax` within `1` byte (`fastConvergenceWMax - 1 < out ≤ fastConvergenceWMax`),
 and satisfies exact `TcpProtoSpec.Cubic.FastConvergenceOk` whenever fast convergence
