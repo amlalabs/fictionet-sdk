@@ -1201,7 +1201,9 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     let finAt := match c.incarnation.send.fin with | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val
     let ackedNat := min ack.val finAt - max c.incarnation.send.una.val (c.incarnation.send.iss.val + 1)
     ∃ (c' : conn.Conn B E),
-      c'.congestion.recover = c.congestion.recover ∧
+      (c'.congestion.recover = c.congestion.recover ∧
+        (ack.val < c.send.max.val →
+          c'.retrans.una_since = c.now ∧ c'.retrans.retransmissions = 0#u8)) ∧
       (arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok c' ∧
       c'.incarnation.state = c.incarnation.state ∧ c'.owes = c.owes ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ c'.changed = true ∧
       c'.nagle = c.nagle ∧ c'.incarnation.idle = c.incarnation.idle ∧ c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
@@ -1639,7 +1641,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           (core.num.U64.saturating_add self1.now (connRtoU64 self1)).val ≤ tm.retransmit.val ∨
           (ack = self1.incarnation.send.max ∧ ece_block = false ∧ self1.incarnation.ecn.timer_hold = true ∧
             tm.retransmit = self1.incarnation.timers.retransmit)) ∧
-        (ack.val < self1.incarnation.send.max.val → ret.una_since = self1.now ∧ ret.r1_advised = false ∧
+        (ack.val < self1.incarnation.send.max.val → ret.una_since = self1.now ∧
+          ret.retransmissions = 0#u8 ∧ ret.r1_advised = false ∧
           (self1.incarnation.idle = .On → os = self1.now)) := by
     by_cases hge : ack >= self1.incarnation.send.max
     · have noPartial : ¬ ack.val < self1.incarnation.send.max.val := by
@@ -1774,7 +1777,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           tm, base.incarnation.retrans, self1.incarnation.outstanding_since,
           (by simp only [tailCold, hge, ↓reduceIte]; rfl), ha, htw, hp, hi, hw, rfl, rfl, rfl, (fun h => by cases h), ⟨fun _ => timerArmed, fun full _ _ => (hge (by rw [full])).elim,
             Or.inr rfl, Or.inl rfl, Or.inl rfl, Or.inr (Or.inl deadlineLe),
-            fun _ => ⟨rfl, rfl, fun hon => by unfold alive.Conn.idle_on at hb; simp [partialAck, hon] at hb⟩⟩⟩
+            fun _ => ⟨rfl, rfl, rfl, fun hon => by unfold alive.Conn.idle_on at hb; simp [partialAck, hon] at hb⟩⟩⟩
         rw [hrto, bind_ok]
         simp only [lift, bind_ok]
         rw [hs2_ok, bind_ok, hb, bind_ok]
@@ -1785,7 +1788,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           tm, base.incarnation.retrans, self1.now,
           (by simp only [tailCold, hge, ↓reduceIte]; rfl), ha, htw, hp, hi, hw, rfl, rfl, rfl, (fun h => by cases h), ⟨fun _ => timerArmed, fun full _ _ => (hge (by rw [full])).elim,
             Or.inr rfl, Or.inl rfl, Or.inr rfl, Or.inr (Or.inl deadlineLe),
-            fun _ => ⟨rfl, rfl, fun _ => rfl⟩⟩⟩
+            fun _ => ⟨rfl, rfl, rfl, fun _ => rfl⟩⟩⟩
         rw [hrto, bind_ok]
         simp only [lift, bind_ok]
         rw [hs2_ok, bind_ok, hb, bind_ok]
@@ -1821,7 +1824,12 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     rw [bind_ok]
     simp only [lift, bind_ok] at htail_ok
     simpa only [fullAck, partialAck, lift, bind_ok] using htail_ok
-  refine ⟨c', by rw [hc'_eq]; exact recover, ⟨hrun_all,
+  have partialStall (partialAck : ack.val < c.send.max.val) :
+      c'.retrans.una_since = c.now ∧ c'.retrans.retransmissions = 0#u8 := by
+    obtain ⟨time, count, _, _⟩ := t_part (by rw [hs1_max]; exact partialAck)
+    rw [hc'_eq]
+    exact ⟨time.trans h_now, count⟩
+  refine ⟨c', ⟨by rw [hc'_eq]; exact recover, partialStall⟩, ⟨hrun_all,
     by rw [hc'_eq]; exact h_st, by rw [hc'_eq]; exact h_ow, by rw [hc'_eq]; exact h_ao,
     by rw [hc'_eq], by rw [hc'_eq]; exact h_na, by rw [hc'_eq]; exact h_id,
     by rw [hc'_eq]; exact h_kao, by rw [hc'_eq]; exact h_tsr,
@@ -1888,14 +1896,14 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           · exact Or.inr (Or.inr ⟨full.trans hs1_max, ece, by rw [← h_ecn]; exact hold,
               by rw [kept, h_tm]⟩)
         · intro partialAck
-          obtain ⟨u, r, o⟩ := t_part (by rw [hs1_max]; exact partialAck)
+          obtain ⟨u, _, r, o⟩ := t_part (by rw [hs1_max]; exact partialAck)
           exact ⟨u.trans h_now, r, fun hon => (o (h_id.trans hon)).trans h_now⟩
         · exact coldActive.trans s1_ua
       · intro synEdge
         exact ⟨c1, hvalid, rfl, synRtt synEdge, observed, rfl, rfl, rfl, rfl⟩
 
-/-- Advancing SND.UNA keeps the recovery point through the native ACK
-update. A later loss-recovery entry can select a new point. -/
+/-- Advancing SND.UNA keeps the recovery point and resets the stall clock
+and retransmission count when data remains outstanding. -/
 theorem advance_una_inner_keeps_recovery_point (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
@@ -1913,11 +1921,13 @@ theorem advance_una_inner_keeps_recovery_point (lwB : PoolProofs.Lawful iR iM) (
         max c.incarnation.send.una.val (c.incarnation.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits) :
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
-      row.congestion.recover = c.congestion.recover := by
-  obtain ⟨row, recover, facts, _⟩ :=
+      row.congestion.recover = c.congestion.recover ∧
+      (ack.val < c.send.max.val →
+        row.retrans.una_since = c.now ∧ row.retrans.retransmissions = 0#u8) := by
+  obtain ⟨row, ⟨recover, stall⟩, facts, _⟩ :=
     advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
-  exact ⟨row, facts.1, recover⟩
+  exact ⟨row, facts.1, recover, stall⟩
 
 theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
