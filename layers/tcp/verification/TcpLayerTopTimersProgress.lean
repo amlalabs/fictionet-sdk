@@ -649,26 +649,6 @@ theorem plan_held_no_reply
 
 #print axioms plan_held_no_reply
 
-/-- An ECN hold still plans a queued FIN when no unsent text remains. -/
-private theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
-    (queued : row.send.fin = conn.Fin.Queued)
-    (run : output.Conn.plan_ecn_hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok output.Planned.Nothing) : False := by
-  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at run
-  obtain ⟨mss, _, run⟩ := bind_ok_inv run
-  obtain ⟨room, _, run⟩ := bind_ok_inv run
-  obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run
-  have zero : ¬ (0#u64 > 0#u64) := by decide
-  simp only [zero, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
-  have fin : output.Conn.fin_goes mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 0#u64 = ok true := by
-    simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and]
-  rw [fin, bind_ok] at run
-  simp only [↓reduceIte, lift, bind_ok] at run
-  cases ok_inj run
-
 private theorem plan_new_text_empty_fin_not_nothing (row : conn.Conn Bf Rn)
     (queued : row.send.fin = .Queued)
     (run : output.Conn.plan_new_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -686,11 +666,11 @@ private theorem plan_new_tx_empty_fin_nothing_cap (row : conn.Conn Bf Rn) (count
     (run : output.Conn.plan_new_tx mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 counted = ok .Nothing) :
-    row.congestion.recovery = .Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+    row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
   unfold output.Conn.plan_new_tx at run
   split at run
-  · exact False.elim (plan_ecn_hold_zero_fin_not_nothing mem row queued run)
+  · exact Or.inl ‹_›
   · obtain ⟨mss, _, run⟩ := bind_ok_inv run
     obtain ⟨room, _, run⟩ := bind_ok_inv run
     obtain ⟨⟨recovery, inFast⟩, state, run⟩ := bind_ok_inv run
@@ -713,7 +693,7 @@ private theorem plan_new_tx_empty_fin_nothing_cap (row : conn.Conn Bf Rn) (count
         cases flag : inFast
         · exact False.elim (denied (by simp [flag]))
         · rfl
-      refine ⟨?_, budget⟩
+      refine Or.inr ⟨?_, budget⟩
       cases rec : row.congestion.recovery with
       | None =>
         rw [rec] at state
@@ -730,8 +710,8 @@ private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
     (run : output.Conn.plan_new_cold mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok .Nothing) :
-    row.congestion.recovery = .Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+    row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
   have noLimited {next : Result output.Planned}
       (run : (do
         let offered ← output.Conn.plan_limited_transmit
@@ -764,8 +744,8 @@ private theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     (run : output.Conn.plan_new mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
-    row.congestion.recovery = congestion.Recovery.Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+    row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
   obtain ⟨u, hu, uv⟩ := TcpLayerTopTimersPlan.unsent_total
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
@@ -794,8 +774,8 @@ private theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     (run : output.Conn.plan_owed mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
-    row.congestion.recovery = congestion.Recovery.Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+    row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
   unfold output.Conn.plan_owed at run
   obtain ⟨planned, _, run⟩ := bind_ok_inv run
   cases planned with
@@ -813,8 +793,8 @@ private theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     (run : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
-    row.congestion.recovery = congestion.Recovery.Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+    row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
   unfold output.Conn.plan_open at run
   split at run
   · rename_i initial
@@ -842,7 +822,7 @@ theorem plan_nothing_excludes_queued_fin
     (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clock reports advice i row)
     (active : TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc)
     (queued : row.send.fin = conn.Fin.Queued) (empty : row.send_buffer.len = 0#usize)
-    (noOutstanding : row.send.una = row.send.max)
+    (noOutstanding : row.send.una = row.send.max) (notHeld : row.ecn.timer_hold = false)
     (nothing : planOf mem row = ok output.Planned.Nothing) : False := by
   obtain ⟨notClosed, last, matched⟩ := active
   by_cases listening : row.state = .Listen
@@ -918,7 +898,8 @@ theorem plan_nothing_excludes_queued_fin
       | exact False.elim (synReceived state)
       | exact False.elim (timeWaitState state)
       | exact nothing
-  have cap := plan_open_empty_fin_nothing_cap mem row queued empty openRun
+  have cap := (plan_open_empty_fin_nothing_cap mem row queued empty openRun).resolve_left
+    (by rw [notHeld]; decide)
   rcases fastRel.mp cap.1 with recovery | episode
   · rw [clean.2.1] at recovery
     cases recovery
@@ -1098,15 +1079,19 @@ theorem slotInv_planned_nothing
         · exact Or.inr (Or.inl outstanding)
         have same : row.send.una = row.send.max := UScalar.eq_of_val_eq
           (Nat.le_antisymm (Nat.le_trans (nextBounds four).1 (nextBounds four).2) (Nat.le_of_not_gt outstanding))
+        -- Under the ECN hold the queued FIN waits for the retransmission timer
+        -- (RFC 3168 section 6.1.2); the hold itself serves it.
+        cases held : row.ecn.timer_hold
+        case true => exact Or.inr (Or.inr (Or.inl (Or.inr held)))
         have buffered : 0 < row.send_buffer.len.val := by
           by_contra hz
           have empty : row.send_buffer.len = 0#usize :=
             UScalar.eq_of_val_eq (show row.send_buffer.len.val = 0 by omega)
-          exact plan_nothing_excludes_queued_fin mem reads h live queued empty same nothing
+          exact plan_nothing_excludes_queued_fin mem reads h live queued empty same held nothing
         exact (persistProgress inc live four (nextUna four same) buffered).imp id
           (fun armed => Or.inr (QueuedOutputTimer.of_persist armed))
-      fin_queued_ready := fun inc ha queued same empty =>
-        (plan_nothing_excludes_queued_fin mem reads h (hback inc ha) queued empty same nothing).elim
+      fin_queued_ready := fun inc ha queued same empty notHeld =>
+        (plan_nothing_excludes_queued_fin mem reads h (hback inc ha) queued empty same notHeld nothing).elim
       unsent_progress := fun inc ha four _ buffered same =>
         (persistProgress inc (hback inc ha) four (nextUna four same) buffered).imp id
           QueuedOutputTimer.of_persist
@@ -1259,7 +1244,6 @@ theorem offer_planned_nothing_records
 
 #print axioms plan_new_empty_fin_nothing_cap
 
-#print axioms plan_ecn_hold_zero_fin_not_nothing
 #print axioms plan_new_cold_zero_fin_nothing_cap
 
 /-- `offerTail` returning `none`: the clock moves forward to at most `max s.clock now`,
@@ -2203,9 +2187,9 @@ theorem held_fin_queued_ready
       incarnation.timers := { row.timers with persist := persist, wake := wake } }
     ∀ inc, ActiveAt laws cs l i after inc →
       after.send.fin = conn.Fin.Queued → after.send.una = after.send.max →
-      after.send_buffer.len = 0#usize → RowReadyOrDeferred after := by
+      after.send_buffer.len = 0#usize → after.ecn.timer_hold = false → RowReadyOrDeferred after := by
   dsimp only
-  intro inc active queued same empty
+  intro inc active queued same empty _
   have positive := TcpLayerTopTimersPlan.plan_held_buffer_positive mem laws config key rows slot held
   rw [empty] at positive
   exact (Nat.lt_irrefl 0 positive).elim
