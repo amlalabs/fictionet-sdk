@@ -1597,10 +1597,8 @@ theorem output_tick_open_spec {B E : Type}
                 ({ c1 with
                   incarnation.timers.retransmit := deadline,
                   incarnation.retrans.first_handoff := fh,
-                  incarnation.ecn.timer_hold := false } : conn.Conn B E)
-              refine take_bind_cont (P := fun r => r = c2) ⟨c2, hc2, rfl⟩ ?_
-              intro r2 hr2
-              rw [hr2]
+                  incarnation.ecn := { c1.ecn with timer_hold := false, reduced_until := reduced } } : conn.Conn B E)
+              rw [hc2, bind_ok]
               have hwf2 : OpenRowWf lwB lwE c2 :=
                 { hwf1 with
                   open_state := by rw [hc2eq]; exact hwf1.open_state
