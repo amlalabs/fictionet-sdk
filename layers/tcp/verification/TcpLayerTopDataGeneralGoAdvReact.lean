@@ -1121,6 +1121,7 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       reports_some := hsome
       advice := adv
       ok := hok
+      agreed := fun _ => rfl
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
         (burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1) }
   · intro e he
@@ -1408,6 +1409,7 @@ theorem go_adv_no_urgent_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     reports_some := fun _ impossible => by cases impossible
     advice := native.advice
     ok := ok
+    agreed := fun _ => rfl
     burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
       fun e he => reaction_ackObs (reacts e he).1 }
   · intro e member
