@@ -936,6 +936,11 @@ theorem synRecv_go_open_fields
         hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hact hacc hnxt hes hkeep
       rto_sync := hrto
       cong_sync := hcong
+      cubic_sync := by
+        intro _ _ active
+        have opened := (hm.cubic_sync hft (by rw [hst]; exact nofun) (nat.epoch active)).1
+        rw [hnest] at opened
+        cases opened
       ecn_sync := hecn }
 
 #print axioms synRecv_go_open_fields
