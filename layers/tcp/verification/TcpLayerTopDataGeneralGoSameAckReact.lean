@@ -1097,7 +1097,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   obtain ⟨hready, t_st, t_agr, t_reset, -, t_r2s, t_tso, t_ends, t_rep, t_gen, t_slen,
     t_fin, t_len, t_un, t_nm, -, -, -, -, t_iss, t_una, -, -, t_rtt, -, -, -, -, -, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
-    hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hak
+    hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
     hce_back hbytes hdata samp hsamp
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
@@ -1124,7 +1124,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     TcpLayerTopDataArrivePrep.targetsRow_dispatch_tcb hR hactive (by rw [hest]; trivial) arv hingress
   obtain ⟨c5, c6, -, -, hearly, hout⟩ := TcpLayerTopDataGeneralGoReact.goStep_slice_react (s' := s')
     hrel hR hRows hslot hcs_nm hmatch0 env hnow_t hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
-    hest hrfin hnoKept hfin hverd hurgp hak hce_back hbytes hdata hnet m hlocal hret samp hsamp
+    hest hrfin hnoKept hfin hverd hurgp (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hce_back hbytes hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch hfresh rs (fun e he => ⟨quietReact_reaction (hrs e he), hrt e he⟩) hstep
   have mask : (sg.flags &&& arrive.URG) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
@@ -1186,7 +1186,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   -- carried over the reaction (`react_frame`, `react_kept`), and the named ones
   have hfields1 := go_slice_match_fields (inc' := procInc inc [Entry.received x m])
     (l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]) hRows hdec hsg hslot hest hgo hrun
-    hmatch0 env harv hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hak hce_back m samp hsamp hx
+    hmatch0 env harv hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hce_back m samp hsamp hx
     rfl rfl
   have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m])
