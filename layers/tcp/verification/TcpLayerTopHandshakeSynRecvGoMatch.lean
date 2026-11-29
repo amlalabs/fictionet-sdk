@@ -3817,6 +3817,8 @@ structure SynRecvGoOpenFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.
   rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
   cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
   ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
+  /-- the RTO estimate of the processed row (`ProcOut.rto_est`) -/
+  rto_est : TcpLayerTopRowRecovery.RtoEst row inc
 
 end Named
 
