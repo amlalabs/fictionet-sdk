@@ -431,7 +431,7 @@ theorem arm_persist_spec {B E : Type}
           p'.val = min (now.val + persistDelay row) seq.FAR.val) ∧
         (row.incarnation.timers.persist ≠ seq.FAR ∧ now.val < row.incarnation.timers.persist.val → p' = row.incarnation.timers.persist)) := by
   unfold output.Conn.arm_persist
-  let blocks := (row.incarnation.send.next != row.incarnation.send.una) ||
+  let blocks := (row.incarnation.send.max != row.incarnation.send.una) ||
     (row.incarnation.ecn.timer_hold && (row.incarnation.send.window != 0#u64))
   have hblocks : blocks = true ↔ row.send.next ≠ row.send.una ∨ EcnHoldBlocksPersist row := by
     simp [blocks, EcnHoldBlocksPersist]

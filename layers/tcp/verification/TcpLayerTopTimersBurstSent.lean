@@ -1305,9 +1305,8 @@ private def sentTupStep {B E : Type}
     if ((plan.text > 0#u64) || ((end1 != plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
       (prev_max = self5.incarnation.send.una)))) ||
-      ((((((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
-      (plan.seq < prev_max)) && (self5.incarnation.send.window
-      > 0#u64)) && (¬ self5.incarnation.ecn.timer_hold)) && b2)
+      (((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
+      (plan.seq < prev_max))
     then
       do
       let rto ←
@@ -1482,10 +1481,9 @@ private def sentTupStep {B E : Type}
         else
           do
           let (i50, b16) ←
-            if (((((end1 != plan.seq) && (plan.seq =
+            if ((end1 != plan.seq) && (plan.seq =
               self5.incarnation.send.una)) && (plan.seq <
-              prev_max)) && (self5.incarnation.send.window >
-              0#u64)) && (¬ self5.incarnation.ecn.timer_hold)) && b2
+              prev_max)
             then
               do
               let at1 ← lift (core.num.U64.saturating_add now rto)
@@ -1735,24 +1733,22 @@ private theorem sent_tup_facts_with_timer {B E : Type} {b2 : Bool}
         simp only [uncurry_apply_pair] at hi56
         have h1 : i50 = i56 := (Prod.mk.inj (ok_inj hi56)).1
         rw [← h1]
-        -- the fast-retransmit rearm (N14): the later of the old deadline and now + RTO, never under
-        -- the ECN hold
+        -- the head-retransmission rearm: the later of the old deadline and now + RTO
         have hpick : (i50 = i39_t ∨ i50 = core.num.U64.saturating_add now rto) ∧
-            (self5.incarnation.ecn.timer_hold = true → i50 = i39_t) := by
+            i39_t.val ≤ i50.val := by
           split at hfast
-          · rename_i hcond
-            simp only [lift, bind_ok] at hfast
+          · simp only [lift, bind_ok] at hfast
             split at hfast
+            · rename_i later
+              obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
+              exact ⟨Or.inr rfl, Nat.le_of_lt later⟩
             · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
-              refine ⟨Or.inr rfl, fun hh => ?_⟩
-              simp [hh] at hcond
-            · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
-              exact ⟨Or.inl rfl, fun _ => rfl⟩
+              exact ⟨Or.inl rfl, Nat.le_refl _⟩
           · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
-            exact ⟨Or.inl rfl, fun _ => rfl⟩
-        refine ⟨hpick.1.imp (·.trans inner_timer) id, fun occupied far _ => ?_, fun hh => ?_⟩
+            exact ⟨Or.inl rfl, Nat.le_refl _⟩
+        refine ⟨hpick.1.imp (·.trans inner_timer) id, fun occupied far _ => ?_, fun _ => ?_⟩
         · simp [bne_iff_ne.mpr occupied, far] at noArm
-        · rw [hpick.2 hh, inner_timer]
+        · rw [← inner_timer]; exact hpick.2
     have timer_info :
         (i56 = self5.timers.retransmit ∨ i56.val =
           min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
@@ -3429,7 +3425,7 @@ private def sentAfterTuple {B E : Type}
     else ok row
   let unsent ← conn.Conn.unsent iR iM eR eM cold
   let (persist, timerChanged) ←
-    if (unsent = 0#u64) || (cold.incarnation.send.next != cold.incarnation.send.una) then
+    if (unsent = 0#u64) || (cold.incarnation.send.max != cold.incarnation.send.una) then
       if cold.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
       else ok (cold.incarnation.timers.persist, timerChanged)
     else if cold.incarnation.timers.persist = seq.FAR then do

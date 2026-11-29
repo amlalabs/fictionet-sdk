@@ -1747,7 +1747,7 @@ private theorem sent_finish_after_cold {B E : Type}
       (do
         let unsent ← conn.Conn.unsent bR bM eR eM self6
         let (i27, tc2) ←
-          if (unsent = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+          if (unsent = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
             if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
             else ok (self6.incarnation.timers.persist, tc1)
           else
@@ -1810,7 +1810,7 @@ private theorem sent_finish_after_cold {B E : Type}
   obtain ⟨u, hu, _⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM self6
   rw [hu, bind_ok]
   have hpers : ∃ (pers1 : U64) (tc2 : Bool),
-      (if (u = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+      (if (u = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
         if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
         else ok (self6.incarnation.timers.persist, tc1)
        else
@@ -1915,7 +1915,7 @@ private theorem sent_finish_syn_fin_cold {B E : Type}
           else ok c_tup
         let unsent ← conn.Conn.unsent bR bM eR eM self6
         let (i27, tc2) ←
-          if (unsent = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+          if (unsent = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
             if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
             else ok (self6.incarnation.timers.persist, tc1)
           else
@@ -2039,9 +2039,8 @@ private theorem sent_close_arm {B E : Type}
           es4, b16)
       else do
         let (i50, b16) ←
-          if (((((end1 != pl.seq) && (pl.seq = self5.incarnation.send.una)) &&
-            (pl.seq < c.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
-            (¬ self5.incarnation.ecn.timer_hold)) && b2
+          if ((end1 != pl.seq) && (pl.seq = self5.incarnation.send.una)) &&
+            (pl.seq < c.incarnation.send.max)
           then
             if core.num.U64.saturating_add now rto > s7.incarnation.timers.retransmit then
               ok (core.num.U64.saturating_add now rto, true)

@@ -1432,7 +1432,7 @@ private theorem tick_body_burst_le {B E : Type}
                 | conn.State.Closing => ok (conn.State.Closing, false)
                 | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6)
+              let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
                 then ok seq.FAR else ok self2.incarnation.timers.persist
               let t ← conn.Timers.settle { self2.incarnation.timers with persist := i3, ack := i1 }
               ok { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok row') :

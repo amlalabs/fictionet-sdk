@@ -1360,7 +1360,7 @@ private theorem tick_preserves_ft_wf {B E : Type}
             | conn.State.Closing => ok (conn.State.Closing, false)
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          let i3 ← if b5 && (((i2 = 0#u64) || (self2.send.next != self2.send.una)) || b6)
+          let i3 ← if b5 && (((i2 = 0#u64) || (self2.send.max != self2.send.una)) || b6)
             then ok seq.FAR else ok self2.timers.persist
           let t ← conn.Timers.settle { self2.timers with persist := i3, ack := i1 }
           ok { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok row' →

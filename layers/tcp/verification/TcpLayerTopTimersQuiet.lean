@@ -1489,7 +1489,7 @@ private theorem tick_quiet_timers {B E : Type}
             | conn.State.Closing => ok (conn.State.Closing, false)
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6)
+          let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
             then ok seq.FAR else ok self2.incarnation.timers.persist
           let t ← conn.Timers.settle { self2.incarnation.timers with persist := i3, ack := i1 }
           ok { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok row1 →
@@ -2083,8 +2083,8 @@ private theorem tick_quiet_timers {B E : Type}
                   simp only [Bool.false_eq_true, Bool.false_and, ↓reduceIte] at hi3
                   obtain rfl := ok_inj hi3
                   exact absurd ((hnot_reached self2.incarnation.timers.persist hb5).2 hnow_lt) hi3_gt
-              have hcond_f : (((decide (i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6)) = false := by
-                cases hc : ((decide (i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6) with
+              have hcond_f : (((decide (i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)) = false := by
+                cases hc : ((decide (i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6) with
                 | false => rfl
                 | true =>
                   rw [hb5_t, hc] at hi3; simp at hi3; subst hi3; exact absurd hnow_lt hi3_gt
