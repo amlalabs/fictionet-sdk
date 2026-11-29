@@ -584,7 +584,8 @@ theorem kept_join_timers
       (by change c5.recv.fin = false; rw [h5recv]; exact hrfin)
   have bfState : beforeFin.state = .Established :=
     (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact h5st)
-  have hidB : beforeFin.idle = c5.idle := congrArg (fun x : conn.Conn Bf Rn => x.idle) bfShape
+  have hidB : beforeFin.idle = c5.idle :=
+    (congrArg (fun x : conn.Conn Bf Rn => x.idle) bfShape).trans rfl
   -- `arrive_fin` on ESTABLISHED: CLOSE-WAIT, idle Off kept, idle On rearmed.
   obtain ⟨af, afRun, -, afSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -795,10 +796,10 @@ theorem kept_join_timers
     | Off =>
       obtain ⟨ka', ut', idl'⟩ := hOff hid0
       exact ⟨by rw [idl', ka', ut', Nat.min_self], fun _ => hkao_tw,
-        fun _ => ⟨ka', ut', hkao_tw⟩, fun hon => by rw [hidle', hid0] at hon; cases hon⟩
+        fun _ => ⟨ka', ut', hkao_tw⟩, (fun hon => by rw [hidle', hid0] at hon; cases hon)⟩
     | On =>
       exact ⟨(hclOn hid0).idle_min, fun _ => hkao_tw,
-        fun hoff => by rw [hidle', hid0] at hoff; cases hoff,
+        (fun hoff => by rw [hidle', hid0] at hoff; cases hoff),
         fun _ => ⟨(hclOn hid0).ka_exact, (hclOn hid0).ut_exact⟩⟩
 
 /-- **`StateSyncAt` of the CLOSE-WAIT row** (item 2): the receive completes the
@@ -1554,13 +1555,13 @@ theorem peerFin_est_kept_adv_procRowOk
       (hrto' (by rw [hcw_st]; trivial)).1
     rw [procInc_entries] at hrto0
     have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := now) (bts := bts)
-      (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot hopen hcs_nm hmatch0 hrec hnet hsyn
+      (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
     rw [hes_eq] at hrto0
     rw [hes_eq]
     exact peerFin_adv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
       env hmatch0 (Or.inl hest) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt htail
       (fun _ => hrt_k) (Or.inl hiu) rfl rfl rfl hlift hadv huna_rx hrb.ecn_off_quiet
-      hrb.ecn_may_mark hrto0
+      hrb.ecn_may_mark hrto0 hno_ent
   have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     obtain ⟨tailCong, tailSend, -⟩ :=
