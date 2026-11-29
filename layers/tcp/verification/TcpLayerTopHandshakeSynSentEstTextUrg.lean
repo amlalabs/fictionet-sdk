@@ -618,6 +618,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
             ⟨(fx.recovery.deferred_origin f).unheld_deferred,
               (fx.recovery.deferred_origin f).flight_no_handoff,
               (fx.recovery.deferred_origin f).non_live_no_handoff,
+              (fx.recovery.deferred_origin f).fin_acked_no_handoff,
               (fx.recovery.deferred_origin f).syn_prefix_sync,
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
@@ -1275,6 +1276,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
             ⟨(fx.recovery.deferred_origin f).unheld_deferred,
               (fx.recovery.deferred_origin f).flight_no_handoff,
               (fx.recovery.deferred_origin f).non_live_no_handoff,
+              (fx.recovery.deferred_origin f).fin_acked_no_handoff,
               (fx.recovery.deferred_origin f).syn_prefix_sync,
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far

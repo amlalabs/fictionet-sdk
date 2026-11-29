@@ -2920,6 +2920,9 @@ private theorem crossing_recovery_unsent {B E : Type}
           exfalso
           rcases nl with h | h | h <;>
             (change after.incarnation.state = _ at h; rw [stateAfter] at h; cases h)
+        fin_acked_no_handoff := fun h => by
+          exfalso
+          change after.incarnation.state = _ at h; rw [stateAfter] at h; cases h
         syn_prefix_sync := ?_
         idle_probe_sync := fun _ _ held o ho => by
           change deferredRtoOrigin a
