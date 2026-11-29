@@ -6453,7 +6453,8 @@ theorem prepared_text_before_sent_fin {B E : Type}
     (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (position : (row.send.una.val ≤ finAt.val → finAt.val = textStart row + row.send_buffer.len.val) ∧
       (finAt.val < row.send.una.val → row.send_buffer.len.val = 0))
-    (bufBound : row.send_buffer.len.val < 2147483648)
+    (bufBound : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →
+      row.send_buffer.len.val < 2147483648)
     (fin : row.send.fin = conn.Fin.Sent finAt) (positive : 0 < built.plan.text.val) :
     built.plan.seq.val + built.plan.text.val < row.send.max.val := by
   obtain ⟨start, endBound, _⟩ := span positive
@@ -6464,7 +6465,7 @@ theorem prepared_text_before_sent_fin {B E : Type}
     omega
   have whereFin := position.1 unaBound
   have below := finSent_lt_max matched events ready.live (prepared_text_has_iss ready positive)
-    ready.una_max fin whereFin bufBound
+    ready.una_max fin whereFin (bufBound finAt fin unaBound)
   have startBound : row.incarnation.send.una.val ≤ textStart row := by
     unfold textStart conn.Conn.send
     omega
@@ -6488,7 +6489,8 @@ theorem prepared_new_text_has_syn_ack {M Bf Rn Rw Ow : Type}
     (finPosition : ∀ at', row.send.fin = conn.Fin.Sent at' →
       (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
       (at'.val < row.send.una.val → row.send_buffer.len.val = 0))
-    (bufBound : row.send_buffer.len.val < 2147483648)
+    (bufBound : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →
+      row.send_buffer.len.val < 2147483648)
     (closing : row.state = .Closing → row.send.una = row.send.iss → row.send.fin ≠ .Queued)
     (positive : 0 < built.plan.text.val)
     (extendsStream : row.send.max.val < built.plan.seq.val + built.plan.text.val) :
@@ -6807,7 +6809,8 @@ private theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
     (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
-    (bufBound : row.send_buffer.len.val < 2147483648)
+    (bufBound : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →
+      row.send_buffer.len.val < 2147483648)
     (closing : row.state = .Closing → row.send.una = row.send.iss → row.send.fin ≠ .Queued)
     (finCursor : tx.seg.header.flags.fin = true →
       row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
@@ -8414,7 +8417,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     (hrm0 : RowMatchesInc lwB lwE l nm row inc)
     (hfinOk : TcpLayerSegmentFin.FinOk row pl)
     (hseq_le_max : pl.seq.val ≤ row.incarnation.send.max.val)
-    (hbuf_lt : row.send_buffer.len.val < 2147483648)
+    (hbuf_lt : pl.flags.val.testBit 0 = true → row.send_buffer.len.val < 2147483648)
     (hnet : network inc.pair = some (rowNet row.ends.network))
     (hloc : tx.loc = emitSendLocal inc.agreed inc.proto row pl.seq tx.seg)
     (hno_rst : tx.seg.header.flags.rst = false)
@@ -8521,8 +8524,8 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         sendData_new := fun _ => hso.sendData_new
         isn_new := fun hsyn hiss => hso.first_syn_isn hsyn hiss
         finAfter_new := fun hfin hrst =>
-          emit_finAfter_obl hft hrm0 hfinOk hseq_le_max hbuf_lt hseq hdlen hsyn_bit hfin_bit
-            (hfin_cursor hfin) hfin hrst }
+          emit_finAfter_obl hft hrm0 hfinOk hseq_le_max (hbuf_lt (hfin_bit.symm.trans hfin))
+            hseq hdlen hsyn_bit hfin_bit (hfin_cursor hfin) hfin hrst }
   · have hns : streamSend inc.agreed inc.proto tx.seg = false := Bool.eq_false_iff.mpr hs
     exact emit_sentObl_nonStream (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)
@@ -8554,7 +8557,8 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     s'.built.plan.flags.val.testBit 0 = true →
     s'.built.plan.seq.val + s'.built.plan.text.val = at0.val
   early_fin_bound : row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val
-  send_buf_lt : row.send_buffer.len.val < 2147483648
+  send_buf_lt : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →
+    row.send_buffer.len.val < 2147483648
   -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
   send_ceiling : row.send.max.val < end1.val →
     end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826
@@ -8920,10 +8924,25 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log) ++ [.sent tx])
     rw [← TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; exact hvalid_sent
   have hwf0 := hRows.slot_wf at_ row hslot
-  have hbuf_lt : row.send_buffer.len.val < 2147483648 := hmin.send_buf_lt
+  have hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826 := by
+    by_cases hgt : row.send.max.val < end1.val
+    · exact (hmin.send_ceiling hgt).2
+    · have hsp := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
+      change row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 at hsp
+      change ¬ row.incarnation.send.max.val < end1.val at hgt
+      omega
+  -- With the FIN bit planned the whole queue lies below the segment's end
+  -- (`FinOk`), and the end is within `hend_span` of SND.UNA.
+  have hbuf_fin : s'.built.plan.flags.val.testBit 0 = true →
+      row.send_buffer.len.val < 2147483648 := by
+    intro hbit0
+    obtain ⟨-, -, -, hend_ge, -⟩ := hfinOk hbit0
+    have hev := hcur.end_val
+    split_ifs at hev <;> omega
+  have hbuf_lt := hmin.send_buf_lt
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more :=
-    sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_lt hnet_eq rfl hno_rst
+    sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
       hmin.hfin_cursor hmin.hka hmin.hwu hmin.hurg_active hmin.hstream_obl
   have hsyn_ack_ts : seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
@@ -8941,13 +8960,6 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     reopens_ok_after_emit hrec.2.2.2.1 hrec.2.1 hrec.2.2.1 hpt_init hno_rst
       (fun net hnet => by rw [hnet_eq] at hnet; obtain rfl := Option.some.inj hnet; exact hvu')
       hmin.hreop_first_syn
-  have hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826 := by
-    by_cases hgt : row.send.max.val < end1.val
-    · exact (hmin.send_ceiling hgt).2
-    · have hsp := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
-      change row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 at hsp
-      change ¬ row.incarnation.send.max.val < end1.val at hgt
-      omega
   have hecn : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .ecn_sync := by
     obtain ⟨s0, now0, prep⟩ := hprep
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
