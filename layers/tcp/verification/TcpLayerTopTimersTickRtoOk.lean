@@ -1822,7 +1822,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     change ((earliestOutstanding inc.agreed inc.proto).isSome &&
       !zeroWindowRegime inc.agreed inc.proto) =
       (match row.congestion.recovery with | .Timeout => true | _ => false) at phase
-    rw [outstandingInLog, recovery] at phase
+    have first : (earliestOutstanding inc.agreed inc.proto).isSome = true := outstandingInLog
+    rw [first, recovery] at phase
     have zeroRegime : zeroWindowRegime inc.agreed inc.proto = true := by
       cases zero : zeroWindowRegime inc.agreed inc.proto <;> simp [zero] at phase ⊢
     have timerBound : cubicCaBounds inc.agreed (entries inc.log ++ [Entry.timerExpired clk.val]) =

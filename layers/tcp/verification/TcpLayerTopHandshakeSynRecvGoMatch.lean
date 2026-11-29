@@ -3372,6 +3372,7 @@ structure SynRecvGoOpenFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.
   owed_sync : Fld.owed_sync.holds lwB lwE l nm row inc
   rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
   cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
+  cubic_sync : Fld.cubic_sync.holds lwB lwE l nm row inc
   ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
 
 end Named
@@ -3574,6 +3575,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | ts_sync => exact hts
   | settings_sync => exact logf.settings_sync
   | cong_sync => exact named.cong_sync
+  | cubic_sync => exact named.cubic_sync
   | ecn_sync => exact named.ecn_sync
   | owed_sync => exact named.owed_sync
   | receive_mss_ok => exact logf.receive_mss_ok

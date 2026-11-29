@@ -69,6 +69,7 @@ structure SynRecvGoCongNative (c c' : conn.Conn Bf Rn) : Prop where
   /-- RFC 5681 section 3.1: the ACK of the SYN,ACK acknowledges no text, so the
   window does not grow; an ECN-Echo only lowers it. -/
   cwnd_le : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val
+  epoch : c'.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true
 
 /-! ## The ACK stage's congestion state (`SynRecvGoCongNative`)
 
@@ -107,7 +108,7 @@ cold send state: ESTABLISHED is kept, FIN-WAIT-1 moves to FIN-WAIT-2 with
 the idle timers re-armed at most. -/
 theorem after_ack_opened_cc {x d : conn.Conn Bf Rn} {st : arrive.Step}
     (h : arrive.Conn.after_ack bR bM eR eM x = ok (st, d))
-    (hst : x.state = .Established ∨ x.state = .FinWait1) : CcKeep x d := by
+    (hst : x.state = .Established ∨ x.state = .FinWait1) : CcKeep x d ∧ d.cc.cubic = x.cc.cubic := by
   obtain ⟨st', d', hrun, hnot, hfa⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec bR bM eR eM x
   rw [hrun] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
@@ -117,14 +118,14 @@ theorem after_ack_opened_cc {x d : conn.Conn Bf Rn} {st : arrive.Step}
     · rw [(other (by change x.state ≠ _; rw [hst]; intro h; cases h)
         (by change x.state ≠ _; rw [hst]; intro h; cases h)
         (by change x.state ≠ _; rw [hst]; intro h; cases h)).2]
-      exact TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x
+      exact ⟨TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x, rfl⟩
     · obtain ⟨-, hoff, hon⟩ := hfw hst
       cases hidle : x.incarnation.idle with
-      | Off => rw [hoff hidle]; exact ⟨rfl, rfl, rfl⟩
+      | Off => rw [hoff hidle]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
       | On =>
         obtain ⟨idl, w, heq, -⟩ := hon hidle
-        rw [heq]; exact ⟨rfl, rfl, rfl⟩
-  · rw [(hnot hf).2]; exact TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x
+        rw [heq]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+  · rw [(hnot hf).2]; exact ⟨TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x, rfl⟩
 
 #print axioms after_ack_opened_cc
 
@@ -226,7 +227,8 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     (hnf : x.congestion.recovery ≠ .Fast) (hprev : x.send_cold.prev_loss_end = 0#u64) :
     c2.congestion.mss = x.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
       c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
-      (ack.val ≤ x.send.iss.val + 1 → c2.congestion.cwnd.val ≤ x.congestion.cwnd.val) := by
+      (ack.val ≤ x.send.iss.val + 1 → c2.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
+        (c2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true)) := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -283,6 +285,19 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   subst hee
   obtain ⟨b3, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨self2, h2, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
+  have eceEpoch : self2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true := by
+    intro active
+    cases hb : (b2 && b3)
+    · rw [hb] at h2
+      simp only [Bool.false_eq_true, ↓reduceIte] at h2
+      obtain rfl := TcpLayerArrive.ok_inj h2
+      rwa [s1Cc] at active
+    · rw [hb] at h2
+      simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
+      rcases TcpLayerTopDataGeneralGoReactCong.handle_ece_epoch h2 with reset | ⟨kept, _⟩
+      · rw [reset] at active
+        cases active
+      · rwa [kept, s1Cc] at active
   -- what the ECN-Echo stage leaves
   have hself2 : self2.congestion.mss = x.congestion.mss ∧
       self2.congestion.recovery = x.congestion.recovery ∧
@@ -333,12 +348,13 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       self3.congestion.duplicate_acks = 0#u64 ∧ self3.congestion.recovery = .None ∧
       self3.send_cold.prev_loss_end = 0#u64 ∧
       (ack.val ≤ x.send.iss.val + 1 →
-        self3.congestion.cwnd.val ≤ x.congestion.cwnd.val) := by
+        self3.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
+          (self3.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true)) := by
     cases hb : (b2 && b3)
     · rw [hb] at h3
       obtain ⟨cong2, -, rx2⟩ := s2Quiet hb
       obtain ⟨bytes, cg, hcg, hc3, hk3, -, hacked, hzero⟩ :=
-        advance_una_inner_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
+        TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_cc_with_epoch (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
           (by rw [cong2]; exact hmss) hnf2 rx2
       -- an ACK at most ISS + 1 acknowledges no text
       have hb0 : ack.val ≤ x.send.iss.val + 1 → bytes = 0#u64 := by
@@ -360,15 +376,17 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       · rw [hc3]; exact hdr.1
       · rw [hc3]; exact hdr.2
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
-      · exact fun hai => Nat.le_of_eq (by rw [hc3, hzero (hb0 hai), cong2])
+      · intro hai
+        obtain ⟨cwnd, epoch⟩ := hzero (hb0 hai)
+        exact ⟨Nat.le_of_eq (by rw [hc3, cwnd, cong2]), fun active => eceEpoch (by rwa [← epoch])⟩
     · rw [hb] at h3
-      obtain ⟨hc3, hk3⟩ := advance_una_inner_ece (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
+      obtain ⟨hc3, hk3, epoch⟩ := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece_with_epoch (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
         hnf2
       refine ⟨(congrArg congestion.Congestion.mss hc3).trans s2Mss,
         congrArg congestion.Congestion.duplicate_acks hc3,
         congrArg congestion.Congestion.recovery hc3, ?_, ?_⟩
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
-      · exact fun _ => by rw [hc3]; exact s2Cwnd
+      · exact fun _ => ⟨by rw [hc3]; exact s2Cwnd, fun active => eceEpoch (by rwa [← epoch])⟩
   obtain ⟨s3Mss, s3Dup, s3Rec, s3Prev, s3Cwnd⟩ := hself3
   -- the scoreboard after the ACK lies within [SEG.ACK, SND.MAX]
   have hboard3 : TcpLayerSackInv.RunsInv lwE self3.sacked ack.val x.send.max.val := by
@@ -417,37 +435,40 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   rw [e4] at hgo
   -- the window, the zero-window probe, the idle timers and the state's own steps
   obtain ⟨self5, h5, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  have e5 : CcKeep self3 self5 ∧ self5.state = self3.state := by
+  have e5 : CcKeep self3 self5 ∧ self5.state = self3.state ∧ self5.cc.cubic = self3.cc.cubic := by
     split at h5
     · obtain ⟨_, _, h5⟩ := TcpLayerArrive.bind_ok_inv h5
       have frame := take_window_cc h5
       exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
-        (TcpLayerArrive.take_window_frame bR bM eR eM _ _ _ _ _ _ h5).2.1⟩
-    · rw [← TcpLayerArrive.ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        (TcpLayerArrive.take_window_frame bR bM eR eM _ _ _ _ _ _ h5).2.1,
+        congrArg (·.cubic) (TcpLayerTopDataGeneralGoReactCong.take_window_cong_with_epoch h5).2.2.2⟩
+    · rw [← TcpLayerArrive.ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨self6, h6, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  have e6 : CcKeep self5 self6 ∧ self6.state = self5.state := by
+  have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.cc.cubic = self5.cc.cubic := by
     split at h6
-    · exact ⟨zwp_acked_cc h6, (TcpLayerArrive.zwp_acked_frame bR bM eR eM _ _ h6).2.1⟩
-    · rw [← TcpLayerArrive.ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    · exact ⟨zwp_acked_cc h6, (TcpLayerArrive.zwp_acked_frame bR bM eR eM _ _ h6).2.1,
+        congrArg (·.cubic) (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong_with_epoch h6).2.2.2⟩
+    · rw [← TcpLayerArrive.ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨b4, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨self7, h7, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  have e7 : CcKeep self6 self7 ∧ self7.state = self6.state := by
+  have e7 : CcKeep self6 self7 ∧ self7.state = self6.state ∧ self7.cc.cubic = self6.cc.cubic := by
     split at h7
     · obtain ⟨idl, w, hrun, -⟩ :=
         TcpLayerTopCloseArriveSpec.arm_idle_general_spec bR bM eR eM self6
       rw [hrun] at h7
-      rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
   have s7State : self7.state = .Established ∨ self7.state = .FinWait1 := by
-    rw [e7.2, e6.2, e5.2, s3State]; exact hst
+    rw [e7.2.1, e6.2.1, e5.2.1, s3State]; exact hst
   have e8 := after_ack_opened_cc hgo s7State
-  have keep : CcKeep self3 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8
+  have keep : CcKeep self3 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
+  have epoch := e8.2.trans (e7.2.2.trans (e6.2.2.trans e5.2.2))
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [keep.1]; exact s3Mss
   · rw [keep.1]; exact s3Dup
   · rw [keep.1, s3Rec]; intro h; cases h
   · rw [keep.2.1]; exact s3Prev
-  · intro hai; rw [keep.1]; exact s3Cwnd hai
+  · intro hai; rw [keep.1, epoch]; exact s3Cwnd hai
 
 #print axioms accept_ack_opened_cong
 
@@ -964,21 +985,28 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 k2recv (fun _ => cms2)
   have keep := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame frame
-  have e_final : c'.congestion = c6.congestion ∧ c'.send_cold = c6.send_cold := by
-    rcases hfinal with ⟨_, _, _, h⟩ | ⟨_, h⟩ <;> rw [h] <;> exact ⟨rfl, rfl⟩
+  have e_final : c'.congestion = c6.congestion ∧ c'.send_cold = c6.send_cold ∧
+      c'.cc.cubic = c6.cc.cubic := by
+    rcases hfinal with ⟨_, _, _, h⟩ | ⟨_, h⟩ <;> rw [h] <;> exact ⟨rfl, rfl, rfl⟩
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
   have e_cong : c'.congestion = c2.congestion := by
     rw [e_final.1, keep.cong, hc5s]
   have e_prev : c'.send_cold.prev_loss_end = c2.send_cold.prev_loss_end := by
-    rw [e_final.2, keep.cold, hc5s]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    rw [e_final.2.1, keep.cold, hc5s]
+  have epoch : c'.cc.cubic = c2.cc.cubic := by
+    rw [e_final.2.2, show c6.cc.cubic = c5.cc.cubic from by
+      unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
+      rw [frame], hc5s]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [e_cong]; exact n2mss
   · rw [e_cong]; exact n2dup
   · rw [e_cong]; exact n2rec
   · rw [e_prev, hprev]; exact n2prev
-  · rw [e_cong]; exact n2cwnd hack1
+  · rw [e_cong]; exact (n2cwnd hack1).1
+  · rw [epoch]
+    exact (n2cwnd hack1).2
 
 #print axioms synRecv_go_cong_native
 

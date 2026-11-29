@@ -930,26 +930,26 @@ theorem handle_ece_cc {c d : conn.Conn B E}
 /-- `advance_una_cold` with ECN-Echo taken, outside fast recovery: the
 duplicate count cleared and fast recovery off, cwnd held (RFC 3168 section
 6.1.2), and the cold send state's loss fields as `LossKeep` has them. -/
-theorem advance_una_cold_ece {x d : conn.Conn B E} {una ack acked : U64}
+theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U64}
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps true = ok d)
     (hnf : x.congestion.recovery ≠ .Fast) :
     d.congestion = { x.congestion with duplicate_acks := 0#u64, recovery := .None } ∧
-      LossKeep x d ack x.send.max := by
+      LossKeep x d ack x.send.max ∧ d.cc.cubic = x.cc.cubic := by
   unfold arrive.Conn.advance_una_cold at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
   have clearFrame : cleared.congestion = x.congestion ∧ cleared.send = x.send ∧
-      cleared.settings = x.settings ∧ ColdKeep x cleared ∧ cleared.ecn = x.ecn := by
+      cleared.settings = x.settings ∧ ColdKeep x cleared ∧ cleared.cc.cubic = x.cc.cubic := by
     unfold conn.Conn.clear_limited_transmit at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;>
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-  obtain ⟨clearCong, clearSend, -, clearCold, -⟩ := clearFrame
+  obtain ⟨clearCong, clearSend, -, clearCold, clearEpoch⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨tws, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  obtain ⟨hk1, hs1, -⟩ := sample_from_ack_cc hx1
+  obtain ⟨hk1, hs1, -, sampleEpoch⟩ := sample_from_ack_cc_with_epoch hx1
   have hmx1 : x1.send.max = x.send.max := by rw [hs1, clearSend]
   have cong : x1.congestion = x.congestion := hk1.1.trans clearCong
   have cold : ColdKeep x x1 := by
@@ -970,41 +970,44 @@ theorem advance_una_cold_ece {x d : conn.Conn B E} {una ack acked : U64}
     ↓reduceIte, bind_ok] at h
   have hpl : x1.send_cold.prev_loss_end = x.send_cold.prev_loss_end := cold.2.2.2.2.2
   simp only [hpl, hmx1] at h
-  obtain ⟨v, row, h, hv, rcong, rcold⟩ : ∃ (v : U64) (row : conn.Conn B E),
+  obtain ⟨v, row, h, hv, rcong, rcold, epoch⟩ : ∃ (v : U64) (row : conn.Conn B E),
       conn.Conn.refresh_cold_mask iR iM eR eM row = ok d ∧
       v = prevAfter x.send_cold.prev_loss_end ack x.send.max ∧
       row.congestion = { x1.congestion with duplicate_acks := 0#u64, recovery := .None } ∧
-      row.send_cold = { x1.send_cold with prev_loss_end := v } := by
+      row.send_cold = { x1.send_cold with prev_loss_end := v } ∧ row.cc.cubic = x1.cc.cubic := by
     split at h
     · rename_i hc
       simp only [bind_ok] at h
-      refine ⟨0#u64, _, h, ?_, rfl, rfl⟩
+      refine ⟨0#u64, _, h, ?_, rfl, rfl, rfl⟩
       unfold prevAfter
       rw [ite_eq_left (by simpa using hc)]
     · rename_i hc
       simp only [bind_ok] at h
-      refine ⟨x.send_cold.prev_loss_end, _, h, ?_, rfl, rfl⟩
+      refine ⟨x.send_cold.prev_loss_end, _, h, ?_, rfl, rfl, rfl⟩
       unfold prevAfter
       rw [ite_eq_right (by simpa using hc)]
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · rw [hd.1, rcong, cong]
   · unfold LossKeep
     rw [hd.2.1, rcold]
     obtain ⟨flight, budget, last, -, start, _⟩ := cold
     exact ⟨flight, budget, last, start, hv⟩
+  · obtain ⟨_, updated⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM row d h
+    rw [updated]
+    exact epoch.trans (sampleEpoch.trans clearEpoch)
 
-#print axioms advance_una_cold_ece
+#print axioms advance_una_cold_ece_with_epoch
 
 /-- `advance_una_inner` with ECN-Echo taken, outside fast recovery: always
 the cold path, which clears the duplicate count and fast recovery and holds
 cwnd, and the cold send state's loss fields as `LossKeep` has them. -/
-theorem advance_una_inner_ece {x d : conn.Conn B E} {ack : U64}
+theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps true = ok d)
     (hnf : x.congestion.recovery ≠ .Fast) :
     d.congestion = { x.congestion with duplicate_acks := 0#u64, recovery := .None } ∧
-      LossKeep x d ack x.send.max := by
+      LossKeep x d ack x.send.max ∧ d.cc.cubic = x.cc.cubic := by
   unfold arrive.Conn.advance_una_inner at h
   obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1020,59 +1023,80 @@ theorem advance_una_inner_ece {x d : conn.Conn B E} {ack : U64}
     · have e := left_handshake_edge_cc hy
       exact ⟨e.1, e.2.1, e.2.2.1⟩
     · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+  have leftEpoch : y.cc.cubic = x.cc.cubic := by
+    split at hy
+    · unfold arrive.Conn.left_handshake_edge at hy
+      simp only [lift, bind_ok] at hy
+      iterate 3 (obtain ⟨_, _, hy⟩ := bind_ok_inv hy)
+      rw [← ok_inj hy]
+    · rw [← ok_inj hy]
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : x1.congestion = { x.congestion with duplicate_acks := 0#u64, recovery := .None } ∧
-      LossKeep x x1 ack x.send.max := by
+      LossKeep x x1 ack x.send.max ∧ x1.cc.cubic = x.cc.cubic := by
     split at hx1
-    · obtain ⟨hc, hk⟩ := advance_una_cold_ece hx1 (by rw [hy1.1.1]; exact hnf)
+    · obtain ⟨hc, hk, epoch⟩ := advance_una_cold_ece_with_epoch hx1 (by rw [hy1.1.1]; exact hnf)
       rw [hy1.1.1] at hc
       rw [hy1.2.2] at hk
-      exact ⟨hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk⟩
+      exact ⟨hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, epoch.trans leftEpoch⟩
     · rename_i hcond
       simp at hcond
-  obtain ⟨hc1, hk1⟩ := h1
+  obtain ⟨hc1, hk1, epoch⟩ := h1
   let frame := fun row : conn.Conn B E =>
-    row.congestion = x1.congestion ∧ ColdKeep x1 row ∧ row.ecn = x1.ecn
+    row.congestion = x1.congestion ∧ ColdKeep x1 row ∧ row.ecn = x1.ecn ∧ row.cc.cubic = x1.cc.cubic
   have retime {before after : conn.Conn B E} {at_ : U64}
       (run : conn.Conn.set_retransmit iR iM eR eM before at_ = ok after)
       (prior : frame before) : frame after := by
     have timer := set_retransmit_cc run
+    have cubic : after.cc.cubic = before.cc.cubic := by
+      unfold conn.Conn.set_retransmit at run
+      obtain ⟨_, _, run⟩ := bind_ok_inv run
+      rw [← ok_inj run]
     exact ⟨timer.1.trans prior.1, prior.2.1.trans (ColdKeep.of_eq timer.2.1),
-      timer.2.2.trans prior.2.2⟩
+      timer.2.2.trans prior.2.2.1, cubic.trans prior.2.2.2⟩
   have hfin : frame d := by
     split at h
     · split at h
       · obtain ⟨after, timer, done⟩ := bind_ok_inv h
         rw [← ok_inj done]
-        exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
       · split at h
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨after, timer, done⟩ := bind_ok_inv h
             rw [← ok_inj done]
-            exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+            exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
           · rw [← ok_inj h]
-            exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+            exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
         · obtain ⟨after, timer, done⟩ := bind_ok_inv h
           rw [← ok_inj done]
-          exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+          exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
       have timed : frame after := by
         split at timer
-        · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
         · split at timer
           · split at timer
-            · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+            · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
             · split at timer
-              · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+              · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
               · rw [← ok_inj timer]
-                exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-          · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+                exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+          · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
       obtain ⟨_, _, done⟩ := bind_ok_inv done
       split at done <;> (rw [← ok_inj done]; exact timed)
-  exact ⟨hfin.1.trans hc1, LossKeep.cold_right hk1 hfin.2.1⟩
+  exact ⟨hfin.1.trans hc1, LossKeep.cold_right hk1 hfin.2.1, hfin.2.2.2.trans epoch⟩
 
+theorem advance_una_inner_ece {x d : conn.Conn B E} {ack : U64}
+    {stamps : Option (U32 × U32)}
+    (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps true = ok d)
+    (hnf : x.congestion.recovery ≠ .Fast) :
+    d.congestion = { x.congestion with duplicate_acks := 0#u64, recovery := .None } ∧
+      LossKeep x d ack x.send.max := by
+  obtain ⟨congestion, loss, _⟩ := advance_una_inner_ece_with_epoch h hnf
+  exact ⟨congestion, loss⟩
+
+#print axioms advance_una_inner_ece_with_epoch
 #print axioms advance_una_inner_ece
 
 /-- The advancing ACK whose ECN-Echo is taken (ECN agreed, ECE set): first

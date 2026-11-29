@@ -768,6 +768,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_agreed_sync L hm F ha_mss ha_r ha_s ha_ts ha_paws hest
   · exact f_our_syns_ws L hm
   · exact f_ts_sync L hm F ha_ts ha_paws hts_now hts_some hts_sync hinv hxt hseq hrst hwin hfresh
+  · exact f_cong_sync L hest
   · intro _ _ active
     change row.cc.cubic.epoch_active = true at active
     have old := hm.cubic_sync (by rw [F.state]; trivial)
