@@ -5273,18 +5273,18 @@ fn make_large_host_2h() -> Host {
     .expect("arenas fit layout")
 }
 
-/// 2H F2 (RFC 7323 §3.2): Once Timestamps are negotiated, a non-RST segment
-/// without TSopt must be silently dropped (no SND.UNA advance, no ACK owed).
+/// An ACK without a timestamp option advances SND.UNA to the acknowledged
+/// octet and leaves TS.Recent and its age unchanged.
 #[test]
-fn reg_2h_f2_missing_tsopt_silently_dropped() {
+fn an_ack_without_tsopt_preserves_the_recent_timestamp() {
     let mut a = make_large_host_2h();
     let (peer, peer_snd) = open_2h_conn(&mut a, true, false, false);
     let _ = a.rows[0].send(&[1u8; 1000]).unwrap();
     let segs = drain_2h(&mut a, 300);
     let d = segs[0];
     let una_before = a.rows[0].incarnation.send.una;
-
-    // ACK without TSopt -> silently dropped!
+    let recent = a.rows[0].incarnation.ts_recent;
+    let recent_at = a.rows[0].incarnation.recv_cold.ts_recent_at;
     let ack_no_ts = build_seg_2h(
         &peer,
         80,
@@ -5297,14 +5297,10 @@ fn reg_2h_f2_missing_tsopt_silently_dropped() {
         &[],
     );
     let _ = a.take(&peer, &ack_no_ts, Syns::Taken, 340);
-    assert_eq!(
-        a.rows[0].incarnation.send.una, una_before,
-        "F2: ACK without TSopt must be dropped"
-    );
-    assert!(
-        drain_2h(&mut a, 340).is_empty(),
-        "F2: dropMissingTs must be silent (no ACK owed)"
-    );
+    assert_eq!(a.rows[0].incarnation.send.una, una_before + d.3 as u64);
+    assert_eq!(a.rows[0].incarnation.ts_recent, recent);
+    assert_eq!(a.rows[0].incarnation.recv_cold.ts_recent_at, recent_at);
+    assert!(drain_2h(&mut a, 340).is_empty());
 }
 
 /// 2H F4 (RFC 6298 §5): A partial ACK ending inside the fast-retransmitted

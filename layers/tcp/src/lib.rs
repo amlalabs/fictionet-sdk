@@ -1236,11 +1236,7 @@ impl<M: Memory> Tcp<M> {
                         matches!((ok_ts, row.paws_rejects_fields(flags, ts)), (true, false));
                     (opt_ok, sum, ts)
                 } else {
-                    (
-                        matches!(row.incarnation.agreed.stamps, Stamps::Off),
-                        0,
-                        None,
-                    )
+                    (true, 0, None)
                 };
                 if opt_ok {
                     let hdr_total = row.incarnation.tx_base_sum

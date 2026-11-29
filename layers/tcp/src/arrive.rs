@@ -579,8 +579,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // A SYN that may reopen TIME-WAIT reaches the row only when no
         // record in LISTEN takes it (`Tcp::take`): it is answered as any
         // SYN in TIME-WAIT is, with an ACK (section 3.10.7.4).
-        if matches!(self.time_wait_syn_freshness(&seg, tw_offers), Some(false)) {
-            return Reply::None;
+        match self.time_wait_syn_freshness(&seg, tw_offers) {
+            Some(false) => return Reply::None,
+            // A SYN with MSS zero cannot establish a new connection.
+            Some(true) if matches!(decoded.options.mss, Some(0)) => return Reply::None,
+            _ => {}
         }
         let crossing = self.crossing_awaited();
         let has_ack = has(seg.flags, ACK);
@@ -920,7 +923,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// PAWS (RFC 7323 section 5.3): a segment whose `TSval` is older than
-    /// TS.Recent is not acceptable. A reset is exempt.
+    /// TS.Recent is not acceptable. Resets and segments without a timestamp
+    /// are exempt.
     #[inline]
     pub(crate) const fn paws_rejects_fields(&self, flags: u8, stamps: Option<(u32, u32)>) -> bool {
         if has(flags, RST) {
@@ -967,7 +971,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.idle, crate::conn::Idle::Off)
             & (self.incarnation.send.window > 0)
             & (seg.window > 0)
-            & (seg.stamps.is_some() | !matches!(self.incarnation.agreed.stamps, Stamps::On))
             & !self.paws_rejects_fields(seg.flags, seg.stamps);
         if predicted {
             if seg.text > 0 {
@@ -1198,11 +1201,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // ours exists yet, so Timestamps are not in force and the ACK is
         // judged against SND.UNA = SND.NXT = 0.
         let unsent = self.syn_ack_unsent();
-        if matches!(self.incarnation.agreed.stamps, Stamps::On) & seg.stamps.is_none() & !unsent {
-            // RFC 7323 §3.2: silently drop non-RST segments missing TSopt once
-            // Timestamps were negotiated (`PawsVerdict.dropMissingTs`).
-            return Reply::None;
-        }
         let length = segment_length(seg);
         let paws = self.paws_rejects(seg) & !unsent;
         let window = self.receive_window();

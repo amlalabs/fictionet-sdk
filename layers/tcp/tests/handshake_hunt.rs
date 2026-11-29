@@ -982,9 +982,8 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
 
 /// A SYN with MSS 0 that may reopen a TIME-WAIT row: the listener would
 /// answer it with a reset (RFC 9293 section 3.7.1, no room for text), so it
-/// is not handed off; the row stays in TIME-WAIT and takes it as any SYN.
-/// The connection used Timestamps and the SYN carries none, so it is
-/// dropped (RFC 7323 section 3.2).
+/// is not handed off. The TIME-WAIT row stays in place and silently
+/// discards the SYN because it cannot open a connection.
 #[test]
 fn time_wait_syn_with_mss_zero_is_not_handed_off() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
