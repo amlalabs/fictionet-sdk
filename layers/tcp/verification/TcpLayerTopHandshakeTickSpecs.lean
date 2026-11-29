@@ -2147,7 +2147,7 @@ theorem tick_syn_spec {B E : Type}
               exact ⟨c', .heldDeferredRelease hw_p hr_p hhold hpend, hrun, ready, r2,
                 f1, f2, f3, f4, f5, f6, f7, t1, t2, t3, t4, t5, t6⟩
           simp only [hmark, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-            reached_spec, bne_self_eq_false, Bool.false_and, not_false_eq_true, decide_true,
+            reached_spec seq.FAR now, bne_self_eq_false, Bool.false_and, not_false_eq_true, decide_true,
             Bool.true_or]
           obtain ⟨m2, hm2, hm2_def⟩ := refresh_cold_mask_spec bR bM eR eM
             { s1 with

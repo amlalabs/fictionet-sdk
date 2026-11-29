@@ -108,7 +108,6 @@ theorem tickEcnRelease_native_eq {B E : Type}
   · simp only [bind_ok, uncurry_apply_pair, Bool.not_true, Bool.false_or, ↓reduceIte, clear _ mark]
     congr 1
     funext rto
-    simp only [bind_ok]
     congr 1
     funext due
     cases due <;> simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTier1.eceDataEnd_read,
