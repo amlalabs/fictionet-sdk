@@ -67,18 +67,16 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (hxa : x.arrival = arv) (hact : x.d.action = .process)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hsend : c'.send = c2.send) :
-    HasFourTuple c'.state → c'.send.iss.val < c'.send.max.val →
     let st := sndState (procInc inc [.received x m]).agreed (procInc inc [.received x m]).proto
     st.iss = some (UInt32.ofNat c'.send.iss.val) ∧
     st.una = UInt32.ofNat c'.send.una.val ∧
     st.nxt = UInt32.ofNat c'.send.max.val ∧
     st.synAcked = decide (c'.send.iss.val < c'.send.una.val) ∧
     st.maxWnd = c'.send.max_window.val ∧
-    (c'.state ≠ .TimeWait →
-      ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
-        wl1 = UInt32.ofNat c'.send.wl1.val ∧
-        wl2 = UInt32.ofNat c'.send.wl2.val ∧
-        st.effWnd = c'.send.window.val) := by
+    (∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
+      wl1 = UInt32.ofNat c'.send.wl1.val ∧
+      wl2 = UInt32.ofNat c'.send.wl2.val ∧
+      st.effWnd = c'.send.window.val) := by
   have hft : HasFourTuple c.state := by
     rcases env.state with state | state | state | state | state | state <;> rw [state] <;> trivial
   have notTimeWait : c.state ≠ .TimeWait := by
@@ -211,14 +209,18 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
         wl1 = UInt32.ofNat c'.send.wl1.val ∧
         wl2 = UInt32.ofNat c'.send.wl2.val ∧
-        st.effWnd = c'.send.window.val) :=
-  go_snd_sync_open lwB lwE env hm hsa hshift hseg hsyn hack hxa hact hgo hsend
+        st.effWnd = c'.send.window.val) := by
+  intro _ _
+  obtain ⟨iss, una, nxt, acked, maxWnd, window⟩ :=
+    go_snd_sync_open (m := m) lwB lwE env hm hsa hshift hseg hsyn hack hxa hact hgo hsend
+  exact ⟨iss, una, nxt, acked, maxWnd, fun _ => window⟩
 
 #print axioms go_snd_sync
 
 /-- The accepted ACK sets the native SND.UNA to the number the log
 records. Both sides keep their ISS and send ceiling, and the native
-ACK stage keeps the last send time. -/
+ACK stage keeps the last send time. Its lifted ACK determines the
+log's advancing and same-ACK checks. -/
 theorem go_ack_sender_log
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
@@ -234,7 +236,17 @@ theorem go_ack_sender_log
     (sndState inc.agreed (inc.proto ++ [.received x])).iss.isSome = true ∧
     (sndState inc.agreed (inc.proto ++ [.received x])).nxt = UInt32.ofNat c.send.max.val ∧
     c2.send.iss = c.send.iss ∧ c2.send.max = c.send.max ∧
-    c2.last_send = c.last_send := by
+    c2.last_send = c.last_send ∧
+    ∃ ack : U64,
+      seq.lift_seq c.send.una sg.ack = ok ack ∧
+      c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+      c.send.una.val - c.send.max_window.val ≤ ack.val ∧
+      ack.val ≤ c.send.max.val ∧
+      acksNew inc.agreed inc.proto x = decide (c.send.una.val < ack.val) ∧
+      (x.seg.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una) ∧
+      TcpLayerTopCloseArriveAckSyncSpec.AckStall c c2 ack ∧
+      ∃ row : conn.Conn B E, c2.congestion = row.congestion ∧
+        TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE c row sg ack sack_len := by
   have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -272,7 +284,7 @@ theorem go_ack_sender_log
   have wireBound : sg.ack.val < 4294967296 := sg.ack.hBounds
   have four : HasFourTuple c.state := by
     rcases env.state with state | state | state | state | state | state <;> rw [state] <;> trivial
-  obtain ⟨_, logIss, logNext, logUna⟩ :=
+  obtain ⟨logAdvances, logIss, logNext, logUna⟩ :=
     TcpLayerTopDataGeneralGoAckSnd.snd_after_lifted_ack hm four synSent cycle
       env.una_le_max env.flight_le env.max_window_le processed ackFlag segment.ack wireBound
       (by rw [← position]; exact inRange.1) (by rw [← position]; exact inRange.2)
@@ -280,9 +292,60 @@ theorem go_ack_sender_log
       UInt32.ofNat (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
     rw [una]
     split <;> rfl
-  rw [← position] at logUna
+  rw [← position] at logAdvances logUna
+  have wireSame : x.seg.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una := by
+    rw [segment.ack]
+    obtain ⟨_, _, _, _, same⟩ := TcpLayerTopDataGeneralGoAckSeq.lifted_ack_cmp
+      c.send.una.val c.send.max.val c.send.max_window.val sg.ack.val cycle env.una_le_max
+      (by have := env.flight_le; omega) env.max_window_le wireBound
+      (by rw [← position]; exact inRange.1) (by rw [← position]; exact inRange.2)
+    rw [← position] at same
+    exact same.trans ⟨UScalar.eq_of_val_eq, fun h => congrArg UScalar.val h⟩
+  obtain ⟨step, final, row, run, _, stage, stall, _, _, _, congestion⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec
+      _ _ _ _ lwB lwE c sg sack sack_len ack lifted inRange env.state env.cold
+      env.send_buf env.sacked env.iss_lo issLimit env.iss_le_una env.una_le_max
+      (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
+      env.rtt_valid env.rtt_bounded width
+  rw [ackRun] at run
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
   exact ⟨logUna.trans finalUna.symm, by rw [logIss]; rfl,
-    logNext, iss, max, lastSend⟩
+    logNext, iss, max, lastSend, ack, lifted, una, inRange.1, inRange.2, logAdvances, wireSame, stall, row,
+    congestion, stage⟩
+
+#print axioms go_ack_sender_log
+
+/-- The processed ACK establishes the log when our SYN was already
+acknowledged or the ACK advances SND.UNA. -/
+theorem established_after_processed_ack
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (four : HasFourTuple c.state) (synSent : c.send.iss.val < c.send.max.val)
+    (notSyn : x.seg.header.flags.syn = false) (ackFlag : x.seg.header.flags.ack = true)
+    (processed : x.d.action = .process) :
+    established inc.agreed (inc.proto ++ [.received x]) =
+      (established inc.agreed inc.proto || acksNew inc.agreed inc.proto x) := by
+  obtain ⟨iss, una, _, syn, _⟩ := hm.snd_sync four synSent
+  have hasIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [iss]; rfl
+  have advances := TcpLayerTopCloseArriveOpenFinRfc.acksNew_iff_process_ack _ _ _
+    processed ackFlag hasIss
+  unfold established
+  rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed _ _ notSyn).1,
+    env.peer_syn, TcpLayerTopCloseArriveOpenFinRfc.sndState_snoc_received_process_ack _ _ _
+      processed ackFlag hasIss]
+  dsimp only
+  simp only [Bool.true_and, ← advances]
+  by_cases acked : c.send.iss.val < c.send.una.val
+  · simp [syn, acked]
+  · have equal : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
+      have := env.iss_le_una
+      omega)
+    simp only [iss, una, equal, beq_self_eq_true, Bool.true_and]
+
+#print axioms established_after_processed_ack
 
 /-- The log's zero-window test for a processed same or old ACK agrees
 with the send windows the native row had and has after the ACK. -/
@@ -294,14 +357,13 @@ theorem zeroWindowRegime_nonadvancing_go
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (synSent : c.send.iss.val < c.send.max.val)
-    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (shift : c.send.iss.val < c.send.una.val →
+      sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (segment : SegRel sg x.seg)
     (notSyn : x.seg.header.flags.syn = false) (ackFlag : x.seg.header.flags.ack = true)
     (processed : x.d.action = .process) (notNew : acksNew inc.agreed inc.proto x = false)
     (m : RecvMore)
-    (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (fourAfter : HasFourTuple c2.state) (notWaitAfter : c2.state ≠ .TimeWait)
-    (iss : c2.send.iss = c.send.iss) (max : c2.send.max = c.send.max) :
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     (zeroWindowRegime inc.agreed inc.proto ||
       zeroWindowRegime inc.agreed (inc.proto ++ [.received x])) =
       decide (c.send.iss.val < c.send.una.val ∧
@@ -337,16 +399,15 @@ theorem zeroWindowRegime_nonadvancing_go
   by_cases acked : c.send.iss.val < c.send.una.val
   · have known : (sndState inc.agreed inc.proto).synAcked = true := by
       rw [logSyn]; exact decide_eq_true acked
-    have afterSent : c2.send.iss.val < c2.send.max.val := by rwa [iss, max]
-    obtain ⟨_, _, _, _, _, sync⟩ := go_snd_sync_open (m := m) lwB lwE env hm acked shift
-      (arv := x.arrival) segment notSyn ackFlag rfl processed run rfl fourAfter afterSent
+    obtain ⟨_, _, _, _, _, sync⟩ := go_snd_sync_open (m := m) lwB lwE env hm acked (shift acked)
+      (arv := x.arrival) segment notSyn ackFlag rfl processed run rfl
     have proto : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
       rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]
       exact List.append_nil _
     have afterWindow (wl1 wl2 : UInt32) (wnd : Nat)
         (given : (sndState inc.agreed (inc.proto ++ [.received x])).wnd = some (wl1, wl2, wnd)) :
         (sndState inc.agreed (inc.proto ++ [.received x])).effWnd = c2.send.window.val := by
-      have facts := sync notWaitAfter
+      have facts := sync
       rw [proto, show (procInc inc [.received x m]).agreed = inc.agreed from rfl]
         at facts
       exact (facts wl1 wl2 wnd given).2.2
@@ -358,6 +419,67 @@ theorem zeroWindowRegime_nonadvancing_go
       rw [logSyn]; exact decide_eq_false acked
     simp only [zeroWindowRegime, staysAcked, known, Bool.false_and, Bool.or_self,
       acked, false_and, decide_false]
+
+/-- The stall clock and count after the ACK, stated in terms of the receive
+event's new-data and zero-window tests. -/
+theorem ackStall_matches_log
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {sg : arrive.Seg} {x : Rx} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (synSent : c.send.iss.val < c.send.max.val)
+    (shift : c.send.iss.val < c.send.una.val →
+      sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (segment : SegRel sg x.seg) (notSyn : x.seg.header.flags.syn = false)
+    (ackFlag : x.seg.header.flags.ack = true) (processed : x.d.action = .process)
+    (time : x.t = c.now.val) (m : RecvMore)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (advanceLog : acksNew inc.agreed inc.proto x = decide (c.send.una.val < ack.val))
+    (una : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una))
+    (max : c2.send.max = c.send.max) (bound : ack.val ≤ c.send.max.val)
+    (stall : TcpLayerTopCloseArriveAckSyncSpec.AckStall c c2 ack) :
+    let probe := x.seg.header.flags.ack && x.d.action == .process &&
+      (zeroWindowRegime inc.agreed inc.proto ||
+        zeroWindowRegime inc.agreed (inc.proto ++ [.received x]))
+    (acksNew inc.agreed inc.proto x = true →
+      c.send.una.val < c2.send.una.val ∧ c2.send.una.val ≤ c.send.max.val ∧
+      (c2.send.una.val < c2.send.max.val → c2.retrans.una_since.val = x.t) ∧
+      (c2.send.una.val < c2.send.max.val → c2.retrans.retransmissions.val = 0)) ∧
+    (acksNew inc.agreed inc.proto x = false →
+      c2.send.una = c.send.una ∧
+      (probe = true → c2.retrans.una_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
+      (probe = false → c2.retrans.una_since = c.retrans.una_since ∧
+        c2.retrans.retransmissions = c.retrans.retransmissions)) := by
+  dsimp only
+  constructor
+  · intro newAck
+    have advances := of_decide_eq_true (advanceLog.symm.trans newAck)
+    have una' : c2.send.una = ack := by simpa only [advances, ↓reduceIte] using una
+    have restarts (outstanding : c2.send.una.val < c2.send.max.val) :=
+      stall.1 advances (by rwa [una', max] at outstanding)
+    exact ⟨by rw [una']; exact advances, by rw [una']; exact bound,
+      fun flight => (congrArg UScalar.val (restarts flight).1).trans time.symm,
+      fun flight => by rw [(restarts flight).2]; rfl⟩
+  · intro oldAck
+    have stays := of_decide_eq_false (advanceLog.symm.trans oldAck)
+    have probeLog : (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed inc.proto ||
+          zeroWindowRegime inc.agreed (inc.proto ++ [.received x]))) =
+        decide (c.send.iss.val < c.send.una.val ∧
+          (c.send.window = 0#u64 ∨ c2.send.window = 0#u64)) := by
+      rw [ackFlag, processed]
+      exact zeroWindowRegime_nonadvancing_go lwB lwE env hm synSent shift
+        segment notSyn ackFlag processed oldAck m run
+    refine ⟨by simpa only [stays, ↓reduceIte] using una, ?_, ?_⟩
+    · intro zero
+      obtain ⟨clock, count⟩ := (stall.2 stays).1 (of_decide_eq_true (probeLog.symm.trans zero))
+      exact ⟨(congrArg UScalar.val clock).trans time.symm, by rw [count]; rfl⟩
+    · intro nonzero
+      exact (stall.2 stays).2 (of_decide_eq_false (probeLog.symm.trans nonzero))
+
+#print axioms ackStall_matches_log
 
 /-- `earliestOutstanding` against the record's new last log, after the accepted
 ACK `go_snd_sync` reads: with SND.UNA and SND.MAX as they were (SEG.ACK =
