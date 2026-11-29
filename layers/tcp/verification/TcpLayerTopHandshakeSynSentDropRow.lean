@@ -291,7 +291,10 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       fin_in_closing := fun h => hm.fin_in_closing h
       fin_sent_iff := fun h => by rw [hproto, ourFinSeq_snoc_rx]; exact hm.fin_sent_iff h
       snd_sync := fun h hiss => by rw [hproto, hsnd]; exact hm.snd_sync h hiss
-      unsent_syn_no_syns := fun h hmax => by rw [hproto, ourSyns_snoc_rx]; exact hm.unsent_syn_no_syns h hmax
+      unsent_syn_no_syns := fun h hmax => by
+        rw [hproto, ourSyns_snoc_rx,
+          peerSyn_snoc_rx_keep _ _ (Or.inr (by rw [hact]; intro he; cases he))]
+        exact hm.unsent_syn_no_syns h hmax
       rcv_sync := fun _ h => hnot h
       rx_ack_window_sync := fun h => by
         rw [hproto, rxs_process_filter_snoc_np hne]; exact hm.rx_ack_window_sync h
