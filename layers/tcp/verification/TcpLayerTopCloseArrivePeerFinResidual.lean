@@ -7515,9 +7515,10 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         at hsnd_new
       have huna_rx : (sndState inc.agreed (inc.proto ++ [.received x])).una =
           UInt32.ofNat ack.val := by
-        rw [hsnd_new.2.1, huna_eq]
+        exact hsnd_new.2.1.trans (by rw [huna_eq])
       have hsaNew : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
-        rw [hsnd_new.2.2.2.1, g_iss, huna_eq]
+        refine hsnd_new.2.2.2.1.trans ?_
+        rw [g_iss, huna_eq]
         exact decide_eq_true (by have := congrArg UScalar.val hui; omega)
       have hnest : established inc.agreed inc.proto = false := by
         unfold established; rw [hss0.2.2.2.1, hui]; simp
@@ -7579,8 +7580,17 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hlast' : Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
           (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by
         rw [hes_split]
-        exact TcpLayerTopCloseArriveClosingGoTiming.close_go_last_send_rto (bufLaw laws)
-          (runsLaw laws) htr0.1 hes2_react
+        have hlog : entries (procInc inc (.received x m ::
+            (TcpLayerTopDataProcBurst.optEntry optRtt (Entry.rtt x.t) ++ es2))).log =
+            entries inc.log ++ Entry.received x m ::
+              (TcpLayerTopDataProcBurst.optEntry optRtt (Entry.rtt x.t) ++ es2) := by
+          rw [procInc_entries]
+        dsimp only [Fld.holds]
+        intro _ _ y t0 r0 _ hls
+        rw [hlog] at hls ⊢
+        exact TcpLayerTopCloseArriveClosingGoTiming.lastSend_rto_le _ _
+          (TcpLayerTopCloseArriveClosingGoTiming.shapeOk_receive_react _ x m x.t optRtt es2
+            htr0.1 hes2_react) y t0 r0 hls
       -- `urgent_sync` (RFC 9293 section 3.7.5): nothing of the stream was acknowledged before
       have hurg' : Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
           (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by
@@ -8396,7 +8406,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       rw [hoc, hoe, hor, burstEs_some_eq]
     have hcongR := (hrec.2.1.fw1_syn_cong hfw1 hui).1
     have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
-    obtain ⟨-, -, -, htr0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
+    obtain ⟨net0, -, -, htr0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
     have hnest : established inc.agreed inc.proto = false := by
       unfold established; rw [hss0.2.2.2.1, hui]; simp
     have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
