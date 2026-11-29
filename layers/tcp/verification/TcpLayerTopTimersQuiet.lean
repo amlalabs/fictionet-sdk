@@ -1462,11 +1462,13 @@ private theorem tick_quiet_timers {B E : Type}
                                    incarnation.ecn.timer_hold := false }
                     ok (core.num.U64.saturating_add self1.incarnation.retrans.una_since rto)
                   else ok seq.FAR
+                let due ← seq.reached deadline now
+                let reduced ← if (decide (¬ pending = true) || due) = true
+                  then self1.incarnation.send.data_end else ok self1.incarnation.ecn.reduced_until
                 let ready ← conn.Conn.refresh_cold_mask iR iM eR eM
                   { self1 with incarnation.timers.retransmit := deadline,
                                incarnation.retrans.first_handoff := fh,
-                               incarnation.ecn.timer_hold := false }
-                let due ← seq.reached ready.incarnation.timers.retransmit now
+                               incarnation.ecn := { self1.incarnation.ecn with reduced_until := reduced, timer_hold := false } }
                 if due then output.Conn.retransmit_timeout iR iM eR eM ready now else ok ready
               else
                 output.Conn.retransmit_timeout iR iM eR eM self1 now
@@ -1627,12 +1629,16 @@ private theorem tick_quiet_timers {B E : Type}
               obtain ⟨⟨fh, pending⟩, _, hself2⟩ := bind_ok_inv hself2
               simp only [uncurry_apply_pair] at hself2
               obtain ⟨deadline, _, hself2⟩ := bind_ok_inv hself2
+              obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
+              obtain ⟨reduced, _, hself2⟩ := bind_ok_inv hself2
               obtain ⟨readyRow, hready, hself2⟩ := bind_ok_inv hself2
-              let released : conn.Conn B E := { self1 with incarnation.timers.retransmit := deadline, incarnation.retrans.first_handoff := fh, incarnation.ecn.timer_hold := false }
+              let released : conn.Conn B E := { self1 with
+                incarnation.timers.retransmit := deadline
+                incarnation.retrans.first_handoff := fh
+                incarnation.ecn := { self1.incarnation.ecn with reduced_until := reduced, timer_hold := false } }
               obtain ⟨mask, refreshed⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM released
               obtain rfl := ok_inj (hready.symm.trans refreshed)
               set ready : conn.Conn B E := { released with incarnation.cold_mask := mask } with readyDef
-              obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
               cases due with
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte] at hself2

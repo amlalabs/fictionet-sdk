@@ -330,13 +330,11 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   fin_progress : row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨
-    row'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+    TcpLayerTopInv.QueuedOutputTimer row' s'.clock
   unsent_progress : HasFourTuple row'.state →
     0 < row'.send_buffer.len.val →
     row'.send.una = row'.send.max →
     RowReadyOrDeferred row' ∨
-    row'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+    TcpLayerTopInv.QueuedOutputTimer row' s'.clock
 
 end TcpLayerTopHandshakeSynRecvEndNextDefs
