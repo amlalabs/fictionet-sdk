@@ -5076,6 +5076,98 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
       (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])) (by rw [ha_shape])
 
+/-- The ICMP Packet Too Big branch of `arrive_icmp_records` whose path MSS does not
+drop below the configured cap (no congestion reduction): the row's facts from
+`pmtu_no_reduce_row_facts` show the window was not rescaled, so the written row is
+the path-MTU row and `arrive_icmp_path_mtu_no_reduce_records` applies. Split out of
+`arrive_icmp_records`, which sits at its heartbeat limit. -/
+private theorem arrive_icmp_no_reduce_branch
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l lPath : List (CallsEv Msg)} {h : List LayerEv} {incPath : Inc Msg}
+    (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (at_ : Usize) (row reduced row1 : conn.Conn Bf Rn)
+    (row_mut_back : Option (conn.Conn Bf Rn) → Rw)
+    (msg : fictionet_interface_datagrams.IcmpMessage)
+    (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdue : DueInv mem laws s cs l)
+    (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
+    (heff : eff.val = max s.clock.val now.val)
+    (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done,
+      if row.reports.pending then
+        { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
+          rows := row_mut_back (some row1), reports_owed := true }
+      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := row_mut_back (some row1) }))
+    (hslot : SlotSome mem s at_ row)
+    (hft : HasFourTuple row.state)
+    (hproto6 : (tcpErroredOf e).protocol = 6)
+    (hqpair : icmpQuotedPair (tcpErroredOf e) = some (endsToPair row.ends))
+    (hqseq : (tcpErroredOf e).quotedSeq = some (UInt32.ofNat quoted_seq.val))
+    (hv6_eq : v6 = (tcpErroredOf e).ipv6)
+    (hv6_net : v6 = quotedNetworkIpv6 row.ends.network)
+    (hmsg : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (hbounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (reading : icmp.reading msg v6 = ok (.TooBig mtu))
+    (hlift : seq.lift_seq row.send.una quoted_seq = ok pos)
+    (huna_le : row.send.una ≤ pos)
+    (hpos_lt : pos < row.send.max)
+    (htotal_read : v6 = false → 4 ≤ (tcpErroredOf e).originalHeader.length →
+      total.val = be16At (tcpErroredOf e).originalHeader 2)
+    (hihl_read : v6 = false → 4 ≤ (tcpErroredOf e).originalHeader.length →
+      ihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
+    (hpmtu_run : icmp.Conn.path_mtu
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row mtu total ihl = ok reduced)
+    (noCut : ¬ (min reduced.send_cold.path_mss.val
+        (TcpLayerTopRowPath.cfgPath config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+          fixedHeaderLen) <
+      min row.send_cold.path_mss.val
+        (TcpLayerTopRowPath.cfgPath config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+          fixedHeaderLen)))
+    (capped : if reduced.congestion.mss < row.congestion.mss ∧
+        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
+      ∃ cwnd : U64,
+        cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
+        row1 = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
+      else row1 = reduced)
+    (hback : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (row_mut_back (some row1)) =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (row_mut_back (some row1)) j =
+        if j = at_ then ok (some row1) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (matchedPath : RowMatchesInc (bufLaw laws) (runsLaw laws) lPath (slotRecordId at_ row) row incPath)
+    (pathCong : TcpLayerTopRowPath.RowPathCong row incPath)
+    (livePath : row.state ≠ .TimeWait) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
+  have hf_i := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have noScale :=
+    (TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_no_reduce_row_facts
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      config.receive_bytes key matchedPath pathCong hft livePath mtu total ihl
+      hpmtu_run noCut).2.2.1
+  have uncapped := noScale (hrows.syn_una_iss_sync at_ row hslot hft).1
+    hf_i.2.1 (Nat.lt_of_le_of_lt huna_le hpos_lt) hf_i.2.2.2.2.1
+  have row1Read : row1 = reduced := by
+    simpa only [ite_eq_right uncapped] using capped
+  exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
+    now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
+    hRel.host_queue hRel.no_wire_close hRel.open_first hreads hrows hnb hdue
+    (fun inc last => ((hrec at_ row hslot).last inc last).2.2.1) heff
+    harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading hlift huna_le hpos_lt
+    htotal_read hihl_read hpmtu_run noCut
+    (path_reduction_uncapped_frame mem s eff at_ row row1 reduced
+      row_mut_back row1Read hback)
+
 set_option maxHeartbeats 600000 in
 theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -7467,27 +7559,12 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               (fun recordId present => (TcpLayerTopFrameHost.names_after step recordId).mp present)
                               (logSplit ▸ postRel) batchReads (logSplit ▸ postRows)
                               (onTime recoverable)
-                        · have noScale :=
-                            (TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_no_reduce_row_facts
-                              mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                              mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                              mem.coreconvertAsRefSelf_RunsSliceRunInst
-                              mem.coreconvertAsMutSelf_RunsSliceRunInst
-                              config.receive_bytes key matchedPath pathCong hft livePath mtu qtl qihl
-                              path cut).2.2.1
-                          have uncapped := noScale (hrows.syn_una_iss_sync at_ row hslot hft).1
-                            hf_i.2.1 (Nat.lt_of_le_of_lt huna_le hpos_lt) hf_i.2.2.2.2.1
-                          have row1Read : row1 = reduced := by
-                            simpa only [ite_eq_right uncapped] using capped
-                          exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
-                            now eff p e at_ row reduced msg v6 mtu qseq pos qtl qihl hRel.kept hRel.clock_inv
-                            hRel.host_queue hRel.no_wire_close hRel.open_first hreadsW hrows hnbW hdueW
-                            (fun inc last => ((hrec at_ row hslot).last inc last).2.2.1) heff
+                        · exact arrive_icmp_no_reduce_branch now eff p e at_ row reduced row1 row_mut_back
+                            msg v6 mtu qseq pos qtl qihl hRel hreadsW hrows hnbW hdueW hrec heff
                             (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
                             selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
                             (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
-                            path cut (path_reduction_uncapped_frame mem s eff at_ row row1 reduced
-                              row_mut_back row1Read (hback_of row1))
+                            path cut capped (hback_of row1) matchedPath pathCong livePath
 
 /-- **The ICMP arrival over the carried relation.** Every ICMP error the layer is
 passed up reaches a state related by `TcpTopInvPlus`: the arrival at the carried
