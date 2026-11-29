@@ -1826,6 +1826,17 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           by simpa [diffservNow, hlc_call] using s9,
           by simpa [ttlNow, hlc_call] using s10,
           by simpa [openedPassively, hlc_call] using s11⟩
+      cubic_sync := fun four active => by
+        have bound : cubicCaBounds inc.agreed (entries inc'.log) =
+            cubicCaBounds inc.agreed (entries inc.log) := by
+          rw [htr']
+          unfold cubicCaBounds
+          rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          change (if (earliestOutstanding inc.agreed inc.proto).isSome && _ then _ else _) = _
+          rw [heo_none four]
+          rfl
+        rw [hproto', bound]
+        exact hrm.cubic_sync four active
       cong_sync := fun hft hest => by
         rw [hproto'] at hest
         obtain ⟨hdup0, hir0, hle0⟩ := hcong_clean hft hest
