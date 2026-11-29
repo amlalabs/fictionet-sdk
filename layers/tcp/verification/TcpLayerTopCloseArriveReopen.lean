@@ -1809,7 +1809,7 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
       have := hrf.edge_diff; omega
     refine ⟨by rw [hrf.send_iss], by rw [hrf.send_iss, hrf.send_una], by rw [hrf.send_una, hrf.send_next],
       by rw [hrf.send_next, hrf.send_max], by rw [hrf.send_max, hcyc, hlim]; omega,
-      by rw [hrf.send_max, hrf.send_una]; omega, by rw [hrf.send_window]; omega, by rw [hrf.send_max_window]; decide,
+      by rw [hrf.send_max, hrf.send_una]; omega, by rw [hrf.send_window]; omega, by rw [hrf.send_max_window]; omega,
       hsndsh_le, hrf.agreed_recv_shift_le,
       by rw [hrf.recv_irs]; omega, by rw [hrf.recv_irs, hrf.recv_next]; omega, hrf.edge_ge,
       hedge_diff', hrf.edge_scaled, hrf.edge_lim, hrf.rtt_cfg_valid, hrf.rtt_bounded, hrf.rto_ge, hrf.rto_le,
