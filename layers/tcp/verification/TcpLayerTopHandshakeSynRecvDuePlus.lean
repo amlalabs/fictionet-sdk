@@ -2228,7 +2228,7 @@ theorem synRecv_unsent_after_deferred_retry {M Bf Rn Rw Ow : Type}
   exact TcpLayerTopTimersTickDeferredReceipt.synRecv_deferred_retry_waiting_fields
     inv rfl state retry notR2 run
 
-private theorem synRecv_unsent_deferred_retry_guard {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_deferred_retry_guard {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -4260,7 +4260,7 @@ theorem synRecv_r2_hit_iff {M Bf Rn Rw Ow : Type}
     have finite : row.retrans.una_since.val < seq.FAR.val := by omega
     exact ⟨finite, by rw [count finite]; omega, by omega⟩
 
-private theorem synRecv_deferred_expiry_of_reached {Bf Rn : Type}
+theorem synRecv_deferred_expiry_of_reached {Bf Rn : Type}
     {row : conn.Conn Bf Rn} {eff : U64}
     (reached : row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val)
     (notPacingOnly : ¬ (row.ecn.timer_hold = true ∧
@@ -4280,7 +4280,7 @@ private theorem synRecv_deferred_expiry_of_reached {Bf Rn : Type}
         notPacingOnly ⟨hold, .inr ⟨marker, future⟩⟩), reached⟩
   · exact .inl ⟨Bool.eq_false_iff.mpr hold, reached⟩
 
-private theorem synRecv_unsent_user_timeout_far {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_user_timeout_far {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
