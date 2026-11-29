@@ -236,7 +236,10 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
-      (c6.recv.unacknowledged.val ≤ c5.recv.unacknowledged.val + 1 ∧
+      (c5.recv.next.val ≤ c6.recv.next.val ∧
+        c5.recv.edge.val - c6.recv.next.val ≤
+          ((bufLaw laws).view c5.recv_buffer.storage).length - c6.recv_buffer.len.val ∧
+        c6.recv.unacknowledged.val ≤ c5.recv.unacknowledged.val + 1 ∧
         ((c5.timers.ack ≠ seq.FAR → 0 < c5.recv.unacknowledged.val) →
           c6.timers.ack ≠ seq.FAR → 0 < c6.recv.unacknowledged.val)) ∧
       ((rxInWin c seg = true ∧ ∃ u : U64, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -286,7 +289,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       rw [h5recv, h5fin]
       exact hnoKept
     have ackT := TcpLayerTopHandshakeSynRecvGoTail.fin_tail_ack (bufLaw laws) (runsLaw laws)
-      hstate5 noKept5 run0 post0 hcase edge5
+      hstate5 noKept5 run0 post0 hcase edge5 (by rw [h5recv, h5buf]; exact hroom)
     refine ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, keep,
       by rw [hlen6, h5buf], ?_, run6, ackT, hfinal⟩
     rcases hst6 with ⟨e, f⟩ | ⟨h, f⟩
@@ -303,7 +306,13 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
     dsimp only [ArriveTextOpenPost] at post'
     obtain ⟨shape6, -, -, -, -, -, -, take⟩ := post'
     dsimp only [TakeTextBytesPost] at take
-    obtain ⟨-, -, hlen6, -⟩ := take
+    obtain ⟨-, -, hlen6, -, hn6, hle6, hblen6, -⟩ := take
+    have room6 : c5.recv.edge.val - c6.recv.next.val ≤
+        ((bufLaw laws).view c5.recv_buffer.storage).length - c6.recv_buffer.len.val := by
+      have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
+          ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
+        rw [h5recv, h5buf]; exact hroom
+      omega
     have e6 : c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin ∧ c6.idle = c5.idle ∧
         c6.tw_at_far = c5.tw_at_far ∧ c6.keep_alive_at = c5.keep_alive_at ∧
         c6.user_timeout_at = c5.user_timeout_at := by
@@ -329,7 +338,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       h5open noKept5 hfinF hc6 h6open
     refine ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, keep,
       by rw [hlen6, h5buf], Or.inl ⟨e6.1, by rw [e6.2.1, h5recv]; exact hrfin⟩, hc6,
-      ⟨unack, fun hU => (TcpLayerTopDataGeneralGo.arrive_text_arm_open
+      ⟨hn6, room6, unack, fun hU => (TcpLayerTopDataGeneralGo.arrive_text_arm_open
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         h5open noKept5 hfinF hU hc6 h6open).2.2.2.2.1⟩, hfinal⟩
