@@ -598,11 +598,11 @@ theorem classA_cubic_cw_bound (H : CTX) (hA : ClassA c c2 sg ack)
       (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
         (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
           c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
-            (entries inc.log ++ Entry.received X m :: headEs (X).t (rttOf c sg.stamps ack tv)
+            (entries inc.log ++ Entry.received X m :: TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv)
               none)).2)) ∧
       (c.congestion.ssthresh.val < c.congestion.cwnd.val →
         c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
-          (entries inc.log ++ Entry.received X m :: headEs (X).t (rttOf c sg.stamps ack tv)
+          (entries inc.log ++ Entry.received X m :: TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv)
             none)).1) := by
   sorry
 
@@ -648,8 +648,8 @@ theorem classA_reaction (H : CTX) (hA : ClassA c c2 sg ack) :
   have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
     (arv := arv) (m := m) (sg := sg) H.rel H.reads hRows H.slot (Or.inr H.st) H.cs_nm H.match0
     hrec H.net_eq H.syn
-  have hcap := hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
-    (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) none []
+  have hcap := fun optUrg => hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
+    (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) optUrg []
   have htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val := by
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
@@ -693,14 +693,14 @@ theorem classA_reaction (H : CTX) (hA : ClassA c c2 sg ack) :
       rw [H.match0.settings_sync.2.1, halg]
     exact TcpLayerTopDataGeneralGoReactInputs.adv_reaction_ok_open_all
       (tcpLocalConfigOf config.receive_bytes key) net (xOf := fun _ => X) H.match0 hft hestL hnf
-      (fun _ => hnew) hcub hopen (fun _ _ => hcap) hss0.2.1 hss0.2.2.1 H.env.una_le_max hspan
+      (fun _ => hnew) hcub hopen (fun _ optUrg => hcap optUrg) hss0.2.1 hss0.2.2.1 H.env.una_le_max hspan
       (fun _ _ => TcpLayerTopDataGeneralGoReactInputs.adv_reaction_rest_open H.match0 hft hestL hntw
         hcub hopen hss0.2.1 hss0.2.2.1 H.env.una_le_max hspan
         (fun r hr => hrtt bts (arv.ce && rxInWin c arv.segment && ecnOn c) [] r hr) honce)
       [] none
   | Cubic =>
     exact TcpLayerTopDataArriveQuietResidual.adv_cubic_reaction_ok_core H.match0 H.env hft hiu hestL
-      halg hnf hcc.1 hnew hcap
+      halg hnf hcc.1 hnew (hcap none)
       (fun r hr => hrtt bts (arv.ce && rxInWin c arv.segment && ecnOn c) [] r hr)
       (classA_cubic_cw_bound H ⟨hiu, hnf, hnf2, hncut, hadv⟩ halg) honce
 
@@ -724,7 +724,7 @@ theorem classA_cong (H : CTX) (hA : ClassA c c2 sg ack) :
         (TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none ++
           [Entry.congestion (X).t (congOf c')])) := by
     simp [incOf, burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs,
-      TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd, List.append_assoc]
+      TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd]
   rw [heq]
   by_cases hece : c.agreed.ecn = .On ∧ (X).seg.header.flags.ece = true
   · exact TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_of_ack_view_ece (bufLaw laws)
