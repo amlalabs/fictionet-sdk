@@ -845,6 +845,22 @@ theorem apply_setting_ecn_readback {B E : Type}
       cases state <;> cases on <;>
         simp [conn.Conn.apply_setting, conn.Conn.set_ecn, bind_ok, uncurry_apply_pair]
 
+/-- Selecting a different congestion algorithm clears its CUBIC history. -/
+theorem apply_setting_cubic_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (on : Bool) :
+    let algorithm := if on then congestion.Algorithm.Cubic else .Reno
+    let changed := match row.settings.algorithm with
+      | .Reno => on
+      | .Cubic => !on
+    let cc := if changed then { cubic := congestion.Cubic.INITIAL } else row.incarnation.cc
+    conn.Conn.apply_setting bR bM eR eM row (.Cubic on) =
+      conn.Conn.refresh_cold_mask bR bM eR eM
+        { row with settings.algorithm := algorithm, incarnation.cc := cc } := by
+  cases on <;> cases old : row.settings.algorithm <;>
+    simp [conn.Conn.apply_setting, conn.Conn.set_congestion_control, old, bind_ok]
+
 /-- ACK delay is capped at 200 ms and lives in the persistent settings. -/
 theorem apply_setting_ackDelay_readback {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1262,8 +1278,9 @@ theorem apply_setting_spec {B E : Type}
     refine ⟨_, (apply_setting_ackDelay_readback bR bM eR eM c ms).1, ?_, rfl, rfl, rfl⟩
     constructor <;> first | rfl | exact id | intros; rfl
   | Cubic on =>
-    cases on <;> simp only [conn.Conn.apply_setting, conn.Conn.set_congestion_control,
-      Bool.false_eq_true, ↓reduceIte] <;> refine refreshed ?_ ⟨rfl, rfl, rfl⟩ <;> constructor <;> first | rfl | exact id | intros; rfl
+    rw [apply_setting_cubic_readback bR bM eR eM c on]
+    refine refreshed ?_ ⟨rfl, rfl, rfl⟩
+    constructor <;> first | rfl | exact id | intros; rfl
   | ChallengeAckLimit limit =>
     refine ⟨_, (apply_setting_challengeLimit_readback bR bM eR eM c limit).1, ?_, rfl, rfl, rfl⟩
     constructor <;> first | rfl | exact id | intros; rfl
