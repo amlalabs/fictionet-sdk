@@ -226,8 +226,8 @@ private theorem rowsWitnessAt_of_same_rows_same_hostLog
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (d3.clock_mono hclk))
-        fin_queued_ready := fun i row inc ha hfree =>
-          hDue.fin_queued_ready i row inc (hact_back i row inc ha hfree)
+        fin_queued_ready := fun i row inc ha =>
+          hDue.fin_queued_ready i row inc (hact_back i row inc ha)
         fin_queued_progress := fun i row inc ha hf => by
           rcases hDue.fin_queued_progress i row inc (hact_back i row inc ha) hf with
             d1 | d2 | d3 | d4
@@ -4795,7 +4795,7 @@ theorem step_flush_row_reset_owed_plus
         active_open_syn_due := fun j rj c0 ha hss hnx =>
           (hDue.active_open_syn_due j rj c0 (hact_back j rj c0 ha).2 hss hnx).imp id
             (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk_le _))⟩)
-        fin_queued_ready := fun j rj c0 ha hfree => hDue.fin_queued_ready j rj c0 (hact_back j rj c0 ha hfree).2
+        fin_queued_ready := fun j rj c0 ha => hDue.fin_queued_ready j rj c0 (hact_back j rj c0 ha).2
         ack_deadline_armed := fun j rj c0 idx rx ha hrx hna hno => by
           obtain ⟨a1, a2, a3, hdisj⟩ := hDue.ack_deadline_armed j rj c0 idx rx (hact_back j rj c0 ha).2 hrx hna hno
           refine ⟨a1, a2, a3, ?_⟩
@@ -5136,7 +5136,7 @@ private theorem call_open_passive_refused_port_in_use_plus
         active_open_syn_due := fun j r0 c0 ha hss hnx =>
           (hDue.active_open_syn_due j r0 c0 (hact_mp j r0 c0 ha) hss hnx).imp id
             (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk_le _))⟩),
-        fin_queued_ready := fun j r0 c0 ha hfree => hDue.fin_queued_ready j r0 c0 (hact_mp j r0 c0 ha hfree),
+        fin_queued_ready := fun j r0 c0 ha => hDue.fin_queued_ready j r0 c0 (hact_mp j r0 c0 ha),
         ack_deadline_armed := fun j r0 c0 idx rx ha hidx hna hno => by
           obtain ⟨a1, a2, a3, hdisj⟩ := hDue.ack_deadline_armed j r0 c0 idx rx (hact_mp j r0 c0 ha) hidx hna hno
           refine ⟨a1, a2, a3, ?_⟩

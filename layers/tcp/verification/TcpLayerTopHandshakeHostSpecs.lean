@@ -1423,7 +1423,7 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id hclk_le))
-          fin_queued_ready := fun i row inc ha hfree => hdue.fin_queued_ready i row inc (hact_mp i row inc ha hfree)
+          fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
           fin_queued_progress := fun i row inc ha hfq =>
             (hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hfq).imp id
               (fun h1 => h1.imp id (fun h2 => h2.imp id (fun hle => by dsimp only [s']; omega)))

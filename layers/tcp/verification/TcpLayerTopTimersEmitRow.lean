@@ -467,10 +467,10 @@ theorem arm_persist_spec {B E : Type}
           have hne_v : row.incarnation.timers.persist.val ≠ seq.FAR.val :=
             fun hv => hd.2.1 (UScalar.eq_of_val_eq hv)
           omega
-        have hdue : (row.incarnation.ecn.timer_hold && decide (row.incarnation.timers.persist.val < seq.FAR.val ∧
-            row.incarnation.timers.persist.val ≤ now.val)) = true := by
+        have hdue : (row.incarnation.ecn.timer_hold && decide (row.incarnation.timers.persist.val ≤ now.val ∧
+            row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
           simp [hd.1, hd.2.2, hlt_f]
-        rw [if_pos hdue]
+        rw [ite_eq_left hdue]
         exact ⟨row.incarnation.timers.retransmit, rfl,
           fun h => by
             rcases h with h1 | h2 | h3
@@ -479,12 +479,12 @@ theorem arm_persist_spec {B E : Type}
             · exact absurd h3 notHeld,
           fun _ => ⟨fun _ => rfl, fun hn => absurd ⟨hd.1, hd.2.1⟩ hn,
             fun ⟨_, hlt⟩ => absurd hd.2.2 (by omega)⟩⟩
-      have hndue : ¬ (row.incarnation.ecn.timer_hold && decide (row.incarnation.timers.persist.val < seq.FAR.val ∧
-          row.incarnation.timers.persist.val ≤ now.val)) = true := by
+      have hndue : ¬ (row.incarnation.ecn.timer_hold && decide (row.incarnation.timers.persist.val ≤ now.val ∧
+          row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
-        rintro ⟨h1, h2, h3⟩
+        rintro ⟨h1, h3, h2⟩
         exact hd ⟨h1, fun hf => by rw [hf] at h2; exact Nat.lt_irrefl _ h2, h3⟩
-      rw [if_neg hndue]
+      rw [ite_eq_right hndue]
       by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
       · have hcond_b : (decide (row.incarnation.timers.persist = seq.FAR) ||
             decide (row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val)) = true := by

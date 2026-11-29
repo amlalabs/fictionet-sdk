@@ -808,7 +808,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           have hready := walkRow_ready b row
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hfin hum hlen hready ⊢
+          rw [heq] at hfin hum hlen hfree hready ⊢
           exact hready (hdue.fin_queued_ready i row inc hrow hfin hum hlen hfree)
         pending_reset_tracked := fun i row' hs hne => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs

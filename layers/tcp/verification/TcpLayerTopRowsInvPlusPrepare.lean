@@ -338,8 +338,8 @@ theorem recordsStep_same_host_same_rows
         fin_queued_progress := fun i row inc ha hfin =>
           (hdue.fin_queued_progress i row inc (hact_back i row inc ha) hfin).imp id
             (fun h => h.imp id (fun h2 => h2.imp id (fun _ => by omega)))
-        fin_queued_ready := fun i row inc ha hfree =>
-          hdue.fin_queued_ready i row inc (hact_back i row inc ha hfree)
+        fin_queued_ready := fun i row inc ha =>
+          hdue.fin_queued_ready i row inc (hact_back i row inc ha)
         unsent_progress := fun i row inc ha hft hns hbuf huna =>
           (hdue.unsent_progress i row inc (hact_back i row inc ha) hft hns hbuf huna).imp id
             (fun h => h.imp id (fun _ => by omega))
@@ -740,7 +740,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         have hready := walkRow_ready b row
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hfin hum hlen hready ⊢
+        rw [heq] at hfin hum hlen hfree hready ⊢
         exact hready (hdue.fin_queued_ready i row inc hrow hfin hum hlen hfree)
       pending_reset_tracked := fun i row' hs hne => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
@@ -2843,7 +2843,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
             change seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val; rw [h2_clk, hs1_clk]; omega)))
-      fin_queued_ready := fun j r' inc ha hfree => hdue.fin_queued_ready j r' inc (hact_back j r' inc ha hfree)
+      fin_queued_ready := fun j r' inc ha => hdue.fin_queued_ready j r' inc (hact_back j r' inc ha)
       unsent_progress := fun j r' inc ha hft hns hbuf huna =>
         (hdue.unsent_progress j r' inc (hact_back j r' inc ha) hft hns hbuf huna).imp id
           (fun h => h.imp id (fun hf => by
