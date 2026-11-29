@@ -632,7 +632,8 @@ theorem peerFin_est_kept_quiet_procRowOk
     (fun hcl => by rw [hcw_st] at hcl; cases hcl)
     (fun hui' => by
       exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
-    hsnd hst_sync hrecv' hts'
+    hsnd (by rw [hs0] at hst_sync; exact hst_sync) (by rw [hs0] at hrecv'; exact hrecv')
+    (by rw [hs0] at hts'; exact hts')
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
