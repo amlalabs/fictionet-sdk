@@ -2402,7 +2402,7 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     rw [hkept, hnone] at hfast; cases hfast)
   have hproj : proj (entries inc.log) = inc.proto := rfl
   have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una := hak.trans env.snd_una.symm
-  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack_una
+  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x (TcpLayerTopDataGeneralGo.not_lt32_of_eq hack_una)
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
   have hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
@@ -2600,7 +2600,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       rw [hy]; exact Nat.le_refl _
   -- the send state after the receive
   have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una := hak.trans env.snd_una.symm
-  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack_una
+  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x (TcpLayerTopDataGeneralGo.not_lt32_of_eq hack_una)
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
   have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by

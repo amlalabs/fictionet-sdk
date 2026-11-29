@@ -632,7 +632,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, _⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hak hbytes o_kam o_utm o_iff o_os
+      hnoKept hfin hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hbytes o_kam o_utm o_iff o_os
   -- SND.UNA is past the ISS: an ESTABLISHED row has its SYN acknowledged.
   have hsa : c.send.iss.val < c.send.una.val := by
     have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2

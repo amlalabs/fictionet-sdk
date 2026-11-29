@@ -1114,16 +1114,40 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- A processed arrival whose SEG.ACK is SND.UNA leaves SND.UNA where it was. -/
+/-- SEG.ACK = SND.UNA is an ACK that does not advance SND.UNA. -/
+theorem not_lt32_of_eq {u a : UInt32} (h : a = u) : lt32 u a = false := by
+  rw [h]; exact TcpProtoSpec.SendStream.lt32_self u
+
+/-- An ACK that does not advance SND.UNA (`lt32 SND.UNA SEG.ACK = false`: SEG.ACK = SND.UNA or
+an old ACK below it) lifts to a position at or below SND.UNA. -/
+theorem lift_le_una_of_not_lt32 {una ack : U64} {sg : arrive.Seg} {seg : Segment}
+    (hsack : seg.header.ack = UInt32.ofNat sg.ack.val)
+    (hnoadv : lt32 (UInt32.ofNat una.val) seg.header.ack = false)
+    (hU : 4294967296 ≤ una.val) (hU2 : una.val < 2 ^ 62)
+    (hlift : seq.lift_seq una sg.ack = ok ack) : ack.val ≤ una.val := by
+  obtain ⟨ack', hack', hackv⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec una sg.ack hU2)
+  rw [hlift] at hack'
+  obtain rfl := TcpLayerArrive.ok_inj hack'
+  rw [hackv]
+  have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
+  rw [hsack, TcpLayerArrive.lt32_nat, decide_eq_false_iff_not] at hnoadv
+  have ha : (UInt32.ofNat sg.ack.val).toNat = sg.ack.val % 4294967296 := by simp
+  have hu : (UInt32.ofNat una.val).toNat = una.val % 4294967296 := by simp
+  rw [ha, hu] at hnoadv
+  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
+  split <;> omega
+
+/-- A processed arrival that does not advance SND.UNA (`lt32 SND.UNA SEG.ACK = false`: SEG.ACK
+= SND.UNA, or an old ACK below it) leaves SND.UNA where it was. -/
 theorem sndState_una_snoc_rx_at_una (a : Agreed) (p : List Event) (x : Rx)
-    (hak : x.seg.header.ack = (sndState a p).una) :
+    (hnoadv : lt32 (sndState a p).una x.seg.header.ack = false) :
     (sndState a (p ++ [.received x])).una = (sndState a p).una := by
   rw [TcpLayerTopDataUserHelpers.sndState_snoc]
   unfold sndStep
   simp only
   split
-  · simp only [hak, TcpProtoSpec.SendStream.lt32_self, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte]
+  · simp only [hnoadv, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   · split <;> rfl
 
 /-- The receive history records a third duplicate ACK from the actual window
@@ -1174,7 +1198,7 @@ theorem third_duplicate_ack_history (lwB : PoolProofs.Lawful iR iM)
   have hold_count : dupAcks inc.agreed (entries inc.log) = 2 := by
     have h := (hm.cong_sync hft hest).2.2.2.2.1 (by omega : c.congestion.duplicate_acks.val < 3)
     exact h.symm.trans hcount
-  have huna' := sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack_una
+  have huna' := sndState_una_snoc_rx_at_una inc.agreed inc.proto x (not_lt32_of_eq hack_una)
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew
     rw [huna', TcpProtoSpec.SendStream.lt32_self]
@@ -1240,7 +1264,7 @@ theorem third_duplicate_ack_recovery_history (lwB : PoolProofs.Lawful iR iM)
     | some ep => exact (hfast (hrec.mpr (Or.inr (by rw [h]; rfl)))).elim
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew
-    rw [sndState_una_snoc_rx_at_una _ _ _ hak, TcpProtoSpec.SendStream.lt32_self]
+    rw [sndState_una_snoc_rx_at_una _ _ _ (not_lt32_of_eq hak), TcpProtoSpec.SendStream.lt32_self]
   have hsteady : lossEpisode inc.agreed (entries inc.log ++ [Entry.received x m]) =
       lossEpisode inc.agreed (entries inc.log) := by
     rw [TcpLayerTopDataProcSnd.lossEpisode_snoc_rx]
@@ -1583,7 +1607,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
   have hnew : acksNew inc.agreed (proj (entries inc.log)) x = false := by
     show acksNew inc.agreed inc.proto x = false
     unfold acksNew
-    rw [sndState_una_snoc_rx_at_una _ _ _ (huna.trans env.snd_una.symm),
+    rw [sndState_una_snoc_rx_at_una _ _ _ (not_lt32_of_eq (huna.trans env.snd_una.symm)),
       TcpProtoSpec.SendStream.lt32_self]
   obtain ⟨hfr, hls⟩ :=
     TcpLayerTopDataProcBurst.duplicate_loss_observations inc.agreed (entries inc.log) x m optUrg hnew
@@ -1987,7 +2011,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true →
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
-    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
+    (hnoadv : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false)
     (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
     (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
     (hlocal : m.localAddress = net.localAddress)
@@ -2013,7 +2037,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   have hV := TcpLayerTopDataProcRecvOk.validTraceUntimed_snoc_process_open htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hnla env.time_wait hports rfl
     (fun last hl => entry_time_le_proj htime last (List.mem_of_getLast? hl)) hsyn hsettled hrecv
-  have huna := sndState_una_snoc_rx_at_una inc.agreed inc.proto x hak
+  have huna := sndState_una_snoc_rx_at_una inc.agreed inc.proto x hnoadv
   have hnoy : ∀ y, outstanding (sndState inc.agreed inc.proto) y = true →
       lt32 y (sndState inc.agreed (inc.proto ++ [Event.received x])).una = true → False := by
     intro y hout hlt
@@ -2045,7 +2069,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     · cases h
 
 /-- The endpoint log of the slice's record after the arrival, when SEG.ACK
-is SND.UNA (no octet newly acknowledged, so no RTT sample, congestion step or
+does not advance SND.UNA (SEG.ACK = SND.UNA or an old ACK: no octet newly acknowledged, so no RTT sample, congestion step or
 loss reaction is owed) and the segment carries no URG: the record's last log
 with `.received x m` appended meets the untimed endpoint rules and has no
 pending endpoint obligation. The decision's `RecvOk` is `go_slice_recv`'s;
@@ -2065,7 +2089,7 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg : x.seg.header.flags.urg = false)
-    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
+    (hnoadv : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false)
     (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
     (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
     (hlocal : m.localAddress = net.localAddress)
@@ -2077,7 +2101,7 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
   have h := go_slice_trace_urgent (optUrg := none) rb key net lwB lwE env hm hest hiu htr
     hrecv hact hsyn hchallenge (fun n hn => by cases hn) (by
       intro _ _ uOff hu
-      simp [rxUrgentOffset, rxUrgent, hurg] at hu) hak hports htime hlocal hret
+      simp [rxUrgentOffset, rxUrgent, hurg] at hu) hnoadv hports htime hlocal hret
   simpa [TcpLayerTopDataProcBurst.optEntry] using h
 
 #print axioms go_slice_trace_urgent
@@ -2117,7 +2141,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true →
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
-    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
+    (hnoadv : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false)
     (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
     (htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
     (hlocal : m.localAddress = net.localAddress)
@@ -2147,7 +2171,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_slice_trace_urgent rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hchallenge hurg_ok hurg_new hak
+  have htr' := go_slice_trace_urgent rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hchallenge hurg_ok hurg_new hnoadv
     hports htime hlocal hret
   have hes : ∀ e ∈ es, TcpLayerTopDataGeneralGoReads.ReactEntry e ∧ e.time = x.t := by
     cases optUrg with
@@ -2169,7 +2193,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   refine ⟨?_, htr'.2⟩
   cases optUrg <;> simpa only [rest, es] using h
 
-/-- `ProcOut.reads` for the slice with SEG.ACK = SND.UNA and no URG: the
+/-- `ProcOut.reads` for the slice with SEG.ACK at or below SND.UNA and no URG: the
 host still reads its events after `procEv nm inc.pair x m` with no
 reaction, the record's last log becoming `procInc inc [.received x m]`.
 `hnet` ties the decision's network to the record's pair, `hfits` and
@@ -2190,7 +2214,7 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg : x.seg.header.flags.urg = false)
-    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
+    (hnoadv : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false)
     (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
     (htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
     (hlocal : m.localAddress = net.localAddress)
@@ -2207,7 +2231,7 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
   have h := go_slice_reads_urgent (optUrg := none) rb key net lwB lwE hR hcs env hm hest hiu
     hnet hrecv hact hsyn hchallenge (fun n hn => by cases hn) (by
       intro _ _ uOff hu
-      simp [rxUrgentOffset, rxUrgent, hurg] at hu) hak hports htimeH hlocal hret hfits hdispatch
+      simp [rxUrgentOffset, rxUrgent, hurg] at hu) hnoadv hports htimeH hlocal hret hfits hdispatch
   simpa [TcpLayerTopDataProcBurst.optEntry] using h
 
 #print axioms go_slice_reads_urgent
@@ -2348,7 +2372,7 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       hx.2.2.2.2.2 hseg hurgp rfl hx.2.2.2.2.1 rfl hncl
   obtain ⟨hreads, hnp⟩ := go_slice_reads_urgent config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) hR hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn
-    (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (by show arv.segment.header.ack = _; rw [hak, env.snd_una])
+    (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (not_lt32_of_eq (by show arv.segment.header.ack = _; rw [hak, env.snd_una]))
     (hports _) htimeH hlocal hret hfits hdispatch
   refine ⟨hrecvx, ?_, ?_, hnone, hsome, hur, hlo, hsignal, hx.2.2.2.2.2, hncl⟩
   · cases optUrg <;> simpa only [es, rest] using hreads
@@ -2480,7 +2504,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hreads, hnp⟩ := go_slice_reads config.receive_bytes key net (bufLaw laws) (runsLaw laws) hR
     hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn
     (by constructor <;> intro suppressed <;> cases suppressed) hurg
-    (by show arv.segment.header.ack = _; rw [hak, env.snd_una]) (hports _) htimeH hlocal hret
+    (not_lt32_of_eq (by show arv.segment.header.ack = _; rw [hak, env.snd_una])) (hports _) htimeH hlocal hret
     hfits hdispatch
   have hnp' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
       (entries inc'.log) inc'.start.isReopened := by
@@ -4351,7 +4375,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hka_ms : c.keep_alive_ms = seq.FAR ∨
       (1 ≤ c.keep_alive_ms.val ∧ c.keep_alive_ms.val ≤ seq.FAR.val / 4))
@@ -4369,8 +4393,8 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       (min c'.timers.ack.val (min c'.timers.time_wait.val
         (min c'.timers.persist.val c'.timers.idle.val))) ∨
      c'.timers = c.timers) ∧
-    -- the send side as `arrive_ack_with` left it, and with SEG.ACK = SND.UNA its
-    -- fields the row bounds read as they were
+    -- the send side as `arrive_ack_with` left it, and with SEG.ACK at or below SND.UNA
+    -- its fields the row bounds read as they were
     c'.send = c2.send ∧ c'.send.iss = c.send.iss ∧ c'.send.max = c.send.max ∧
     c'.send_buffer = c.send_buffer ∧ c'.send.fin = c.send.fin ∧
     -- the RTT state and the reopen state kept; the retransmission timer kept or armed
@@ -4450,28 +4474,16 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  -- SEG.ACK lifts to SND.UNA.
+  -- SEG.ACK lifts to SND.UNA or below it, and in range, since the ACK check went on.
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una; unfold seq.CYCLE at *; simp at *; omega
   have hU2 : c.send.una.val < 2 ^ 62 := by
     have := env.una_le_max; have := env.max_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this; omega
-  have hackv : ack.val = c.send.una.val := by
-    obtain ⟨ack', hack'', hackv⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hU2)
-    rw [hlift] at hack''
-    obtain rfl := TcpLayerArrive.ok_inj hack''
-    rw [hackv]
-    have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-    have he : sg.ack.val = c.send.una.val % 4294967296 := by
-      have h1 := hseg.ack
-      rw [hak] at h1
-      have h2 := congrArg UInt32.toNat h1
-      simp at h2
-      omega
-    exact (TcpLayerAcceptable.at_next c.send.una.val sg.ack.val hU hw).mpr he
+  have hackle : ack.val ≤ c.send.una.val := lift_le_una_of_not_lt32 hseg.ack hnoadv hU hU2 hlift
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    rw [hackv]; exact ⟨Nat.sub_le _ _, env.una_le_max⟩
+    by_contra hr
+    cases (hout (by omega)).1
   obtain ⟨-, -, -, -, h2rtt, -, -, -, -, h2iss, h2una, h2max, h2next, -, h2recv, h2now, -, -, -,
     -, -, h2idle, -, -, -, -, -, -, -, -, -, h2kam, h2utm, h2lh, h2kaf, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2fa⟩ := hin2 hrange
@@ -4709,7 +4721,8 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨hrtt, hper, huna, hnxt, hnow, hst, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hagr⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
-      (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hak hbytes
+      (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd
+      (not_lt32_of_eq hak) hbytes
       hwf.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 hos0
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
