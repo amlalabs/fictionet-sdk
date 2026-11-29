@@ -1030,7 +1030,7 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
         c.last_rx_ack_window = seg.window ∧
         TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) →
         TcpLayerTopDataGeneralGoReactCong.ColdFrame c c2) := by
-    rcases hentry with h | ⟨r3, haeq, ⟨-, -, -, pcong, -⟩, entered⟩
+    rcases hentry with h | ⟨r3, haeq, ⟨-, -, -, pcong, -⟩, entered, -⟩
     · exact h
     · exfalso
       obtain ⟨enone, -, -, -, efast, -⟩ := entered
@@ -1478,16 +1478,50 @@ theorem outstandingSegments_snoc_report (a : Agreed) (tr : List (Entry M)) (t n 
   simp only [hp, TcpLayerUser.prefixes_snoc, List.filterMap_append, List.filterMap_cons,
     List.filterMap_nil, List.append_nil]
 
+/-- The log at the third duplicate ACK that starts fast retransmit: no
+post-RTO recovery point (the runtime's guard has SND.UNA past `recover + 1`)
+and three duplicate ACKs after the arrival (two before it). -/
+theorem third_dup_log_facts
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hestL : established inc.agreed inc.proto = true)
+    (hnew : acksNew inc.agreed inc.proto x = false)
+    (hisdup : isDuplicateAck inc.agreed inc.proto x = true)
+    (hguard : TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una) :
+    rtoRecoveryPoint inc.agreed (entries inc.log) = none ∧
+      3 = dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]) := by
+  have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
+  dsimp only [Fld.holds] at hold
+  obtain ⟨-, -, -, -, o5, -, -, -, o9, -, -, -⟩ := hold hft hestL
+  obtain ⟨-, g2, g3⟩ := hguard
+  have hproj : proj (entries inc.log) = inc.proto := rfl
+  refine ⟨?_, ?_⟩
+  · cases h : rtoRecoveryPoint inc.agreed (entries inc.log) with
+    | none => rfl
+    | some _ =>
+      have := o9.1 (by rw [h]; simp)
+      omega
+  · have hd0 : dupAcks inc.agreed (entries inc.log) = 2 := by
+      have := o5 (by omega); omega
+    rw [TcpLayerTopDataProcSnd.dupAcks_snoc_rx, hproj, hnew, hisdup, hd0]; rfl
+
+#print axioms third_dup_log_facts
+
 /-- `RowMatchesInc.cong_sync` of the processed row when the arrival is the
 third duplicate ACK and starts fast retransmit, for the record's new log
 `inc.log ++ .received x m :: (ur ++ lossSuffix)`: the optional urgent report
 `ur` of the receive (`hur`), then the loss of SND.UNA, the congestion record
 of the row's values, and `cwndReduced` when `reduced`. The urgent report moves
-no congestion observer, no send state and no outstanding segment. The row
-facts are what `duplicate`'s fast retransmit leaves (fast recovery with
-`recover` at SND.MAX - 1, three duplicate ACKs, the loss flight SND.MAX -
+no congestion observer, no send state and no outstanding segment. The old row
+is outside fast recovery and the log has no post-RTO recovery point. The row
+facts are what a loss entry on a same ACK leaves (`duplicate`'s fast
+retransmit, or the SACK entry): fast recovery with
+`recover` at SND.MAX - 1, the duplicate count of the log after the arrival
+(three after a fast retransmit), the loss flight SND.MAX -
 SND.UNA, no segment of the episode sent yet and its round at SND.UNA, the
-previous loss window kept). One premise remains about the new episode:
+previous loss window kept. One premise remains about the new episode:
 `hbudget`, the segment budget `init_recovery_budget` sets against the log's
 outstanding segments. No earlier send is in the new episode: no episode runs
 at the duplicate ACK itself. -/
@@ -1501,16 +1535,17 @@ theorem same_ack_cong_sync_third
     (hestL : established inc.agreed inc.proto = true) (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = false)
-    (hisdup : isDuplicateAck inc.agreed inc.proto x = true)
     (hfrl : fastRetransmitLoss inc.agreed (entries inc.log ++ [Entry.received x m]) t
       (UInt32.ofNat c.send.una.val) = true)
-    (hguard : TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hnoRto : rtoRecoveryPoint inc.agreed (entries inc.log) = none)
     (huna : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
     (hagreed : c'.agreed = c.agreed) (hends : c'.ends = c.ends)
     (hmss : c'.congestion.mss = c.congestion.mss)
     (hrecovery : c'.congestion.recovery = .Fast)
     (hrecover : c'.congestion.recover.val = c.send.max.val - 1)
-    (hdup : c'.congestion.duplicate_acks.val = 3)
+    (hdup : c'.congestion.duplicate_acks.val =
+      dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]))
     (hround : c'.congestion.round_end = c.congestion.round_end ∨
       c'.congestion.round_end = c.send.max)
     (hlf : c'.send_cold.loss_flight.val = c.send.max.val - c.send.una.val)
@@ -1578,25 +1613,20 @@ theorem same_ack_cong_sync_third
   -- the previous row's field
   have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
   dsimp only [Fld.holds] at hold
-  obtain ⟨-, o2, o3, o4, o5, o6, -, -, o9, -, -, o12⟩ := hold hft hestL
-  have g3 := hguard.2.2
-  obtain ⟨g1, g2, -⟩ := hguard
+  obtain ⟨-, o2, o3, -, -, o6, -, -, -, -, -, o12⟩ := hold hft hestL
   have hnoEp : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
     cases h : (lossEpisode inc.agreed (entries inc.log)).1 with
     | none => rfl
-    | some _ => exact absurd (o6.mpr (Or.inr (by rw [h]; rfl))) g1
+    | some _ => exact absurd (o6.mpr (Or.inr (by rw [h]; rfl))) hnf
   have hnoRec : inRecovery inc.agreed (entries inc.log) = false := by
     cases h : inRecovery inc.agreed (entries inc.log) with
     | false => rfl
-    | true => exact absurd (o6.mpr (Or.inl h)) g1
-  have hd0 : dupAcks inc.agreed (entries inc.log) = 2 := by
-    have := o5 (by omega); omega
+    | true => exact absurd (o6.mpr (Or.inl h)) hnf
   -- the log observers
-  have hdup1 : dupAcks inc.agreed (entries inc.log ++ [rx]) = 3 := by
-    rw [TcpLayerTopDataProcSnd.dupAcks_snoc_rx, hproj, hnew, hisdup, hd0]; rfl
-  have hdupP : dupAcks inc.agreed P = 3 := by
-    rw [hPd, dupAcks_append_congCwnd _ _ _ hurC, hdup1]
-  have hdupE : dupAcks inc.agreed (entries inc.log ++ rx :: (ur ++ ld :: q)) = 3 := by
+  have hdupP : dupAcks inc.agreed P = dupAcks inc.agreed (entries inc.log ++ [rx]) := by
+    rw [hPd, dupAcks_append_congCwnd _ _ _ hurC]
+  have hdupE : dupAcks inc.agreed (entries inc.log ++ rx :: (ur ++ ld :: q)) =
+      dupAcks inc.agreed (entries inc.log ++ [rx]) := by
     rw [hsplit, dupAcks_append_congCwnd _ _ _ hqC, dupAcks_snoc_lossDetected, hdupP]
   have hloss1 : lossEpisode inc.agreed (entries inc.log ++ [rx]) =
       lossEpisode inc.agreed (entries inc.log) :=
@@ -1694,7 +1724,7 @@ theorem same_ack_cong_sync_third
   · rw [hagreed, hmss]; exact o2
   · rw [hagreed, hmss, hends]; exact o3
   · rw [hdupE, hdup]
-  · rw [hdup]; intro h; omega
+  · rw [hdupE, hdup]; intro _; rfl
   · rw [hrecovery, hlossE, hl2]; simp
   · rw [hlossE, hl2]; intro _; rfl
   · -- the new loss episode
@@ -1729,13 +1759,7 @@ theorem same_ack_cong_sync_third
         simp [List.take_append]
       rw [htake, hloss1, hnoEp] at hk
       cases hk
-  · -- no post-RTO recovery point: the runtime's guard has SND.UNA past `recover + 1`
-    have hnoRto : rtoRecoveryPoint inc.agreed (entries inc.log) = none := by
-      cases h : rtoRecoveryPoint inc.agreed (entries inc.log) with
-      | none => rfl
-      | some _ =>
-        have := o9.1 (by rw [h]; simp)
-        omega
+  · -- no post-RTO recovery point (`hnoRto`)
     rw [hrtoE, hnoRto]
     exact ⟨fun h => absurd rfl h, fun _ h => by cases h⟩
   · rw [hwin, hrxs]; simp
@@ -2630,13 +2654,14 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
     have h := fastRetransmitLoss_snoc_received inc.agreed (entries inc.log) x m
     rw [show proj (entries inc.log) = inc.proto from rfl, env.snd_una] at h
     exact h.trans henters
+  have hlog := third_dup_log_facts hm hft hestL hnew hisdup ⟨g1, g2, g3⟩ (m := m)
   refine same_ack_cong_sync_third
     (ur := TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)))
-    env hm hft hestL hiu hact hack hnew hisdup hfrl ⟨g1, g2, g3⟩
+    env hm hft hestL hiu hact hack hnew hfrl g1 hlog.1
     (by rw [vsend, una2]) (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
     (by rw [vcong, hmssB]; exact hframeB.1)
     (by rw [vcong]; exact hrecovery) (by rw [vcong, hrecover, hbm])
-    (by rw [hc'cong]; exact d1)
+    (by rw [hc'cong, ← hlog.2]; exact d1)
     (by rw [hc'cong, d2]; exact hround2)
     (by rw [vcold, hlf, hbm, hbu])
     (by rw [hc'cold]; exact d3)

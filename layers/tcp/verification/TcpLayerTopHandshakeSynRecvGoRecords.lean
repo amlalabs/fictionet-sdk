@@ -212,7 +212,7 @@ theorem synRecv_go_rowSackCong
     hrfin hnoKept hbytes hgo hrun
   rw [hfin] at k
   obtain ⟨-, -, -, -, -, -, -, hsack, -⟩ :=
-    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
       hnoKept hbytes hgo hrun
   -- The ACK covers everything sent: SND.UNA = SND.MAX after it.
   have heq : c'.send.una = c'.send.max := by
@@ -369,7 +369,7 @@ theorem synRecv_go_reads_kept
   rw [hfin] at k
   obtain ⟨-, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     hidleOff, hidleOn, -⟩ :=
-    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
       hnoKept hbytes hgo hrun
   refine ⟨fun _ hka => ?_, fun _ => ?_, fun _ _ off => ?_, fun _ => ?_⟩
   · -- keep-alive probes

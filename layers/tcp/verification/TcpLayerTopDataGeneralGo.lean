@@ -1495,7 +1495,7 @@ urgent signal, reports and receive buffer, and that is not CLOSED (for
 connected, past SYN-SENT and before the peer's FIN. -/
 theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c5 c6 c' : conn.Conn B E} {inc : Inc Msg}
-    {sg : arrive.Seg} {bytes : Slice U8} {x : Rx}
+    {sg sl : arrive.Seg} {bytes : Slice U8} {x : Rx}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
     (hph : phase inc.agreed inc.proto ≠ .synSent) (hrfin : c.recv.fin = false)
@@ -1504,12 +1504,15 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hreports5 : c5.reports = c.reports) (hbuf5 : c5.recv_buffer = c.recv_buffer)
     (h5open : c5.state ≠ .Closed)
     (hpost : ArriveTextOpenPost lwB lwE c5 c6 sg bytes)
-    (hseg : SegRel sg x.seg) (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
+    (hseg : SegRel sl x.seg) (hslq : sl.seq = sg.seq)
+    (hslu : ((sl.flags &&& arrive.URG) != 0#u8) = ((sg.flags &&& arrive.URG) != 0#u8))
+    (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hact : x.d.action = .process)
     (hest_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (htail : c6.state ≠ .Closed →
-      c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes }) :
+      c'.recv = c6.recv ∧ c'.recv_cold.urgent_signaled = c6.recv_cold.urgent_signaled ∧
+        c'.reports = c6.reports) :
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →
@@ -1542,7 +1545,7 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     obtain ⟨r, _, _, _, _, hp, _⟩ := hm.rcv_sync hft hnss
     rw [hrfin] at hp
     cases h : peerFinSeq inc.agreed inc.proto <;> simp_all
-  have hu := TcpLayerTopDataGeneralGoTextUrg.text_urgent_open lwB lwE hpost hseg hurgp hact
+  have hu := TcpLayerTopDataGeneralGoTextUrg.text_urgent_open lwB lwE hpost hseg hslq hslu hurgp hact
     hph hest_after hfin
     (by rw [hrecv5]; exact hnxt) hnext
     (by rw [hbuf5]; exact hbuf.1)
@@ -1558,34 +1561,39 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       TcpLayerTopDataGeneralGoTextUrg.urgentReport c c6 sg := by
     unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport
     rw [hnot5]
-  have hrem : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
+  -- The decoded segment's `sl` signals as the run's `sg` does.
+  have hslp : sl.urgent.val = sg.urgent.val := hseg.urgent.symm.trans hurgp
+  have hnotl := TcpLayerTopDataGeneralGoTextUrg.urgentNotify_congr c hslq hslp hslu
+  have hrepl : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c6 sl =
+      TcpLayerTopDataGeneralGoTextUrg.urgentReport c c6 sg := by
+    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport
+    rw [hnotl]
+  have hrem : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sl = true →
       c6.reports.urgent_remaining.val =
         max c.recv.urgent.val
-          (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+          (TcpLayerAcceptable.lifted c.recv.next.val ((sl.seq.val + sl.urgent.val) % 4294967296)) -
           (c.recv.next.val - c.recv_buffer.len.val) := by
     intro ht
-    rw [hrem5 (hnot5.trans ht), hrecv5, hbuf5]
+    rw [hslq, hslp, hrem5 (hnot5.trans (hnotl.symm.trans ht)), hrecv5, hbuf5]
   obtain ⟨hok, hnew⟩ := go_urgent_report_log lwB lwE hm hft hnss hph hrfin hseg hest_after hnxt hrem
   have hstate6 : c6.state ≠ .Closed := by rw [hpost.1]; exact h5open
   have hfinal := htail hstate6
   dsimp only
-  refine ⟨(by rw [hrep5eq]; exact hok), (by rw [hrep5eq]; exact hnew), ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨hrecv', hsig', hrep'⟩ := hfinal
+  refine ⟨(by rw [hrep5eq, ← hrepl]; exact hok), (by rw [hrep5eq, ← hrepl]; exact hnew),
+    ?_, ?_, ?_, ?_, ?_⟩
   · intro hn
-    have hr : c'.reports = c.reports := by rw [hfinal]; exact (hnone hn).trans hreports5
+    have hr : c'.reports = c.reports := hrep'.trans ((hnone hn).trans hreports5)
     exact ⟨hr, congrArg conn.Reports.pending hr, by unfold rowPendingReports; rw [hr]⟩
   · intro n hn
     obtain ⟨hr, hv⟩ := hsome n hn
     unfold UrgentSet
-    rw [hfinal]
-    change c6.reports.pending = true ∧ c6.reports.close = c.reports.close ∧
-      c6.reports.icmp = c.reports.icmp ∧ c6.reports.r1 = c.reports.r1 ∧
-      c6.reports.abandoned = c.reports.abandoned ∧
-      c6.reports.urgent = true ∧ c6.reports.urgent_remaining.val = n
-    rw [hr, hreports5]
+    rw [hrep', hr, hreports5]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hv⟩
-  · rw [hfinal]; exact hur
-  · rw [hfinal]; exact hlo
-  · rw [hfinal]; exact hsignal
+  · unfold RxUrgentAt at hur ⊢
+    rw [hrecv', hsig']; exact hur
+  · rw [hrecv']; exact hlo
+  · rw [hsig']; exact hsignal
 
 #print axioms go_text_urgent_open
 
@@ -1629,8 +1637,8 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   go_text_urgent_open lwB lwE hm (by rw [hest]; trivial) (by rw [hest]; intro h; cases h)
     (by rw [env.phase]; intro h; cases h) hrfin hk.1 hk.2.1 hk.2.2.2.2.2.2.2.2.1
     hk.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by rw [hk.2.2.2.1]; intro h; cases h)
-    hpost hseg hurgp hact hest_after hnxt
-    (fun h => by obtain ⟨u, -, hc'⟩ := htail h; subst hc'; rfl)
+    hpost hseg rfl rfl hurgp hact hest_after hnxt
+    (fun h => by obtain ⟨u, -, hc'⟩ := htail h; subst hc'; exact ⟨rfl, rfl, rfl⟩)
 
 #print axioms go_slice_text_urgent
 
