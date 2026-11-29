@@ -394,7 +394,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl)
     (noRed : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
       row.isn = .Due → ∀ e ∈ es, TcpLayerTopRowReads.NoRedEntry e :=
-      by intros; simp [TcpLayerTopRowReads.NoRedEntry]) :
+      by intro _ _ _ e he; simp at he) :
     RowRecords lwE row' inc' :=
   rowRecords_of_append_finAckOwed h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnBefore
