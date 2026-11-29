@@ -1098,6 +1098,25 @@ theorem rowRecovery_tw_reopen
       (by rw [hent]; exact timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
 
+/-- The setting calls a reopen carries record no reduction. -/
+private theorem noRed_entries_settingsCarried :
+    ∀ (l : List (Ev Msg)) (x : Entry Msg), x ∈ entries (settingsCarried l) →
+      TcpLayerTopRowReads.NoRedEntry x
+  | [], x, hx => by simp [settingsCarried, entries] at hx
+  | e :: l, x, hx => by
+    unfold settingsCarried at hx
+    rw [List.filter_cons] at hx
+    split at hx
+    · rename_i hs
+      cases e with
+      | entry en =>
+        simp only [entries, List.mem_cons] at hx
+        rcases hx with rfl | hx
+        · cases x <;> simp_all [Ev.setting, Entry.setting, TcpLayerTopRowReads.NoRedEntry]
+        · exact noRed_entries_settingsCarried l x hx
+      | _ => simp [Ev.setting] at hs
+    · exact noRed_entries_settingsCarried l x hx
+
 /-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window. It has not
 sent its SYN,ACK (SND.MAX = ISS), so `ecn_may_mark` does not apply yet. -/
 theorem rowReads_tw_reopen
@@ -1158,6 +1177,19 @@ theorem rowReads_tw_reopen
       fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [facts.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
       seat_reads := seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
+        (by rw [facts.ecn]; simp [conn.EcnState.OFF]) (by
+          -- the reopen carries setting calls and the SYN: no reduction (`reopenCarried`)
+          have hent : entries cNew.log = entries (settingsCarried old) ++ [.received y_syn m] := by
+            show entries (cNew.carried ++ cNew.own) = _
+            rw [hc, hown, List.append_nil, reopenCarried, HostCalls.Uniq.entries_append]
+            all_goals rfl
+          rw [hent]
+          refine TcpLayerTopRowReads.lastReductionOffset_append_noRed _ _ _ ?_
+            (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
+          have h0 := TcpLayerTopRowReads.lastReductionOffset_append_noRed cNew.agreed []
+            (entries (settingsCarried old)) rfl (noRed_entries_settingsCarried old)
+          rw [List.nil_append] at h0
+          exact h0)
       syn_recv_fresh := synRecvFresh_of_cong
         { mss_eq := facts.cong_mss
           not_fast := by rw [facts.cong_recovery]; intro h; cases h
