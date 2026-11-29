@@ -956,7 +956,7 @@ theorem dupGuard_prepared_iff (lwE : PoolProofs.Lawful eR eM)
     (hframe : EceAckFrame c.congestion before.congestion) :
     DuplicateFirstGuard before seg.window ↔ DuplicateFirstGuard c seg.window := by
   obtain ⟨hw1, hw2⟩ := prepared_window lwE hsacked hlim hmss hprep
-  obtain ⟨-, hrecover, hrecovery, hcount, -, -⟩ := hframe
+  obtain ⟨-, hrecover, hrecovery, hcount, -, -, -⟩ := hframe
   constructor
   · rintro ⟨g1, g2, g3, g4, g5⟩
     refine ⟨hw1.symm.trans g1, hw2.symm.trans g2, ?_, ?_, ?_⟩

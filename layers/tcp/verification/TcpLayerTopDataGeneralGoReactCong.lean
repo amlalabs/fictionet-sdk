@@ -1511,7 +1511,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
           s1cold.trans (ColdFrame.of_eq hround.2.1),
           s1round.keep (congrArg (·.ep_seg_sent) hround.2.1), s1iss, rfl⟩
       · obtain rfl := ok_inj h2
-        exact ⟨by rw [hself1.1]; exact ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩, hself1.2.1,
+        exact ⟨by rw [hself1.1]; exact ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩, hself1.2.1,
           hself1.2.2.1, hself1.2.2.2.1, hself1.2.2.2.2.1,
           hself1.2.2.2.2.2.2.2.1, s1set, s1pls, s1ple, s1cms, s1runs, hwf1,
           Or.inl (congrArg congestion.Congestion.round_end hself1.1), s1cold, s1round, s1iss, rfl⟩
@@ -2240,7 +2240,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨cg, c3, hframe, -, hdupq, hnodup, hentry, _⟩ := same_ack_congestion lwE env.sacked hlim env.cong
     env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) env.state hgo
     (TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak) le_rfl
-  obtain ⟨fmss, frec, frecov, fdup, fcw, fss⟩ := hframe
+  obtain ⟨fmss, frec, frecov, fdup, fcw, fss, -⟩ := hframe
   -- the duplicate stage's values against the row's
   have hstage : c3.mss = c.congestion.mss ∧ c3.recovery = c.congestion.recovery ∧
       c3.recover = c.congestion.recover ∧ c3.ssthresh.val ≤ c.congestion.ssthresh.val ∧
