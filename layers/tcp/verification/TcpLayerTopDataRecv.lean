@@ -797,7 +797,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hproto_eq, hr_send, hr_state, show row1.recv.irs = row.recv.irs from by rw [hrow'_eq]]
                 exact hmatch0.snd_sync (hr_state ▸ hft) (hr_send ▸ hlt)
               unsent_syn_no_syns := fun hft heq => by
-                rw [hproto_eq, hr_send]; exact hmatch0.unsent_syn_no_syns (hr_state ▸ hft) (hr_send ▸ heq)
+                rw [hproto_eq, hr_send, show row1.recv.irs = row.recv.irs from by rw [hrow'_eq]]
+                exact hmatch0.unsent_syn_no_syns (hr_state ▸ hft) (hr_send ▸ heq)
               rcv_sync := fun hft hne => by
                 rw [hproto_eq]
                 simpa only [keptPeerFin, hr_rnext, hr_rfin, hr_redge, hr_rearly, marker] using
@@ -1245,7 +1246,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
                 (by rw [hr_now]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du hr_state hr_send
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du hr_state hr_send
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq hsc) hr_agreed hr_ends (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) hecn (by rw [hr_now]; exact hnow_mono) (by rw [hrow'_eq]) fresh

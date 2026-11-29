@@ -947,7 +947,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
                   (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -1137,7 +1137,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     show row0'.recv.irs = row.recv.irs from by rw [hrow'_eq]]
                 exact hmatch0.snd_sync hft (by rw [hr_iss, hr_max] at hlt; exact hlt)
               unsent_syn_no_syns := fun _ heq => by
-                rw [hproto_eq, show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq]]
+                rw [hproto_eq, show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq],
+                    show row0'.send.wl1 = row.send.wl1 from by rw [hrow'_eq],
+                    show row0'.send.wl2 = row.send.wl2 from by rw [hrow'_eq],
+                    show row0'.recv.irs = row.recv.irs from by rw [hrow'_eq], hr_iss]
                 exact hmatch0.unsent_syn_no_syns hft (by rw [hr_iss, hr_max] at heq; exact heq)
               rcv_sync := fun _ hne => by
                 rw [hproto_eq]
@@ -1571,7 +1574,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
                    by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩
