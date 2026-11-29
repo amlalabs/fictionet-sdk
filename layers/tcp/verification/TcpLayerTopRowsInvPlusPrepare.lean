@@ -4122,6 +4122,30 @@ private theorem ecn_sync_snoc_lowerDeferred
     (entries inc.log) entry rfl hilt]
   exact hrto_le
 
+private theorem cubic_sync_snoc_lowerDeferred {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : rowCubicSync row inc) (t : Nat) (y : UInt32) (syn : Bool) :
+    rowCubicSync row (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.lowerDeferred t y syn)]) := by
+  let next := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.lowerDeferred t y syn)]
+  have agreed : next.agreed = inc.agreed := rfl
+  have entriesNext : entries next.log = entries inc.log ++ [.lowerDeferred t y syn] := by
+    unfold next
+    rw [TcpLayerTopFrame.appendOwn_entries]
+    rfl
+  have protocol : next.proto = inc.proto := by
+    change proj (entries next.log) = proj (entries inc.log)
+    rw [entriesNext]
+    exact proj_snoc_lowerDeferred _ _ _ _
+  have bounds : cubicCaBounds next.agreed (entries next.log) =
+      cubicCaBounds inc.agreed (entries inc.log) := by
+    rw [agreed, entriesNext]
+    exact cubicCaBounds_snoc_quiet _ _ (.lowerDeferred t y syn)
+      (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun)
+  change rowCubicSync row next
+  intro four live active
+  change established next.agreed next.proto = true ∧ _
+  rw [protocol, bounds, agreed]
+  exact h four live active
+
 open TcpLayerTopFrame in
 /-- `RowMatchesInc` preservation across appending `.lowerDeferred t y syn` on an unchanged
 four-tuple idle row (`marked.send.una = marked.send.max`), proved via `rowMatchesInc_frame` + `frame_rest`. -/
@@ -4249,20 +4273,7 @@ private theorem rmi_snoc_lowerDeferred
       rw [hst2, hlc, haw]
       exact hm.syn_recv_listen_carried hsr hp hrp
     · exact cong_sync_snoc_lowerDeferred hm unaMax (mid ++ [ev])
-    · change rowCubicSync marked (Inc.appendOwn inc [.entry entry])
-      intro four live active
-      have bounds : cubicCaBounds (Inc.appendOwn inc [.entry entry]).agreed
-          (entries (Inc.appendOwn inc [.entry entry]).log) =
-          cubicCaBounds inc.agreed (entries inc.log) := by
-        rw [hag2, htr']
-        exact cubicCaBounds_snoc_quiet _ _ entry
-          (by dsimp only [entry]; exact nofun)
-          (by dsimp only [entry]; exact nofun)
-          (by dsimp only [entry]; exact nofun)
-      change established (Inc.appendOwn inc [.entry entry]).agreed
-        (Inc.appendOwn inc [.entry entry]).proto = true ∧ _
-      rw [hproto', bounds, hag2]
-      exact hm.cubic_sync four live active
+    · exact cubic_sync_snoc_lowerDeferred hm.cubic_sync t y syn
     · exact ecn_sync_snoc_lowerDeferred hm (mid ++ [ev])
     · dsimp only [TcpLayerTopFrame.Fld.holds]
       intro _ hlt; rw [unaMax] at hlt; exact (Nat.lt_irrefl _ hlt).elim
