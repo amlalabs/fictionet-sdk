@@ -1205,12 +1205,12 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     · subst f
       intro state
       rw [t_st] at state
-      rcases hest with e | e | e <;> rw [e] at state <;> cases state
+      rw [hest] at state; cases state
     by_cases hlc : f = .syn_recv_listen_carried
     · subst f
       intro state
       rw [t_st] at state
-      rcases hest with e | e | e <;> rw [e] at state <;> cases state
+      rw [hest] at state; cases state
     simp only [not_or] at hopen
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hopen
     by_cases hcubic : f = .cubic_sync
@@ -1250,9 +1250,9 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
         c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
         c'.early.len = 0#usize) := by
     rw [t_st]
-    exact ⟨(fun hh => by rcases hest with e | e | e <;> rw [e] at hh <;> cases hh),
-      (fun hh => by rcases hest with e | e | e <;> rw [e] at hh <;> cases hh),
-      (fun hh => by rcases hest with e | e | e <;> rw [e] at hh <;> cases hh)⟩
+    exact ⟨(fun hh => by rw [hest] at hh; cases hh),
+      (fun hh => by rw [hest] at hh; cases hh),
+      (fun hh => by rw [hest] at hh; cases hh)⟩
   have h_receive_shift_sync : HasFourTuple c'.state →
       c'.agreed.receive_shift.val =
         (match c'.state, c'.agreed.scaling with
@@ -1318,7 +1318,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       h_live_no_reset
       h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
-      rtoRange ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; rcases hest with e | e | e <;> rw [e] at tw <;> cases tw),
+      rtoRange ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; rw [hest] at tw; cases tw),
         (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
       sendSpace h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
       (by show c.now.val ≤ c.now.val; exact Nat.le_refl _)
