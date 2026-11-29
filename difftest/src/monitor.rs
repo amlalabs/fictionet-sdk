@@ -164,9 +164,10 @@ struct Side {
     /// The flags of the last SYN this side sent.
     syn_flags: u8,
     /// The segments carrying new data sent into an open window while
-    /// `initial_open`: when, their new octets, and the duplicate ACKs
-    /// heard before each.
-    initial_flight: Vec<(i64, u64, u64)>,
+    /// `initial_open`: when, their new octets, the duplicate ACKs heard
+    /// before each, and whether it was a resend from the first data octet
+    /// (old octets and new in one segment: no further segment).
+    initial_flight: Vec<(i64, u64, u64, bool)>,
     /// The largest window delivered to this side (`MAX.SND.WND`, RFC 5961 5.2).
     max_heard_window: u32,
     /// Data a receiver may discard: delivered with an ACK below
@@ -288,6 +289,15 @@ fn take_bounded(
         side.heard_fin = None;
         side.owed_acks.push((now, h.wrapping_add(1), true));
     }
+}
+
+/// Whether a segment of `side`'s initial flight starting at `seq` is a
+/// resend from the first data octet (ISN + 1). Nothing is acknowledged while
+/// the flight is open, so such a resend that carries new octets covers every
+/// earlier segment: still one segment in flight (Linux collapses such a
+/// resend, `tcp_retrans_try_collapse`).
+fn from_first_octet(side: &Side, seq: u32) -> bool {
+    !side.initial_flight.is_empty() && side.isn.is_some_and(|isn| seq_le(seq, isn.wrapping_add(1)))
 }
 
 const PAWS_IDLE_US: i64 = 24 * 24 * 60 * 60 * 1_000_000;
@@ -576,7 +586,9 @@ impl Monitor {
             side.initial_open = false;
         }
         if side.initial_open && open && new > 0 {
-            side.initial_flight.push((now, new, side.initial_dupacks));
+            let from_first = from_first_octet(side, t.seq);
+            side.initial_flight
+                .push((now, new, side.initial_dupacks, from_first));
         }
         let first = side.first_sent.get(&t.seq).copied();
         side.first_sent
@@ -661,8 +673,11 @@ impl Monitor {
             let max_octets = initial_window_max(lo, hi);
             let mut octets = 0;
             let (mut over_segments, mut over_octets, mut over_peer) = (None, None, None);
-            for (i, (at, new, dupacks)) in side.initial_flight.iter().enumerate() {
-                let count = i as u64 + 1;
+            let mut count = 0;
+            for (at, new, dupacks, from_first) in &side.initial_flight {
+                if !from_first {
+                    count += 1;
+                }
                 octets += new;
                 let limited = (*dupacks).min(2);
                 if over_segments.is_none() && count > max_segments + limited {
@@ -695,11 +710,11 @@ impl Monitor {
                     .initial_flight
                     .iter()
                     .skip(1)
-                    .find(|(_, _, dupacks)| *dupacks == 0)
+                    .find(|(_, _, dupacks, from_first)| *dupacks == 0 && !from_first)
             {
                 found.push((who, *at, "initial-window-syn-lost", format!(
                     "{} segments of new data sent before any was acknowledged, after this side retried its handshake: over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
-                    side.initial_flight.len()
+                    side.initial_flight.iter().filter(|f| !f.3).count()
                 )));
             }
             if !exact
@@ -1064,6 +1079,13 @@ impl Monitor {
             }
             return;
         }
+        if !t.has(flag::SYN) && side.heard_end.is_none() {
+            // No SYN heard yet: the receiver is in SYN-SENT, which drops a
+            // segment without SYN or RST (RFC 9293 3.10.7.3 "fifth"), or
+            // in LISTEN or CLOSED, which answer it with a reset. Its ACK,
+            // window and timestamp are never taken.
+            return;
+        }
         if stale_timestamp(side, now, t, sender_syn.as_ref()) {
             // PAWS (RFC 7323 5.3) by the TSecr this side last sent: the
             // receiver's TS.Recent may be older, so it may take the data.
@@ -1369,6 +1391,106 @@ mod tests {
             sends(Some(1500)),
             vec![(300, vec![0, 1_000_000, 1_000_001])]
         );
+    }
+
+    /// A client that sent its SYN twice, had the SYN,ACK, and then sent
+    /// `segments` (sequence offset from the first data octet, length) 1 s
+    /// apart, each followed by a reset outside the window: the rules that
+    /// fired.
+    fn after_syn_lost(segments: &[(u32, usize)]) -> Vec<&'static str> {
+        let (syn, ip) = syn_packet();
+        let mut monitor = Monitor::default();
+        monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+        monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn);
+        let syn_ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: syn.seq + 1,
+            flags: flag::SYN | flag::ACK,
+            ..syn.clone()
+        };
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(syn_ack.clone()),
+            ..ip.clone()
+        };
+        monitor.delivered(1_000_100, &back, &syn_ack);
+        for (i, (offset, len)) in segments.iter().enumerate() {
+            let data = Tcp {
+                seq: syn.seq + 1 + offset,
+                ack: 501,
+                flags: flag::ACK,
+                payload: vec![7; *len],
+                ..syn.clone()
+            };
+            let at = 2_000_000 + 1_000_000 * i as i64;
+            monitor.sent_tcp(at, Direction::Out, &ip, &data);
+            // As in 7101763, a reset outside the window reaches the sender
+            // before the next send: dropped (RFC 9293 3.10.7.4), but heard.
+            let reset = Tcp {
+                seq: 501 + u32::from(syn.window),
+                ack: 0,
+                flags: flag::RST,
+                window: 0,
+                ..syn_ack.clone()
+            };
+            monitor.delivered(at + 1_000, &back, &reset);
+        }
+        monitor.initial_window_rules();
+        monitor.violations.iter().map(|v| v.rule).collect()
+    }
+
+    #[test]
+    fn a_resend_of_the_first_octet_with_new_data_is_one_segment_after_a_lost_syn() {
+        // 7101763: one 121-octet segment, then the timer's resend of those
+        // 121 octets with 402 new ones in one 523-octet segment.
+        assert_eq!(after_syn_lost(&[(0, 121), (0, 523)]), Vec::<&str>::new());
+        // Two segments of new data after a lost SYN are two.
+        assert_eq!(
+            after_syn_lost(&[(0, 121), (121, 121)]),
+            vec!["initial-window-syn-lost"]
+        );
+    }
+
+    #[test]
+    fn a_segment_without_syn_dropped_in_syn_sent_sets_no_window() {
+        // 7104486: the peer's SYN,ACK (window scale 7) is lost; its ACK
+        // without SYN reaches the client in SYN-SENT, which drops it (RFC
+        // 9293 3.10.7.3 "fifth"), so its window is no MAX.SND.WND.
+        let (mut syn, ip) = syn_packet();
+        syn.options.wscale = Some(0);
+        let client = key_of(&ip, &syn);
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let mut syn_ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: syn.seq + 1,
+            flags: flag::SYN | flag::ACK,
+            window: 256,
+            ..syn.clone()
+        };
+        syn_ack.options.wscale = Some(7);
+        let mut monitor = Monitor::default();
+        monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+        monitor.sent_tcp(500, Direction::In, &back, &syn_ack);
+        let ack = Tcp {
+            seq: 501,
+            flags: flag::ACK,
+            options: wire::TcpOptions::default(),
+            ..syn_ack.clone()
+        };
+        monitor.delivered(1_000_000, &back, &ack);
+        let side = &monitor.sides[&client];
+        assert_eq!(side.max_heard_window, 0);
+        assert_eq!(side.wl, None);
+        assert_eq!(side.heard_una, None);
     }
 
     #[test]
