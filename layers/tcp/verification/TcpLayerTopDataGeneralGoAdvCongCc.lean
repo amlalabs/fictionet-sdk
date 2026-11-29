@@ -125,21 +125,27 @@ theorem open_ack_zero_cwnd {c c' : congestion.Congestion} {una next : U64}
   simp only [↓reduceIte] at h
   rw [← ok_inj h]
 
-/-- CUBIC's new ACK outside fast recovery acknowledging no octet keeps cwnd
-(`congestion::cubic_new_ack`: `acked == 0` returns at once). -/
-theorem cubic_new_ack_zero_cwnd {c : congestion.Congestion} {cb : congestion.Cubic}
+/-- An ACK of no data outside fast recovery preserves the CUBIC epoch and cwnd. -/
+theorem cubic_new_ack_zero_state {c : congestion.Congestion} {cb : congestion.Cubic}
     {ack rtt now : U64} {app : Bool} {c' : congestion.Congestion} {cb' : congestion.Cubic}
     (hnf : c.recovery ≠ .Fast)
     (h : congestion.cubic_new_ack c cb 0#u64 ack rtt now app = ok (c', cb')) :
-    c'.cwnd = c.cwnd := by
+    c'.cwnd = c.cwnd ∧ cb' = cb := by
   unfold congestion.cubic_new_ack at h
   cases hrec : c.recovery with
   | Fast => exact absurd hrec hnf
   | None | Timeout =>
     simp only [hrec, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
       eq_self_iff_true] at h
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-    rfl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact ⟨rfl, rfl⟩
+
+theorem cubic_new_ack_zero_cwnd {c : congestion.Congestion} {cb : congestion.Cubic}
+    {ack rtt now : U64} {app : Bool} {c' : congestion.Congestion} {cb' : congestion.Cubic}
+    (hnf : c.recovery ≠ .Fast)
+    (h : congestion.cubic_new_ack c cb 0#u64 ack rtt now app = ok (c', cb')) :
+    c'.cwnd = c.cwnd :=
+  (cubic_new_ack_zero_state hnf h).1
 
 section Inner
 
