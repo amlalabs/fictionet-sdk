@@ -2143,6 +2143,46 @@ fn time_wait_syn_is_handed_to_the_listener() {
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
 }
 
+#[cfg(feature = "cubic")]
+#[test]
+fn time_wait_handoff_leaves_the_reno_listener_with_a_fresh_cubic_epoch() {
+    use fictionet_layer_tcp::{Algorithm, Cubic};
+
+    let (_peer, mut host, isn) = time_wait_pair(true);
+    host.rows[0].set_congestion_control(Algorithm::Cubic);
+    host.rows[0].incarnation.cc.cubic = Cubic {
+        epoch_active: true,
+        t_epoch: 10,
+        w_est: 15_000,
+        w_max: 20_000,
+        ..Cubic::INITIAL
+    };
+    assert_eq!(host.rows[1].settings.algorithm, Algorithm::Reno);
+
+    let result = host.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &fresh_syn(isn), &[]),
+        Syns::Taken,
+        1_000,
+    );
+    assert_eq!(result, Arrived::Row(1));
+    assert_eq!(host.rows[0].incarnation.state, State::Closed);
+    assert_eq!(host.rows[1].incarnation.state, State::SynReceived);
+    assert_eq!(host.rows[1].settings.algorithm, Algorithm::Reno);
+    assert_eq!(host.rows[1].incarnation.cc.cubic, Cubic::INITIAL);
+
+    let reset = Outgoing {
+        flags: F_RST,
+        sequence: isn.wrapping_add(1),
+        window: 0,
+        ..fresh_syn(isn)
+    };
+    let _ = host.take(&A_TO_B, &bytes_of(&A_TO_B, &reset, &[]), Syns::Taken, 1_001);
+    assert_eq!(host.rows[0].incarnation.state, State::Closed);
+    assert_eq!(host.rows[1].incarnation.state, State::Listen);
+    assert_eq!(host.rows[1].incarnation.cc.cubic, Cubic::INITIAL);
+}
+
 /// As above with no listener on port 80: the SYN does not reopen the
 /// TIME-WAIT record; it is answered as TIME-WAIT answers a SYN, with an
 /// ACK (RFC 9293 3.10.7.4, RFC 5961 4), never a reset or a <SYN,ACK>.
