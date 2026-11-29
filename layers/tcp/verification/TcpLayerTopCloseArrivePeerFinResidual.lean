@@ -6184,7 +6184,7 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
   rw [← hecn'] at tc1 tc2 tc3 tc4
   -- the ACK check: `handle_ece`, no duplicate step (a `<FIN>`), the SACK check
   obtain ⟨s1, s2, s3, ece, nsack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, -,
-      hecev, hcall, hskip, hframe2, -, e2max, -, -, e2agr, -, hnodup3, hkeep3, hmono2⟩ :=
+      hecev, hcall, hskip, hframe2, -, e2max, -, -, e2agr, -, hnodup3, hkeep3, hmono2, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
@@ -7071,8 +7071,10 @@ theorem peerFin_est_bare_nonAdv_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
         c.last_rx_ack_window = sg.window) := by
       intro h; rw [hfin_u8] at h; exact Bool.noConfusion h.2.1
     exact TcpLayerTopDataGeneralGoSameAckEntry.same_ack_entry_cong_sync (bufLaw laws) (runsLaw laws)
-      (ur := []) env hmatch0 hrec.1 hiu hgo hseg rfl hack hak hnodup
-      (peerFin_isDuplicateAck_false inc.agreed inc.proto x hfin) hentered huna
+      (ur := []) env hmatch0 hrec.1 hiu hgo hseg rfl hack hak
+      (fun h => hnodup ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩)
+      (iff_of_false (by rw [peerFin_isDuplicateAck_false inc.agreed inc.proto x hfin]; decide)
+        hnodup) hentered huna
       (by rw [htk.send, max2]) (by rw [htk.agreed, agr2]) (by rw [htk.ends, ends2])
       htk.congestion htk.send_cold (by rw [htk.has_rx_ack_window, has2])
       (by

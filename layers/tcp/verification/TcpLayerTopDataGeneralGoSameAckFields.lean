@@ -622,8 +622,8 @@ theorem after_ack_go_ecn {x d : conn.Conn B E}
   · rw [(hnot hf).2]
     exact Or.inl (EcnKeep.refl _)
 
-/-- The SACK entry into fast recovery keeps the state, and either keeps the ECN
-state, the retransmission timer and the agreement (no entry), or enters
+/-- The SACK entry into fast recovery keeps the state, and either keeps the row
+(no entry), or enters
 (`EcnEntry`): a row with no recovery moves to fast recovery and, with ECN on,
 owes CWR with `reduced_until` at SND.MAX (RFC 3168 section 6.1.2). -/
 theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
@@ -739,7 +739,9 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
           c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)) → self3 = self2) ∧
       (((EcnKeep self3 c2 ∧ c2.congestion = self3.congestion) ∨ EcnEntry self3 c2) ∨
         (c.state = .Closing ∧ c2.state = .TimeWait)) ∧
-      (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ self2.timers.retransmit.val) := by
+      (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ self2.timers.retransmit.val) ∧
+      (c2.state ≠ .TimeWait → c2.congestion.recovery ≠ self3.congestion.recovery →
+        EcnEntry self3 c2) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
       c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck := hopen
@@ -879,19 +881,19 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       · rw [← ok_inj h3]; exact hst2
     -- the rest of the ACK check keeps the ECN state, the retransmission timer and the agreement,
     -- apart from the SACK entry's marker; without the entry the congestion state is as the row left it
-    have hrest : ((EcnKeep self3 c2 ∧ c2.congestion = self3.congestion) ∨
-        EcnEntry self3 c2) ∨ (c.state = .Closing ∧ c2.state = .TimeWait) := by
+    have hrest : (((EcnKeep self3 c2 ∧ c2.congestion = self3.congestion) ∨
+        EcnEntry self3 c2) ∨ (c.state = .Closing ∧ c2.state = .TimeWait)) ∧
+        (c2.state ≠ .TimeWait → c2.congestion.recovery ≠ self3.congestion.recovery →
+          EcnEntry self3 c2) := by
       obtain ⟨self9, h9, hgo⟩ := bind_ok_inv hgo
-      have e9 : ((EcnKeep self3 self9 ∧ self9.congestion = self3.congestion) ∨
-          EcnEntry self3 self9) ∧ self9.state = self3.state := by
+      have e9 : (self9 = self3 ∨ EcnEntry self3 self9) ∧ self9.state = self3.state := by
         split at h9
         · split at h9
           · split at h9
-            · obtain ⟨k, st⟩ := enter_sack_recovery_ecn h9
-              exact ⟨k.imp (fun e => by rw [e]; exact ⟨EcnKeep.refl _, rfl⟩) id, st⟩
-            · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
-          · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
-        · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
+            · exact enter_sack_recovery_ecn h9
+            · rw [← ok_inj h9]; exact ⟨Or.inl rfl, rfl⟩
+          · rw [← ok_inj h9]; exact ⟨Or.inl rfl, rfl⟩
+        · rw [← ok_inj h9]; exact ⟨Or.inl rfl, rfl⟩
       have hst9 : self9.state = c.state := e9.2.trans hst3
       obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
       have s4 : self4.state = c.state := by
@@ -939,9 +941,10 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       rcases after_ack_go_ecn hgo with hk | ⟨hcl, htw⟩
       · have k96 : EcnKeep self9 c2 := ((e4.trans e5).trans e6.1).trans hk
         rcases e9.1 with k | k
-        · exact Or.inl (Or.inl ⟨k.1.trans k96, rcc.trans k.2⟩)
-        · exact Or.inl (Or.inr (k.keep k96 rc))
-      · exact Or.inr ⟨(e6.2.1.trans s5).symm.trans hcl, htw⟩
+        · exact ⟨Or.inl (Or.inl ⟨k ▸ k96, rcc.trans (congrArg (·.congestion) k)⟩),
+            fun _ hne => absurd (rc.trans (congrArg (·.congestion.recovery) k)) hne⟩
+        · exact ⟨Or.inl (Or.inr (k.keep k96 rc)), fun _ _ => k.keep k96 rc⟩
+      · exact ⟨Or.inr ⟨(e6.2.1.trans s5).symm.trans hcl, htw⟩, fun hntw => absurd htw hntw⟩
     rw [hece]
     by_cases hd : (((((a = self2.send.una) && (seg.text = 0#usize)) &&
         (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
@@ -950,7 +953,8 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       refine ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
         maxKept, finKept, clockKept, rttKept,
         agreementKept, rfl,
-        hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun _ _ => h3, fun hA => ?_, hrest, heldMono⟩
+        hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun _ _ => h3, fun hA => ?_, hrest.1, heldMono,
+        hrest.2⟩
       exfalso
       have hdv := hd
       simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
@@ -967,7 +971,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         maxKept, finKept, clockKept, rttKept,
         agreementKept, rfl,
         hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun ha hA => ?_, fun _ => h3e.symm,
-        hrest, heldMono⟩
+        hrest.1, heldMono, hrest.2⟩
       exfalso; apply hd
       obtain ⟨ht, hf, hfl, issued⟩ := hA
       simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, hiss, ht, hf, ha]
@@ -1262,7 +1266,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     vsend sameTimer hsame
   -- the walk
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, e1agr,
-      hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, heldMono⟩ :=
+      hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, heldMono, -⟩ :=
     same_ack_ecn_walk lwE env.sacked hlim env.cong (Or.inl hest) hgo lifted unadvanced
   have hk3 : EcnKeep s3 c2 ∨ EcnEntry s3 c2 := (hk30.imp_left (Or.imp_left And.left)).resolve_right fun hcl => by
     have h1 := hest.symm.trans hcl.1

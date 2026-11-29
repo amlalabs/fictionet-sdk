@@ -2241,101 +2241,11 @@ theorem unsent_of_fields {row : conn.Conn Bf Rn}
     UnsentWnd row ∧ UnsentCrossing row :=
   ⟨fun _ _ => wnd, fun _ _ => marker⟩
 
-/-- A step that keeps every read field, keeps the agreed options, does not move
-the clock back, and only appends to the log, with no SYN sent, keeps the row
-reads. -/
-theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : RowReads row inc)
-    (state : row'.state = row.state) (ka : row'.keep_alive_ms = row.keep_alive_ms)
-    (probes : row'.probes_unanswered = row.probes_unanswered)
-    (ecn : row'.agreed.ecn = row.agreed.ecn) (ece : row'.ecn.ece_owed = row.ecn.ece_owed)
-    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
-    (clock : row.now.val ≤ row'.now.val) (challenge : row'.challenge = row.challenge)
-    (agreed : inc'.agreed = inc.agreed)
-    (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
-    (ready : EcnMayMarkReady row' → EcnMayMarkReady row)
-    (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
-    (synSent : (row.state = .SynSent → SynSentFresh row inc) →
-      row'.state = .SynSent → SynSentFresh row' inc')
-    (probe : (HasFourTuple row.state →
-        (row.retrans.probe_seen = true ↔
-          ((withPrefix inc.proto).any fun pe => match pe.2 with
-            | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
-        (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true)) →
-      HasFourTuple row'.state →
-        (row'.retrans.probe_seen = true ↔
-          ((withPrefix inc'.proto).any fun pe => match pe.2 with
-            | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
-        (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true))
-    (crossing : CrossingTaken row inc → CrossingTaken row' inc')
-    (awaited : CrossingAwaited row inc → CrossingAwaited row' inc')
-    (unsentWnd : UnsentWnd row → UnsentWnd row')
-    (unsentCrossing : UnsentCrossing row → UnsentCrossing row')
-    (awaitedSyns : AwaitedSyns row inc → AwaitedSyns row' inc')
-    (reopened : ReopenedSettled row → ReopenedSettled row')
-    (finAck : FinAckOwed row → FinAckOwed row')
-    (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
-    (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
-    (awaitedOpen : AwaitedOpen row inc → AwaitedOpen row' inc')
-    (awaitedQuiet : AwaitedQuiet row inc → AwaitedQuiet row' inc')
-    (unseen : TcpLayerTopRowSynUnacked.SynUnackedUnseen row →
-      TcpLayerTopRowSynUnacked.SynUnackedUnseen row')
-    (head : TcpLayerTopRowSynUnacked.SynAckOwedHead inc →
-      TcpLayerTopRowSynUnacked.SynAckOwedHead inc')
-    (shiftOff : ShiftOff row → ShiftOff row')
-    (closingNoText : ClosingNoText row → ClosingNoText row')
-    (synAckAck : SynAckAckOwed row inc → SynAckAckOwed row' inc')
-    (seatReads : SeatReads row inc → SeatReads row' inc')
-    (synRecvFresh : SynRecvFresh row → SynRecvFresh row')
-    (rtoArmed : RtoArmed row → RtoArmed row')
-    (synRecvLost : SynRecvLost row inc → SynRecvLost row' inc')
-    (fw1SynCong : Fw1SynCong row inc → Fw1SynCong row' inc')
-    (recvFin : row'.recv.fin = row.recv.fin)
-    (finPastIss : FinPastIss row → FinPastIss row')
-    (fastUnaLe : FastUnaLe row → FastUnaLe row')
-    (cwndLe : CwndLeLargest row → CwndLeLargest row') :
-    RowReads row' inc' where
-  ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
-  tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
-  ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet state ecn ece
-  ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark state ecn ready mono
-  tw_no_handoff := twNoHandoff_of_same old.tw_no_handoff state handoff
-  challenge_sync := by
-    rw [agreed, log]
-    exact challengeSync_of_append old.challenge_sync state clock challenge
-  syn_sent := synSent old.syn_sent
-  probe_sync := probe old.probe_sync
-  crossing_taken := crossing old.crossing_taken
-  crossing_awaited := awaited old.crossing_awaited
-  unsent_wnd := unsentWnd old.unsent_wnd
-  unsent_crossing := unsentCrossing old.unsent_crossing
-  awaited_syns := awaitedSyns old.awaited_syns
-  reopened_settled := reopened old.reopened_settled
-  fin_ack_owed := finAck old.fin_ack_owed
-  awaited_fresh := awaitedFresh old.awaited_fresh
-  synrecv_max := synMax old.synrecv_max
-  awaited_open := awaitedOpen old.awaited_open
-  awaited_quiet := awaitedQuiet old.awaited_quiet
-  syn_unseen ntw := unseen (old.syn_unseen (state ▸ ntw))
-  synack_head four ntw := head (old.synack_head (state ▸ four) (state ▸ ntw))
-  shift_off := shiftOff old.shift_off
-  closing_no_text := closingNoText old.closing_no_text
-  synack_ack := synAckAck old.synack_ack
-  seat_reads := seatReads old.seat_reads
-  syn_recv_fresh := synRecvFresh old.syn_recv_fresh
-  rto_armed := rtoArmed old.rto_armed
-  syn_recv_lost := synRecvLost old.syn_recv_lost
-  fw1_syn_cong := fw1SynCong old.fw1_syn_cong
-  recv_fin_state := recvFinState_of_same old.recv_fin_state state recvFin
-  fin_past_iss := finPastIss old.fin_past_iss
-  fast_una_le := fastUnaLe old.fast_una_le
-  cwnd_le_largest := cwndLe old.cwnd_le_largest
 
 end
 
 end TcpLayerTopRowReads
 
-#print axioms TcpLayerTopRowReads.RowReads.of_same
 #print axioms TcpLayerTopRowReads.recvFinState_of_same
 #print axioms TcpLayerTopRowReads.fastUnaLe_of_kept
 #print axioms TcpLayerTopRowReads.synAckAck_of_mono

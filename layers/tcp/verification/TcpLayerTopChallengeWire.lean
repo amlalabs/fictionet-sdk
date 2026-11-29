@@ -184,22 +184,9 @@ theorem challengeTriple_bumped_of_rowReads
 theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
     (reads : RowReads row inc) (hle : row.now.val ≤ now'.val) :
     RowReads { row with now := now' } inc :=
-  reads.of_same (row' := { row with now := now' }) rfl rfl rfl rfl rfl rfl hle rfl rfl []
-    (List.append_nil _).symm id id
-    (fun old st => TcpLayerTopRowReads.synSent_of_same (row' := { row with now := now' })
-      old rfl rfl rfl rfl rfl rfl rfl id rfl rfl hle rfl rfl rfl id rfl rfl
-      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
-    id id id id id id id id
-    (fun old => TcpLayerTopRowReads.awaitedFresh_of_same (row' := { row with now := now' })
-      old rfl rfl rfl rfl rfl rfl rfl rfl rfl hle rfl (fun _ => rfl) rfl rfl)
-    id id id id id id id id id
-    (fun o => TcpLayerTopRowReads.synRecvFresh_of_kept o rfl rfl rfl rfl rfl)
-    (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
-    (fun o => TcpLayerTopRowReads.synRecvLost_of_same o rfl rfl rfl rfl rfl rfl rfl rfl)
-    (fun o => TcpLayerTopRowReads.fw1SynCong_of_same o rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
-    rfl (fun o => o)
-    (fun o => TcpLayerTopRowReads.fastUnaLe_of_same o rfl rfl rfl)
-    (fun o => TcpLayerTopRowReads.cwndLeLargest_of_same o rfl rfl)
+  TcpLayerTopRowReads.RowReads.frame reads [] (by parts_same) [] (by xparts_same)
+    TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
+    TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by reads_rest)
 
 /-- Extract `RowReads row inc` from `RecordsInv` for an occupied slot and its
 last incarnation. -/
