@@ -1,4 +1,4 @@
-import TcpLayerTopCubicSync
+import TcpLayerTopTimersRtoRfc
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextStay
 import TcpLayerTopCloseArriveClosingGoStep
@@ -2603,59 +2603,6 @@ theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   rw [hcast]
   linarith
 
-private theorem sndStep_effWnd_le_wnd (a : Agreed) (st : SndState) (pe : List Event × Event)
-    (h : ∀ w, st.wnd = some w → st.effWnd ≤ w.2.2) :
-    ∀ w, (sndStep a st pe).wnd = some w → (sndStep a st pe).effWnd ≤ w.2.2 := by
-  unfold sndStep
-  cases pe.2 with
-  | sent x =>
-    dsimp only
-    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
-    · simp only [h1, ↓reduceIte]; exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      cases hiss : st.iss with
-      | none =>
-        by_cases hs : x.seg.isSyn
-        · simp only [hs, ↓reduceIte]; exact h
-        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
-      | some _ => exact h
-  | received r =>
-    dsimp only
-    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
-    · simp only [h1, ↓reduceIte]
-      split_ifs
-      · intro w hw
-        obtain rfl := Option.some.inj hw
-        exact le_rfl
-      · intro w hw
-        exact (Nat.sub_le _ _).trans (h w hw)
-      · exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
-      · simp only [h2, ↓reduceIte]
-        intro w hw
-        obtain rfl := Option.some.inj hw
-        exact le_rfl
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
-  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-  | pathProbeRequested _ _ _ | closeRequested _ => exact h
-
-/-- The effective window `(sndState a p).effWnd` never exceeds the adopted raw window `w.2.2`
-in `(sndState a p).wnd = some w`. -/
-theorem sndState_effWnd_le_wnd (a : Agreed) (p : List Event) :
-    ∀ w, (sndState a p).wnd = some w → (sndState a p).effWnd ≤ w.2.2 := by
-  have hfold : ∀ (xs : List (List Event × Event)) (st : SndState),
-      (∀ w, st.wnd = some w → st.effWnd ≤ w.2.2) →
-      ∀ w, (xs.foldl (sndStep a) st).wnd = some w → (xs.foldl (sndStep a) st).effWnd ≤ w.2.2 := by
-    intro xs; induction xs with
-    | nil => intro st hst; exact hst
-    | cons pe rest ih =>
-      intro st hst
-      simp only [List.foldl_cons]
-      exact ih (sndStep a st pe) (sndStep_effWnd_le_wnd a st pe hst)
-  unfold sndState
-  exact hfold (withPrefix p) SndState.init (fun _ hw => by cases hw)
-
 /-- If `peerAckWindow a p = some (u, 0)` on a SYN-acknowledged protocol trace, then
 `(sndState a p).effWnd = 0` and `zeroWindowRegime a p = true`. -/
 theorem zeroWindowRegime_of_peerAckWindow_zero (a : Agreed) (p : List Event) (u : UInt32)
@@ -2668,7 +2615,7 @@ theorem zeroWindowRegime_of_peerAckWindow_zero (a : Agreed) (p : List Event) (u 
   | some w =>
     rw [hw, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hpw
     have heff : (sndState a p).effWnd = 0 := by
-      have := sndState_effWnd_le_wnd a p w hw
+      have := TcpLayerTopTimersRtoRfc.sndState_effWnd_le_wnd a p w hw
       omega
     unfold zeroWindowRegime adoptedZero effectiveWindow
     dsimp only
@@ -5649,7 +5596,6 @@ end Producers
 #print axioms est_same_ack_quiet_step_and_latch_of_no_eceCut
 #print axioms est_same_ack_quiet_no_eceCut_procOut
 #print axioms same_ack_rtimer_armed_of_finite
-#print axioms sndState_effWnd_le_wnd
 #print axioms zeroWindowRegime_of_peerAckWindow_zero
 #print axioms retrans_obs_append_quiet
 #print axioms sameStall_append_quiet

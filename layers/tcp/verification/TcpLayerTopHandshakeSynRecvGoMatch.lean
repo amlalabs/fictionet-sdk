@@ -1895,12 +1895,19 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
       rcases h2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
     · rw [e]; intro h'; cases h'
     · rw [e]; intro h'; cases h'
+  have h6cl : c6.state ≠ .Closed := by
+    rcases hst6 with ⟨e, -⟩ | ⟨-, (⟨-, e⟩ | ⟨-, e⟩), -⟩
+    · rw [e, h5st]
+      rcases h2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    · rw [e]; intro h'; cases h'
+    · rw [e]; intro h'; cases h'
   have h6ts : c6.recv_cold.ts_recent_at = c5.recv_cold.ts_recent_at ∧
       c6.ts_recent = c5.ts_recent ∧ c6.last_ack_sent = c5.last_ack_sent := by
     rcases TcpLayerTopDataGeneralGo.arrive_text_ts_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with h | h
+        mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with (h | h) | h
     · exact absurd h h6st
+    · exact absurd h h6cl
     · exact h
   have h6at := h6ts.1
   -- The fields of `c'`, against `c`.

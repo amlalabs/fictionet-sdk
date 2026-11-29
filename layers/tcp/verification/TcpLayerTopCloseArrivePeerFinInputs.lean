@@ -799,13 +799,12 @@ theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
           seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)) ∧
     (c'.send.fin = conn.Fin.Queued →
       RowReadyOrDeferred c' ∨ c'.send.una.val < c'.send.max.val ∨
-      c'.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
+      TcpLayerTopInv.QueuedOutputTimer c' s'.clock) ∧
     (c'.send.fin = conn.Fin.Queued → c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
       RowReadyOrDeferred c') ∧
     (HasFourTuple c'.state → c'.state ≠ .SynSent → 0 < c'.send_buffer.len.val →
       c'.send.una = c'.send.max →
-      RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
+      RowReadyOrDeferred c' ∨ TcpLayerTopInv.QueuedOutputTimer c' s'.clock) ∧
     (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hcw]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
@@ -1659,13 +1658,12 @@ theorem peerFin_est_bare_row_clauses {M Bf Rn Rw Ow : Type}
           seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)) ∧
     (c'.send.fin = conn.Fin.Queued →
       RowReadyOrDeferred c' ∨ c'.send.una.val < c'.send.max.val ∨
-      c'.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
+      TcpLayerTopInv.QueuedOutputTimer c' s'.clock) ∧
     (c'.send.fin = conn.Fin.Queued → c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
       RowReadyOrDeferred c') ∧
     (HasFourTuple c'.state → c'.state ≠ .SynSent → 0 < c'.send_buffer.len.val →
       c'.send.una = c'.send.max →
-      RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
+      RowReadyOrDeferred c' ∨ TcpLayerTopInv.QueuedOutputTimer c' s'.clock) ∧
     (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
