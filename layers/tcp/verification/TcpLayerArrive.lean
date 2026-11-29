@@ -3675,56 +3675,6 @@ private theorem syn_on_crossing_mask (flags : U8)
     decide
   simpa only [TcpProtoSpec.Flags.ofNat, UScalar.val_and, Nat.testBit_and, mask, Bool.and_true] using bit
 
-/-- Whether the row awaits the first SYN,ACK crossing its SYN (SYN-RECEIVED, crossing
-`Awaited`). -/
-theorem crossing_awaited_eq {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
-    arrive.Conn.crossing_awaited iR iM eR eM c =
-      ok (match c.incarnation.state, c.incarnation.send_cold.crossing with
-        | .SynReceived, .Awaited => true
-        | _, _ => false) := by
-  unfold arrive.Conn.crossing_awaited
-  cases c.incarnation.state <;> cases c.incarnation.send_cold.crossing <;> simp [bind_ok]
-
-/-- Outside an awaited crossing the row awaits no crossed SYN,ACK. -/
-theorem crossing_awaited_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E)
-    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
-    arrive.Conn.crossing_awaited iR iM eR eM c = ok false := by
-  rw [crossing_awaited_eq]
-  rcases inactive with h | h
-  · cases hs : c.incarnation.state
-    case SynReceived => exact (h hs).elim
-    all_goals rfl
-  · cases hs : c.incarnation.state <;> cases hc : c.incarnation.send_cold.crossing
-    all_goals first | rfl | exact (h hc).elim
-
-/-- Outside an awaited crossing no SYN,ACK matches it. -/
-theorem crossing_matches_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
-    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
-    arrive.Conn.crossing_syn_ack_matches iR iM eR eM c sg = ok false := by
-  have h := crossing_awaited_inactive iR iM eR eM c inactive
-  unfold arrive.Conn.crossing_syn_ack_matches
-  simp only [h, bind_ok, Bool.false_eq_true, ↓reduceIte]
-
-/-- Outside an awaited crossing no crossed SYN,ACK owes the no-room reset. -/
-theorem crossing_no_send_room_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
-    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
-    arrive.Conn.crossing_syn_ack_no_send_room iR iM eR eM c sg = ok false := by
-  have hm : ∀ a : conn.Agreed, arrive.Conn.crossing_syn_ack_matches iR iM eR eM
-      { c with incarnation := { c.incarnation with agreed := a } } sg = ok false :=
-    fun _ => crossing_matches_inactive iR iM eR eM _ sg inactive
-  unfold arrive.Conn.crossing_syn_ack_no_send_room
-  cases hs : c.incarnation.agreed.stamps <;> simp [lift, hm, TcpLayerUser.syn_timestamp_offer_readback]
-
-#print axioms crossing_no_send_room_inactive
-
 /-- The crossing mark leaves rows outside an awaited crossing unchanged. -/
 theorem crossing_arrived_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
@@ -3732,17 +3682,17 @@ theorem crossing_arrived_inactive {B E : Type} (iR : core.convert.AsRef B (Slice
     (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
     arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg = ok c := by
   unfold arrive.Conn.crossing_syn_ack_arrived
-  simp only [crossing_matches_inactive iR iM eR eM c sg inactive, bind_ok, Bool.false_eq_true,
-    ↓reduceIte]
-
-/-- An awaited crossing (SYN-RECEIVED, `Awaited`). -/
-theorem crossing_awaited_of {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E)
-    (state : c.incarnation.state = .SynReceived)
-    (pending : c.incarnation.send_cold.crossing = .Awaited) :
-    arrive.Conn.crossing_awaited iR iM eR eM c = ok true := by
-  rw [crossing_awaited_eq, state, pending]
+  rcases inactive with state | pending
+  · cases hs : c.incarnation.state
+    case SynReceived => exact False.elim (state hs)
+    all_goals
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      rw [← hs]
+  · cases hs : c.incarnation.state <;> cases hc : c.incarnation.send_cold.crossing
+    all_goals first
+      | exact absurd hc pending
+      | (simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]; rw [← hs, ← hc])
+      | (simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]; rw [← hs])
 
 /-- The first crossed SYN,ACK is marked `Arrived`, nothing else changed. -/
 theorem crossing_arrived_result {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -3754,11 +3704,11 @@ theorem crossing_arrived_result {B E : Type} (iR : core.convert.AsRef B (Slice U
     (cover : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max) :
     arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg = ok {
       c with incarnation.send_cold := { c.incarnation.send_cold with crossing := .Arrived } } := by
-  unfold arrive.Conn.crossing_syn_ack_arrived arrive.Conn.crossing_syn_ack_matches
-  simp only [crossing_awaited_of iR iM eR eM c state pending, peer, liftedAck, bind_ok,
-    ↓reduceIte, bne_self_eq_false, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq,
-    gt_iff_lt]
-  simp only [cover.1, cover.2, and_self, ↓reduceIte]
+  have low : ¬ ack ≤ c.incarnation.send.iss := not_le_of_gt cover.1
+  have high : ¬ c.incarnation.send.max < ack := not_lt_of_ge cover.2
+  unfold arrive.Conn.crossing_syn_ack_arrived
+  simp only [state, pending, peer, liftedAck, low, high, bind_ok,
+    uncurry_apply_pair, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true]
 
 /-- The crossing mark completes; a change requires an awaited crossing, the
 peer's original sequence, and an acknowledgment of sent sequence space. -/
@@ -3775,22 +3725,31 @@ theorem crossing_arrived_run {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   by_cases state : c.incarnation.state = .SynReceived
   · by_cases pending : c.incarnation.send_cold.crossing = .Awaited
     · obtain ⟨irs, wire, _⟩ := wire_val c.incarnation.recv.irs
-      have aw := crossing_awaited_of iR iM eR eM c state pending
       by_cases peer : sg.seq = irs
       · subst irs
         obtain ⟨ack, liftedAck, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.iss sg.ack issBound)
-        by_cases cover : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max
-        · exact ⟨_, crossing_arrived_result iR iM eR eM c sg ack state pending wire liftedAck cover,
-            Or.inr ⟨state, pending, wire, ack, liftedAck, cover.1, cover.2, rfl⟩⟩
+        by_cases low : ack ≤ c.incarnation.send.iss
         · refine ⟨c, ?_, Or.inl rfl⟩
-          unfold arrive.Conn.crossing_syn_ack_arrived arrive.Conn.crossing_syn_ack_matches
-          simp only [aw, wire, liftedAck, bind_ok, ↓reduceIte, bne_self_eq_false,
-            Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt]
-          simp only [cover, ↓reduceIte]
+          unfold arrive.Conn.crossing_syn_ack_arrived
+          simp only [state, pending, wire, liftedAck, low,
+            bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+          rw [← state, ← pending]
+        · by_cases high : c.incarnation.send.max < ack
+          · refine ⟨c, ?_, Or.inl rfl⟩
+            unfold arrive.Conn.crossing_syn_ack_arrived
+            simp only [state, pending, wire, liftedAck,
+              low, high, bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+            rw [← state, ← pending]
+          · have cover : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max :=
+              ⟨lt_of_not_ge low, le_of_not_gt high⟩
+            exact ⟨_, crossing_arrived_result iR iM eR eM c sg ack state pending wire liftedAck cover,
+              Or.inr ⟨state, pending, wire, ack, liftedAck, cover.1, cover.2, rfl⟩⟩
       · refine ⟨c, ?_, Or.inl rfl⟩
         have different : (sg.seq != irs) = true := bne_iff_ne.mpr peer
-        unfold arrive.Conn.crossing_syn_ack_arrived arrive.Conn.crossing_syn_ack_matches
-        simp only [aw, wire, different, bind_ok, ↓reduceIte, Bool.false_eq_true]
+        unfold arrive.Conn.crossing_syn_ack_arrived
+        simp only [state, pending, wire, different,
+          bind_ok, uncurry_apply_pair, ↓reduceIte]
+        rw [← state, ← pending]
     · exact ⟨c, crossing_arrived_inactive iR iM eR eM c sg (Or.inr pending), Or.inl rfl⟩
   · exact ⟨c, crossing_arrived_inactive iR iM eR eM c sg (Or.inl state), Or.inl rfl⟩
 
@@ -3832,9 +3791,6 @@ theorem syn_ack_unsent_false {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   · cases hs : c.incarnation.state <;> simp_all
   · cases hs : c.incarnation.state <;> simp [h]
 
-#print axioms crossing_awaited_eq
-#print axioms crossing_matches_inactive
-#print axioms crossing_awaited_of
 #print axioms crossing_arrived_inactive
 #print axioms crossing_arrived_result
 #print axioms crossing_arrived_run

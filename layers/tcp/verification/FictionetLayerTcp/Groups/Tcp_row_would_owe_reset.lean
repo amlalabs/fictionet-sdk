@@ -8,7 +8,6 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_no_send_room
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -66,14 +65,7 @@ def Tcp.row_would_owe_reset
           let ack ← seq.lift_seq row.incarnation.send.una seg.ack
           let low ←
             seq.sub0 row.incarnation.send.una row.incarnation.send.max_window
-          if (low <= ack) && (ack <= row.incarnation.send.una)
-          then ok true
-          else
-            arrive.Conn.crossing_syn_ack_no_send_room
-              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row seg
+          ok ((low <= ack) && (ack <= row.incarnation.send.una))
         else ok false
       | conn.State.Established => ok false
       | conn.State.FinWait1 => ok false

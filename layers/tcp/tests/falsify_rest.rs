@@ -2219,8 +2219,8 @@ fn mss_pos_search() {
 /// crossing SYN without Timestamps whose MSS option is `peer` (accepted:
 /// Eff.snd.MSS = peer > 0), then the crossed SYN,ACK carrying Timestamps:
 /// `crossing_syn_ack` takes Timestamps and lowers send MSS and SMSS by 12
-/// with `sub0`. A peer MSS of at most 12 leaves no room: the row resets
-/// (ruling 12:47:38); otherwise 0 < SMSS.
+/// with `sub0` before ruling 13:17:30; now Timestamps stay Off and SMSS is
+/// the peer's MSS.
 #[test]
 fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
     for peer in [1u16, 12, 13, 536] {
@@ -2288,14 +2288,16 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
             data_end(&r),
             r.ecn.reduced_until
         );
-        // RULING 12:47:38 (CODEX df48efac28): no send room after Timestamps
-        // (peer MSS <= 12) resets the row; otherwise SMSS stays positive.
-        if peer <= 12 {
-            assert_eq!(r.state, State::Closed, "peer {peer}: no-room crossing not reset");
-        } else {
-            assert!(four_tuple(r.state), "peer {peer}: row lost in {:?}", r.state);
-            assert!(r.congestion.mss > 0, "peer {peer}: SMSS 0 in {:?}", r.state);
-        }
+        // RULING 13:17:30 (CODEX a4a1b0ac9c): the crossing SYN without TSopt
+        // decides Timestamps: the crossed SYN,ACK keeps Stamps Off, and the
+        // send MSS and SMSS stay the peer's MSS.
+        assert_eq!(r.state, State::SynReceived, "peer {peer}: {:?}", r.state);
+        assert!(
+            matches!(r.agreed.stamps, Stamps::Off),
+            "peer {peer}: Timestamps on"
+        );
+        assert_eq!(r.agreed.send_mss, u64::from(peer), "peer {peer}: send MSS");
+        assert_eq!(r.congestion.mss, u64::from(peer), "peer {peer}: SMSS");
     }
 }
 
@@ -2362,12 +2364,10 @@ fn crossing_smss_zero_then_ece_at_iss() {
             r.send.una - r.send.iss,
             r.send.max - r.send.iss
         );
-        // RULING 12:47:38 (CODEX df48efac28): the crossed SYN,ACK that leaves no
-        // send room after Timestamps resets the row (RFC 9293 section 3.7.1).
-        assert_eq!(r.state, State::Closed, "close {close}: SMSS-0 crossing not reset");
-        if r.state == State::Closed {
-            continue;
-        }
+        // RULING 13:17:30 (CODEX a4a1b0ac9c): the crossing SYN without TSopt
+        // decides Timestamps; the crossed SYN,ACK keeps Stamps Off and SMSS 1.
+        assert_eq!(r.state, State::SynReceived, "close {close}: crossing lost");
+        assert_eq!(r.congestion.mss, 1, "close {close}: SMSS changed");
         if close {
             a.rows[0].close().unwrap();
             let _ = drain(&mut a, 6);
