@@ -605,7 +605,8 @@ private theorem ack_stage_spec
       advance_una_inner_keeps_recovery_point iR iM eR eM lwB lwE self2 ack seg.stamps ece_on
         hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hadv hack_le hmax_lim
         hwf2 hvalid hbound hacked_u
-    obtain rfl := TcpLayerArrive.ok_inj (seenRun.symm.trans hs3_run)
+    have hseen : seen = s3 := TcpLayerArrive.ok_inj (seenRun.symm.trans hs3_run)
+    rw [hseen] at mssAdv
     refine ⟨s3, by simp only [hcond, ↓reduceIte, hs3_run], h_cms3, h_def3.trans hdef2,
       h_wf3, h_bd3, h_rcfg, h_bwf, h_bcap,
       by rw [h_una, h_max]; exact h_sk3, h_skcap3.trans hsk1_cap,
@@ -3686,7 +3687,7 @@ theorem arrive_ack_with_probe_answer_spec
       rw [hack, bind_ok, hlow, bind_ok]
       simp only [hoor, ↓reduceIte]
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans hdrop))
-    exact ⟨Or.inl rfl, fun h => by cases h, rfl⟩
+    exact ⟨Or.inl rfl, (fun h => by cases h), rfl⟩
   · have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hoor
       have h1 : ¬ (ack.val < low.val) := hoor.1
