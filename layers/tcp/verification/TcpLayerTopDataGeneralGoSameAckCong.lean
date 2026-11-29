@@ -1286,7 +1286,7 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
   -- the log
   have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una :=
     hak.trans env.snd_una.symm
-  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack_una
+  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x (TcpLayerTopDataGeneralGo.not_lt32_of_eq hack_una)
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
   obtain ⟨k1, k2, k3, k4, k5, k6⟩ := ColdKeep.trans hkeep (ColdKeep.of_eq vcold)
@@ -1556,7 +1556,7 @@ theorem same_ack_cong_sync_third
   have huna1 : (sndState inc.agreed (proj P)).una = UInt32.ofNat c.send.una.val := by
     rw [hprojP, TcpLayerTopDataRfcRx.proj_snoc_received, hproj,
       TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x
-        (hak.trans env.snd_una.symm)]
+        (TcpLayerTopDataGeneralGo.not_lt32_of_eq (hak.trans env.snd_una.symm))]
     exact env.snd_una
   have hl2 : lossEpisode inc.agreed (P ++ [ld]) =
       (some { recover := (sndState inc.agreed (proj P)).nxt,
@@ -2530,7 +2530,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   -- the log
   have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una :=
     hak.trans env.snd_una.symm
-  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack_una
+  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x (TcpLayerTopDataGeneralGo.not_lt32_of_eq hack_una)
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
   have hisdup : isDuplicateAck inc.agreed inc.proto x = true :=

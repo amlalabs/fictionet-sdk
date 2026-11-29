@@ -311,7 +311,7 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true →
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
-    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
+    (hnoadv : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false)
     (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
     (htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
     (hlocal : m.localAddress = net.localAddress)
@@ -347,7 +347,7 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
   have htr' := go_slice_trace_urgent rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hchallenge
-    hurg_ok hurg_new hak hports htime hlocal hret
+    hurg_ok hurg_new hnoadv hports htime hlocal hret
   have hsplit : entries inc.log ++ Entry.received x m :: (uEs ++ rs) =
       (entries inc.log ++ Entry.received x m :: uEs) ++ rs := by simp
   obtain ⟨hT, hN⟩ := hstep htr'.1 htr'.2
@@ -524,7 +524,7 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   obtain ⟨hreads, hnp⟩ := go_slice_reads_react config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hest hiu
     hnet hrecvx rfl hsyn
-    (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (by show arv.segment.header.ack = _; rw [hak, env.snd_una])
+    (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (TcpLayerTopDataGeneralGo.not_lt32_of_eq (by show arv.segment.header.ack = _; rw [hak, env.snd_una]))
     (hports _) htimeH hlocal hret hfits hdispatch hrs (hstep _ optUrg)
   refine ⟨hrecvx, ?_, ?_, hnone, hsome, hur, hlo, hsignal, hx.2.2.2.2.2, hncl⟩
   · cases optUrg <;> simpa only [es, rest] using hreads
