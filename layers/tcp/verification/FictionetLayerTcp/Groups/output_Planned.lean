@@ -8,14 +8,12 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
-public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fin_goes
-public import FictionetLayerTcp.Groups.output_Conn_fits
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 @[expose] public section
@@ -134,126 +132,16 @@ def output.Conn.plan_ecn_hold
         ok (output.Planned.Segment
           { seq := self.incarnation.send.next, text := 0#u64, flags := i2 })
       else
-        let b1 ← seq.reached self.incarnation.timers.persist self.now
-        if (((((self.incarnation.send.window = 0#u64) && b1) &&
-          (self.incarnation.send.max = self.incarnation.send.una)) && (unsent >
-          0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
-        then
-          let i2 ←
-            output.Conn.fits coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  incarnation :=
-                    {
-                      self.incarnation
-                        with
-                        send := { self.incarnation.send with fin := f }
-                    }
-              } unsent mss
-          let fits ← seq.min64 i2 ts_room
-          let i3 ← lift (arrive.ACK ||| arrive.PSH)
-          if fits > 0#u64
-          then
-            ok (output.Planned.Segment
-              { seq := self.incarnation.send.next, text := fits, flags := i3 })
-          else
-            ok (output.Planned.Segment
-              { seq := self.incarnation.send.next, text := 1#u64, flags := i3 })
-        else
-          let b2 ←
-            match self.incarnation.keep_alive_owed with
-            | conn.KeepAlive.No => ok false
-            | conn.KeepAlive.Owed => ok true
-          if (b2 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-            (¬ self.incarnation.ack_owed)
-          then
-            let i2 ← self.incarnation.send.next - 1#u64
-            ok (output.Planned.Segment
-              { seq := i2, text := 0#u64, flags := arrive.ACK })
-          else
-            let o ←
-              output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          send := { self.incarnation.send with fin := f }
-                      }
-                }
-            match o with
-            | none =>
-              if unsent > 0#u64
-              then ok output.Planned.Held
-              else ok output.Planned.Nothing
-            | some p => ok (output.Planned.Segment p)
-  else
-    let b ←
-      output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  send := { self.incarnation.send with fin := f }
-              }
-        } 0#u64 unsent
-    if fin_sent && b
-    then
-      let i ← lift (arrive.ACK ||| arrive.FIN)
-      ok (output.Planned.Segment
-        { seq := self.incarnation.send.next, text := 0#u64, flags := i })
-    else
-      let b1 ← seq.reached self.incarnation.timers.persist self.now
-      if (((((self.incarnation.send.window = 0#u64) && b1) &&
-        (self.incarnation.send.max = self.incarnation.send.una)) && (unsent >
-        0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
-      then
-        let i ←
-          output.Conn.fits coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      send := { self.incarnation.send with fin := f }
-                  }
-            } unsent mss
-        let fits ← seq.min64 i ts_room
-        let i1 ← lift (arrive.ACK ||| arrive.PSH)
-        if fits > 0#u64
-        then
-          ok (output.Planned.Segment
-            { seq := self.incarnation.send.next, text := fits, flags := i1 })
-        else
-          ok (output.Planned.Segment
-            { seq := self.incarnation.send.next, text := 1#u64, flags := i1 })
-      else
-        let b2 ←
+        let b1 ←
           match self.incarnation.keep_alive_owed with
           | conn.KeepAlive.No => ok false
           | conn.KeepAlive.Owed => ok true
-        if (b2 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+        if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
           (¬ self.incarnation.ack_owed)
         then
-          let i ← self.incarnation.send.next - 1#u64
+          let i2 ← self.incarnation.send.next - 1#u64
           ok (output.Planned.Segment
-            { seq := i, text := 0#u64, flags := arrive.ACK })
+            { seq := i2, text := 0#u64, flags := arrive.ACK })
         else
           let o ←
             output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
@@ -275,5 +163,57 @@ def output.Conn.plan_ecn_hold
             then ok output.Planned.Held
             else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)
+  else
+    let b ←
+      output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        } 0#u64 unsent
+    if fin_sent && b
+    then
+      let i ← lift (arrive.ACK ||| arrive.FIN)
+      ok (output.Planned.Segment
+        { seq := self.incarnation.send.next, text := 0#u64, flags := i })
+    else
+      let b1 ←
+        match self.incarnation.keep_alive_owed with
+        | conn.KeepAlive.No => ok false
+        | conn.KeepAlive.Owed => ok true
+      if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) && (¬
+        self.incarnation.ack_owed)
+      then
+        let i ← self.incarnation.send.next - 1#u64
+        ok (output.Planned.Segment
+          { seq := i, text := 0#u64, flags := arrive.ACK })
+      else
+        let o ←
+          output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send := { self.incarnation.send with fin := f }
+                  }
+            }
+        match o with
+        | none =>
+          if unsent > 0#u64
+          then ok output.Planned.Held
+          else ok output.Planned.Nothing
+        | some p => ok (output.Planned.Segment p)
 
 end fictionet_layer_tcp
