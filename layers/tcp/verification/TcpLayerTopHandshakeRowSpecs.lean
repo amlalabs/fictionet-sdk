@@ -1186,7 +1186,7 @@ theorem apply_setting_spec {B E : Type}
       all_goals try split
       all_goals
         refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
-        constructor <;> first | rfl | exact hst.symm | exact id | intros; rfl
+        constructor <;> first | rfl | exact hst.symm | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
     · simp only [conn.Conn.apply_setting, user.Conn.set_nagle, ↓reduceIte, bind_ok]
       refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
       constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
@@ -1210,7 +1210,7 @@ theorem apply_setting_spec {B E : Type}
       cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
           Bool.false_eq_true, ↓reduceIte] <;>
           exact armAfterSettle (settingPreserves_trans hf (by constructor <;>
-            first | rfl | exact hst.symm | exact id | intros; rfl))
+            first | rfl | exact hst.symm | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)))
             offerCfg
   | KeepAliveMs ms =>
     unfold conn.Conn.apply_setting alive.Conn.set_keep_alive
@@ -1228,7 +1228,7 @@ theorem apply_setting_spec {B E : Type}
       cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
         Bool.false_eq_true, ↓reduceIte] <;>
         exact armAfterSettle (settingPreserves_trans hf (by constructor <;>
-          first | rfl | exact hst.symm | exact id | intros; rfl))
+          first | rfl | exact hst.symm | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)))
           offerCfg
   | Reports on =>
     unfold conn.Conn.apply_setting conn.Conn.set_reports
