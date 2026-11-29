@@ -2584,6 +2584,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           fun p => lastCall_snoc_icmp (entries inc.log) t ie p
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
+      cubic_sync := fun four active => by
+        rw [hinc'_proto, hinc'_ent, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
+        exact hrm.cubic_sync four active
       cong_sync := fun hft0 hest => by
         rw [hinc'_proto] at hest
         have previous := hrm.cong_sync hft0 hest
@@ -3597,6 +3601,15 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           fun p => lastCall_append2_icmp_report (entries inc.log) t ie rep p
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
+      cubic_sync := fun four active => by
+        rw [hinc'_proto, hinc'_ent]
+        rw [show _ ++ [Entry.icmp t ie, Entry.report t rep] =
+          (_ ++ [Entry.icmp t ie]) ++ [Entry.report t rep] from (List.append_assoc _ _ _).symm]
+        rw [cubicCaBounds_snoc_quiet _ _ (.report t rep)
+          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
+        rw [cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
+        exact hrm.cubic_sync four active
       cong_sync := fun hft0 hest => by
         rw [hinc'_proto] at hest
         have previous := hrm.cong_sync hft0 hest
@@ -4692,6 +4705,21 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           fun p => lastCall_append2_icmp_cong (entries inc.log) t ie cv p
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
+      cubic_sync := fun four active => by
+        rw [hinc'_proto, hinc'_ent]
+        rw [show _ ++ [Entry.icmp t ie, Entry.congestion t cv] =
+          (_ ++ [Entry.icmp t ie]) ++ [Entry.congestion t cv] from (List.append_assoc _ _ _).symm]
+        have bound : cubicCaBounds inc.agreed
+            ((entries inc.log ++ [Entry.icmp t ie]) ++ [Entry.congestion t cv]) =
+            cubicCaBounds inc.agreed (entries inc.log ++ [Entry.icmp t ie]) := by
+          unfold cubicCaBounds
+          rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil,
+            congestionNow_snoc_icmp, hpc_now]
+          simp [cv]
+        rw [bound]
+        rw [cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
+        exact hrm.cubic_sync four active
       cong_sync := fun hft0 hest => by
         rw [hinc'_proto] at hest
         have previous := hrm.cong_sync hft0 hest
