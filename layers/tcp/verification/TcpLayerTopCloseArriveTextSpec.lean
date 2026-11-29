@@ -2411,6 +2411,18 @@ private theorem finTextReceiveBytes_of_write (lwB : PoolProofs.Lawful iR iM)
       rw [List.getElem?_eq_getElem within, List.getElem?_eq_getElem originalIndex] at item
       rw [Option.some.inj item]
 
+/-- The timers `text_taken` leaves on a row `c` (`text_taken_total_spec`): the
+retransmission, TIME-WAIT, persist and idle timers kept, the wake settled
+over them or the timers unchanged. -/
+structure TakenTimers (c : conn.Conn B E) (tm : conn.Timers) : Prop where
+  retransmit : tm.retransmit = c.timers.retransmit
+  time_wait : tm.time_wait = c.timers.time_wait
+  persist : tm.persist = c.timers.persist
+  idle : tm.idle = c.timers.idle
+  wake : (tm.wake.val = min tm.retransmit.val
+      (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val)))) ∨
+    tm = c.timers
+
 /-- **The FIN bit in `take_text`.** `take_text` reads a segment's FIN only
 to skip joining held text after in-order text that took the whole segment
 below the window's edge (`fin_here`, arrive.rs `take_text`). So for a FIN
@@ -2420,7 +2432,8 @@ at RCV.NXT afterwards (`whole = false`: it did not, or RCV.NXT is at the
 edge, and a segment end at or past the old RCV.NXT and below the edge is
 past the new RCV.NXT: the text was held, or cut at the edge); or it is
 that case: `seg` is taken whole with nothing joined, RCV.NXT moved to the
-segment's end below the edge. -/
+segment's end below the edge, the timers as `text_taken` leaves them
+(`TakenTimers`). -/
 theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg seg0 : arrive.Seg) (bytes : Slice U8) (position : U64)
     (hat : seg0.at = seg.at) (htext : seg0.text = seg.text)
@@ -2453,7 +2466,8 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           recv_buffer := buf', early := c.early, incarnation.recv_cold := c.recv_cold }) ∧
       position.val ≤ c.recv.next.val ∧ nxt'.val = position.val + seg.text.val ∧
       nxt'.val < c.recv.edge.val ∧
-      FinTextReceiveBytes iR iM eR eM lwB lwE c seg bytes position.val nxt'.val buf' := by
+      FinTextReceiveBytes iR iM eR eM lwB lwE c seg bytes position.val nxt'.val buf' ∧
+      TakenTimers c tm := by
   have hroomE : min c.recv.edge.val
       (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
@@ -2584,13 +2598,14 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             incarnation.ack_owed := ao2, changed := true, incarnation.cold_mask := cm1,
             incarnation.timers := tm2,
             incarnation.recv := { c.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c.recv.unacknowledged 1#u8 },
-            recv_buffer := buf', early := early', incarnation.recv_cold := c.recv_cold }) := by
+            recv_buffer := buf', early := early', incarnation.recv_cold := c.recv_cold }) ∧
+        TakenTimers c tm2 := by
     intro f ao1 cm1 nxt' buf' early' hmid_ok s hsat hstext hsf
     let c1 : conn.Conn B E := { c with
       incarnation.ack_owed := ao1, changed := true, incarnation.cold_mask := cm1,
       incarnation.recv.next := nxt', recv_buffer := buf', early := early' }
-    obtain ⟨ao2, tm2, htt, _⟩ := text_taken_total_spec iR iM eR eM c1
-    refine ⟨ao2, tm2, ?_⟩
+    obtain ⟨ao2, tm2, htt, t1, t2, t3, t4, t5, -⟩ := text_taken_total_spec iR iM eR eM c1
+    refine ⟨ao2, tm2, ?_, ⟨t1, t2, t3, t4, t5⟩⟩
     unfold arrive.Conn.take_text
     rw [hsat, hstext, hsf]
     simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
@@ -2633,7 +2648,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       simp only [he0, ↓reduceIte, hto, bind_ok,
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwr, hsl_eq, lift, hnxt1,
         uncurry_apply_pair]
-    obtain ⟨ao2, tm2, hrunS⟩ := hinner seg.flags _ _ _ _ _ (hmid seg.flags) seg rfl rfl rfl
+    obtain ⟨ao2, tm2, hrunS, -⟩ := hinner seg.flags _ _ _ _ _ (hmid seg.flags) seg rfl rfl rfl
     left
     refine ⟨?_, ?_⟩
     · -- Both runs read the same: the branch without held text reads no FIN.
@@ -2696,12 +2711,12 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       simp only [he0, ↓reduceIte, hto, bind_ok,
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
         hnxt1, arrive_has_spec, hjoin]
-    obtain ⟨ao2, tm2, hrunS⟩ := hinner seg.flags _ _ _ _ _ hmid seg rfl rfl rfl
+    obtain ⟨ao2, tm2, hrunS, htm⟩ := hinner seg.flags _ _ _ _ _ hmid seg rfl rfl rfl
     have textEnd : nxt1.val = position.val + seg.text.val := by
       have := congrArg UScalar.val hhere.1
       omega
     right
-    refine ⟨ao2, tm2, nxt1, buf2, ?_, hle, textEnd, hhere.2, ?_⟩
+    refine ⟨ao2, tm2, nxt1, buf2, ?_, hle, textEnd, hhere.2, ?_, htm⟩
     · rw [hrunS]
       have : decide (cnt = offd) = true := decide_eq_true hhere.1
       rw [this]
@@ -2765,7 +2780,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       rw [hb]; simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]; exact hhere
     have hnot0 : ¬ ((((seg0.flags &&& arrive.FIN) != 0#u8) && (cnt = offd)) && (nxt1 < c.recv.edge)) = true := by
       rw [hfin0b]; simp only [Bool.false_and, Bool.false_eq_true, not_false_eq_true]
-    obtain ⟨ao2, tm2, hrunS⟩ := hinner seg.flags _ _ _ _ _ (hmid seg.flags hnot) seg rfl rfl rfl
+    obtain ⟨ao2, tm2, hrunS, -⟩ := hinner seg.flags _ _ _ _ _ (hmid seg.flags hnot) seg rfl rfl rfl
     left
     refine ⟨?_, ?_⟩
     · unfold arrive.Conn.take_text
