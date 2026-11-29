@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralGoReact
 import TcpLayerTopRowSackNative
+import TcpLayerTopRowRecovery
 
 /-! # A congestion record after the same-ACK receive (`TcpLayerTopDataGeneralGoReactCong`)
 
@@ -1152,8 +1153,12 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
     flight row.incarnation.send.una row.incarnation.send.max
   rw [budgetShape] at budgetRun
   have e4 := ok_inj budgetRun
+  replace run := (TcpLayerArrive.sack_entry_refresh iR iM eR eM self4 row.incarnation.send.max).symm.trans run
   obtain ⟨mask, maskRun, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
-    { self4 with incarnation.resend := conn.Resend.First }
+    { self4 with
+      incarnation.resend := conn.Resend.First,
+      incarnation.ecn := TcpLayerArrive.sackEntryEcn self4.incarnation.agreed.ecn
+        self4.incarnation.ecn row.incarnation.send.max }
   rw [maskRun] at run
   obtain rfl := (ok_inj run).symm
   subst e4
@@ -2545,6 +2550,79 @@ theorem same_ack_dup_iff (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     exact same_ack_isDuplicateAck lwB lwE env hm hft hiu hfl hact
       hack hsyn hfin hempty hak hhas (by rw [hseg.window, hlast])
 
+open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopCloseArriveUnaSpec
+  TcpLayerTopCloseArriveCcSpec TcpLayerTopRowRecovery in
+/-- The native duplicate entry and the RFC log's fast retransmit guard agree
+on the processed receive, including the NewReno recovery point check. -/
+theorem duplicate_entry_iff_log (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {sg : arrive.Seg} {ack : U64}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (recovery : RowRecovery c inc) (synSent : c.send.iss.val < c.send.max.val)
+    (segment : SegRel sg x.seg) (processed : x.d.action = .process)
+    (ackFlag : x.seg.header.flags.ack = true) (notSyn : x.seg.header.flags.syn = false)
+    (sameAck : x.seg.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una) :
+    DuplicateAckEntry c sg ack ↔ entersFastRecovery inc.agreed (entries inc.log) x = true := by
+  have establishedRow (acked : c.send.iss.val < c.send.una.val) :
+      established inc.agreed inc.proto = true := by
+    unfold established
+    rw [env.peer_syn, (hm.snd_sync four synSent).2.2.2.1, decide_eq_true acked]
+    rfl
+  have finFlag : ((sg.flags &&& arrive.FIN) != 0#u8) = x.seg.header.flags.fin := by
+    have readFin := TcpLayerArrive.has_fin sg.flags
+    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, ← segment.flags] at readFin
+    exact TcpLayerArrive.ok_inj readFin
+  constructor
+  · rintro ⟨source, heard, window, notFast, count, point⟩
+    simp only [duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq, finFlag,
+      Bool.not_eq_true'] at source
+    obtain ⟨⟨⟨⟨equal, empty⟩, noFin⟩, flight⟩, acked⟩ := source
+    have text : x.seg.data.isEmpty = true := by
+      have len := segment.text
+      rw [empty] at len
+      exact List.isEmpty_iff.mpr (List.eq_nil_of_length_eq_zero len.symm)
+    have nativeWindow : c.last_rx_ack_window = sg.window := window
+    exact TcpLayerTopDataGeneralGo.third_duplicate_enters_fast lwB lwE env hm four
+      (establishedRow acked) flight count processed ackFlag notSyn (Bool.eq_false_iff.mpr noFin)
+      text (sameAck.mpr equal) heard (by rw [segment.window, nativeWindow]) notFast point
+      (recovery.newreno four synSent)
+  · intro enters
+    unfold entersFastRecovery at enters
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at enters
+    obtain ⟨⟨⟨duplicate, count⟩, episode⟩, noEnd⟩ := enters
+    have source := duplicate
+    unfold isDuplicateAck at source
+    simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at source
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, logAcked⟩, _⟩, _⟩, _⟩, noFin⟩, equal⟩, _⟩ := source
+    have acked : c.send.iss.val < c.send.una.val := by
+      change (sndState inc.agreed inc.proto).synAcked = true at logAcked
+      rw [(hm.snd_sync four synSent).2.2.2.1, decide_eq_true_eq] at logAcked
+      exact logAcked
+    change x.seg.header.ack = (sndState inc.agreed inc.proto).una at equal
+    rw [env.snd_una] at equal
+    obtain ⟨empty, _, flight, heard, window⟩ :=
+      (same_ack_dup_iff lwB lwE env hm four segment acked processed ackFlag notSyn noFin equal).mp duplicate
+    obtain ⟨_, _, _, countLarge, countSync, fast, inRecoveryEpisode, _⟩ :=
+      hm.cong_sync four (establishedRow acked)
+    have nativeCount : c.congestion.duplicate_acks.val = 2 := by
+      by_cases below : c.congestion.duplicate_acks.val < 3
+      · exact (countSync below).trans count
+      · have many := countLarge.mp (by omega)
+        omega
+    have notFast : c.congestion.recovery ≠ .Fast := by
+      intro entered
+      have openEpisode := (fast.mp entered).elim inRecoveryEpisode id
+      rw [episode] at openEpisode
+      cases openEpisode
+    have point := recovery.newrenoNone four synSent noEnd
+    refine ⟨?_, heard, window, notFast, nativeCount, ?_⟩
+    · simp only [duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq, finFlag,
+        Bool.not_eq_true']
+      exact ⟨⟨⟨⟨sameAck.mp equal, empty⟩, Bool.eq_false_iff.mp noFin⟩, flight⟩, acked⟩
+    · change c.congestion.recover.val < c.send.una.val - 1
+      omega
 
 open TcpLayerTopCloseArriveUnaSpec in
 open TcpLayerTopDataGeneralGoReact (ReactionStep lossSuffix) in
