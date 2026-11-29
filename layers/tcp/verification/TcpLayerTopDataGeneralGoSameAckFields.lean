@@ -868,10 +868,6 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       intro hf
       simp only [hf, Bool.false_eq_true, ↓reduceIte] at h2
       exact (ok_inj h2).symm
-    obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-    simp only [uncurry_apply_pair] at hgo
-    obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-    rw [TcpLayerArrive.conn_congestion_self] at hgo
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
     have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
       rw [huna]

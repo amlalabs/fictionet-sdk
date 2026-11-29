@@ -720,10 +720,6 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         fun hc => absurd hc hnc, fun _ => ⟨rfl, rfl⟩, fun hc => absurd hc hnc⟩
   obtain ⟨f1, f2, f3, f4, f5, f6, _, f8, f9, f10, f11, f12, f14, f15, f16⟩ := hself2
   -- `advance_una_inner`
-  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
       true := by

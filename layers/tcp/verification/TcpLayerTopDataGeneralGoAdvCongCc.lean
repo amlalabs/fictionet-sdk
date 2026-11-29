@@ -720,7 +720,7 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false = ok afterEntry ∧
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false true = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       c2.cc = afterEntry.cc ∧
@@ -789,10 +789,6 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
   simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h2
   have hs2 := ok_inj h2
   subst hs2
-  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self1.incarnation.send.una < ack) && (ack <= self1.incarnation.send.max)) = true := by
     rw [show self1.incarnation.send.una = c.send.una from s1Una,
@@ -824,9 +820,10 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_full_keeps _ _ _ _ _ _ _ _ false
       h3).2.2.2.2.2.2.2.trans s1Settings
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
+  rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
   have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
       (entered = self3 ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false = ok entered ∧
+        (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false true = ok entered ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             self3 self3.sacked entered.congestion)) ∧
       (entered.cc.cubic.epoch_active = true →
@@ -834,7 +831,7 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     have keep (same : entered = self3) :
         entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
         (entered = self3 ∨
-          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false = ok entered ∧
+          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false true = ok entered ∧
             TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
               self3 self3.sacked entered.congestion)) ∧
         (entered.cc.cubic.epoch_active = true →
@@ -933,7 +930,7 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false = ok afterEntry ∧
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false true = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       c2.cc = afterEntry.cc ∧
@@ -1292,10 +1289,6 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
     exact hg
   have hs2eq : self1 = self2 := ((TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2).1 hg1).symm
   subst hs2eq
-  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self1.incarnation.send.una < ack) && (ack <= self1.incarnation.send.max)) =
       true := by
@@ -1310,6 +1303,7 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
   have entryMss : self3.congestion.mss.val ≤ 65535 := by
     rw [hc3]; exact hmss
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
+  rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
   have entry : entered = self3 ∨
       TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
         self3 self3.sacked entered.congestion := by
@@ -1473,7 +1467,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry true = ok afterEntry ∧
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry true true = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
@@ -1533,10 +1527,6 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨frame2, round2, cold2, send2, settings2, state2, -, -, -⟩ :=
     handle_ece_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h2
       (by exact (show CongestionWf self1.congestion self1.cc.cubic by rw [s1Cong, s1Cc]; exact hwfc))
-  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
       true := by
@@ -1564,16 +1554,17 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_full_keeps _ _ _ _ _ _ _ _ true
       h3).2.2.2.2.2.2.2.trans (settings2.trans s1Settings)
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
+  rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
   have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
       (entered = self3 ∨
-      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 true = ok entered ∧
+      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 true true = ok entered ∧
         TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
           self3 self3.sacked entered.congestion)) ∧
       (entered.cc.cubic.epoch_active = true →
         entered = self3 ∨ (self3.settings.algorithm = .Reno ∧ entered.cc.cubic = self3.cc.cubic)) := by
     have keep (same : entered = self3) : entered.state = self3.state ∧
         entered.send = self3.send ∧ entered.sacked = self3.sacked ∧ (entered = self3 ∨
-          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 true = ok entered ∧
+          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 true true = ok entered ∧
             TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
               self3 self3.sacked entered.congestion)) ∧
         (entered.cc.cubic.epoch_active = true →
@@ -1679,7 +1670,7 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry true = ok afterEntry ∧
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry true true = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
