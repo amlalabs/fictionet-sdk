@@ -311,8 +311,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
           exact hh
         obtain ⟨-, hk1, hk2⟩ := hkeep hnot
         refine ⟨hk1.trans hwl1, by rw [hk2, hwl2, hiss'], fun ps' hps' => ?_⟩
-        rw [hpsEq] at hps'
-        cases hps'
+        obtain rfl := Option.some.inj hps'
         exact hl
   obtain ⟨wl1₀, wl2₀, wnd₀, hw0⟩ : ∃ a b d, (sndState inc.agreed inc.proto).wnd = some (a, b, d) := by
     cases h : (sndState inc.agreed inc.proto).wnd with

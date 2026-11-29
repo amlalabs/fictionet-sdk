@@ -2023,7 +2023,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         live.2.2 four notTimeWait issued zero)
     · have unsent : row.send.max.val = row.send.iss.val := by omega
       have initial := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil inc.agreed inc.proto
-        (live.2.2.unsent_syn_no_syns four unsent)
+        (live.2.2.unsent_syn_no_syns four unsent).1
       unfold TcpProtoSpec.peerAckWindow at zero
       rw [initial] at zero
       simp [TcpProtoSpec.SndState.init] at zero
