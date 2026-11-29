@@ -182,8 +182,8 @@ theorem crossing_rowMatchesInc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   · refine hrest f ?_
     rw [crossingNeeds, List.mem_filter]
     refine ⟨Fld.mem_all f, ?_⟩
-    simp only [Bool.and_eq_true, decide_eq_true_eq, cubic, true_and]
-    rwa [hst, hst'] at hf
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨cubic, by rwa [hst, hst'] at hf⟩
 
 end
 
