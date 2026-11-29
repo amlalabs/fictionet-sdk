@@ -1945,6 +1945,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
             conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos,
             conn.Conn.hop_limit, TcpLayerTopTimersTickRow.seq_FAR_nat]
         cong_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        cubic_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ecn_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         owed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         receive_mss_ok := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -2957,6 +2958,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             TcpLayerTopTimersTickRow.seq_FAR_nat]
         cong_sync := fun _ hest => by
           rw [hinc_proto] at hest; simp [established, sndState, withPrefix, withPrefixAux, SndState.init] at hest
+        cubic_sync := fun _ active => by
+          simp [hr'_cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL] at active
         ecn_sync := fun _ =>
           ⟨(fun h => by rw [hinc_proto] at h; simp [ectEver, txs] at h),
            (fun h => by rw [hinc_proto] at h; simp [ecnMayMark, ourSyns, txs] at h),

@@ -473,6 +473,7 @@ def Fld.offIn : Fld → conn.State → Bool
   | .syn_unacked_no_text, s => match s with | .FinWait1 => false | _ => true
   | .syn_ack_peer_sync, s => match s with | .SynReceived | .FinWait1 => false | _ => true
   | .tw_una_max, s | .tw_retransmit_clear, s => match s with | .TimeWait => false | _ => true
+  | .cubic_sync, s => match s with | .Closed | .Listen => true | _ => false
   | _, _ => false
 
 /-- Field `f` says nothing once our SYN is acknowledged. -/
@@ -532,6 +533,9 @@ theorem Fld.off_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : f.offIn row.state = true) : f.holds lwB lwE l nm row inc := by
   cases f
+  case cubic_sync =>
+    cases state : row.state <;> rw [state] at h <;> simp [Fld.offIn] at h <;>
+      simp [Fld.holds, rowCubicSync, state, HasFourTuple]
   all_goals first
     | exact absurd h Bool.false_ne_true
     | (dsimp only [Fld.holds]

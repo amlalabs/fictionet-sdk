@@ -1498,6 +1498,20 @@ theorem rtoProbeSince_snoc_received_moved (a : Agreed) (tr : List (Entry M)) (x 
 
 end ProbeClock
 
+/-- Entries that carry neither a receive, a congestion update nor a timeout
+leave the CUBIC bounds unchanged. -/
+theorem cubicCaBounds_snoc_quiet {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (noReceive : ∀ x m, e ≠ .received x m) (noCongestion : ∀ t c, e ≠ .congestion t c)
+    (noTimeout : ∀ t, e ≠ .timerExpired t) :
+    cubicCaBounds a (tr ++ [e]) = cubicCaBounds a tr := by
+  unfold cubicCaBounds
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+  cases e <;> first
+    | rfl
+    | exact absurd rfl (noReceive _ _)
+    | exact absurd rfl (noCongestion _ _)
+    | exact absurd rfl (noTimeout _)
+
 /-- An active CUBIC epoch follows the acknowledged data and congestion bounds
 recorded in the log. The carried remainders are smaller than one update. -/
 def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
