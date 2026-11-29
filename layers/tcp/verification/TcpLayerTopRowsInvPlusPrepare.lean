@@ -3110,6 +3110,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed hrd0.shift_off hstate hag
         recv_fin_state :=
           TcpLayerTopRowReads.recvFinState_of_same hrd0.recv_fin_state hstate (congrArg (·.fin) hrecv)
+        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_send hrd0.fin_past_iss hft.mp hsend
         closing_no_text :=
           TcpLayerTopRowReads.closingNoText_of_same hrd0.closing_no_text hstate
             (congrArg (·.una) hsend) (congrArg (·.iss) hsend) (congrArg (·.len) hbuf)
@@ -4739,6 +4740,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (by rw [m_ag]) (by rw [m_cong]) (congrArg (·.prev_loss_end) m_sc) (by rw [m_cong])
           (congrArg (·.next) hmarked_send) (by rw [hproto']) (by rw [hproto']))
         (congrArg (·.fin) m_recv)
+        (fun o => TcpLayerTopRowReads.finPastIss_of_send o (fun f => hmarked_state ▸ f) hmarked_send)
     have hRd_after : RowReads marked inc2 :=
       { ka_off_probes := hRd_pre.ka_off_probes
         tw_probes_zero := hRd_pre.tw_probes_zero
@@ -4794,6 +4796,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         synack_head := hRd_pre.synack_head
         shift_off := hRd_pre.shift_off
         recv_fin_state := hRd_pre.recv_fin_state
+        fin_past_iss := hRd_pre.fin_past_iss
         closing_no_text := hRd_pre.closing_no_text
         synack_ack := hRd_pre.synack_ack
         seat_reads := TcpLayerTopRowReads.seatReads_of_armed hmarked_state
@@ -5543,6 +5546,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             (by rw [g_ag]) (by rw [g_cong]) (congrArg (·.prev_loss_end) g_sc) (by rw [g_cong])
             (congrArg (·.next) g_send) (by rw [hinc'_proto]) (by rw [hinc'_proto]))
           (congrArg (·.fin) g_recv)
+          (fun o => TcpLayerTopRowReads.finPastIss_of_send o (fun f => g_st ▸ f) g_send)
       · -- `RowPathCong row1 inc'`
         have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
           unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
@@ -6271,6 +6275,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero,
             Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩)
         (kept .recvFin (by decide))
+        (fun o => TcpLayerTopRowReads.finPastIss_of_same o (fun f => state ▸ f)
+          (kept .sendFin (by decide)) (kept .sendIss (by decide)))
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -7079,6 +7085,70 @@ private theorem foldl_max_ge_of_mem_local {α : Type} (f : α → Nat) :
       exact hmono ys (max init (f x))
     · exact foldl_max_ge_of_mem_local f ys (max init (f y)) x hmem
 
+/-- A log whose phase is `start` has no SYN of the peer. -/
+theorem peerSyn_none_of_phase_start {a : Agreed} {p : List Event}
+    (h : phase a p = .start) : (peerSyn p).isSome = false := by
+  unfold phase at h
+  by_cases hc : (established a p || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true
+  · rw [if_pos hc] at h; cases h
+  · rw [if_neg hc] at h
+    by_cases hp : (peerSyn p).isSome = true
+    · rw [if_pos hp] at h; cases h
+    · cases hx : (peerSyn p).isSome with
+      | false => rfl
+      | true => exact absurd hx hp
+
+/-- A log whose phase is SYN-RECEIVED has no FIN of ours: with the peer's SYN, our FIN
+would make it synchronized (`phase`). -/
+theorem ourFinSeq_none_of_phase_synReceived {a : Agreed} {p : List Event}
+    (h : phase a p = .synReceived) : ourFinSeq p = none := by
+  unfold phase at h
+  by_cases hc : (established a p || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true
+  · rw [if_pos hc] at h; cases h
+  · rw [if_neg hc] at h
+    by_cases hp : (peerSyn p).isSome = true
+    · simp only [hp, Bool.true_and, Bool.or_eq_true, not_or] at hc
+      cases hf : ourFinSeq p with
+      | none => rfl
+      | some n => rw [hf] at hc; exact absurd rfl hc.2
+    · rw [if_neg hp] at h
+      split at h <;> cases h
+
+/-- A SYN-SENT or SYN-RECEIVED row with nothing sent (SND.MAX = ISS, `seat_syn_iss`'s guard)
+carries no sent FIN: SYN-RECEIVED's log is in phase SYN-RECEIVED, which has no FIN of ours
+(`ourFinSeq_none_of_phase_synReceived`); SYN-SENT with SND.MAX = ISS reads phase `start`
+(`rowPhase`), whose log has no peer SYN and so no FIN of ours (`ourFinSeq_none_of_peerSyn_none`). -/
+theorem fin_unsent_of_seat {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {net : Network} {cfg : LocalConfig}
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (hState : row.state = .SynSent ∨ row.state = .SynReceived)
+    (hMaxIss : row.send.max = row.send.iss)
+    (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe) :
+    ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
+  have four : HasFourTuple row.state := by rcases hState with h | h <;> rw [h] <;> trivial
+  intro at' sent
+  have recorded := (matched.fin_sent_iff four).1 at' sent
+  have hph := matched.phase_eq
+  rcases hState with h | h
+  · have hnlt : ¬ row.send.iss.val < row.send.max.val := by
+      rw [hMaxIss]; exact Nat.lt_irrefl _
+    have hstart : rowPhase row = .start := by
+      simp [rowPhase, h, hnlt]
+    rw [hstart] at hph
+    have fin := TcpProtoSpec.SendStream.ourFinSeq_none_of_peerSyn_none events
+      (peerSyn_none_of_phase_start hph)
+    rw [fin] at recorded
+    cases recorded
+  · have hsr : rowPhase row = .synReceived := by
+      simp [rowPhase, h]
+    rw [hsr] at hph
+    rw [ourFinSeq_none_of_phase_synReceived hph] at recorded
+    cases recorded
+
 /-- `RowRecords` preservation across `seat_syn_iss` (`isn = .Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`). -/
 theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg}
     {eff start : U64}
@@ -7101,7 +7171,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
               (core.num.U64.saturating_add start 1#u64)
               (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
-        else row.incarnation.send_cold }) :
+        else row.incarnation.send_cold })
+    (hFin : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at') :
     RowRecords (runsLaw laws) seatedNow inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := hr0
   have four0 : HasFourTuple row.state := by
@@ -7301,6 +7372,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             rw [hSeatNowEq] at hfw
             change row.state = .FinWait1 at hfw
             rcases hState with h | h <;> rw [h] at hfw <;> cases hfw)
+        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => hFin at' (by rw [hSeatNowEq] at h; exact h))
         closing_no_text := fun hcl => by
           rw [hSeatNowEq] at hcl
           change row.state = .Closing at hcl
@@ -7686,6 +7758,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         rw [hm]
         exact Nat.le_trans hc (hl0 hl))
       (by rw [hrest_eq])
+      (fun o => by rw [hrest_eq]; exact o)
   · have hv : TcpLayerTopRowPath.rowIpVersion restarted = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hrest_eq]
     have ho : TcpLayerTopRowPath.rowOptions restarted = TcpLayerTopRowPath.rowOptions row := by
@@ -8489,6 +8562,12 @@ private theorem offer_tail_single_pass_plus
       rcases hSeats.2.1 with hs | hs <;> rw [hs] <;> trivial
     have hUnaIss : row.send.una = row.send.iss :=
       (inv.syn_una_iss_sync four0).1 hSeats.2.1
+    have hFinUnsent : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        inc0, hlast0, hm0, _⟩ := (nextRows.1.slot_wf i row nextSlot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four0
+      obtain ⟨_, _, _, trace0⟩ :=
+        (nextReads.1 _ hm0.in_names).2.2.2.2.2.2.2.2 inc0 (List.mem_of_getLast? hlast0)
+      exact fin_unsent_of_seat hm0 hSeats.2.1 hSeats.2.2 trace0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
     have invSeated : TcpLayerTopTimersTickSlot.SlotInv laws config key cs (l ++ es) (effNow s now)
         (stepped s now).reports_owed (stepped s now).advice_owed i seatedNow :=
       TcpLayerTopTimersOfferRow.slotInv_seat_syn_iss nextReads inv owes hSeats.2.1 hSeats.2.2
@@ -8564,7 +8643,8 @@ private theorem offer_tail_single_pass_plus
             hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
-        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq)
+        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq
+          hFinUnsent)
         (ReopenKept.of_same (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact rowNowLe))
       exact ⟨0#u8, seatedNow, s.built, none, after, es, hPlanRun, Or.inl rfl,
         fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
@@ -8610,7 +8690,8 @@ private theorem offer_tail_single_pass_plus
             hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
-        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq)
+        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq
+          hFinUnsent)
         (ReopenKept.of_same (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact rowNowLe))
       exact ⟨1#u8, seatedNow, built, some len, after, es, hPlanRun, Or.inr rfl,
         fun h0 => ((by decide : (1#u8 : U8) ≠ 0#u8) h0).elim,

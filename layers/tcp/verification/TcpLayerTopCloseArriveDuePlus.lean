@@ -553,6 +553,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
       recv_fin_state := TcpLayerTopRowReads.recvFinState_of_same old.2.1.recv_fin_state hstate
         (congrArg (·.fin) hrecv)
+      fin_past_iss := TcpLayerTopRowReads.finPastIss_of_send old.2.1.fin_past_iss (fun f => hstate ▸ f) hsend
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_same old.2.1.closing_no_text
         hstate (by rw [hsend]) (by rw [hsend]) (by
           rw [hrow1, hr2]
@@ -898,6 +899,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
         recv_fin_state := TcpLayerTopRowReads.recvFinState_of_same old.2.1.recv_fin_state hstate
           hfin_eq
+        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f) (keptParts .sendFin (by decide)) hiss
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same old.2.1.closing_no_text
           hstate huna hiss (congrArg (·.len) (keptParts .sendBuffer (by decide)))
         synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate

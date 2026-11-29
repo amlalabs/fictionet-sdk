@@ -2416,6 +2416,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           (by rw [hpres.agreed]) (by rw [hpres.agreed])
         recv_fin_state := TcpLayerTopRowReads.recvFinState_of_same reads0.recv_fin_state
           hpres.state (by rw [hpres.recv])
+        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same reads0.fin_past_iss (fun f => hpres.state ▸ f) (by rw [hpres.send]) (by rw [hpres.send])
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
           hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send_buffer])
         synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hpres.state hagreed
@@ -5253,7 +5254,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   intro row_ts
   obtain ⟨r0, rowFacts, emptyEst⟩ := TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff href
   rw [hoa] at rowFacts
-  obtain ⟨heq0, hr'_st, _, _, hr'_op, hr'_now, _, _, _, _, _, _, _, hr'_iss, hr'_una, _, hr'_max, _, _, _,
+  obtain ⟨heq0, hr'_st, _, _, hr'_op, hr'_now, _, _, _, _, _, _, _, hr'_iss, hr'_una, _, hr'_max, _, _, hr'_sfin,
     _, _, _, _, hr'_rnxt, hr'_redg, _, _, _, _, _, _, _, hr'_sl, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hr'_ch, hr'_ecn, _, _, _, _, _, _, _, _, _, hr'_ta, _, _⟩ := rowFacts
   obtain rfl := (Prod.mk.inj (ok_inj heq0)).2
@@ -5373,6 +5374,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       shift_off := TcpLayerTopRowReads.shiftOff_of_synSent hrts_st
       recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state (by rw [hrts_st]; simp)
         (by rw [hrts_st]; simp)
+      fin_past_iss := TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => by change row'.send.fin = conn.Fin.Sent at' at h; rw [hr'_sfin] at h; cases h)
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by rw [hrts_st]; simp)
       fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by rw [hrts_st]; simp)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by

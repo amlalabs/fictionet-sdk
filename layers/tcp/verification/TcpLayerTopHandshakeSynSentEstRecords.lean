@@ -499,6 +499,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
             exact conn.State.noConfusion) (by
             rw [hstA]
             exact conn.State.noConfusion)
+        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same oldReads.fin_past_iss (fun _ => fourC) (by rw [hsendA]) hissA
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rw [hstA]
           exact conn.State.noConfusion)

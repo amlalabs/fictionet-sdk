@@ -1140,7 +1140,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (heff_probes : effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
-    (huna_max : c'.send.una = c'.send.max) :
+    (huna_max : c'.send.una = c'.send.max)
+    (hiss : c'.send.iss = row.send.iss) (hfin : c'.send.fin = row.send.fin) :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hcl]; exact conn.State.noConfusion
@@ -1198,6 +1199,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       shift_off := hshift old.shift_off
       recv_fin_state := recvFinState_of_state (by rw [htw]; exact conn.State.noConfusion)
         (by rw [htw]; exact conn.State.noConfusion)
+      fin_past_iss := finPastIss_of_same old.fin_past_iss (fun _ => h4t) hfin hiss
       closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion)
       fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [htw]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw htw
@@ -1258,14 +1260,15 @@ theorem rowRecords_closing_to_timeWait
     (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
     (hreact : ∀ e ∈ es, Reaction e)
     (hresentEnd : c'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
-    (hrecovery : c'.congestion.recovery ≠ .Timeout) :
+    (hrecovery : c'.congestion.recovery ≠ .Timeout)
+    (hfin : c'.send.fin = row.send.fin) :
     RowRecords lwE c' inc' :=
   ⟨rowRecovery_closing_to_timeWait old.1 hcl htw hiss hsmax huna_max' hadv hflight
       hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact
       hresentEnd hrecovery,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
-      (huna_max'.trans hsmax.symm),
+      (huna_max'.trans hsmax.symm) hiss hfin,
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
       (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩

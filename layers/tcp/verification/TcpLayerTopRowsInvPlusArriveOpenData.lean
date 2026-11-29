@@ -799,6 +799,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
       shift_off := shiftOff_of_agreed old.shift_off rfl rfl
       recv_fin_state := recvFinState_of_same old.recv_fin_state rfl rfl
+      fin_past_iss := old.fin_past_iss
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hack_mono rfl

@@ -1658,6 +1658,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
      synack_head := h.2.1.synack_head
      shift_off := h.2.1.shift_off
      recv_fin_state := h.2.1.recv_fin_state
+     fin_past_iss := h.2.1.fin_past_iss
      closing_no_text := h.2.1.closing_no_text
      synack_ack := h.2.1.synack_ack
      seat_reads := h.2.1.seat_reads

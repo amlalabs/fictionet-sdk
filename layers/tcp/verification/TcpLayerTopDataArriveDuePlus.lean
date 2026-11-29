@@ -349,6 +349,7 @@ private theorem rowRecords_open_calm_tick
           synack_head := synackHead_of_log old.2.1.synack_head stEq rfl rfl
           shift_off := shiftOff_of_agreed old.2.1.shift_off stEq agEq
           recv_fin_state := recvFinState_of_same old.2.1.recv_fin_state stEq rfinEq
+          fin_past_iss := finPastIss_of_send old.2.1.fin_past_iss (fun f => stEq ▸ f) sendEq
           closing_no_text := closingNoText_of_openData (stEq ▸ openRow)
           syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr
           syn_recv_lost := synRecvLost_of_not_synRecv hnotSr
@@ -658,6 +659,7 @@ private theorem rowRecords_open_rto_backoff
       shift_off := shiftOff_of_agreed old.2.1.shift_off hstate hag
       recv_fin_state := recvFinState_of_same old.2.1.recv_fin_state hstate
         (keptParts .recvFin (by decide))
+      fin_past_iss := finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f) (keptParts .sendFin (by decide)) hiss
       closing_no_text := closingNoText_of_openData hopen1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
       fin_ack_owed := hfinAck
@@ -862,6 +864,7 @@ private theorem rowRecords_open_ecn_release
         shift_off := shiftOff_of_agreed old.2.1.shift_off hst1 hag1
         recv_fin_state := recvFinState_of_same old.2.1.recv_fin_state hst1
           (by rw [hrow1, hr2eq]; exact rfinEq)
+        fin_past_iss := finPastIss_of_send old.2.1.fin_past_iss (fun f => hst1 ▸ f) hsend1
         closing_no_text := closingNoText_of_openData (hst1 ▸ openRow)
         syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
         syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
@@ -1512,6 +1515,7 @@ private theorem rowRecords_open_deferred_backoff
       synack_head := synackHead_of_log old.2.1.synack_head hst1 hagreed hproto
       shift_off := shiftOff_of_agreed old.2.1.shift_off hst1 hwf.agreed
       recv_fin_state := recvFinState_of_same old.2.1.recv_fin_state hst1 (by rw [hwf.recv])
+      fin_past_iss := finPastIss_of_send old.2.1.fin_past_iss (fun f => hst1 ▸ f) hwf.send
       closing_no_text := closingNoText_of_openData hopen1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
       fin_ack_owed := hfinAck

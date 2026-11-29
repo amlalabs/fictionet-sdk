@@ -222,6 +222,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           exact rd.shift_off four notSS0 off
         recv_fin_state := ⟨finTaken, fun e' => absurd e' (by
           rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)⟩
+        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_send rd.fin_past_iss (fun _ => four) send
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
         fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by

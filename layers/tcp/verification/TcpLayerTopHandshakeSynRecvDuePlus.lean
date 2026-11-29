@@ -811,6 +811,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
         recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state
           (by rw [hstSr]; exact conn.State.noConfusion) (by rw [hstSr]; exact conn.State.noConfusion)
+        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f) (keptParts .sendFin (by decide)) hiss
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
           (by rw [hstSr]; exact conn.State.noConfusion)
         synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
@@ -1333,6 +1334,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1
         (by rw [hstSr]; exact conn.State.noConfusion))
       (congrArg (·.fin) hrecv)
+      (fun o => TcpLayerTopRowReads.finPastIss_of_send o (fun f => hstate ▸ f) hsend)
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)

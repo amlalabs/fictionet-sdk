@@ -105,7 +105,8 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
           old.1.resent_sync.not_timeout four idle⟩
       sack_nil := by
         rw [hag, hdrop]
-        exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax]) }
+        exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax])
+      fin_past_iss := old.2.1.fin_past_iss four }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
@@ -335,6 +336,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         sendCold.prev_loss (by rw [send]) (by rw [send]) (by rw [send])
         (by unfold ourSyns; rw [htx]) hrx)
       recvFin
+      (fun old => TcpLayerTopRowReads.finPastIss_of_send old (fun four => state ▸ four) send)
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board agreed log

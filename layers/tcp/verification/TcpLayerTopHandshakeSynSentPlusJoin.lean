@@ -1114,6 +1114,13 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
     have four : HasFourTuple row.state := by rw [state]; trivial
     have hUnaIss : row.send.una = row.send.iss :=
       (rows.syn_una_iss_sync at_ row slot four).1 (Or.inl state)
+    have hFinUnsent : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        inc0, hlast0, hm0, _⟩ := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+      obtain ⟨_, _, _, trace0⟩ :=
+        (reads.1 _ hm0.in_names).2.2.2.2.2.2.2.2 inc0 (List.mem_of_getLast? hlast0)
+      exact TcpLayerTopRowsInvPlusPrepare.fin_unsent_of_seat hm0 (Or.inl state) maxIss
+        trace0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
     have hUrg : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val :=
       send_buf_len_le_u64_sub_limit (rows.slot_wf at_ row slot).2.1
     have hRedVal : row.ecn.reduced_until.val < seq.CYCLE.val := hRed hisn
@@ -1137,7 +1144,7 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
             (row' := rowSeat) rfl]
           exact last.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr0 =>
             TcpLayerTopRowsInvPlusPrepare.seat_syn_iss_rowRecords (eff := row.now) (start := start)
-              hr0 (Or.inl state) maxIss hUnaIss (noHandoff hisn) (Nat.le_refl _) rfl))
+              hr0 (Or.inl state) maxIss hUnaIss (noHandoff hisn) (Nat.le_refl _) rfl hFinUnsent))
     have scEq : rowSeat.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
         rowSeat.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at ∧
         rowSeat.send_cold.path_mss = row.send_cold.path_mss ∧
@@ -3164,6 +3171,7 @@ private theorem crossing_row_reads_unsent {B E : Type}
           change after.incarnation.state ≠ conn.State.FinWait1
           rw [st]
           exact conn.State.noConfusion)
+      fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]
