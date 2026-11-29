@@ -52,7 +52,7 @@ private theorem reactionEnd_append_of_lt {tr : List (Entry Message)} {head : Ent
     simp only [List.cons_append, List.takeWhile]
     cases ha : a.isReaction <;> simp [ha, ih]
 
-private theorem reactionEnd_at_head_of_all_react {tr : List (Entry Message)} {head : Entry Message}
+theorem reactionEnd_at_head_of_all_react {tr : List (Entry Message)} {head : Entry Message}
     {rs : List (Entry Message)} (hreact : ∀ e ∈ rs, e.isReaction = true) :
     reactionEnd (tr ++ head :: rs) tr.length = tr.length + 1 + rs.length := by
   have htw : rs.takeWhile Entry.isReaction = rs := by

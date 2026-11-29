@@ -1902,7 +1902,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
         (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) hiu hgo hlift hadv
         hrange.2 hF env.cold hsum hquiet
       by_cases hp : ack.val ≤ c.congestion.recover.val
-      · have pa : PartialAck c c' := PartialAck.view_right (part hp) htk.congestion htk.send_cold
+      · have pa := PartialAck.view_right (part hp) htk.congestion htk.send_cold
         have k := pa.2.2.2.2.2.2.1
         refine adv_cong_sync_partial hmatch0 hft hestL rfl hack hnew hF pa
           (by rw [htk.send_cold]; exact round hp) (by rw [hua]; exact hadv)
@@ -2293,7 +2293,7 @@ theorem peerFin_est_bare_adv_reno_reaction_ok {M Bf Rn Rw Ow : Type}
   obtain ⟨_, hrtt⟩ := open_rtt_inputs (config := config) (key := key)
     hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
   have hrb := open_go_records_bundle (now := c.now) (bts := bts) (arv := arv) (m := m) (sg := sg)
-    hrel hR hRows hslot hopen hcs_nm hmatch0 hrec hnet hsyn
+    hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
   exact TcpLayerTopDataGeneralGoAdvCong.adv_reaction_ok_open
     (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hopen_ack
     (hrb.smss_cap hestL hrr (arv.ce && ecnOn c) (sampOf c sg.stamps ack tv)
