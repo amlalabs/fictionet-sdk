@@ -167,7 +167,7 @@ def Fld.rowReads : Fld → List Part
   | .fin_called_iff | .fin_in_closing | .fin_sent_iff => [.state, .sendFin]
   | .snd_sync =>
     [.state, .sendIss, .sendMax, .sendUna, .sendMaxWindow, .sendWl, .sendWindow, .recvIrs]
-  | .unsent_syn_no_syns => [.state, .sendMax, .sendIss, .sendMaxWindow]
+  | .unsent_syn_no_syns => [.state, .sendMax, .sendIss, .sendMaxWindow, .sendWl, .recvIrs]
   | .rcv_sync => [.state, .recvNext, .recvFin, .recvEdge, .recvEarly, .recvColdFin]
   | .rx_ack_window_sync => [.state, .rxAckWindow]
   | .rx_urgent_sync | .rx_urgent_floor =>
@@ -299,8 +299,10 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     have e2 : row'.send.iss = row.send.iss := hs .sendIss (by decide)
     have e3 : row'.send.max = row.send.max := hs .sendMax (by decide)
     have e5 : row'.send.max_window = row.send.max_window := hs .sendMaxWindow (by decide)
+    have e6 : row'.send.wl1 = row.send.wl1 ∧ row'.send.wl2 = row.send.wl2 := hs .sendWl (by decide)
+    have e8 : row'.recv.irs = row.recv.irs := hs .recvIrs (by decide)
     dsimp only [Fld.holds] at h ⊢
-    rw [e1, e2, e3, e5]
+    rw [e1, e2, e3, e5, e6.1, e6.2, e8]
     exact h
   case repair_sack_sync =>
     have state : row'.state = row.state := hs .state (by decide)

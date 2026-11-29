@@ -1484,6 +1484,11 @@ theorem selected_crossing_row_reads {B E : Type}
       intro he
       have hv := congrArg UScalar.val he
       omega)
+  case isn_due_passive =>
+    exact TcpLayerTopRowReads.isnDuePassive_of_sent (by
+      intro he
+      have hv := congrArg UScalar.val he
+      omega)
   case syn_recv_fresh =>
     exact TcpLayerTopRowReads.synRecvFresh_of_cong
       { mss_eq := opened.1

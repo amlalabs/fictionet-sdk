@@ -1399,6 +1399,14 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     simp only [UInt32.toNat_add, UInt32.toNat_ofNat]
     change (4294967296 + seg.seq.val + 1) % 2 ^ 32 = (seg.seq.val % 2 ^ 32 + 1 % 2 ^ 32) % 2 ^ 32
     omega
+  have hirs_seq : y_syn.seg.header.seq = UInt32.ofNat c'.recv.irs.val := by
+    show y_syn.seg.header.seq = UInt32.ofNat c'.incarnation.recv.irs.val
+    rw [hrf.recv_irs, hy_seg, hseq_eq]
+    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    apply UInt32.toNat_inj.mp
+    rw [hcyc]
+    simp only [UInt32.toNat_ofNat']
+    omega
   refine
     { in_names := by rw [hid_eq]; exact hnm_in'
       ack_timer_unacked := fun _ _ active => by
@@ -1493,7 +1501,21 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       snd_sync := fun _ hlt => by rw [hrf.send_iss, hrf.send_max] at hlt; omega
       unsent_syn_no_syns := fun _ _ => by
         rw [hproto_eq, hps_new]
-        refine ⟨hos_new, ?_⟩
+        refine ⟨hos_new, ?_, ?_⟩
+        swap
+        · -- the reopen takes the peer SYN passively: WL1 = IRS, WL2 = ISS = CYCLE (ISS not
+          -- seated yet), the SYN's sequence number is IRS
+          intro p hp _
+          obtain rfl := Option.some.inj hp
+          refine ⟨?_, ?_, hirs_seq⟩
+          · apply UScalar.eq_of_val_eq
+            show c'.incarnation.send.wl1.val = c'.incarnation.recv.irs.val
+            rw [hrf.send_wl1, hrf.recv_irs]
+          · show UInt32.ofNat c'.incarnation.send.wl2.val =
+              initialWl2 y_syn (UInt32.ofNat c'.incarnation.send.iss.val)
+            unfold initialWl2
+            rw [hy_passive, hrf.send_wl2, hrf.send_iss]
+            rfl
         show c'.send.max_window.val = peerWindow y_syn.seg 0
         have hsyn_y : y_syn.seg.isSyn = true := by
           have h := hy_initial

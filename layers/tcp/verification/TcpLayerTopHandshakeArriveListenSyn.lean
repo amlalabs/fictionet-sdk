@@ -1162,6 +1162,14 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     change (4294967296 + decoded.fields.sequence.val + 1) % 4294967296 =
       (decoded.fields.sequence.val + 1 % 4294967296) % 4294967296
     omega
+  have hirs_u32 : rx.seg.header.seq = UInt32.ofNat row'.recv.irs.val := by
+    dsimp only [rx, Rx.seg]
+    rw [h1_irs, harr_arr.1, hseg_hdr, hsg_seq]
+    apply UInt32.toNat.inj
+    have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+    have hsq_lt : decoded.fields.sequence.val < 4294967296 := decoded.fields.sequence.hBounds
+    simp only [UInt32.toNat_ofNat', hcyc]
+    omega
   have hws_iff : decoded.options.window_scale.isSome = true ↔ !seg.wsValues.isEmpty = true := by
     cases hwo : decoded.options.window_scale with
     | none =>
@@ -1326,13 +1334,21 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
           decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff hacc
         rw [hps]
-        refine ⟨by rw [hproto']; rfl, ?_⟩
-        show row'.send.max_window.val = peerWindow rx.seg 0
-        rw [hsend_sync.1, hsg_window]
-        unfold peerWindow
-        simp only [hsyn_rx, ↓reduceIte]
-        rw [hrx_seg, hseg_hdr]
-        exact (UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.window.hBounds)).symm
+        refine ⟨by rw [hproto']; rfl, ?_, ?_⟩
+        · show row'.send.max_window.val = peerWindow rx.seg 0
+          rw [hsend_sync.1, hsg_window]
+          unfold peerWindow
+          simp only [hsyn_rx, ↓reduceIte]
+          rw [hrx_seg, hseg_hdr]
+          exact (UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.window.hBounds)).symm
+        · -- a passive open: WL1 = IRS, WL2 = ISS (`accept_syn_send_sync`), the SYN's
+          -- sequence number is IRS
+          intro p hp _
+          obtain rfl := Option.some.inj hp
+          refine ⟨hsend_sync.2.1, ?_, hirs_u32⟩
+          rw [hsend_sync.2.2]
+          unfold initialWl2
+          rfl
       rcv_sync := fun _ _ => by
         refine ⟨{ next := rx.seg.header.seq + 1, queued := [], fin := none, finDone := false },
           ?_, hrnxt_u32.symm, h1_rfin.symm, (fun _ => (keptPeerFin_fresh row' marker).symm),

@@ -2142,7 +2142,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     exact backed
   have countValue : final.recv.unacknowledged.val = min (c.recv.unacknowledged.val + 1) U8.max := by
     rw [counted]
-    exact TcpLayerTopDataGeneralGo.unack_saturating_succ _
+    exact TcpLayerTopDataGeneralGo.sat_add_u8_val _ _
   have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro impossible; cases impossible
   have allowance := TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react
     (l' := l') (nm' := slotRecordId at_ final) (c' := final) (inc' := inc') rowMatch connected notSynSent

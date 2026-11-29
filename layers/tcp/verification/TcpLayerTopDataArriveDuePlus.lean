@@ -353,6 +353,8 @@ private theorem rowRecords_open_calm_tick
           (tickAck_mono r2owedEq hack_s (by rw [hrow1])) hunaEq
       case seat_reads =>
         exact seatReads_of_state ⟨hnotSs, hnotSr⟩
+      case isn_due_passive =>
+        exact isnDuePassive_of_state hnotSr
       case syn_recv_fresh =>
         exact synRecvFresh_of_not_synRecv hnotSr
     · exact old.2.2.1.of_same (RowPathCong.same_state stEq) enEq pmEq cmEq
@@ -638,6 +640,8 @@ private theorem rowRecords_open_rto_backoff
         (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss howed_mono huna
     case seat_reads =>
       exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
+    case isn_due_passive =>
+      exact isnDuePassive_of_state hnotSr1
     case syn_recv_fresh =>
       exact synRecvFresh_of_not_synRecv hnotSr1
     case rto_armed =>
@@ -861,6 +865,8 @@ private theorem rowRecords_open_ecn_release
           (tickAck_mono (by rw [hr2eq]; exact rowedEq) hack_s (by rw [hrow1])) huna1
       case seat_reads =>
         exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
+      case isn_due_passive =>
+        exact isnDuePassive_of_state hnotSr1
       case syn_recv_fresh =>
         exact synRecvFresh_of_not_synRecv hnotSr1
       case rto_armed =>

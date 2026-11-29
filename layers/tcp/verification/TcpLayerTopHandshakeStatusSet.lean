@@ -2310,7 +2310,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         snd_sync := fun hft hlt => by
           rw [hinc'_proto, hpres.send, hst_eq, hpres.recv]; exact hrm.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
         unsent_syn_no_syns := fun hft heq => by
-          rw [hinc'_proto, hpres.send]; exact hrm.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
+          rw [hinc'_proto, hpres.send, hpres.recv]
+          exact hrm.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
         rcv_sync := fun hft hns => by
           rw [hinc'_proto]
           simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using
@@ -3447,7 +3448,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         snd_sync := fun hft hlt => by
           rw [hpres.send, hst_eq, hpres.recv]; exact hm0.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
         unsent_syn_no_syns := fun hft heq => by
-          rw [hpres.send]; exact hm0.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
+          rw [hpres.send, hpres.recv]; exact hm0.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
         rcv_sync := fun hft hns => by
           simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using
             hm0.rcv_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
