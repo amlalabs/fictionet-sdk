@@ -908,7 +908,7 @@ theorem peerFin_est_kept_adv_procRowOk
     TcpLayerTopDataProcBurst.optCwnd false x.t ++ []
   let r_evs := procEv (slotRecordId at_ c) inc.pair x m :: rest
   have hes_split : es = TcpLayerTopDataProcBurst.optEntry optRtt (Entry.rtt x.t) ++ es2 := by
-    simp [es, es2, burstEs, TcpLayerTopDataProcBurst.optEntry, List.append_assoc]
+    simp [es, es2, burstEs, TcpLayerTopDataProcBurst.optEntry]
   have hes2_eq : es2 = burstEs x.t none none (some cv) false ++ [] := by
     simp [es2, burstEs, TcpLayerTopDataProcBurst.optEntry]
   have hes2_react : ∀ e ∈ es2, ReactEntry e := by
@@ -1210,7 +1210,7 @@ theorem peerFin_est_kept_adv_procRowOk
       · exact hnf hq.1
       · exact hno_ent ⟨h2, hq⟩
     rw [hes_c]
-    by_cases hE : c.agreed.ecn = .On ∧ arv.segment.header.flags.ece = true
+    by_cases hE : c.agreed.ecn = .On ∧ x.seg.header.flags.ece = true
     · exact TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_of_ack_view_ece (bufLaw laws)
         (runsLaw laws) (x := x) (m := m) env hmatch0 hseg hack hgo hft
         (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) tailSend tailCong
@@ -1225,7 +1225,7 @@ theorem peerFin_est_kept_adv_procRowOk
       cases hk : c.agreed.ecn
       · exact Or.inl rfl
       · right
-        cases h2 : arv.segment.header.flags.ece
+        cases h2 : x.seg.header.flags.ece
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
   have hmatch' := peerFin_rowMatchesInc (r := r_evs) hrel hR hRows hslot hopen hcs_nm hmatch0 env
