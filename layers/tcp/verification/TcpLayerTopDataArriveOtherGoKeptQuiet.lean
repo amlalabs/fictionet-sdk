@@ -667,6 +667,12 @@ theorem peerFin_est_kept_quiet_procRowOk
         rw [tecn]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
       (fun _ => hrt_k))
+    (TcpLayerTopCloseArrivePeerFinResidual.peerFin_retransmit_armed hRows hDue hslot hopen hcs_nm
+      hmatch0 env hgo htk (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le howes'
+      (fun _ => by
+        rw [tecn]
+        exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
+      (fun _ => hrt_k))
 
 /-- **The `KeptJoinQuietSlice` arm of `other_go`** (arms B2b and B2c): the
 `ProcOut` of the receive, from `kept_quiet_adv_reaction_ok`,
