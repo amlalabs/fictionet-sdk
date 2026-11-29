@@ -1845,6 +1845,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         have hlt := (h.unacked_rto_armed inc t0 (hback inc active) hout).1
         have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
         omega
+      unacked_retransmit_armed := fun _ _ hlt => (Nat.lt_irrefl start.val hlt).elim
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ => rd
@@ -2042,6 +2043,15 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         have live := hback inc ha
         have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
         exact ⟨outstanding, retransmitProgress live outstanding⟩
+      unacked_retransmit_armed := fun inc ha hlt => by
+        rcases h.unacked_retransmit_armed inc (hback inc ha) hlt with a | b | ⟨cf, _⟩ | d
+        · exact Or.inl a
+        · exact Or.inr (Or.inl b)
+        · rcases retransmitProgress (hback inc ha) hlt with r | r | r
+          · exact Or.inr (Or.inr (Or.inl ⟨cf, r⟩))
+          · exact Or.inl r
+          · exact Or.inr (Or.inl r)
+        · exact Or.inr (Or.inr (Or.inr d))
       zwp_armed := fun inc _ ha _ buffered =>
         ⟨fun same => (persistProgress same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
          fun outstanding => retransmitProgress (hback inc ha) (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
@@ -2238,6 +2248,15 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
         · rw [hnoAck] at ack; cases ack
         · exact Or.inr (Or.inr timer)
       unacked_rto_armed := fun inc t0 ha _ => ⟨unaLtMax, retransmitProgress (hback inc ha)⟩
+      unacked_retransmit_armed := fun inc ha hlt => by
+        rcases h.unacked_retransmit_armed inc (hback inc ha) hlt with a | b | ⟨cf, _⟩ | d
+        · exact Or.inl a
+        · exact Or.inr (Or.inl b)
+        · rcases retransmitProgress (hback inc ha) with r | r | r
+          · exact Or.inr (Or.inr (Or.inl ⟨cf, r⟩))
+          · exact Or.inl r
+          · exact Or.inr (Or.inl r)
+        · exact Or.inr (Or.inr (Or.inr d))
       zwp_armed := fun inc _ ha _ buffered => by
         exact ⟨fun _ => (retransmitProgress (hback inc ha)).imp id
             (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),

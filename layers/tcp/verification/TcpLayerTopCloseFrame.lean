@@ -566,6 +566,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         active_open_syn_due := ?_
         ack_deadline_armed := ?_
         unacked_rto_armed := ?_
+        unacked_retransmit_armed := ?_
         zwp_armed := ?_
         fin_queued_ready := fun i r' inc ha h1 h2 h3 => by
           obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
@@ -596,6 +597,12 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       · exact Or.inl h2
       · exact Or.inr (Or.inl h2)
       · exact Or.inr (Or.inr (h2.clock_mono hcl))
+    · intro i r' inc ha hlt
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
+      rcases hdue.unacked_retransmit_armed i r inc ha0 hlt with h2 | h2 | h2
+      · exact Or.inl h2
+      · exact Or.inr (Or.inl (h2.clock_mono hcl))
+      · exact Or.inr (Or.inr h2)
     · intro i r' inc b ha hpw hbuf
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ha0 hpw hbuf

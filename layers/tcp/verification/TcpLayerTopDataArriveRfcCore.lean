@@ -2643,7 +2643,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     · exact Or.inl (howes_mono ho)
     · exact Or.inr (by rw [hdef']; exact hd)
   have hDue' : DueInv mem laws s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
@@ -2718,6 +2718,19 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
         · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
+    · intro i r0 inc0 hact_i hlt
+      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+      · subst i; subst r0; subst inc0
+        have hlt0 : row.send.una.val < row.send.max.val := by rw [← hsend]; exact hlt
+        rcases hDue.unacked_retransmit_armed at_ row inc hact0_at hlt0 with hrt | hsat | ⟨hf, hrd⟩ | hl
+        · exact Or.inl (by rw [htimers]; exact hrt)
+        · exact Or.inr (Or.inl (hsat.of_frame
+            (Nat.le_of_eq (congrArg (fun r => r.rto.val) hrtt.symm))
+            (fun h => hecn_hold.trans h) (by rw [hs'_clk]; omega)))
+        · exact Or.inr (Or.inr (Or.inl ⟨by rw [hsend]; exact hf, hrow_rd_mono hrd⟩))
+        · exact Or.inr (Or.inr (Or.inr (by rw [hstate]; exact hl)))
+      · exact (hDue.unacked_retransmit_armed i r0 inc0 hact0 hlt).imp_right
+          (fun h => h.imp_left (fun hsat => hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 b0 hact_i hpw hbuf
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0

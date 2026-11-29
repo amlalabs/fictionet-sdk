@@ -199,6 +199,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (hRel : TcpTopRel mem laws config key s l h)
     (hRows : RowsInv mem laws config key s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -273,7 +274,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have hmatch' := finalRow_rowMatchesInc (l := l) (nm := slotRecordId at_ row) (m := segIn.ip) L hm RF
     ha_mss ha_r ha_s ha_ts ha_paws hest hpass rfl env.ts_now env.ts_some env.ts_sync rfl rfl hseq hrst
     env.recv_win env.send_span rfl hmay hquiet (fun hT => hfresh hT.2.1 hT.1)
-  exact TcpLayerTopHandshakeSynRecvCrossingRow.finalRow_procRowOk hRows hNB
+  exact TcpLayerTopHandshakeSynRecvCrossingRow.finalRow_procRowOk hRows hNB hDue
     (hRel.clock_inv.row_ecn_hold_clock at_ row hslot) hslot hcs_nm hm RF hcold hch
     (by show s.clock.val ≤ s2.clock.val; rw [F.clock2, F.eff_eq]; omega) hpass hmatch'
 

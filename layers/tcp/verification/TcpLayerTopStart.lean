@@ -752,6 +752,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 unacked_rto_armed := fun i row _ _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                unacked_retransmit_armed := fun i row _ hact =>
+                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 zwp_armed := fun i row _ _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 fin_queued_progress := fun i row _ hact =>

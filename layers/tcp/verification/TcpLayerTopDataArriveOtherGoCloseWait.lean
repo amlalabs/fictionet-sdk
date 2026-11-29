@@ -179,6 +179,15 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         (TcpLayerTopCloseArriveClosingGoRest.close_go_old_rto hR hRows hDue hslot hcs_nm hmatch0
           env hst3)
         (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) o_rhi hs_le hnow' hlt
+  have hretx : c'.send.una.val < c'.send.max.val →
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen :=
+    fun hlt =>
+      TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_retransmit_armed (bufLaw laws)
+        (runsLaw laws) env hmatch0 hcw hrfin hseg hrst hsyn hack hverd hgo hrun
+        (hDue.unacked_retransmit_armed at_ c inc
+          ⟨hslot, (by rw [hcw]; intro h0; cases h0), (by rw [hcs_nm]; simp), hmatch0⟩)
+        (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) o_rhi hs_le hnow' hlt
   -- the processed row's ECN hold against the new clock
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
@@ -233,7 +242,7 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       at_ c' (procInc inc (Entry.received x m :: es)) :=
     TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads hR hRows hNB hDue hslot hcs_nm
       hmatch0 env hst3 hrfin hseg hrst hsyn hack hverd rfl rfl rfl rfl rfl rfl hgo hrun hes hs_le
-      hr_names hcw_rto hrec.2.1 hnpo hfields hecn_hold_clock
+      hr_names hcw_rto hretx hrec.2.1 hnpo hfields hecn_hold_clock
   have hpeer : (peerFinSeq inc.agreed inc.proto).isSome = true := hpf.trans hrfin
   exact TcpLayerTopDataArriveQuietResidual.other_go_procOut_of_procRowOk rs0.queued none optCong
     emitCwndRed rs hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
