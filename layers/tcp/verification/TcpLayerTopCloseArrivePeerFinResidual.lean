@@ -5075,15 +5075,15 @@ theorem pin_facts {c c2 c' : conn.Conn Bf Rn} {ack : U64} {sg : arrive.Seg} {t :
   · by_cases hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
     · have heq : pinReaction c c2 c' ack sg t =
           TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) := by
-        unfold pinReaction; exact if_pos hE
+        unfold pinReaction; exact ite_eq_left hE
       exact pinned_reactions (c := c) (c2 := c2) (ack := ack) (fun h => absurd hE h) (fun _ => heq)
     · by_cases hA : c.send.una.val < ack.val
       · have heq : pinReaction c c2 c' ack sg t = [] := by
-          unfold pinReaction; rw [if_neg hE, if_pos hA]
+          unfold pinReaction; rw [ite_eq_right hE, ite_eq_left hA]
         rw [heq]; intro e he; cases he
       · have heq : pinReaction c c2 c' ack sg t =
             TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) := by
-          unfold pinReaction; rw [if_neg hE, if_neg hA]
+          unfold pinReaction; rw [ite_eq_right hE, ite_eq_right hA]
         rw [heq]
         intro e he
         have hq := TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet _ _ _ _ e he
@@ -5091,16 +5091,16 @@ theorem pin_facts {c c2 c' : conn.Conn Bf Rn} {ack : U64} {sg : arrive.Seg} {t :
           TcpLayerTopDataGeneralGoSameAckFields.quietReaction_time _ _ _ _ e he⟩, ?_⟩
         rcases hq with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   · refine ⟨?_, ?_, ?_⟩
-    · unfold pinCong; exact if_pos ⟨hA, hE⟩
-    · unfold pinCwndRed; exact if_pos ⟨hA, hE⟩
-    · unfold pinReaction; rw [if_neg hE, if_pos hA]
+    · unfold pinCong; exact ite_eq_left ⟨hA, hE⟩
+    · unfold pinCwndRed; exact ite_eq_left ⟨hA, hE⟩
+    · unfold pinReaction; rw [ite_eq_right hE, ite_eq_left hA]
   · refine ⟨?_, ?_, ?_⟩
-    · unfold pinCong; exact if_neg (fun h => h.2 hE)
-    · unfold pinCwndRed; exact if_neg (fun h => h.2 hE)
-    · unfold pinReaction; exact if_pos hE
+    · unfold pinCong; exact ite_eq_right (fun h => h.2 hE)
+    · unfold pinCwndRed; exact ite_eq_right (fun h => h.2 hE)
+    · unfold pinReaction; exact ite_eq_left hE
   · refine ⟨?_, ?_⟩
-    · unfold pinCong; exact if_neg (fun h => hA h.1)
-    · unfold pinCwndRed; exact if_neg (fun h => hA h.1)
+    · unfold pinCong; exact ite_eq_right (fun h => hA h.1)
+    · unfold pinCwndRed; exact ite_eq_right (fun h => hA h.1)
 
 /-- **Discharged `Established → CloseWait` advancing-ACK bare in-order `<FIN>` `ProcRowOk`**:
 discharges ALL 34 outer `ProcRowOk` fields + **55/59 `RowMatchesInc` fields** (`urgent_sync`,
