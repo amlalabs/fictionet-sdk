@@ -267,7 +267,7 @@ theorem slotInv_ecn_hold_clear
         (h.fin_queued_progress inc (activeAt_back' h ha rfl rfl) hq).imp hrd
           (fun rest => rest.imp id (fun q => Or.imp (fun (a : TcpLayerTopInv.QueuedTimerArmed row) => TcpLayerTopInv.QueuedTimerArmed.of_frame (before := row) a id (fun hh => by rw [hhold] at hh; cases hh)) id q))
       fin_queued_ready := fun inc ha hq hm hl hfree =>
-        hrd (h.fin_queued_ready inc (activeAt_back' h ha rfl rfl) hq hm hl hfree)
+        hrd (h.fin_queued_ready inc (activeAt_back' h ha rfl rfl) hq hm hl hhold)
       unsent_progress := fun inc ha hf hs hp he =>
         (h.unsent_progress inc (activeAt_back' h ha rfl rfl) hf hs hp he).imp hrd
           (fun q => Or.imp (fun (a : TcpLayerTopInv.QueuedTimerArmed row) => TcpLayerTopInv.QueuedTimerArmed.of_frame (before := row) a id (fun hh => by rw [hhold] at hh; cases hh)) id q)
