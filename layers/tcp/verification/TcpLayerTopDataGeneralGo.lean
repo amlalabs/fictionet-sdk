@@ -165,26 +165,26 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   ok : ProcRowOk mem laws config key s'
     (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc'
   /-- The log the step leaves: the arrival, then only its reaction and report
-  entries (no timer or close entry). -/
+  entries (no other arrival, no timer or close entry). -/
   burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
-    ∀ e ∈ es, TcpLayerTopDataGeneralGoLog.BurstEntry e
+    ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e
 
 /-- `ProcOut.burst` for a log built as `procInc`. -/
 theorem burst_of_procInc (inc : Inc Msg) (x : Rx) (m : RecvMore) {es : List (Entry Msg)}
-    (h : ∀ e ∈ es, TcpLayerTopDataGeneralGoLog.BurstEntry e) :
+    (h : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e) :
     ∃ es', entries (TcpLayerTopDataGeneralGoLog.procInc inc (.received x m :: es)).log =
         entries inc.log ++ .received x m :: es' ∧
-      ∀ e ∈ es', TcpLayerTopDataGeneralGoLog.BurstEntry e :=
+      ∀ e ∈ es', TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
   ⟨es, TcpLayerTopDataGeneralGoLog.procInc_entries _ _, h⟩
 
-/-- An urgent report entry is a burst entry. -/
-theorem burstEntry_optUrgent (optUrg : Option Nat) (t : Nat) :
+/-- An urgent report entry is a reaction entry. -/
+theorem reactEntry_optUrgent (optUrg : Option Nat) (t : Nat) :
     ∀ e ∈ TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report t (.urgent n)),
-      TcpLayerTopDataGeneralGoLog.BurstEntry e := by
+      TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
   intro e he
   cases optUrg with
   | none => simp [TcpLayerTopDataProcBurst.optEntry] at he
-  | some n => exact Or.inr (Or.inr (Or.inl ⟨t, n, List.mem_singleton.mp he⟩))
+  | some n => exact Or.inr (Or.inl ⟨t, n, List.mem_singleton.mp he⟩)
 
 /-- `ProcOut` with no queued report gives the host step. -/
 theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
@@ -3162,7 +3162,7 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       reports_some := hsome
       advice := adv
       ok := hok
-      burst := burst_of_procInc inc x m (burstEntry_optUrgent optUrg x.t) }
+      burst := burst_of_procInc inc x m (reactEntry_optUrgent optUrg x.t) }
   · intro e he
     cases hopt : optUrg with
     | none => simp [rest, hopt] at he
