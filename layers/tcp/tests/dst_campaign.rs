@@ -3,8 +3,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, PSH, RESETS, Run, State, Syns,
-    Tcp, acceptable, layout, runs_for, wire,
+    ACK, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, PSH, RESETS, Run, Stamps,
+    State, Syns, Tcp, acceptable, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -226,4 +226,96 @@ fn an_ack_at_the_right_edge_of_the_window_acknowledges_our_data() {
 #[test]
 fn an_ack_at_rcv_nxt_acknowledges_our_data() {
     assert!(ack_at(|next, _| next));
+}
+
+/// DST round 7, from round 6 seed 6102954 (`DST_PROFILE=stress`,
+/// smol>ours, conn 1): ours agreed Timestamps from the peer's first
+/// SYN,ACK; the peer (smoltcp) sent every later segment without a
+/// Timestamps option, and ours dropped each (RFC 7323 3.2: "SHOULD be
+/// silently dropped"), so it never took the peer's data and was reset
+/// after 183 s. Ruling (2026-11-29, the Linux way): after Timestamps are
+/// agreed, a non-RST segment without the option is accepted and not used
+/// to update TS.Recent. Linux's `tcp_validate_incoming` applies PAWS only
+/// when the segment carries the option (`saw_tstamp`).
+fn without_stamps() -> (Host, Host, u64, u32) {
+    let mut a = made(1, 65536, 1000);
+    let mut b = made(1, 65536, 900_000);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
+    settle(&mut a, &mut b, 1);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(a.rows[0].incarnation.agreed.stamps, Stamps::On);
+    assert_eq!(b.rows[0].incarnation.agreed.stamps, Stamps::On);
+    let next = b.rows[0].incarnation.recv.next;
+    let recent = b.rows[0].incarnation.ts_recent;
+    (a, b, next, recent)
+}
+
+#[test]
+fn a_data_segment_without_timestamps_after_agreement_is_accepted() {
+    let (_a, mut b, next, recent) = without_stamps();
+    let r = &b.rows[0];
+    let seg = outgoing(wire(next), wire(r.incarnation.send.next), ACK | PSH, 65535);
+    let bytes = seg_bytes(&A_TO_B, &seg, &[3; 100]);
+    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 20);
+    assert_eq!(
+        b.rows[0].incarnation.recv.next,
+        next + 100,
+        "the in-order segment without a Timestamps option was dropped"
+    );
+    assert_eq!(b.rows[0].receive_queue(), 100);
+    assert_eq!(
+        b.rows[0].incarnation.ts_recent, recent,
+        "TS.Recent is not updated from a segment without the option"
+    );
+}
+
+#[test]
+fn an_ack_without_timestamps_after_agreement_acknowledges_our_data() {
+    let (mut a, mut b, _next, _recent) = without_stamps();
+    let _ = b.rows[0].send(&[2; 50]);
+    let mut out = vec![0u8; 70000];
+    while let Some(w) = b.pull(&mut out, 10) {
+        let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 10);
+    }
+    let r = &b.rows[0];
+    assert!(
+        r.incarnation.send.una < r.incarnation.send.next,
+        "in flight"
+    );
+    let seg = outgoing(
+        wire(r.incarnation.recv.next),
+        wire(r.incarnation.send.next),
+        ACK,
+        65535,
+    );
+    let bytes = seg_bytes(&A_TO_B, &seg, &[]);
+    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 20);
+    let r = &b.rows[0];
+    assert_eq!(
+        r.incarnation.send.una, r.incarnation.send.next,
+        "the ACK without a Timestamps option was dropped"
+    );
+}
+
+/// Control: the same in-order segment carrying a Timestamps option is taken.
+#[test]
+fn a_data_segment_with_timestamps_after_agreement_is_accepted() {
+    let (_a, mut b, next, recent) = without_stamps();
+    let r = &b.rows[0];
+    let mut seg = outgoing(wire(next), wire(r.incarnation.send.next), ACK | PSH, 65535);
+    seg.options.timestamps = Some(segment::Timestamps {
+        value: recent.wrapping_add(1),
+        echo: 0,
+    });
+    let bytes = seg_bytes(&A_TO_B, &seg, &[3; 100]);
+    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 20);
+    assert_eq!(b.rows[0].incarnation.recv.next, next + 100);
 }
