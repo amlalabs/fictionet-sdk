@@ -78,6 +78,7 @@ theorem rmi_owes_true {Bf Rn : Type}
     ts_sync := hrm.ts_sync
     settings_sync := hrm.settings_sync
     cong_sync := hrm.cong_sync
+    cubic_sync := hrm.cubic_sync
     ecn_sync := hrm.ecn_sync
     owed_sync := hrm.owed_sync
     receive_mss_ok := hrm.receive_mss_ok
@@ -153,6 +154,7 @@ theorem rmi_now_bump {Bf Rn : Type}
       ts_sync := ?_
       settings_sync := hrm.settings_sync
       cong_sync := hrm.cong_sync
+      cubic_sync := hrm.cubic_sync
       ecn_sync := hrm.ecn_sync
       owed_sync := hrm.owed_sync
       receive_mss_ok := hrm.receive_mss_ok
@@ -238,7 +240,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           early_above_next := hrm.early_above_next, kept_fin_backed := hrm.kept_fin_backed, rx_urgent_floor := hrm.rx_urgent_floor,
           agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
           ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
-          cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          cong_sync := hrm.cong_sync, cubic_sync := hrm.cubic_sync, ecn_sync := hrm.ecn_sync,
           owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok, path_room := hrm.path_room, syn_unacked_no_text := hrm.syn_unacked_no_text,
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
@@ -272,7 +274,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           early_above_next := hrm.early_above_next, kept_fin_backed := hrm.kept_fin_backed, rx_urgent_floor := hrm.rx_urgent_floor,
           agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
           ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
-          cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          cong_sync := hrm.cong_sync, cubic_sync := hrm.cubic_sync, ecn_sync := hrm.ecn_sync,
           owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok, path_room := hrm.path_room, syn_unacked_no_text := hrm.syn_unacked_no_text,
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
@@ -306,7 +308,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           early_above_next := hrm.early_above_next, kept_fin_backed := hrm.kept_fin_backed, rx_urgent_floor := hrm.rx_urgent_floor,
           agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
           ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
-          cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          cong_sync := hrm.cong_sync, cubic_sync := hrm.cubic_sync, ecn_sync := hrm.ecn_sync,
           owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok, path_room := hrm.path_room, syn_unacked_no_text := hrm.syn_unacked_no_text,
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := ?_,
@@ -363,7 +365,7 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
           early_above_next := hrm.early_above_next, kept_fin_backed := hrm.kept_fin_backed, rx_urgent_floor := hrm.rx_urgent_floor,
       agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
       ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
-      cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+      cong_sync := hrm.cong_sync, cubic_sync := hrm.cubic_sync, ecn_sync := hrm.ecn_sync,
       owed_sync := fun hft r hr => by
         rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao⟩ | ⟨rfl, hne⟩
         · exact Or.inl ⟨n, rfl, hack_mono hao, hle⟩
@@ -464,6 +466,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       ts_sync := hrm.ts_sync
       settings_sync := hrm.settings_sync
       cong_sync := hrm.cong_sync
+      cubic_sync := hrm.cubic_sync
       ecn_sync := ?_
       owed_sync := hrm.owed_sync
       receive_mss_ok := hrm.receive_mss_ok

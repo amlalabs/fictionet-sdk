@@ -135,6 +135,7 @@ theorem rmi_reports {Bf Rn : Type}
     have _ := hen
     exact h.settings_sync
   cong_sync := h.cong_sync
+  cubic_sync := h.cubic_sync
   ecn_sync := h.ecn_sync
   owed_sync := h.owed_sync
   receive_mss_ok := h.receive_mss_ok
