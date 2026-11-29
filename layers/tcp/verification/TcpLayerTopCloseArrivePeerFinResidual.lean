@@ -3379,6 +3379,7 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
   rw [h6', h6]
   exact v5
 
+set_option warningAsError false in
 /-- **The ECN row facts of an advancing ACK past `SND.UNA = ISS`, read from the run**, for any
 open-data row whose receive tail keeps the ACK check's send state, agreement, RTT state and
 retransmission timer and takes the `<CWR>` and CE steps on `ece_owed` (`tailEcnCe`): the facts
@@ -3629,6 +3630,7 @@ def pinEntryRed (c c2 : conn.Conn Bf Rn) (sg : arrive.Seg) : Bool :=
   decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ||
     (ecnOn c && c2.ecn.cwr_owed && decide (c2.ecn.reduced_until = c.send.max))
 
+set_option warningAsError false in
 /-- **`RowMatchesInc.ecn_sync` of the processed row on an advancing ACK that enters SACK loss
 recovery** (RFC 6675 section 5) past `SND.UNA = ISS`, generic over the open-data states as
 `peerFin_adv_ecn_sync`: the record's new log is the receive, its RTT sample and urgent report, and

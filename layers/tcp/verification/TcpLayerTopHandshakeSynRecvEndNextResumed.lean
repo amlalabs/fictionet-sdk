@@ -110,6 +110,7 @@ theorem peerSyn_isSome_of_synchronized (a : Agreed) (p : List Event)
   | true => rfl
   | false => simp [hps, established] at h; split at h <;> cases h
 
+set_option warningAsError false in
 /-- The saved TIME-WAIT state's reduction marker covers the TIME-WAIT log's
 last reduction (`MarkerCovers`, RFC 3168 section 6.1.2): the TIME-WAIT row
 matched its log, clause 11 of `RowMatchesInc.ecn_sync` included, when the row

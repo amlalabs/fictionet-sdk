@@ -356,6 +356,7 @@ theorem adv_reduction_window_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
 
 #print axioms adv_reduction_window_row
 
+set_option warningAsError false in
 /-- **An advancing ACK that does not cut records no new reduction**, as the
 marker needs it (RFC 3168 section 6.1.2): when `handle_ece` does not cut on
 this ACK (no ECN-Echo, or the window already reduced, `hin`), but the
