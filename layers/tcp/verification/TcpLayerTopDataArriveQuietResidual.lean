@@ -2136,6 +2136,48 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       rw [← hrest, hkept, enone] at efast
       cases efast
 
+/-- `same_ack_no_eceCut_not_fast_quietReaction_nil` for any receive tail that keeps the send
+state, the congestion state, the agreement and the retransmission timer of the row `c2` the
+ACK check left and takes the tail's ECN steps. -/
+theorem same_ack_no_eceCut_not_fast_quietReaction_nil_tail {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    (t : Nat)
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hseg : SegRel sg x.seg)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hest : c.state = .Established)
+    (hfin : x.seg.header.flags.fin = false)
+    (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
+    (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion)
+    (tagr : c'.agreed = c2.agreed) (tecn : c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce)
+    (sameTimer : c'.timers.retransmit = c2.timers.retransmit) (est2 : c2.state = .Established)
+    (hncut : ¬ eceCut c sg)
+    (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val → ¬ SameAckFirst c sg)
+    (hkept : c2.congestion.recovery = c.congestion.recovery)
+    (hnf : c.congestion.recovery ≠ .Fast) :
+    quietReaction c c' t (decide (eceCut c sg)) = [] := by
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  obtain ⟨_, hlift, unadvanced, same⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
+  obtain ⟨hcw2, hss2⟩ := same_ack_no_eceCut_not_fast_cong_eq lwE env.sacked hlim env.cong
+    (Or.inl hest) hgo hlift unadvanced hncut (fun ack _ => hquiet (same.mpr ack)) hkept hnf
+  have hc'cong : c'.congestion = c2.congestion := vcong
+  obtain ⟨-, -, -, -, -, -, -, r4, -⟩ :=
+    TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_row_tail (x := x) lwB lwE env hseg hgo hest hfin hnoadv vsend tagr tecn sameTimer est2
+  have hru : c'.ecn.reduced_until = c.ecn.reduced_until :=
+    (r4 hncut (fun first => hquiet first.1 first.2) hkept).2
+  have hu : c'.congestion.cwnd = c.congestion.cwnd ∧
+      c'.congestion.ssthresh = c.congestion.ssthresh ∧
+      c'.ecn.reduced_until = c.ecn.reduced_until := by
+    rw [hc'cong]; exact ⟨hcw2, hss2, hru⟩
+  unfold quietReaction
+  exact ite_eq_left_of_eq_true _ _ (eq_true hu)
+
 /-- On an `Established` pre-FIN `.accept` quiet same-ACK arrival without `eceCut` and outside
 fast recovery (`c.congestion.recovery ≠ .Fast`), `c'.congestion.cwnd = c.congestion.cwnd`,
 `c'.congestion.ssthresh = c.congestion.ssthresh`, `c'.ecn.reduced_until = c.ecn.reduced_until`,
@@ -2173,27 +2215,134 @@ theorem same_ack_no_eceCut_not_fast_quietReaction_nil {B E : Type}
     (hkept : c2.congestion.recovery = c.congestion.recovery)
     (hnf : c.congestion.recovery ≠ .Fast) :
     quietReaction c c' t (decide (eceCut c sg)) = [] := by
-  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨_, hlift, unadvanced, same⟩ :=
-    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
-  obtain ⟨hcw2, hss2⟩ := same_ack_no_eceCut_not_fast_cong_eq lwE env.sacked hlim env.cong
-    (Or.inl hest) hgo hlift unadvanced hncut (fun ack _ => hquiet (same.mpr ack)) hkept hnf
-  obtain ⟨view, -, -, -, -, -, -⟩ :=
+  obtain ⟨view, -, -, sameTimer, est2, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
-  have hc'cong : c'.congestion = c2.congestion := view.2.2.2.2.1
-  obtain ⟨-, -, -, -, -, -, -, r4, -⟩ :=
-    same_ack_ecn_row lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest
-      hrfin hnoKept hfin hverd hbytes hnoadv
-  have hru : c'.ecn.reduced_until = c.ecn.reduced_until :=
-    (r4 hncut (fun first => hquiet first.1 first.2) hkept).2
-  have hu : c'.congestion.cwnd = c.congestion.cwnd ∧
-      c'.congestion.ssthresh = c.congestion.ssthresh ∧
-      c'.ecn.reduced_until = c.ecn.reduced_until := by
-    rw [hc'cong]; exact ⟨hcw2, hss2, hru⟩
-  unfold quietReaction
-  exact ite_eq_left_of_eq_true _ _ (eq_true hu)
+  obtain ⟨-, vsend, -, -, vcong, -⟩ := view
+  obtain ⟨tagr, tecn, -⟩ :=
+    TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+  exact same_ack_no_eceCut_not_fast_quietReaction_nil_tail (x := x) lwB lwE t env hseg hgo hest hfin hnoadv vsend vcong tagr tecn sameTimer
+    est2 hncut hquiet hkept hnf
+
+/-- `est_same_ack_quiet_step_and_latch_of_no_eceCut` for any receive tail that keeps the send
+state, the congestion state, the agreement and the retransmission timer of the row `c2` the
+ACK check left and takes the tail's ECN steps. -/
+theorem est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
+    {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hrec : RowRecords (runsLaw laws) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hseg : SegRel sg arv.segment)
+    (hnet : network inc.pair = some net)
+    (hrr : arv.returnRoute = none)
+    (hest : c.state = .Established)
+    (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
+    (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion)
+    (tagr : c'.agreed = c2.agreed)
+    (tecn : c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce)
+    (sameTimer : c'.timers.retransmit = c2.timers.retransmit) (est2 : c2.state = .Established)
+    (hquietc : arv.segment.header.ack = UInt32.ofNat c.send.una.val →
+      ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
+        TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window))
+    (hrecKept : c2.congestion.recovery = c.congestion.recovery)
+    (hncut : ¬ eceCut c sg) :
+    let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+      (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
+    let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
+    (∀ q (optUrg : Option Nat),
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++
+          Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
+            (ce && ecnOn c) q none) m ::
+          optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
+        rs) ∧
+    (rs ≠ [] →
+      fastRetransmitRecord inc.agreed (entries inc.log ++ [Entry.received x m]) = true →
+      c.congestion.recovery = .Fast) := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+    (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
+  by_cases hfast : c.congestion.recovery = .Fast
+  · refine ⟨fun q optUrg => ?_, fun _ _ => hfast⟩
+    by_cases hu : c'.congestion.cwnd = c.congestion.cwnd ∧
+        c'.congestion.ssthresh = c.congestion.ssthresh ∧
+        c'.ecn.reduced_until = c.ecn.reduced_until
+    · have hnil : quietReaction c c' c.now.val (decide (eceCut c sg)) = [] := by
+        unfold quietReaction
+        exact ite_eq_left_of_eq_true _ _ (eq_true hu)
+      rw [hnil]
+      exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _
+    · have hrs_eq : quietReaction c c' c.now.val (decide (eceCut c sg)) =
+          Entry.congestion c.now.val
+            ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ::
+          TcpLayerTopDataProcBurst.optCwnd false c.now.val := by
+        unfold quietReaction
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hu), decide_eq_false hncut]
+      rw [hrs_eq]
+      have hc'cong : c'.congestion = c2.congestion := vcong
+      rw [hc'cong]
+      have hiu : c.send.iss.val < c.send.una.val := by
+        have states := (hRows.syn_una_iss_sync at_ c hslot hft).2
+        by_contra notPast
+        have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
+        rcases states same with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
+      have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
+      have hestL : established inc.agreed inc.proto = true := by
+        unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
+      have hmem : inc ∈ cs (slotRecordId at_ c) := by
+        rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
+      have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val := by
+        have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+          intro ev hev te hte
+          have h1 := hrel.clock_inv.host_time_le ev hev te hte
+          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+            rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+          rw [hnow]; omega
+        exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
+      have hrb := open_go_records_bundle (now := c.now) (bts := tcpOcts bytes.val) (arv := arv)
+        (m := m) (sg := sg) hrel hR hRows hslot (Or.inl (by simp [IsOpenDataState, hest])) hcs_nm hmatch0
+        hrec hnet hsyn
+      have hsmssCap : c.congestion.mss.val ≤
+          smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+            (entries inc.log ++
+              [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
+                (ce && ecnOn c) q none) m]) := by
+        simpa [headEs, optEntry] using hrb.smss_cap hestL hrr (ce && ecnOn c) none none none q
+      exact TcpLayerTopDataGeneralGoReactCong.same_ack_record_step config.receive_bytes key net
+        (bufLaw laws) (runsLaw laws) env hmatch0 hiu hgo hseg rfl hack hsyn hfin
+        hnoadv hquietc hrecKept htime
+        (fun _ _ hinRec hnoEp => by
+          exfalso
+          rcases (hmatch0.cong_sync hft hestL).2.2.2.2.2.1.mp hfast with h1 | h2
+          · rw [hinRec] at h1; cases h1
+          · rw [hnoEp] at h2; cases h2)
+        (fun h0 => by cases h0)
+        hsmssCap
+  · have hnil : quietReaction c c' c.now.val (decide (eceCut c sg)) = [] :=
+      same_ack_no_eceCut_not_fast_quietReaction_nil_tail (x := x) (bufLaw laws) (runsLaw laws)
+        c.now.val env hseg hgo hest hfin hnoadv vsend vcong tagr tecn sameTimer est2 hncut
+        (fun ack h => hquietc ack ⟨h.1, h.2.1, h.2.2.1⟩) hrecKept hfast
+    refine ⟨fun q optUrg => ?_, fun hne => (hne hnil).elim⟩
+    show ReactionStep _ _ _ _ _ _ (quietReaction c c' c.now.val (decide (eceCut c sg)))
+    rw [hnil]
+    exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _
 
 /-- **Unconditional `ReactionStep` (`hstep`) and `fastRetransmitRecord` latch (`hlatch`)**
 on `established_same_quiet` whenever `¬ eceCut c sg`:
@@ -2257,78 +2406,18 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
     -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le recvLimit (Nat.sub_le _ _)
-  let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
-    (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
-  by_cases hfast : c.congestion.recovery = .Fast
-  · refine ⟨fun q optUrg => ?_, fun _ _ => hfast⟩
-    by_cases hu : c'.congestion.cwnd = c.congestion.cwnd ∧
-        c'.congestion.ssthresh = c.congestion.ssthresh ∧
-        c'.ecn.reduced_until = c.ecn.reduced_until
-    · have hnil : quietReaction c c' c.now.val (decide (eceCut c sg)) = [] := by
-        unfold quietReaction
-        exact ite_eq_left_of_eq_true _ _ (eq_true hu)
-      rw [hnil]
-      exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _
-    · have hrs_eq : quietReaction c c' c.now.val (decide (eceCut c sg)) =
-          Entry.congestion c.now.val
-            ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ::
-          TcpLayerTopDataProcBurst.optCwnd false c.now.val := by
-        unfold quietReaction
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hu), decide_eq_false hncut]
-      rw [hrs_eq]
-      obtain ⟨view, -, -, -, -, -, -⟩ :=
-        go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
-          timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe hedge' hseg hrst hsyn hack hgo hrun hest
-          hrfin (Or.inl hnoKept) hfin hverd hbytes
-      simp only [ackView, Prod.mk.injEq] at view
-      have hc'cong : c'.congestion = c2.congestion := view.2.2.2.2.1
-      rw [hc'cong]
-      have hiu : c.send.iss.val < c.send.una.val := by
-        have states := (hRows.syn_una_iss_sync at_ c hslot hft).2
-        by_contra notPast
-        have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
-        rcases states same with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
-      have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
-      have hestL : established inc.agreed inc.proto = true := by
-        unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
-      have hmem : inc ∈ cs (slotRecordId at_ c) := by
-        rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-      have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val := by
-        have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
-          intro ev hev te hte
-          have h1 := hrel.clock_inv.host_time_le ev hev te hte
-          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
-            rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
-          rw [hnow]; omega
-        exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
-      have hrb := open_go_records_bundle (now := c.now) (bts := tcpOcts bytes.val) (arv := arv)
-        (m := m) (sg := sg) hrel hR hRows hslot (Or.inl (by simp [IsOpenDataState, hest])) hcs_nm hmatch0
-        hrec hnet hsyn
-      have hsmssCap : c.congestion.mss.val ≤
-          smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-            (entries inc.log ++
-              [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
-                (ce && ecnOn c) q none) m]) := by
-        simpa [headEs, optEntry] using hrb.smss_cap hestL hrr (ce && ecnOn c) none none none q
-      exact TcpLayerTopDataGeneralGoReactCong.same_ack_record_step config.receive_bytes key net
-        (bufLaw laws) (runsLaw laws) env hmatch0 hiu hgo hseg rfl hack hsyn hfin
-        hnoadv hquietc hrecKept htime
-        (fun _ _ hinRec hnoEp => by
-          exfalso
-          rcases (hmatch0.cong_sync hft hestL).2.2.2.2.2.1.mp hfast with h1 | h2
-          · rw [hinRec] at h1; cases h1
-          · rw [hnoEp] at h2; cases h2)
-        (fun h0 => by cases h0)
-        hsmssCap
-  · have hnil : quietReaction c c' c.now.val (decide (eceCut c sg)) = [] :=
-      same_ack_no_eceCut_not_fast_quietReaction_nil (x := x) (bufLaw laws) (runsLaw laws)
-        c.now.val env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe hedge' hseg
-        hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hnoadv hncut (fun ack h => hquietc ack ⟨h.1, h.2.1, h.2.2.1⟩) hrecKept
-        hfast
-    refine ⟨fun q optUrg => ?_, fun hne => (hne hnil).elim⟩
-    show ReactionStep _ _ _ _ _ _ (quietReaction c c' c.now.val (decide (eceCut c sg)))
-    rw [hnil]
-    exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _
+  obtain ⟨view, -, -, sameTimer, est2, -, -⟩ :=
+    go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+      timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe hedge' hseg hrst hsyn hack hgo hrun hest
+      hrfin (Or.inl hnoKept) hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -⟩ := view
+  obtain ⟨tagr, tecn, -⟩ :=
+    TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws) (runsLaw laws) env hmatch0
+      timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe hedge' hseg hrst hsyn hack hgo hrun hest
+      hrfin (Or.inl hnoKept) hfin hverd hbytes
+  exact est_same_ack_quiet_step_and_latch_of_no_eceCut_tail (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr hest
+    hsyn hack hfin hnoadv hgo vsend vcong tagr tecn sameTimer est2 hquietc hrecKept hncut
 
 /-- **Discharged quiet same-ACK `ProcOut` + `ContainsEstimate` producer when `¬ eceCut c sg`**,
 with or without URG: discharges `hstep`, `hlatch`, `hclock`, and `hrtimer_armed`, leaving
