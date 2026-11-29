@@ -95,7 +95,7 @@ theorem newRenoRecoveryEnd_append_reaction_open (a : Agreed) (tr es : List (Entr
           cases h1 : (lossEpisode a tr).1 with
           | none => rw [h1] at hopen; cases hopen
           | some _ => rfl
-        rw [hv, hn, if_neg Bool.false_ne_true]
+        rw [hv, hn, ite_eq_right_of_eq_false _ _ (eq_false Bool.false_ne_true)]
     rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp,
       ih (tr ++ [e]) (fun x hx => q x (List.mem_cons_of_mem e hx)) hopen', hstep]
 
@@ -158,7 +158,7 @@ theorem newRenoRecoveryEnd_received_sub (a : Agreed) (tr : List (Entry Msg)) (x 
   intro e he
   rw [newRenoRecoveryEnd_snoc_received] at he
   by_cases hack : acksNew a (proj tr) x = true
-  · rw [if_pos hack] at he
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hack)] at he
     cases hb : newRenoRecoveryEnd a tr with
     | none => rw [hb] at he; simp at he
     | some e0 =>
@@ -167,7 +167,7 @@ theorem newRenoRecoveryEnd_received_sub (a : Agreed) (tr : List (Entry Msg)) (x 
       split at he
       · cases he
       · exact he
-  · rw [if_neg hack] at he
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hack)] at he
     have hno : entersFastRecovery a tr x = false := by
       rcases mid with h1 | h1
       · exact absurd h1 hack
@@ -178,7 +178,7 @@ theorem newRenoRecoveryEnd_received_sub (a : Agreed) (tr : List (Entry Msg)) (x 
       simp only [Bool.and_eq_true] at hc
       obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hc
       simp [entersFastRecovery, h1, h2, h3, h4] at hno
-    rw [if_neg hc] at he
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at he
     exact he
 
 /-- A first or second duplicate does not pass the fast retransmit entry test. -/
@@ -406,7 +406,7 @@ theorem dup_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
         rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val ∧
         row'.congestion.recover.val + 1 ≤ row'.send.max.val) := by
-  have mono : row.send.una.val ≤ row'.send.una.val := by rw [una]; exact Nat.le_refl _
+  have mono : row.send.una.val ≤ row'.send.una.val := by rw [una]
   have una_le' : row'.send.una.val ≤ row.send.max.val := by rw [una]; exact una_le
   refine ⟨?_, limited_sync_received h four' est limited agreed log react, ?_, ?_⟩
   · -- NewReno's recovery end: kept, no entry
@@ -502,7 +502,7 @@ theorem enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc 
         row'.congestion.recover.val + 1 ≤ row'.send.max.val) := by
   have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
     rw [log]; simp
-  have mono : row.send.una.val ≤ row'.send.una.val := by rw [una]; exact Nat.le_refl _
+  have mono : row.send.una.val ≤ row'.send.una.val := by rw [una]
   have una_le' : row'.send.una.val ≤ row.send.max.val := by rw [una]; exact una_le
   have hmidNxt : (sndState inc.agreed (proj (entries inc.log ++ [.received x m]))).nxt =
       UInt32.ofNat row.send.max.val := by
@@ -523,7 +523,7 @@ theorem enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc 
           obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := henter
           simp only [Bool.and_eq_true]
           exact ⟨⟨⟨h4, h3⟩, h1⟩, h2⟩
-        rw [if_neg Bool.false_ne_true, if_pos hc]
+        rw [ite_eq_right_of_eq_false _ _ (eq_false Bool.false_ne_true), ite_eq_left_of_eq_true _ _ (eq_true hc)]
       rw [newRenoRecoveryEnd_append_reaction_atNxt _ _ es react hmid, hmidNxt]
     · rw [newRenoRecoveryEnd_append_reaction_loss _ _ es react hnone hl, hmidNxt]
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -537,7 +537,7 @@ theorem enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc 
     · simp only [entersFastRecovery, Bool.and_eq_true, decide_eq_true_eq] at henter
       obtain ⟨⟨⟨hd, h2⟩, _⟩, _⟩ := henter
       rw [agreed, hlog, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react,
-        dupAcks_snoc_received, hack, if_neg Bool.false_ne_true, if_pos hd, h2] at hdup
+        dupAcks_snoc_received, hack, ite_eq_right_of_eq_false _ _ (eq_false Bool.false_ne_true), ite_eq_left_of_eq_true _ _ (eq_true hd), h2] at hdup
       omega
     · have hs := lossEpisode_isSome_of_lossDetected inc.agreed
         (entries inc.log ++ [.received x m]) es react hl
