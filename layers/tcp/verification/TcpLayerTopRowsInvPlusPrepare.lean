@@ -5100,7 +5100,7 @@ theorem rowRecords_tick_calm
     rw [ite_eq_right noRto] at hstep
     subst row2
     refine ⟨i_st, i_reop, by rw [i_now]; exact hle, fun inc hr0 => ?_⟩
-    refine rowRecords_of_same_fields hr0 i_st (by rw [i_now]; exact hle)
+    refine rowRecords_of_same_fields (hhold := fun h => by rw [i_ecn]; exact h) hr0 i_st (by rw [i_now]; exact hle)
       i_send i_cong i_sc i_ret i_karn i_rtt i_ls i_ag i_ends i_ka i_pu
       (congrArg (·.enabled) i_ecn) (congrArg (·.ece_owed) i_ecn) i_chal i_pa i_recv i_rc i_sack
       (fun hss => ?_) (fun hss => ?_) i_open (congrArg (·.from_tw) i_reop)
@@ -5405,7 +5405,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     rcases cases with ⟨_, lastNew⟩ | ⟨_, lastNew⟩
     · rw [lastNew]
       exact old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ =>
-        rowRecords_of_same_fields hr0 g_st (by rw [g_now]; exact hnow_le)
+        rowRecords_of_same_fields (hhold := fun _ => g_ecn_hold) hr0 g_st (by rw [g_now]; exact hnow_le)
           g_send g_cong g_sc g_ret g_karn g_rtt g_ls g_ag g_ends g_ka g_pu
           g_ecn_en g_ecn_ece g_chal g_pa g_recv g_rc g_sack
           (g_ack_ss inc hr0) (fun _ => g_ecn_hold)
