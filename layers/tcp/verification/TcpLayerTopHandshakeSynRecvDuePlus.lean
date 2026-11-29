@@ -1306,19 +1306,19 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       (fun _ => TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [hstSr]; exact conn.State.noConfusion))
       (fun _ => TcpLayerTopRowReads.synAckAck_of_max (by rw [hsend]; exact hmaxIss))
-      (fun hold => TcpLayerTopRowReads.seatReads_of_same hold hstate (by rw [hsend])
-        (by rw [hsend]) (by
+      -- An unseated row holds no ECN hold (`SeatReads`), so the release does not reach one.
+      (fun seat st unseated due => by
+        have hisn1 : row1.isn = row.isn := by
           rw [hrow1, hr2]
           rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
           · rfl
-          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
-        (by
-          rw [hrow1, hr2]
-          rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
-          · rfl
-          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
-        (congrArg (·.first_handoff) hretrans)
-        (fun _ _ _ h _ => by rw [hbr.2.2.2.2.2] at h; cases h))
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        rw [hstate] at st
+        rw [hsend] at unseated
+        rw [hisn1] at due
+        have clear := (seat st unseated due).2.2.1
+        rw [hbr.2.2.2.2.2] at clear
+        cases clear)
       (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow
         (congrArg (·.prev_loss_end) hsendCold)
         (by
