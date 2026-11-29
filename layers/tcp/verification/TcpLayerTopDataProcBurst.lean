@@ -432,7 +432,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     -- Optional `.report x.t (.urgent n)` justification:
     (hurg_ok : ∀ n, optUrg = some n →
       let p := proj tr
-      established a (p ++ [Event.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
+      phase a (p ++ [Event.received x]) = .synchronized ∧ (peerFinSeq a p).isNone = true ∧
       let consumed := (receivedStream tr).length
       ∃ uOff, rxUrgentOffset a p x = some uOff ∧ consumed < uOff ∧
         (match rcvUpOffset a p with
@@ -491,7 +491,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     -- `NoPendingEndpointObligations` obligations for `x` itself:
     (hurg_new :
       let p := proj tr
-      established a (p ++ [Event.received x]) = true → (peerFinSeq a p).isNone = true →
+      phase a (p ++ [Event.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
       ∀ uOff, rxUrgentOffset a p x = some uOff → (receivedStream tr).length < uOff →
       (match rcvUpOffset a p with
        | none => true

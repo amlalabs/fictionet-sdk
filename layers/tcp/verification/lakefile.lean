@@ -326,6 +326,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
 -- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
+-- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow

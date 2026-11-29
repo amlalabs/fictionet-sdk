@@ -541,7 +541,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
     rw [getElem?_snoc_lt hlt] at hi; have := h2 i t0 c hi hc; simp [tr1]; omega
   have hnp1_3 : ∀ i x m, tr1[i]? = some (.received x m) → x.d.action = .process →
       let p := proj (tr1.take i)
-      established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+      phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
       ∀ uOff, rxUrgentOffset a p x = some uOff → (receivedStream (tr1.take i)).length < uOff →
       (match rcvUpOffset a p with
        | none => true
