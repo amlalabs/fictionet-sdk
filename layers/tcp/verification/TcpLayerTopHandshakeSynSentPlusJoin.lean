@@ -3229,7 +3229,7 @@ private theorem crossing_row_reads_unsent {B E : Type}
     rw [owed]
     exact ⟨(TcpLayerTopHandshakeSynSentDropSpec.ourFinSeq_snoc_rx x inc.proto).trans noFin,
       rfl, by simp⟩
-  · intro _ _ due
+  · intro due
     have red : after.ecn.reduced_until = row.ecn.reduced_until := ece.2.2.1
     rw [red, handoffEq]
     exact old.seat_reads (Or.inl state) maxIss (by rwa [isnEq] at due)
