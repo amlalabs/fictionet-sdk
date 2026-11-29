@@ -727,11 +727,11 @@ private theorem rowRecords_open_ecn_release
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowI with
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } }
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
   have hr2eq : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } } :=
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
     ok_inj (hrel.symm.trans hmaskRun)
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hentries : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] :=
@@ -1578,7 +1578,8 @@ private theorem deferred_backoff_step_plus
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.clock row1)
     (hready : DeferredReady row rowI ready s.clock)
-    (hecnReady : ready.ecn = { row.ecn with timer_hold := false })
+    (hecnReady : ∀ reduced : U64, { ready.ecn with reduced_until := reduced } =
+      { row.ecn with timer_hold := false, reduced_until := reduced })
     (hrtoRun : output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst ready s.clock = ok rowRto)
@@ -1802,7 +1803,8 @@ private theorem deferred_backoff_step_plus
         marked.recv_cold = row.recv_cold ∧ marked.send_buffer = row.send_buffer ∧
         marked.recv_buffer = row.recv_buffer ∧ marked.early = row.early ∧ marked.sacked = row.sacked ∧
         marked.karn = row.karn ∧ marked.resend = row.resend ∧
-        marked.ecn = { row.ecn with timer_hold := false } ∧
+        (∀ reduced : U64, { marked.ecn with reduced_until := reduced } =
+          { row.ecn with timer_hold := false, reduced_until := reduced }) ∧
         marked.probes_unanswered = row.probes_unanswered ∧ marked.last_heard = row.last_heard ∧
         marked.outstanding_since = row.outstanding_since ∧ marked.tw_at_far = row.tw_at_far ∧
         marked.ack_delay_ms = row.ack_delay_ms ∧ marked.challenge = row.challenge ∧
@@ -3046,21 +3048,10 @@ theorem open_data_due_tick_plus
               · obtain ⟨_, _, _, rowI, ready, rowRto, ack, ackAt, persist, wake,
                   hready, hrtoRun, hack, hpers, hwake, hrow1Eq⟩ :=
                   tick_deferred_heldExpiry_shape inv rfl ⟨hheld, hdead⟩ hrun0
-                have hecnR : ready.ecn = { row.ecn with timer_hold := false } := by
-                  obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
-                  rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩
-                  · have hthF : ready.ecn.timer_hold = false := hready.timer_hold_false
-                    rw [hrI] at hthF ⊢
-                    cases hecn : row.ecn
-                    rw [hecn] at hthF
-                    dsimp only at hthF
-                    subst hthF
-                    rfl
-                  · rw [hrI]
                 obtain ⟨hclF, htickOut, curSlot, hstEq, events, cs', hatEv, _, hotEv,
                   hPlus1, _, _, _, _, _⟩ :=
                   deferred_backoff_step_plus steppedRel steppedReads steppedRowsPlus steppedNB steppedDue
-                    steppedSlot hmut openRow huna hfh hlast hr2 hdueClock hretDue.1 hdispatch hready hecnR
+                    steppedSlot hmut openRow huna hfh hlast hr2 hdueClock hretDue.1 hdispatch hready hready.ecn_with_reduction
                     hrtoRun hack hpers hwake hrow1Eq htick0 hretDue.2
                 obtain ⟨_, _, _, _, frame, _, _, _, _, _⟩ := htickOut
                 exact finishKept (cs' := cs') hclF frame curSlot hstEq hatEv hotEv hPlus1
@@ -3151,21 +3142,10 @@ theorem open_data_due_tick_plus
           · obtain ⟨_, _, _, rowI, ready, rowRto, ack, ackAt, persist, wake,
               hready, hrtoRun, hack, hpers, hwake, hrow1Eq⟩ :=
               tick_deferred_unheld_shape inv rfl hdefDue hrun0
-            have hecnR : ready.ecn = { row.ecn with timer_hold := false } := by
-              obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
-              rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩
-              · have hthF : row.ecn.timer_hold = false := Bool.eq_false_iff.mpr hecnHold
-                rw [hrI]
-                cases hecn : row.ecn
-                rw [hecn] at hthF
-                dsimp only at hthF
-                subst hthF
-                rfl
-              · rw [hrI]
             obtain ⟨hclF, htickOut, curSlot, hstEq, events, cs', hatEv, _, hotEv,
               hPlus1, _, _, _, _, _⟩ :=
               deferred_backoff_step_plus steppedRel steppedReads steppedRowsPlus steppedNB steppedDue
-                steppedSlot hmut openRow huna hfh hlast hr2 hdueClock hretDue.1 hdispatch hready hecnR
+                steppedSlot hmut openRow huna hfh hlast hr2 hdueClock hretDue.1 hdispatch hready hready.ecn_with_reduction
                 hrtoRun hack hpers hwake hrow1Eq htick0 hretDue.2
             obtain ⟨_, _, _, _, frame, _, _, _, _, _⟩ := htickOut
             exact finishKept (cs' := cs') hclF frame curSlot hstEq hatEv hotEv hPlus1

@@ -465,7 +465,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & self.reopen.from_tw
             & self.reopen.has_saved()
         {
-            self.restore_time_wait();
+            self.restore_time_wait_at(self.now);
             return;
         }
         let back = matches!(self.incarnation.state, State::SynReceived)
@@ -535,6 +535,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.settle_idle();
         self.refresh_cold_mask();
         self.changed = true;
+    }
+
+    /// Restores a saved TIME-WAIT incarnation and closes it if its deadline
+    /// has elapsed by the time of the reset.
+    pub(crate) const fn restore_time_wait_at(&mut self, now: u64) {
+        self.restore_time_wait();
+        if self.time_wait_due(now) {
+            self.reports.close = CloseReport::Normal;
+            self.reports.pending = true;
+            self.close_row();
+        }
     }
 
     /// Whether an eligible SYN can reopen this TIME-WAIT row.
@@ -1100,7 +1111,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     fn arrive_open_syn(&mut self, seg: &Seg) {
         if matches!(self.incarnation.state, State::SynReceived) {
             if self.reopen.from_tw & self.reopen.has_saved() {
-                self.restore_time_wait();
+                self.restore_time_wait_at(self.now);
                 return;
             }
             if matches!(self.incarnation.opened, Opened::Passive) {

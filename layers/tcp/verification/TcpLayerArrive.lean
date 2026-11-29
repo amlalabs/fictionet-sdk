@@ -3213,13 +3213,20 @@ theorem restore_time_wait_state (y d : conn.Conn B E)
     (h : arrive.Conn.restore_time_wait iR iM eR eM y = ok d) : d.incarnation.state = .TimeWait := by
   exact (TcpLayerTier1.restore_time_wait_fields iR iM eR eM y d h present).1
 
+/-- The row state after a reset, including a saved TIME-WAIT deadline. -/
+def resetStateAfter (c : conn.Conn B E) : conn.State :=
+  let restored := (c.reopen.saved.map (fun saved =>
+    TcpLayerTier1.restoredTimeWaitState saved c.now)).getD .Closed
+  match c.incarnation.state, c.incarnation.opened with
+  | .SynReceived, .Passive =>
+    if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Listen
+  | .SynReceived, .Active =>
+    if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Closed
+  | _, _ => .Closed
+
 theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y = ok d) :
-    d.incarnation.state = (match y.incarnation.state, y.incarnation.opened with
-      | .SynReceived, .Passive =>
-        if y.reopen.from_tw && y.reopen.saved.isSome then .TimeWait else .Listen
-      | .SynReceived, .Active =>
-        if y.reopen.from_tw && y.reopen.saved.isSome then .TimeWait else .Closed
-      | _, _ => .Closed) := by
+    d.incarnation.state = resetStateAfter y := by
+  unfold resetStateAfter
   unfold arrive.Conn.reset at h
   obtain ⟨⟨s, b⟩, hs, h⟩ := bind_ok_inv h
   by_cases hsr : y.incarnation.state = .SynReceived
@@ -3228,13 +3235,11 @@ theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y =
     simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok, Bool.true_and] at h
     split at h
     · rename_i hre
-      have present : y.reopen.saved.isSome = true := by
-        have selected := hre
-        simp only [Bool.and_eq_true] at selected
-        exact selected.2
-      have state := restore_time_wait_state iR iM eR eM
-        { y with incarnation.state := .SynReceived } d present h
-      cases hop : y.incarnation.opened <;> simp [hsr, hop, hre, state]
+      obtain ⟨reopened, present⟩ := (Bool.and_eq_true _ _).mp hre
+      obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp present
+      have state := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM
+        { y with incarnation.state := .SynReceived } d y.now saved selected h
+      cases hop : y.incarnation.opened <;> simp [hsr, hop, reopened, state, selected]
     · rename_i hre
       obtain ⟨⟨o, b2⟩, ho, h⟩ := bind_ok_inv h
       cases hop : y.incarnation.opened <;> simp only [hop] at ho
@@ -3294,12 +3299,7 @@ theorem arrive_reset_eq (y d : conn.Conn B E) (seq : U32)
     let rcvNxt := UInt32.ofNat y.incarnation.recv.next.val
     let rcvWnd := y.incarnation.recv.edge.val - y.incarnation.recv.next.val
     (seq.val = y.incarnation.recv.next.val % 4294967296 →
-      d.incarnation.state = (match y.incarnation.state, y.incarnation.opened with
-        | .SynReceived, .Passive =>
-          if y.reopen.from_tw && y.reopen.saved.isSome then .TimeWait else .Listen
-        | .SynReceived, .Active =>
-          if y.reopen.from_tw && y.reopen.saved.isSome then .TimeWait else .Closed
-        | _, _ => .Closed)) ∧
+      d.incarnation.state = resetStateAfter y) ∧
     (seq.val ≠ y.incarnation.recv.next.val % 4294967296 →
       TcpProtoSpec.rstInCurrentWindow 0 rcvWnd ((UInt32.ofNat seq.val - rcvNxt).toNat : Int) →
       ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM y = ok c1 ∧
@@ -3746,12 +3746,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
-    let resetState : conn.State := match c.incarnation.state, c.incarnation.opened with
-      | .SynReceived, .Passive =>
-        if c.reopen.from_tw && c.reopen.saved.isSome then .TimeWait else .Listen
-      | .SynReceived, .Active =>
-        if c.reopen.from_tw && c.reopen.saved.isSome then .TimeWait else .Closed
-      | _, _ => .Closed
+    let resetState : conn.State := resetStateAfter c
     let restart : Prop := c.incarnation.state = .TimeWait ∧
       ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) ∧ f.fin = true ∧
       f.syn = false ∧ c.incarnation.recv.fin = true ∧
@@ -4231,10 +4226,10 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         have htw_c : c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true := by
           simpa [Bool.and_eq_true] using htw
         refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd ⟨rfl, Or.inr htw_c⟩ hn⟩
-        rw [(TcpLayerTier1.restore_time_wait_fields iR iM eR eM _ _ hsh htw_c.2).1]
-        dsimp only [resetState]
-        rw [hst, htw_c.1, htw_c.2]
-        cases c.incarnation.opened <;> rfl
+        obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp htw_c.2
+        rw [TcpLayerTier1.restore_time_wait_at_state iR iM eR eM _ _ c.now saved selected hsh]
+        cases opened : c.incarnation.opened <;>
+          simp [resetState, resetStateAfter, hst, opened, htw_c.1, selected]
       · simp only [htw, Bool.false_eq_true, ↓reduceIte] at hsh
         have htw_nc : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
           intro hp; exact htw (by simp [hp.1, hp.2])
@@ -4255,7 +4250,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           rw [hrew] at hsh
           refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd ⟨rfl, Or.inl rfl⟩ hn⟩
           rw [listen_again_state iR iM eR eM _ _ hsh]
-          dsimp only [resetState]
+          dsimp only [resetState, resetStateAfter]
           have htw_f : (c.reopen.from_tw && c.reopen.saved.isSome) = false := Bool.eq_false_iff.mpr htw
           rw [hst, hop, htw_f]; rfl
     all_goals
@@ -4577,11 +4572,16 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
-    let resetState : conn.State := match c.incarnation.state, c.incarnation.opened with
+    let resetState : conn.State :=
+      let restored := (c.reopen.saved.map (fun saved =>
+        if (saved.timers.time_wait.val ≤ c.now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
+            (c.now = seq.FAR ∧ saved.tw_at_far = true) then conn.State.Closed
+          else conn.State.TimeWait)).getD .Closed
+      match c.incarnation.state, c.incarnation.opened with
       | .SynReceived, .Passive =>
-        if c.reopen.from_tw && c.reopen.saved.isSome then .TimeWait else .Listen
+        if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Listen
       | .SynReceived, .Active =>
-        if c.reopen.from_tw && c.reopen.saved.isSome then .TimeWait else .Closed
+        if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Closed
       | _, _ => .Closed
     let restart : Prop := c.incarnation.state = .TimeWait ∧
       ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) ∧ f.fin = true ∧
