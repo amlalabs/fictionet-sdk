@@ -1826,7 +1826,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           by simpa [diffservNow, hlc_call] using s9,
           by simpa [ttlNow, hlc_call] using s10,
           by simpa [openedPassively, hlc_call] using s11⟩
-      cubic_sync := fun four active => by
+      cubic_sync := fun four notTimeWait active => by
         have bound : cubicCaBounds inc.agreed (entries inc'.log) =
             cubicCaBounds inc.agreed (entries inc.log) := by
           rw [htr']
@@ -1836,7 +1836,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           rw [heo_none four]
           rfl
         rw [show inc'.agreed = inc.agreed from rfl, hproto', bound]
-        exact hrm.cubic_sync four active
+        exact hrm.cubic_sync four notTimeWait active
       cong_sync := fun hft hest => by
         rw [hproto'] at hest
         obtain ⟨hdup0, hir0, hle0⟩ := hcong_clean hft hest

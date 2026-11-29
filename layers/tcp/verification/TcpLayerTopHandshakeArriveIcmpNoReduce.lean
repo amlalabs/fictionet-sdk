@@ -2570,8 +2570,8 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           fun p => lastCall_snoc_icmp (entries inc.log) t ie p
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
-      cubic_sync := fun four active => by
-        have prior := hrm.cubic_sync four active
+      cubic_sync := fun four notTimeWait active => by
+        have prior := hrm.cubic_sync four notTimeWait active
         have cwnd : row'.congestion.cwnd = row.congestion.cwnd := (hcm_est prior.1).2
         rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent, cwnd, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
           (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]

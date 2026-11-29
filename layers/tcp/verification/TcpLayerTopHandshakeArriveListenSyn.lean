@@ -1382,7 +1382,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           by rw [hlog', newHop, h2_hop]; exact oldHop,
           by rw [hlog', newOpened, h2_op]; exact oldOpened⟩
       cong_sync := fun _ hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
-      cubic_sync := fun _ active => by rw [epoch] at active; cases active
+      cubic_sync := fun _ _ active => by rw [epoch] at active; cases active
       ecn_sync := fun _ => by
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro h

@@ -196,8 +196,8 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     rw [hlc, hawait]
     exact hm.syn_recv_listen_carried hsr hop hftw
   case cubic_sync =>
-    intro _ active
-    have established := (hm.cubic_sync hft active).1
+    intro _ _ active
+    have established := (hm.cubic_sync hft hntw active).1
     rw [hest0] at established
     cases established
   case cong_sync =>

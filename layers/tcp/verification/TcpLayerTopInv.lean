@@ -1521,9 +1521,9 @@ theorem cubicCaBounds_snoc_no_new_ack {M : Type} (a : Agreed) (tr : List (Entry 
   cases current : congestionNow tr <;> simp [current, noAdvance]
 
 /-- An active CUBIC epoch follows the acknowledged data and congestion bounds
-recorded in the log. The carried remainders are smaller than one update. -/
+recorded in the log outside TIME-WAIT. The carried remainders are smaller than one update. -/
 def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.cc.cubic.epoch_active = true →
+  HasFourTuple row.state → row.state ≠ .TimeWait → row.cc.cubic.epoch_active = true →
     established inc.agreed inc.proto = true ∧ row.settings.algorithm = .Cubic ∧
     row.congestion.recovery ≠ .Fast ∧ row.send.iss.val + 1 < row.send.una.val ∧
     row.cc.cubic.w_est.val ≤

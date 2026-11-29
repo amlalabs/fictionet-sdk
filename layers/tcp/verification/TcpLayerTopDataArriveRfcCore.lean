@@ -1365,7 +1365,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           by rw [hobs.2.2.2.2.2.2.1, htos]; exact s8,
           by rw [hobs.2.2.2.2.2.2.2.1, hhop]; exact s9,
           by rw [hobs.2.2.2.2.2.2.2.2.1, hopened]; exact s10⟩
-      cubic_sync := fun _ active => by
+      cubic_sync := fun _ notTimeWait active => by
         have noAdvance : acksNew inc.agreed inc.proto x = false := by
           unfold acksNew
           rw [sndState_snoc_nonProcess _ _ _ hne, TcpProtoSpec.SendStream.lt32_self]
@@ -1373,7 +1373,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [show inc'.agreed = inc.agreed from rfl, hproto_eq,
           established_snoc_nonProcess _ _ _ hne, hent_eq,
           cubicCaBounds_snoc_no_new_ack _ _ _ _ noAdvance, hsettings, hcong, hsend, hcc]
-        exact hm.cubic_sync hft active
+        exact hm.cubic_sync hft (hstate ▸ notTimeWait) active
       cong_sync := fun _ hest => by
         have hest0 : established inc.agreed inc.proto = true := by
           rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at hest; exact hest

@@ -2958,7 +2958,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             TcpLayerTopTimersTickRow.seq_FAR_nat]
         cong_sync := fun _ hest => by
           rw [hinc_proto] at hest; simp [established, sndState, withPrefix, withPrefixAux, SndState.init] at hest
-        cubic_sync := fun _ active => by
+        cubic_sync := fun _ _ active => by
           simp [hr'_cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL] at active
         ecn_sync := fun _ =>
           ⟨(fun h => by rw [hinc_proto] at h; simp [ectEver, txs] at h),

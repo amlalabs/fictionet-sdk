@@ -416,7 +416,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
       change _ = c.cc.cubic at kept
       rw [← kept]
       exact active
-    have previous := (hm.cubic_sync hft oldEpoch).2.2.2.1
+    have previous := (hm.cubic_sync hft (by rw [hst]; decide) oldEpoch).2.2.2.1
     rw [huna0] at previous
     exfalso
     omega
@@ -831,7 +831,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       change _ = c.cc.cubic at kept
       rw [← kept]
       exact active
-    have previous := (hm.cubic_sync hft oldEpoch).2.2.2.1
+    have previous := (hm.cubic_sync hft (by rw [hst]; decide) oldEpoch).2.2.2.1
     rw [huna0] at previous
     exfalso
     omega
@@ -1222,7 +1222,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
       change _ = c.cc.cubic at kept
       rw [← kept]
       exact active
-    have previous := (hm.cubic_sync hft oldEpoch).2.2.2.1
+    have previous := (hm.cubic_sync hft (by rw [hst]; decide) oldEpoch).2.2.2.1
     rw [huna0] at previous
     exfalso
     omega
@@ -1567,7 +1567,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
       change _ = c.cc.cubic at kept
       rw [← kept]
       exact active
-    have previous := (hm.cubic_sync hft oldEpoch).2.2.2.1
+    have previous := (hm.cubic_sync hft (by rw [hst]; decide) oldEpoch).2.2.2.1
     rw [huna0] at previous
     exfalso
     omega

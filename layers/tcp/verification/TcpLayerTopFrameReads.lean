@@ -219,12 +219,13 @@ variable {Bf Rn : Type}
 /-- Keeping the CUBIC row fields preserves the epoch bound against the same log. -/
 theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (state : HasFourTuple row'.state = HasFourTuple row.state)
+    (timeWait : (row'.state = .TimeWait) = (row.state = .TimeWait))
     (cubic : row'.cc.cubic = row.cc.cubic)
     (algorithm : row'.settings.algorithm = row.settings.algorithm)
     (congestion : row'.congestion = row.congestion)
     (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
     (sync : rowCubicSync row inc) : rowCubicSync row' inc := by
-  simpa only [rowCubicSync, state, cubic, algorithm, congestion, iss, una] using sync
+  simpa only [rowCubicSync, state, timeWait, cubic, algorithm, congestion, iss, una] using sync
 
 private theorem tsSync_row_frame {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
@@ -303,7 +304,8 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
       simpa only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
         forall_eq_or_imp, forall_eq, Part.Same] using hs
     obtain ⟨state, cubic, algorithm, congestion, iss, una⟩ := kept
-    exact cubicSync_of_same (congrArg HasFourTuple state) cubic algorithm congestion iss una h
+    exact cubicSync_of_same (congrArg HasFourTuple state)
+      (congrArg (fun s => s = .TimeWait) state) cubic algorithm congestion iss una h
   all_goals
     first
     | exact h
