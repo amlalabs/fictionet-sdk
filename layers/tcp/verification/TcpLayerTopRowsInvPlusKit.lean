@@ -265,7 +265,9 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (recvFin : row'.recv.fin = row.recv.fin)
     (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl)
     (isnDue : TcpLayerTopRowReads.IsnDuePassive row → TcpLayerTopRowReads.IsnDuePassive row' := by
-      exact fun o => TcpLayerTopRowReads.isnDuePassive_of_same o rfl rfl rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.isnDuePassive_of_same o rfl rfl rfl rfl rfl rfl)
+    (unheld : TcpLayerTopRowReads.SynRecvUnheld row → TcpLayerTopRowReads.SynRecvUnheld row' := by
+      exact fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o rfl rfl) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -356,6 +358,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       exact seat reads.seat_reads
     case isn_due_passive =>
       exact isnDue reads.isn_due_passive
+    case syn_recv_unheld =>
+      exact unheld reads.syn_recv_unheld
     case syn_recv_fresh =>
       have old := reads.syn_recv_fresh
       exact TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
@@ -432,7 +436,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
       by intro _ _ _ e he; simp at he)
     (opened : row'.opened = row.opened := by rfl) :
     RowRecords lwE row' inc' :=
-  rowRecords_of_append_finAckOwed h state send congestion retrans sendCold agreedRow ends ka
+  rowRecords_of_append_finAckOwed
+    (unheld := fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o state hold) h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnBefore
     rtoEst karnAfter lastSend board agreed log quiet noPath mono recvNext recvEdge recvIrs fromTw
     (fun old => TcpLayerTopRowReads.finAckOwed_of_same old state recvFin ackTimer ackOwed)

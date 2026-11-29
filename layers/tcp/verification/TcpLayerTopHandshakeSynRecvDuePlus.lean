@@ -844,6 +844,8 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
     case isn_due_passive =>
       exact TcpLayerTopRowReads.isnDuePassive_of_sent
         (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)
+    case syn_recv_unheld =>
+      exact TcpLayerTopRowReads.synRecvUnheld_of_clear hecn.2.1
     case syn_recv_fresh =>
       exact fun _ => by
         have h0 := old.2.1.syn_recv_fresh hsr
@@ -1341,6 +1343,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       exact TcpLayerTopRowReads.isnDuePassive_of_same old.2.1.isn_due_passive hstate
         (by rw [hsend]) (by rw [hsend]) hisn1 hop1 (by rw [hreopen])
+    case syn_recv_unheld =>
+      -- a SYN-RECEIVED row holds nothing: no release reaches it
+      have c := old.2.1.syn_recv_unheld hsr
+      rw [hbr.2.2.2.2.2] at c
+      cases c
     case syn_recv_fresh =>
       have hold := old.2.1.syn_recv_fresh
       exact TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow

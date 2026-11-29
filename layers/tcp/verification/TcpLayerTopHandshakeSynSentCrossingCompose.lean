@@ -1467,6 +1467,11 @@ theorem selected_crossing_row_reads {B E : Type}
       intro he
       have hv := congrArg UScalar.val he
       omega)
+  case syn_recv_unheld =>
+    -- the crossing keeps SYN-SENT's clear ECN hold
+    exact fun _ => by
+      have ecnKept : after.ecn.timer_hold = row.ecn.timer_hold := (kept .ecnState (by decide)).2.2.2
+      rw [ecnKept]; exact fresh.hold_clear
   case syn_recv_fresh =>
     exact TcpLayerTopRowReads.synRecvFresh_of_cong
       { mss_eq := opened.1

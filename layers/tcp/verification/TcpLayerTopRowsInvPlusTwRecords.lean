@@ -669,7 +669,8 @@ theorem rowRecords_tw_preserved
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
   exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
-    (isnDue := fun _ => isnDuePassive_of_tw keeps.state) old hst keeps.send keeps.congestion
+    (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
+    (unheld := fun _ => synRecvUnheld_of_state notSynRecv) old hst keeps.send keeps.congestion
     keeps.retrans (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
     hprobes keeps.ecn_ece (by rw [keeps.now]; exact hle) keeps.challenge
     (fun hss => absurd hss (by rw [keeps.state]; exact conn.State.noConfusion))
@@ -1202,6 +1203,8 @@ theorem rowReads_tw_reopen
     exact synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
   case isn_due_passive =>
     exact isnDuePassive_of_reopened (by rw [facts.reopen])
+  case syn_recv_unheld =>
+    exact synRecvUnheld_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF])
   case seat_reads =>
     exact seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
       (by rw [facts.ecn]; simp [conn.EcnState.OFF]) (by

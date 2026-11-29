@@ -639,6 +639,8 @@ private theorem rowRecords_open_rto_backoff
       exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
     case isn_due_passive =>
       exact isnDuePassive_of_state hnotSr1
+    case syn_recv_unheld =>
+      exact synRecvUnheld_of_state hnotSr1
     case syn_recv_fresh =>
       exact synRecvFresh_of_not_synRecv hnotSr1
     case rto_armed =>
@@ -857,6 +859,8 @@ private theorem rowRecords_open_ecn_release
         exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       case isn_due_passive =>
         exact isnDuePassive_of_state hnotSr1
+      case syn_recv_unheld =>
+        exact synRecvUnheld_of_state hnotSr1
       case syn_recv_fresh =>
         exact synRecvFresh_of_not_synRecv hnotSr1
       case rto_armed =>
@@ -1507,6 +1511,8 @@ private theorem rowRecords_open_deferred_backoff
       exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna)
+    case syn_recv_unheld =>
+      exact synRecvUnheld_of_state hnotSr1
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)
       (congrArg (·.network) hwf.ends)
