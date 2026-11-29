@@ -3252,14 +3252,21 @@ def lastRcvNxtSent (tr : List Event) : Option UInt32 :=
         SND.WL2 <- SEG.ACK
 -/
 
-/-- The window update test before any window is set: on a passive open (the
-peer's <SYN> `ps` taken, our ISS `iss` chosen) it reads SND.WL1 = IRS and
-SND.WL2 = ISS, the initial values a passive open gives them (RFC 9293 leaves
-them unset there; Linux tcp_create_openreq_child sets snd_wl1 to the peer's
-ISN); otherwise every segment is newer. -/
+/-- SND.WL2 before the first window update, with the peer's SYN `ps` taken and
+our ISS `iss` chosen: ISS on a passive open (RFC 9293 leaves it unset there;
+Linux tcp_create_openreq_child sets it to ISS), and the SYN's SEG.ACK when the
+peer's SYN arrived in SYN-SENT (§3.10.7.3: "SND.WL2 <- SEG.ACK"). -/
+def initialWl2 (ps : Rx) (iss : UInt32) : UInt32 :=
+  if ps.d.activeOpen then ps.seg.header.ack else iss
+
+/-- The window update test before any window is set (the peer's SYN `ps`
+taken, our ISS `iss` chosen): it reads SND.WL1 = IRS (§3.10.7.3 "SND.WL1 <-
+SEG.SEQ"; Linux tcp_create_openreq_child sets snd_wl1 to the peer's ISN) and
+SND.WL2 = `initialWl2`; otherwise every segment is newer. -/
 def initialNewer (ps : Option Rx) (iss : Option UInt32) (seq ack : UInt32) : Bool :=
   match ps, iss with
-  | some ps, some i => lt32 ps.seg.header.seq seq || (ps.seg.header.seq == seq && le32 i ack)
+  | some ps, some i =>
+    lt32 ps.seg.header.seq seq || (ps.seg.header.seq == seq && le32 (initialWl2 ps i) ack)
   | _, _ => true
 
 /-- One log entry's effect on the send variables.
@@ -3274,11 +3281,10 @@ def initialNewer (ps : Option Rx) (iss : Option UInt32) (seq ack : UInt32) : Boo
   check): "If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK";
   the window is taken when SND.UNA =< SEG.ACK =< SND.NXT and, once a window
   is set, "SND.WL1 < SEG.SEQ or (SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK)"
-  (RFC 9293 §3.10.7.4 fifth check); before a window is set on a passive open
-  (a peer <SYN> taken), the same test reads SND.WL1 = IRS and SND.WL2 = ISS,
-  the initial values a passive open gives them (RFC 9293 leaves them unset
-  there; Linux tcp_create_openreq_child sets snd_wl1 to the peer's ISN),
-  scaled by Snd.Wind.Shift (RFC 7323 §2.3; unscaled on SYN/SYN,ACK, §2.2).
+  (RFC 9293 §3.10.7.4 fifth check); before a window is set (a peer <SYN>
+  taken), the same test reads SND.WL1 = IRS and SND.WL2 = `initialWl2` (ISS on
+  a passive open, the SYN's SEG.ACK when it arrived in SYN-SENT before our SYN
+  was sent), scaled by Snd.Wind.Shift (RFC 7323 §2.3; unscaled on SYN/SYN,ACK, §2.2).
 * Simultaneous open (§3.10.7.3 fourth check): a processed initial <SYN>
   without ACK in SYN-SENT sets SND.WND <- SEG.WND (unscaled, RFC 7323 §2.2),
   SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK.

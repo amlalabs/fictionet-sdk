@@ -904,7 +904,7 @@ theorem snd_sync_syn_acked {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : co
   rw [hs_una, hs_nxt, hackw, hlt, hle32, hnxt32, hsa_false, decide_eq_true hadv,
     decide_eq_true (Nat.le_of_lt hadv)]
   simp only [Bool.and_true, Bool.not_false, Bool.true_or, Bool.or_true, ↓reduceIte]
-  refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_, fun _ _ hw => absurd hw (by simp)⟩
+  refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_, fun _ _ _ hw => absurd hw (by simp)⟩
   · rw [huna']; exact hofA.symm
   · rw [huna', hiss']
     have : c.send.iss.val < lifted c.send.una.val aw := by omega

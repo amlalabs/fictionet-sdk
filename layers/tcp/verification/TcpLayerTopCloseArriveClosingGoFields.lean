@@ -90,10 +90,9 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         wl1 = UInt32.ofNat c'.send.wl1.val ∧
         wl2 = UInt32.ofNat c'.send.wl2.val ∧
         st.effWnd = c'.send.window.val) ∧
-    (c'.state ≠ .TimeWait → (peerSyn (procInc inc [.received x m]).proto).isSome = true →
-      st.wnd = none → c'.send.wl1 = c'.recv.irs ∧ c'.send.wl2 = c'.send.iss ∧
-        ∀ ps, peerSyn (procInc inc [.received x m]).proto = some ps →
-          ps.seg.header.seq = UInt32.ofNat c'.recv.irs.val) := by
+    (c'.state ≠ .TimeWait →
+      WndUnsetSync c'.send.wl1 c'.recv.irs c'.send.wl2 c'.send.iss
+        (peerSyn (procInc inc [.received x m]).proto) st.wnd) := by
   intro _ hlt'
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hU : 4294967296 ≤ c.send.una.val := by
@@ -200,25 +199,25 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       (by rw [hsend]; exact h2mw)
       (fun h1 h2 => by rw [hsend]; exact hupd h1 h2)
       (fun h => by rw [hsend]; exact hkeep h)
-  refine ⟨iss, una, nxt, acked, maxWnd, fun _ => window, fun _ _ hw => ?_⟩
+  refine ⟨iss, una, nxt, acked, maxWnd, fun _ => window, fun _ ps hps hw => ?_⟩
   rcases hsa with hsa | ⟨-, hirs⟩
   · -- our SYN acknowledged: the log has its window, before the ACK and after it
     have hwnd_some : (sndState inc.agreed inc.proto).wnd.isSome = true := by
       obtain ⟨-, -, -, hsa', -⟩ := hm.snd_sync hft hiss_max
       exact TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked _ _
         (by rw [hsa']; exact decide_eq_true hsa)
-    exact wnd_none_clause (P := True) (Q := True)
-      (wnd_isSome_procInc (es := []) (fun _ h => by cases h) hwnd_some) trivial trivial hw
-  · obtain ⟨e1, e2, e3⟩ := last hw
-    have hxsyn : x.seg.isSyn = false := by
+    exact wnd_none_clause (P := True)
+      (wnd_isSome_procInc (es := []) (fun _ h => by cases h) hwnd_some) trivial ps hps hw
+  · have hxsyn : x.seg.isSyn = false := by
       unfold Segment.isSyn; rw [hxseg]; simp [hsyn]
     have hpsx : peerSyn (procInc inc [.received x m]).proto = peerSyn inc.proto := by
       rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]
       simp only [proj, List.filterMap_nil, List.append_nil]
       exact TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inl hxsyn)
-    refine ⟨e1.trans hirs.symm, e2, fun ps h => ?_⟩
+    obtain ⟨e1, e2, e3⟩ := last ps (hpsx ▸ hps) hw
+    refine ⟨e1.trans hirs.symm, e2, ?_⟩
     rw [hirs]
-    exact e3 ps (hpsx ▸ h)
+    exact e3
 
 #print axioms go_snd_sync_open
 

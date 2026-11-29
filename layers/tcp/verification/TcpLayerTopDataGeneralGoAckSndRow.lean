@@ -207,10 +207,9 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
         wl1 = UInt32.ofNat c'.send.wl1.val ∧
         wl2 = UInt32.ofNat c'.send.wl2.val ∧
         st.effWnd = c'.send.window.val) ∧
-    (c'.state ≠ .TimeWait → (peerSyn (procInc inc [.received x m]).proto).isSome = true →
-      st.wnd = none → c'.send.wl1 = c'.recv.irs ∧ c'.send.wl2 = c'.send.iss ∧
-        ∀ ps, peerSyn (procInc inc [.received x m]).proto = some ps →
-          ps.seg.header.seq = UInt32.ofNat c'.recv.irs.val) := by
+    (c'.state ≠ .TimeWait →
+      WndUnsetSync c'.send.wl1 c'.recv.irs c'.send.wl2 c'.send.iss
+        (peerSyn (procInc inc [.received x m]).proto) st.wnd) := by
   intro _ _
   obtain ⟨iss, una, nxt, acked, maxWnd, window⟩ :=
     go_snd_sync_open (m := m) lwB lwE env hm hsa hshift hseg hsyn hack hxa hact hgo hsend
