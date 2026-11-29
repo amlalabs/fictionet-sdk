@@ -231,7 +231,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
     intro r0 counted htx
     unfold output.Conn.plan_new_tx at htx
     split at htx
-    · unfold output.Conn.plan_ecn_hold at htx
+    · rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at htx
       obtain ⟨mss, _, htx⟩ := bind_ok_inv htx
       obtain ⟨ts_room, _, htx⟩ := bind_ok_inv htx
       obtain ⟨retx_room, _, htx⟩ := bind_ok_inv htx

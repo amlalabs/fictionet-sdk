@@ -119,14 +119,14 @@ private theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : outpu
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
     (huv : u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val))
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
-  unfold output.Conn.plan_ecn_hold at h
+  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
   obtain ⟨mss, -, h⟩ := bind_ok_inv h
   obtain ⟨ts_room, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   have handle_fin_tail :
       (do
         let b ← output.Conn.fin_goes iR iM eR eM c 0#u64 u
-        if b = true then
+        if (TcpLayerSegmentOut.finSent c && b) = true then
           let i ← lift (arrive.ACK ||| arrive.FIN)
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i })
         else
@@ -157,6 +157,7 @@ private theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : outpu
     obtain ⟨fin, hfg, ht⟩ := bind_ok_inv ht
     split at ht
     · rename_i hf
+      replace hf := ((Bool.and_eq_true _ _).mp hf).2
       obtain ⟨fl1, hfl1, ht⟩ := bind_ok_inv ht
       have hfl1v : fl1 = arrive.ACK ||| arrive.FIN := by simp only [lift] at hfl1; exact (ok_inj hfl1).symm
       have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
@@ -219,6 +220,7 @@ private theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : outpu
       have hflv : fl = arrive.ACK ||| arrive.PSH := by simp only [lift] at hfl; exact (ok_inj hfl).symm
       split at h
       · rename_i hf
+        replace hf := ((Bool.and_eq_true _ _).mp hf).2
         obtain ⟨fl1, hfl1, h⟩ := bind_ok_inv h
         have hfl1v : fl1 = fl ||| arrive.FIN := by simp only [lift] at hfl1; exact (ok_inj hfl1).symm
         have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
