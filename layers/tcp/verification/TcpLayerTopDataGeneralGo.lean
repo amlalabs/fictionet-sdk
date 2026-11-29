@@ -878,14 +878,16 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
-  have core : (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-        (boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len) ++ (keptPeerFin c).toList) samp;
-      ReceiveQueueOk inc.agreed inc.proto x ∧
-      RcvSyncAt lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
-      RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
-        (receivedStream (entries inc.log)).length ∧
-      RecvEarlyAt lwB lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
-      (¬ TcpLayerArrive.KeptFin c → ArriveTextOpenPost lwB lwE c5 c6 sg bytes)) := by
+  have core :
+      (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len) ++ (keptPeerFin c).toList)
+          samp;
+        ReceiveQueueOk inc.agreed inc.proto x ∧
+        RcvSyncAt lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
+        RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
+          (receivedStream (entries inc.log)).length ∧
+        RecvEarlyAt lwB lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
+        (¬ TcpLayerArrive.KeptFin c → ArriveTextOpenPost lwB lwE c5 c6 sg bytes)) := by
     rcases hgeometry with hnoKept | ⟨kept, noUrg, position, textPosition, liftedStart, textStart,
       inOrder, hasText, cap⟩ | third
     · -- No retained FIN: the text stage takes the text in order and holds the rest.
