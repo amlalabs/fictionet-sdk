@@ -271,7 +271,7 @@ theorem left_handshake_edge_cc {x y : conn.Conn B E} {una ack : U64}
   obtain ⟨i, _, h⟩ := bind_ok_inv h
   obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
-  refine ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, ?_⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, ?_⟩
   have hcb : ∀ b : Bool, (UScalar.cast_fromBool .U8 b).val ≤ 1 := by intro b; cases b <;> decide
   obtain ⟨i4', hi4', hi4v, -⟩ := TcpLayerAcceptable.ok_of_spec
     (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 (decide (ack = i))) 3#i32
@@ -373,7 +373,7 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
   have cong : x1.congestion = x.congestion := hk1.1.trans clearCong
   have send : x1.send = x.send := hs1.trans clearSend
   have settings : x1.settings = x.settings := hc1.trans clearSettings
-  have ecn : x1.ecn = x.ecn := hk1.2.2.trans clearEcn
+  have ecn : x1.ecn = x.ecn := hk1.2.2.1.trans clearEcn
   have cold : ColdKeep x x1 := by
     unfold ColdKeep
     rw [hk1.2.1]
@@ -470,7 +470,7 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
       rw [ite_eq_right (by simpa using hc)]
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
   have hdcc : d.cc = x3.cc := (refresh_cold_mask_cubic h).trans rcc
-  refine ⟨cg, hcg, (hd.1.trans rcong).trans hc3, ?_, (hd.2.2.trans recn).trans (hec3.trans ecn),
+  refine ⟨cg, hcg, (hd.1.trans rcong).trans hc3, ?_, (hd.2.2.1.trans recn).trans (hec3.trans ecn),
     (fun empty => by rw [hdcc]; exact hzero3 empty),
     (fun hcub => by rw [hdcc]; exact hcall3 hcub),
     fun hreno => by rw [hdcc]; exact reno3 hreno⟩
@@ -535,7 +535,7 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
     · have e := left_handshake_edge_cc hy
       have e2 := left_handshake_edge_cubic hy
       exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2, e2⟩
-    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : ∃ cg, (congestion.open_ack x.congestion acked x.send.una x.send.max = ok cg ∨
         (x.settings.algorithm = .Cubic ∧ CubicShape x.congestion cg)) ∧
@@ -550,7 +550,7 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
       rw [hy1.2.2.1] at hk
       rw [hy1.1.1, hy1.2.2.2.2] at hz
       rw [hy1.1.1, hy1.2.2.2.2, hy1.2.1] at hcall
-      exact ⟨cg, hcg, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2,
+      exact ⟨cg, hcg, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2.1,
         hz, hcall, fun reno => by simpa only [hy1.2.2.2.2] using hreno (by rw [hy1.2.1]; exact reno)⟩
     · rename_i hcond
       have m18 : conn.COLD_RX.val ||| conn.COLD_LIMITED.val = 18 := by
@@ -581,7 +581,7 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
         rw [hk2.1, hs2, hy1.1.1, hy1.2.2.1] at hcg
         exact hcg
       refine ⟨cg, Or.inl hopen, rfl, LossKeep.of_cold (ColdKeep.of_eq ?_) hple,
-        hk2.2.2.trans hy1.1.2.2, fun hz => ?_, fun hcub => ?_,
+        hk2.2.2.1.trans hy1.1.2.2.1, fun hz => ?_, fun hcub => ?_,
         fun _ => congrArg (·.cubic) ((sample_from_ack_cubic hx2).trans hy1.2.2.2.2)⟩
       · show x2.send_cold = x.send_cold
         rw [hk2.2.1, hy1.1.2.1]
@@ -599,7 +599,7 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
       (prior : frame before) : frame after := by
     have timer := set_retransmit_cc run
     exact ⟨timer.1.trans prior.1, prior.2.1.trans (ColdKeep.of_eq timer.2.1),
-      timer.2.2.trans prior.2.2.1, (set_retransmit_cubic run).trans prior.2.2.2⟩
+      timer.2.2.1.trans prior.2.2.1, (set_retransmit_cubic run).trans prior.2.2.2⟩
   have hfin : frame d := by
     split at h
     · split at h
@@ -860,15 +860,15 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
         have frame := take_window_cc h4
         have keepCc := take_window_cubic h4
-        exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
+        exact ⟨frame,
           (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, keepCc⟩
-      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
     have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
       split at h5
       · have keepCc := zwp_acked_cubic h5
         exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1, keepCc⟩
-      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
     have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked ∧
@@ -876,8 +876,8 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       split at h6
       · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
         rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     have final := after_ack_cc hgo
     exact ⟨((e4.1.trans e5.1).trans e6.1).trans final.1,
       final.2.trans (e6.2.2.1.trans (e5.2.1.trans e4.2.1)),
@@ -992,7 +992,7 @@ theorem adv_open_congestion_cc (lwE : PoolProofs.Lawful eR eM)
   rcases hentry with same | ⟨_, entered⟩
   · subst afterEntry
     exact ⟨bytes, cg, openAck, tail.1.trans beforeCong,
-      LossKeep.cold_right beforeCold (ColdKeep.of_eq tail.2.1), tail.2.2.trans beforeEcn,
+      LossKeep.cold_right beforeCold (ColdKeep.of_eq tail.2.1), tail.2.2.1.trans beforeEcn,
       (fun hcub => ⟨(call hcub).1, by rw [tailCc]; exact (call hcub).2⟩),
       fun hreno => by rw [tailCc]; exact reno hreno⟩
   · exact (quiet ((congrArg congestion.Congestion.recovery tail.1).trans entered.2.2.2.2.1)).elim
@@ -1120,7 +1120,7 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
     split at hy
     · have e := left_handshake_edge_cc hy
       exact ⟨e.1, e.2.1, e.2.2.1⟩
-    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   have leftEpoch : y.cc.cubic = x.cc.cubic := by
     split at hy
     · unfold arrive.Conn.left_handshake_edge at hy
@@ -1150,7 +1150,7 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
       obtain ⟨_, _, run⟩ := bind_ok_inv run
       rw [← ok_inj run]
     exact ⟨timer.1.trans prior.1, prior.2.1.trans (ColdKeep.of_eq timer.2.1),
-      timer.2.2.trans prior.2.2.1, cubic.trans prior.2.2.2⟩
+      timer.2.2.1.trans prior.2.2.1, cubic.trans prior.2.2.2⟩
   have hfin : frame d := by
     split at h
     · split at h
@@ -1593,14 +1593,14 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
         have frame := take_window_cc h4
         have controller := take_window_cubic h4
-        exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
+        exact ⟨frame,
           (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, controller⟩
-      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
     have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
       split at h5
       · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1, zwp_acked_cubic h5⟩
-      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
     have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked ∧
@@ -1608,8 +1608,8 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       split at h6
       · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
         rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     have final := after_ack_cc hgo
     exact ⟨((e4.1.trans e5.1).trans e6.1).trans final.1,
       final.2.trans (e6.2.2.1.trans (e5.2.1.trans e4.2.1)),
