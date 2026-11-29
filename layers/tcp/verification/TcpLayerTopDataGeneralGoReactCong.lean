@@ -916,7 +916,7 @@ values `SackEntryCong` names. It keeps the scoreboard, the send sequence
 variables and the settings either way. Read from the translated code. -/
 theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next) :
+    {ended : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next) :
     next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
     next.state = row.state ∧
     (next = row ∨ (SackEntryCong (eR := eR) (eM := eM) row row.sacked next.congestion ∧
@@ -955,6 +955,7 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
   · simp only [atEdge, ↓reduceIte] at run
     exact kept (ok_inj run).symm
   simp only [atEdge, ↓reduceIte] at run
+  obtain ⟨_, -, run⟩ := bind_ok_inv run
   obtain ⟨flight, flightRun, run⟩ := bind_ok_inv run
   obtain ⟨dataFlight, dataRun, run⟩ := bind_ok_inv run
   obtain ⟨⟨cg, cc⟩, startRun, run⟩ := bind_ok_inv run
@@ -1223,7 +1224,7 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
 
 theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next) :
+    {ended : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next) :
     next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
     next.state = row.state ∧ (next = row ∨ SackEntryCong (eR := eR) (eM := eM) row row.sacked next.congestion) := by
   obtain ⟨sacked, send, settings, state, step⟩ := enter_sack_recovery_cong_with_epoch hmss run
@@ -1533,7 +1534,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       (∃ mw : U64, (((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ c2.sacked = c.sacked) ∨
           (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
             arrive.Conn.ingest_sack_blocks iR iM eR eM
-              ({ c with incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+              ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
               sack sack_len inspect = ok (learned, c1) ∧ c2.sacked = c1.sacked))) ∧
       (((seg.flags &&& arrive.FIN) != 0#u8) = true →
         c2.congestion.recovery = c.congestion.recovery → SackRoundRead c c2) ∧
@@ -1607,7 +1608,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         (((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ self1.sacked = c.sacked) ∨
           (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
             arrive.Conn.ingest_sack_blocks iR iM eR eM
-              ({ c with incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+              ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
               sack sack_len inspect = ok (learned, c1) ∧ self1.sacked = c1.sacked)) := by
       split at h1
       · rename_i taking
@@ -1618,7 +1619,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             ({ c with
                 incarnation.state := c.incarnation.state,
                 incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-                incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+                incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
             sack sack_len _ hsacked hlim
         have round := ingest_sack_blocks_round hing
         rw [hrun] at hing
@@ -1650,8 +1651,8 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         have hrow0 : ({ c with
             incarnation.state := c.incarnation.state,
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw } } : conn.Conn B E) =
-            { c with incarnation.send := { c.send with max_window := mw } } := rfl
+            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E) =
+            { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } := rfl
         refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked,
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl, rfl, Or.inl ⟨why, rfl⟩⟩
         rw [hrow0]; exact hcms
@@ -1723,7 +1724,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             ({ c with
                 incarnation.state := c.incarnation.state,
                 incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-                incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+                incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
             sack sack_len _ hsacked hlim
         rw [hrun] at hing
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
@@ -1742,6 +1743,10 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       · obtain rfl := ok_inj h2
         exact hkeep1
     -- the duplicate stage: SEG.ACK does not pass SND.UNA, so no advance
+    obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
+    simp only [uncurry_apply_pair] at hgo
+    obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
+    rw [TcpLayerArrive.conn_congestion_self] at hgo
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
     have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
       have hna' : ¬ (c.send.una < a) := hna

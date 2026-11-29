@@ -295,6 +295,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       recv_cold := defRecvCold
       cc := defCc
       tw_at_far := false }
+  recovery_exit := none
   settings := defSettings
   owes := false
   changed := false
@@ -543,6 +544,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       recv_cold := defRecvCold
       cc := defCc
       tw_at_far := false }
+  recovery_exit := none
   settings := defSettings
   owes := true
   changed := false

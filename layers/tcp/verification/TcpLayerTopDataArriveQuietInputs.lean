@@ -630,7 +630,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
           ({ c with
             incarnation.state := conn.State.Established,
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ingested)
@@ -670,6 +670,10 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       obtain rfl := TcpLayerArrive.ok_inj h2
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, e1cms, hwf1, by rw [e1ecn]; exact hhold⟩
   obtain ⟨f1, f2, f3, f5, f6, f7, f8, f9, fhold⟩ := hself2
+  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
+  simp only [uncurry_apply_pair] at hgo
+  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
+  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
       true := by

@@ -2391,7 +2391,7 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
     ∃ (mw : U64) (before : conn.Conn B E),
       mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
       (do
-        let initial := { c with incarnation.send := { c.send with max_window := mw } }
+        let initial := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
         let (prepared, _) ← if (sack_len > 0#u8) &&
             (match c.agreed.sack with | .Off => false | .On => true) then
           do
@@ -4190,7 +4190,7 @@ private theorem hold_early_ts_at {c c' : conn.Conn B E} {at_ text : Usize} {byte
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨incarnation, settings, owes, changed, now, bound, reset, generation, reports,
+      obtain ⟨⟨incarnation, recoveryExit, settings, owes, changed, now, bound, reset, generation, reports,
           reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have fields : (incarnation.recv_cold.ts_recent_at, incarnation.ts_recent,
@@ -5701,7 +5701,7 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨incarnation, settings, owes, changed, now, bound, reset, generation, reports,
+      obtain ⟨⟨incarnation, recoveryExit, settings, owes, changed, now, bound, reset, generation, reports,
           reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have fields : incarnation.timers = c1.timers ∧

@@ -2262,7 +2262,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     ∃ c', arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c' ∧
       ReopenNativeFacts lwB c c' decoded seg ends now := by
   obtain ⟨fresh, hEmpty, hClosed, hTs, hKarn, _, hR2, hFar⟩ := empty_reopen_incarnation
-  let base := { c with incarnation := fresh }
+  let base := { c with incarnation := fresh, recovery_exit := none }
   obtain ⟨txSum, txMaxLen, shift, mss, cg, mask, irs, next, edge, hAccept, hPc, hLen,
     hShift, hShiftLe, hMss, hCwnd, hCgMss, hRec, hRepair, hRecovery, hDups, hThresh, hWindow,
     hIrs, hNext, hEdgeGe, hEdgeDiff, hEdgeLim, hEdgeScaled, hEdgeCap, hDef⟩ :=

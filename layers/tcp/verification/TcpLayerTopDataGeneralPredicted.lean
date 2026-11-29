@@ -316,9 +316,9 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
     rw [rxw_rxw, hz'] at this
     exact ok_inj this
   have ha : arrive.Conn.advance_una_inner iR iM eR eM
-      { c with incarnation.send := { c.send with max_window := mw } }
+      { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
       ack seg.stamps false = ok (rxw c.has_rx_ack_window c.last_rx_ack_window z) := by
-    rw [← advance_una_eq]; exact hz0
+    have h := hz0; rw [advance_una_eq] at h; exact h
   have hz0w : (rxw c.has_rx_ack_window c.last_rx_ack_window z).send.window ≠ 0#u64 := by
     show z.send.window ≠ 0#u64
     rw [hzw']; exact ne_zero_of_gt _ hsw

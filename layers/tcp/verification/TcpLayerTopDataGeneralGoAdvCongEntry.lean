@@ -79,7 +79,7 @@ units, rounded up (RFC 5681 section 4.3, as `duplicate_first_cold`'s). Read
 from the translated code. -/
 theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next)
+    {ended : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next)
     (hne : next ≠ row) :
     next.congestion.duplicate_acks = row.congestion.duplicate_acks ∧
       next.congestion.round_end = row.congestion.round_end ∧
@@ -121,6 +121,7 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
   · simp only [atEdge, ↓reduceIte] at run
     exact absurd (ok_inj run).symm hne
   simp only [atEdge, ↓reduceIte] at run
+  obtain ⟨_, -, run⟩ := bind_ok_inv run
   obtain ⟨flight, flightRun, run⟩ := bind_ok_inv run
   obtain ⟨dataFlight, -, run⟩ := bind_ok_inv run
   obtain ⟨⟨cg, _⟩, startRun, run⟩ := bind_ok_inv run
@@ -313,7 +314,7 @@ theorem same_ack_entry_facts {c r3 d c2 : conn.Conn B E} {c3 : congestion.Conges
     (pre : TcpLayerTopDataGeneralGoReactCong.PreEntry c r3 c3 c2.sacked)
     (sec : TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
       r3 c2.sacked c2.congestion)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece = ok d)
+    {ended : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece ended = ok d)
     (hcong : c2.congestion = d.congestion) (hcold : c2.send_cold = d.send_cold) :
     c2.congestion.duplicate_acks = c3.duplicate_acks ∧
       c2.congestion.round_end = c3.round_end ∧
