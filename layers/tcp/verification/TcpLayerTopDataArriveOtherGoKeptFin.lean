@@ -9,8 +9,7 @@ signal the user 'connection closing' ... enter the CLOSE-WAIT state"; the
 native receive path takes the stored FIN when the in-order text reaches its
 backing run). The segment itself carries no FIN.
 
-`otherGoKeptJoinStep_holds` proves
-`TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinStep`, the `KeptJoinSlice`
+`otherGoKeptJoinAdv` proves the `KeptJoinSlice`
 arm of `DataQuietGoLeafResidual.other_go` (advancing ACK without SACK entry
 or ECN-Echo cut, URG clear, outside fast recovery, Reno or CUBIC without
 growth past slow start), through
@@ -42,7 +41,7 @@ open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopRowsInvPlus (RowRecords)
-open TcpLayerTopDataArriveQuietResidual (KeptJoinSlice OtherGoKeptJoinStep)
+open TcpLayerTopDataArriveQuietResidual (KeptJoinSlice OtherGoKeptStepOf)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry CwndOnly cwndOnly_proj proto_procInc)
@@ -1638,17 +1637,17 @@ theorem peerFin_est_kept_adv_procRowOk
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
       (fun _ => hrt_k))
 
-/-- **`OtherGoKeptJoinStep`**: the `ProcOut` of a `KeptJoinSlice` receive,
+/-- **The `KeptJoinSlice` arm of `other_go`**: the `ProcOut` of a `KeptJoinSlice` receive,
 from `est_adv_kept_join_reaction_ok`, `peerFin_est_kept_adv_procRowOk` and
 `TcpLayerTopDataArriveQuietResidual.other_go_procOut_of_procRowOk`: no
 queued position (`receiveQueueOk_nil`), no urgent report (URG clear), the
 reports kept, no further reaction (`no_further_reactions`). -/
-theorem otherGoKeptJoinStep_holds : OtherGoKeptJoinStep := by
+theorem otherGoKeptJoinAdv : OtherGoKeptStepOf @KeptJoinSlice := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
-    sg bytes netR decoded sack sack_len ce ack
+    sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
-    hlift hslice hclk _ _ _ _ _ _ _ _ _ _ _ _
+    hlift hclk _ _ _ _ _ _ _ _ _ _ _ _
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
@@ -1680,6 +1679,6 @@ theorem otherGoKeptJoinStep_holds : OtherGoKeptJoinStep := by
       (fun _ h0 => by cases h0) hok (by rw [hcw']; trivial)⟩
 
 #print axioms kept_join_step
-#print axioms otherGoKeptJoinStep_holds
+#print axioms otherGoKeptJoinAdv
 
 end TcpLayerTopDataArriveOtherGoKeptFin
