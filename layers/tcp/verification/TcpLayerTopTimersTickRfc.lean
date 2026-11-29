@@ -41,7 +41,7 @@ theorem rmi_owes_true {Bf Rn : Type}
     (hrm : RowMatchesInc lwB lwE l nm row inc) :
     RowMatchesInc lwB lwE l nm { row with owes := true } inc := by
   refine rowMatchesInc_row_step hrm [] (fun p _ => ?_) (by frame_rest)
-  cases p <;> simp [Part.Same]
+  cases p <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
 
 /-- Bumping `row.now := now'` with `row.now.val ≤ now'.val` preserves `RowMatchesInc`. -/
 theorem rmi_now_bump {Bf Rn : Type}
@@ -54,7 +54,7 @@ theorem rmi_now_bump {Bf Rn : Type}
     (hle : row.now.val ≤ now'.val) :
     RowMatchesInc lwB lwE l nm { row with now := now' } inc := by
   refine rowMatchesInc_row_step hrm [] (fun p _ => ?_) (by frame_rest)
-  cases p <;> simp [Part.Same, hle]
+  cases p <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, hle]
 
 /-- When `alive.Conn.idle_due` returns `closed = false` at `now ≥ row.now`,
 `RowMatchesInc` is preserved verbatim (only `keep_alive_owed`, `keep_alive_from`
