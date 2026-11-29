@@ -34,6 +34,8 @@ pub struct Config {
     /// IPv4 header. Without allocation, the inline arena provides up to
     /// [`super::REASSEMBLY_DATA`] octets.
     pub reassembly_limit: Option<usize>,
+    /// Maximum number of outbound ICMP messages waiting to be sent.
+    pub icmp_queue_capacity: usize,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
     /// The key of TCP's SYN cookies (RFC 4987 section 3.6).
@@ -85,6 +87,7 @@ impl Config {
             hardware_addr,
             receive_limit: usize::MAX,
             reassembly_limit: None,
+            icmp_queue_capacity: fictionet_layer_ip::QUEUE,
             isn_key,
             cookie_key,
             ports,

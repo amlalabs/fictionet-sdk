@@ -74,7 +74,7 @@ impl fictionet_layer_ip::Memory for InterfaceIpArena {
     type Routes6 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Routes6;
     type Slots = alloc::boxed::Box<[fictionet_layer_ip::Slot]>;
     type Reassembly = alloc::boxed::Box<[u8]>;
-    type Messages = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Messages;
+    type Messages = alloc::boxed::Box<[fictionet_layer_ip::Message]>;
     type MessageBytes = alloc::boxed::Box<[u8]>;
 }
 
@@ -86,16 +86,22 @@ fn interface_stack(
     nd: fictionet_core::NdSource,
     now: u64,
     reassembly_limit: Option<usize>,
+    icmp_queue_capacity: usize,
 ) -> Option<Stack> {
     use fictionet_layer_ip::{
         ADDRESSES, Arenas, DATA_MAX, FREE, HEADER4, HEADER6, Ip, Limits, NO_CIDR4, NO_CIDR6,
-        NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES, layout,
+        NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, ROUTES, layout,
     };
 
     let data_max = reassembly_limit
         .unwrap_or_else(|| REASSEMBLY_DATA.max(mtu.saturating_sub(HEADER4)))
         .min(DATA_MAX);
-    let limits = Limits::new(mtu.min(u16::MAX as usize + HEADER6), data_max);
+    let message_bytes = mtu.min(u16::MAX as usize + HEADER6);
+    message_bytes.checked_mul(icmp_queue_capacity)?;
+    let limits = Limits {
+        messages: icmp_queue_capacity,
+        ..Limits::new(message_bytes, data_max)
+    };
     let need = layout(&limits);
     let arenas = Arenas {
         addresses4: [NO_CIDR4; ADDRESSES],
@@ -104,7 +110,7 @@ fn interface_stack(
         routes6: [NO_ROUTE6; ROUTES],
         slots: alloc::vec![FREE; need.slots].into_boxed_slice(),
         reassembly: alloc::vec![0; need.reassembly_bytes].into_boxed_slice(),
-        messages: [NO_MESSAGE; QUEUE],
+        messages: alloc::vec![NO_MESSAGE; need.messages].into_boxed_slice(),
         message_bytes: alloc::vec![0; need.messages_bytes].into_boxed_slice(),
     };
     let ip = Ip::new(fictionet_layer_ip::Config::new(mtu), &limits, arenas)?;
@@ -119,15 +125,19 @@ fn interface_stack(
     nd: fictionet_core::NdSource,
     now: u64,
     reassembly_limit: Option<usize>,
+    icmp_queue_capacity: usize,
 ) -> Option<Stack> {
-    Stack::new_with_reassembly_limit(
-        medium,
-        address,
-        mtu,
-        nd,
-        now,
-        reassembly_limit.unwrap_or(REASSEMBLY_DATA),
-    )
+    use fictionet_layer_ip::{Limits, MESSAGE_MAX};
+
+    let data_max = reassembly_limit.unwrap_or(REASSEMBLY_DATA);
+    if data_max > REASSEMBLY_DATA {
+        return None;
+    }
+    let limits = Limits {
+        messages: icmp_queue_capacity,
+        ..Limits::new(mtu.min(MESSAGE_MAX), data_max)
+    };
+    Stack::new_with_ip_limits(medium, address, mtu, nd, now, &limits)
 }
 
 /// Converts an `Instant` to whole non-negative milliseconds via
@@ -196,6 +206,7 @@ impl Interface {
             config.nd,
             instant_to_ms(now),
             config.reassembly_limit,
+            config.icmp_queue_capacity,
         )
         .expect("interface configuration fits the stack arenas");
         stack.set_loopback(caps.loopback);

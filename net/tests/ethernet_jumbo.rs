@@ -60,10 +60,11 @@ impl Device for Pipe {
     }
 }
 
-fn iface(device: &mut Pipe, last: u8, seed: u64) -> Interface {
+fn iface(device: &mut Pipe, last: u8, seed: u64, icmp_capacity: usize) -> Interface {
     let mut config = Config::new(HardwareAddress::Ethernet(EthernetAddress([
         2, 0, 0, 0, 0, last,
     ])));
+    config.icmp_queue_capacity = icmp_capacity;
     support::seed_sources(&mut config, seed);
     let mut iface = Interface::new(config, device, Instant::from_millis(0));
     iface.update_ip_addrs(|a| {
@@ -88,6 +89,10 @@ struct World {
 
 impl World {
     fn new() -> Self {
+        Self::with_icmp_capacity(fictionet_layer_ip::QUEUE)
+    }
+
+    fn with_icmp_capacity(capacity: usize) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut da = Pipe {
@@ -95,8 +100,8 @@ impl World {
             tx: y.clone(),
         };
         let mut db = Pipe { rx: y, tx: x };
-        let a = iface(&mut da, 1, 1);
-        let b = iface(&mut db, 2, 2);
+        let a = iface(&mut da, 1, 1, fictionet_layer_ip::QUEUE);
+        let b = iface(&mut db, 2, 2, capacity);
         let meta = || vec![udp::PacketMetadata::EMPTY; 8];
         let buffer = || udp::PacketBuffer::new(meta(), vec![0; 4 * MTU]);
         let mut u1 = udp::Socket::new(buffer(), buffer());
@@ -118,6 +123,14 @@ impl World {
             ub,
             a_sent: Vec::new(),
         }
+    }
+
+    fn learn_neighbours(&mut self) {
+        self.sa
+            .get_mut::<udp::Socket<'_>>(self.ua)
+            .send_slice(&[1], (IpAddress::v4(10, 0, 0, 2), 5001))
+            .unwrap();
+        self.settle();
     }
 
     fn settle(&mut self) {
@@ -200,36 +213,37 @@ fn a_datagram_in_a_frame_over_1996_octets_crosses_a_9000_octet_link() {
     );
 }
 
-fn echo_request(data: &[u8], sequence: u16) -> Vec<u8> {
-    let mut frame = vec![0; 42 + data.len()];
+fn ip_datagram(protocol: u8, data: &[u8]) -> Vec<u8> {
+    let mut frame = vec![0; 34 + data.len()];
     frame[..14].copy_from_slice(&[2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 8, 0]);
     let ip = &mut frame[14..];
     ip[0] = 0x45;
-    ip[2..4].copy_from_slice(&(28 + data.len() as u16).to_be_bytes());
-    ip[8..10].copy_from_slice(&[64, 1]);
+    ip[2..4].copy_from_slice(&(20 + data.len() as u16).to_be_bytes());
+    ip[8..10].copy_from_slice(&[64, protocol]);
     ip[12..20].copy_from_slice(&[10, 0, 0, 1, 10, 0, 0, 2]);
     let mut sum = Internet::new();
     sum.run(&ip[..20]);
     ip[10..12].copy_from_slice(&sum.value().to_be_bytes());
+    ip[20..].copy_from_slice(data);
+    frame
+}
 
-    let icmp = &mut ip[20..];
+fn echo_request(data: &[u8], sequence: u16) -> Vec<u8> {
+    let mut icmp = vec![0; 8 + data.len()];
     icmp[0] = 8;
     icmp[4..6].copy_from_slice(&7u16.to_be_bytes());
     icmp[6..8].copy_from_slice(&sequence.to_be_bytes());
     icmp[8..].copy_from_slice(data);
     let mut sum = Internet::new();
-    sum.run(icmp);
+    sum.run(&icmp);
     icmp[2..4].copy_from_slice(&sum.value().to_be_bytes());
-    frame
+    ip_datagram(1, &icmp)
 }
 
 #[test]
 fn an_echo_reply_that_fits_the_jumbo_mtu_keeps_all_its_data() {
     let mut w = World::new();
-    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
-        .send_slice(&[1], (IpAddress::v4(10, 0, 0, 2), 5001))
-        .unwrap();
-    w.settle();
+    w.learn_neighbours();
 
     let data: Vec<u8> = (0..3000).map(|i| (i % 251) as u8).collect();
     let request = echo_request(&data, 1);
@@ -239,4 +253,24 @@ fn an_echo_reply_that_fits_the_jumbo_mtu_keeps_all_its_data() {
     assert_eq!(reply.len(), 14 + 20 + 8 + data.len());
     assert_eq!(reply[14 + 20], 0);
     assert_eq!(reply[14 + 20 + 8..], data);
+}
+
+#[test]
+fn outbound_icmp_messages_use_the_configured_queue_capacity() {
+    for capacity in [5, 1, 0] {
+        let mut w = World::with_icmp_capacity(capacity);
+        w.learn_neighbours();
+        for sequence in 0..5 {
+            w.db.rx
+                .borrow_mut()
+                .push_back(ip_datagram(253, &[sequence; 32]));
+        }
+        w.b.poll(Instant::from_millis(1), &mut w.db, &mut w.sb);
+        let replies = w.da.rx.borrow();
+        assert_eq!(replies.len(), capacity);
+        for (sequence, reply) in replies.iter().enumerate() {
+            assert_eq!(&reply[34..36], &[3, 2]);
+            assert_eq!(reply[62], sequence as u8);
+        }
+    }
 }

@@ -173,8 +173,7 @@ fn link_layer(
 }
 
 /// Builds the stack's IP layer on fixed-size arrays with zero heap allocation.
-fn ip_layer(mtu: usize, data_max: usize) -> Option<Ip<IpArena>> {
-    let limits = IpLimits::new(mtu.min(MESSAGE_MAX), data_max);
+fn ip_layer(mtu: usize, limits: &IpLimits) -> Option<Ip<IpArena>> {
     let arenas = IpArenas {
         addresses4: [NO_CIDR4; IP_ADDRESSES],
         addresses6: [NO_CIDR6; IP_ADDRESSES],
@@ -185,7 +184,7 @@ fn ip_layer(mtu: usize, data_max: usize) -> Option<Ip<IpArena>> {
         messages: [NO_MESSAGE; QUEUE],
         message_bytes: [0; MESSAGE_BYTES],
     };
-    Ip::new(IpConfig::new(mtu), &limits, arenas)
+    Ip::new(IpConfig::new(mtu), limits, arenas)
 }
 
 /// Returns whether `address` appears in `addrs6[..len]`.
@@ -288,13 +287,29 @@ impl Stack {
         if data_max > REASSEMBLY_DATA {
             return None;
         }
-        Self::with_ip(
-            medium,
-            address,
-            nd,
-            initial_now_ms,
-            ip_layer(mtu, data_max)?,
-        )
+        let limits = IpLimits::new(mtu.min(MESSAGE_MAX), data_max);
+        Self::new_with_ip_limits(medium, address, mtu, nd, initial_now_ms, &limits)
+    }
+
+    /// Creates a stack with the requested IP limits and inline storage.
+    /// Returns `None` if the settings exceed the inline arenas.
+    #[must_use]
+    pub fn new_with_ip_limits(
+        medium: LinkMedium,
+        address: [u8; 6],
+        mtu: usize,
+        nd: fictionet_core::NdSource,
+        initial_now_ms: u64,
+        limits: &IpLimits,
+    ) -> Option<Self> {
+        if limits.data_max > REASSEMBLY_DATA
+            || limits.pages > REASSEMBLY_SLOTS
+            || limits.messages > QUEUE
+            || limits.message_bytes > MESSAGE_BYTES
+        {
+            return None;
+        }
+        Self::with_ip(medium, address, nd, initial_now_ms, ip_layer(mtu, limits)?)
     }
 }
 
