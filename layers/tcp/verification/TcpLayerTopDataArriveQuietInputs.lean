@@ -1513,7 +1513,7 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
   · have saved := est_adv_saved_loss_flight reads last matched four establishedOld fast
     have sum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
       have maximum := env.max_lim
-      have bound : seq.LIMIT.val = 2 ^ 62 := by decide
+      have bound : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
       rw [bound] at maximum
       omega
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
@@ -1580,17 +1580,24 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
     apply TcpLayerTopDataGeneralGoAdvRtt.established_append_react
     · intro e member
       rcases List.mem_append.mp member with headMember | tailMember
-      · exact TcpLayerTopDataGeneralGoAdvCong.headEs_react x.t optRtt optUrg e headMember
+      · obtain ⟨kind, _⟩ :=
+          TcpLayerTopDataGeneralGoAdvCong.headEs_quiet3 x.t optRtt optUrg e headMember
+        rcases kind with rtt | report | record
+        · exact Or.inl rtt
+        · exact Or.inr (Or.inl report)
+        · exact Or.inr (Or.inr (Or.inl record))
       · have eq := List.mem_singleton.mp tailMember
         exact Or.inr (Or.inr (Or.inl ⟨_, _, eq⟩))
     · rw [TcpProtoSpec.SendStream.proj_append]
       exact establishedRx
   have retained : c'.congestion.recovery ≠ .Fast := by rwa [congestion]
-  apply TcpLayerTopCubicSync.rowCubicSync_ack_record matched.cubic_sync four live fast retained
+  change rowCubicSync c' inc'
+  refine TcpLayerTopCubicSync.rowCubicSync_ack_record (inc' := inc') (t := x.t)
+    matched.cubic_sync four live fast retained
     oldRecord oldWindow oldThreshold oldMss enable newAck noRecovery noEpisode
     (fun e member => ⟨(quietHead e member).1, (quietHead e member).2.1, (quietHead e member).2.2.1⟩)
     beforeRecord rfl log establishedNew algorithm iss (by rw [una]; exact advances.le)
-    (by rw [una]; omega)
+    (by rw [una]; omega) ?_
   rcases TcpLayerTopDataGeneralGoAdvCongCc.adv_open_epoch (runsLaw laws) env.sacked limit env.cong
       notSynReceived live env.next_lim env.send_shift go lifted advances within fast quiet env.cold
       noCut with ⟨epoch, window⟩ | ⟨reno, epoch⟩ | ⟨bytes, cubic, bound, ack', rtt, now', app, call⟩

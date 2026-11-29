@@ -774,7 +774,7 @@ private theorem cubic_bounds_close_reaction (a : Agreed) (base es : List (Entry 
         rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ noRecord (noRestart kind)]
         exact before
       have limit : (es.filter Entry.isCongestion).length ≤ 1 := by
-        simpa only [List.filter_cons, record, ↓reduceIte] using single
+        simpa only [List.filter_cons, record, Bool.false_eq_true, ↓reduceIte] using single
       rw [ih (base ++ [e]) previous after tailKind limit]
       exact TcpLayerTopCubicSync.cubicCaBounds_snoc_quiet _ _ e (quiet kind).1 noRecord (quiet kind).2
 
@@ -822,8 +822,8 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, shape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env state fin
       seg rst syn ackFlag verdict go run
-  have cc : c'.cc = c2.cc := by rw [shape.2.1]
-  have congestionEq : c'.congestion = c2.congestion := by rw [shape.2.1]
+  have cc : c'.cc = c2.cc := by rw [shape]
+  have congestionEq : c'.congestion = c2.congestion := by rw [shape]
   have c2Active : c2.cc.cubic.epoch_active = true := by rwa [cc] at active
   have algorithm := congrArg (·.algorithm) keep.settings
   have oldEstablished : established inc.agreed inc.proto = true := by
@@ -839,12 +839,12 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have unaRx : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat c'.send.una.val := by
     have read := snd.2.1
     rw [sameSnd, TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
-      List.append_nil] at read
+      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil] at read
     exact read
   have synAcked : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
     have read := snd.2.2.2.1
     rw [sameSnd, TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
-      List.append_nil, decide_eq_true newIssued] at read
+      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil, decide_eq_true newIssued] at read
     exact read
   have synRx : x.seg.header.flags.syn = false := by
     change x.arrival.segment.header.flags.syn = false
@@ -894,10 +894,10 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   obtain ⟨ack, within, _, _, una, _, lifted⟩ := close_go_send_after lwB lwE env state fin
     seg rst syn ackFlag verdict go run
   by_cases advances : c.send.una.val < ack.val
-  · rw [if_pos advances] at una
+  · rw [ite_eq_left advances] at una
     have sum (fast : c.congestion.recovery = .Fast) :
         ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
-      have limit : seq.LIMIT.val = 2 ^ 62 := by decide
+      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
       have maximum := env.max_lim
       rw [limit] at maximum
       have bounded := saved fast
@@ -934,7 +934,10 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         native nonFast active
       exact TcpLayerTopCubicSync.rowCubicSync_ca_ack (es := []) matched.cubic_sync four live
         nonFast priorRecord priorCwnd priorThreshold priorMss enabled cubic newAck noRecovery noEpisode
-        (by simp) native (by rwa [acknowledged]) rfl (tail grows) established' algorithm keep.iss
+        (by simp) native (by
+          change count.val ≤ ((sndState inc.agreed (inc.proto ++ [.received x])).una -
+            (sndState inc.agreed inc.proto).una).toNat
+          rwa [acknowledged]) rfl (tail grows) established' algorithm keep.iss
         (by rw [una]; omega) four' live' active
   · obtain ⟨epoch, window, recovery⟩ :=
       TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched stateOpen issued
@@ -1084,8 +1087,8 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       | exact k.repair
       | exact k.idle
       | rw [k.recv]
-      | rw [k.recv_cold]; first | rfl | exact ⟨rfl, rfl⟩
-      | rw [k.settings]; first | rfl | exact ⟨rfl, rfl, rfl⟩
+      | rw [k.recv_cold] <;> first | rfl | exact ⟨rfl, rfl⟩
+      | rw [k.settings] <;> first | rfl | exact ⟨rfl, rfl, rfl⟩
   have logsKept : Obs.Kept .settingsRead nm l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     dsimp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf]
