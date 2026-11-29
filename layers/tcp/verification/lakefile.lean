@@ -95,6 +95,9 @@ package layerTcp where
 -- The receive tail of a processed open row past the ACK stage (ESTABLISHED / FIN-WAIT, CLOSE-WAIT / CLOSING / LAST-ACK).
 @[default_target] lean_lib TcpLayerTopOpenGoTail
 
+-- Row reads of a processed open row past the ACK stage (what the step keeps; the fields that read only that).
+@[default_target] lean_lib TcpLayerTopOpenGoReads
+
 -- The deferred first-handoff record across received segments and closes.
 @[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
 
