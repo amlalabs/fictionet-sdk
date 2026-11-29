@@ -92,6 +92,9 @@ package layerTcp where
 -- Whole-step facts of a processed open row past the ACK stage (Agreed kept, four-tuple, match, records).
 @[default_target] lean_lib TcpLayerTopOpenGoFacts
 
+-- The receive tail of a processed open row past the ACK stage (ESTABLISHED / FIN-WAIT, CLOSE-WAIT / CLOSING / LAST-ACK).
+@[default_target] lean_lib TcpLayerTopOpenGoTail
+
 -- The deferred first-handoff record across received segments and closes.
 @[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
 

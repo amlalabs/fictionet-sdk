@@ -670,7 +670,9 @@ theorem lastReductionOffset_append_entry (a : Agreed) (tr : List (Entry Msg)) (t
 SND.UNA and enters SACK loss recovery (RFC 6675 section 5), for the record's
 new log `inc.log ++ .received x m :: (es0 ++ .lossDetected t0 lost ::
 .congestion t0 cv0 :: optCwnd red t0)`: `es0` the receive's RTT sample and
-urgent report, `red` whether the run starts to owe CWR anew on ECN-Echo. As
+urgent report, `red` whether the reaction records the window reduction
+(`cwndReduced`: on an ECN-Echo cut, or the SACK entry's own marker with ECN on,
+`reduced_until` at the cut's data end or at SND.MAX). As
 `adv_ecn_sync_row`, except that the loss detection is itself a reduction at
 the data sent so far (RFC 3168 section 6.1.2), so the window counts as reduced
 whether or not the ECN-Echo also cut it, and the RTO at the receive's reaction
@@ -695,7 +697,9 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hcase : (red = false ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
         c'.ecn.reduced_until = c.ecn.reduced_until) ∨
-      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send))
+      (red = true ∧ c'.ecn.cwr_owed = true ∧
+        (c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send ∨
+          c'.ecn.reduced_until = c.send.max)))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
     (hmono : c'.state ≠ .TimeWait → c.ecn.timer_hold = true →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val)
@@ -903,9 +907,10 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     intro _
     exact ⟨_, hlN, fun _ => Or.inl (le_of_eq hsN), fun _ => le_of_eq hsN⟩
   · -- `reduced_until` stays at most SND.MAX
-    rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2⟩
+    rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2 | hc2⟩
     · rw [hc2]; exact hru
     · rw [hc2]; exact TcpLayerTier1.eceDataEnd_le_max c.send
+    · rw [hc2]
 
 #print axioms adv_entry_ecn_sync_row
 
