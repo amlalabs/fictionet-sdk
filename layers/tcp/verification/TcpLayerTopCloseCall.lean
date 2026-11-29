@@ -976,6 +976,11 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
         simp [TcpLayerTopCloseSpec.finQueuedState] at st
   · -- CLOSE queues the FIN: none is sent
     exact TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => by rw [finQ] at h; cases h)
+  · -- CLOSE keeps the congestion state and SND.UNA
+    intro _ fast
+    rw [congestion] at fast
+    rw [una, congestion]
+    exact old.fast_una_le four0 fast
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
