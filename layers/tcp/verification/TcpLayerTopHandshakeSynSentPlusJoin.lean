@@ -738,6 +738,8 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     (hMaxIss : row.send.max = row.send.iss)
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
+    (hNoRed : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      lastReductionOffset inc.agreed (entries inc.log) = none)
     (hEq : seated = { row with
       incarnation.send := { row.incarnation.send with
         iss := start, una := start, next := start, max := start, wl2 := start },
@@ -783,7 +785,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
     exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss ha.2.2 trace.1
       trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hOrState hUnaIss hMaxIss hStartLo hStartHi
-      (Nat.le_refl _) hRed hUrg hEqNow
+      (Nat.le_refl _) hRed (hNoRed inc ha.2.1) hUrg hEqNow
   have hNextIss : row.send.next = row.send.iss := by
     obtain ⟨_, _, unaNext, nextMax, _⟩ := h.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
     rw [hUnaIss] at unaNext; rw [hMaxIss] at nextMax
@@ -1033,7 +1035,9 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
     (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
-    (hRed : row.isn = .Due → row.ecn.reduced_until.val < seq.CYCLE.val) :
+    (hRed : row.isn = .Due → row.ecn.reduced_until.val < seq.CYCLE.val)
+    (hNoRed : row.isn = .Due → ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
+      lastReductionOffset inc.agreed (entries inc.log) = none) :
     ∃ baseSeated rowSeat,
       SeatedUnsentBase mem laws config key base baseSeated cs l h at_ row rowSeat
         decoded sg bytes net ce nativeClock := by
@@ -1133,9 +1137,10 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
           obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
           exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss matched trace.1
             trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 (Or.inl state) hUnaIss maxIss hStartLo hStartHi
-            (Nat.le_refl _) hRedVal hUrg rfl)
+            (Nat.le_refl _) hRedVal
+            (hNoRed hisn inc (TcpLayerTopTimersOfferRow.last_of_matched reads matched hmem)) hUrg rfl)
         (fun inv => slotInv_seat_syn_iss_unsent_synSent (row := row) (seated := rowSeat)
-          reads inv state maxIss hStartLo hStartHi hRedVal rfl)
+          reads inv state maxIss hStartLo hStartHi hRedVal (hNoRed hisn) rfl)
     have slotS : SlotSome mem baseSeated at_ rowSeat :=
       ⟨cnt, ecount.trans hcnt, hlt, hup.at_row⟩
     have records : (row.isn = .Due → row.retrans.first_handoff = .None) →
@@ -1586,7 +1591,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     have four0 : HasFourTuple row.state := by rw [state]; trivial
     obtain ⟨_, last0, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hslot0 four0
-    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2
+    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2.1
   have hpath : 12 < row.send_cold.path_mss.val :=
     TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus H hslot0 state
   have stampsOff : row.agreed.stamps = .Off ∧ row.send_cold.active_ts_offer = .Current := by
@@ -1655,6 +1660,8 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := ce)
       baseRel reads rows notBefore due slot state maxIss
       quietAtClock noAck noRst synSet hRed
+      (fun due inc hl => (((baseRecords at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
+        maxIss due).2.2.2)
   have fourSeat : HasFourTuple rowSeat.state := by rw [sb.state_eq]; trivial
   obtain ⟨inc, last, matchedSeat, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc sb.rows sb.slot fourSeat
@@ -3246,7 +3253,16 @@ private theorem crossing_row_reads_unsent {B E : Type}
   · intro due
     have red : after.ecn.reduced_until = row.ecn.reduced_until := ece.2.2.1
     rw [red, handoffEq]
-    exact old.seat_reads (Or.inl state) maxIss (by rwa [isnEq] at due)
+    obtain ⟨s1, s2, s3, s4⟩ := old.seat_reads (Or.inl state) maxIss (by rwa [isnEq] at due)
+    refine ⟨s1, s2, by rw [ece.2.2.2]; exact s3, ?_⟩
+    -- the crossing appends the received SYN: no reduction, under either agreement
+    change lastReductionOffset a
+      (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = none
+    rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
+    refine TcpLayerTopRowReads.lastReductionOffset_append_noRed _ _ _ ?_
+      (by simp [TcpLayerTopRowReads.NoRedEntry])
+    rw [TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA a inc.agreed (tr := entries inc.log) noProc]
+    exact s4
 
 private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -3282,7 +3298,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     have four0 : HasFourTuple row.state := by rw [state]; trivial
     obtain ⟨_, last0, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hslot0 four0
-    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2
+    exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2.1
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus
     H target ?_
   intro proto dg src dst net bytes sy ce base effective cs _ t prelude hb addresses netRead datagram
@@ -3356,6 +3372,8 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := ce)
       baseRel reads rows notBefore due slot state maxIss
       quietAtClock noAck noRst synSet hRed
+      (fun due inc hl => (((baseRecords at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
+        maxIss due).2.2.2)
   have fourSeat : HasFourTuple rowSeat.state := by rw [sb.state_eq]; trivial
   have idSeat : slotRecordId at_ rowSeat = slotRecordId at_ row := by
     unfold slotRecordId; rw [sb.gen_eq]

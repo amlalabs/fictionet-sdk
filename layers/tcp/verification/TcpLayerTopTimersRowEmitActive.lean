@@ -5200,7 +5200,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hrecv_fin_state : TcpLayerTopRowReads.RecvFinState row')
     (hfin_past_iss : TcpLayerTopRowReads.FinPastIss row')
     (hrst : tx.seg.header.flags.rst = false)
-    (hseat : TcpLayerTopRowReads.SeatReads row')
+    (hseat : TcpLayerTopRowReads.SeatReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
