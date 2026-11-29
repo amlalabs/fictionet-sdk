@@ -3683,7 +3683,7 @@ theorem owe_chal_tw_ok :
       reopenRow row' ackSegR (Array.repeat 32#usize 0#u8) emptyBuilt built' 0#u64 okFlag
       hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 twSavedInc rfl rfl rfl
     have hst := h.1
-    rw [if_neg twSaved_not_expired] at hst
+    rw [ite_eq_right twSaved_not_expired] at hst
     cases hst)
   (pin := 12495823744818531279)
 
