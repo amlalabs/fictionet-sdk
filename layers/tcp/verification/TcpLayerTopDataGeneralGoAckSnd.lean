@@ -149,6 +149,26 @@ theorem snd_after_lifted_ack {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn 
   · simp only [advances, decide_true, ↓reduceIte]
   · simp only [advances, decide_false, Bool.false_eq_true, ↓reduceIte]
 
+/-- An arrival and its reaction keep a send window that is set: the log's
+`sndStep` only ever replaces `wnd` by `some`. This is why the `wnd = none`
+conjunct of `snd_sync` holds vacuously after every ACK step whose log had a
+window before (`wnd_none_clause`). -/
+theorem wnd_isSome_procInc {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hes : ∀ e ∈ es, ReactEntry e) (h : (sndState inc.agreed inc.proto).wnd.isSome = true) :
+    (sndState (procInc inc (.received x m :: es)).agreed
+      (procInc inc (.received x m :: es)).proto).wnd.isSome = true := by
+  have hst' : sndState (procInc inc (.received x m :: es)).agreed
+      (procInc inc (.received x m :: es)).proto =
+      sndStep inc.agreed (sndState inc.agreed inc.proto) (inc.proto, .received x) := by
+    rw [proto_procInc]
+    exact (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).1
+  rw [hst']
+  exact TcpProtoSpec.SendStream.sndStep_wnd_isSome _ _ _ h
+
+/-- `snd_sync`'s `wnd = none` conjunct, for a log whose send window is set. -/
+theorem wnd_none_clause {st : SndState} {P Q R : Prop} (h : st.wnd.isSome = true) :
+    P → Q → st.wnd = none → R := fun _ _ hw => by rw [hw] at h; cases h
+
 /-- SND.UNA, SND.NXT, ISS, SND.WND with SND.WL1 and SND.WL2, and MAX.SND.WND
 after an ACK on a row whose SYN is acknowledged (`iss < una`) or whose
 SND.UNA the ACK does not move (`hsa`), in a state other than TIME-WAIT. `aw` is SEG.ACK, `A = lifted U aw` its lift against

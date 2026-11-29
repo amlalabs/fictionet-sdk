@@ -89,7 +89,9 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
         wl1 = UInt32.ofNat c'.send.wl1.val ∧
         wl2 = UInt32.ofNat c'.send.wl2.val ∧
-        st.effWnd = c'.send.window.val) := by
+        st.effWnd = c'.send.window.val) ∧
+    (c'.state ≠ .TimeWait → (peerSyn (procInc inc [.received x m]).proto).isSome = true →
+      st.wnd = none → c'.send.wl1 = c'.recv.irs ∧ c'.send.wl2 = c'.send.iss) := by
   intro _ hlt'
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hU : 4294967296 ≤ c.send.una.val := by
@@ -202,7 +204,8 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       (by rw [hsend]; exact h2mw)
       (fun h1 h2 => by rw [hsend]; exact hupd h1 h2)
       (fun h => by rw [hsend]; exact hkeep h)
-  exact ⟨iss, una, nxt, acked, maxWnd, fun _ => window⟩
+  exact ⟨iss, una, nxt, acked, maxWnd, fun _ => window,
+    wnd_none_clause (wnd_isSome_procInc (es := []) (fun _ h => by cases h) hwnd_some)⟩
 
 #print axioms go_snd_sync_open
 
@@ -326,7 +329,8 @@ theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   intro hft' hlt
   have h := go_snd_sync_open (m := m) (x := x) lwB lwE env hm hft htw hsa hshift hseg hsyn hack hxa
     hact hgo hsend hft' hlt
-  rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+  rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+    TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
   exact h
 
 #print axioms close_go_snd_sync

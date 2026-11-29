@@ -2168,7 +2168,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       noSyn hasAck rfl rfl selectedAck finalSend linked sends
     dsimp only [Fld.holds]
     rw [show sndState inc'.agreed inc'.proto = _ from
-      TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reacts]
+      TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reacts,
+      show peerSyn inc'.proto = _ from
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es reacts]
     exact same
   obtain ⟨written, sendBuffer⟩ := TcpLayerTopDataGeneralGoHost.advancing_ack_send_fields
     (l' := l') (nm' := slotRecordId at_ final) (x := x) (m := m)
