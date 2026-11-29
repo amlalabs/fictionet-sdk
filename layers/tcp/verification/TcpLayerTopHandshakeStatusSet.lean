@@ -1733,11 +1733,9 @@ theorem apply_setting_wf {B E : Type}
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
         (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
   | Cubic on =>
-    unfold conn.Conn.apply_setting at hset
+    rw [apply_setting_cubic_readback bR bM eR eM c on] at hset
     dsimp only at hset
-    unfold conn.Conn.set_congestion_control at hset
     cases on <;> (
-      simp only [↓reduceIte, Bool.false_eq_true, bind_ok] at hset
       obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
       have hsound := refresh_cold_mask_sound bR bM eR eM _ m hm
       rw [hm] at hset
