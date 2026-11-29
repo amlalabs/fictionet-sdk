@@ -152,6 +152,72 @@ fn ack(a: &mut Host, iss: u32, ack: u64, flags: u8, now: u64) {
     a.take(&FROM_B, &s, Syns::Taken, now);
 }
 
+#[cfg(feature = "cubic")]
+#[test]
+fn switching_congestion_control_restarts_cubic_growth() {
+    use fictionet_layer_tcp::{Cubic, cubic_new_ack};
+
+    let (mut a, iss) = open(true, 131_072);
+    a.rows[0].set_nagle_off();
+    a.rows[0].send(&[0; MSS as usize]).unwrap();
+    assert_eq!(pull_all(&mut a, 20).len(), 1);
+    let base = 1 + MSS;
+    ack(&mut a, iss, base, 0, 30);
+
+    let row = &mut a.rows[0];
+    row.set_congestion_control(Algorithm::Cubic);
+    let mut congestion = row.incarnation.congestion;
+    congestion.cwnd = 100 * MSS;
+    congestion.ssthresh = 90 * MSS;
+    let mut cubic = Cubic::INITIAL;
+    let mut offset = 1;
+    for now in (50..=1000).step_by(50) {
+        let acked = congestion.cwnd;
+        offset += acked;
+        (congestion, cubic) = cubic_new_ack(congestion, cubic, acked, offset, 50, now, false);
+    }
+    assert!(cubic.epoch_active);
+    row.incarnation.congestion = congestion;
+    row.incarnation.cc.cubic = cubic;
+    row.set_congestion_control(Algorithm::Cubic);
+    assert_eq!(row.incarnation.cc.cubic, cubic);
+
+    row.set_congestion_control(Algorithm::Reno);
+    let reno_entry = row.incarnation.cc.cubic;
+    let flight = congestion.cwnd as usize;
+    assert_eq!(row.send(&vec![0; flight]).unwrap(), flight);
+    assert_eq!(
+        pull_all(&mut a, 40).iter().map(|s| s.text).sum::<usize>(),
+        flight
+    );
+    ack(&mut a, iss, base + flight as u64, ECE, 50);
+    let reduced = a.rows[0].incarnation.congestion.cwnd;
+    assert_eq!(reduced, congestion.cwnd / 2);
+
+    a.rows[0].send(&[0; MSS as usize]).unwrap();
+    assert_eq!(pull_all(&mut a, 60).len(), 1);
+    let una = base + flight as u64 + MSS;
+    ack(&mut a, iss, una, 0, 70);
+    let row = &mut a.rows[0];
+    let before = row.incarnation.congestion.cwnd;
+    assert_eq!(before, reduced + MSS);
+    assert!(before > row.incarnation.congestion.ssthresh);
+    row.set_congestion_control(Algorithm::Cubic);
+    let cubic_entry = row.incarnation.cc.cubic;
+
+    // Leave queued data so the ACK exercises CUBIC congestion avoidance.
+    row.send(&vec![0; 2 * before as usize]).unwrap();
+    assert!(pull_all(&mut a, 80).len() > 1);
+    ack(&mut a, iss, una + MSS, 0, 90);
+    let after = a.rows[0].incarnation.congestion.cwnd;
+    assert!(
+        after <= before + MSS,
+        "first ACK after switching back grew cwnd from {before} to {after}"
+    );
+    assert_eq!(reno_entry, Cubic::INITIAL);
+    assert_eq!(cubic_entry, Cubic::INITIAL);
+}
+
 /// Four segments of SMSS in flight, the first lost: three duplicate ACKs
 /// start NewReno fast recovery (RFC 6582 section 3.2 step 2) and the
 /// first segment goes again.
@@ -320,70 +386,4 @@ fn stale_echo_during_deflation_is_no_reduction_and_the_next_window_cuts() {
     ack(&mut a, iss, recover + 50, ECE, now);
     assert_eq!(a.rows[0].incarnation.ecn.reduced_until, m0 + 100);
     assert!(a.rows[0].incarnation.ecn.cwr_owed);
-}
-
-#[cfg(feature = "cubic")]
-#[test]
-fn switching_congestion_control_restarts_cubic_growth() {
-    use fictionet_layer_tcp::{Cubic, cubic_new_ack};
-
-    let (mut a, iss) = open(true, 131_072);
-    a.rows[0].set_nagle_off();
-    a.rows[0].send(&[0; MSS as usize]).unwrap();
-    assert_eq!(pull_all(&mut a, 20).len(), 1);
-    let base = 1 + MSS;
-    ack(&mut a, iss, base, 0, 30);
-
-    let row = &mut a.rows[0];
-    row.set_congestion_control(Algorithm::Cubic);
-    let mut congestion = row.incarnation.congestion;
-    congestion.cwnd = 100 * MSS;
-    congestion.ssthresh = 90 * MSS;
-    let mut cubic = Cubic::INITIAL;
-    let mut offset = 1;
-    for now in (50..=1000).step_by(50) {
-        let acked = congestion.cwnd;
-        offset += acked;
-        (congestion, cubic) = cubic_new_ack(congestion, cubic, acked, offset, 50, now, false);
-    }
-    assert!(cubic.epoch_active);
-    row.incarnation.congestion = congestion;
-    row.incarnation.cc.cubic = cubic;
-    row.set_congestion_control(Algorithm::Cubic);
-    assert_eq!(row.incarnation.cc.cubic, cubic);
-
-    row.set_congestion_control(Algorithm::Reno);
-    let reno_entry = row.incarnation.cc.cubic;
-    let flight = congestion.cwnd as usize;
-    assert_eq!(row.send(&vec![0; flight]).unwrap(), flight);
-    assert_eq!(
-        pull_all(&mut a, 40).iter().map(|s| s.text).sum::<usize>(),
-        flight
-    );
-    ack(&mut a, iss, base + flight as u64, ECE, 50);
-    let reduced = a.rows[0].incarnation.congestion.cwnd;
-    assert_eq!(reduced, congestion.cwnd / 2);
-
-    a.rows[0].send(&[0; MSS as usize]).unwrap();
-    assert_eq!(pull_all(&mut a, 60).len(), 1);
-    let una = base + flight as u64 + MSS;
-    ack(&mut a, iss, una, 0, 70);
-    let row = &mut a.rows[0];
-    let before = row.incarnation.congestion.cwnd;
-    assert_eq!(before, reduced + MSS);
-    assert!(before > row.incarnation.congestion.ssthresh);
-    row.set_congestion_control(Algorithm::Cubic);
-    let cubic_entry = row.incarnation.cc.cubic;
-
-    // Leave queued data so the ACK exercises CUBIC congestion avoidance.
-    row.send(&vec![0; 2 * before as usize]).unwrap();
-    assert!(pull_all(&mut a, 80).len() > 1);
-    ack(&mut a, iss, una + MSS, 0, 90);
-    let after = a.rows[0].incarnation.congestion.cwnd;
-    assert!(
-        after <= before + MSS,
-        "first ACK after switching back grew cwnd from {before} to {after}"
-    );
-    assert_eq!(reno_entry, Cubic::INITIAL);
-    assert_eq!(cubic_entry, Cubic::INITIAL);
 }
