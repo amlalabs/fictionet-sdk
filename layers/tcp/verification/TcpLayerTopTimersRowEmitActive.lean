@@ -4152,6 +4152,49 @@ theorem isProbe_iff_zero_window_of_synAcked {Bf Rn : Type}
     | nil => exact (text data).elim
     | cons byte bytes => simp [isProbe, effectiveWindow, hw, eff, data]
 
+/-- An emitted ECT codepoint identifies a new non-probe data send. -/
+theorem ect_clears_cwr {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row : conn.Conn B E} {plan : output.Plan} {tos : U8}
+    {a : Agreed} {p : List Event} {tx : Tx}
+    (run : conn.Conn.tx_tos bR bM eR eM row plan.seq plan.text plan.flags = ok tos)
+    (wireEct : tx.ect = (tos.val % 4 == 2 || tos.val % 4 == 1))
+    (synBit : tx.seg.header.flags.syn = plan.flags.val.testBit 1)
+    (newCount : newOctets a p tx.seg =
+      plan.seq.val + plan.text.val - max row.send.max.val plan.seq.val)
+    (probeZero : 0 < plan.text.val → row.send.max.val < plan.seq.val + plan.text.val →
+      (isProbe a p tx.seg = true ↔ row.send.window.val = 0)) :
+    tx.ect = true →
+      (!tx.seg.header.flags.syn && newData a p tx.seg && !isProbe a p tx.seg) = true := by
+  intro ect
+  rw [wireEct] at ect
+  have code := tx_tos_ect_zero_of_ect bR bM eR eM row plan.seq plan.text plan.flags tos run ect
+  obtain ⟨_, flags, text, start, window⟩ :=
+    (tx_tos_ect_iff bR bM eR eM row plan.seq plan.text plan.flags tos run).mp code
+  have noSyn : tx.seg.header.flags.syn = false := by
+    rw [synBit]
+    have bits := congrArg (fun value : U8 => value.val.testBit 1) flags
+    rw [UScalar.val_and, Nat.testBit_and] at bits
+    have mask : ((arrive.SYN ||| arrive.RST).val).testBit 1 = true := by
+      unfold arrive.SYN arrive.RST
+      decide
+    rw [mask, Bool.and_true] at bits
+    exact bits
+  have newData : newData a p tx.seg = true := by
+    rw [newData_iff_newOctets_pos, newCount, Nat.max_eq_right start]
+    omega
+  have noProbe : isProbe a p tx.seg = false := by
+    apply Bool.eq_false_iff.mpr
+    intro probes
+    have extendsStream : row.send.max.val < plan.seq.val + plan.text.val := by
+      change row.incarnation.send.max.val < _
+      omega
+    have zero := (probeZero text extendsStream).mp probes
+    change row.incarnation.send.window.val = 0 at zero
+    omega
+  simp [noSyn, newData, noProbe]
+
 /-- `RowMatchesInc.ecn_sync` across `Layer.emit`. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
