@@ -3847,7 +3847,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
-    (hfin : arv.segment.header.flags.fin = true)
+    (hfin : arv.segment.header.flags.fin = true ∨ sg.text ≠ 0#usize)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
@@ -3881,10 +3881,12 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
   obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, -, -, -, -, hagr2, -, -, -, hidle2, -⟩ := hin2 hrange
-  have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
-    have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
-    exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
+  have hskip : ((sg.flags &&& arrive.FIN) != 0#u8) = true ∨ sg.text ≠ 0#usize := by
+    rcases hfin with hfin | htext
+    · have h1 := TcpLayerArrive.has_fin sg.flags
+      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+      exact Or.inl ((TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin))
+    · exact Or.inr htext
   have hnonadv_c2 : c2.rtt = c.rtt ∧ c2.send_cold.urgent = c.send_cold.urgent ∧
       c2.send_cold.urgent_active = c.send_cold.urgent_active ∧ c2.karn = c.karn := by
     by_cases hfw1 : c.state = .FinWait1
@@ -3911,7 +3913,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       have hnodup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
           (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
           (before.send.una > before.send.iss)) ≠ true := by
-        simp [hfin_u8]
+        rcases hskip with hskip | hskip <;> simp [hskip]
       have hka : r.karn.active = before.karn.active := hkact (Or.inl hnodup)
       have hrk : r.karn = before.karn := by
         cases hrk0 : r.karn; cases hbk0 : before.karn
@@ -3932,7 +3934,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       have hnodup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
           (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
           (before.send.una > before.send.iss)) ≠ true := by
-        simp [hfin_u8]
+        rcases hskip with hskip | hskip <;> simp [hskip]
       have hka : c2.karn.active = before.karn.active := hkact (Or.inl hnodup)
       have hrk : c2.karn = before.karn := by
         cases hrk0 : c2.karn; cases hbk0 : before.karn
@@ -4875,7 +4877,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     exact h0
   obtain ⟨hrto', hlast', hkarn', hurg'⟩ := peerFin_nonAdv_rto_last_karn_urgent
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (m := m) (bts := bts) hRows hslot hopen hmatch0
-    env hseg hack hfin hgo htk hlift hnadv hiss_max hestL hready hes hes_nortt
+    env hseg hack (Or.inl hfin) hgo htk hlift hnadv hiss_max hestL hready hes hes_nortt
   obtain ⟨hts', hpr_off_eq⟩ := peerFin_bare_ts_and_probes (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hroom hseg hrst hsyn
     hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun htk hnow' hedge' (by omega)
@@ -5853,7 +5855,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
     exact h0
   obtain ⟨hrto', hlast', hkarn', hurg'⟩ := peerFin_nonAdv_rto_last_karn_urgent
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (m := m) (bts := bts) hRows hslot hopen hmatch0
-    env hseg hack hfin hgo htk hlift hnadv hiss_max hestL hready hes hes_nortt
+    env hseg hack (Or.inl hfin) hgo htk hlift hnadv hiss_max hestL hready hes hes_nortt
   obtain ⟨hts', hpr_off_eq⟩ := peerFin_bare_ts_and_probes (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inl hest) hfresh hroom hseg hrst hsyn
     hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun htk hnow' hedge' (by omega)
@@ -6640,7 +6642,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [hsynA, decide_eq_true (by have := congrArg UScalar.val g_iss; omega)]; rfl
       rw [hx0] at hestAfter ⊢
       exact peerFin_nonAdv_rto_last_karn_urgent (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
-        (m := m) (bts := bts) hRows hslot hopen hmatch0 env hseg hack hfin hgo htk hlift hadv
+        (m := m) (bts := bts) hRows hslot hopen hmatch0 env hseg hack (Or.inl hfin) hgo htk hlift hadv
         hiss_max hestL hestAfter hes hes_nortt
   -- `retrans_timer_ge_lastSend`: on an ACK of new data from `hadv_rto`; on an ACK of nothing
   -- new SND.UNA, its last send and the RTO are the old row's, and the timer is the old one or
@@ -7917,7 +7919,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hestAfter : established inc.agreed (inc.proto ++ [.received x]) = true := hready
       rw [hx0] at hestAfter ⊢
       exact peerFin_nonAdv_rto_last_karn_urgent (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
-        (m := m) (bts := bts) hRows hslot hopen hmatch0 env hseg hack hfin hgo htk hlift hadv
+        (m := m) (bts := bts) hRows hslot hopen hmatch0 env hseg hack (Or.inl hfin) hgo htk hlift hadv
         hiss_max hestL hestAfter hes hes_nortt
   obtain ⟨hts', hpr_off_eq⟩ := peerFin_bare_ts_and_probes (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hroom hseg hrst hsyn
