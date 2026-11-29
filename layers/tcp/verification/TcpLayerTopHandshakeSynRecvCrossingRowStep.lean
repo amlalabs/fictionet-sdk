@@ -87,31 +87,18 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   have hak' : ak = true := hak
   have hece' : ece = row.ecn.ece_owed := hece
   subst how' hak' hece'
-  obtain ⟨e, eoff, ekeep, ton, toff, won, woff, sound⟩ :=
+  obtain ⟨e, eoff, ekeep, won, woff, sound⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingRowNative.crossing_syn_ack_take iR iM eR eM lw _ c' _ _ rfl hfin
   have hiff := ecnTurnsOff_iff hseg.flags hsa
   obtain ⟨ack, -, hlt, hle⟩ := crossing.covers
   have hlt' : row.send.iss.val < ack.val := hlt
   have hle' : ack.val ≤ row.send.max.val := hle
-  let k : Took := ⟨ch, c'.incarnation.cold_mask, c'.incarnation.ts_recent,
-    c'.incarnation.agreed.send_mss, c'.incarnation.agreed.send_shift,
-    c'.incarnation.agreed.receive_shift, c'.incarnation.agreed.stamps, c'.incarnation.agreed.scaling,
-    c'.incarnation.congestion.mss, c'.incarnation.congestion.cwnd,
-    c'.incarnation.karn.active, c'.incarnation.recv_cold.ts_recent_at,
+  let k : Took := ⟨ch, c'.incarnation.cold_mask, row.incarnation.ts_recent,
+    row.incarnation.agreed.send_mss, c'.incarnation.agreed.send_shift,
+    c'.incarnation.agreed.receive_shift, row.incarnation.agreed.stamps, c'.incarnation.agreed.scaling,
+    row.incarnation.congestion.mss, row.incarnation.congestion.cwnd,
+    row.incarnation.karn.active, row.incarnation.recv_cold.ts_recent_at,
     c'.incarnation.agreed.ecn, c'.incarnation.ecn.ece_owed⟩
-  have hts_iff : sg.stamps.isSome = !arv.segment.tsValues.isEmpty := by
-    have h := hseg.stamps
-    cases hs : sg.stamps with
-    | none =>
-      rw [hs] at h
-      cases hv : arv.segment.tsValues with
-      | nil => rfl
-      | cons _ _ => rw [hv] at h; cases h
-    | some p =>
-      rw [hs] at h
-      cases hv : arv.segment.tsValues with
-      | nil => rw [hv] at h; cases h
-      | cons _ _ => rfl
   have hws_iff : ws.isSome = !arv.segment.wsValues.isEmpty := by
     cases hw : ws with
     | none =>
@@ -124,14 +111,6 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
       cases hv : arv.segment.wsValues with
       | nil => rw [hv] at hws; cases hws
       | cons _ _ => rfl
-  have htsT : ∀ x : Rx, x.seg = arv.segment →
-      (TsOn row x ↔ TcpLayerTopHandshakeSynRecvCrossingRowNative.TsTurns
-        (TcpLayerTopDataGeneralClassify.owing (crossingMarked { row with now := eff }) true true ch
-          row.ecn.ece_owed cm) sg.stamps) := by
-    intro x hx
-    unfold TsOn TcpLayerTopHandshakeSynRecvCrossingRowNative.TsTurns
-    rw [hx, hts_iff]
-    exact Iff.rfl
   have hwsT : ∀ x : Rx, x.seg = arv.segment →
       (WsOn row x ↔ TcpLayerTopHandshakeSynRecvCrossingRowNative.WsTurns
         (TcpLayerTopDataGeneralClassify.owing (crossingMarked { row with now := eff }) true true ch
@@ -141,15 +120,9 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
     rw [hx, hws_iff]
     exact Iff.rfl
   refine ⟨k, e, ?_, sound, hch⟩
-  refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, fun hT => ?_, fun hT => ?_,
+  refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
     fun hW => ?_, fun hW => ?_, fun hn => eoff (hiff.mpr hn),
     fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp))⟩
-  · obtain ⟨v, ev, hsv, h1, h2, h3, h4, h5, h6⟩ := ton ((htsT _ rfl).mp hT)
-    refine ⟨h1, h3, h4, h5, h6, ?_⟩
-    show _ = some (UInt32.ofNat c'.incarnation.ts_recent.val)
-    simp [crossingDecision_tsVal _ _ _ _ _ hseg, hsv, h2]
-  · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := toff (fun h => hT ((htsT _ rfl).mpr h))
-    exact ⟨h1, h2, h3, h4, h5, h6⟩
   · obtain ⟨sh, -, h1, h2, h3, h4⟩ := won ((hwsT _ rfl).mp hW)
     refine ⟨h1, ?_, h3, h4⟩
     show c'.incarnation.agreed.send_shift.val ≤ 14
@@ -224,11 +197,6 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (hpass : passiveOpen inc.proto = false)
     -- named facts
     (hece : c1.ecn.ece_owed = row.ecn.ece_owed)
-    (hfresh : row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
-      row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
-      (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
-      row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
-      (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
     (hmay : ecnMayMark (inc.proto ++ [.received
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)]) = true → ecnMayMark inc.proto = true)
@@ -247,7 +215,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     have := hRel.clock_inv.row_now_le at_ row hslot
     rw [F.eff_eq]; omega
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  obtain ⟨hsa, hrst⟩ := crossing_spec_facts hcross
+  obtain ⟨hsa, -⟩ := crossing_spec_facts hcross
   obtain ⟨k, rfl, RF, hcold, hch⟩ := finalRow_of (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
     crossing hece hfin hseg hws hle hsr env.una_iss hsa
   have hest := established_false_of_sr env.phase
@@ -267,13 +235,9 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hss.2.1, hss.2.2.1, UInt32.toNat_sub]
         simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
         omega }
-  have hseq : (arrOf srcA dstA segIn seg).arrival.segment.header.seq = UInt32.ofNat row.recv.irs.val := by
-    show seg.header.seq = UInt32.ofNat row.recv.irs.val
-    have hw : sg.seq.val = row.recv.irs.val % 4294967296 := TcpLayerSegmentOut.wire_val _ _ crossing.peer
-    rw [hseg.seq, TcpLayerArrive.ofNat32_eq, hw, Nat.mod_mod]
   have hmatch' := finalRow_rowMatchesInc (l := l) (nm := slotRecordId at_ row) (m := segIn.ip) L hm RF
-    ha_mss ha_r ha_s ha_ts ha_paws hest hpass rfl env.ts_now env.ts_some env.ts_sync rfl rfl hseq hrst
-    env.recv_win env.send_span rfl hmay hquiet (fun hT => hfresh hT.2.1 hT.1)
+    ha_mss ha_r ha_s ha_ts ha_paws hest hpass rfl env.ts_now env.ts_some env.ts_sync rfl
+    env.recv_win env.send_span rfl hmay hquiet
   exact TcpLayerTopHandshakeSynRecvCrossingRow.finalRow_procRowOk hRows hNB hDue
     (hRel.clock_inv.row_ecn_hold_clock at_ row hslot) hslot hcs_nm hm RF hcold hch
     (by show s.clock.val ≤ s2.clock.val; rw [F.clock2, F.eff_eq]; omega) hpass hmatch'

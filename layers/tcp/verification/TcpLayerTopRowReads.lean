@@ -1490,6 +1490,28 @@ theorem issGuard_of_iw {row : conn.Conn Bf Rn} (hold : row.ecn.timer_hold = fals
     (iw : row.congestion.cwnd.val = initialWindow row.congestion.mss.val) : IssGuard row :=
   fun _ _ => ⟨hold, fun h => absurd h (Nat.not_le.mpr (iw ▸ lt_initialWindow pos))⟩
 
+/-- A step that keeps the state, the send state, the ECN hold and marker and the
+SMSS, and either keeps the window or restarts it at the initial window of a
+positive SMSS (RFC 5681 section 4.1). -/
+theorem issGuard_of_restart {row row' : conn.Conn Bf Rn} (old : IssGuard row) (pos : MssPos row)
+    (hst : row'.state = row.state) (hsend : row'.send = row.send)
+    (hhold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (hru : row'.ecn.reduced_until = row.ecn.reduced_until)
+    (hmss : row'.congestion.mss = row.congestion.mss)
+    (hcw : row'.congestion.cwnd.val = row.congestion.cwnd.val ∨
+      row'.congestion.cwnd.val = initialWindow row.congestion.mss.val) : IssGuard row' := by
+  intro hs hu
+  rw [hst] at hs
+  rw [hsend] at hu
+  obtain ⟨hold, cut⟩ := old hs hu
+  refine ⟨hhold.trans hold, fun hle => ?_⟩
+  rcases hcw with h | h
+  · rw [hsend, hru]
+    exact cut (by rw [← h, ← hmss]; exact hle)
+  · have hp : 0 < row.congestion.mss.val :=
+      pos (by rcases hs with h1 | h1 | h1 | h1 <;> rw [h1] <;> exact trivial)
+    exact absurd hle (Nat.not_le.mpr (by rw [h, hmss]; exact lt_initialWindow hp))
+
 /-- A row with no hold and a window above one SMSS. -/
 theorem issGuard_of_wide {row : conn.Conn Bf Rn} (hold : row.ecn.timer_hold = false)
     (wide : row.congestion.mss.val < row.congestion.cwnd.val) : IssGuard row :=
