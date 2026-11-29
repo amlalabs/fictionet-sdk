@@ -722,7 +722,7 @@ variable {B E : Type}
 open TcpLayerTopCloseArriveClosingGoMatch in
 /-- A receive records at most one congestion state while it keeps a CUBIC
 epoch. A record of a nondecreasing window preserves the preceding bound. -/
-private theorem cubic_bounds_close_reaction (a : Agreed) (base es : List (Entry Msg))
+theorem cubic_bounds_close_reaction (a : Agreed) (base es : List (Entry Msg))
     (old new : CongestionVars) (before : congestionNow base = some old)
     (after : congestionNow (base ++ es) = some new) (window : old.cwnd ≤ new.cwnd)
     (reactions : ∀ e ∈ es, ReactEntry e)

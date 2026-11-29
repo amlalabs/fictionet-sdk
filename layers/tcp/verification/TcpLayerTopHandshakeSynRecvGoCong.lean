@@ -499,7 +499,9 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     (hin1 : c.send.una.val - c.send.max_window.val ≤ ack.val) (hin2 : ack.val ≤ c.send.max.val)
     (hadv : c.send.una.val < ack.val) :
     c2.congestion.mss = c.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
-      c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 := by
+      c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
+      (ack.val ≤ c.send.iss.val + 1 →
+        c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   obtain ⟨low, lowRun, lowVal⟩ :=
     TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
@@ -526,7 +528,7 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
     (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
     (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev
-  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun hai => (h.2.2.2.2 hai).2⟩
 
 #print axioms fw1_iss_ack_cong
 
