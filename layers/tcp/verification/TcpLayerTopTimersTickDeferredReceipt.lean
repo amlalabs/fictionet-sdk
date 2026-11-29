@@ -4010,6 +4010,21 @@ private theorem deferred_backoff_rmi
         (fun e he x m h => by
           subst h
           rcases restKind_of_mem he with ⟨_, h⟩ | h | h | h <;> cases h)⟩
+  case cubic_sync =>
+    intro _ _ active
+    have cubic : row1.cc.cubic = row.cc.cubic := congrArg (·.cubic) hwf.cc
+    rw [cubic] at active
+    have old := hm.cubic_sync hft hntw active
+    have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
+    have logEq : cubicCaBounds inc.agreed (entries inc.log ++ waitingBackoffEntries row now) =
+        cubicCaBounds inc.agreed (entries inc.log) := by
+      rw [hwb]
+      exact TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff _ _ _ _ _
+        (by rw [heo]; rfl)
+    rw [show inc'.proto = inc.proto from hproto', appendOwn_agreed, appendOwn_entries,
+      entries_map_entry, logEq, hwf.settings, hwf.congestion, hwf.send, cubic]
+    exact old
   case ecn_sync =>
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]

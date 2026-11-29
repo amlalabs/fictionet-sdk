@@ -1575,7 +1575,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   dsimp only
   obtain ⟨nativeEstimate, shape⟩ := tick_rto_shape_with_estimate _ _ _ _ slot rfl branch run
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, karn, deadline, rto, shortSyn,
-    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, _, _, _, unchanged⟩ := shape
+    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, hostFields, _, _, unchanged⟩ := shape
   obtain ⟨_, _, noIdleClose, due, outstanding, noR2⟩ := branch
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timeoutRange, idleOff, _, _, live⟩ := slot.slot_wf
   obtain ⟨_, issUna, unaNext, nextMax, maxBelow, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -1803,6 +1803,56 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       exact seenAck
     · rw [rxWindow.2, receives]
       exact lastAck
+  case cubic_sync =>
+    intro _ _ active
+    obtain ⟨cubic, probe⟩ := hostFields.cubic_probe active
+      (fun prior => (hrm.cubic_sync four noTimeWait prior).2.1)
+    change rtoZwp r = true at probe
+    have oldActive := (congrArg congestion.Cubic.epoch_active cubic).symm.trans active
+    obtain ⟨establishedBefore, algorithm, _, sentData, estimate, remainder, count⟩ :=
+      hrm.cubic_sync four noTimeWait oldActive
+    have sizes := congestionAfter.2.2.2.2.2.1 probe
+    have recovery := congestionAfter.2.2.2.1
+    change row.congestion.recovery = (if rtoZwp r then .None else .Timeout) at recovery
+    rw [probe] at recovery
+    have phase := timer_resent_active_backoff hrm four noTimeWait issUna outstanding flight
+      congestionAfter clk 0
+    unfold rtoEntries at phase
+    rw [timerResentActive_backoff] at phase
+    change ((earliestOutstanding inc.agreed inc.proto).isSome &&
+      !zeroWindowRegime inc.agreed inc.proto) =
+      (match row.congestion.recovery with | .Timeout => true | _ => false) at phase
+    rw [recovery] at phase
+    have quiet : ((earliestOutstanding inc.agreed (proj (entries inc.log))).isSome &&
+        !zeroWindowRegime inc.agreed (proj (entries inc.log))) = false := phase
+    have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
+      rw [appendOwn_entries, entries_map_entry]
+    have bare : es = rtoBackoffEntries clk.val none false (rtoR1Hit r clk) (rtoR1Report r clk) := by
+      simp [es, rtoEntries, rtoCong, probe]
+    have boundAfter : cubicCaBounds inc.agreed (entries inc.log ++ es) =
+        cubicCaBounds inc.agreed (entries inc.log) := by
+      rw [bare]
+      exact TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff _ _ _ _ _ quiet
+    have protoAfter : (Inc.appendOwn inc (es.map Ev.entry)).proto = inc.proto := by
+      change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = proj (entries inc.log)
+      rw [logAfter]
+      simpa [es, rtoEntries, probe, cwOpt] using
+        (proj_backoff (entries inc.log) clk.val (rtoCong inc r row.congestion)
+          (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk))
+    have settings : row.settings.algorithm = r.settings.algorithm := unchanged .ccAlgorithm (by decide)
+    have iss : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
+    have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
+    refine ⟨?_, settings.trans algorithm, CongestionBackoff.not_fast congestionAfter, ?_, ?_, ?_, ?_⟩
+    · change established (Inc.appendOwn inc (es.map Ev.entry)).agreed
+        (Inc.appendOwn inc (es.map Ev.entry)).proto = true
+      simpa only [appendOwn_agreed, protoAfter] using establishedBefore
+    · simpa only [iss, una] using sentData
+    · change row.cc.cubic.w_est.val ≤ max
+        (cubicCaBounds (Inc.appendOwn inc (es.map Ev.entry)).agreed
+          (entries (Inc.appendOwn inc (es.map Ev.entry)).log)).2 row.congestion.cwnd.val
+      simpa only [appendOwn_agreed, logAfter, boundAfter, cubic, sizes.1] using estimate
+    · simpa only [cubic, sizes.1] using remainder
+    · simpa only [cubic, sizes.1] using count
   case ecn_sync =>
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
       row.ecn.cwr_owed = (if rtoZwp r then r.ecn.cwr_owed else

@@ -211,6 +211,7 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
     hawait cfgOf secret net timestamps hv0 hloc
   exact { h0 with
     cong_sync := fun impossible => False.elim impossible
+    cubic_sync := fun impossible => False.elim impossible
     retrans_sync := fun impossible => False.elim impossible }
 
 end
