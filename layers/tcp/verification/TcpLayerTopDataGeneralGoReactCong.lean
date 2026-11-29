@@ -2895,6 +2895,83 @@ theorem duplicate_entry_iff_log (lwB : PoolProofs.Lawful iR iM)
     · change c.congestion.recover.val < c.send.una.val - 1
       omega
 
+/-- The SACK blocks the ACK check reads (the arguments the dispatch passes, `hsackArg`: the
+decoded blocks, or none when SACK is off or the segment carries none) against the spec's
+history step (`sackHistStep`): at most four; with SACK on, their spec-valid ones are the
+arrival's spec-valid SACK values (SACK agreed on both SYNs, `agreed_sack_sync`); with no block
+read, the spec adds none. -/
+theorem sack_read_added (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ds : fictionet_proto_tcp.segment.Summary}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hnss : c.state ≠ .SynSent) (hntw : c.state ≠ .TimeWait)
+    (hiss : (sndState inc.agreed inc.proto).iss.isSome = true)
+    (hrep : TcpSegmentRfc.Rep ds x.seg.options)
+    (hsackArg : (sack = ds.sack ∧ sack_len = ds.sack_len) ∨
+      (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ ds.sack_len = 0#u8))) :
+    sack_len.val ≤ 4 ∧
+    (c.agreed.sack = conn.Sack.On →
+      ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
+        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) =
+      (if sackAgreed inc.proto then x.seg.sackValues.flatten.filter
+        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else [])) ∧
+    ((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) →
+      (if sackAgreed inc.proto then x.seg.sackValues.flatten.filter
+        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else []) = []) := by
+  obtain ⟨hpeerOn, hourOn⟩ := hm.agreed_sack_sync hft hnss hntw
+  have hsynsNe : ourSyns inc.proto ≠ [] := by
+    intro hnil
+    have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
+    rw [hnone] at hiss; cases hiss
+  have hagreedOn : c.agreed.sack = conn.Sack.On → sackAgreed inc.proto = true := by
+    intro on
+    unfold sackAgreed
+    simp only [Bool.and_eq_true]
+    exact ⟨hourOn on hsynsNe, hpeerOn.mp on⟩
+  have hagreedOff : c.agreed.sack ≠ conn.Sack.On → sackAgreed inc.proto = false := by
+    intro off
+    cases h : sackAgreed inc.proto
+    · rfl
+    · unfold sackAgreed at h
+      simp only [Bool.and_eq_true] at h
+      exact absurd (hpeerOn.mpr h.2) off
+  have hvalues : x.seg.sackValues = x.seg.options.filterMap TcpSegmentRfc.sackOf := by
+    unfold TcpProtoSpec.Segment.sackValues
+    refine congrArg (List.filterMap · x.seg.options) (funext fun o => ?_)
+    cases o <;> rfl
+  have hz8 : (0#u8).val = 0 := rfl
+  -- the blocks the ACK check reads are the segment's when SACK is on
+  have hread : c.agreed.sack = conn.Sack.On →
+      (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten := by
+    intro on
+    rw [hvalues, ← hrep.sack]
+    rcases hsackArg with ⟨rfl, rfl⟩ | ⟨h0, hoff | hd0⟩
+    · rfl
+    · rw [hoff] at on; cases on
+    · rw [h0, hd0, hz8]; rfl
+  have hlen : sack_len.val ≤ 4 := by
+    rcases hsackArg with ⟨-, rfl⟩ | ⟨rfl, -⟩
+    · exact hrep.len
+    · rw [hz8]; omega
+  refine ⟨hlen, fun on => ?_, fun why => ?_⟩
+  · simp only [hagreedOn on, ↓reduceIte]
+    rw [hread on]
+  · by_cases on : c.agreed.sack = conn.Sack.On
+    · have hz : sack_len.val = 0 := by
+        rcases why with hle | hoff
+        · have hle' : ¬ (0 < sack_len.val) := hle
+          omega
+        · rw [hoff] at on; cases on
+      have hflat : x.seg.sackValues.flatten = [] := by
+        rw [← hread on, hz]; rfl
+      rw [hflat]
+      split <;> rfl
+    · rw [hagreedOff on]
+      rfl
+
+#print axioms sack_read_added
+
 open TcpLayerTopCloseArriveUnaSpec in
 open TcpLayerTopDataGeneralGoReact (ReactionStep lossSuffix) in
 /-- The loss reaction of a same-ACK arrival whose SACK check enters fast
@@ -3056,65 +3133,16 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hntw : c.state ≠ .TimeWait := by
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hpeerOn, hourOn⟩ := hm.agreed_sack_sync hft hnss hntw
-  have hsynsNe : ourSyns inc.proto ≠ [] := by
-    intro hnil
-    have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
-    rw [hnone] at hiss; cases hiss
-  have hagreedOn : c.agreed.sack = conn.Sack.On → sackAgreed inc.proto = true := by
-    intro on
-    unfold sackAgreed
-    simp only [Bool.and_eq_true]
-    exact ⟨hourOn on hsynsNe, hpeerOn.mp on⟩
-  have hagreedOff : c.agreed.sack ≠ conn.Sack.On → sackAgreed inc.proto = false := by
-    intro off
-    cases h : sackAgreed inc.proto
-    · rfl
-    · unfold sackAgreed at h
-      simp only [Bool.and_eq_true] at h
-      exact absurd (hpeerOn.mpr h.2) off
-  have hvalues : x.seg.sackValues = x.seg.options.filterMap TcpSegmentRfc.sackOf := by
-    unfold TcpProtoSpec.Segment.sackValues
-    refine congrArg (List.filterMap · x.seg.options) (funext fun o => ?_)
-    cases o <;> rfl
-  have hz8 : (0#u8).val = 0 := rfl
-  -- the blocks the ACK check reads are the segment's when SACK is on
-  have hread : c.agreed.sack = conn.Sack.On →
-      (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten := by
-    intro on
-    rw [hvalues, ← hrep.sack]
-    rcases hsackArg with ⟨rfl, rfl⟩ | ⟨h0, hoff | hd0⟩
-    · rfl
-    · rw [hoff] at on; cases on
-    · rw [h0, hd0, hz8]; rfl
-  have hlen : sack_len.val ≤ 4 := by
-    rcases hsackArg with ⟨-, rfl⟩ | ⟨rfl, -⟩
-    · exact hrep.len
-    · rw [hz8]; omega
+  obtain ⟨hlen, hadd0, hnone0⟩ := sack_read_added lwB lwE hm hft hnss hntw hiss hrep hsackArg
   obtain ⟨added, hadded⟩ : ∃ l : List SackBlock, l = (if sackAgreed inc.proto then
       x.seg.sackValues.flatten.filter
         (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else []) := ⟨_, rfl⟩
   have hadd : c.agreed.sack = conn.Sack.On →
       ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
-        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) = added := by
-    intro on
-    rw [hadded]
-    simp only [hagreedOn on, ↓reduceIte]
-    rw [hread on]
-  have hnone : (¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) → added = [] := by
-    intro why
-    by_cases on : c.agreed.sack = conn.Sack.On
-    · have hz : sack_len.val = 0 := by
-        rcases why with hle | hoff
-        · have hle' : ¬ (0 < sack_len.val) := hle
-          omega
-        · rw [hoff] at on; cases on
-      have hflat : x.seg.sackValues.flatten = [] := by
-        rw [← hread on, hz]; rfl
-      rw [hadded, hflat]
-      split <;> rfl
-    · rw [hadded, hagreedOff on]
-      rfl
+        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) = added :=
+    fun on => (hadd0 on).trans hadded.symm
+  have hnone : (¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) → added = [] :=
+    fun why => hadded.trans (hnone0 why)
   have hok : TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val c.sacked.dropped.val
       (TcpLayerSackInv.boardOf (lwE.view c.sacked.rows) c.sacked.len)
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
