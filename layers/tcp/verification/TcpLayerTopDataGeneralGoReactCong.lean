@@ -1361,42 +1361,60 @@ theorem cubic_duplicate_ack_epoch {c d : congestion.Congestion} {cb db : congest
   · obtain ⟨_, cwnd, _, recovery, epoch⟩ := count notFast third
     exact Or.inr ⟨epoch, cwnd, recovery⟩
 
+theorem update_window_scaled_cong_with_epoch {x d : conn.Conn B E} {p a w : U64}
+    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
+    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
+  unfold arrive.Conn.update_window_scaled at h
+  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩)
+
 theorem update_window_scaled_cong {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
+  obtain ⟨congestion, sacked, cold, _⟩ := update_window_scaled_cong_with_epoch h
+  exact ⟨congestion, sacked, cold⟩
+
+theorem zwp_acked_cong_with_epoch {x d : conn.Conn B E}
+    (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
+    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
+  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
+  rw [hrun] at h
+  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem zwp_acked_cong {x d : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
-  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
-  rw [hrun] at h
-  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨congestion, sacked, cold, _⟩ := zwp_acked_cong_with_epoch h
+  exact ⟨congestion, sacked, cold⟩
 
-theorem take_window_cong {x d : conn.Conn B E} {p u a w : U64}
+theorem take_window_cong_with_epoch {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
-    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
+    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
   unfold arrive.Conn.take_window at h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_cong hy
+  have a1 := update_window_scaled_cong_with_epoch hy
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · have a2 := zwp_acked_cong h
-      exact ⟨a2.1.trans a1.1, a2.2.1.trans a1.2.1, a2.2.2.trans a1.2.2⟩
+    · have a2 := zwp_acked_cong_with_epoch h
+      exact ⟨a2.1.trans a1.1, a2.2.1.trans a1.2.1, a2.2.2.1.trans a1.2.2.1, a2.2.2.2.trans a1.2.2.2⟩
     · rw [← ok_inj h]; exact a1
   · rw [← ok_inj h]; exact a1
+
+theorem take_window_cong {x d : conn.Conn B E} {p u a w : U64}
+    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
+    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
+  obtain ⟨congestion, sacked, cold, _⟩ := take_window_cong_with_epoch h
+  exact ⟨congestion, sacked, cold⟩
 
 /-- `after_ack` returning `.Go` keeps the congestion state, the scoreboard and
 the cold send fields in every state: it keeps the row, or moves FIN-WAIT-1 to
 FIN-WAIT-2 (state, idle timers) or CLOSING to TIME-WAIT (state, timers); only
 the LAST-ACK close (`.Drop`) rewrites more. -/
-theorem after_ack_cong {x d : conn.Conn B E}
+theorem after_ack_cong_with_epoch {x d : conn.Conn B E}
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
-    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
+    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
   obtain ⟨nextStep, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
   rw [h] at eqRun
   obtain ⟨hstep, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
@@ -1405,21 +1423,27 @@ theorem after_ack_cong {x d : conn.Conn B E}
     by_cases isFinWait : x.state = .FinWait1
     · obtain ⟨_, off, on⟩ := finWait isFinWait
       cases idle : x.incarnation.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl⟩
+      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl⟩
       | On =>
         obtain ⟨_, _, rfl, _, _⟩ := on idle
-        exact ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl⟩
     · by_cases isClosing : x.state = .Closing
       · obtain ⟨_, _, rfl, _⟩ := closing isClosing
-        exact ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl⟩
       · by_cases isLastAck : x.state = .LastAck
         · have hdrop := (lastAck isLastAck).1
           rw [← hstep] at hdrop
           cases hdrop
         · rw [(other isFinWait isClosing isLastAck).2]
-          exact ⟨rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl⟩
   · rw [(noFin acked).2]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem after_ack_cong {x d : conn.Conn B E}
+    (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
+    d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
+  obtain ⟨congestion, sacked, cold, _⟩ := after_ack_cong_with_epoch h
+  exact ⟨congestion, sacked, cold⟩
 
 /-- The row the duplicate stage leaves, before the SACK entry check, against
 the row the ACK check started from: SND.UNA, SND.MAX, the settings and the

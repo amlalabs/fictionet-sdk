@@ -2238,7 +2238,7 @@ private theorem duplicate_cubic_epoch {c d : conn.Conn B E} {window : U16} {ece 
       by rw [congestion.1], congestion.2.2.2⟩
 
 open TcpLayerTopDataGeneralGoReactCong (ColdFrame ColdFrame.of_eq handle_ece_round_cold
-  take_window_cong zwp_acked_cong after_ack_cong SackEntryCong) in
+  take_window_cong_with_epoch zwp_acked_cong_with_epoch after_ack_cong_with_epoch SackEntryCong) in
 /-- The ACK check on an ESTABLISHED row whose segment acknowledges SND.UNA,
 split at `duplicate` and the SACK entry check: `self2` is the row after the
 SACK and ECN-Echo steps (congestion only lowered, `round_end` kept or at
@@ -2275,7 +2275,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
           c.send.una.val < c.send.max.val) → self3 = self2) ∧
       (self4 = self3 ∨ TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
         self3 self3.sacked self4.congestion) ∧
-      c2.send_cold = self4.send_cold ∧ c2.congestion = self4.congestion ∧
+      c2.send_cold = self4.send_cold ∧ c2.congestion = self4.congestion ∧ c2.cc = self4.cc ∧
       (c.settings.algorithm = .Cubic →
         self2.cc.cubic.epoch_active = false ∨
           (self2.cc.cubic = c.cc.cubic ∧ self2.congestion.cwnd = c.congestion.cwnd)) ∧
@@ -2470,39 +2470,40 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   have hentryCong := hentry.2.2.imp_right And.left
   have hentryEpoch := hentry.2.2.imp_right And.right
   have hrest : c2.congestion = self4.congestion ∧ c2.sacked = self4.sacked ∧
-      c2.send_cold = self4.send_cold := by
+      c2.send_cold = self4.send_cold ∧ c2.cc = self4.cc := by
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
     have e5 : self5.congestion = self4.congestion ∧ self5.sacked = self4.sacked ∧
-        self5.send_cold = self4.send_cold := by
+        self5.send_cold = self4.send_cold ∧ self5.cc = self4.cc := by
       split at h5
       · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
-        have := take_window_cong h5
+        have := take_window_cong_with_epoch h5
         exact this
-      · rw [← ok_inj h5]; exact ⟨rfl, rfl, rfl⟩
+      · rw [← ok_inj h5]; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
     have e6 : self6.congestion = self5.congestion ∧ self6.sacked = self5.sacked ∧
-        self6.send_cold = self5.send_cold := by
+        self6.send_cold = self5.send_cold ∧ self6.cc = self5.cc := by
       split at h6
-      · exact zwp_acked_cong h6
-      · rw [← ok_inj h6]; exact ⟨rfl, rfl, rfl⟩
+      · exact zwp_acked_cong_with_epoch h6
+      · rw [← ok_inj h6]; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self7, h7, hgo⟩ := bind_ok_inv hgo
     have e7 : self7.congestion = self6.congestion ∧ self7.sacked = self6.sacked ∧
-        self7.send_cold = self6.send_cold ∧ self7.state = self6.state := by
+        self7.send_cold = self6.send_cold ∧ self7.cc = self6.cc := by
       split at h7
       · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
         rw [hrun] at h7
         rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
       · rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨a1, a2, a3⟩ := after_ack_cong hgo
+    obtain ⟨a1, a2, a3, a4⟩ := after_ack_cong_with_epoch hgo
     exact ⟨a1.trans (e7.1.trans (e6.1.trans e5.1)), a2.trans (e7.2.1.trans (e6.2.1.trans e5.2.1)),
-      a3.trans (e7.2.2.1.trans (e6.2.2.trans e5.2.2))⟩
+      a3.trans (e7.2.2.1.trans (e6.2.2.1.trans e5.2.2.1)),
+      a4.trans (e7.2.2.2.trans (e6.2.2.2.trans e5.2.2.2))⟩
   by_cases hd : (((((c.send.una = self2.send.una) && (seg.text = 0#usize)) &&
       (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
       (self2.send.una > self2.send.iss)) = true
   · simp only [hd, ↓reduceIte] at h3
     refine ⟨self2, self3, self4, _, newSack, hframe, s2round, s2cold, huna, hmax, hkeep2, hhas,
-      hlast, fun _ => h3, fun hA => ?_, hentryCong, hrest.2.2, hrest.1, eceEpoch, hentryEpoch,
+      hlast, fun _ => h3, fun hA => ?_, hentryCong, hrest.2.2.1, hrest.1, hrest.2.2.2, eceEpoch, hentryEpoch,
       fun algorithm => duplicate_cubic_epoch hmss2 (by rw [s2set]; exact algorithm) h3⟩
     exfalso; apply hA
     have hdv := hd
@@ -2515,7 +2516,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
     have h3e := ok_inj h3
     refine ⟨self2, self3, self4, false, newSack, hframe, s2round, s2cold, huna, hmax, hkeep2,
-      hhas, hlast, fun hA => ?_, fun _ => h3e.symm, hentryCong, hrest.2.2, hrest.1, eceEpoch, hentryEpoch,
+      hhas, hlast, fun hA => ?_, fun _ => h3e.symm, hentryCong, hrest.2.2.1, hrest.1, hrest.2.2.2, eceEpoch, hentryEpoch,
       fun _ => by rw [← h3e]; exact Or.inr ⟨rfl, rfl, fun _ => rfl⟩⟩
     exfalso; apply hd
     obtain ⟨ht, hf, hfl⟩ := hA
@@ -2645,7 +2646,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨-, -, -, hfirst, -⟩ := hout
   obtain ⟨-, -, -, hlf, hrecovery, hrecover, hmssB, -⟩ := hfirst hdupT (hiffB.mpr hgd)
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, hround2, hcold2, huna2, hmax2, -, hhas2,
-    hlast2, hdupC, -, hentry4, hc2cold, hc2cong, _, _, _⟩ :=
+    hlast2, hdupC, -, hentry4, hc2cold, hc2cong, _, _, _, _⟩ :=
     same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
       (Nat.le_of_lt env.max_lim) hest hiu hgo lifted
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe2
@@ -2762,7 +2763,7 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
       (by rw [← hfl']; exact hfin)
   have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by simp [hfin0]
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, -, -, huna2, hmax2, hkeep2, hhas2,
-    hlast2, hdupC, -, hentry4, hc2cold, _, _, _, _⟩ :=
+    hlast2, hdupC, -, hentry4, hc2cold, _, _, _, _, _⟩ :=
     same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
       (Nat.le_of_lt env.max_lim) hest hiu hgo lifted
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe2
