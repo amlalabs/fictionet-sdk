@@ -1632,8 +1632,9 @@ private theorem tick_quiet_timers {B E : Type}
               obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
               obtain ⟨reduced, _, hself2⟩ := bind_ok_inv hself2
               obtain ⟨readyRow, hready, hself2⟩ := bind_ok_inv hself2
-              let released : conn.Conn B E := { self1 with incarnation.timers.retransmit := deadline,
-                incarnation.retrans.first_handoff := fh,
+              let released : conn.Conn B E := { self1 with
+                incarnation.timers.retransmit := deadline
+                incarnation.retrans.first_handoff := fh
                 incarnation.ecn := { self1.incarnation.ecn with reduced_until := reduced, timer_hold := false } }
               obtain ⟨mask, refreshed⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM released
               obtain rfl := ok_inj (hready.symm.trans refreshed)
