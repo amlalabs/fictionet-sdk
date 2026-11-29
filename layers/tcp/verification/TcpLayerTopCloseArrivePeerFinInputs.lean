@@ -1984,7 +1984,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
       have := env.max_lim; have := hsaved hF
       have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
       omega
-    obtain ⟨r0, r1, r2, r3, r4, r5, r6, r7, r8, rFast, rOpen⟩ := adv_entry_row
+    obtain ⟨r0, r1, r2, r3, r4, r5, r6, r7, r8, rFast, rOpen, -⟩ := adv_entry_row
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
       (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) hiu env.next_lim env.send_shift

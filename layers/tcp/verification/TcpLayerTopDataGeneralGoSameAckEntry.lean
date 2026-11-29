@@ -177,7 +177,8 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       simp only [(TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt hm hft
         (Nat.lt_of_lt_of_le hiu env.una_le_max)).1, Option.isSome_some]
     have hcov := TcpLayerTopDataArriveQuietResidual.flight_le_outstandingSegments
-      hrec.flight_cover hft hissSome env.snd_una env.snd_nxt
+      (tr := entries inc.log) (u := c.send.una)
+      hrec.flight_cover hft ⟨[], (List.append_nil _).symm⟩ hissSome env.snd_una env.snd_nxt le_rfl
       (by have := env.flight_le; omega) env.iss_le_una
     rw [TcpLayerTopDataArriveQuietResidual.outstandingSegments_snoc_received_at_una inc.agreed
       (entries inc.log) x m hack_una]
