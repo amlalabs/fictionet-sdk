@@ -2459,7 +2459,9 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_same reads0.fw1_syn_cong
           hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.congestion])
           (by rw [hpres.agreed]) (by rw [hpres.congestion]) (by rw [hsc]) (by rw [hpres.congestion])
-          (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto]) }
+          (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto])
+        fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_kept reads0.fast_una_le hpres.state
+          (by rw [hpres.congestion]) (by rw [hpres.congestion]) (by rw [hpres.send]) }
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -5373,6 +5375,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.SynSent]
       (TcpLayerTopRowReads.state_mem_single hrts_st) ?_
     states_rest
+    case fast_una_le =>
+      exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by
+        change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; exact fun e => nomatch e)
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
     case ecn_off_quiet =>

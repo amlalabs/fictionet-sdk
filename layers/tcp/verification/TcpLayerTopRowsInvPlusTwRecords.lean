@@ -472,6 +472,9 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
   -- A row staying in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
   refine RowReads.of_states [.TimeWait] (state_mem_single (hst_eq.trans htw)) ?_
   states_rest
+  case fast_una_le =>
+    exact fastUnaLe_of_kept old.fast_una_le hst_eq (by rw [stay.congestion])
+      (by rw [stay.congestion]) (by rw [stay.send_una])
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>
@@ -917,7 +920,11 @@ theorem savedEst_tw_reopen
             show live.incarnation.send = row.incarnation.send from pres.send,
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.resent
-        sack_nil := saved.sack_nil }
+        sack_nil := saved.sack_nil
+        fast_una_le := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send,
+            show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.fast_una_le }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1128,6 +1135,8 @@ theorem rowReads_tw_reopen
   -- The reopened row is in SYN-RECEIVED.
   refine RowReads.of_states [.SynReceived] (state_mem_single facts.state) ?_
   states_rest
+  case fast_una_le =>
+    exact fastUnaLe_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
   case ka_off_probes =>
     exact kaOffProbes_of_zero facts.probes_unanswered
   case ecn_off_quiet =>

@@ -402,6 +402,15 @@ section 3.10.7.4, eighth check). -/
 abbrev RecvFinState {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   (row.state = .CloseWait → row.recv.fin = true) ∧ (row.state = .FinWait1 → row.recv.fin = false)
 
+/-- In fast recovery SND.UNA is at most `recover` (RFC 6582 section 3.2): fast
+recovery starts with `recover` at SND.MAX - 1 and SND.UNA below SND.MAX
+(`enter_fast_recovery`, `enter_sack_recovery`, arrive.rs), and an ACK past
+`recover` leaves it (`recovery_ack`, congestion.rs; the ECN-Echo branch of
+`advance_una`, arrive.rs). -/
+def FastUnaLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → row.congestion.recovery = .Fast →
+    row.send.una.val ≤ row.congestion.recover.val
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -444,6 +453,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   syn_recv_lost : SynRecvLost row inc
   fw1_syn_cong : Fw1SynCong row inc
   recv_fin_state : RecvFinState row
+  fast_una_le : FastUnaLe row
 
 section
 variable {Bf Rn : Type}
@@ -488,6 +498,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fw1_syn_cong st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   recv_fin_state := ⟨fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h,
     fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h⟩
+  fast_una_le four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1218,6 +1229,45 @@ theorem recvFinState_of_fin {row : conn.Conn Bf Rn} (fin : row.recv.fin = true)
 theorem recvFinState_of_not_fin {row : conn.Conn Bf Rn} (fin : row.recv.fin = false)
     (cw : row.state ≠ .CloseWait) : RecvFinState row :=
   ⟨fun st => absurd st cw, fun _ => fin⟩
+
+/-! ## `fast_una_le` -/
+
+/-- A row outside fast recovery. -/
+theorem fastUnaLe_of_not_fast {row : conn.Conn Bf Rn} (h : row.congestion.recovery ≠ .Fast) :
+    FastUnaLe row :=
+  fun _ fast => absurd fast h
+
+/-- A row with SND.UNA at most `recover`. -/
+theorem fastUnaLe_of_le {row : conn.Conn Bf Rn}
+    (h : row.send.una.val ≤ row.congestion.recover.val) : FastUnaLe row :=
+  fun _ _ => h
+
+/-- A step that keeps the state, the recovery phase, `recover` and SND.UNA. -/
+theorem fastUnaLe_of_kept {row row' : conn.Conn Bf Rn} (old : FastUnaLe row)
+    (state : row'.state = row.state)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (una : row'.send.una = row.send.una) : FastUnaLe row' := by
+  intro four fast
+  rw [una, recover]
+  exact old (state ▸ four) (recovery ▸ fast)
+
+/-- A step that keeps the state, the congestion state and SND.UNA. -/
+theorem fastUnaLe_of_same {row row' : conn.Conn Bf Rn} (old : FastUnaLe row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
+    (una : row'.send.una = row.send.una) : FastUnaLe row' :=
+  fastUnaLe_of_kept old state (by rw [cong]) (by rw [cong]) una
+
+/-- A SYN-SENT row: `SynSentFresh` has no fast recovery. -/
+theorem fastUnaLe_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state = .SynSent → SynSentFresh row inc) (st : row.state = .SynSent) :
+    FastUnaLe row :=
+  fastUnaLe_of_not_fast (h st).not_fast
+
+/-- A SYN-RECEIVED row: `SynRecvCong` has no fast recovery. -/
+theorem fastUnaLe_of_synRecv {row : conn.Conn Bf Rn} (h : SynRecvFresh row)
+    (st : row.state = .SynReceived) : FastUnaLe row :=
+  fastUnaLe_of_not_fast (h st).not_fast
 
 /-! ## `fw1_syn_cong` -/
 
@@ -2116,7 +2166,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (rtoArmed : RtoArmed row → RtoArmed row')
     (synRecvLost : SynRecvLost row inc → SynRecvLost row' inc')
     (fw1SynCong : Fw1SynCong row inc → Fw1SynCong row' inc')
-    (recvFin : row'.recv.fin = row.recv.fin) :
+    (recvFin : row'.recv.fin = row.recv.fin)
+    (fastUnaLe : FastUnaLe row → FastUnaLe row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -2150,6 +2201,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   syn_recv_lost := synRecvLost old.syn_recv_lost
   fw1_syn_cong := fw1SynCong old.fw1_syn_cong
   recv_fin_state := recvFinState_of_same old.recv_fin_state state recvFin
+  fast_una_le := fastUnaLe old.fast_una_le
 
 end
 
@@ -2157,6 +2209,7 @@ end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
 #print axioms TcpLayerTopRowReads.recvFinState_of_same
+#print axioms TcpLayerTopRowReads.fastUnaLe_of_kept
 #print axioms TcpLayerTopRowReads.synAckAck_of_mono
 #print axioms TcpLayerTopRowReads.synAckAck_of_same
 #print axioms TcpLayerTopRowReads.synAckAck_of_owed
