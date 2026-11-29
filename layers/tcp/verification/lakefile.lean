@@ -1082,6 +1082,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopFrameHost
 @[default_target] lean_lib TcpLayerTopFrameHostDue
 @[default_target] lean_lib TcpLayerTopFrameHostDueClauses
+-- The per-row clauses of SlotInv and RowsInv, kept by a step that keeps what they read.
+@[default_target] lean_lib TcpLayerTopSlotRowFrame
 
 -- Phase 2 Data: Conn::arrive_open's header-predicted branches (in-order data at SND.UNA,
 -- and a pure ACK that advances SND.UNA) answer the reply and row of the general path.
