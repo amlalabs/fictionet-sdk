@@ -2018,7 +2018,7 @@ private theorem crossing_ecn_sync_unsent {Bf Rn : Type}
     (hecnA : row.agreed.ecn = .On → row'.agreed.ecn = .On)
     (hecnS : row.ecn.enabled = .On → x.seg.isEcnSetupSyn = true → row'.agreed.ecn = .On)
     (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
-    (hfin : row'.send.fin = row.send.fin) :
+    (hfin : row'.send.fin = row.send.fin) (hiss : row'.send.iss = row.send.iss) :
     TcpLayerTopFrame.Fld.ecn_sync.holds lwB lwE l' nm row'
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -2120,6 +2120,7 @@ private theorem crossing_ecn_sync_unsent {Bf Rn : Type}
       cases hmay
   · refine TcpLayerTopInv.reductionWindow_keep ⟨o9, o10⟩ ?_ ?_ hoff
       (by rw [huna]) (by rw [hmx]) (by rw [hru]) (TcpLayerTier1.eceDataEnd_val_congr hfin hmx)
+      (fun _ => Or.inr hst) (by rw [hiss])
     · rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
           (fun _ hh => by cases hh) (fun _ hh => by cases hh) (fun _ _ hh => by cases hh)
           (fun _ _ hh => by cases hh),
@@ -3768,7 +3769,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       rw [wireEce, wireCwr] at hset'
       simp only [Bool.and_eq_true] at hset'
       exact hecnSN he hset'.1.2 hset'.2)
-    unaAfter maxAfter finAfter
+    unaAfter maxAfter finAfter issAfter
   have hAlive := TcpLayerTopHandshakeSynSentCrossingSync.crossing_alive_sync
     (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
     matchedSeat sb.state_eq noProc rfl unaSeat hidle hoffN

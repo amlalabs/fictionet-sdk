@@ -1683,6 +1683,28 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
 
 /-! ## 4. `rmi_ecn_hold_clear_expired` -/
 
+/-- The reduction marker covers the data end and ISS + 1 at an ECN hold release
+with nothing outstanding (the release logs `.timerExpired`, a reduction at the
+data sent so far, and writes no `reduced_until`). Natively the hold was set by
+`handle_ece` (src/arrive.rs:1582-1591), which wrote `reduced_until := data end`
+with our SYN already sent (data end at least ISS + 1); while the hold lasts no
+new data goes out (`plan_ecn_hold`, src/output.rs:693: retransmissions and a
+pure FIN only), so the data end has not passed `reduced_until` at the release
+(src/output.rs:1611-1615). Without the hold it fails (a row that never
+reduced, with `reduced_until = 0`). SCAFFOLD: RowMatchesInc has no clause
+`timer_hold = true → max dataEnd (ISS + 1) ≤ reduced_until`; this sorry is that
+missing fact at the release. -/
+theorem rmi_ecn_hold_clear_expired_markerCovers {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (huna_eq : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = true) :
+    max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+      row.ecn.reduced_until.val := by
+  sorry
+
 theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -1692,7 +1714,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hnot_lis : row.state ≠ .Listen)
     (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
-    (huna_eq : row.send.una = row.send.max)
+    (huna_eq : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = true)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hcong_clean : HasFourTuple row.state → established inc.agreed inc.proto = true →
       dupAcks inc.agreed (entries inc.log) = 0 ∧
@@ -1868,7 +1890,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2, by rw [hproto']; exact e3,
           by rw [hproto']; exact e4, by rw [hproto']; exact e5, by rw [hproto']; exact e6,
           (fun _ => hred_true), ?_,
-          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm)) e11⟩
+          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm)) e11.1
+            (rmi_ecn_hold_clear_expired_markerCovers hrm hft huna_eq hhold)⟩
         intro _ tr i x m hi _ _ _ _ _ _ _ hno_te
         dsimp only [tr] at hi hno_te
         have hilt : i < (entries inc.log).length := by

@@ -4084,7 +4084,7 @@ private theorem ecn_sync_snoc_lowerDeferred
     rw [htr']; exact proj_snoc_lowerDeferred _ _ _ _
   have hproto' : (Inc.appendOwn inc [.entry entry]).proto = inc.proto := hproj'
   intro hft
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10, e11⟩ := hm.ecn_sync hft
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10, e11, e12⟩ := hm.ecn_sync hft
   have hlro : lastReductionOffset inc.agreed (entries (Inc.appendOwn inc [.entry entry]).log) =
       lastReductionOffset inc.agreed (entries inc.log) := by
     unfold lastReductionOffset
@@ -4101,7 +4101,8 @@ private theorem ecn_sync_snoc_lowerDeferred
     by rw [hproto']; exact e3, by rw [hproto']; exact e4,
     by rw [hag2, hproto']; exact e5, by rw [hag2, hproto']; exact e6,
     by rw [hred]; exact e7, fun ntw => ?_,
-    fun hdisj => by rw [hag2, hlro, hsn, hproto']; exact e10 hdisj, e11⟩
+    fun hdisj => by rw [hag2, hlro, hsn, hproto']; exact e10 hdisj, e11,
+    fun g off hoff => Nat.le_trans (e12 g off (hlro.symm.trans hoff)) (Nat.le_of_eq hsn.symm)⟩
   have e9' := e9 ntw
   dsimp only at e9' ⊢
   intro i x m hget hact hece hmay hredf c hcur hbel hno_te

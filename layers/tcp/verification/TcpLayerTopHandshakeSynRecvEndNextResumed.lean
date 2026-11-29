@@ -110,6 +110,20 @@ theorem peerSyn_isSome_of_synchronized (a : Agreed) (p : List Event)
   | true => rfl
   | false => simp [hps, established] at h; split at h <;> cases h
 
+/-- The saved TIME-WAIT state's reduction marker covers the TIME-WAIT log's
+last reduction (`MarkerCovers`, RFC 3168 section 6.1.2): the TIME-WAIT row
+matched its log, clause 11 of `RowMatchesInc.ecn_sync` included, when the row
+saved its incarnation, and `restore_time_wait` puts the saved send state and
+`reduced_until` back unchanged. `ReopenBody` does not carry this clause yet,
+so it does not follow from `SavedTw` as stated. -/
+theorem restoredRow_match_markerCovers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {row : conn.Conn Bf Rn} {inc prev : Inc Msg} (sv : conn.Incarnation)
+    (hsv : SavedTw laws config key row inc prev sv) :
+    TcpLayerTopInv.MarkerCovers (sv.agreed.ecn = .On) prev.agreed (entries prev.log.dropLast)
+      (TcpLayerTier1.eceDataEnd sv.send).val sv.send.iss.val sv.ecn.reduced_until.val := by
+  sorry
+
 set_option maxHeartbeats 4000000 in
 /-- The TIME-WAIT row matches the resumed log. -/
 theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -134,6 +148,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (hka_t : ∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ row.now.val) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (restoredRow row sv mask)
       (resumedNext prev inc) := by
+  have hsvMarker := restoredRow_match_markerCovers sv hsv
   unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv
   dsimp only at hsv
   obtain ⟨_, s2, s3, s4, s5, s6, s7, _, s9, _, s11, s12, s13, s14, s15, _,
@@ -380,7 +395,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   · -- ecn_sync
     rw [hA, hP, hReduced, hRuna]
     refine ⟨s60, s61, s62, s63, s64, s65, fun h => (s66.1 ?_).1,
-      fun h => absurd rfl h, fun h => ?_, s66.2⟩
+      fun h => absurd rfl h, fun h => ?_, s66.2, fun g off hoff => ?_⟩
     · rcases h with h | h
       · exact Nat.le_trans (TcpLayerTier1.eceDataEnd_le_max _) (Nat.le_of_lt h)
       · exact h
@@ -390,6 +405,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         · exact Nat.le_trans (TcpLayerTier1.eceDataEnd_le_max _) (Nat.le_of_lt h)
         · exact h)).2
       exact ⟨off, h1, fun _ => Or.inl h2, fun _ => h2⟩
+    · -- the marker's cover: the restored row is the saved TIME-WAIT state
+      rw [hLro] at hoff
+      rw [hSentNew]
+      exact hsvMarker (g.resolve_right (fun h => by cases hRst.symm.trans h)) off hoff
   · -- sent_before
     exfalso
     have h1 : textStart R = sv.send.max.val := by

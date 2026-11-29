@@ -577,7 +577,15 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lw
       exact h'
   rw [hect, hece, hcwr, hred]
   refine ⟨h1to4.1, h1to4.2.1, h1to4.2.2.1, h1to4.2.2.2, e5, e6, e7, ?_,
-    reductionWindow_keep reduction offset sent acked rfl rfl rfl rfl⟩
+    reductionWindow_keep reduction offset sent acked rfl rfl rfl rfl (fun g => by
+      -- ECN on after the SYN,ACK was on before it (a non-ECN-setup one turns it off)
+      rcases g with he | hs
+      · left
+        have he1 : k.ecn = .On := he
+        cases hn : x.seg.isNonEcnSetup
+        · rw [← (F.ecn_keep hn).1]; exact he1
+        · rw [(F.ecn_off hn).1] at he1; cases he1
+      · exact Or.inr hs) rfl⟩
   intro hntw i x0 m0 hi hpr hec hmay0 hred0 c hc hcw hnote
   have hlti : i < (entries inc.log).length := by
     by_contra hge

@@ -322,7 +322,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
     (hecnA : row.agreed.ecn = .On → row'.agreed.ecn = .On)
     (hecnS : row.ecn.enabled = .On → x.seg.isEcnSetupSyn = true → row'.agreed.ecn = .On)
     (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
-    (hfin : row'.send.fin = row.send.fin) :
+    (hfin : row'.send.fin = row.send.fin) (hiss : row'.send.iss = row.send.iss) :
     Fld.ecn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnp' : NoProc (proj (entries inc.log)) := hnp
@@ -426,11 +426,13 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
       subst hieq
       rw [List.take_left' rfl, ecnMayMark_noProc hnp'] at hmay
       cases hmay
-  · -- the reduction window's offsets and `reduced_until ≤ SND.MAX`: the `<SYN>` records no
-    -- reduction, sends nothing and acknowledges nothing
+  · -- the reduction window's offsets, `reduced_until ≤ SND.MAX` and the marker's cover: the
+    -- `<SYN>` records no reduction, sends nothing and acknowledges nothing; the old row was
+    -- SYN-SENT, so the old guard holds
     refine TcpLayerTopInv.reductionWindow_keep o10 ?_ ?_
       (TcpLayerTopHandshakeSynSentCrossingFields.crossing_hoff hs hnp hact hackf hinit)
       (by rw [huna]) (by rw [hmx]) (by rw [hru]) (TcpLayerTier1.eceDataEnd_val_congr hfin hmx)
+      (fun _ => Or.inr hst) (by rw [hiss])
     · rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
           (fun _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
           (fun _ _ h => by cases h),

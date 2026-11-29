@@ -3868,8 +3868,9 @@ theorem path_reduction_ecn_observers {M : Type}
   unfold reducedThisWindow
   rw [suffixOffset, suffixSent, suffixAcked]
 
-/-- The actual path suffix preserves the reduction bit and window offsets
-when the selected row keeps its send positions and ECN state. -/
+/-- The actual path suffix preserves the reduction bit, the window offsets
+and the marker's cover (`MarkerCovers`) when the selected row keeps its state,
+send positions, negotiated ECN and ECN state. -/
 theorem path_reduction_ecn_window {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -3881,7 +3882,8 @@ theorem path_reduction_ecn_window {B E : Type}
     (log : entries next.log = entries old.log ++ [.icmp t error, .wire (.pathMtuReduced t limit)] ++
       current.toList.map (Entry.congestion t))
     (agreement : next.agreed = old.agreed)
-    (send : after.send = row.send) (ecn : after.ecn = row.ecn) :
+    (send : after.send = row.send) (ecn : after.ecn = row.ecn)
+    (state : after.state = row.state) (negotiated : after.agreed.ecn = row.agreed.ecn) :
     ((after.send.una.val < after.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val) →
       reducedThisWindow next.agreed (entries next.log) = true) ∧
@@ -3894,12 +3896,15 @@ theorem path_reduction_ecn_window {B E : Type}
             (after.ecn.reduced_until.val - after.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val →
           sentNew next.agreed (entries next.log) ≤ off)) ∧
-    after.ecn.reduced_until.val ≤ after.send.max.val := by
+    after.ecn.reduced_until.val ≤ after.send.max.val ∧
+    TcpLayerTopInv.MarkerCovers (after.agreed.ecn = .On ∨ after.state = .SynSent) next.agreed
+      (entries next.log) (TcpLayerTier1.eceDataEnd after.send).val after.send.iss.val
+      after.ecn.reduced_until.val := by
   obtain ⟨_, _, _, _, _, _, reduced, _, offsets⟩ := matched.ecn_sync four
   obtain ⟨readOffset, readSends, readAcks, readReduced⟩ :=
     path_reduction_ecn_observers old.agreed (entries old.log) t limit error current
   refine ⟨?_, reductionWindow_keep offsets ?_ ?_ ?_ (by rw [send]) (by rw [send]) (by rw [ecn])
-    (by rw [send])⟩
+    (by rw [send]) (fun g => by rwa [state, negotiated] at g) (by rw [send])⟩
   · rw [send, ecn, agreement, log, readReduced]
     exact reduced
   · rwa [agreement, log]
@@ -3930,7 +3935,7 @@ theorem path_reduction_ecn_sync {B E : Type}
   have oldFour : HasFourTuple row.state := by rwa [state] at four
   obtain ⟨ect, mark, required, echo, cwr, pending, _, pacing, _, _⟩ := matched.ecn_sync oldFour
   obtain ⟨window, offsets, bound⟩ :=
-    path_reduction_ecn_window matched oldFour log agreement send ecn
+    path_reduction_ecn_window matched oldFour log agreement send ecn state negotiated
   let event : Event := .pathMtuReduced t limit
   let suffix : List (Entry Msg) :=
     [.icmp t error, .wire event] ++ current.toList.map (Entry.congestion t)

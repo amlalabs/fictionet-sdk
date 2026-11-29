@@ -853,6 +853,21 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
 
 /-! ## Part 3: Full `RowMatchesInc` for `Listen + SYN → SynReceived` -/
 
+/-- A listener's log (`ListenClean`: user calls and refusals only) records no
+congestion reduction (`lastReductionOffset = none`), so the incarnation a SYN
+creates from LISTEN starts with no reduction for its reduction marker to cover
+(RFC 3168 section 6.1.2). -/
+theorem lro_none_of_listenClean {M : Type} {bound : conn.Bound} (a : Agreed)
+    {tr : List (Entry M)} (clean : ∀ e ∈ tr, ListenEntryOk bound e) :
+    lastReductionOffset a tr = none := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton rest e ih =>
+    have allowed := clean e (by simp)
+    rw [TcpLayerTopInv.lro_snoc_other a rest e
+      (by cases e <;> first | trivial | exact False.elim allowed)]
+    exact ih (fun x hx => clean x (by simp [hx]))
+
 theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat}
@@ -1382,7 +1397,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           by rw [hlog', newOpened, h2_op]; exact oldOpened⟩
       cong_sync := fun _ hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
       ecn_sync := fun _ => by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro h
           rw [hproto'] at h
           simp [ectEver, txs, Event.tx?] at h
@@ -1425,6 +1440,10 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           rw [h1_una, TcpLayerTier1.eceDataEnd_of_fin_none h1_fin, h1_max, h2_red] at h
           simp [seq.CYCLE] at h
         · simp [h2_red]
+        · -- the new incarnation's log records no reduction: the listener's held none
+          intro _ off hoff
+          rw [hlog', TcpLayerTopInv.lro_snoc_received, lro_none_of_listenClean _ hent_ok] at hoff
+          cases hoff
       owed_sync := fun _ reply member => by
         rw [hproto', replies] at member
         obtain rfl := List.mem_singleton.mp member

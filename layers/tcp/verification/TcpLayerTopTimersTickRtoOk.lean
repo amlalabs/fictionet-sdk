@@ -525,8 +525,10 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     (zeroWindow : rtoZwp r = true → row.ecn.cwr_owed = r.ecn.cwr_owed)
     (openWindow : rtoZwp r = false → r.agreed.ecn = .On → row.ecn.cwr_owed = true)
     (_hold : row.ecn.timer_hold = false)
-    (reduced : row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max)
+    (reduced : row.ecn.reduced_until = r.send.max)
     (maxKept : row.send.max = r.send.max)
+    (cover : max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+      row.ecn.reduced_until.val)
     (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
     let cr := !rtoZwp r && ectEver inc.proto
     Fld.ecn_sync.holds lwB lwE l nm row
@@ -545,16 +547,15 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
     ecnRequired_cw, peerSyn_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
-  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, ruOld⟩ := hrm.ecn_sync four
+  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, ruOld, _⟩ := hrm.ecn_sync four
   have ruNew : row.ecn.reduced_until.val ≤ row.send.max.val := by
     rw [maxKept]
-    rcases reduced with h | h
-    · rw [h]; exact ruOld
-    · exact Nat.le_of_eq (congrArg UScalar.val h)
+    exact Nat.le_of_eq (congrArg UScalar.val reduced)
   refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_,
     TcpLayerTopInv.reductionWindow_at_sent
       ((TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _).trans
-        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm)) ruNew⟩
+        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm)) ruNew
+      cover⟩
   · intro after
     cases sent : cr with
     | false =>
@@ -1806,10 +1807,22 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
       row.ecn.cwr_owed = (if rtoZwp r then r.ecn.cwr_owed else
         match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) ∧
-      (row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max) at ecn
-    obtain ⟨echo, hold, cwr, red⟩ := ecn
+      row.ecn.reduced_until = r.send.max at ecn
+    obtain ⟨echo, hold, cwr, toMax⟩ := ecn
+    have issKept : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
+    have maxKept : row.send.max = r.send.max := unchanged .sendMax (by decide)
+    have finKept : row.send.fin = r.send.fin := unchanged .sendFin (by decide)
+    -- The timeout's reduction is at the data sent so far: `reduced_until` reaches SND.MAX,
+    -- which passes the data end and ISS (data is outstanding).
+    have cover : max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+        row.ecn.reduced_until.val := by
+      have hde := TcpLayerTier1.eceDataEnd_le_max row.send
+      have hm : row.send.max.val = r.send.max.val := congrArg UScalar.val maxKept
+      have hi : row.send.iss.val = r.send.iss.val := congrArg UScalar.val issKept
+      have hr : row.ecn.reduced_until.val = r.send.max.val := congrArg UScalar.val toMax
+      refine Nat.max_le.mpr ⟨?_, ?_⟩ <;> omega
     refine ecn_sync_backoff hrm (unchanged .state (by decide)) (unchanged .agreed (by decide))
-      echo ?_ ?_ ?_ hold red (unchanged .sendMax (by decide)) clk.val (rtoCong inc r row.congestion)
+      echo ?_ ?_ ?_ hold toMax maxKept cover clk.val (rtoCong inc r row.congestion)
       (rtoR1Hit r clk) (rtoR1Report r clk)
     · intro before
       rw [cwr]

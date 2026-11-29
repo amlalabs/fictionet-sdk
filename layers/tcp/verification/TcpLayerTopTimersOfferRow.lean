@@ -1434,6 +1434,30 @@ theorem urgentEndOffset_le_written (tr : List (Entry Msg)) (off : Nat)
     simp only [he] at hb
     exact hacc b hb
 
+/-- A row whose first SYN is still to go (SND.UNA = SND.MAX = ISS before
+`seat_syn_iss`) has logged no reduction. Natively the ISS is seated when the
+first SYN is planned (src/lib.rs:2761-2762, `plan_row`) or a bare SYN arrives
+in SYN-SENT (src/lib.rs:2874-2876), before any segment has gone out: no
+retransmission timer has run, no loss was detected and no ECN-Echo was
+processed. A seated row whose first SYN is still waiting for the link after a
+waiting-first timeout (`backoff_waiting_first`, src/output.rs:1803-1812) has
+logged `.timerExpired`, but under the fixed native rule (ruling 2026-11-28
+20:57:57) its `reduced_until` is ISS + 1 ≥ `seq.CYCLE`, which `hRed` excludes;
+every other reduction also leaves `reduced_until` at or past ISS + 1. SCAFFOLD:
+depends on the fixed rule; RowMatchesInc carries no clause that gives it yet. -/
+theorem rmi_seat_syn_iss_markerCovers {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hState : row.state = .SynSent ∨ row.state = .SynReceived)
+    (hUnaIss : row.send.una = row.send.iss)
+    (hMaxIss : row.send.max = row.send.iss)
+    (hRed : row.ecn.reduced_until.val < seq.CYCLE.val) :
+    lastReductionOffset inc.agreed (entries inc.log) = none := by
+  sorry
+
 /-- `seat_syn_iss` (plus bumping `now` to `eff`) preserves `RowMatchesInc` via
 `TcpLayerTopFrame.rowMatchesInc_row_step` when the unsent SYN row has clean
 `ecn.reduced_until` and a send-buffer length within `U64.max - seq.LIMIT`. -/
@@ -1568,7 +1592,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
         iss := start, una := start, next := start, max := start, wl2 := start }).val = start.val := by
       rw [TcpLayerTier1.eceDataEnd_of_not_sent (send := { row.incarnation.send with
         iss := start, una := start, next := start, max := start, wl2 := start }) hFinNotSent]
-    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e9, ?_, ?_⟩
+    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e9, ?_, ?_, ?_⟩
     · intro hbad
       change start.val < row.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd { row.incarnation.send with
         iss := start, una := start, next := start, max := start, wl2 := start }).val ≤
@@ -1584,6 +1608,10 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       omega
     · change row.ecn.reduced_until.val ≤ start.val
       omega
+    · -- No reduction is logged before the first SYN goes out.
+      intro _ off hoff
+      rw [rmi_seat_syn_iss_markerCovers hm hState hUnaIss hMaxIss hRed] at hoff
+      cases hoff
   case owed_sync =>
     intro hft r hr
     rcases hm.owed_sync hft r hr with h1 | h2 | ⟨h3, _⟩

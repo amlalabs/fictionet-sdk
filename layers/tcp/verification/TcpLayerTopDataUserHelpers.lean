@@ -374,7 +374,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hprev_st : row'.send_cold.prev_loss_start = row.send_cold.prev_loss_start)
     (hprev_end : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (hhas_rxw : row'.has_rx_ack_window = row.has_rx_ack_window)
-    (hlast_rxw : row'.last_rx_ack_window = row.last_rx_ack_window) :
+    (hlast_rxw : row'.last_rx_ack_window = row.last_rx_ack_window)
+    (hiss : row'.send.iss = row.send.iss) :
     let last' : Inc Msg := { last with own := last.own ++ [.entry e] }
     let tr' := entries last'.log
     (nagleOn tcpEndpointConfig tr' = (match row'.nagle with | .On => true | .Off => false) ∧
@@ -475,7 +476,9 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
               (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
           ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val →
             sentNew last'.agreed tr' ≤ off)) ∧
-      row'.ecn.reduced_until.val ≤ row'.send.max.val) ∧
+      row'.ecn.reduced_until.val ≤ row'.send.max.val ∧
+      MarkerCovers (row'.agreed.ecn = .On ∨ row'.state = .SynSent) last'.agreed tr'
+        (TcpLayerTier1.eceDataEnd row'.send).val row'.send.iss.val row'.ecn.reduced_until.val) ∧
     (HasFourTuple row'.state →
       (row'.karn.active = true →
         row'.send.una.val < row'.karn.seq.val ∧ row'.karn.seq.val ≤ row'.send.max.val ∧
@@ -649,7 +652,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       TcpLayerTier1.eceDataEnd_congr hfin hmax, huna, hmax, htim]
     refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, ?_,
       TcpLayerTopInv.reductionWindow_keep e10 (lastReductionOffset_snoc_dataUser _ tr he)
-        (sentNew_snoc_dataUser _ tr he) rfl rfl rfl rfl rfl⟩
+        (sentNew_snoc_dataUser _ tr he) rfl rfl rfl rfl rfl id (by rw [hiss])⟩
     intro hntw i x m hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < tr.length := by
       by_contra hge

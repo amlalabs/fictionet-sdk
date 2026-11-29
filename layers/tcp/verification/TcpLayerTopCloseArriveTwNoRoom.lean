@@ -614,7 +614,8 @@ theorem rowMatchesInc_noRoom
           (TcpLayerTopCloseArriveTwRfc.sentNew_snoc_received _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hqr).trans
           (TcpLayerTopDataArriveRfcCore.ackedStreamOffset_snoc_nonProcess _ _ _ hne))
-        rfl rfl rfl rfl⟩
+        rfl rfl rfl rfl (fun g => Or.imp_right (fun h => by rw [cst] at h; cases h) g)
+        (by rw [e_iss])⟩
   case cong_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _ hest
