@@ -364,9 +364,44 @@ pub struct Tcp<M: Memory> {
     /// it, or zero where it set none: a segment IP refuses as too large
     /// recomputes its row's send MSS from it (`refused_chosen`).
     pub link_mtu: (u32, u32),
+    /// The flow index: for each chain, the first row of the rows whose
+    /// connection's ports fall in it (`flow_of`), linked by place through
+    /// `Conn::flow_next`; `FLOW_END` for none.
+    pub flows: [u32; FLOWS],
     /// What the clause checker's recorder keeps of the host's calls.
     #[cfg(feature = "trace")]
     pub trace: trace::HostTrace,
+}
+
+/// How many chains the flow index has (a power of two).
+pub const FLOWS: usize = 256;
+
+/// No row: the end of a flow chain, and the chain of a row in none.
+pub const FLOW_END: u32 = u32::MAX;
+
+/// The flow chain of a connection with local port `local` and remote port
+/// `remote`.
+///
+/// A multiplicative hash of the two ports, its top eight bits. The
+/// addresses are left out; the rows a chain holds are told apart by their
+/// whole ends.
+#[inline]
+#[must_use]
+pub const fn flow_of(local: u16, remote: u16) -> usize {
+    (((local as u32) << 16 | remote as u32).wrapping_mul(0x9E37_79B1) >> 24) as usize
+}
+
+/// The flow chain `row` belongs in: by its ends while synchronizing or
+/// synchronized; none (`FLOW_END`) in CLOSED or LISTEN.
+#[must_use]
+pub const fn flow_chain<B, E>(row: &Conn<B, E>) -> u32 {
+    match row.incarnation.state {
+        State::Closed | State::Listen => FLOW_END,
+        _ => flow_of(
+            row.incarnation.ends.local_port,
+            row.incarnation.ends.remote_port,
+        ) as u32,
+    }
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -666,6 +701,7 @@ impl<M: Memory> Tcp<M> {
             deferred_at: FAR,
             clock: 0,
             link_mtu: (0, 0),
+            flows: [FLOW_END; FLOWS],
             #[cfg(feature = "trace")]
             trace: trace::HostTrace::new(),
         })
@@ -719,25 +755,80 @@ impl<M: Memory> Tcp<M> {
 
     /// Like [`find`](Self::find), comparing against the incoming `network`
     /// (peer as source) and ports in place without copying `Network` into
-    /// `Ends` on the hot path.
+    /// `Ends` on the hot path. The connection is looked for in the flow
+    /// chain of the segment's ports first; when none there holds it, every
+    /// row is looked at, which also finds the listener (`find_after`).
     #[allow(
         clippy::inline_always,
         reason = "inlining into Tcp::take avoids materializing 56-byte Ends on established segments"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn find_for(
-        &self,
+        &mut self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        let first = self.flows[flow_of(destination_port, source_port)] as usize;
+        if let Some(row) = self.rows.row(first)
+            && matches!(
+                matches_peer(row, network, source_port, destination_port),
+                Match::Connection
+            )
+        {
+            return Some(first);
+        }
+        self.find_after(first, network, source_port, destination_port)
+    }
+
+    /// [`find_for`](Self::find_for) past the first row of the segment's
+    /// flow chain, `first`: the rest of the chain, then every row.
+    #[cold]
+    #[inline(never)]
+    fn find_after(
+        &mut self,
+        first: usize,
         network: &Network,
         source_port: u16,
         destination_port: u16,
     ) -> Option<usize> {
         let count = self.rows.count();
+        let mut at = first;
+        while at < count {
+            let Some(row) = self.rows.row(at) else {
+                break;
+            };
+            // A chain runs up by place; anything else ends it (the rows
+            // changed under it), and the scan below finds the row.
+            let next = row.flow_next as usize;
+            if next <= at {
+                break;
+            }
+            at = next;
+            if at < count
+                && let Some(row) = self.rows.row(at)
+                && matches!(
+                    matches_peer(row, network, source_port, destination_port),
+                    Match::Connection
+                )
+            {
+                return Some(at);
+            }
+        }
+        // No row of the chain is the connection: every row, the first
+        // that is, or else the first in LISTEN that takes the segment. A
+        // connection found here was missing from its chain (its ends were
+        // written where the host did not see it), so the index is built
+        // again.
         let mut listener = count;
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 match matches_peer(row, network, source_port, destination_port) {
-                    Match::Connection => return Some(at),
+                    Match::Connection => {
+                        self.refile_all();
+                        return Some(at);
+                    }
                     Match::Listener => {
                         if listener == count {
                             listener = at;
@@ -752,6 +843,166 @@ impl<M: Memory> Tcp<M> {
             Some(listener)
         } else {
             None
+        }
+    }
+
+    /// Builds the flow index again from the rows: each row that is
+    /// synchronizing or synchronized goes in the chain of its ends, in
+    /// place order. For when rows changed where the host did not see them
+    /// (a socket set's added, removed or reconnected sockets).
+    #[cold]
+    #[inline(never)]
+    pub fn refile_all(&mut self) {
+        self.flows = [FLOW_END; FLOWS];
+        let mut at = self.rows.count();
+        while at > 0 {
+            at -= 1;
+            if let Some(row) = self.rows.row_mut(at) {
+                let chain = if at < FLOW_END as usize {
+                    flow_chain(row)
+                } else {
+                    FLOW_END
+                };
+                if chain == FLOW_END {
+                    row.flow_next = FLOW_END;
+                } else {
+                    row.flow_next = self.flows[chain as usize];
+                    self.flows[chain as usize] = at as u32;
+                }
+                row.flow_filed = chain;
+            }
+        }
+    }
+
+    /// Puts the row at `at` in the flow chain its ends now belong in
+    /// (`flow_chain`), out of the one it was in: after a call that opened
+    /// it or gave it new ends.
+    #[inline]
+    pub fn file(&mut self, at: usize) {
+        let (want, have, next) = match self.rows.row(at) {
+            Some(row) if at < FLOW_END as usize => (flow_chain(row), row.flow_filed, row.flow_next),
+            _ => return,
+        };
+        if want == have {
+            return;
+        }
+        if have != FLOW_END {
+            // The first row of its chain leaves it at once; a later one
+            // through the chain.
+            if self.flows[have as usize] as usize == at {
+                self.flows[have as usize] = next;
+            } else {
+                self.unlink_later(at, have);
+            }
+        }
+        let first = if want == FLOW_END {
+            FLOW_END
+        } else {
+            self.flows[want as usize]
+        };
+        if first as usize > at {
+            // It goes first: the chain is empty or starts at a later place.
+            if let Some(row) = self.rows.row_mut(at) {
+                row.flow_next = first;
+                row.flow_filed = want;
+            }
+            if want != FLOW_END {
+                self.flows[want as usize] = at as u32;
+            }
+        } else {
+            self.link_later(at, want);
+        }
+    }
+
+    /// Takes the row at `at` out of the flow chain `chain`, where it is not
+    /// the first row.
+    #[cold]
+    #[inline(never)]
+    fn unlink_later(&mut self, at: usize, chain: u32) {
+        let count = self.rows.count();
+        let mut before = self.flows[chain as usize] as usize;
+        while before < count {
+            let Some(row) = self.rows.row(before) else {
+                return;
+            };
+            let next = row.flow_next as usize;
+            if next <= before {
+                return;
+            }
+            if next == at {
+                let after = match self.rows.row(at) {
+                    Some(row) => row.flow_next,
+                    None => FLOW_END,
+                };
+                if let Some(row) = self.rows.row_mut(before) {
+                    row.flow_next = after;
+                }
+                return;
+            }
+            before = next;
+        }
+    }
+
+    /// Puts the row at `at` in the flow chain `chain`, whose first row
+    /// lies at an earlier place, before the first row at a later place.
+    #[cold]
+    #[inline(never)]
+    fn link_later(&mut self, at: usize, chain: u32) {
+        let count = self.rows.count();
+        let mut before = self.flows[chain as usize] as usize;
+        let mut next = FLOW_END;
+        while before < count {
+            let Some(row) = self.rows.row(before) else {
+                break;
+            };
+            next = row.flow_next;
+            if next as usize <= before {
+                // A broken chain ends here.
+                next = FLOW_END;
+                break;
+            }
+            if next as usize > at {
+                break;
+            }
+            before = next as usize;
+        }
+        if (next as usize == at) | (before >= at) {
+            // Already there, or the chain is broken: the row stays out,
+            // and the scan finds it.
+            if let Some(row) = self.rows.row_mut(at) {
+                row.flow_next = FLOW_END;
+                row.flow_filed = FLOW_END;
+            }
+            return;
+        }
+        if let Some(row) = self.rows.row_mut(at) {
+            row.flow_next = next;
+            row.flow_filed = chain;
+        }
+        if let Some(row) = self.rows.row_mut(before) {
+            row.flow_next = at as u32;
+        }
+    }
+
+    /// Takes the row at `at` out of the flow index: before it leaves the
+    /// rows.
+    #[cold]
+    #[inline(never)]
+    pub fn unfile(&mut self, at: usize) {
+        let (have, next) = match self.rows.row(at) {
+            Some(row) => (row.flow_filed, row.flow_next),
+            None => return,
+        };
+        if have != FLOW_END {
+            if self.flows[have as usize] as usize == at {
+                self.flows[have as usize] = next;
+            } else {
+                self.unlink_later(at, have);
+            }
+        }
+        if let Some(row) = self.rows.row_mut(at) {
+            row.flow_next = FLOW_END;
+            row.flow_filed = FLOW_END;
         }
     }
 
@@ -1126,10 +1377,13 @@ impl<M: Memory> Tcp<M> {
         now: u64,
     ) -> Arrived {
         let now = self.step_clock(now);
-        let Ok(decoded) = segment::decode_received(network, bytes) else {
+        // Borrowed where `decode_received` left it: the summary of the
+        // options is not moved again.
+        let received = segment::decode_received(network, bytes);
+        let Ok(decoded) = &received else {
             return Arrived::Dropped;
         };
-        let seg = seg_of(&decoded, bytes.len());
+        let seg = seg_of(decoded, bytes.len());
         if syn_ignored(seg.flags, syns, network) {
             return Arrived::Ignored;
         }
@@ -1249,54 +1503,60 @@ impl<M: Memory> Tcp<M> {
             }
             _ => None,
         };
-        let (reply, reported, rst_tos, rst_hop, rst_ts_val, relisten) = match self.rows.row_mut(at)
-        {
-            Some(row) => {
-                let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
-                let r = arrive_row_with(
-                    row,
-                    &self.key,
-                    &decoded,
-                    seg,
-                    bytes,
-                    network,
-                    source_port,
-                    destination_port,
-                    ce,
-                    tw_offers,
-                    now,
-                );
-                if let Some(prev_max) = prev_max
-                    && matches!(row.incarnation.state, State::SynReceived)
-                {
-                    row.reopen.from_tw = true;
-                    row.reopen.prev_max = prev_max;
-                    row.refresh_cold_mask();
-                }
-                let st = row.incarnation.state;
-                // A connection using Timestamps puts its clock in the reset.
-                let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
-                    (0, None, 0)
-                } else {
+        let (reply, reported, rst_tos, rst_hop, rst_ts_val, relisten, opened) =
+            match self.rows.row_mut(at) {
+                Some(row) => {
+                    let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
+                    let was_listen = matches!(row.incarnation.state, State::Listen);
+                    let r = arrive_row_with(
+                        row,
+                        &self.key,
+                        decoded,
+                        seg,
+                        bytes,
+                        network,
+                        source_port,
+                        destination_port,
+                        ce,
+                        tw_offers,
+                        now,
+                    );
+                    if let Some(prev_max) = prev_max
+                        && matches!(row.incarnation.state, State::SynReceived)
+                    {
+                        row.reopen.from_tw = true;
+                        row.reopen.prev_max = prev_max;
+                        row.refresh_cold_mask();
+                    }
+                    let st = row.incarnation.state;
+                    // A connection using Timestamps puts its clock in the reset.
+                    let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
+                        (0, None, 0)
+                    } else {
+                        (
+                            row.tx_tos(0, 0, RST),
+                            row.settings.hop_limit,
+                            row.reset_tsval(),
+                        )
+                    };
                     (
-                        row.tx_tos(0, 0, RST),
-                        row.settings.hop_limit,
-                        row.reset_tsval(),
+                        r,
+                        row.reports.pending,
+                        tos,
+                        hop,
+                        ts_val,
+                        was_syn_recv & matches!(st, State::Listen),
+                        was_listen & !matches!(st, State::Closed | State::Listen),
                     )
-                };
-                (
-                    r,
-                    row.reports.pending,
-                    tos,
-                    hop,
-                    ts_val,
-                    was_syn_recv & matches!(st, State::Listen),
-                )
-            }
-            None => (Reply::None, false, 0, None, 0, false),
-        };
+                }
+                None => (Reply::None, false, 0, None, 0, false, false),
+            };
         if relisten {
             let _ = self.settle_listen(at);
+        }
+        // A listener that took a SYN holds its connection now.
+        if opened {
+            self.file(at);
         }
         if reported {
             self.reports_owed = true;
@@ -1468,16 +1728,20 @@ impl<M: Memory> Tcp<M> {
             }
         }
         let count = self.rows.count();
-        let mut at = if self.turn < count { self.turn } else { 0 };
-        let mut seen = 0;
-        while seen < count {
-            if let Some(len) = self.offer(at, now) {
-                return Some(len);
-            }
-            seen += 1;
-            at += 1;
-            if at == count {
-                at = 0;
+        if count > 0 {
+            let start = if self.turn < count { self.turn } else { 0 };
+            let mut at = start;
+            loop {
+                if let Some(len) = self.offer(at, now) {
+                    return Some(len);
+                }
+                at += 1;
+                if at == count {
+                    at = 0;
+                }
+                if at == start {
+                    break;
+                }
             }
         }
         self.prepared = Prepared::Nothing;
@@ -2178,10 +2442,12 @@ impl<M: Memory> Tcp<M> {
         match row.open_active(ends, now) {
             Ok(()) => {
                 row.incarnation.send_cold.ts_offset = ts_off;
-                Ok(Name {
+                let name = Name {
                     row: at,
                     generation: row.generation,
-                })
+                };
+                self.file(at);
+                Ok(name)
             }
             Err(e) => Err(e),
         }
@@ -2312,10 +2578,12 @@ impl<M: Memory> Tcp<M> {
         match c.open_active(ends, now) {
             Ok(()) => {
                 c.incarnation.send_cold.ts_offset = ts_off;
-                TcpHostAnswer::Named(TcpName {
+                let name = TcpName {
                     row,
                     generation: c.generation,
-                })
+                };
+                self.file(row);
+                TcpHostAnswer::Named(name)
             }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }

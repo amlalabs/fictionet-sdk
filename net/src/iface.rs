@@ -1739,6 +1739,7 @@ impl<'a> SocketSet<'a> {
                 deferred_at: u64::MAX,
                 clock: 0,
                 link_mtu: (0, 0),
+                flows: [fictionet_layer_tcp::FLOW_END; fictionet_layer_tcp::FLOWS],
                 #[cfg(feature = "trace")]
                 trace: fictionet_layer_tcp::trace::HostTrace::net(),
             },
@@ -1788,7 +1789,9 @@ impl<'a> SocketSet<'a> {
     /// one and whose SYN has not gone (RFC 6056 section 3.3.1, Algorithm
     /// 1): when another connection holds the same four-tuple, the socket
     /// steps to the next ephemeral port whose four-tuple is free, and
-    /// closes when there is none. Its port is final from here.
+    /// closes when there is none. Its port is final from here. Then each
+    /// socket a `connect` gave ends the host did not see goes in the host's
+    /// flow index (`Tcp::file`).
     #[cold]
     #[inline(never)]
     fn settle_drawn_ports(&mut self) {
@@ -1796,41 +1799,59 @@ impl<'a> SocketSet<'a> {
         for at in 0..count {
             let Some(SocketStorage {
                 socket: Some(Socket::Tcp(s)),
-            }) = self.tcp.rows.storage.get_mut(at)
+            }) = self.tcp.rows.storage.get(at)
             else {
                 continue;
             };
-            if !s.port_drawn {
-                continue;
+            if s.port_drawn {
+                self.settle_drawn_port(at);
             }
-            s.port_drawn = false;
-            if !(s.conn.syn_unsent()
-                & matches!(
-                    s.conn.incarnation.state,
-                    fictionet_layer_tcp::State::SynSent
-                ))
+            if let Some(SocketStorage {
+                socket: Some(Socket::Tcp(s)),
+            }) = self.tcp.rows.storage.get(at)
+                && fictionet_layer_tcp::flow_chain(&s.conn) != s.conn.flow_filed
             {
-                continue;
+                self.tcp.file(at);
             }
-            let mut ends = s.conn.incarnation.ends;
+        }
+    }
+
+    /// [`settle_drawn_ports`](Self::settle_drawn_ports) for the socket at
+    /// `at`.
+    #[inline(never)]
+    fn settle_drawn_port(&mut self, at: usize) {
+        let Some(SocketStorage {
+            socket: Some(Socket::Tcp(s)),
+        }) = self.tcp.rows.storage.get_mut(at)
+        else {
+            return;
+        };
+        s.port_drawn = false;
+        if !(s.conn.syn_unsent()
+            & matches!(
+                s.conn.incarnation.state,
+                fictionet_layer_tcp::State::SynSent
+            ))
+        {
+            return;
+        }
+        let mut ends = s.conn.incarnation.ends;
+        if !self.tcp.connect_conflicts(at, &ends) {
+            return;
+        }
+        let range = 0x1_0000 - u32::from(fictionet_layer_tcp::EPHEMERAL_FIRST);
+        let first = u32::from(ends.local_port) - u32::from(fictionet_layer_tcp::EPHEMERAL_FIRST);
+        let mut free = None;
+        for step in 1..range {
+            ends.local_port =
+                fictionet_layer_tcp::EPHEMERAL_FIRST + ((first + step) % range) as u16;
             if !self.tcp.connect_conflicts(at, &ends) {
-                continue;
+                free = Some(ends);
+                break;
             }
-            let range = 0x1_0000 - u32::from(fictionet_layer_tcp::EPHEMERAL_FIRST);
-            let first =
-                u32::from(ends.local_port) - u32::from(fictionet_layer_tcp::EPHEMERAL_FIRST);
-            let mut free = None;
-            for step in 1..range {
-                ends.local_port =
-                    fictionet_layer_tcp::EPHEMERAL_FIRST + ((first + step) % range) as u16;
-                if !self.tcp.connect_conflicts(at, &ends) {
-                    free = Some(ends);
-                    break;
-                }
-            }
-            if let Some(Socket::Tcp(s)) = &mut self.tcp.rows.storage[at].socket {
-                s.take_ends(free);
-            }
+        }
+        if let Some(Socket::Tcp(s)) = &mut self.tcp.rows.storage[at].socket {
+            s.take_ends(free);
         }
     }
 
@@ -1861,6 +1882,11 @@ impl<'a> SocketSet<'a> {
             AddedKind::Tcp => {
                 self.bounds.note_add_tcp(index);
                 self.tcp.rows.tcp_end = self.bounds.tcp_end;
+                if let Some(Socket::Tcp(s)) = &mut self.tcp.rows.storage[index].socket {
+                    s.conn.flow_next = fictionet_layer_tcp::FLOW_END;
+                    s.conn.flow_filed = fictionet_layer_tcp::FLOW_END;
+                }
+                self.tcp.file(index);
             }
             AddedKind::Udp => {
                 if self
@@ -2073,6 +2099,8 @@ impl<'a> SocketSet<'a> {
     ///
     /// When `handle` names no socket.
     pub fn remove(&mut self, handle: SocketHandle) -> Socket<'a> {
+        self.tcp.rows.tcp_end = self.bounds.tcp_end;
+        self.tcp.unfile(handle.0);
         let mut removed = self
             .tcp
             .rows
@@ -2676,11 +2704,14 @@ impl<'a> SocketSet<'a> {
             return false;
         }
         let mut any = false;
-        for slot in slice.iter_mut().take(end) {
-            if let Some(Socket::Tcp(s)) = &mut slot.socket
-                && s.conn.changed
-            {
-                any = true;
+        let Some(slots) = slice.get_mut(..end) else {
+            return false;
+        };
+        // Every TCP row's flag is read and cleared, with no branch on it:
+        // the same rows end cleared as when only set flags are cleared.
+        for slot in slots {
+            if let Some(Socket::Tcp(s)) = &mut slot.socket {
+                any |= s.conn.changed;
                 s.conn.changed = false;
             }
         }

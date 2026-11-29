@@ -1005,6 +1005,12 @@ pub struct Conn<B, E> {
     pub owes: bool,
     /// Something happened the socket layer reads (data, state).
     pub changed: bool,
+    /// The next row, by place, of the host's flow chain this row is in
+    /// (`FLOW_END` for none): the host's index from a segment's ports to
+    /// its row.
+    pub flow_next: u32,
+    /// The host's flow chain this row is in (`FLOW_END` for none).
+    pub flow_filed: u32,
     /// The connection's clock, in milliseconds: the latest time it was
     /// stepped at.
     pub now: u64,
@@ -1225,6 +1231,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             settings: Settings::DEFAULT,
             owes: false,
             changed: false,
+            flow_next: crate::FLOW_END,
+            flow_filed: crate::FLOW_END,
             now: 0,
             bound: Bound::Any,
             reset: Reset::None,
@@ -1248,6 +1256,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.settings = Settings::DEFAULT;
         self.owes = false;
         self.changed = false;
+        self.flow_next = crate::FLOW_END;
+        self.flow_filed = crate::FLOW_END;
         self.now = 0;
         self.bound = Bound::Any;
         self.reset = Reset::None;
