@@ -2878,6 +2878,10 @@ def DataQuietGoPlusStep : Prop :=
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c') →
+    -- the SACK blocks the run hands the ACK check: the decoded options' blocks, or none when
+    -- SACK is off or the segment carries none (`TcpLayerTopCloseArriveClosingGo.runSack_arg`)
+    ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
+      (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
     s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
@@ -2893,6 +2897,25 @@ def DataQuietGoPlusStep : Prop :=
       ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
+
+
+/-- The SACK arguments a run hands the ACK check are the decoded blocks, or none
+(`TcpLayerTopCloseArriveClosingGo.runSack_arg`), for a taken segment with the ACK flag. -/
+theorem runSack_arg_of_take {B E : Type} (row : conn.Conn B E)
+    {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} (ce : Bool)
+    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
+    (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hack : (takeSeg hdec).header.flags.ack = true) :
+    (TcpLayerTopCloseArriveClosingGo.runSack row decoded sg ce = decoded.options.sack ∧
+        TcpLayerTopCloseArriveClosingGo.runSackLen row decoded sg ce = decoded.options.sack_len) ∨
+      (TcpLayerTopCloseArriveClosingGo.runSackLen row decoded sg ce = 0#u8 ∧
+        (row.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8)) := by
+  obtain ⟨_, _, hsr, _, _⟩ := TcpLayerTopCloseArriveClosingGo.takeSeg_facts hdec hsg
+  exact TcpLayerTopCloseArriveClosingGo.runSack_arg row decoded sg ce (by
+    have h1 := TcpLayerArrive.has_ack sg.flags
+    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hack))
 
 /-- **Unified quiet `Tcp.take_general` step over `TcpTopInvPlus`**:
 automatically extracts `RowRecords` on the bumped row `row0`, discharges RFC 5961
@@ -3381,7 +3404,8 @@ theorem dataQuiet_open_step_plus {M Bf Rn Rw Ow : Type}
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := goPlus (m := m) rel1b hR hRows hNb hDue
       hslot1b openRow hcs_eq hmatch hrec0 env hnow0 hrecv hdec hseg rfl rfl hrep hdisc hce'
       hce_back' hnet_pair hloc_a.symm hloc_port hrem_port rfl hverd.1 hverd.2 hflags.1
-      hflags.2.1 hflags.2.2 hfin_arv hnd hact hgo hrun hclk' rfl rfl rfl rfl rfl hrep' hadv'
+      hflags.2.1 hflags.2.2 hfin_arv hnd hact hgo hrun
+      (runSack_arg_of_take _ _ hdec hseg hflags.2.2) hclk' rfl rfl rfl rfl rfl hrep' hadv'
       rfl rfl hcnt' hother' hat'
     have hb_read : tcpReading.below (downs h) (.record b) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
