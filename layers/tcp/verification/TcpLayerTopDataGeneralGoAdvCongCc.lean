@@ -728,7 +728,8 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
         CubicCall c.congestion c.cc.cubic bytes cg beforeEntry.cc.cubic) ∧
       (c.settings.algorithm = .Reno → beforeEntry.cc.cubic = c.cc.cubic) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
-        c2.cc.cubic.epoch_active = true → afterEntry = beforeEntry) := by
+        c2.cc.cubic.epoch_active = true → afterEntry = beforeEntry) ∧
+      beforeEntry.send.fin = c.send.fin := by
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
@@ -749,7 +750,7 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.settings = c.settings ∧
       self1.state = c.state ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.ecn = c.ecn ∧
       (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) ∧
-      self1.cc = c.cc := by
+      self1.cc = c.cc ∧ self1.send.fin = c.send.fin := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
       obtain ⟨learned', sk, segments, mask, hrun, _, _, _, sound⟩ :=
@@ -761,10 +762,10 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, sound.2, rfl⟩
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, sound.2, rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2, rfl⟩
-  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, _, s1Ecn, s1Echo, s1Rx, s1Cc⟩ := hself1
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2, rfl, rfl⟩
+  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, _, s1Ecn, s1Echo, s1Rx, s1Cc, s1Fin⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hb2 : e = c.agreed.ecn ∧
       b2 = (match c.agreed.ecn with | .Off => false | .On => true) := by
@@ -884,7 +885,8 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     advanceFrame.2.2,
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
       s1Max,
-    entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1, hrest.2.2, hcall, ?_, ?_⟩
+    entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1, hrest.2.2, hcall, ?_, ?_,
+    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans s1Fin⟩
   · rwa [s1Cong, s1Una, s1Max, s1Settings] at hcg
   · intro reno
     simpa only [s1Cc] using reno3 (by rw [s1Settings]; exact reno)
@@ -935,7 +937,8 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
         CubicCall c.congestion c.cc.cubic bytes cg beforeEntry.cc.cubic) ∧
       (c.settings.algorithm = .Reno → beforeEntry.cc.cubic = c.cc.cubic) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
-        c2.cc.cubic.epoch_active = true → afterEntry = beforeEntry) := by
+        c2.cc.cubic.epoch_active = true → afterEntry = beforeEntry) ∧
+      beforeEntry.send.fin = c.send.fin := by
   by_cases initial : c.send.una = c.send.iss
   · obtain ⟨wnd, pos, mask, sound, accept⟩ :=
       initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR) (eM := eM) notSynReceived initial
@@ -1467,7 +1470,8 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
         c2.cc.cubic.epoch_active = true → c2.cc.cubic = c.cc.cubic ∧
-          c2.congestion.cwnd = c.congestion.cwnd ∧ c2.congestion.recovery ≠ .Fast) := by
+          c2.congestion.cwnd = c.congestion.cwnd ∧ c2.congestion.recovery ≠ .Fast) ∧
+      beforeEntry.send.fin = c.send.fin := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
@@ -1488,7 +1492,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   have hself1 : self1.congestion = c.congestion ∧ ColdKeep c self1 ∧
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.settings = c.settings ∧
       self1.state = c.state ∧ self1.agreed.ecn = c.agreed.ecn ∧
-      self1.cc = c.cc := by
+      self1.cc = c.cc ∧ self1.send.fin = c.send.fin := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
       obtain ⟨learned', sk, segments, mask, hrun, _, _, _, _⟩ :=
@@ -1500,10 +1504,10 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc⟩ := hself1
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc, s1Fin⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hb2 : e = .On ∧ b2 = true := by
     rw [show self1.incarnation.agreed.ecn = .On from s1Ecn.trans hon] at he
@@ -1611,7 +1615,8 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     advanceFrame.2.2,
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
       ((congrArg conn.Sending.max send2).trans s1Max),
-    entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1, ?_⟩
+    entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1, ?_,
+    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans ((congrArg conn.Sending.fin send2).trans s1Fin)⟩
   · rw [← s1Cong]; exact frame2
   · rw [← s1Cong, ← s1Max]
     exact round2
@@ -1667,7 +1672,8 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
         c2.cc.cubic.epoch_active = true → c2.cc.cubic = c.cc.cubic ∧
-          c2.congestion.cwnd = c.congestion.cwnd ∧ c2.congestion.recovery ≠ .Fast) := by
+          c2.congestion.cwnd = c.congestion.cwnd ∧ c2.congestion.recovery ≠ .Fast) ∧
+      beforeEntry.send.fin = c.send.fin := by
   by_cases initial : c.send.una = c.send.iss
   · obtain ⟨wnd, pos, mask, -, accept⟩ :=
       initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR) (eM := eM) notSynReceived initial
