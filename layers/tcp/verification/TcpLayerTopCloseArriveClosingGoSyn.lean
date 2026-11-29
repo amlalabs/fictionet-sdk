@@ -18,7 +18,8 @@ reads (`TcpLayerTopRowReads.RowReads.synack_head` and `syn_unseen`):
   probe was seen while SND.UNA = ISS (`SynUnackedUnseen`).
 
 `close_go_procRowOk_reads` is `close_go_procRowOk` with these three
-`CloseGoOpenFields` fields produced. -/
+`CloseGoOpenFields` fields produced, and `urgent_sync` (`close_go_urgent_sync`,
+from the old row's slot facts). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,18 +97,18 @@ section ProcRow
 open TcpLayerTopCloseArriveClosingGoRest (CloseGoOpenFields close_go_procRowOk)
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
-/-- The fields of `CloseGoOpenFields` other than `owed_sync`, `alive_sync` and
-`syn_probe_unanswered`, which `close_go_procRowOk_reads` produces. -/
+/-- The fields of `CloseGoOpenFields` other than `owed_sync`, `alive_sync`,
+`syn_probe_unanswered` and `urgent_sync`, which `close_go_procRowOk_reads`
+produces, and `no_pending_obl`, which it takes on its own (it reads only the
+record's log, the caller's reactions). -/
 structure CloseGoRestFields {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn B E) (inc : Inc Msg) : Prop where
-  no_pending_obl : Fld.no_pending_obl.holds lwB lwE l nm row inc
   ts_sync : Fld.ts_sync.holds lwB lwE l nm row inc
   cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
   ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
-  urgent_sync : Fld.urgent_sync.holds lwB lwE l nm row inc
   retrans_sync : Fld.retrans_sync.holds lwB lwE l nm row inc
   rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
   retrans_timer_ge_lastSend : Fld.retrans_timer_ge_lastSend.holds lwB lwE l nm row inc
@@ -163,6 +164,8 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hcw_rto : c.state = .CloseWait → c'.send.una.val < c'.send.max.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
+    (hnpo : Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+      (procInc inc (Entry.received x m :: es)))
     (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock) :
@@ -183,16 +186,38 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   have hnoSynAck := noSynAck_of_head (bufLaw laws) (runsLaw laws)
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
   have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
+  -- `urgent_sync`, from the old row's slot facts
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos, -⟩ :=
+    w_four hft
+  have hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val := by
+    by_cases hsa : c.send.iss.val < c.send.una.val
+    · exact TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hst6 hlast hmatch0 hsa
+        env.una_le_max
+    · exact TcpLayerTopCloseArriveClosingGoRest.close_shift hR hlast hmatch0 hst hreads.shift_off
+  have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
+      c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
+    rcases hst with h | h | h
+    · intro at' hs
+      exact absurd hs
+        (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_not_sent hmatch0 h hrfin at')
+    · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
+        (Or.inl h)
+    · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
+        (Or.inr (Or.inl h))
+  have hurg := TcpLayerTopCloseArriveClosingGoReplies.close_go_urgent_sync (l' := l ++ r)
+    (nm' := slotRecordId at_ c) (x := x) (m := m) (es := es) (bufLaw laws) (runsLaw laws) htr env
+    hmatch0 hst hrfin hseg hrst hsyn hack hverd hxa hact hgo hrun hes hiss_max hshift (hRows.send_max_le_buf at_ c hslot hft)
+    hfinpos hfin_flight
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
     hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hcw_rto hreads
-    { no_pending_obl := rest.no_pending_obl
+    { no_pending_obl := hnpo
       ts_sync := rest.ts_sync
       cong_sync := rest.cong_sync
       ecn_sync := rest.ecn_sync
       owed_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_owed_sync (bufLaw laws)
         (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hact hacc hnxt hgo hrun hes
         hnoSynAck
-      urgent_sync := rest.urgent_sync
+      urgent_sync := hurg
       alive_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_alive_sync hR hRows hslot
         hcs_nm hmatch0 env hst hrfin hseg hrst hsyn hack hverd hxa hact hxt hgo hrun hes
         hreads hunseen

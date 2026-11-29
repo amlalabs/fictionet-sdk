@@ -1047,6 +1047,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextBounds
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextZero
+-- The states that take segment text (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2) and their facts by state.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTakesText
 
 -- The frame of the TCP invariant: RowMatchesInc field by field, what each reads.
 @[default_target] lean_lib TcpLayerTopFrameFields

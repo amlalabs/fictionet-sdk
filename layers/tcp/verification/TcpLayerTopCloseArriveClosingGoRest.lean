@@ -18,7 +18,7 @@ The facts about the old row `c` that the processed row's proofs
 for the processed row `c'` against the new last log
 `procInc inc (.received x m :: es)`:
 
-* `close_fin_flight`: on a CLOSING, LAST-ACK or FIN-WAIT-1 row our sent FIN is not yet
+* `close_fin_flight` (now `TcpLayerTopDataGeneralGoTakesText.close_fin_flight`): on a CLOSING, LAST-ACK or FIN-WAIT-1 row our sent FIN is not yet
   acknowledged and SND.MAX is just past it (`hfin_flight` of
   `close_go_state_fields`), from `RowsInv` and the endpoint trace of the
   record's last log (`TcpLayerTopCloseArriveFinAckRfc.fin_unacked_position`).
@@ -50,38 +50,6 @@ open TcpLayerTopCloseArriveClosingGoMatch (CloseGoKeep AckArmed)
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoRest
-
-/-! ## Our FIN in flight -/
-
-/-- **Our FIN on a CLOSING, LAST-ACK or FIN-WAIT-1 row is in flight**: SND.UNA
-is at or below it and SND.MAX is just past it (RFC 9293 section 3.10.7.4: in
-these states our FIN, once sent, is not yet acknowledged; its acknowledgment
-ends them). -/
-theorem close_fin_flight {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
-    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .FinWait1) :
-    ∀ at' : U64, c.send.fin = .Sent at' →
-      c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
-  intro at' hsent
-  have four : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, hfin_wf, _, _, _, _, _, _⟩ :=
-    (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
-  obtain ⟨_, -, -, het0⟩ :=
-    (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
-  have hmax_buf := hRows.send_max_le_buf at_ c hslot four
-  obtain ⟨h1, h2, -⟩ :=
-    TcpLayerTopCloseArriveFinAckRfc.fin_unacked_position hmatch0 hst at' hsent het0
-      hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) hfin_wf hmax_buf
-  exact ⟨h1, h2.symm⟩
-
-#print axioms close_fin_flight
 
 /-! ## The ACK owed across CLOSING -> TIME-WAIT -/
 
@@ -1416,8 +1384,8 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     · intro at' hs
       exact absurd hs
         (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_not_sent hmatch0 h hrfin at')
-    · exact close_fin_flight hR hRows hslot hcs_nm hmatch0 (Or.inl h)
-    · exact close_fin_flight hR hRows hslot hcs_nm hmatch0 (Or.inr (Or.inl h))
+    · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0 (Or.inl h)
+    · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0 (Or.inr (Or.inl h))
   obtain ⟨f_smb, f_fp⟩ := close_go_fin_rows (bufLaw laws) (runsLaw laws) env hst hrfin
     (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst
     hsyn hack hverd hgo hrun hsmb hfinpos hfin_flight

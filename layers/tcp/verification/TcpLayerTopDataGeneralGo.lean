@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralProcHost
+import TcpLayerTopDataGeneralGoTakesText
 import TcpLayerTopDataGeneralClassifyRun
 import TcpLayerTopDataGeneralOpenBranch
 import TcpLayerTopDataGeneralGoTextOpen
