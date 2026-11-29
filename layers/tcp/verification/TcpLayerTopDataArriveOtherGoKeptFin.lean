@@ -86,7 +86,7 @@ abbrev KeptJoinText (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (arv : Arr
 
 theorem keptJoinText_of_slice {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
     {ack : U64} (h : KeptJoinSlice laws c c2 c' arv sg ack) : KeptJoinText laws c arv sg :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2.2.2⟩
 
 theorem keptJoinText_of_quiet
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64}
@@ -196,7 +196,7 @@ theorem est_adv_kept_join_reaction_ok
         false := by
   obtain ⟨tailCong, tailSend, tailState⟩ :=
     kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
-  obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, hcc, -⟩ := hslice
+  obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, -⟩ := hslice
   by_cases hf : c.congestion.recovery = .Fast
   · exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
@@ -205,7 +205,7 @@ theorem est_adv_kept_join_reaction_ok
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    hverd hbytes hlift hadv htv hf hno_ent hncut (hcc hf)
+    hverd hbytes hlift hadv htv hf hno_ent hncut
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
 private theorem sat_unack_bounds (x : U8) :
@@ -1736,6 +1736,8 @@ theorem peerFin_est_kept_adv_procRowOk
       exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
+    (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
+    (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
     rw [hrows']; exact w_rc
