@@ -303,7 +303,17 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
     let r := tcpHostForm config.receive_bytes key
     ∃ es, TcpTopRel mem laws config key
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      -- the step's witness, the other records unchanged (for `lastAck_close_recordsStep`)
+      ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' ∧
+        RowsInv mem laws config key { s with clock := now1, rows := rows_final, reports_owed := true }
+          cs' (l ++ es) ∧
+        NotBeforeInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
+          cs' (l ++ es) ∧
+        DueInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
+          cs' (l ++ es) ∧
+        ∀ n, n ≠ slotRecordId i row → cs' n = cs n := by
   intro _
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
@@ -1075,7 +1085,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
       · exact Or.inr (Or.inl hlt_t)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
-  refine ⟨es, hrel', ?_, honTime⟩
+  refine ⟨es, hrel', ?_, honTime, cs', hR', hRows', hNb', hDue', hcs'_ne⟩
   intro y hy t' ht'
   have ht'' : y.time = some t' := ht'
   rw [hes_t y hy] at ht''
@@ -1190,7 +1200,7 @@ theorem lastAck_close_take_general {M Bf Rn Rw Ow : Type}
     | false => rw [hrel.host_queue.advice_owed_sound he i row hact.1]; rfl
     | true => exact Bool.or_true _
   rw [hadvice] at htake
-  obtain ⟨es, hrel', hat, htime⟩ := lastAck_close_step mem laws config key now b hrel
+  obtain ⟨es, hrel', hat, htime, -⟩ := lastAck_close_step mem laws config key now b hrel
     hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
     hrem_a hloc_a hloc_port hrem_port hnet_pair hcount hrow hother
     hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1

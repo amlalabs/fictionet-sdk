@@ -1452,7 +1452,7 @@ theorem lastAck_fin_acked_due_closed
       rw [hcLnow, ← hnow1_t]; exact atT
     show (tcpHostForm config.receive_bytes key).clock (L ++ esT) now = t
     rw [clock_append_at hat, hcLnow]
-  obtain ⟨es, hrel', hat, htime⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
+  obtain ⟨es, hrel', hat, htime, -⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
     config key now b rel1b
     hR hRows hNb hDue hact hcs_eq hla0 (by rw [hs1b_clk]) (by rw [hcL1now]; exact hnow1_t)
     hb_eq haddr hnet hbytes
