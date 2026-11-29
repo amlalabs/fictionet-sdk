@@ -4142,7 +4142,6 @@ private theorem cubic_sync_snoc_lowerDeferred {row : conn.Conn Bf Rn} {inc : Inc
       (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun)
   change rowCubicSync row next
   intro four live active
-  change established next.agreed next.proto = true ∧ _
   rw [protocol, bounds, agreed]
   exact h four live active
 

@@ -908,6 +908,76 @@ theorem adv_fast_congestion (lwE : PoolProofs.Lawful eR eM)
 
 #print axioms adv_fast_congestion
 
+/-- The native advancing ACK either preserves an active epoch with its window
+or returns the CUBIC new-ACK call that produced that epoch. -/
+theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
+    (recvLimit : c.recv.next.val < seq.LIMIT.val) (shift : c.agreed.send_shift.val ≤ 14)
+    (issued : c.send.iss.val < c.send.una.val)
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (advances : c.send.una.val < ack.val) (within : ack.val ≤ c.send.max.val)
+    (cold : ColdMaskSound c)
+    (old : c.cc.cubic.epoch_active = true →
+      c.settings.algorithm = .Cubic ∧ c.congestion.recovery ≠ .Fast)
+    (sum : c.congestion.recovery = .Fast → ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64)
+    (active : c2.cc.cubic.epoch_active = true) :
+    c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery ≠ .Fast ∧
+      ((c2.cc.cubic = c.cc.cubic ∧ c2.congestion.cwnd = c.congestion.cwnd) ∨
+        ∃ acked, c.settings.algorithm = .Cubic ∧ acked.val ≤ ack.val - c.send.una.val ∧
+          CubicCall c.congestion c.cc.cubic acked c2.congestion c2.cc.cubic) := by
+  have nonFast : c.congestion.recovery ≠ .Fast := by
+    intro fast
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+      adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
+        issued go lifted advances within fast cold (sum fast)
+    exact (old (epoch active)).2 fast
+  refine ⟨nonFast, ?_⟩
+  have oldAlgorithm : c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic :=
+    fun epoch => (old epoch).1
+  by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+      adv_ack_congestion_cases_ece lwE hsacked hlim hwfc notSynReceived notTimeWait recvLimit shift
+        go lifted advances within nonFast echo.1 echo.2
+    obtain ⟨kept, window, quiet⟩ := epoch oldAlgorithm active
+    exact ⟨quiet, Or.inl ⟨kept, window⟩⟩
+  · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
+      cases enabled : c.agreed.ecn
+      · exact Or.inl rfl
+      · cases ece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
+        · exact Or.inr rfl
+        · exact (echo ⟨enabled, ece⟩).elim
+    obtain ⟨bytes, cg, before, after, step, beforeCong, _, _, _, _, _, _, tail, _, tailCc,
+      call, reno, noEntry⟩ :=
+      adv_ack_congestion_cases_cc lwE hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
+        go lifted advances within nonFast noEcho cold
+    have same := noEntry oldAlgorithm active
+    subst after
+    have finalCongestion := tail.1.trans beforeCong
+    have quiet : c2.congestion.recovery ≠ .Fast := by
+      have normal : cg.recovery = .None := by
+        rcases step with regular | ⟨_, cubic⟩
+        · have recovery := congrArg congestion.Congestion.recovery (open_ack_step regular).1
+          exact recovery
+        · have recovery := congrArg congestion.Congestion.recovery cubic.1
+          exact recovery
+      rw [finalCongestion, normal]
+      exact nofun
+    refine ⟨quiet, Or.inr ?_⟩
+    have algorithm : c.settings.algorithm = .Cubic := by
+      cases alg : c.settings.algorithm
+      · rw [tailCc, reno alg] at active
+        have cubic := oldAlgorithm active
+        rw [alg] at cubic
+        cases cubic
+      · rfl
+    obtain ⟨count, run⟩ := call algorithm
+    exact ⟨bytes, algorithm, count, by rw [tailCc, finalCongestion]; exact run⟩
+
 end FastInner
 
 /-! ## `cong_sync` after an advancing ACK in fast recovery -/

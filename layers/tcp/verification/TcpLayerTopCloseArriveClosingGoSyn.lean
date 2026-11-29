@@ -168,7 +168,10 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       (procInc inc (Entry.received x m :: es)))
     (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
-    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
+    (hecn_hold_clock : EcnHoldClock c' s'.clock)
+    (issued : c.send.iss.val < c.send.una.val)
+    (single : c'.cc.cubic.epoch_active = true → (es.filter Entry.isCongestion).length ≤ 1)
+    (saved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
@@ -208,6 +211,9 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (nm' := slotRecordId at_ c) (x := x) (m := m) (es := es) (bufLaw laws) (runsLaw laws) htr env
     hmatch0 hst hrfin hseg hrst hsyn hack hverd hxa hact hgo hrun hes hiss_max hshift (hRows.send_max_le_buf at_ c hslot hft)
     hfinpos hfin_flight
+  have cubic := TcpLayerTopCloseArriveClosingGoRest.close_go_cubic_sync (x := x) (m := m)
+    (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin issued hshift hseg hrst hsyn hack hverd
+      hxa hact hgo hrun hes single saved rest.cong_sync
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
     hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hcw_rto hreads
     { no_pending_obl := hnpo
@@ -228,7 +234,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       rto_sync := rest.rto_sync
       retrans_timer_ge_lastSend := rest.retrans_timer_ge_lastSend
       last_send_rto := rest.last_send_rto
-      karn_sync := rest.karn_sync } hecn_hold_clock
+      karn_sync := rest.karn_sync } hecn_hold_clock cubic
 
 #print axioms close_go_procRowOk_reads
 
