@@ -440,6 +440,76 @@ impl Episode {
                 rep.fail("rmi_ecn_hold_clear_expired_markerCovers", v);
             }
         }
+        // Reduction marker Round 15 (A): timer_hold -> ISS < SND.UNA, every
+        // state with a four-tuple (SYN-RECEIVED, FIN-WAIT-1, CLOSING at
+        // SND.UNA = ISS included).
+        if r.ecn.timer_hold {
+            rep.reach("hold_iss_lt_una");
+            rep.reach(match r.state {
+                State::SynSent => "hold_iss_lt_una/SynSent",
+                State::SynReceived => "hold_iss_lt_una/SynReceived",
+                State::FinWait1 => "hold_iss_lt_una/FinWait1",
+                State::Closing => "hold_iss_lt_una/Closing",
+                _ => "hold_iss_lt_una/other",
+            });
+            if r.send.iss >= r.send.una {
+                let v = self.violation(
+                    i,
+                    format!(
+                        "{:?} hold with una {} <= iss {} (max {})",
+                        r.state, r.send.una, r.send.iss, r.send.max
+                    ),
+                );
+                rep.fail("hold_iss_lt_una", v);
+            }
+        }
+        // Round 15 (A) made inductive: at SND.UNA = ISS no hold, and a
+        // window of at most one SMSS has handle_ece's guard (data end <=
+        // reduced_until), so an ECN-Echo at SND.UNA = ISS sets no hold.
+        if r.send.una == r.send.iss {
+            rep.reach("iss_guard");
+            rep.reach(match r.state {
+                State::SynSent => "iss_guard/SynSent",
+                State::SynReceived => "iss_guard/SynReceived",
+                State::FinWait1 => "iss_guard/FinWait1",
+                State::Closing => "iss_guard/Closing",
+                _ => "iss_guard/other",
+            });
+            let small = r.congestion.cwnd <= r.congestion.mss;
+            if small {
+                rep.reach("iss_guard_small");
+            }
+            if r.ecn.timer_hold || (small && data_end(&r) > r.ecn.reduced_until) {
+                let v = self.violation(
+                    i,
+                    format!(
+                        "{:?} una = iss {}: hold {} cwnd {} mss {} data end {} reduced_until {}",
+                        r.state,
+                        r.send.iss,
+                        r.ecn.timer_hold,
+                        r.congestion.cwnd,
+                        r.congestion.mss,
+                        data_end(&r),
+                        r.ecn.reduced_until
+                    ),
+                );
+                rep.fail("iss_guard", v);
+            }
+        }
+        // Round 15 (B): our FIN sent at at' -> at' < SND.MAX.
+        if let Fin::Sent(at) = r.send.fin {
+            rep.reach("fin_sent_lt_max");
+            if at >= r.send.max {
+                let v = self.violation(
+                    i,
+                    format!(
+                        "{:?} FIN sent at {at} but max {} (una {} iss {})",
+                        r.state, r.send.max, r.send.una, r.send.iss
+                    ),
+                );
+                rep.fail("fin_sent_lt_max", v);
+            }
+        }
         // cwnd_le_largest (Round 12 ruling): cwnd, ssthresh <= LARGEST_WINDOW.
         rep.reach("cwnd_le_largest");
         if r.congestion.cwnd > LARGEST || r.congestion.ssthresh > LARGEST {
@@ -1419,6 +1489,45 @@ fn ecn_hold_with_nothing_outstanding_covers_iss() {
     holds("rmi_ecn_hold_clear_expired_markerCovers");
 }
 
+/// Reduction marker Round 15 (A): timer_hold -> ISS < SND.UNA in every
+/// state with a four-tuple.
+#[test]
+fn ecn_hold_only_past_iss() {
+    holds("hold_iss_lt_una");
+    for st in [
+        "hold_iss_lt_una/SynSent",
+        "hold_iss_lt_una/SynReceived",
+        "hold_iss_lt_una/FinWait1",
+        "hold_iss_lt_una/Closing",
+        "hold_iss_lt_una/other",
+    ] {
+        eprintln!("{st}: {}", search().reached.get(st).copied().unwrap_or(0));
+    }
+}
+
+/// Round 15 (A) made inductive: SND.UNA = ISS -> no hold, and cwnd <= SMSS
+/// -> data end <= reduced_until.
+#[test]
+fn iss_rows_hold_free_and_guarded() {
+    holds("iss_guard");
+    holds("iss_guard_small");
+    for st in [
+        "iss_guard/SynSent",
+        "iss_guard/SynReceived",
+        "iss_guard/FinWait1",
+        "iss_guard/Closing",
+        "iss_guard/other",
+    ] {
+        eprintln!("{st}: {}", search().reached.get(st).copied().unwrap_or(0));
+    }
+}
+
+/// Round 15 (B): our FIN sent at at' -> at' < SND.MAX.
+#[test]
+fn fin_sent_below_snd_max() {
+    holds("fin_sent_lt_max");
+}
+
 /// The close-go classes the scaffold leaves open, on CLOSE-WAIT, CLOSING and
 /// LAST-ACK rows the search reached.
 #[test]
@@ -1895,4 +2004,97 @@ fn unsent_syn_max_window_is_the_peer_syn_window() {
     assert_eq!(r.state, State::SynReceived);
     assert_eq!(r.send.max, r.send.iss, "SYN,ACK not sent yet");
     assert_eq!(r.send.max_window, w, "SYN-SENT: max_window = SYN window");
+}
+
+/// Round 15 (A), targeted: a passive row in SYN-RECEIVED (ECN agreed) whose
+/// SYN,ACK timed out `rtos` times, closed or not (FIN-WAIT-1 at SND.UNA =
+/// ISS), then given ACKs of ISS with ECN-Echo (bare or with FIN) and then
+/// an acceptable one. The hold is never set at SND.UNA = ISS.
+#[test]
+fn ecn_hold_never_at_iss_after_syn_ack_timeouts() {
+    fn setup(rtos: u64, close: bool) -> (Host, Host, u64) {
+        let mut out = vec![0u8; 70000];
+        let mut a = made(65536, 41 + rtos as u32);
+        let mut b = made(65536, 77);
+        b.listen(0, 80, Bound::Any).unwrap();
+        b.rows[0].set_ecn(true);
+        let ends = Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        };
+        a.connect(0, ends, 1).unwrap();
+        a.rows[0].set_ecn(true);
+        let (n, _) = a.pull(&mut out, 1).expect("SYN");
+        let syn = out[..n].to_vec();
+        b.take(&A_TO_B, &syn, Syns::Taken, 1);
+        let mut now = 1;
+        drain(&mut b, now);
+        assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+        assert!(ecn_on(&b.rows[0].incarnation));
+        for _ in 0..rtos {
+            now = b.rows[0].incarnation.timers.retransmit;
+            b.tick(now);
+            drain(&mut b, now);
+        }
+        if close {
+            let _ = b.rows[0].close();
+            drain(&mut b, now);
+        }
+        (a, b, now)
+    }
+    let mut reached_fw1 = 0;
+    let mut checked = 0;
+    for rtos in 0..4u64 {
+        for close in [false, true] {
+            for script in 0..4u8 {
+                let (a, mut b, now) = setup(rtos, close);
+                let r = b.rows[0].incarnation;
+                if r.state == State::FinWait1 && r.send.una == r.send.iss {
+                    reached_fw1 += 1;
+                }
+                if script == 0 {
+                    eprintln!(
+                        "rtos {rtos} close {close}: {:?} una {} iss {} max {} cwnd {} mss {} ru {} fin {:?}",
+                        r.state,
+                        r.send.una,
+                        r.send.iss,
+                        r.send.max,
+                        r.congestion.cwnd,
+                        r.congestion.mss,
+                        r.ecn.reduced_until,
+                        r.send.fin
+                    );
+                }
+                let iss = r.send.iss;
+                let steps: Vec<(u64, u8)> = match script {
+                    0 => vec![(iss + 1, F_ACK | F_ECE)],
+                    1 => vec![
+                        (iss, F_ACK | F_ECE),
+                        (iss, F_ACK | F_ECE),
+                        (iss + 1, F_ACK | F_ECE),
+                    ],
+                    2 => vec![(iss, F_ACK | F_ECE | F_FIN), (iss + 1, F_ACK | F_ECE)],
+                    _ => vec![(iss, F_ACK | F_ECE), (r.send.max, F_ACK | F_ECE)],
+                };
+                for (ack, flags) in steps {
+                    let seg = pure_ack(&A_TO_B, &a, ack, 60000, flags);
+                    b.take(&A_TO_B, &seg, Syns::Taken, now);
+                    let q = b.rows[0].incarnation;
+                    checked += 1;
+                    if four_tuple(q.state) && q.ecn.timer_hold {
+                        assert!(
+                            q.send.iss < q.send.una,
+                            "rtos {rtos} close {close} script {script} ack {ack} flags {flags:#x}: hold at una {} = iss {} in {:?}",
+                            q.send.una,
+                            q.send.iss,
+                            q.state
+                        );
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("FIN-WAIT-1 at ISS reached {reached_fw1} times, {checked} steps checked");
+    assert!(reached_fw1 > 0);
 }
