@@ -223,8 +223,8 @@ def output.Conn.plan_new_tx
         else ok (output.Planned.Segment { seq := s.next, text, flags })
       else
         let b1 ← seq.reached self.incarnation.timers.persist self.now
-        if ((((¬ (in_fast && b)) && b1) && (unsent > 0#u64)) && (mss > 0#u64))
-          && (ts_room > 0#u64)
+        if (((((¬ (in_fast && b)) && b1) && (s.max = s.una)) && (unsent >
+          0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
         then
           let i ←
             output.Conn.fits coreconvertAsRefBSliceU8Inst
@@ -294,8 +294,9 @@ def output.Conn.plan_new_tx
             | some p => ok (output.Planned.Segment p)
     else
       let b1 ← seq.reached self.incarnation.timers.persist self.now
-      if ((((¬ (in_fast && b)) && b1) && (unsent > 0#u64)) && (mss > 0#u64))
-        && (ts_room > 0#u64)
+      if (((((¬ (in_fast && b)) && b1) && (self.incarnation.send.max =
+        self.incarnation.send.una)) && (unsent > 0#u64)) && (mss > 0#u64)) &&
+        (ts_room > 0#u64)
       then
         let i ←
           output.Conn.fits coreconvertAsRefBSliceU8Inst
