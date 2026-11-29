@@ -24,6 +24,18 @@ impl PacketRun {
         packet_len: 0,
     };
 
+    const fn single(start: u64, end: u64) -> Self {
+        let packet_len = end - start;
+        if packet_len <= SMALLEST_MSS {
+            return Self::EMPTY;
+        }
+        Self {
+            start,
+            end,
+            packet_len,
+        }
+    }
+
     const fn packet(self, position: u64) -> Run {
         let start =
             self.start + position.saturating_sub(self.start) / self.packet_len * self.packet_len;
@@ -321,19 +333,68 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             start: packet.end,
             ..group
         };
-        let parts = [prefix, sent, pending, suffix];
-        let mut replacement = [PacketRun::EMPTY; 4];
+        self.replace_groups(offset, offset + 1, &[prefix, sent, pending, suffix], una);
+    }
+
+    /// Replace the original packet boundaries across a timer resend. The
+    /// retransmission may cover several original packets or cut through
+    /// one, because the retransmission's window and MSS can differ.
+    pub fn retransmitted(&mut self, start: u64, end: u64, una: u64) {
+        if self.capacity == usize::MAX {
+            self.initialize_capacity();
+        }
+        if self.capacity == 0 {
+            return;
+        }
+        self.discard_acked_groups(una);
+        let first = self.first_after(start);
+        let last = self.first_after(end - 1);
+        let mut after = last;
+        let sent = PacketRun::single(start, end);
+        let mut prefix = PacketRun::EMPTY;
+        let mut prefix_tail = PacketRun::EMPTY;
+        let mut suffix = PacketRun::EMPTY;
+        let mut suffix_head = PacketRun::EMPTY;
+        if first < self.len {
+            let group = self.group(first);
+            if group.start < start {
+                let packet = group.packet(start);
+                prefix = PacketRun {
+                    end: packet.start,
+                    ..group
+                };
+                prefix_tail = PacketRun::single(packet.start, start);
+            }
+        }
+        if last < self.len {
+            let group = self.group(last);
+            if group.start < end {
+                let packet = group.packet(end - 1);
+                suffix_head = PacketRun::single(end, packet.end);
+                suffix = PacketRun {
+                    start: packet.end,
+                    ..group
+                };
+                after += 1;
+            }
+        }
+        self.replace_groups(
+            first,
+            after,
+            &[prefix, prefix_tail, sent, suffix_head, suffix],
+            una,
+        );
+    }
+
+    fn replace_groups(&mut self, first: usize, after: usize, parts: &[PacketRun], una: u64) {
         let mut count = 0;
-        let mut at = 0;
-        while at < parts.len() {
-            let part = parts[at];
+        for part in parts {
             if part.start < part.end {
-                replacement[count] = part;
                 count += 1;
             }
-            at += 1;
         }
-        let new_len = self.len - 1 + count;
+        let removed = after - first;
+        let new_len = self.len - removed + count;
         if new_len > self.capacity {
             return;
         }
@@ -341,23 +402,28 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             let groups = arena.as_mut();
             let head = self.head;
             let capacity = self.capacity;
-            groups[index(head, capacity, self.len - 1)] = self.tail.pack(una);
-            if count == 0 {
-                let mut at = offset + 1;
+            if self.len != 0 {
+                groups[index(head, capacity, self.len - 1)] = self.tail.pack(una);
+            }
+            if count < removed {
+                let mut at = after;
                 while at < self.len {
-                    groups[index(head, capacity, at - 1)] = groups[index(head, capacity, at)];
+                    groups[index(head, capacity, at - (removed - count))] =
+                        groups[index(head, capacity, at)];
                     at += 1;
                 }
-            } else {
+            } else if count > removed {
                 let mut at = self.len;
-                while at > offset + 1 {
+                while at > after {
                     at -= 1;
-                    groups[index(head, capacity, at + count - 1)] =
+                    groups[index(head, capacity, at + (count - removed))] =
                         groups[index(head, capacity, at)];
                 }
-                let mut at = 0;
-                while at < count {
-                    groups[index(head, capacity, offset + at)] = replacement[at].pack(una);
+            }
+            let mut at = first;
+            for part in parts {
+                if part.start < part.end {
+                    groups[index(head, capacity, at)] = part.pack(una);
                     at += 1;
                 }
             }
@@ -424,6 +490,20 @@ mod tests {
                 end: 1612
             })
         );
+    }
+
+    #[test]
+    fn timer_resend_replaces_boundaries_and_keeps_the_neighboring_octets() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 4]));
+        flight.record(100, 1600, 100);
+        flight.record(1600, 3100, 100);
+        flight.record(3100, 4100, 100);
+
+        flight.retransmitted(1000, 2400, 100);
+        flight.begin_retry(100, 4100, 512);
+        for (start, end) in [(100, 1000), (1000, 2400), (2400, 3100), (3100, 4100)] {
+            assert_eq!(flight.oversized(start, 100, 512), Some(Run { start, end }));
+        }
     }
 
     #[test]

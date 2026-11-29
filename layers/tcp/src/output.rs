@@ -1248,7 +1248,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// accounting, prev-loss window tracking), outlined off the bulk fast path.
     #[cold]
     #[inline(never)]
-    const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
+    fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
         let row = &mut self.incarnation;
         if (row.send_cold.limited_credit > 0)
             & (plan.text > 0)
@@ -1287,6 +1287,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (end > plan.seq)
             & ((row.send.window > 0) | ((plan.flags & SYN) != 0))
         {
+            if plan.text > 0 {
+                self.flight
+                    .retransmitted(plan.seq, plan.seq + plan.text, row.send.una);
+            }
             let tracked_end = row.send_cold.timer_resent_end;
             // A gap below SND.UNA is already acknowledged. A gap above it
             // cannot serve as evidence that the first outstanding octet went.
