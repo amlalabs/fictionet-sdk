@@ -180,7 +180,8 @@ def Fld.rowReads : Fld → List Part
       .tos, .hopLimit, .opened]
   | .cong_sync =>
     [.state, .congestion, .agreed, .ends, .sendUna, .sendMax, .sendColdLoss, .rxAckWindow]
-  | .ecn_sync => [.state, .agreed, .ecnState, .sendUna, .sendMax, .sendFin, .timersRetransmit]
+  | .ecn_sync =>
+    [.state, .agreed, .ecnState, .sendUna, .sendIss, .sendMax, .sendFin, .timersRetransmit]
   | .owed_sync => [.state, .ackOwed, .recvNext, .recvEdge, .sendNext, .sendIss]
   | .syn_unacked_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .syn_ack_peer_sync => [.state, .sendUna, .sendIss, .recvNext]
@@ -261,13 +262,14 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     omega
   case ecn_sync =>
     have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
     have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
     have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
       TcpLayerTier1.eceDataEnd_congr efin emax
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
       implies_true] at hs
-    simpa only [Fld.holds, ede, hs] using h
+    simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
   all_goals
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,

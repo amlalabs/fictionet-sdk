@@ -671,6 +671,10 @@ theorem synRecv_go_ecn_sync
       (hmay hc)
   refine adv_ecn_sync_row hm hft hntw (Or.inr hnoCong) hact hsynx env.snd_una huna' hxt
     (headEs_advQuiet t optRtt optUrg cv) k.agreed (Nat.le_of_lt k.una_gt) ?_ k.max k.fin
+    (by
+      apply Nat.lt_of_le_of_lt env.send_iss_una
+      rw [← k.max]
+      exact k.una_gt.trans_le k.una_le)
     ?_ hoff ?_ ?_ ?_ hrto' ?_
   · -- SND.UNA moves by the SYN alone
     have := k.una_le; have := congrArg UScalar.val k.max
@@ -884,10 +888,20 @@ theorem synRecv_go_open_fields
     have h2 : (2 : Nat) ^ 16 = 65536 := by decide
     rw [h2]
     exact Nat.mod_eq_of_lt hw_lt
+  have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
+    TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+      htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest
+  -- the ACK covers everything sent (SND.MAX <= ISS + 1)
+  have hum' : c'.send.una.val = c'.send.max.val := by
+    have := k.una_gt; have := k.una_le; have := congrArg UScalar.val k.max
+    have := congrArg UScalar.val hui
+    omega
   have hcong := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync (l' := l') (nm' := nm')
     (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg) (b := decide (eceCut c sg)) hm hrec
-    hst fresh noLoss hui hmax1
-    hact (by rw [hxseg]; exact hack) hnew huna' k.una_gt k.una_le k.max k.agreed k.ends nat
+    hft (by rw [hst]; intro h; cases h) fresh.mss_eq fresh.prev_loss_zero noLoss noCong hui
+    (by have := congrArg UScalar.val hui; omega)
+    hact (by rw [hxseg]; exact hack) hnew huna' k.una_gt k.una_le k.max k.agreed k.ends
+    nat.mss nat.dup_zero nat.not_fast nat.prev_loss (fun h => absurd hum' (Nat.ne_of_lt h))
     k.has_rx_ack_window (by rw [k.last_rx_ack_window, hxwin])
   -- `ecn_sync`: a cut answers an ECN-Echo on a connection that may mark (our SYN,ACK has gone)
   have hmay : eceCut c sg → ecnMayMark inc.proto = true := by

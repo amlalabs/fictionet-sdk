@@ -1240,12 +1240,14 @@ private theorem offer_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           exact ⟨c2, by rw [hread at_]; simp, plan_row_flag_facts _ _ _ _ r0 c2 base.key b0 b2 eff1 planned1 hpr h1⟩
     · cases (Prod.mk.inj (ok_inj ht)).1
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o, back⟩, hmut, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   cases o with
   | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
     simp only at h
-    split at h
+    by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
+      simp only [active, ↓reduceIte] at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · unfold Tcp.offer_after_tick at h
@@ -7002,12 +7004,18 @@ private theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
       | None => exact Or.inl rfl
       | Queued => exact Or.inr rfl
       | Sent at' => exact False.elim (Nat.not_lt_of_ge (Nat.le_of_lt extendsStream) (beforeFin at' fin positive))
-    have allText := ackedPlusFlight_eq_sentNew_of_noFin four matched trace.1 events
-      (prepared_new_text_has_syn_ack rows slot ready matched flags span events finPosition bufBound
-        closing positive extendsStream)
+    have synAcked := prepared_new_text_has_syn_ack rows slot ready matched flags span events finPosition bufBound
+      closing positive extendsStream
+    have allText := ackedPlusFlight_eq_sentNew_of_noFin four matched trace.1 events synAcked
       ready.una_max (by omega) noFin
     obtain ⟨_, _, _, _, _, _, _, _, _, marker⟩ := matched.ecn_sync four
+    rw [TcpLayerTier1.ecnReductionCeiling_eq_max (synAcked.trans_le ready.una_max)] at marker
     omega
+  have newTextSynSent (newText : 0 < newOctets inc.agreed inc.proto tx.seg) :
+      row.send.iss.val < row.send.max.val := by
+    rw [newCount] at newText
+    exact (prepared_new_text_has_syn_ack rows slot ready matched flags span events finPosition bufBound
+      closing (by omega) (by omega)).trans_le ready.una_max
   have covered : newOctets inc.agreed inc.proto tx.seg = 0 ∨
       s'.built.plan.seq.val + s'.built.plan.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val := by
     rcases Nat.eq_zero_or_pos (newOctets inc.agreed inc.proto tx.seg) with noText | newText
@@ -7026,7 +7034,7 @@ private theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
     acknowledged (ecn_setup_agreed_after_write matched ready span flags synBit write encoded)
     (sent_cwr_matches_update post synBit newCount probeZero maxFar)
     post.ecn_ece_eq post.ecn_hold_kept post.ecn_reduced_eq (fun _ => timer)
-    newCount monotone covered
+    newCount newTextSynSent monotone covered
 
 /-- Irreducible residual `RowMatchesInc` fields for a single `Layer.emit` step (every other
 field of the 62-field `RowMatchesInc` structure is discharged unconditionally inside

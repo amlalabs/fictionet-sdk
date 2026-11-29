@@ -1480,7 +1480,7 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with h | h
     · exact absurd h h6st
-    · exact h
+    · exact h.1
   -- The fields of `c'`, against `c`.
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
     hnoKept hbytes hgo hrun

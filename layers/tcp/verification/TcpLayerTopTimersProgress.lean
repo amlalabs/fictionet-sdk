@@ -305,34 +305,58 @@ theorem offer_of_not_due
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake) :
+    (notDue : TcpLayerTier1.offerWakeActive row = true →
+      effNow s now < row.timers.wake) :
     Tcp.offer mem s i now = offerTail mem s i now row back := by
   unfold Tcp.offer
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   rw [read, bind_ok]
   simp only [uncurry_apply_pair]
-  by_cases finite : row.timers.wake < seq.FAR
-  · simp only [finite, ↓reduceIte]
-    have future : ¬ (row.timers.wake ≤ effNow s now) := Nat.not_le_of_lt (notDue finite)
+  by_cases active : TcpLayerTier1.offerWakeActive row = true
+  · simp only [active, ↓reduceIte]
+    have future : ¬ (row.timers.wake ≤ effNow s now) := Nat.not_le_of_lt (notDue active)
     simp only [offer_effective_clock, bind_ok, future, ↓reduceIte]
     rfl
-  · simp only [finite, ↓reduceIte]
+  · simp only [active, ↓reduceIte]
     rfl
 
 #print axioms offer_of_not_due
 
-/-- A due offer writes the borrowed row back before invoking the actual tick path. -/
+/-- An active wake at its deadline writes the row back before ticking. -/
+theorem offer_of_active_wake
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (reached : row.timers.wake ≤ effNow s now) (active : TcpLayerTier1.offerWakeActive row = true) :
+    Tcp.offer mem s i now =
+      Tcp.offer_after_tick mem { s with rows := back (some row) } i now (effNow s now) := by
+  unfold Tcp.offer
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
+  rw [read, bind_ok]
+  simp only [uncurry_apply_pair, active, ↓reduceIte,
+    offer_effective_clock, bind_ok, reached]
+
+/-- A finite due offer takes the tick path. -/
 theorem offer_of_due
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
     Tcp.offer mem s i now =
-      Tcp.offer_after_tick mem { s with rows := back (some row) } i now (effNow s now) := by
-  unfold Tcp.offer
-  rw [read, bind_ok]
-  have finite : row.timers.wake < seq.FAR := due.2
-  have reached : row.timers.wake ≤ effNow s now := due.1
-  simp only [uncurry_apply_pair, finite, ↓reduceIte, offer_effective_clock, bind_ok, reached]
+      Tcp.offer_after_tick mem { s with rows := back (some row) } i now (effNow s now) :=
+  offer_of_active_wake mem now read due.1 (TcpLayerTier1.offerWakeActive_of_finite due.2)
+
+/-- A reached offer wake is finite or the exact TIME-WAIT deadline. -/
+theorem offerWakeDue_cases {B E : Type} {row : conn.Conn B E} {now : U64}
+    (reached : row.timers.wake.val ≤ now.val) (active : TcpLayerTier1.offerWakeActive row = true) :
+    (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+      (row.state = .TimeWait ∧ now = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
+  by_cases finite : row.timers.wake.val < seq.FAR.val
+  · exact Or.inl ⟨reached, finite⟩
+  · rcases TcpLayerTier1.offerWakeActive_iff.mp active with finite' | ⟨state, atFar⟩
+    · exact (finite finite').elim
+    · have bound := TcpLayerTopTimersTickRow.u64_val_le_far now
+      exact Or.inr ⟨state, UScalar.eq_of_val_eq (by omega), atFar⟩
 
 /-- With a present row, the tick path replaces the input clock by its actual effective clock. -/
 theorem offer_after_tick_clock_update
@@ -1152,7 +1176,8 @@ theorem offer_planned_nothing_records
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (notDue : TcpLayerTier1.offerWakeActive row = true →
+      effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1306,7 +1331,8 @@ theorem offer_not_due_none_retransmit
     {s after : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (notDue : TcpLayerTier1.offerWakeActive row = true →
+      effNow s now < row.timers.wake)
     (noReset : row.reset = .None) (run : Tcp.offer mem s at_ now = ok (none, after)) :
     ∃ next, mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows at_ = ok (some next) ∧
       next.timers.retransmit = row.timers.retransmit := by
@@ -1740,7 +1766,8 @@ private theorem offer_fresh_native
     {back : Option (conn.Conn Bf Rn) → Rw} {built : output.Built} {len : Usize}
     (now : U64)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (notDue : TcpLayerTier1.offerWakeActive row = true →
+      effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1799,7 +1826,8 @@ theorem offer_fresh_records
     (now : U64) (relation : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (notDue : TcpLayerTier1.offerWakeActive row = true →
+      effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1880,7 +1908,8 @@ theorem offer_denied_ack_records
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (notDue : TcpLayerTier1.offerWakeActive row = true →
+      effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -2259,7 +2288,8 @@ theorem offer_after_tick_of_row_tick
     {back planBack : Option (conn.Conn Bf Rn) → Rw}
     (rowsLawful : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (wake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val)
+    (wake : (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+      (eff = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -2275,7 +2305,7 @@ theorem offer_after_tick_of_row_tick
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row eff row1 := by
     unfold TcpLayerTopTimersTickTake.TickRun
-    rw [ite_eq_left (Or.inl wake)]
+    rw [ite_eq_left wake]
     exact (TcpLayerTopTimersTickHost.output_tick_bumped
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2456,6 +2486,7 @@ theorem offer_none_facts
       row.timers.wake.val ≤ max s.clock.val now.val →
       max s.clock.val now.val ≤ s1.clock.val) := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
@@ -2469,9 +2500,8 @@ theorem offer_none_facts
     have hrow_eq : ∀ row', mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row') →
         row' = row := fun row' hrow' => by
       rw [hrow0] at hrow'; exact (Option.some.inj (ok_inj hrow')).symm
-    by_cases hwf : row.timers.wake.val < seq.FAR.val
-    · have hwf' : row.timers.wake < seq.FAR := hwf
-      simp only [hwf', ↓reduceIte] at h
+    by_cases hwf : TcpLayerTier1.offerWakeActive row = true
+    · simp only [hwf, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heffv : eff.val = max s.clock.val now.val := by
         split at heff
@@ -2497,13 +2527,12 @@ theorem offer_none_facts
         refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' _ h2 => ?_⟩
         obtain rfl := hrow_eq row' hrow'
         omega
-    · have hwf' : ¬ (row.timers.wake < seq.FAR) := hwf
-      simp only [hwf', ↓reduceIte] at h
+    · simp only [hwf, ↓reduceIte] at h
       obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
         offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
       refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' h1 _ => ?_⟩
       obtain rfl := hrow_eq row' hrow'
-      exact absurd h1 hwf
+      exact (hwf (TcpLayerTier1.offerWakeActive_of_finite h1)).elim
 
 /-- Structural facts for `Tcp.offer` returning `some len`. -/
 theorem offer_some_facts
@@ -2517,13 +2546,14 @@ theorem offer_some_facts
       (s1.prepared = Prepared.Row at_ ∧
         ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row))) := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
   | none =>
     cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    by_cases hwf : row.timers.wake < seq.FAR
+    by_cases hwf : TcpLayerTier1.offerWakeActive row = true
     · simp only [hwf, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heffv : s.clock.val ≤ eff.val := by

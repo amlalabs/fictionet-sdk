@@ -3894,7 +3894,7 @@ theorem path_reduction_ecn_window {B E : Type}
             (after.ecn.reduced_until.val - after.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val →
           sentNew next.agreed (entries next.log) ≤ off)) ∧
-    after.ecn.reduced_until.val ≤ after.send.max.val := by
+    after.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling after.send := by
   obtain ⟨_, _, _, _, _, _, reduced, _, offsets⟩ := matched.ecn_sync four
   obtain ⟨readOffset, readSends, readAcks, readReduced⟩ :=
     path_reduction_ecn_observers old.agreed (entries old.log) t limit error current
