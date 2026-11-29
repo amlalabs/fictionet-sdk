@@ -18,11 +18,18 @@
 //!   `kept_join_reaction_is_the_ack_stage_reaction`
 //! * `TcpLayerTopDataArriveOtherGoKeptFin.peerFin_est_kept_adv_procRowOk`:
 //!   `kept_join_row_is_close_wait_with_reports_kept`
+//! * `TcpLayerTopDataArriveOtherGoKeptFin.kept_join_timers`:
+//!   `kept_join_timers_every_idle_and_ack_delay`
+//! * `TcpLayerTopDataArriveOtherGoKeptFin.kept_join_ts_sync`:
+//!   `kept_join_keeps_note_timestamp_state`
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 mod witness_common;
 
-use fictionet_layer_tcp::{Recovery, State, Syns, wire};
+use fictionet_layer_tcp::{
+    Algorithm, Answered, COLD_RX, COLD_TX, Ecn, FAR, Idle, KeepAlive, Recovery, Stamps, State,
+    Syns, wire,
+};
 use witness_common::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,17 +70,43 @@ enum Fill {
     Overlap,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Alive {
+    /// Neither keep-alive nor a user timeout: `idle` Off.
+    Off,
+    /// Keep-alive probes on (`idle` On).
+    Probes,
+    /// A user timeout (`idle` On).
+    UserTimeout,
+}
+
 struct Case {
     o: Opts,
     fin: FinKind,
     class: AckClass,
     fill: Fill,
+    alive: Alive,
+    /// B's delayed-ACK setting (`ack_delay_ms`): 0, or a delay that lets
+    /// `text_taken` arm the ACK timer.
+    delay: u64,
 }
 
 /// Drives one case up to the last segment; `twin` takes its header alone.
 /// Returns (A, B, B before the last segment, the octets A sent).
 fn drive(k: &Case, twin: bool) -> (Host, Host, Snap, Vec<u8>) {
+    let (a, b, before, sent, _) = drive_last(k, twin);
+    (a, b, before, sent)
+}
+
+/// `drive`, also returning the last segment B took.
+fn drive_last(k: &Case, twin: bool) -> (Host, Host, Snap, Vec<u8>, Vec<u8>) {
     let (mut a, mut b) = pair(k.o, 4242);
+    match k.alive {
+        Alive::Off => {}
+        Alive::Probes => b.rows[0].set_keep_alive(7_200_000),
+        Alive::UserTimeout => b.rows[0].set_user_timeout(100_000),
+    }
+    b.rows[0].settings.ack_delay_ms = k.delay;
     let b0 = b.rows[0].receive_queue();
     b.rows[0].consume(b0);
     if k.class != AckClass::SameIdle {
@@ -139,7 +172,7 @@ fn drive(k: &Case, twin: bool) -> (Host, Host, Snap, Vec<u8>) {
     let before = snap(&b);
     let last = if twin { bare(&A_TO_B, &first) } else { first };
     let _ = b.take(&A_TO_B, &last, Syns::Taken, 4);
-    (a, b, before, sent)
+    (a, b, before, sent, last)
 }
 
 fn cases() -> Vec<Case> {
@@ -153,6 +186,8 @@ fn cases() -> Vec<Case> {
                         fin,
                         class,
                         fill,
+                        alive: Alive::Off,
+                        delay: 0,
                     });
                 }
             }
@@ -161,8 +196,100 @@ fn cases() -> Vec<Case> {
     v
 }
 
+/// The slice's cases (advancing ACKs) for every idle setting and delayed-ACK
+/// setting.
+fn timer_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    for o in Opts::all() {
+        for fin in [FinKind::WithText, FinKind::Bare] {
+            for class in [AckClass::Adv, AckClass::AdvPartial] {
+                for fill in [Fill::Exact, Fill::Overlap] {
+                    for alive in [Alive::Off, Alive::Probes, Alive::UserTimeout] {
+                        for delay in [0, 200] {
+                            v.push(Case {
+                                o,
+                                fin,
+                                class,
+                                fill,
+                                alive,
+                                delay,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    v
+}
+
 fn label(k: &Case) -> String {
-    format!("{:?} {:?} {:?} {:?}", k.o, k.fin, k.class, k.fill)
+    format!(
+        "{:?} {:?} {:?} {:?} {:?} delay {}",
+        k.o, k.fin, k.class, k.fill, k.alive, k.delay
+    )
+}
+
+/// The TSval of a segment's Timestamps option, if it has one.
+fn tsval_of(seg: &[u8]) -> Option<u32> {
+    let end = header_len(seg);
+    let mut i = 20;
+    while i < end {
+        match seg[i] {
+            0 => return None,
+            1 => i += 1,
+            kind => {
+                let len = seg[i + 1] as usize;
+                if kind == 8 && len == 10 {
+                    return Some(word(seg, i + 2));
+                }
+                i += len.max(2);
+            }
+        }
+    }
+    None
+}
+
+/// `keepAliveDeadline` (TcpLayerTopInv) of a row.
+fn keep_alive_deadline<B, E>(c: &fictionet_layer_tcp::Conn<B, E>, rto: u64) -> u64 {
+    let r = &c.incarnation;
+    let eligible = matches!(
+        r.state,
+        State::Established | State::CloseWait | State::FinWait2
+    );
+    if c.settings.keep_alive_ms == FAR
+        || !eligible
+        || r.send.max != r.send.una
+        || matches!(r.keep_alive_owed, KeepAlive::Owed)
+    {
+        return FAR;
+    }
+    let by_idle = r.keep_alive_from.saturating_add(c.settings.keep_alive_ms);
+    if r.probes_unanswered > 0 {
+        by_idle.max(r.keep_alive_from.saturating_add(rto))
+    } else {
+        by_idle
+    }
+}
+
+/// `userTimeoutDeadline` (TcpLayerTopInv) of a row.
+fn user_timeout_deadline<B, E>(c: &fictionet_layer_tcp::Conn<B, E>, rto: u64) -> u64 {
+    let r = &c.incarnation;
+    let inactive = matches!(r.state, State::Closed | State::Listen | State::TimeWait);
+    let ut = c.settings.user_timeout_ms;
+    let held_by_zero_window =
+        r.send.window == 0 && matches!(r.probe_answered, Answered::Yes) && r.send.una != r.send.iss;
+    if ut == FAR || inactive || held_by_zero_window {
+        FAR
+    } else if r.send.una < r.send.max {
+        r.outstanding_since.saturating_add(ut)
+    } else if c.settings.keep_alive_ms != FAR && r.probes_unanswered >= 2 {
+        r.last_heard
+            .saturating_add(ut)
+            .max(r.keep_alive_from.saturating_add(rto))
+    } else {
+        FAR
+    }
 }
 
 /// `go_text_stage_joins_retained_fin`: for every ACK class, the row moves to
@@ -312,4 +439,236 @@ fn kept_join_row_is_close_wait_with_reports_kept() {
         settle(&mut a, &mut b, 6);
         assert_eq!(b.rows[0].incarnation.state, State::LastAck, "{l}");
     }
+}
+
+/// `kept_join_timers`: on the slice (advancing ACK), for each idle setting
+/// (Off, keep-alive, user timeout) and delayed-ACK setting (0, 200 ms), the
+/// CLOSE-WAIT row owes output, keeps the generation, the retransmission and
+/// persist timers, Karn-free host fields and the outstanding mark the ACK
+/// stage left (the twin), its ACK deadline is the old one or it holds
+/// unacknowledged octets, TIME-WAIT is off, the idle timer and its deadlines
+/// match `keepAliveDeadline` / `userTimeoutDeadline`, the wake is the minimum
+/// of the five timers, the settings are kept and, idle On, the probe count is
+/// 0 with the last-heard and keep-alive marks at the arrival's clock.
+#[test]
+fn kept_join_timers_every_idle_and_ack_delay() {
+    let mut armed = 0;
+    let mut seen = 0;
+    for k in timer_cases() {
+        let l = label(&k);
+        let (_a, b, before, _) = drive(&k, false);
+        let (_ta, tb, _, _) = drive(&k, true);
+        let c = &b.rows[0];
+        let t = &tb.rows[0];
+        let r = &c.incarnation;
+        let rt = &t.incarnation;
+        let r0 = &before.inc;
+        assert_eq!(r.state, State::CloseWait, "{l}");
+        assert!(c.owes, "{l}: owes");
+        assert_eq!(c.generation, t.generation, "{l}: generation");
+        assert_eq!(r.timers.retransmit, rt.timers.retransmit, "{l}: retransmit");
+        assert!(
+            r.timers.ack == r0.timers.ack || r.recv.unacknowledged > 0,
+            "{l}: ACK deadline"
+        );
+        if r.timers.ack != r0.timers.ack {
+            armed += 1;
+        }
+        assert_eq!(r.timers.persist, rt.timers.persist, "{l}: persist");
+        assert_eq!(r.timers.time_wait, FAR, "{l}: TIME-WAIT off");
+        assert!(!r.tw_at_far, "{l}");
+        // ColdMaskSound (coldTx / coldRx of TcpLayerTopInv).
+        let cold_tx = c.settings.tos != 0
+            || c.settings.hop_limit.is_some()
+            || matches!(r.ecn.enabled, Ecn::On)
+            || matches!(r.agreed.ecn, Ecn::On)
+            || matches!(r.agreed.stamps, Stamps::On)
+            || r.ecn.timer_hold
+            || r.ecn.ece_owed
+            || r.ecn.cwr_owed
+            || r.send_cold.urgent_active
+            || r.send_cold.prev_loss_end != 0
+            || matches!(r.congestion.recovery, Recovery::Fast | Recovery::Timeout)
+            || r.send.window == 0
+            || c.early.len > 0
+            || !matches!(c.settings.algorithm, Algorithm::Reno);
+        let cold_rx = r.send_cold.urgent_active
+            || r.send_cold.prev_loss_end != 0
+            || matches!(r.congestion.recovery, Recovery::Fast)
+            || c.sacked.len > 0
+            || c.reopen.from_tw
+            || r.retrans.r1_advised
+            || r.ecn.timer_hold
+            || matches!(r.agreed.ecn, Ecn::On)
+            || !matches!(c.settings.algorithm, Algorithm::Reno)
+            || r.recv_cold.urgent_signaled;
+        assert!(
+            !cold_tx || r.cold_mask & COLD_TX != 0,
+            "{l}: ColdMaskSound tx"
+        );
+        assert!(
+            !cold_rx || r.cold_mask & COLD_RX != 0,
+            "{l}: ColdMaskSound rx"
+        );
+        // The arming clauses: some t_arm <= now with the bound (t_arm = 0
+        // is the weakest witness the statement allows).
+        let rto = c.rto_ms();
+        if r.timers.retransmit != FAR {
+            assert!(
+                rto.max(1000) <= r.timers.retransmit,
+                "{l}: retransmit armed"
+            );
+        }
+        if r.timers.persist != FAR {
+            assert!(1 <= r.timers.persist, "{l}: persist armed");
+        }
+        if r.timers.persist != FAR {
+            assert!(
+                r.send.next == r.send.una
+                    || (matches!(r.agreed.stamps, Stamps::On) && r.timers.persist <= c.now + 1),
+                "{l}: PersistWake"
+            );
+        }
+        if r.user_timeout_at != FAR {
+            assert_ne!(c.settings.user_timeout_ms, FAR, "{l}");
+            assert!(
+                r.send.una < r.send.max
+                    || (c.settings.keep_alive_ms != FAR && r.probes_unanswered >= 2),
+                "{l}: user timeout armed"
+            );
+        }
+        assert_eq!(
+            r.timers.idle,
+            r.keep_alive_at.min(r.user_timeout_at),
+            "{l}: idle timer"
+        );
+        if r.timers.idle != FAR {
+            // IdleEligibleOrUserTimeoutActive.
+            let ka = r.keep_alive_at != FAR
+                && c.settings.keep_alive_ms != FAR
+                && matches!(r.keep_alive_owed, KeepAlive::No)
+                && r.send.max == r.send.una;
+            let ut = r.user_timeout_at != FAR
+                && c.settings.user_timeout_ms != FAR
+                && !(r.send.window == 0
+                    && matches!(r.probe_answered, Answered::Yes)
+                    && r.send.una != r.send.iss)
+                && (r.send.una < r.send.max
+                    || (c.settings.keep_alive_ms != FAR && r.probes_unanswered >= 2));
+            assert!(
+                matches!(r.idle, Idle::On) && (ka || ut),
+                "{l}: idle eligible"
+            );
+            assert!(r.timers.idle > 0, "{l}: idle armed");
+        }
+        if c.settings.keep_alive_ms == FAR {
+            assert!(matches!(r.keep_alive_owed, KeepAlive::No), "{l}");
+        }
+        match r.idle {
+            Idle::Off => {
+                assert_eq!(k.alive, Alive::Off, "{l}");
+                assert_eq!(
+                    (r.keep_alive_at, r.user_timeout_at),
+                    (FAR, FAR),
+                    "{l}: idle Off"
+                );
+                assert!(matches!(r.keep_alive_owed, KeepAlive::No), "{l}");
+                assert_eq!(
+                    r.probes_unanswered, r0.probes_unanswered,
+                    "{l}: probes kept"
+                );
+            }
+            Idle::On => {
+                assert_ne!(k.alive, Alive::Off, "{l}");
+                assert_eq!(r.keep_alive_at, keep_alive_deadline(c, rto), "{l}");
+                assert_eq!(r.user_timeout_at, user_timeout_deadline(c, rto), "{l}");
+                assert_eq!(r.probes_unanswered, 0, "{l}: probes reset");
+                assert_eq!(r.last_heard, c.now, "{l}: heard now");
+                assert_eq!(r.keep_alive_from, c.now, "{l}: keep-alive from now");
+            }
+        }
+        assert_eq!(
+            r.timers.wake,
+            r.timers
+                .retransmit
+                .min(r.timers.ack)
+                .min(r.timers.time_wait)
+                .min(r.timers.persist)
+                .min(r.timers.idle),
+            "{l}: wake"
+        );
+        assert!(!c.reopen.from_tw, "{l}");
+        assert!((1000..=60000).contains(&rto), "{l}: RTO bounds");
+        assert!(r.keep_alive_from <= c.now, "{l}");
+        assert!(r.retrans.una_since <= c.now, "{l}");
+        assert!(r.outstanding_since <= c.now, "{l}");
+        assert!(r.last_heard <= c.now, "{l}");
+        assert!(
+            r.retrans.probe_since == FAR || r.retrans.probe_since <= c.now,
+            "{l}"
+        );
+        assert_eq!(r.idle, r0.idle, "{l}: idle kept");
+        assert_eq!(c.settings.ack_delay_ms, t.settings.ack_delay_ms, "{l}");
+        assert_eq!(r.challenge, rt.challenge, "{l}: challenge");
+        assert_eq!(r.tx_base_sum, rt.tx_base_sum, "{l}");
+        assert_eq!(r.tx_max_len, rt.tx_max_len, "{l}");
+        assert_eq!(c.settings.nagle, t.settings.nagle, "{l}");
+        assert_eq!(r.opened, rt.opened, "{l}");
+        assert_eq!(c.settings.tos, t.settings.tos, "{l}");
+        assert_eq!(c.settings.hop_limit, t.settings.hop_limit, "{l}");
+        assert_eq!(c.settings.keep_alive_ms, t.settings.keep_alive_ms, "{l}");
+        assert_eq!(
+            c.settings.user_timeout_ms, t.settings.user_timeout_ms,
+            "{l}"
+        );
+        assert_eq!(r.probe_answered, rt.probe_answered, "{l}");
+        assert_eq!(r.outstanding_since, rt.outstanding_since, "{l}");
+        seen += 1;
+    }
+    assert_eq!(seen, 16 * 2 * 2 * 2 * 3 * 2);
+    assert!(
+        armed > 0,
+        "some case arms the delayed-ACK timer in the text stage"
+    );
+}
+
+/// `kept_join_ts_sync`: for every ACK class, the CLOSE-WAIT row keeps the
+/// Timestamps receive state `note_timestamp` left (TS.Recent, when it was
+/// recorded, Last.ACK.sent: those of the twin, which took the same header),
+/// and with Timestamps on TS.Recent is the segment's TSval, recorded at the
+/// arrival's clock (the segment starts at RCV.NXT, which is at most
+/// Last.ACK.sent); the TSval budget fields are the ACK stage's.
+#[test]
+fn kept_join_keeps_note_timestamp_state() {
+    let mut on = 0;
+    for k in cases() {
+        let l = label(&k);
+        let (_a, b, before, _, last) = drive_last(&k, false);
+        let (_ta, tb, _, _, _) = drive_last(&k, true);
+        let r = &b.rows[0].incarnation;
+        let rt = &tb.rows[0].incarnation;
+        assert_eq!(r.state, State::CloseWait, "{l}");
+        assert_eq!(r.ts_recent, rt.ts_recent, "{l}: TS.Recent");
+        assert_eq!(
+            r.recv_cold.ts_recent_at, rt.recv_cold.ts_recent_at,
+            "{l}: TS.Recent time"
+        );
+        assert_eq!(r.last_ack_sent, rt.last_ack_sent, "{l}: Last.ACK.sent");
+        assert_eq!(
+            r.last_ack_sent, before.inc.last_ack_sent,
+            "{l}: nothing sent"
+        );
+        assert_eq!(r.send_cold.ts_bytes, rt.send_cold.ts_bytes, "{l}");
+        assert_eq!(r.send_cold.ts_bytes_at, rt.send_cold.ts_bytes_at, "{l}");
+        if matches!(r.agreed.stamps, Stamps::On) {
+            assert!(before.inc.recv.next <= before.inc.last_ack_sent, "{l}");
+            assert_eq!(Some(r.ts_recent), tsval_of(&last), "{l}: TSval taken");
+            assert_eq!(r.recv_cold.ts_recent_at, b.rows[0].now, "{l}: at now");
+            on += 1;
+        } else {
+            assert_eq!(tsval_of(&last), None, "{l}");
+            assert_eq!(r.ts_recent, before.inc.ts_recent, "{l}");
+        }
+    }
+    assert_eq!(on, 8 * 2 * 5 * 2);
 }
