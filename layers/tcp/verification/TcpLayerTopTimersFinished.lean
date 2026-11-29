@@ -1173,11 +1173,12 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst row eff = ok closed :=
     TcpLayerTopCloseSpec.tick_time_wait_due_spec _ _ _ _ row eff checked
   have bumpedRun := (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row eff).trans native
+  have wakeDue := (TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2).imp id And.right
   have tickSpec : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row eff closed := by
     unfold TickRun
-    rw [ite_eq_left (Or.inl wake)]
+    rw [ite_eq_left wakeDue]
     exact bumpedRun
   have noRelisten : backToListen row.state closed.state = false := by rw [expires.1]; rfl
   let ticked : Tcp M Bf Rn Rw Ow := raiseFlags closed { clocked with rows := tickBack (some closed) }
@@ -1211,8 +1212,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   have finalSlot := (TcpLayerTopTimersTickFrame.slot_cases update tickSlot i closed).2
     (Or.inl ⟨rfl, rfl⟩)
   have offer := (offer_of_active_wake mem now mutable wake.1 wake.2).trans
-    ((offer_after_tick_of_row_tick mem laws.rows tickMutable
-      ((TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2).imp id And.right) ready native
+    ((offer_after_tick_of_row_tick mem laws.rows tickMutable wakeDue ready native
       (by simpa only [clockedEq] using tickedRun) planWrite).trans tail)
   have cap : eff.val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
