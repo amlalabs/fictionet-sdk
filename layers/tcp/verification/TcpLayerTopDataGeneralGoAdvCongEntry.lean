@@ -349,6 +349,27 @@ theorem same_ack_entry_facts {c r3 d c2 : conn.Conn B E} {c3 : congestion.Conges
 
 #print axioms same_ack_entry_facts
 
+/-- The SACK entry check's facts against the row `x` it ran on, carried to the
+final row `c2` (the tail keeps the congestion state): when `c2` is in fast
+recovery and `x` was not, the entry fired, so `SackEntryCong` holds with
+`c2`'s congestion values. -/
+theorem entry_sec {x d c2 : conn.Conn B E} {ece : Bool}
+    (hrecX : x.congestion.recovery = .None)
+    (tail : CcKeep d c2) (hentered : c2.congestion.recovery = .Fast)
+    (branch : d = x ∨ (arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d ∧
+      TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+        x x.sacked d.congestion)) :
+    TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+      x x.sacked c2.congestion := by
+  obtain ⟨tcong, -, -⟩ := tail
+  rcases branch with same | ⟨-, sec⟩
+  · subst same
+    rw [tcong, hrecX] at hentered
+    cases hentered
+  · rw [tcong]; exact sec
+
+#print axioms entry_sec
+
 /-- Whether the advancing ACK to `ack` takes the SACK entry: the final row
 `c2` of the ACK check is in fast recovery and the row `c` was not in fast
 recovery on a partial ACK (which keeps fast recovery, RFC 6582 section 3.2
@@ -364,7 +385,9 @@ SND.MAX, the duplicate count cleared, SMSS kept, `round_end` kept or at
 SND.MAX, `recover` covered by `ack` before the entry, the loss flight
 SND.MAX - `ack`, no segment of the new round sent, and the previous loss
 window the advance left (`finish_fast_recovery`'s after a full ACK,
-`prevAfter` outside fast recovery). -/
+`prevAfter` outside fast recovery); and the row `x` the SACK check ran on (SND.UNA
+at `ack`, SND.MAX and SMSS of `c`, the scoreboard `c2` keeps) with the entry's
+`SackEntryCong` facts against it (`entry_sec`). -/
 theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
@@ -401,23 +424,28 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         0 < c2.send_cold.largest_flight_segment.val ∧
         c2.send_cold.ep_seg_budget.val ≤ max ((((c.send.max.val - ack.val) -
           TcpLayerTopCloseArriveCcSpec.recoveryFinLen c ack c.send.max + c2.send_cold.largest_flight_segment.val - 1) /
-            c2.send_cold.largest_flight_segment.val) / 2) 1) := by
+            c2.send_cold.largest_flight_segment.val) / 2) 1) ∧
+      (∃ x : conn.Conn B E, x.send.una = ack ∧ x.send.max = c.send.max ∧
+        c2.sacked = x.sacked ∧ x.congestion.mss = c.congestion.mss ∧
+        TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+          x x.sacked c2.congestion) := by
   obtain ⟨hentered, hnp⟩ := hent
   have hmss : c.congestion.mss.val ≤ 65535 := hwfc.1
   by_cases hf : c.congestion.recovery = .Fast
   · have hgt : c.congestion.recover.val < ack.val := by
       by_contra h
       exact hnp ⟨hf, by omega⟩
-    obtain ⟨ece, x, d, -, full, -, xuna, xmax, -, -, tail, branch, -, xfin⟩ :=
+    obtain ⟨ece, x, d, -, full, -, xuna, xmax, -, xsk, tail, branch, -, xfin⟩ :=
       adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
         hiu hgo hlift hadv hle hf hcms (hsum hf)
     obtain ⟨f1, f2, f3, f4, f5, -, -, f8, f9, -⟩ := full hgt
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11⟩ :=
       entry_core (by rw [f3]; exact hmss) f1 f4 xuna xmax hadv tail hentered branch xfin
     refine ⟨hentered, r1.trans f3, r2, Or.inr (by rw [r3, f5]), r4, by rw [← f2]; exact r5, r6, r7,
-      r8, fun _ => ⟨r9.trans f8, by rw [r10]; exact f9⟩, fun h => absurd hf h, r11⟩
+      r8, fun _ => ⟨r9.trans f8, by rw [r10]; exact f9⟩, fun h => absurd hf h, r11,
+      x, xuna, xmax, xsk, f3, entry_sec f1 tail hentered branch⟩
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨ce, x, d, frame, round, xcong, xcold, xuna, xmax, -, -, tail, branch, -, xfin⟩ :=
+  · obtain ⟨ce, x, d, frame, round, xcong, xcold, xuna, xmax, -, xsk, tail, branch, -, xfin⟩ :=
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     obtain ⟨m1, m2, -⟩ := frame
@@ -426,7 +454,9 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         (by rw [xcong]) (by rw [xcong]) xuna xmax hadv tail hentered branch xfin
     refine ⟨hentered, by rw [r1, xcong]; exact m1, r2, ?_, r4,
       by rw [xcong] at r5; rw [← m2]; exact r5, r6, r7, r8, fun h => absurd h hf,
-      fun _ => ⟨r9.trans xcold.2.2.2.1, r10.trans xcold.2.2.2.2⟩, r11⟩
+      fun _ => ⟨r9.trans xcold.2.2.2.1, r10.trans xcold.2.2.2.2⟩, r11,
+      x, xuna, xmax, xsk, by rw [xcong]; exact m1,
+      entry_sec (by rw [xcong]) tail hentered branch⟩
     rw [r3, xcong]
     rcases round with h | h
     · exact Or.inl (congrArg UScalar.val h)
@@ -438,7 +468,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         cases h2 : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
-    obtain ⟨_, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch, -, -, -, -, xfin⟩ :=
+    obtain ⟨_, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, xsk, tail, branch, -, -, -, -, xfin⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have shape : cg.mss = c.congestion.mss ∧ cg.recover = c.congestion.recover ∧
@@ -458,7 +488,9 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         (by rw [xcong]; exact g3) (by rw [xcong]; exact g4) xuna xmax hadv tail hentered branch xfin
     refine ⟨hentered, by rw [r1, xcong]; exact g1, r2, by rw [r3, xcong]; exact g5, r4,
       by rw [xcong, g2] at r5; exact r5, r6, r7, r8, fun h => absurd h hf,
-      fun _ => ⟨r9.trans xcold.2.2.2.1, r10.trans xcold.2.2.2.2⟩, r11⟩
+      fun _ => ⟨r9.trans xcold.2.2.2.1, r10.trans xcold.2.2.2.2⟩, r11,
+      x, xuna, xmax, xsk, by rw [xcong]; exact g1,
+      entry_sec (by rw [xcong]; exact g3) tail hentered branch⟩
 
 #print axioms adv_entry_row
 
@@ -585,6 +617,48 @@ theorem lossEpisode_none_after_ack_cover
       rfl
     exact lossEpisode_after_repair inc.agreed _ x m repaired
 
+/-- An ACK of new data that covers the native recovery point ends any post-RTO recovery
+point in the log (RFC 6675 section 5.1: HighACK at or past RecoveryPoint). -/
+theorem rtoRecoveryPoint_none_after_ack_cover
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {ack : Nat}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (establishedRow : established inc.agreed inc.proto = true)
+    (newAck : acksNew inc.agreed inc.proto x = true)
+    (una : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
+    (covered : c.congestion.recover.val + 1 ≤ ack) (withinFlight : ack ≤ c.send.max.val) :
+    rtoRecoveryPoint inc.agreed (entries inc.log ++ [.received x m]) = none := by
+  obtain ⟨-, -, -, -, -, -, -, -, o9, -⟩ := hm.cong_sync four establishedRow
+  have hflt := env.flight_le
+  have hrp : rtoRecoveryPoint inc.agreed (entries inc.log ++ [.received x m]) =
+      (match rtoRecoveryPoint inc.agreed (entries inc.log) with
+        | none => none
+        | some rp => if (acksNew inc.agreed (proj (entries inc.log)) x &&
+            le32 rp (sndState inc.agreed (proj (entries inc.log ++ [.received x m]))).una) = true
+            then none else rtoRecoveryPoint inc.agreed (entries inc.log)) := by
+    unfold rtoRecoveryPoint
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rfl
+  rw [hrp]
+  cases hr : rtoRecoveryPoint inc.agreed (entries inc.log) with
+  | none => rfl
+  | some rp =>
+    have hR := (o9.2 rp hr).1
+    have hun := o9.1 (by rw [hr]; simp)
+    have hle32 : le32 rp (sndState inc.agreed (proj (entries inc.log ++ [.received x m]))).una =
+        true := by
+      have hp : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
+        rw [TcpLayerTopDataRfc.proj_append]; rfl
+      rw [hp, una, hR]
+      exact le32_ofNat_of_le _ _ covered (by omega)
+    dsimp only
+    simp only [show proj (entries inc.log) = inc.proto from rfl, newAck, hle32, Bool.and_self,
+      ↓reduceIte]
+
+#print axioms rtoRecoveryPoint_none_after_ack_cover
+
 /-- `RowMatchesInc.cong_sync` of the processed row after an advancing ACK that
 takes the SACK entry (RFC 6675 section 5), for the record's new log
 `inc.log ++ .received x m :: headEs ++ entryReaction`. The log: the receive
@@ -686,7 +760,7 @@ theorem adv_cong_sync_entry
   have hsplit : tr ++ rx :: (hs ++ ld :: q) = (pre ++ [ld]) ++ q := by simp [hpred]
   have hpreSplit : pre = (tr ++ [rx]) ++ hs := by simp [hpred]
   -- the old row's field
-  obtain ⟨-, o2, o3, -, -, o6, o7, -, o9, -, -, o12⟩ := hm.cong_sync hft hestL
+  obtain ⟨-, o2, o3, -, -, o6, o7, -, -, -, -, o12⟩ := hm.cong_sync hft hestL
   have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
     rw [(hm.snd_sync hft (by have := env.una_le_max; have := env.iss_le_una; omega)).1]; rfl
   have hflt := env.flight_le
@@ -723,27 +797,8 @@ theorem adv_cong_sync_entry
   have hrtoE : rtoRecoveryPoint inc.agreed (tr ++ rx :: (hs ++ ld :: q)) = none := by
     rw [hsplit, rtoRecoveryPoint_append_congCwnd _ _ _ hqC, hldd, rtoRecoveryPoint_snoc_lossDetected,
       hpreSplit, rtoRecoveryPoint_append_neutral _ _ _ hneuH]
-    have hrp : rtoRecoveryPoint inc.agreed (tr ++ [rx]) = (match rtoRecoveryPoint inc.agreed tr with
-        | none => none
-        | some rp => if (acksNew inc.agreed (proj tr) x &&
-            le32 rp (sndState inc.agreed (proj (tr ++ [.received x m]))).una) = true
-            then none else rtoRecoveryPoint inc.agreed tr) := by
-      unfold rtoRecoveryPoint
-      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      rfl
-    rw [hrp]
-    cases hr : rtoRecoveryPoint inc.agreed tr with
-    | none => rfl
-    | some rp =>
-      have hR := (o9.2 rp hr).1
-      have hun := o9.1 (by rw [hr]; simp)
-      have hle32 : le32 rp (sndState inc.agreed (proj (tr ++ [.received x m]))).una = true := by
-        have hp : proj (tr ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
-          rw [TcpLayerTopDataRfc.proj_append]; rfl
-        rw [hp, huna', hR]
-        exact le32_ofNat_of_le _ _ hguard (by omega)
-      dsimp only
-      simp only [hproj, hnew, hle32, Bool.and_self, ↓reduceIte]
+    exact rtoRecoveryPoint_none_after_ack_cover env hm hft hestL hnew huna' hguard
+      (Nat.le_of_lt hlt)
   have hsplit2 : tr ++ rx :: (hs ++ ld :: q) =
       ((pre ++ [ld]) ++ [Entry.congestion t cv]) ++ TcpLayerTopDataProcBurst.optCwnd reduced t := by
     simp [hpred, hqd]
