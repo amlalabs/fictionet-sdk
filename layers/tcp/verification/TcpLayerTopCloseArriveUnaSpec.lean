@@ -2399,7 +2399,10 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
       next = { row with
         incarnation.congestion := next.incarnation.congestion,
         incarnation.cc := next.incarnation.cc, incarnation.send_cold := next.incarnation.send_cold,
-        incarnation.cold_mask := next.incarnation.cold_mask, incarnation.resend := next.incarnation.resend } ∧
+        incarnation.cold_mask := next.incarnation.cold_mask, incarnation.resend := next.incarnation.resend,
+        incarnation.ecn := next.incarnation.ecn } ∧
+      next.ecn.enabled = row.ecn.enabled ∧ next.ecn.ece_owed = row.ecn.ece_owed ∧
+      next.ecn.timer_hold = row.ecn.timer_hold ∧
       CongestionWf next.incarnation.congestion next.incarnation.cc.cubic ∧ ColdMaskSound next ∧
       (next.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -2437,7 +2440,8 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     old.send.max.val ≤ old.send.una.val ∨ edge.val ≤ old.send.una.val
   by_cases stopped : stops
   · exact ⟨row, edge, edgeRun, enter_sack_recovery_no_change iR iM eR eM row ece edge edgeRun stopped,
-      rfl, congestionOk, maskSound, rfl, rfl, fun _ => rfl, fun entered => (entered stopped).elim⟩
+      rfl, rfl, rfl, rfl, congestionOk, maskSound, rfl, rfl, fun _ => rfl,
+      fun entered => (entered stopped).elim⟩
   have tests : old.congestion.recovery = .None ∧
       old.congestion.recover.val ≤ old.send.una.val - 1 ∧
       old.send.una.val < old.send.max.val ∧ old.send.una.val < edge.val := by
@@ -2524,13 +2528,24 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     incarnation.send_cold.sack_resent := 0#u64 }
   obtain ⟨budget, budgetRun, budgetBound⟩ :=
     init_recovery_budget_value_spec iR iM eR eM recovering flight old.send.una old.send.max
-  let accounted := { recovering with
+  let budgeted := { recovering with
     incarnation.send_cold.ep_seg_budget := budget,
-    incarnation.send_cold.ep_seg_sent := 0#u64, incarnation.send_cold.ep_partial := .NotYet,
-    incarnation.resend := .First }
+    incarnation.send_cold.ep_seg_sent := 0#u64, incarnation.send_cold.ep_partial := .NotYet }
+  let accounted := { budgeted with
+    incarnation.resend := .First,
+    incarnation.ecn := TcpLayerArrive.sackEntryEcn budgeted.incarnation.agreed.ecn
+      budgeted.incarnation.ecn old.send.max }
   obtain ⟨newMask, maskRun, deferred, sound⟩ := refresh_cold_mask_spec iR iM eR eM accounted
   let next := { accounted with incarnation.cold_mask := newMask }
-  refine ⟨next, edge, edgeRun, ?_, rfl, ?_, sound, deferred.trans clearDeferred, repair, ?_⟩
+  have ecnFields : next.ecn.enabled = row.ecn.enabled ∧ next.ecn.ece_owed = row.ecn.ece_owed ∧
+      next.ecn.timer_hold = row.ecn.timer_hold := by
+    change (TcpLayerArrive.sackEntryEcn old.agreed.ecn old.ecn old.send.max).enabled = old.ecn.enabled ∧
+      (TcpLayerArrive.sackEntryEcn old.agreed.ecn old.ecn old.send.max).ece_owed = old.ecn.ece_owed ∧
+      (TcpLayerArrive.sackEntryEcn old.agreed.ecn old.ecn old.send.max).timer_hold = old.ecn.timer_hold
+    unfold TcpLayerArrive.sackEntryEcn
+    split <;> exact ⟨rfl, rfl, rfl⟩
+  refine ⟨next, edge, edgeRun, ?_, rfl, ecnFields.1, ecnFields.2.1, ecnFields.2.2,
+    ?_, sound, deferred.trans clearDeferred, repair, ?_⟩
   · have nonempty : ¬ old.send.max ≤ old.send.una := not_le.mpr tests.2.2.1
     have lost : ¬ edge ≤ old.send.una := not_le.mpr tests.2.2.2
     unfold arrive.Conn.enter_sack_recovery
@@ -2552,7 +2567,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     rw [bind_ok, recoverRun, bind_ok]
     refine (congrArg (fun x => Std.bind x _) budgetRun).trans ?_
     rw [bind_ok]
-    exact maskRun
+    exact (TcpLayerArrive.sack_entry_refresh iR iM eR eM budgeted old.send.max).trans maskRun
   · refine ⟨by change cg.mss.val ≤ 65535; rw [mss]; exact congestionOk.1, ?_, ?_⟩
     · change seq.CYCLE.val ≤ recover.val
       rw [recoverValue]
@@ -2610,7 +2625,7 @@ theorem enter_sack_recovery_outcome (lwE : PoolProofs.Lawful eR eM)
         (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
         row.sacked.dropped.val row.congestion.mss.val row.send.una.val = true) ∧
     (next ≠ row → next.congestion.recovery = .Fast ∧ next.resend = .First) := by
-  obtain ⟨out, edge, edgeRun, outRun, _, _, _, _, _, stops, enters⟩ :=
+  obtain ⟨out, edge, edgeRun, outRun, _, _, _, _, _, _, _, _, stops, enters⟩ :=
     enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun
@@ -2653,7 +2668,7 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
         (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
         row.congestion.mss.val row.send.una.val = true ∧
       next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val := by
-  obtain ⟨out, edge, edgeRun, outRun, shape, _, _, _, _, stops, enters⟩ :=
+  obtain ⟨out, edge, edgeRun, outRun, shape, _, _, _, _, _, _, _, stops, enters⟩ :=
     enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun
@@ -2696,7 +2711,7 @@ theorem enter_sack_recovery_budget (lwE : PoolProofs.Lawful eR eM)
           recoveryFinLen row row.send.una row.send.max) +
         row.send_cold.largest_flight_segment.val - 1) /
           row.send_cold.largest_flight_segment.val) / 2) 1 := by
-  obtain ⟨out, edge, _, outRun, _, _, _, _, _, stops, enters⟩ :=
+  obtain ⟨out, edge, _, outRun, _, _, _, _, _, _, _, _, stops, enters⟩ :=
     enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun

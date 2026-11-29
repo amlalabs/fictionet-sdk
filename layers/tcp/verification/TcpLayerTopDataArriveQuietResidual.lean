@@ -1994,7 +1994,8 @@ theorem same_ack_no_eceCut_not_fast_quietReaction_nil {B E : Type}
   obtain ⟨-, -, -, -, -, -, -, r4, -⟩ :=
     same_ack_ecn_row lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hnoadv
-  have hru : c'.ecn.reduced_until = c.ecn.reduced_until := (r4 hncut (fun first => hquiet first.1 first.2)).2
+  have hru : c'.ecn.reduced_until = c.ecn.reduced_until :=
+    (r4 hncut (fun first => hquiet first.1 first.2) hkept).2
   have hu : c'.congestion.cwnd = c.congestion.cwnd ∧
       c'.congestion.ssthresh = c.congestion.ssthresh ∧
       c'.ecn.reduced_until = c.ecn.reduced_until := by
@@ -2343,6 +2344,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hnoadv oldSynAcked rfl rfl rfl hestL1
           hrb.ecn_off_quiet (fun ack h => hquietc ack ⟨h.1, h.2.1, h.2.2.1⟩) (fun cut => (hncut cut).elim)
+          hrecKept
       have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
@@ -2778,6 +2780,7 @@ private theorem enter_sack_recovery_rk {B E : Type}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
     have k4 := init_recovery_budget_rk hs4
+    replace h := (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max).symm.trans h
     have k5 := refresh_cold_mask_rk h
     exact k1.trans (k2.trans (k3.trans (k4.trans k5)))
   · rw [← ok_inj h]; exact RetKeep.refl _
@@ -3989,7 +3992,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (nm' := slotRecordId at_ c') (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg)
     (cv := cv) (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes hiu rfl rfl rfl hlift hadv
-    huna' hrb.ecn_off_quiet hncut hrto'
+    huna' hrb.ecn_off_quiet hncut hrto' hno_ent
   have howed := TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -4274,7 +4277,7 @@ theorem est_adv_pending_fin_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (nm' := slotRecordId at_ c') (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := (none : Option Nat))
     (cv := cv) (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin geom hfin hverd hbytes hiu rfl rfl rfl hlift hadv
-    huna' hrb.ecn_off_quiet hncut hrto'
+    huna' hrb.ecn_off_quiet hncut hrto' hno_ent
   have howed := TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt (none : Option Nat) (some cv) false [])

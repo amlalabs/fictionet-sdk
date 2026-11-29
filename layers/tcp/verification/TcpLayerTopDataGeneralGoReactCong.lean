@@ -1153,8 +1153,12 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
     flight row.incarnation.send.una row.incarnation.send.max
   rw [budgetShape] at budgetRun
   have e4 := ok_inj budgetRun
+  replace run := (TcpLayerArrive.sack_entry_refresh iR iM eR eM self4 row.incarnation.send.max).symm.trans run
   obtain ⟨mask, maskRun, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
-    { self4 with incarnation.resend := conn.Resend.First }
+    { self4 with
+      incarnation.resend := conn.Resend.First,
+      incarnation.ecn := TcpLayerArrive.sackEntryEcn self4.incarnation.agreed.ecn
+        self4.incarnation.ecn row.incarnation.send.max }
   rw [maskRun] at run
   obtain rfl := (ok_inj run).symm
   subst e4
