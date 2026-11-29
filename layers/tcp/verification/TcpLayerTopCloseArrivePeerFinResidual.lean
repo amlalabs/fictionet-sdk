@@ -5606,20 +5606,20 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hpr_off : c.idle = .Off → c.probes_unanswered = 0#u8)
     (hleaf :
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
-      ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let es := burstEs x.t none none optCong emitCwndRed ++ rs
-        let rest := advRest (slotRecordId at_ c) x.t none none optCong emitCwndRed rs
-        let inc' := procInc inc (Entry.received x m :: es)
-        let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        ((optCong = none ∧ emitCwndRed = false) ∨
-          AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-            x m none none optCong emitCwndRed) ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-        (∀ e ∈ rs, e.isRtt = false) ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val none none optCong emitCwndRed) rs ∧
-        Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-        Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc') :
+      let rs : List (Entry Msg) :=
+        if TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then
+          TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
+            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
+        else TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
+          (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
+      let es := burstEs x.t none none none false ++ rs
+      let rest := advRest (slotRecordId at_ c) x.t none none none false rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val none none none false) rs ∧
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+      Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc') :
     ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
       let es : List (Entry Msg) := burstEs x.t none none optCong emitCwndRed ++ rs
@@ -5639,17 +5639,38 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
     (open_data_state6 hopen) (by rw [hcs_nm]; simp) hmatch0
-  obtain ⟨optCong, emitCwndRed, rs, hreact_or, hrs, hrs_nortt, hstep, hcong', hecn'⟩ := hleaf
+  obtain ⟨hstep, hcong', hecn'⟩ := hleaf
+  -- the witnesses: no congestion record in the burst; after it the SACK entry's loss reaction
+  -- when the ACK check enters recovery, the same-ACK quiet reaction otherwise
+  let red := decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)
+  let rs : List (Entry Msg) :=
+    if TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then
+      TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val red
+    else TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val red
+  have hrs_all : ∀ e ∈ rs, (Reaction e ∧ e.time = c.now.val) ∧ e.isRtt = false := by
+    by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
+    · have hrs_eq : rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val red :=
+        if_pos hent
+      exact pinned_reactions (c := c) (c2 := c2) (ack := ack) (fun h => absurd hent h)
+        (fun _ => hrs_eq)
+    · have hrs_eq : rs = TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val red :=
+        if_neg hent
+      intro e he
+      rw [hrs_eq] at he
+      have hq := TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet _ _ _ _ e he
+      refine ⟨⟨TcpLayerTopDataGeneralGoSameAckReact.quietReact_reaction hq,
+        TcpLayerTopDataGeneralGoSameAckFields.quietReaction_time _ _ _ _ e he⟩, ?_⟩
+      rcases hq with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  have hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val := fun e he => (hrs_all e he).1
+  have hrs_nortt : ∀ e ∈ rs, e.isRtt = false := fun e he => (hrs_all e he).2
   have hreact_full : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)
-      m none none optCong emitCwndRed := by
-    rcases hreact_or with ⟨rfl, rfl⟩ | hr
-    · exact peerFin_nonAdv_advReactionOk hmatch0 env hft hiss_max hseg hack hgo hlift hnadv
-    · exact hr
-  refine ⟨optCong, emitCwndRed, rs, hreact_full, hrs, hstep, ?_⟩
+      m none none none false :=
+    peerFin_nonAdv_advReactionOk hmatch0 env hft hiss_max hseg hack hgo hlift hnadv
+  refine ⟨none, false, rs, hreact_full, hrs, hstep, ?_⟩
   let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
-  let es := burstEs x.t none none optCong emitCwndRed ++ rs
-  let rest := advRest (slotRecordId at_ c) x.t none none optCong emitCwndRed rs
+  let es := burstEs x.t none none none false ++ rs
+  let rest := advRest (slotRecordId at_ c) x.t none none none false rs
   let r_evs := procEv (slotRecordId at_ c) inc.pair x m :: rest
   have hes : ∀ e ∈ es, ReactEntry e := burstEs_react hrs
   have hes_nortt : ∀ e ∈ es, e.isRtt = false := burstEs_nortt hrs_nortt
@@ -8123,7 +8144,8 @@ unproved leaf fields (`hpr_off` comes from `peerFin_hpr_off` over the `RowRecord
   bound under the RFC 3168 hold — `ecn_sync`, `rto_sync`, `karn_sync`, `urgent_sync`,
   `retrans_sync`, `last_send_rto`, `retrans_timer_ge_lastSend` and `hzwp` are discharged;
 - `est_bare_same_ack_leaf` & `est_bare_old_ack_leaf`: only `cong_sync`, `ecn_sync`,
-  `ReactionStep` — `hzwp`, `AdvReactionOk` (on
+  `ReactionStep`, at the fixed witnesses (no congestion record; `entryReaction` on a SACK
+  entry, `quietReaction` otherwise) — the reactions, `hzwp`, `AdvReactionOk` (on
   `optCong = none, emitCwndRed = false`), `rto_sync`, `last_send_rto`, `karn_sync`,
   `urgent_sync`, `retrans_sync` and `retrans_timer_ge_lastSend` are 100% discharged;
 - `finWait2_bare_leaf`: only `ecn_sync` and `ReactionStep`, at the fixed witnesses
@@ -8369,20 +8391,20 @@ structure PeerFinGoLeafResidual : Prop where
       established inc.agreed
         (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true →
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
-      ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let es := burstEs x.t none none optCong emitCwndRed ++ rs
-        let rest := advRest (slotRecordId at_ c) x.t none none optCong emitCwndRed rs
-        let inc' := procInc inc (Entry.received x m :: es)
-        let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        ((optCong = none ∧ emitCwndRed = false) ∨
-          AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-            x m none none optCong emitCwndRed) ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-        (∀ e ∈ rs, e.isRtt = false) ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val none none optCong emitCwndRed) rs ∧
-        Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-        Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc'
+      let rs : List (Entry Msg) :=
+        if TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then
+          TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
+            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
+        else TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
+          (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
+      let es := burstEs x.t none none none false ++ rs
+      let rest := advRest (slotRecordId at_ c) x.t none none none false rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val none none none false) rs ∧
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+      Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc'
   /-- Leaf fields for `FinWait2 → TimeWait` bare in-order `<FIN>` (discharged through
   `peerFin_finWait2_procRowOk`: 34 outer + 57/59 `RowMatchesInc` already proved!). -/
   finWait2_bare_leaf :
