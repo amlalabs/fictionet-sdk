@@ -649,6 +649,7 @@ theorem tick_ecn_deferred_not_due_step
     · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
       exact fun h => (Nat.lt_irrefl _) h.2
   rw [ite_eq_right notReached, released] at observed
+  simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, notReached, ↓reduceIte] at hmask observed
   obtain rfl := ok_inj observed
   exact ⟨hft, idleRow, _, deadline, ack, ackAt, persist, wake, kept, exactAt, hmask, tail⟩
 

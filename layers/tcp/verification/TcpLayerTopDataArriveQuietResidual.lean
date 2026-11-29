@@ -1,4 +1,4 @@
-import TcpLayerTopCubicSync
+import TcpLayerTopTimersRtoRfc
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextStay
 import TcpLayerTopCloseArriveClosingGoStep
@@ -2442,7 +2442,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr_none hest hrfin hnoKept hverd
     hrst hsyn hack hfin hnoadv hgo hrun hbytes hquietc hrecKept hncut
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := t_est
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (x := x) (rs := rs)
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hrfin hnoKept hverd hnoadv hgo
     hrun hrb.old_deadlines (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)))
@@ -2601,59 +2601,6 @@ theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   rw [hcast]
   linarith
 
-private theorem sndStep_effWnd_le_wnd (a : Agreed) (st : SndState) (pe : List Event × Event)
-    (h : ∀ w, st.wnd = some w → st.effWnd ≤ w.2.2) :
-    ∀ w, (sndStep a st pe).wnd = some w → (sndStep a st pe).effWnd ≤ w.2.2 := by
-  unfold sndStep
-  cases pe.2 with
-  | sent x =>
-    dsimp only
-    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
-    · simp only [h1, ↓reduceIte]; exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      cases hiss : st.iss with
-      | none =>
-        by_cases hs : x.seg.isSyn
-        · simp only [hs, ↓reduceIte]; exact h
-        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
-      | some _ => exact h
-  | received r =>
-    dsimp only
-    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
-    · simp only [h1, ↓reduceIte]
-      split_ifs
-      · intro w hw
-        obtain rfl := Option.some.inj hw
-        exact le_rfl
-      · intro w hw
-        exact (Nat.sub_le _ _).trans (h w hw)
-      · exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
-      · simp only [h2, ↓reduceIte]
-        intro w hw
-        obtain rfl := Option.some.inj hw
-        exact le_rfl
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
-  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-  | pathProbeRequested _ _ _ | closeRequested _ => exact h
-
-/-- The effective window `(sndState a p).effWnd` never exceeds the adopted raw window `w.2.2`
-in `(sndState a p).wnd = some w`. -/
-theorem sndState_effWnd_le_wnd (a : Agreed) (p : List Event) :
-    ∀ w, (sndState a p).wnd = some w → (sndState a p).effWnd ≤ w.2.2 := by
-  have hfold : ∀ (xs : List (List Event × Event)) (st : SndState),
-      (∀ w, st.wnd = some w → st.effWnd ≤ w.2.2) →
-      ∀ w, (xs.foldl (sndStep a) st).wnd = some w → (xs.foldl (sndStep a) st).effWnd ≤ w.2.2 := by
-    intro xs; induction xs with
-    | nil => intro st hst; exact hst
-    | cons pe rest ih =>
-      intro st hst
-      simp only [List.foldl_cons]
-      exact ih (sndStep a st pe) (sndStep_effWnd_le_wnd a st pe hst)
-  unfold sndState
-  exact hfold (withPrefix p) SndState.init (fun _ hw => by cases hw)
-
 /-- If `peerAckWindow a p = some (u, 0)` on a SYN-acknowledged protocol trace, then
 `(sndState a p).effWnd = 0` and `zeroWindowRegime a p = true`. -/
 theorem zeroWindowRegime_of_peerAckWindow_zero (a : Agreed) (p : List Event) (u : UInt32)
@@ -2666,7 +2613,7 @@ theorem zeroWindowRegime_of_peerAckWindow_zero (a : Agreed) (p : List Event) (u 
   | some w =>
     rw [hw, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hpw
     have heff : (sndState a p).effWnd = 0 := by
-      have := sndState_effWnd_le_wnd a p w hw
+      have := TcpLayerTopTimersRtoRfc.sndState_effWnd_le_wnd a p w hw
       omega
     unfold zeroWindowRegime adoptedZero effectiveWindow
     dsimp only
@@ -3799,7 +3746,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
     rw [outstandingSegments_snoc_received_at_una inc.agreed (entries inc.log) x m
       (hak.trans env.snd_una.symm)]
     exact Nat.le_trans hb (TcpProtoSpec.recovery_budget_le_of_segment_coverage hpos hcov)
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (x := x) (rs := rs)
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hrfin hnoKept hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo
     hrun hrb.old_deadlines (lossSuffix_quiet c c' c.now.val (ecnOn c))
@@ -4524,7 +4471,15 @@ theorem est_adv_pending_fin_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   have finalNow : c'.now.val ≤ s'.clock.val := by
     rw [keep.2.2.2.2.2.1, TcpLayerTopDataGeneralGo.go_ack_now (bufLaw laws) (runsLaw laws) env hgo]
     exact hnow'
-  exact (procOut hclk finalNow hrow).2
+  have est : TcpLayerTopRowRecovery.RtoEst c' inc' := fun _ => by
+    have h0 := hrto_est.2
+    have hsp : optEntry optRtt (Entry.rtt x.t) ++ suffix = es := by
+      rw [show es = burstEs x.t optRtt (none : Option Nat) (some cv) false ++ ([] : List (Entry Msg))
+        from rfl, hes_eq]
+      simp [headEs, suffix, List.append_assoc]
+    rw [hsp] at h0
+    exact h0
+  exact (procOut hclk finalNow hrow est).2
 
 #print axioms est_adv_pending_fin_procOut
 
@@ -4785,7 +4740,11 @@ theorem other_go_procOut_of_procRowOk
       ProcRowOk mem laws config key s'
         (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
         at_ c' (procInc inc (Entry.received x m :: es)))
-    (hfour' : HasFourTuple c'.state) :
+    (hfour' : HasFourTuple c'.state)
+    (est :
+      let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)
+      let es := burstEs x.t (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed ++ rs
+      TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es))) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
@@ -4853,7 +4812,7 @@ theorem other_go_procOut_of_procRowOk
       env hst hsg_rst hm_false hpass hsg_syn hsg_ack hgo hrun hok hfour'
   exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
-    hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok
+    hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est
 
 end DischargedSubObligations
 
@@ -5630,7 +5589,6 @@ end Producers
 #print axioms est_same_ack_quiet_step_and_latch_of_no_eceCut
 #print axioms est_same_ack_quiet_no_eceCut_procOut
 #print axioms same_ack_rtimer_armed_of_finite
-#print axioms sndState_effWnd_le_wnd
 #print axioms zeroWindowRegime_of_peerAckWindow_zero
 #print axioms retrans_obs_append_quiet
 #print axioms sameStall_append_quiet

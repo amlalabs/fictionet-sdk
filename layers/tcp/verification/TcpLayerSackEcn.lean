@@ -1317,6 +1317,7 @@ theorem retransmit_timeout_clears_sack_rfc
       have hsome : c.reopen.saved.isSome = true := by
         cases hs : c.reopen.saved <;> simp [conn.ReopenState.has_saved, hs] at readSaved ⊢
       obtain ⟨saved, hs⟩ := Option.isSome_iff_exists.mp hsome
+      unfold arrive.Conn.restore_time_wait_at at h
       obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
       unfold arrive.Conn.restore_time_wait at hrtw_eq
       simp only [hs, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear] at hrtw_eq
