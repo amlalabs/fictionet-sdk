@@ -700,7 +700,7 @@ def advRowChanged : List TcpLayerTopFrame.Part :=
     .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin, .recvBuffer,
     .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs,
     .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
-    .retransState, .congestion, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
+    .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
     .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn,
     .settingsRead, .crossing]
 

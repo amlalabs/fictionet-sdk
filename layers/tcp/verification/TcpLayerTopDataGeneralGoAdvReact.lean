@@ -1763,6 +1763,7 @@ structure PendingFinObservers {B E : Type}
   ecn : Fld.ecn_sync.holds lwB lwE l nm row inc
   owed : Fld.owed_sync.holds lwB lwE l nm row inc
   alive : Fld.alive_sync.holds lwB lwE l nm row inc
+  cubic : Fld.cubic_sync.holds lwB lwE l nm row inc
 
 private theorem karn_cleared_by_loss_reaction {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -1807,7 +1808,7 @@ def advReactChanged : List TcpLayerTopFrame.Part :=
     .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin, .recvBuffer,
     .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs,
     .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
-    .retransState, .congestion, .timersAck, .timersRetransmit, .probesUnanswered, .idle,
+    .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .idle,
     .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn,
     .crossing]
 
@@ -2945,6 +2946,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     case ts_sync => exact other.timestamps
     case settings_sync => exact settingsSync
     case cong_sync => exact other.congestion
+    case cubic_sync => exact other.cubic
     case ecn_sync => exact other.ecn
     case owed_sync => exact other.owed
     case path_room => exact pathRoom
