@@ -4276,7 +4276,7 @@ private theorem offer_plan_source {M Bf Rn Rw Ow : Type}
   cases o0 with
   | none => cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    by_cases hwf : row.timers.wake < seq.FAR
+    by_cases hwf : (((row.timers.wake < seq.FAR) : Bool) || row.tw_at_far) = true
     · simp only [hwf, ↓reduceIte] at h
       obtain ⟨eff, _, h⟩ := bind_ok_inv h
       by_cases hle : row.timers.wake <= eff
@@ -5000,7 +5000,7 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
     cases o0 with
     | none => cases (Prod.mk.inj (ok_inj ho)).1
     | some r0 =>
-      by_cases hwf : r0.timers.wake < seq.FAR
+      by_cases hwf : (((r0.timers.wake < seq.FAR) : Bool) || r0.tw_at_far) = true
       · simp only [hwf, ↓reduceIte] at ho
         obtain ⟨eff, _, ho⟩ := bind_ok_inv ho
         by_cases hle : r0.timers.wake <= eff

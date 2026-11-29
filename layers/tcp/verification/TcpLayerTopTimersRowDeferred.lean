@@ -458,7 +458,7 @@ private theorem offer_row_deferred_facts
   cases o0 with
   | none => cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    by_cases hwf : row.timers.wake < seq.FAR
+    by_cases hwf : (((row.timers.wake < seq.FAR) : Bool) || row.tw_at_far) = true
     · simp only [hwf, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heff_eq : eff = effNow s now := by

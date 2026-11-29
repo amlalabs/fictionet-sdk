@@ -1830,7 +1830,7 @@ private theorem tick_quiet_timers {B E : Type}
                         (le_min markedCap doubledGrowth).trans_eq doubled.symm
                       have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
                         { marked with incarnation.ecn.reduced_until :=
-                            if marked.send.max = marked.send.iss then marked.ecn.reduced_until else marked.send.max }
+                            TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
                         after rtt deadline markedSender markedCached grows arm
                       have dueLater : ready.timers.idle.val ≤ after.timers.idle.val := by
                         rw [← idleDeadline]
@@ -2012,7 +2012,7 @@ private theorem tick_quiet_timers {B E : Type}
                       (le_min markedCap doubledGrowth).trans_eq doubled.symm
                     have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
                       { marked with incarnation.ecn.reduced_until :=
-                          if marked.send.max = marked.send.iss then marked.ecn.reduced_until else marked.send.max }
+                          TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
                       after rtt deadline markedSender markedCached grows arm
                     have dueLater : self1.timers.idle.val ≤ after.timers.idle.val := by
                       rw [← idleDeadline]
@@ -3065,7 +3065,7 @@ private theorem offer_none_quiet
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
-  by_cases hwfar : row.incarnation.timers.wake < seq.FAR
+  by_cases hwfar : (((row.timers.wake < seq.FAR) : Bool) || row.tw_at_far) = true
   · simp only [hwfar, ↓reduceIte] at h
     obtain ⟨eff1, heff1, h⟩ := bind_ok_inv h
     have heff1_eq : eff1 = eff := by
@@ -3244,7 +3244,7 @@ private theorem offer_none_owed
   cases o0 with
   | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rfl
   | some row =>
-    by_cases hwfar : row.incarnation.timers.wake < seq.FAR
+    by_cases hwfar : (((row.timers.wake < seq.FAR) : Bool) || row.tw_at_far) = true
     · simp only [hwfar, ↓reduceIte] at h
       obtain ⟨eff, _, h⟩ := bind_ok_inv h
       by_cases hle : row.incarnation.timers.wake <= eff
@@ -3718,7 +3718,7 @@ private theorem offer_none_preserves_deferred
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
-  by_cases hwfar : row.incarnation.timers.wake < seq.FAR
+  by_cases hwfar : (((row.timers.wake < seq.FAR) : Bool) || row.tw_at_far) = true
   · simp only [hwfar, ↓reduceIte] at h
     obtain ⟨eff, _, h⟩ := bind_ok_inv h
     by_cases hle : row.incarnation.timers.wake <= eff

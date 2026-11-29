@@ -1769,7 +1769,7 @@ structure RowMatchesInc {Bf Rn : Type}
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off)) ∧
-    row.ecn.reduced_until.val ≤ row.send.max.val
+    row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send
   owed_sync         : HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧
@@ -2196,11 +2196,9 @@ theorem or_cold_rx_deferred (m : U8) :
   have h24 : (2 &&& 4 : Nat) = 0 := by decide
   rw [h24, Nat.or_zero]
 
-/-- The last two clauses of `RowMatchesInc.ecn_sync` (the reduction window's
-offsets and `reduced_until ≤ SND.MAX`, RFC 3168 section 6.1.2) carry to a row
-with the same SND.UNA, data end (`TcpLayerTier1.eceDataEnd`), SND.MAX and
-`reduced_until` and a log with the same last reduction offset, new data sent
-and data acknowledged. -/
+/-- The reduction-window offsets and marker bound carry to a row with the
+same SND.UNA, data end, reduction ceiling and marker, and a log with the
+same last reduction offset, new data sent and data acknowledged. -/
 theorem reductionWindow_keep {M : Type} {una de max ru una' de' max' ru' : Nat} {a a' : Agreed}
     {tr tr' : List (Entry M)} {p p' : List Event}
     (h : ((una < ru ∨ de ≤ ru) →
@@ -2532,7 +2530,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   (((TcpLayerTier1.eceDataEnd sv.send).val ≤ sv.ecn.reduced_until.val →
       reducedThisWindow prev.agreed pTr = true ∧
     ∃ off, lastReductionOffset prev.agreed pTr = some off ∧ sentNew prev.agreed pTr ≤ off) ∧
-    sv.ecn.reduced_until.val ≤ sv.send.max.val) ∧
+    sv.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling sv.send) ∧
   (match urgentEndOffset pTr with
    | none => sv.send_cold.urgent_active = false
    | some off =>

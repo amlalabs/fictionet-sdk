@@ -305,17 +305,18 @@ theorem offer_of_not_due
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake) :
+    (notDue : (decide (row.timers.wake < seq.FAR) || row.tw_at_far) = true →
+      effNow s now < row.timers.wake) :
     Tcp.offer mem s i now = offerTail mem s i now row back := by
   unfold Tcp.offer
   rw [read, bind_ok]
   simp only [uncurry_apply_pair]
-  by_cases finite : row.timers.wake < seq.FAR
-  · simp only [finite, ↓reduceIte]
-    have future : ¬ (row.timers.wake ≤ effNow s now) := Nat.not_le_of_lt (notDue finite)
+  by_cases active : (decide (row.timers.wake < seq.FAR) || row.tw_at_far) = true
+  · simp only [active, ↓reduceIte]
+    have future : ¬ (row.timers.wake ≤ effNow s now) := Nat.not_le_of_lt (notDue active)
     simp only [offer_effective_clock, bind_ok, future, ↓reduceIte]
     rfl
-  · simp only [finite, ↓reduceIte]
+  · simp only [active, ↓reduceIte]
     rfl
 
 #print axioms offer_of_not_due
@@ -332,7 +333,8 @@ theorem offer_of_due
   rw [read, bind_ok]
   have finite : row.timers.wake < seq.FAR := due.2
   have reached : row.timers.wake ≤ effNow s now := due.1
-  simp only [uncurry_apply_pair, finite, ↓reduceIte, offer_effective_clock, bind_ok, reached]
+  simp only [uncurry_apply_pair, finite, decide_true, Bool.true_or, ↓reduceIte,
+    offer_effective_clock, bind_ok, reached]
 
 /-- With a present row, the tick path replaces the input clock by its actual effective clock. -/
 theorem offer_after_tick_clock_update
@@ -2469,9 +2471,8 @@ theorem offer_none_facts
     have hrow_eq : ∀ row', mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row') →
         row' = row := fun row' hrow' => by
       rw [hrow0] at hrow'; exact (Option.some.inj (ok_inj hrow')).symm
-    by_cases hwf : row.timers.wake.val < seq.FAR.val
-    · have hwf' : row.timers.wake < seq.FAR := hwf
-      simp only [hwf', ↓reduceIte] at h
+    by_cases hwf : (decide (row.timers.wake < seq.FAR) || row.tw_at_far) = true
+    · simp only [hwf, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heffv : eff.val = max s.clock.val now.val := by
         split at heff
@@ -2497,13 +2498,12 @@ theorem offer_none_facts
         refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' _ h2 => ?_⟩
         obtain rfl := hrow_eq row' hrow'
         omega
-    · have hwf' : ¬ (row.timers.wake < seq.FAR) := hwf
-      simp only [hwf', ↓reduceIte] at h
+    · simp only [hwf, ↓reduceIte] at h
       obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
         offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
       refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' h1 _ => ?_⟩
       obtain rfl := hrow_eq row' hrow'
-      exact absurd h1 hwf
+      exact hwf (by simp [show row.timers.wake < seq.FAR from h1])
 
 /-- Structural facts for `Tcp.offer` returning `some len`. -/
 theorem offer_some_facts
@@ -2523,7 +2523,7 @@ theorem offer_some_facts
   | none =>
     cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    by_cases hwf : row.timers.wake < seq.FAR
+    by_cases hwf : (((row.timers.wake < seq.FAR) : Bool) || row.tw_at_far) = true
     · simp only [hwf, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heffv : s.clock.val ≤ eff.val := by
