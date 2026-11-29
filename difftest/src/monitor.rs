@@ -1175,7 +1175,7 @@ impl Monitor {
         }
     }
 
-    /// A Packet Too Big (ICMPv6 type 2) or Fragmentation Needed (ICMP type
+    /// A Packet Too Big (`ICMPv6` type 2) or Fragmentation Needed (ICMP type
     /// 3 code 4) delivered, quoting a TCP segment longer than the MTU it
     /// names: the sender of that segment resends at once at the lowered
     /// size, and that resend is no timer's. Linux does so
