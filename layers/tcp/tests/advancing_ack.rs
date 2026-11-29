@@ -472,3 +472,85 @@ fn ack_of_fin_counts_data_octets_only() {
         );
     }
 }
+
+/// Witness for `TcpLayerTopCubicSync` on the stack: after a CUBIC fast
+/// recovery exits (a record that lowers cwnd, so the log's `cubicCaBounds`
+/// start again from zero), text stays queued and the peer ACKs one SMSS at a
+/// time. Each ACK's congestion and CUBIC state are `cubic_new_ack`'s of the
+/// row before (`adv_open_cubic_call`); each avoidance ACK grows cwnd within the
+/// log's bounds, mirrored here step by step (`cubic_hcw_bound`,
+/// `cubicCaBounds_snoc_received_ca`); and every row with an active epoch meets
+/// `rowCubicSync` (`rowCubicSync_ca_ack`, `rowMatchesInc_cubicSync`).
+#[cfg(feature = "cubic")]
+#[test]
+fn cubic_avoidance_stays_within_the_log_bounds() {
+    use fictionet_layer_tcp::cubic_new_ack;
+
+    fn ceil_div(a: u64, b: u64) -> u64 {
+        a.div_ceil(b)
+    }
+    let (mut a, iss) = into_fast_recovery(false, Algorithm::Cubic);
+    let recover = a.rows[0].incarnation.congestion.recover;
+    let full = recover + 1 - a.rows[0].incarnation.send.iss;
+    let _ = pull_all(&mut a, 61);
+    let mut now = 70;
+    ack(&mut a, iss, full, 0, now);
+    assert_ne!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    let (mut b1, mut b2) = (0u64, 0u64);
+    let mut ca_acks = 0;
+    let mut epochs = 0;
+    for _ in 0..400 {
+        let _ = a.rows[0].send(&[3u8; 4 * MSS as usize]);
+        let _ = pull_all(&mut a, now);
+        let row = &a.rows[0].incarnation;
+        let (c, cb) = (row.congestion, row.cc.cubic);
+        let una = row.send.una - row.send.iss;
+        let max = row.send.max - row.send.iss;
+        now += 10;
+        if max <= una {
+            continue;
+        }
+        let next = (una + MSS).min(max);
+        ack(&mut a, iss, next, 0, now);
+        let row2 = &a.rows[0].incarnation;
+        let (c2, cb2) = (row2.congestion, row2.cc.cubic);
+        let acked = next - una;
+        // adv_open_cubic_call: some RTT and application-limited flag give
+        // the row's state (the ACK point matters only in fast recovery).
+        let called = (0..=10_000u64).any(|rtt| {
+            [false, true].iter().any(|&app| {
+                let (n, nb) = cubic_new_ack(c, cb, acked, 0, rtt, now, app);
+                n.cwnd == c2.cwnd && n.ssthresh == c2.ssthresh && nb == cb2
+            })
+        });
+        assert!(
+            called,
+            "row state is not cubic_new_ack's: {c:?} {cb:?} -> {c2:?} {cb2:?}"
+        );
+        if c.recovery != Recovery::Fast && c.ssthresh < c.cwnd {
+            ca_acks += 1;
+            let west = b2.max(c.cwnd) + ceil_div(3 * acked * c.mss, c.cwnd);
+            b1 = (b1.max(c.cwnd) + c.mss.div_ceil(2)).max(west);
+            b2 = west;
+            if c.cwnd < c2.cwnd {
+                assert!(
+                    c2.cwnd <= c.cwnd + c.mss || c2.cwnd <= b2,
+                    "{c:?} -> {c2:?} {b2}"
+                );
+                assert!(c2.cwnd <= b1, "{c:?} -> {c2:?} {b1}");
+            }
+        }
+        if c2.cwnd < c.cwnd {
+            (b1, b2) = (0, 0);
+        }
+        if cb2.epoch_active {
+            epochs += 1;
+            assert_ne!(c2.recovery, Recovery::Fast);
+            assert!(row2.send.iss + 1 < row2.send.una);
+            assert!(cb2.w_est <= b2.max(c2.cwnd), "{cb2:?} {b2} {c2:?}");
+            assert!(cb2.est_rem < 17 * c2.cwnd);
+            assert!(cb2.cwnd_cnt < c2.cwnd);
+        }
+    }
+    assert!(ca_acks > 50 && epochs > 50, "{ca_acks} {epochs}");
+}

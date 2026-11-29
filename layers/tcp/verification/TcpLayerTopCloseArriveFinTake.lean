@@ -990,7 +990,7 @@ theorem arrive_fin_open_keep {x c6 : conn.Conn B E}
     (run : arrive.Conn.arrive_fin iR iM eR eM x = ok c6) :
     c6.timers.retransmit = x.timers.retransmit ∧ c6.timers.ack = x.timers.ack ∧
     c6.timers.time_wait = x.timers.time_wait ∧ c6.timers.persist = x.timers.persist ∧
-    c6.reports = x.reports ∧ c6.idle = x.idle ∧
+    c6.reports = x.reports ∧ c6.idle = x.idle ∧ c6.tw_at_far = x.tw_at_far ∧
     ((x.idle = .Off ∧ c6.timers = x.timers ∧ c6.keep_alive_at = x.keep_alive_at ∧
         c6.user_timeout_at = x.user_timeout_at) ∨
       (x.idle = .On ∧
@@ -1008,17 +1008,17 @@ theorem arrive_fin_open_keep {x c6 : conn.Conn B E}
   · obtain ⟨off, on⟩ := est hE
     rcases idle_cases x.idle with idle | idle
     · rw [off idle]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl ⟨idle, rfl, rfl, rfl⟩⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl ⟨idle, rfl, rfl, rfl⟩⟩
     · obtain ⟨idl, w, e, hidl, hw⟩ := on idle
       rw [e]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨idle, rfl, rfl, hidl, hw⟩⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨idle, rfl, rfl, hidl, hw⟩⟩
   · obtain ⟨off, on⟩ := (wait1 hW).1 hunsent
     rcases idle_cases x.idle with idle | idle
     · rw [off idle]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inl ⟨idle, rfl, rfl, rfl⟩⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl ⟨idle, rfl, rfl, rfl⟩⟩
     · obtain ⟨idl, w, e, hidl, hw⟩ := on idle
       rw [e]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨idle, rfl, rfl, hidl, hw⟩⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨idle, rfl, rfl, hidl, hw⟩⟩
 
 /-- `FinHeldBoard` changes neither the timers, the reports, the keep-alive and
 user-timeout deadlines, the state, the idle setting nor the peer's FIN taken:
@@ -1027,9 +1027,9 @@ theorem finHeldBoard_frame (lwE : PoolProofs.Lawful eR eM) {c0 c' : conn.Conn B 
     (h : FinHeldBoard iR iM eR eM lwE c0 c' at_ edge) :
     c'.timers = c0.timers ∧ c'.reports = c0.reports ∧ c'.keep_alive_at = c0.keep_alive_at ∧
       c'.user_timeout_at = c0.user_timeout_at ∧ c'.state = c0.state ∧ c'.idle = c0.idle ∧
-      c'.recv.fin = c0.recv.fin ∧ TailFrame c0 c' := by
+      c'.recv.fin = c0.recv.fin ∧ c'.tw_at_far = c0.tw_at_far ∧ TailFrame c0 c' := by
   obtain ⟨ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ := h <;>
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Holding a FIN preserves the lower bound on receive runs. A newly kept
 FIN is backed by the run ending at the marker. -/
@@ -1564,7 +1564,9 @@ structure FinTailKeep (c d : conn.Conn B E) : Prop where
   persist : d.timers.persist = c.timers.persist
   close : d.reports.close = c.reports.close
   idle : d.idle = c.idle
-  deadlines : (d.timers.idle = c.timers.idle ∧ d.keep_alive_at = c.keep_alive_at ∧
+  tw_at_far : d.tw_at_far = c.tw_at_far
+  deadlines : ((d.state = c.state ∨ c.idle = .Off) ∧
+      d.timers.idle = c.timers.idle ∧ d.keep_alive_at = c.keep_alive_at ∧
       d.user_timeout_at = c.user_timeout_at ∧
       ((d.timers.wake.val = min d.timers.retransmit.val
         (min d.timers.ack.val (min d.timers.time_wait.val
@@ -1613,15 +1615,18 @@ theorem fin_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have k0ka : c0.keep_alive_at = c.keep_alive_at := by rw [heq0]
   have k0ut : c0.user_timeout_at = c.user_timeout_at := by rw [heq0]
   have k0id : c0.idle = c.idle := by rw [heq0]
+  have k0tw : c0.tw_at_far = c.tw_at_far := by rw [heq0]
+  have k0st : c0.state = c.state := by rw [heq0]
   rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, -, -, hxT, -, k1⟩ | ⟨-, -, rfl⟩ | ⟨-, -, held⟩
   · have hxsend : x.send = c.send := (textFrame_state hxT).2
     have hxka : x.keep_alive_at = c.keep_alive_at := by rw [hxT]
     have hxut : x.user_timeout_at = c.user_timeout_at := by rw [hxT]
     have hxid : x.idle = c.idle := by rw [hxT]
+    have hxtw : x.tw_at_far = c.tw_at_far := by rw [hxT]
     have hxst : x.state = .Established ∨
         (x.state = .FinWait1 ∧ (x.send.fin = .None ∨ x.send.fin = .Queued)) := by
       rw [hxs, hxsend]; exact hstate
-    obtain ⟨r1, -, r3, r4, r5, r6, r7⟩ :=
+    obtain ⟨r1, -, r3, r4, r5, r6, rtw, r7⟩ :=
       arrive_fin_open_keep iR iM eR eM hxst hfresh (by omega) hx
     have hxst3 : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2 := by
       rcases hxst with h | ⟨h, -⟩
@@ -1629,18 +1634,19 @@ theorem fin_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       · exact Or.inr (Or.inl h)
     refine ⟨tailFrame_trans (textFrame_tail hxT)
         (arrive_fin_tailFrame iR iM eR eM hxst3 (by omega) hx), r1.trans k1.retransmit, r3.trans k1.time_wait, r4.trans k1.persist,
-      by rw [r5]; exact k1.close, r6.trans hxid, ?_⟩
-    rcases r7 with ⟨-, ht, hka, hut⟩ | ⟨hon, hka, hut, hidl, hw⟩
-    · refine Or.inl ⟨by rw [ht]; exact k1.idle, hka.trans hxka, hut.trans hxut, ?_⟩
+      by rw [r5]; exact k1.close, r6.trans hxid, rtw.trans hxtw, ?_⟩
+    rcases r7 with ⟨hoff, ht, hka, hut⟩ | ⟨hon, hka, hut, hidl, hw⟩
+    · refine Or.inl ⟨Or.inr (hxid.symm.trans hoff), by rw [ht]; exact k1.idle, hka.trans hxka,
+        hut.trans hxut, ?_⟩
       rw [ht]
       exact k1.wake
     · exact Or.inr ⟨hxid.symm.trans hon, hka, hut, hidl, hw⟩
   · exact ⟨tailFrame_ack (textFrame_tail heq0) true, k0.retransmit, k0.time_wait, k0.persist,
-      k0.close, k0id, Or.inl ⟨k0.idle, k0ka, k0ut, k0.wake⟩⟩
-  · obtain ⟨ht, hr, hka, hut, -, hid, -, hfr⟩ := finHeldBoard_frame iR iM eR eM lwE held
+      k0.close, k0id, k0tw, Or.inl ⟨Or.inl k0st, k0.idle, k0ka, k0ut, k0.wake⟩⟩
+  · obtain ⟨ht, hr, hka, hut, hst, hid, -, htw, hfr⟩ := finHeldBoard_frame iR iM eR eM lwE held
     refine ⟨tailFrame_trans (textFrame_tail heq0) hfr, by rw [ht]; exact k0.retransmit, by rw [ht]; exact k0.time_wait,
-      by rw [ht]; exact k0.persist, by rw [hr]; exact k0.close, hid.trans k0id,
-      Or.inl ⟨by rw [ht]; exact k0.idle, hka.trans k0ka, hut.trans k0ut, ?_⟩⟩
+      by rw [ht]; exact k0.persist, by rw [hr]; exact k0.close, hid.trans k0id, htw.trans k0tw,
+      Or.inl ⟨Or.inl (hst.trans k0st), by rw [ht]; exact k0.idle, hka.trans k0ka, hut.trans k0ut, ?_⟩⟩
     rw [ht]
     exact k0.wake
 
