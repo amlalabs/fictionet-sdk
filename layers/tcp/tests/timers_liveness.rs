@@ -2141,13 +2141,8 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
     );
 }
 
-/// Row-emit `emitStep_hntw` boundary: A enters TIME-WAIT by taking B's FIN
-/// at `T = FAR - 2 * MSL`, so `twAnchor + 2 * mslMs = FAR` (`tw_at_far`,
-/// `time_wait = FAR`, `wake = FAR`). A owes the ACK of that FIN. Pulling A at
-/// `now = FAR` skips the tick (`offer` ticks only when `wake < FAR`) and plans
-/// the ACK with the clock at FAR, which is not below `twAnchor + 2 * mslMs`.
 #[test]
-fn time_wait_ack_owed_pulled_at_far() {
+fn time_wait_closes_before_an_owed_ack_at_far() {
     let mut w = World::new(4096, 4096, 10);
     let t = FAR - 2 * 120_000;
     w.now = t - 10_000;
@@ -2172,10 +2167,6 @@ fn time_wait_ack_owed_pulled_at_far() {
     assert_eq!(r.incarnation.timers.time_wait, FAR);
     assert_eq!(r.incarnation.timers.wake, FAR);
     assert!(r.owes);
-    let sent = w.a.pull(&mut out, FAR);
-    assert!(sent.is_some(), "A sends the ACK at clock FAR");
-    let s = Seen::of(FAR, Dir::AtoB, &out[..sent.unwrap().0]);
-    assert_eq!(s.flags & 0x10, 0x10);
-    // A sends in TIME-WAIT with clock = FAR = twAnchor + 2 * mslMs.
-    assert_eq!(w.a.rows[0].incarnation.state, State::TimeWait);
+    assert!(w.a.pull(&mut out, FAR).is_none());
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
 }

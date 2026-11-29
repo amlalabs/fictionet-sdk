@@ -4232,6 +4232,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       row.timers.retransmit.val ≤ row'.timers.retransmit.val)
     (hnew_octets : newOctets inc.agreed inc.proto tx.seg =
       pl.seq.val + pl.text.val - max row.send.max.val pl.seq.val)
+    (newTextSynSent : 0 < newOctets inc.agreed inc.proto tx.seg →
+      row.send.iss.val < row.send.max.val)
     (hde_mono : (TcpLayerTier1.eceDataEnd row.send).val ≤
       (TcpLayerTier1.eceDataEnd row'.send).val)
     (hdata_end : newOctets inc.agreed inc.proto tx.seg = 0 ∨
@@ -4268,7 +4270,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
               (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
           ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val →
             sentNew inc2.agreed (entries inc2.log) ≤ off)) ∧
-      row'.ecn.reduced_until.val ≤ row'.send.max.val := by
+      row'.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row'.send := by
   intro inc2 _
   have hent2 : entries inc2.log = entries inc.log ++ [.sent tx more] := by
     rw [appendOwn_entries]; rfl
@@ -4398,10 +4400,14 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       have hno_new : newOctets inc.agreed inc.proto tx.seg = 0 := by
         rcases hdata_end with h0 | hle
         · exact h0
-        · rw [hnew_octets]
+        · by_contra nonzero
+          have sent := newTextSynSent (Nat.pos_of_ne_zero nonzero)
+          have marker : row.ecn.reduced_until.val ≤ row.send.max.val := by
+            simpa only [TcpLayerTier1.ecnReductionCeiling_eq_max sent] using hru_le0
           have hmax_le : row.send.max.val ≤ max row.send.max.val pl.seq.val := Nat.le_max_left _ _
-          exact Nat.sub_eq_zero_of_le
-            (Nat.le_trans hle (Nat.le_trans hle_m (Nat.le_trans hru_le0 hmax_le)))
+          apply nonzero
+          rw [hnew_octets]
+          exact Nat.sub_eq_zero_of_le (hle.trans (hle_m.trans (marker.trans hmax_le)))
       have := h_m (Nat.le_trans hde_mono hle_m)
       omega
   have h7 : (row.send.una.val < row.ecn.reduced_until.val ∨
@@ -4422,7 +4428,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         have hpos : 0 < row.ecn.reduced_until.val - row.send.una.val := by omega
         omega
     · exact Or.inr (h_m hle_m)
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, h10, Nat.le_trans hru_le0 hmax_mono⟩
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, h10,
+    hru_le0.trans (TcpLayerTier1.ecnReductionCeiling_mono hcore.send_iss_eq.symm hmax_mono)⟩
   · intro hntw'
     dsimp only
     intro i x m hget hact hece hmm hrtw c hcong hcwnd hno_exp

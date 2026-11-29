@@ -713,6 +713,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               rw [toHostLog_append]; rfl
             obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
               dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
+                rfl
                 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
                 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
@@ -1038,7 +1039,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
                 hr_state hr_ends hr_agreed
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_timers
-                hr_una hr_max (by rw [hrow'_eq])
+                hr_una hr_max (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reports
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])

@@ -2738,6 +2738,67 @@ theorem arrive_ack_with_karn_kept
 
 #print axioms arrive_ack_with_karn_kept
 
+/-- **The Karn marker an ACK of our SYN does not cover stays** (RFC 6298 section 3): the
+same as `arrive_ack_with_karn_kept` when SND.UNA = ISS, where `arrive_ack_with` first runs
+`ack_of_syn`, which writes only the send window and the cold mask, and then `accept_ack`
+(`TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec`). -/
+theorem arrive_ack_with_karn_kept_syn
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack pos : U64)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (result : conn.Conn B E)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (synEdge : c.send.una = c.send.iss)
+    (advancing : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hpos : seq.lift_seq c.recv.next seg.seq = ok pos)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, result)) :
+    AckKarnKept c result ack := by
+  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
+  have inside : ((ack < low) || (ack > c.send.max)) = false := by
+    have below : ¬ ack < low := by
+      change ¬ ack.val < low.val
+      omega
+    have above : ¬ ack > c.send.max := by
+      change ¬ c.send.max.val < ack.val
+      omega
+    simp [below, above]
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
+  obtain ⟨_, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+  obtain ⟨wnd, hwnd, -⟩ :=
+    TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+  obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨synEdge, advancing⟩ wnd pos hpos hwnd
+  obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
+    accept_ack_sync_detail_spec iR iM eR eM lwB lwE
+      { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with
+        window := wnd, wl1 := pos, wl2 := ack,
+        max_window := if wnd > c.incarnation.send.max_window then wnd
+          else c.incarnation.send.max_window } }
+      seg sack sack_len ack ⟨Nat.le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hack_le⟩
+      hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
+      huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+  have selected := run.symm.trans (hrun.trans accepted)
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  exact kept advancing
+
+#print axioms arrive_ack_with_karn_kept_syn
+
+
 
 theorem accept_ack_sync_retransmit_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)

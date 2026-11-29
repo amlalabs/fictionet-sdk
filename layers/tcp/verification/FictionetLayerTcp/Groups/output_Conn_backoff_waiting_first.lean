@@ -65,22 +65,31 @@ def output.Conn.backoff_waiting_first
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) (syn : Bool) :
   Result (conn.Conn B E)
   := do
-  let es ←
-    if self.incarnation.send.max != self.incarnation.send.iss
+  let i ←
+    if syn
     then
-      ok
-        { self.incarnation.ecn with reduced_until := self.incarnation.send.max
-        }
-    else ok self.incarnation.ecn
+      if self.incarnation.send.max = self.incarnation.send.iss
+      then ok (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
+      else ok self.incarnation.send.max
+    else ok self.incarnation.send.max
   let t ←
     fictionet_core.rtt.Tcp.expire self.incarnation.rtt_config
       self.incarnation.rtt syn
-  let i ←
+  let i1 ←
     conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-      { self with incarnation := { self.incarnation with rtt := t, ecn := es }
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                rtt := t,
+                ecn := { self.incarnation.ecn with reduced_until := i }
+            }
       }
-  let i1 ← lift (core.num.U64.saturating_add now i)
+  let i2 ← lift (core.num.U64.saturating_add now i1)
   let b ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -92,9 +101,9 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
-                timers := { self.incarnation.timers with retransmit := i1 },
+                timers := { self.incarnation.timers with retransmit := i2 },
                 rtt := t,
-                ecn := es
+                ecn := { self.incarnation.ecn with reduced_until := i }
             }
       }
   if b
@@ -109,9 +118,9 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
-                timers := { self.incarnation.timers with retransmit := i1 },
+                timers := { self.incarnation.timers with retransmit := i2 },
                 rtt := t,
-                ecn := es
+                ecn := { self.incarnation.ecn with reduced_until := i }
             }
       }
   else
@@ -123,9 +132,9 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
-                timers := { self.incarnation.timers with retransmit := i1 },
+                timers := { self.incarnation.timers with retransmit := i2 },
                 rtt := t,
-                ecn := es
+                ecn := { self.incarnation.ecn with reduced_until := i }
             }
       }
 
