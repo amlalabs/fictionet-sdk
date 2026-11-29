@@ -3833,7 +3833,7 @@ theorem arrive_text_inorder_keeps_pending_fin
       Bool.true_and, readWindow, openWindow, takeRun, noReset]
   rw [run] at executed
   obtain rfl := TcpLayerArrive.ok_inj executed
-  have stillOpen : taken.state = .Established :=
+  have stillOpen : final.state = .Established :=
     staysOpen.elim id (fun capped => (stops capped).trans state)
   obtain ⟨heldFin, cold, urgent, reports, host, timers, backing⟩ :=
     pending fresh (stillOpen.trans state.symm)
@@ -4863,9 +4863,9 @@ theorem arrive_text_open_frame
         · simp only [Result.ok.injEq, Prod.mk.injEq] at owedRun
           rw [← owedRun.1]
           exact h
-        · try simp only [bind_ok, arrive_has_spec] at owedRun
-          split at owedRun <;> simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq] at owedRun <;>
-            rw [← owedRun.1] <;> first | rfl | exact h
+        · split at owedRun <;> simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq] at owedRun <;>
+            rw [← owedRun.1]
+          exact h
       exact openTextStep_of_keep (inputKeep.trans
         ⟨rfl, rfl, rfl, rfl, owedMono, inputKeep.sound, by rw [inputEdge]; exact inputKeep.next⟩)
   have bodyEdge : body.recv.edge = c.recv.edge := (tailFrame_facts bodyStep.frame).1
