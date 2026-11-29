@@ -672,7 +672,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     hsnd (by rw [hs0] at hst_sync; exact hst_sync) hrecv'
     hts'
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
-    (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, TcpLayerTopCloseArrivePeerFinResidual.quietReaction_single _ _ _ _⟩))
+    (fun _ _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, TcpLayerTopCloseArrivePeerFinResidual.quietReaction_single _ _ _ _⟩))
     (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
