@@ -84,7 +84,7 @@ theorem arrive_open_with_synReceived_run {B E : Type}
             ok (reply, next)
           | .Settled => ok (reply, row)
           | .Arrived => ok (reply, row)) ∧
-      (ce' = true → ce = true) := by
+      (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
   unfold arrive.Conn.arrive_open_with
   have absent : arrive.Conn.time_wait_syn_freshness bR bM eR eM c sg = ok none := by
     simp [arrive.Conn.time_wait_syn_freshness, hsr]
@@ -123,11 +123,12 @@ theorem arrive_open_with_synReceived_run {B E : Type}
     split
   all_goals
     first
-    | exact ⟨decoded.options.sack, decoded.options.sack_len, ce, repack _, id⟩
+    | exact ⟨decoded.options.sack, decoded.options.sack_len, ce, repack _, id, fun _ => rfl⟩
     | (simp only [arrive_open_synReceived_spec bR bM eR eM c sg bytes hsr,
          arrive.Conn.arrive_open_general]
+       -- Not taken: the selection test failed, so with ECN on the segment carried no CE mark.
        exact ⟨Array.repeat 4#usize { left := 0#u32, right := 0#u32 }, 0#u8, false,
-         repack _, fun h => nomatch h⟩)
+         repack _, (fun h => nomatch h), fun hOn => by clear repack hag; cases ce <;> simp_all⟩)
 
 /-- Outside an awaited crossing the receive result already is the final row. -/
 theorem arrive_open_with_synReceived_spec {B E : Type}
@@ -140,7 +141,7 @@ theorem arrive_open_with_synReceived_spec {B E : Type}
     ∃ (sack : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce' : Bool),
       arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ends ce now =
         arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes sack sackLen ce' ∧
-      (ce' = true → ce = true) := by
+      (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
   obtain ⟨sack, len, mark, run, readMark⟩ :=
     arrive_open_with_synReceived_run bR bM eR eM c decoded sg bytes ends ce now hsr
   refine ⟨sack, len, mark, ?_, readMark⟩

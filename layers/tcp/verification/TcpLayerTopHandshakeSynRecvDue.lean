@@ -4256,7 +4256,7 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
         obtain ⟨reply', c'', hopen'⟩ :=
           TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
             { current with now := eff' } decoded sg' bytes ends' ce eff' hsr1 timedSlot' F.text_fit F.text_limit
-        obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
+        obtain ⟨sack, sackLen, ce', hgen_eq, hce', -⟩ :=
           TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
