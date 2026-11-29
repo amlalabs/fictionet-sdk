@@ -238,7 +238,9 @@ theorem go_ack_sender_log
     c2.send.iss = c.send.iss ∧ c2.send.max = c.send.max ∧
     c2.last_send = c.last_send ∧
     ∃ ack : U64,
+      seq.lift_seq c.send.una sg.ack = ok ack ∧
       c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+      c.send.una.val - c.send.max_window.val ≤ ack.val ∧
       ack.val ≤ c.send.max.val ∧
       acksNew inc.agreed inc.proto x = decide (c.send.una.val < ack.val) ∧
       (x.seg.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una) ∧
@@ -308,10 +310,42 @@ theorem go_ack_sender_log
   rw [ackRun] at run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
   exact ⟨logUna.trans finalUna.symm, by rw [logIss]; rfl,
-    logNext, iss, max, lastSend, ack, una, inRange.2, logAdvances, wireSame, stall, row,
+    logNext, iss, max, lastSend, ack, lifted, una, inRange.1, inRange.2, logAdvances, wireSame, stall, row,
     congestion, stage⟩
 
 #print axioms go_ack_sender_log
+
+/-- The processed ACK establishes the log when our SYN was already
+acknowledged or the ACK advances SND.UNA. -/
+theorem established_after_processed_ack
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (four : HasFourTuple c.state) (synSent : c.send.iss.val < c.send.max.val)
+    (notSyn : x.seg.header.flags.syn = false) (ackFlag : x.seg.header.flags.ack = true)
+    (processed : x.d.action = .process) :
+    established inc.agreed (inc.proto ++ [.received x]) =
+      (established inc.agreed inc.proto || acksNew inc.agreed inc.proto x) := by
+  obtain ⟨iss, una, _, syn, _⟩ := hm.snd_sync four synSent
+  have hasIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [iss]; rfl
+  have advances := TcpLayerTopCloseArriveOpenFinRfc.acksNew_iff_process_ack _ _ _
+    processed ackFlag hasIss
+  unfold established
+  rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed _ _ notSyn).1,
+    env.peer_syn, TcpLayerTopCloseArriveOpenFinRfc.sndState_snoc_received_process_ack _ _ _
+      processed ackFlag hasIss]
+  dsimp only
+  simp only [Bool.true_and, ← advances]
+  by_cases acked : c.send.iss.val < c.send.una.val
+  · simp [syn, acked]
+  · have equal : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
+      have := env.iss_le_una
+      omega)
+    simp only [iss, una, equal, beq_self_eq_true, Bool.true_and]
+
+#print axioms established_after_processed_ack
 
 /-- The log's zero-window test for a processed same or old ACK agrees
 with the send windows the native row had and has after the ACK. -/
@@ -323,7 +357,8 @@ theorem zeroWindowRegime_nonadvancing_go
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (synSent : c.send.iss.val < c.send.max.val)
-    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (shift : c.send.iss.val < c.send.una.val →
+      sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (segment : SegRel sg x.seg)
     (notSyn : x.seg.header.flags.syn = false) (ackFlag : x.seg.header.flags.ack = true)
     (processed : x.d.action = .process) (notNew : acksNew inc.agreed inc.proto x = false)
@@ -364,7 +399,7 @@ theorem zeroWindowRegime_nonadvancing_go
   by_cases acked : c.send.iss.val < c.send.una.val
   · have known : (sndState inc.agreed inc.proto).synAcked = true := by
       rw [logSyn]; exact decide_eq_true acked
-    obtain ⟨_, _, _, _, _, sync⟩ := go_snd_sync_open (m := m) lwB lwE env hm acked shift
+    obtain ⟨_, _, _, _, _, sync⟩ := go_snd_sync_open (m := m) lwB lwE env hm acked (shift acked)
       (arv := x.arrival) segment notSyn ackFlag rfl processed run rfl
     have proto : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
       rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]
@@ -395,7 +430,8 @@ theorem ackStall_matches_log
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (synSent : c.send.iss.val < c.send.max.val)
-    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (shift : c.send.iss.val < c.send.una.val →
+      sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (segment : SegRel sg x.seg) (notSyn : x.seg.header.flags.syn = false)
     (ackFlag : x.seg.header.flags.ack = true) (processed : x.d.action = .process)
     (time : x.t = c.now.val) (m : RecvMore)
