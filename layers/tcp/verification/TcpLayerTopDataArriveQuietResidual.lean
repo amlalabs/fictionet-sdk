@@ -1462,7 +1462,7 @@ theorem adv_open_cubic_call
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
       (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait env.next_lim
       env.send_shift hgo hlift hadv hack_le hnf hece_on.1 hece_on.2 hncut hquiet
-    rw [hc2] <;> rfl
+    exact congrArg congestion.Congestion.cwnd hc2
   · have hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
       cases h1 : c.agreed.ecn
       · exact Or.inl rfl
