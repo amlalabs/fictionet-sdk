@@ -722,3 +722,54 @@ fn fast_recovery_keeps_snd_una_at_or_below_recover() {
         }
     }
 }
+
+/// Witness for the QUESTION on `same_ack_marker_quiet_new`
+/// (TcpLayerTopDataGeneralGoSameAckFields): in SACK loss recovery a
+/// duplicate ACK with ECN-Echo inside the reduced window (SND.UNA <
+/// `reduced_until`, so `handle_ece` returns at its guard) still lowers cwnd:
+/// `sack_recovery` holds cwnd to ssthresh plus the flight not in the pipe
+/// (`congestion::sack_window`, RFC 6675 section 5), and a lost segment
+/// retransmitted after the previous ACK raised the pipe. The endpoint log's
+/// `lastReductionOffset` counts that record as a new reduction (it answers a
+/// processed ECN-Echo, `congestionSignal`, and is no `isRecoveryDeflation`,
+/// which needs an ACK of new data).
+#[test]
+fn ece_duplicate_ack_in_sack_recovery_lowers_cwnd() {
+    let mut l = Link::open(Algorithm::Reno, true);
+    let mss = l.mss();
+    l.grow(16);
+    let w = l.a.rows[0].incarnation.congestion.cwnd / mss;
+    l.write(w);
+    l.drain();
+    let una = l.una();
+    let max = l.a.rows[0].incarnation.send.max;
+    let segs = (max - una) / mss;
+    let top = una + (3 * segs / 4) * mss;
+    l.ack(una, &[(top, max)], false);
+    assert_eq!(l.a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    // cwnd grows to the scoreboard's bound and stays there.
+    for _ in 0..60 {
+        l.drain();
+        l.ack(una, &[(top, max)], false);
+    }
+    // A retransmitted segment is SACKed: one segment of room, one more lost
+    // segment goes out, and the next duplicate ACK, with ECN-Echo, lowers
+    // cwnd.
+    l.drain();
+    l.ack(una, &[(una + mss, una + 2 * mss), (top, max)], false);
+    assert_eq!(l.drain(), 1);
+    let before = l.a.rows[0].incarnation.congestion.cwnd;
+    l.ack(una, &[(una + mss, una + 2 * mss), (top, max)], true);
+    let row = &l.a.rows[0].incarnation;
+    assert_eq!(row.congestion.recovery, Recovery::Fast);
+    assert_eq!(row.send.una, una);
+    assert!(
+        row.send.una < row.ecn.reduced_until,
+        "inside the reduced window"
+    );
+    assert!(
+        row.congestion.cwnd < before,
+        "cwnd {} not below {before}",
+        row.congestion.cwnd
+    );
+}
