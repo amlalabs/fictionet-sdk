@@ -1042,6 +1042,7 @@ def CloseGoInputs : Prop :=
     (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
     (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
     (ce = true → arv.ce = true) →
+    (arv.ce = true → c.agreed.ecn = .On → ce = true) →
     network inc.pair = some net →
     m.localAddress = inc.pair.localSocket.address →
     arv.segment.header.dstPort = inc.pair.localSocket.port →
@@ -1108,8 +1109,8 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
-    hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart hlen
-    hkey hturn hrepo hadvo hdm hda hcnt hother hat
+    hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
+    hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   have hRows := hRowsP.rows
   have hoff : TcpLayerTopRowReads.ShiftOff c :=
     (hRowsP.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off
@@ -1122,8 +1123,8 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   obtain ⟨optRtt, optCong, emitCwndRed, rs, hrs, hstep, hreact, hok⟩ :=
     inputs hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
-      hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
-      hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat ack tv hlift htv
+      hnc hce hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
+      hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat ack tv hlift htv
   -- The decision's RTT sample is the run's; its timestamp witness is `open_rtt_inputs`
   -- (RFC 7323 section 4.1: the echoed timestamp, at an ACK of new data).
   have hseg : SegRel sg arv.segment :=
