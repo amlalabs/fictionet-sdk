@@ -3626,7 +3626,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
        -- the LISTEN log holds only calls (`ListenEntryOk`), then the SYN: no reduction
        rw [hlog']
        refine TcpLayerTopRowReads.lastReductionOffset_append_noRed _ _ _ ?_
-         (by simp [TcpLayerTopRowReads.NoRedEntry])
+         (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
        have h0 := TcpLayerTopRowReads.lastReductionOffset_append_noRed inc'.agreed [] (entries inc.log)
          rfl (fun e he => by
            have hok := hent_ok e he
@@ -4023,7 +4023,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.synAckAck_of_state (by
       change ¬ TcpLayerTopRowReads.SynUnackedState row.state
       rw [hss]; rintro (e | e | e) <;> cases e))
-    (fun o => TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry]))
+    (fun o => TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)))
     (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by
       change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion))
     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)

@@ -2450,7 +2450,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         seat_reads := TcpLayerTopRowReads.seatReads_of_append reads0.seat_reads hpres.state
           (by rw [hpres.send]) (by rw [hpres.send]) hstep.ecn_red (by rw [hpres.isn])
           hkept.first_handoff hstep.ecn_th hagreed _ hlog
-          (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry])
+          (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same reads0.syn_recv_fresh
           hpres.state (by rw [hpres.congestion]) (by rw [hpres.agreed]) (by rw [hpres.congestion])
           (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.recv_cold])

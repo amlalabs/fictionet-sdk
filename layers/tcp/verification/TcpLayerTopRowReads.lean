@@ -756,6 +756,16 @@ def NoRedEntry {M : Type} : Entry M → Prop
   | .congestion _ _ => False
   | _ => True
 
+theorem noRed_nil {M : Type} : ∀ x ∈ ([] : List (Entry M)), NoRedEntry x :=
+  fun _ h => absurd h (List.not_mem_nil)
+
+theorem noRed_cons {M : Type} {e : Entry M} {es : List (Entry M)} (h : NoRedEntry e)
+    (t : ∀ x ∈ es, NoRedEntry x) : ∀ x ∈ e :: es, NoRedEntry x := by
+  intro x hx
+  rcases List.mem_cons.1 hx with rfl | hx
+  · exact h
+  · exact t x hx
+
 /-- Appending entries that record no reduction keeps a log with no reduction. -/
 theorem lastReductionOffset_append_noRed {M : Type} (a : Agreed) (tr : List (Entry M)) :
     ∀ (es : List (Entry M)), lastReductionOffset a tr = none → (∀ e ∈ es, NoRedEntry e) →

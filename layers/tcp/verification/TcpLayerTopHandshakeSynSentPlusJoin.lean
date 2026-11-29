@@ -3260,7 +3260,7 @@ private theorem crossing_row_reads_unsent {B E : Type}
       (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = none
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
     refine TcpLayerTopRowReads.lastReductionOffset_append_noRed _ _ _ ?_
-      (by simp [TcpLayerTopRowReads.NoRedEntry])
+      (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
     rw [TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA a inc.agreed (tr := entries inc.log) noProc]
     exact s4
 
