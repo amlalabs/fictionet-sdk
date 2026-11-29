@@ -7090,9 +7090,7 @@ structure EmitTouchedResidual {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l' : List (CallsEv Msg)) (nm : Nat) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
-  syn_sent_syns : Fld.holds lwB lwE l' nm row' inc2 .syn_sent_syns
   our_syns_ws : Fld.holds lwB lwE l' nm row' inc2 .our_syns_ws
-  agreed_sack_sync : Fld.holds lwB lwE l' nm row' inc2 .agreed_sack_sync
   state_sync : Fld.holds lwB lwE l' nm row' inc2 .state_sync
   snd_sync : Fld.holds lwB lwE l' nm row' inc2 .snd_sync
   sent_before : Fld.holds lwB lwE l' nm row' inc2 .sent_before
@@ -7103,6 +7101,49 @@ structure EmitTouchedResidual {Bf Rn : Type}
   retrans_sync : Fld.holds lwB lwE l' nm row' inc2 .retrans_sync
   retrans_timer_ge_lastSend : Fld.holds lwB lwE l' nm row' inc2 .retrans_timer_ge_lastSend
   karn_sync : Fld.holds lwB lwE l' nm row' inc2 .karn_sync
+
+/-- `agreed_sack_sync` after `Layer.emit`: the send keeps the agreement and the state class
+(SYN-RECEIVED, ESTABLISHED and CLOSE-WAIT may move on to FIN-WAIT-1 or LAST-ACK), adds no
+peer SYN (`peerSyn_snoc_sent`), and a SYN it adds carries SACK-permitted when SACK is on
+(`hsyn_sack`, from `write_wire_facts`). -/
+theorem agreed_sack_after_emit {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {tx : Tx} {more : SendMore}
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hcore : SentCorePreserved row row')
+    (hsyn_sack : tx.seg.isSyn = true → row.agreed.sack = conn.Sack.On →
+      tx.seg.hasSackPermitted = true) :
+    Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .agreed_sack_sync := by
+  dsimp only [Fld.holds]
+  intro hft' hss' htw'
+  have hft1 : HasFourTuple row'.incarnation.state := hft'
+  have hss1 : row'.incarnation.state ≠ .SynSent := hss'
+  have htw1 : row'.incarnation.state ≠ .TimeWait := htw'
+  have hold : HasFourTuple row.incarnation.state ∧ row.incarnation.state ≠ .SynSent ∧
+      row.incarnation.state ≠ .TimeWait := by
+    rcases hcore.state_step with e | ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
+    · rw [← e]; exact ⟨hft1, hss1, htw1⟩
+    all_goals
+      rw [e]; exact ⟨trivial, fun h => by cases h, fun h => by cases h⟩
+  obtain ⟨hiff, himp⟩ := hrm0.agreed_sack_sync hold.1 hold.2.1 hold.2.2
+  have hag : row'.agreed.sack = row.agreed.sack := by
+    show row'.incarnation.agreed.sack = row.incarnation.agreed.sack
+    rw [hcore.agreed_eq]
+  have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
+    rw [appendOwn_proto]; rfl
+  rw [hproto2, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
+    TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hag]
+  refine ⟨hiff, fun hon hne => ?_⟩
+  rw [List.any_append]
+  by_cases h0 : ourSyns inc.proto = []
+  · rw [h0] at hne ⊢
+    cases hs : tx.seg.isSyn
+    · simp [hs] at hne
+    · simp [hs, hsyn_sack hs hon]
+  · simp [himp hon h0]
 
 /-- Bit 4 of a flag byte is the `ACK` mask: a set bit 4 makes `flags &&& ACK` nonzero. -/
 private theorem and_ack_ne_zero_of_bit4 {f : U8} (h : f.val.testBit 4 = true) :
@@ -7287,6 +7328,11 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     (hecn : Fld.holds (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync)
+    (hsyn_sack : tx.seg.isSyn = true → row.agreed.sack = conn.Sack.On →
+      tx.seg.hasSackPermitted = true)
+    (hsss : Fld.holds (bufLaw laws) (runsLaw laws)
+      (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .syn_sent_syns)
     (htr_res : EmitTouchedResidual (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
@@ -7394,13 +7440,13 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   intro f htf
   cases f
   -- Irreducible residual fields:
-  case syn_sent_syns => exact htr_res.syn_sent_syns
+  case syn_sent_syns => exact hsss
   case our_syns_ws => exact htr_res.our_syns_ws
   case crossing_offers =>
     dsimp only [Fld.holds]
     exact TcpLayerTopTimersRowEmitActive.crossing_offers_after_emit hft hrm0 hcore
       (emit_crossingSyns_of_snoc hrm0 hff hack_iff)
-  case agreed_sack_sync => exact htr_res.agreed_sack_sync
+  case agreed_sack_sync => exact agreed_sack_after_emit hrm0 hcore hsyn_sack
   case repair_sack_sync =>
     intro _
     dsimp only [conn.Conn.congestion, conn.Conn.agreed]
@@ -9496,6 +9542,52 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
       hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hno_rst rfl htr0
       hmin.hsend hend_span hbuf_lt hmin.closing_no_queued hfin_cursor
+  have hsyn_sack : seg.isSyn = true → row.agreed.sack = conn.Sack.On →
+      seg.hasSackPermitted = true := by
+    intro hsyn_t hon
+    have hbit1 : s'.built.plan.flags.val.testBit 1 = true := by
+      unfold Segment.isSyn at hsyn_t
+      rwa [hsyn] at hsyn_t
+    have hor : s'.built.plan.flags = arrive.SYN ∨ s'.built.plan.flags = arrive.SYN ||| arrive.ACK := by
+      rw [hff.syn_flags hbit1]
+      cases row.incarnation.state <;> simp
+    have hbits : s'.built.plan.flags.val.testBit 5 = false ∧
+        s'.built.plan.flags.val.testBit 6 = false ∧ s'.built.plan.flags.val.testBit 7 = false := by
+      rcases hor with e | e <;> rw [e]
+      · unfold arrive.SYN; decide
+      · rw [UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+    obtain ⟨_, _, hsp, _⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built
+      hd.len out out' seg ready hspan hbits.1 hbits.2.1 hbits.2.2 hwr hencs
+    have hon' : row.incarnation.agreed.sack = conn.Sack.On := hon
+    rw [hsp, hbit1, hon']
+    simp
+  have hsss : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_sent_syns := by
+    dsimp only [Fld.holds]
+    intro hss'
+    have hss0 : row.state = .SynSent := by
+      have h : row'.incarnation.state = .SynSent := hss'
+      rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+      · exact e.symm.trans h
+      · rw [e] at h; cases h
+      · rw [e] at h; cases h
+      · rw [e] at h; cases h
+    have hfl : s'.built.plan.flags = arrive.SYN := by
+      rw [hff.syn_flags (hff.synSent_only hss0).2.2]
+      have h0 : row.incarnation.state = .SynSent := hss0
+      simp only [h0]
+    have hb4 : s'.built.plan.flags.val.testBit 4 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hoff : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row := by
+      unfold TcpLayerUser.connSynTimestampOffer
+      simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, hcore.send_cold_active_ts_offer_eq,
+        hcore.settings_eq]
+    have hempty : row.state = .SynSent → row.recv_buffer.len.val = 0 := fun hss => by
+      rw [((hRows.pre_sync_clean at_ row hslot).2.2 hss).2.1]; rfl
+    exact TcpLayerTopTimersRowEmitActive.syn_sent_syns_after_emit (tx := tx) (more := more)
+      hrm0 hcore ready hspan hbuf hwf0.1 hempty (fun hss => (hreads.syn_sent hss).stamps_off)
+      (fun _ => hb4) hsyn hack_bit hb5 hb6 hb7 hwr hencs hoff hss'
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 :=
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
       hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hack_iff hack hmin.win_le
@@ -9504,7 +9596,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrec
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
-        hack_iff) hecn hmin.touched_res
+        hack_iff) hecn hsyn_sack hsss hmin.touched_res
   exact
     { no_rst_bit := hff.no_rst
       valid_sent := hvalid_sent
