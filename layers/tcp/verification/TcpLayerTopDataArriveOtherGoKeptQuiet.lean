@@ -324,12 +324,16 @@ theorem peerFin_est_kept_quiet_procRowOk
   have hst_sync := TcpLayerTopDataArriveOtherGoKeptFin.kept_join_state_sync (m := m) (tv := tv)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce
     hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk
+  have hesE : ∀ e ∈ es, ReactEntry e := burstEs_react (fun e he =>
+    ⟨TcpLayerTopDataGeneralGoSameAckReact.quietReact_reaction
+        (TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet c c' c.now.val false e he),
+      TcpLayerTopDataGeneralGoSameAckFields.quietReaction_time c c' c.now.val false e he⟩)
   obtain ⟨hrq, hrecv'⟩ := TcpLayerTopDataArriveOtherGoKeptFin.kept_join_recv (m := m) (tv := tv)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce
-    hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk
+    hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv none es rest hesE htext hclk
   have hts' := TcpLayerTopDataArriveOtherGoKeptFin.kept_join_ts_sync (m := m) (tv := tv)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce
-    hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk
+    hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv none es rest hesE htext hclk
   have hring' := TcpLayerTopDataArriveOtherGoKeptFin.kept_join_ring (m := m) (tv := tv)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce
     hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk
@@ -621,7 +625,7 @@ theorem peerFin_est_kept_quiet_procRowOk
   have hmatch' := peerFin_rowMatchesInc (r := r_evs) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hact hgo htk
     ce hce (fun h _ hon => hce_back h hon) none (fun _ h => by cases h)
-    (by rw [hs0] at hrq; exact hrq) (peerFin_crossingAckCompatible_of_not_finWait1 (mem := mem) (laws := laws) hRows hslot hopen
+    hrq (peerFin_crossingAckCompatible_of_not_finWait1 (mem := mem) (laws := laws) hRows hslot hopen
       (by rw [hest]; intro h; cases h) hmatch0 env (hmatch0.crossing_offers hft))
     (fun _ _ uOff hu _ _ => by
       rw [rxUrgentOffset_none_of_no_urg inc.agreed inc.proto _ hurg] at hu; cases hu)
@@ -632,8 +636,8 @@ theorem peerFin_est_kept_quiet_procRowOk
     (fun hcl => by rw [hcw_st] at hcl; cases hcl)
     (fun hui' => by
       exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
-    hsnd (by rw [hs0] at hst_sync; exact hst_sync) (by rw [hs0] at hrecv'; exact hrecv')
-    (by rw [hs0] at hts'; exact hts')
+    hsnd (by rw [hs0] at hst_sync; exact hst_sync) hrecv'
+    hts'
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
