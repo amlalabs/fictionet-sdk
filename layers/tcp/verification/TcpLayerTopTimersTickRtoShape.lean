@@ -226,6 +226,10 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   counted_expiry : after.retrans.retransmissions = rtoExpiryCount row
   handoff_eq : after.retrans.first_handoff = row.retrans.first_handoff
   isn_eq : after.isn = row.isn
+  cubic_probe : after.cc.cubic.epoch_active = true →
+    (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
+    after.cc.cubic = row.cc.cubic ∧
+      (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = true
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -242,7 +246,7 @@ def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
 /-- The parts a retransmission backoff can change, including its idle and
 delayed ACK work. The row clock can advance under `Part.Same`. -/
 def backoffChangedParts : List Part :=
-  [.keepAliveFrom, .ecnState, .retransState, .congestion, .sendColdLoss,
+  [.keepAliveFrom, .ecnState, .retransState, .congestion, .cubic, .sendColdLoss,
     .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck]
 
 /-- The fields `idle_due` keeps beyond `idleKept_fields`. -/
@@ -457,6 +461,31 @@ theorem tick_rto_shape_with_estimate
     unfold CongestionBackoff at values ⊢
     refine ⟨?_, values.2⟩
     simpa only [f10, f19, settings, (idleKept_more hk).2.2.2.1] using values.1
+  have cubicProbe : cb.epoch_active = true →
+      (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
+      cb = row.cc.cubic ∧ zwp = true := by
+    intro active known
+    have oldCc : rowI.cc.cubic = row.cc.cubic := congrArg (·.cubic) (idleKept_more hk).2.2.1
+    cases probe : zwp
+    · have openRun := openWindow (by simpa only [f10, zwp] using probe)
+      cases algorithm : row.settings.algorithm
+      · obtain ⟨_, _, _, _, cc⟩ := openRun.2.2.1
+          (show rowI.settings.algorithm = .Reno by rw [settings, algorithm])
+        rw [cc, oldCc] at active
+        have impossible : row.settings.algorithm = .Cubic := known active
+        rw [algorithm] at impossible
+        cases impossible
+      · obtain ⟨_, _, _, run⟩ := openRun.2.2.2
+          (show rowI.settings.algorithm = .Cubic by rw [settings, algorithm])
+        unfold congestion.cubic_timeout at run
+        obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+        have cc := (Prod.mk.inj (ok_inj run)).2
+        rw [← cc] at active
+        cases active
+    · exact ⟨((zeroWindow (by simpa only [f10, zwp] using probe)).2.2.1).trans oldCc, rfl⟩
   have congestionWf : CongestionWf cg cb := by
     obtain ⟨mss, _, recover, _⟩ := cwndAfter
     refine ⟨by rw [mss]; exact a26.1, ?_, ?_⟩ <;> rw [recover] <;> omega
@@ -612,7 +641,7 @@ theorem tick_rto_shape_with_estimate
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
           closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -653,7 +682,7 @@ theorem tick_rto_shape_with_estimate
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
           idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part

@@ -152,7 +152,7 @@ theorem crossingNeeds_eq :
     crossingNeeds =
       [.no_owed_rst, .syn_recv_passive, .syn_recv_listen_carried, .agreed_scaling_sync,
         .agreed_sack_sync, .repair_sack_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
-        .ts_sync, .cong_sync, .ecn_sync,
+        .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer] := by
@@ -765,7 +765,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -777,6 +777,13 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_our_syns_ws L hm
   · exact f_ts_sync L hm F ha_ts ha_paws hts_now hts_some hts_sync hinv hxt hseq hrst hwin hfresh
   · exact f_cong_sync L hest
+  · intro _ _ active
+    change row.cc.cubic.epoch_active = true at active
+    have old := hm.cubic_sync (by rw [F.state]; trivial)
+      (by rw [F.state]; exact nofun) active
+    have opened := old.1
+    rw [hest] at opened
+    cases opened
   · exact f_ecn_sync L hm F hce hmay hquiet
   · exact f_owed_sync L hm hrn hwin
   · exact f_receive_mss_ok hm

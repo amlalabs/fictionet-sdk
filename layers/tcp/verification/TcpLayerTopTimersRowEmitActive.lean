@@ -5189,10 +5189,10 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         row'.congestion.cwnd = row.congestion.cwnd)
-    -- a FIN-WAIT-1 row whose SYN is unacknowledged sends with its congestion state kept, a
+    -- a FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged sends with its congestion state kept, a
     -- SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by sending no SYN
-    (hfw1_keep : row'.state = .FinWait1 → row'.send.una = row'.send.iss →
-      row.state = .FinWait1 ∧ row.send.una = row.send.iss ∧
+    (hfw1_keep : (row'.state = .FinWait1 ∨ row'.state = .Closing) → row'.send.una = row'.send.iss →
+      (row.state = .FinWait1 ∨ row.state = .Closing) ∧ row.send.una = row.send.iss ∧
         row'.congestion = row.congestion ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         tx.seg.isInitialSyn = false ∧

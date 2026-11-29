@@ -1951,7 +1951,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
             cases hf : x.seg.header.flags.ece with
             | false => exact Or.inr rfl
             | true => exact absurd ⟨he, hf⟩ hece_on
-        obtain ⟨bytes', cg, hcg, hc2, hk2, -⟩ := adv_open_congestion_cc
+        obtain ⟨bytes', cg, hcg, hc2, hk2, -, _⟩ := adv_open_congestion_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1
           (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) env.next_lim
@@ -2090,7 +2090,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
     have h1 := TcpLayerArrive.has_fin sg.flags
     rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
-  obtain ⟨_, _, _, _, _, _, _, _, readRound⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, readRound, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion (runsLaw laws) env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
       (hest.imp id (fun h => Or.inr (Or.inl h))) hgo hlift hle
@@ -2100,7 +2100,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
     rw [htk.send_cold]
     rcases roundRead with same | sackRead
     · exact Or.inl same
-    · rcases readRound.1 hfin_u8 hkept with same | ⟨reset, sack⟩
+    · rcases readRound hfin_u8 hkept with same | ⟨reset, sack⟩
       · exact Or.inl same
       · exact Or.inr ⟨reset, sackRead sack⟩
   have hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧

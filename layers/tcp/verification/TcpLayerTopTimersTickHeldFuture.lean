@@ -271,6 +271,19 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         ⟨some inc.pair, none, .entry release⟩ (toHostLog l) rfl
     rw [carried, awaits]
     exact hrm.syn_recv_listen_carried sr hs hr
+  case cubic_sync =>
+    intro _ _ active
+    have old := hrm.cubic_sync four notTimeWait active
+    have boundEq : cubicCaBounds inc'.agreed (entries inc'.log) =
+        cubicCaBounds inc.agreed (entries inc.log) := by
+      rw [agb, logEq]
+      exact cubicCaBounds_snoc_quiet _ _ release
+        (fun _ _ impossible => by dsimp only [release] at impossible; cases impossible)
+        (fun _ _ impossible => by dsimp only [release] at impossible; cases impossible)
+        (fun _ impossible => by dsimp only [release] at impossible; cases impossible)
+    change established inc'.agreed inc'.proto = true ∧ _
+    rw [protoEq, boundEq, agb]
+    exact old
   case cong_sync =>
     intro _ est'
     have est : established inc.agreed inc.proto = true := by rwa [agb, protoEq] at est'

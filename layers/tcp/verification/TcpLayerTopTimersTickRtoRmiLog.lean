@@ -50,6 +50,33 @@ theorem append_backoff_eq (tr : List (Entry M)) (t : Nat) (cong : Option Congest
     tr ++ rtoBackoffEntries t cong cr na rep = (tr ++ [Entry.timerExpired t]) ++ backoffRest t cong cr na rep := by
   rw [rtoBackoffEntries_eq, List.append_assoc]; rfl
 
+/-- When the expiry does not represent a congestion loss, the timer,
+advice and report entries preserve the CUBIC avoidance bounds. -/
+theorem cubicCaBounds_quiet_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (na rep : Bool)
+    (quiet : ((earliestOutstanding a (proj tr)).isSome && !zeroWindowRegime a (proj tr)) = false) :
+    cubicCaBounds a (tr ++ rtoBackoffEntries t none false na rep) = cubicCaBounds a tr := by
+  rw [append_backoff_eq]
+  have timer : cubicCaBounds a (tr ++ [Entry.timerExpired t]) = cubicCaBounds a tr := by
+    unfold cubicCaBounds
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp [quiet]
+  have negative (xs : List (Entry M)) :
+      cubicCaBounds a (xs ++ [Entry.negativeAdvice t]) = cubicCaBounds a xs :=
+    TcpLayerTopInv.cubicCaBounds_snoc_quiet _ _ _
+      (fun _ _ impossible => by cases impossible)
+      (fun _ _ impossible => by cases impossible)
+      (fun _ impossible => by cases impossible)
+  have reported (xs : List (Entry M)) :
+      cubicCaBounds a (xs ++ [Entry.report t .excessiveRetransmission]) = cubicCaBounds a xs :=
+    TcpLayerTopInv.cubicCaBounds_snoc_quiet _ _ _
+      (fun _ _ impossible => by cases impossible)
+      (fun _ _ impossible => by cases impossible)
+      (fun _ impossible => by cases impossible)
+  cases na <;> cases rep <;>
+    simp only [backoffRest, Bool.false_eq_true, ↓reduceIte, List.nil_append,
+      List.append_nil, ← List.append_assoc, negative, reported, timer]
+
 /-- The kinds of entry after the `.timerExpired` of an RTO backoff. -/
 def RestKind (t : Nat) (e : Entry M) : Prop :=
   (∃ c, e = Entry.congestion t c) ∨ e = Entry.wire (Event.cwndReduced t) ∨

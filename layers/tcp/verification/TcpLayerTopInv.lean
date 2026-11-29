@@ -1498,6 +1498,28 @@ theorem rtoProbeSince_snoc_received_moved (a : Agreed) (tr : List (Entry M)) (x 
 
 end ProbeClock
 
+/-- Entries that carry neither a receive, a congestion update nor a timeout
+leave the CUBIC bounds unchanged. -/
+theorem cubicCaBounds_snoc_quiet {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (noReceive : ∀ x m, e ≠ .received x m) (noCongestion : ∀ t c, e ≠ .congestion t c)
+    (noTimeout : ∀ t, e ≠ .timerExpired t) :
+    cubicCaBounds a (tr ++ [e]) = cubicCaBounds a tr := by
+  unfold cubicCaBounds
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+  cases e <;> first
+    | rfl
+    | exact absurd rfl (noReceive _ _)
+    | exact absurd rfl (noCongestion _ _)
+    | exact absurd rfl (noTimeout _)
+
+/-- A receive that acknowledges no new sequence space keeps the CUBIC bounds. -/
+theorem cubicCaBounds_snoc_no_new_ack {M : Type} (a : Agreed) (tr : List (Entry M))
+    (x : Rx) (m : RecvMore) (noAdvance : acksNew a (proj tr) x = false) :
+    cubicCaBounds a (tr ++ [.received x m]) = cubicCaBounds a tr := by
+  unfold cubicCaBounds
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases current : congestionNow tr <;> simp [current, noAdvance]
+
 /-- The reduction marker covers the log's last reduction (RFC 3168 section
 6.1.2: "the TCP sender's congestion window should be reduced only once in
 response to a series of dropped and/or CE packets from a single window of
@@ -1514,14 +1536,14 @@ def MarkerCovers {M : Type} (G : Prop) (a : Agreed) (tr : List (Entry M)) (de is
 
 /-- CUBIC's congestion-avoidance state against the log (RFC 9438 sections 4.2-4.3).
 While a CUBIC avoidance epoch is active (`epoch_active`, set only by the
-avoidance arm of `congestion::cubic_new_ack`), the connection is synchronized,
-runs CUBIC outside fast recovery, has acknowledged data past its SYN, and its
-Reno-friendly estimate `W_est` is within the log's `cubicCaBounds` W_est bound
-(or the current cwnd), with the carried remainders `est_rem` and `cwnd_cnt`
-below one step (`17 * cwnd`, `cwnd`). The next avoidance ACK then grows cwnd
-within `cubicCaBounds` (`TcpLayerTopCubicSync`). -/
+avoidance arm of `congestion::cubic_new_ack`) and the row is not in TIME-WAIT, the
+connection is synchronized, runs CUBIC outside fast recovery, has acknowledged data
+past its SYN, and its Reno-friendly estimate `W_est` is within the log's
+`cubicCaBounds` W_est bound (or the current cwnd), with the carried remainders
+`est_rem` and `cwnd_cnt` below one step (`17 * cwnd`, `cwnd`). The next avoidance
+ACK then grows cwnd within `cubicCaBounds` (`TcpLayerTopCubicSync`). -/
 def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.cc.cubic.epoch_active = true →
+  HasFourTuple row.state → row.state ≠ .TimeWait → row.cc.cubic.epoch_active = true →
     established inc.agreed inc.proto = true ∧ row.settings.algorithm = .Cubic ∧
     row.congestion.recovery ≠ .Fast ∧ row.send.iss.val + 1 < row.send.una.val ∧
     row.cc.cubic.w_est.val ≤
@@ -1769,6 +1791,7 @@ structure RowMatchesInc {Bf Rn : Type}
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
       row.last_rx_ack_window.val = r.seg.header.window.toNat) ∧
     rowCongestionHistory row inc
+  cubic_sync        : rowCubicSync row inc
   ecn_sync          : HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧

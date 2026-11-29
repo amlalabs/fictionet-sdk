@@ -35,7 +35,7 @@ shrinks `cwnd` to `initialWindow mss`.
    - `ValidTraceUntimed`, `EndpointTraceUntimed`, `NoPendingEndpointObligations`, and `Inc.Ok`
      when appending the record.
    - `HostReads` via `hostReads_append_tick_reopens`.
-   - `RowMatchesInc` via `TcpLayerTopFrame.rowMatchesInc_frame` (`changed := [.congestion]`),
+   - `RowMatchesInc` via `TcpLayerTopFrame.rowMatchesInc_frame` (`changed := [.congestion, .cubic]`),
      preserving `rowAvoidanceHistory` (`avoidance_sum_snoc_zero`) and `rowRepairHistory` (a restart
      after a repair ends its claim, as a loss or a timeout does).
    - `SlotInv`, `TcpTopRel`, `RowsInv`, `NotBeforeInv`, `DueInv`, `At`, `OnTime`
@@ -886,6 +886,8 @@ private structure IdleRestartFullFrame {B E : Type} (row restarted : conn.Conn B
   duplicate_acks : restarted.incarnation.congestion.duplicate_acks = row.incarnation.congestion.duplicate_acks
   repair : restarted.incarnation.congestion.repair = row.incarnation.congestion.repair
   round_end : restarted.incarnation.congestion.round_end = row.incarnation.congestion.round_end
+  active_epoch : restarted.cc.cubic.epoch_active = true →
+    row.cc.cubic.epoch_active = true ∧ row.settings.algorithm = .Reno
 
 private theorem IdleRestartFullFrame.state {B E : Type} {r1 r2 : conn.Conn B E}
     (h : IdleRestartFullFrame r1 r2) : r2.state = r1.state := by rw [h.eq]
@@ -1005,7 +1007,7 @@ private theorem restart_after_idle_full_frame {B E : Type}
         simp only [hgt, ↓reduceIte] at hlt ⊢
         omega
       · omega
-    exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre⟩
+    exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre, fun active => ⟨active, halg⟩⟩
   | Cubic =>
     obtain ⟨c2', cb2', hc2', hcwnd, hss, hmss, hrec, hrv, hda, hrp, hre⟩ :=
       TcpLayerTopTimersEmitSent.cubic_idle_restart_spec row.incarnation.congestion row.incarnation.cc.cubic
@@ -1021,7 +1023,17 @@ private theorem restart_after_idle_full_frame {B E : Type}
         simp only [hgt, ↓reduceIte] at hlt ⊢
         omega
       · omega
-    exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre⟩
+    have stopped : cb2'.epoch_active = false := by
+      unfold congestion.cubic_idle_restart at hc2'
+      split at hc2'
+      · obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
+        obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
+        rw [← (Prod.mk.inj (ok_inj hc2')).2]
+      · have before := (Prod.mk.inj (ok_inj hc2')).1
+        exact ((Nat.ne_of_lt hlt) (congrArg (fun c : congestion.Congestion => c.cwnd.val) before.symm)).elim
+    exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre, fun active => by
+      rw [stopped] at active
+      cases active⟩
 
 /-- The restart after idle lowers cwnd only after a gap longer than the RTO (RFC 5681
 section 4.1): both `congestion::idle_restart` and `cubic_idle_restart` lower cwnd only when
@@ -2252,15 +2264,16 @@ private theorem sentOnce_snoc_idleRestart (a : Agreed) (tr : List (Entry Msg))
     rw [← hproj l hl_le]
     exact hout l hl1 hl2
 
-private def idleRestartChangedParts : List Part := [.congestion]
+private def idleRestartChangedParts : List Part := [.congestion, .cubic]
 
-/-- An idle restart keeps every part of the row but the congestion state. -/
+/-- An idle restart keeps every part of the row but the congestion and CUBIC state. -/
 private theorem idleRestart_unchanged {B E : Type} {row restarted : conn.Conn B E}
     (hframe : IdleRestartFullFrame row restarted) :
     ∀ p, p ∉ idleRestartChangedParts → p.Same row restarted := by
   intro p hp
   cases p
   case congestion => exact absurd (by decide : Part.congestion ∈ idleRestartChangedParts) hp
+  case cubic => exact absurd (by decide : Part.cubic ∈ idleRestartChangedParts) hp
   case repair => exact hframe.repair
   all_goals
     dsimp only [Part.Same]
@@ -2517,6 +2530,12 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     rw [unchanged .state (by decide)] at hlisten
     rw [hlisten] at four
     exact absurd four (by simp [HasFourTuple])
+  case cubic_sync =>
+    intro _ _ active
+    obtain ⟨previous, reno⟩ := hframe.active_epoch active
+    have cubic := (hrm.cubic_sync four noTw previous).2.1
+    rw [reno] at cubic
+    cases cubic
   case cong_sync =>
     intro _ hest'
     have hent : entries inc'.log = entries inc.log ++ [eIdle] := by

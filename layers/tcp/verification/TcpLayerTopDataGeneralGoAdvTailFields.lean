@@ -65,7 +65,8 @@ theorem adv_tail_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hes : ∀ e ∈ es, ReactEntry e) :
     c'.state = .Established ∧
     Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
-    Fld.tw_retransmit_clear.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.tw_retransmit_clear.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
+    c'.settings.algorithm = c.settings.algorithm := by
   obtain ⟨-, -, -, -, -, -, hst', -, -, -, -, -, -, -, -, -, -, -, -, -, hframe, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep lwB lwE env hm hwf hruns hroom hle hedge hseg
       hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
@@ -73,7 +74,8 @@ theorem adv_tail_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     intro e he
     rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   refine ⟨hst', settings_reads_proc (l := l) (nm := nm) hm.settings_reads hset hframe.settings,
-    tw_retransmit_clear_of_state (by rw [hst']; intro h; cases h)⟩
+    tw_retransmit_clear_of_state (by rw [hst']; intro h; cases h),
+    congrArg (·.algorithm) hframe.settings⟩
 
 #print axioms adv_tail_fields
 

@@ -1124,6 +1124,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff hlis hacc
   have keepSettings : row'.settings = row.settings := readback.2.2.1
   have marker : row'.recv_cold.early_fin = seq.FAR := readback.2.2.2.2.1
+  have epoch : row'.cc.cubic.epoch_active = false := readback.2.2.2.2.2.2.2
   clear readback
   have hss_nil : sendStream (entries inc'.log) = [] := by
     rw [hlog']
@@ -1397,6 +1398,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           by rw [hlog', newHop, h2_hop]; exact oldHop,
           by rw [hlog', newOpened, h2_op]; exact oldOpened⟩
       cong_sync := fun _ hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
+      cubic_sync := fun _ _ active => by rw [epoch] at active; cases active
       ecn_sync := fun _ => by
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro h
@@ -3516,6 +3518,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       agreed_sync := ?_
       ts_sync := ?_
       cong_sync := ?_
+      cubic_sync := fun four => (noTuple four).elim
       ecn_sync := ?_
       owed_sync := ?_
       receive_mss_ok := ?_
