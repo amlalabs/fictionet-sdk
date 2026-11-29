@@ -1811,6 +1811,13 @@ structure SentPost {B E : Type}
         core.num.U8.saturating_add c.incarnation.probes_unanswered 1#u8
       else c.incarnation.probes_unanswered
     | .Off => c.incarnation.probes_unanswered
+  keep_alive_from_eq : c1.incarnation.keep_alive_from =
+    match c.incarnation.idle with
+    | .On =>
+      if b.plan.seq.val < c.incarnation.send.next.val ∧ b.plan.text = 0#u64 ∧
+          (b.plan.flags &&& arrive.FIN) = 0#u8 then now
+      else c.incarnation.keep_alive_from
+    | .Off => c.incarnation.keep_alive_from
   first_handoff_cleared_or_kept :
     c1.incarnation.retrans.first_handoff = .None ∨
       c1.incarnation.retrans.first_handoff = c.incarnation.retrans.first_handoff
@@ -3573,14 +3580,21 @@ theorem sent_post_spec {B E : Type}
       (self2.incarnation.outstanding_since = c.incarnation.outstanding_since ∨ self2.incarnation.outstanding_since = now) ∧
       (c.settings.keep_alive_ms = seq.FAR → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
       (c.incarnation.keep_alive_owed = conn.KeepAlive.No → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
-      self2.incarnation.probes_unanswered =
+      (self2.incarnation.probes_unanswered =
         match c.incarnation.idle with
         | .On =>
           if b.plan.seq.val < c.incarnation.send.next.val ∧ b.plan.text = 0#u64 ∧
               (b.plan.flags &&& arrive.FIN) = 0#u8 then
             core.num.U8.saturating_add c.incarnation.probes_unanswered 1#u8
           else c.incarnation.probes_unanswered
-        | .Off => c.incarnation.probes_unanswered := by
+        | .Off => c.incarnation.probes_unanswered) ∧
+      self2.incarnation.keep_alive_from =
+        match c.incarnation.idle with
+        | .On =>
+          if b.plan.seq.val < c.incarnation.send.next.val ∧ b.plan.text = 0#u64 ∧
+              (b.plan.flags &&& arrive.FIN) = 0#u8 then now
+          else c.incarnation.keep_alive_from
+        | .Off => c.incarnation.keep_alive_from := by
     cases idle with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hs2
@@ -3595,7 +3609,7 @@ theorem sent_post_spec {B E : Type}
         · rfl
         · rw [mode] at hidle_iff
           cases hidle_iff
-      rwa [off]
+      exact ⟨by rwa [off], by rw [off]; exact hs1_kaf⟩
     | true =>
       simp only [↓reduceIte, TcpLayerTopTimersEmitSent.idle_sent_spec] at hs2
       obtain rfl := ok_inj hs2
@@ -3612,11 +3626,14 @@ theorem sent_post_spec {B E : Type}
           · rw [mode] at hidle_iff
             cases hidle_iff
           · rfl
-        dsimp only
-        simp only [on, hs1_snd, hs1_pu, decide_eq_true_eq]
+        refine ⟨?_, ?_⟩
+        · dsimp only
+          simp only [on, hs1_snd, hs1_pu, decide_eq_true_eq]
+        · dsimp only
+          simp only [on, hs1_snd, hs1_kaf, decide_eq_true_eq]
   obtain ⟨hcms2, hs2_st, hs2_snd, hs2_rcv, hs2_ag, hs2_cg, hs2_cc, hs2_ecn, hs2_rtt, hs2_tm,
     hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, hs2_kaa, hs2_uta, hs2_tso, hs2_pm, hs2_set,
-    hs2_ow, hs2_rst, hs2_reop, hs2_sb, hs2_rb, hs2_ioff, hs2_kaf, hs2_os, hs2_ka_far, hs2_ka_no, hs2_pu⟩ := hs2_f
+    hs2_ow, hs2_rst, hs2_reop, hs2_sb, hs2_rb, hs2_ioff, hs2_kaf, hs2_os, hs2_ka_far, hs2_ka_no, hs2_pu, hs2_kafe⟩ := hs2_f
   -- Step 3: end1 + after_fin_sent
   set syn_fin : U8 := b.plan.flags &&& (arrive.SYN ||| arrive.FIN)
   obtain ⟨⟨self3, end1⟩, hs3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -4066,6 +4083,7 @@ theorem sent_post_spec {B E : Type}
           by rw [hc1_os, hs6_os, hs5_os, hs4_os, hs3_os]; exact hs2_os,
           fun hfar => by rw [hc1_kao, hs6_kao, hs5_kao, hs4_kao, hs3_kao]; exact hs2_ka_far hfar⟩
       probes_unanswered_eq := by rw [hc1_pu, hs6_pu, hs5_pu, hs4_pu, hs3_pu, hs2_pu]
+      keep_alive_from_eq := by rw [hc1_kaf, hs6_kaf, hs5_kaf, hs4_kaf, hs3_kaf]; exact hs2_kafe
       first_handoff_cleared_or_kept := by
         rw [hc1_ret]
         rcases hs6_handoff with cleared | kept
