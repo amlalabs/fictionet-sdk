@@ -298,6 +298,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     newText, -⟩ := hslice'
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
   have hnoadv := noadv_of_le env hseg hlift hle
+  have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
   have htext0 : sg.text ≠ 0#usize := by
     intro h0
     have : sg.text.val = 0 := by rw [h0]; rfl
@@ -620,7 +621,7 @@ theorem peerFin_est_kept_quiet_procRowOk
   have hmatch' := peerFin_rowMatchesInc (r := r_evs) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hact hgo htk
     ce hce (fun h _ hon => hce_back h hon) none (fun _ h => by cases h)
-    hrq (peerFin_crossingAckCompatible_of_not_finWait1 (mem := mem) (laws := laws) hRows hslot hopen
+    (by rw [hs0] at hrq; exact hrq) (peerFin_crossingAckCompatible_of_not_finWait1 (mem := mem) (laws := laws) hRows hslot hopen
       (by rw [hest]; intro h; cases h) hmatch0 env (hmatch0.crossing_offers hft))
     (fun _ _ uOff hu _ _ => by
       rw [rxUrgentOffset_none_of_no_urg inc.agreed inc.proto _ hurg] at hu; cases hu)
