@@ -418,6 +418,15 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// The largest Ethernet frame the device can receive without its FCS.
+    #[must_use]
+    #[inline]
+    pub fn ethernet_frame_limit(&self) -> usize {
+        (self.device_mtu as usize)
+            .saturating_add(HEADER)
+            .max(fictionet_proto_link::ethernet::ENVELOPE_CAPACITY)
+    }
+
     /// Sets the IPv4 addresses the link answers ARP for to the first of
     /// `addresses` that fit its arena; answers how many it took.
     pub fn set_addresses(&mut self, addresses: &[u32]) -> usize {
@@ -1507,9 +1516,10 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
             return arrive_ip(octets);
         }
         self.advance(now);
-        // Decode through `fictionet_proto_link::ethernet::decode` (IEEE 802.3
-        // clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6).
-        let Ok(frame) = fictionet_proto_link::ethernet::decode(octets) else {
+        // Decode Ethernet with the receive limit for the configured device.
+        let Ok(frame) =
+            fictionet_proto_link::ethernet::decode_with_limit(octets, self.ethernet_frame_limit())
+        else {
             return Arrival::Done;
         };
         // The station is one untagged interface: an IP frame's type field is

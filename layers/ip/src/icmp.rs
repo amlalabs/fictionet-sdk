@@ -16,7 +16,7 @@ use crate::{PMTU6_SLOTS, Pmtu6, path_payload6};
 /// full datagram of a 1500-octet link.
 pub const MESSAGE_MAX: usize = 1500;
 /// How many messages are kept at once by default (`Limits::messages`).
-pub const QUEUE: usize = 2;
+pub const QUEUE: usize = 3;
 
 /// One message owed: its length and the next hop. Its octets are in the
 /// place of the same number in the messages' byte arena.

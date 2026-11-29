@@ -1115,7 +1115,7 @@ impl Stack {
         let now = self.last_now;
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::HEADER)
-            && (frame.len() <= 1996)
+            && (frame.len() <= self.link.ethernet_frame_limit())
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
                 & ((frame[0] & 1) == 0)

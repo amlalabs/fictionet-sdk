@@ -245,11 +245,14 @@ fn an_arrival_left_for_a_full_queue_first_drops_what_outgrew_its_path() {
     let _ = arrive(&mut ip, 10, &echo_request(1400));
     assert!(arrive(&mut ip, 20, &too_big(PEER6, 1300)));
     let _ = arrive(&mut ip, 30, &echo_request(1200));
+    for _ in 2..ip.host.icmp.count {
+        let _ = arrive(&mut ip, 30, &echo_request(1100));
+    }
     assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
     // The queue is full, but its head outgrew its path: it is dropped, and
     // the new request is answered.
     let _ = arrive(&mut ip, 40, &echo_request(1000));
-    assert_eq!(ip.host.icmp.len, 2);
+    assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
     assert_eq!(
         ip.prepare(50).expect("the 1200-octet echo's reply").len,
         1248

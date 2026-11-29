@@ -147,7 +147,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Effect::Kept;
         }
         if let Reading::TooBig(mtu) = said {
+            let previous_mss = self.incarnation.agreed.send_mss;
             self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
+            if (self.incarnation.agreed.send_mss < previous_mss)
+                & (self.incarnation.send.iss < self.incarnation.send.una)
+                & (position < self.incarnation.send.next)
+            {
+                self.incarnation.send.next = position;
+                self.owes = true;
+            }
             return Effect::Kept;
         }
         let abort = matches!(said, Reading::Hard)

@@ -702,7 +702,7 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
     echo.extend_from_slice(&counting(8));
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
-    for id in 0..2u16 {
+    for id in 0..u16::try_from(l.host.icmp.count).unwrap() {
         assert!(done(
             l.arrive(0, v4in(&frag4(1, 100 + id, 0, true, 0, &echo[..8])))
         ));
@@ -710,10 +710,7 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
             l.arrive(0, v4in(&frag4(1, 100 + id, 1, false, 0, &echo[8..])))
         ));
     }
-    assert_eq!(
-        l.host.icmp.len, l.host.icmp.count,
-        "two replies owed, the queue full"
-    );
+    assert_eq!(l.host.icmp.len, l.host.icmp.count, "replies fill the queue");
     assert!(done(
         l.arrive(0, v4in(&frag4(17, 31, 0, true, 0, &counting(16))))
     ));

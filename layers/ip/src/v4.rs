@@ -891,11 +891,6 @@ fn fragment<'a, M: Memory>(
     if more & !data.len().is_multiple_of(8) {
         return Arrival::Done;
     }
-    if (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len()) {
-        return Arrival::Done;
-    }
-    let eff = if now > ip.host.now { now } else { ip.host.now };
-    let end = start + data.len();
     let key = Key {
         version: Version::V4,
         source: u128::from(h.source),
@@ -903,6 +898,15 @@ fn fragment<'a, M: Memory>(
         protocol: h.protocol,
         id: u32::from(h.identification),
     };
+    if (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len()) {
+        let at = ip.reasm.find(&key);
+        if at != ip.reasm.count {
+            ip.reasm.free(at);
+        }
+        return Arrival::Done;
+    }
+    let eff = if now > ip.host.now { now } else { ip.host.now };
+    let end = start + data.len();
     ip.expire_key(&key, eff);
     let at = slot_for(
         &mut ip.reasm,
@@ -917,11 +921,7 @@ fn fragment<'a, M: Memory>(
     let now = eff;
     // RFC 791 section 3.2: one total length; RFC 3168 section 5.3: no CE
     // with Not-ECT. A set that breaks either is not reassembled.
-    if !ip.reasm.ends(at, end, more) {
-        ip.reasm.free(at);
-        return Arrival::Done;
-    }
-    if !ip.reasm.mark_ecn(at, h.tos & 3) {
+    if !ip.reasm.ends(at, end, more) || !ip.reasm.mark_ecn(at, h.tos & 3) {
         ip.reasm.free(at);
         return Arrival::Done;
     }

@@ -548,6 +548,8 @@ impl<M: Memory> Host<M> {
 
     /// Records a smaller IPv4 path MTU from an ICMP Fragmentation Needed.
     fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
+        // Retain the same minimum path MTU as the Linux default.
+        let mtu = mtu.max(552);
         if u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
             self.pmtu4[(destination as usize) % PMTU4_SLOTS] = PathMtu4 { destination, mtu };
         }
