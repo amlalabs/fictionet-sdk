@@ -582,7 +582,7 @@ theorem closing_due_kept_plus
         go (m := m) rel1 reads1 rowsPlus1 nb1 due1 curSlot
           state1 hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hce_back hnet_pair
           hloc_a.symm
-          hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
+          hloc_port hrem_port (by simp [arv, dgArrival])
           hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd hact
           hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
       have hb : tcpReading.below (downs h) (.record b) =
