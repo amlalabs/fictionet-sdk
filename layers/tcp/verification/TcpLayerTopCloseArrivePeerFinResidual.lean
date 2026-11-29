@@ -3383,7 +3383,9 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
 open-data row whose receive tail keeps the ACK check's send state, agreement, RTT state and
 retransmission timer and takes the `<CWR>` and CE steps on `ece_owed` (`tailEcnCe`): the facts
 `adv_ecn_sync_row` and `adv_entry_ecn_sync_row` take, in or outside a SACK entry (the ACK check
-is read with `accept_ack_ecn_walk`, which covers fast recovery and its entry). -/
+is read with `accept_ack_ecn_walk`, which covers fast recovery and its entry). The ACK of our
+`<FIN>` in CLOSING moves the ACK check's row to TIME-WAIT: `hc2tw` is read only under
+`c'.state ≠ .TimeWait`. -/
 theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -3391,12 +3393,12 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
-      c.state = .CloseWait)
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hseg : SegRel sg x.seg)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
-    (hc2tw : c2.state ≠ .TimeWait)
+    (hc2tw : c'.state ≠ .TimeWait → c2.state ≠ .TimeWait)
     (hagr : c'.agreed = c2.agreed) (hsend : c'.send = c2.send) (hrtt : c'.rtt = c2.rtt)
     (hecn' : c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce)
     (hrt' : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit)
@@ -3433,9 +3435,10 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
           (c'.timers.retransmit.val : Rat)) := by
-  have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hft : HasFourTuple c.state := by
+    rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
-    rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
+    rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
   have hestL : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none := by
     refine hbefore.imp (fun hiu => ?_) id
     have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
@@ -3468,18 +3471,19 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     a_fa⟩ := inside range
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
-  -- The ACK check keeps the FIN state outside LAST-ACK.
+  -- The ACK check keeps the FIN state (CLOSING to TIME-WAIT included; the ACK of our FIN in
+  -- LAST-ACK is a `Drop`, not `Go`).
   have fin2 : c2.send.fin = c.send.fin := by
     obtain ⟨hF, hT⟩ := a_fa
     refine TcpLayerTopDataGeneralGoAdvCong.bool_cases' (fun h => (hF h).2.2.2.2.2.1) (fun h => ?_)
     have hT' := hT h
     by_cases h1 : c.state = .FinWait1
     · exact (hT'.1 h1).2.2.2.2.2.2.1
-    · have h2 : c.state ≠ .Closing := by
-        rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
-      have h3 : c.state ≠ .LastAck := by
-        rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
-      exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.2.1
+    · by_cases h2 : c.state = .Closing
+      · exact (hT'.2.1 h2).2.2.2.2.2.2.1
+      · by_cases h3 : c.state = .LastAck
+        · exact absurd (hT'.2.2.1 h3).1 (by intro hh; cases hh)
+        · exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.2.1
   obtain ⟨w1, w2, w3, w4, w7, w6⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
       env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
@@ -3517,7 +3521,7 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
   · -- the timer under the hold moved only later
     intro hntw' h
     rw [hrt' hntw']
-    exact (w6 hc2tw (w4 h)).1 (Or.inr h)
+    exact (w6 (hc2tw hntw') (w4 h)).1 (Or.inr h)
   · -- an ECN-Echo at one segment of window sets the hold and resets the timer
     intro hntw' hece hon hng hcw
     have hh2 := w7 (hcut_of hece hon hng) hcw
@@ -3532,7 +3536,7 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
           Nat.min_eq_right (Nat.le_add_left _ _),
           Nat.min_eq_right (Nat.le_trans (Nat.le_of_lt (Nat.lt_of_not_ge fits))
             (Nat.le_add_left _ _))]
-    have hr := (w6 hc2tw hh2).2
+    have hr := (w6 (hc2tw hntw') hh2).2
     rw [hsat] at hr
     rw [hrt' hntw']
     exact_mod_cast hr
@@ -3541,7 +3545,8 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
 /-- **`RowMatchesInc.ecn_sync` of the processed row on an advancing ACK past `SND.UNA = ISS`**
 outside a SACK entry, for any open-data row whose receive tail keeps the ACK check's send state,
 agreement, RTT state and retransmission timer and takes the `<CWR>` and CE steps on `ece_owed`
-(`tailEcnCe`): the peer `<FIN>` arrivals (`Established`, `FinWait1`, `CloseWait`). The record's new
+(`tailEcnCe`): the peer `<FIN>` arrivals (`Established`, `FinWait1`, `CloseWait`) and the CLOSING
+and LAST-ACK advancing ACK (CLOSING to TIME-WAIT included). The record's new
 log is the receive, its RTT sample and urgent report, a congestion record and `cwndReduced`
 exactly on a `handle_ece` cut (RFC 3168 section 6.1.2). Row facts from `peerFin_adv_ecn_steps`. -/
 theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
@@ -3551,12 +3556,12 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
-      c.state = .CloseWait)
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hseg : SegRel sg x.seg) (hsyn : x.seg.header.flags.syn = false)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
-    (hc2tw : c2.state ≠ .TimeWait)
+    (hc2tw : c'.state ≠ .TimeWait → c2.state ≠ .TimeWait)
     (hagr : c'.agreed = c2.agreed) (hsend : c'.send = c2.send) (hrtt : c'.rtt = c2.rtt)
     (hecn' : c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce)
     (hrt' : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit)
@@ -3577,9 +3582,10 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       (procInc inc (Entry.received x m :: (TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++
         TcpLayerTopDataProcBurst.optCwnd (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) t))) := by
-  have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hft : HasFourTuple c.state := by
+    rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
-    rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
+    rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
   obtain ⟨hestL, hagr', huna'', huna, hspan, hmax, hfin, sent, hece, hnocut, hcut, hhold, hmono, hfloor⟩ :=
     peerFin_adv_ecn_steps env hm hst hseg hgo hc2tw hagr hsend hrtt hecn' hrt' hbefore hcex hlift hadv
       huna'
@@ -3650,8 +3656,8 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
   obtain ⟨hestL, hagr', -, -, -, hmax, -, sent, hece, hnocut, hcut, hhold, hmono, hfloor⟩ :=
-    peerFin_adv_ecn_steps env hm hst hseg hgo hc2tw hagr hsend hrtt hecn' hrt'
-      (hbefore.imp id And.left) hcex hlift hadv huna'
+    peerFin_adv_ecn_steps env hm (hst.imp_right (Or.imp_right (Or.imp_right Or.inl))) hseg hgo
+      (fun _ => hc2tw) hagr hsend hrtt hecn' hrt' (hbefore.imp id And.left) hcex hlift hadv huna'
   have hes0 : ∀ e ∈ (TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg : List (Entry Msg)),
       TcpLayerTopDataGeneralGoAdvEcnRow.AdvQuiet e :=
     fun e he => TcpLayerTopDataGeneralGoAdvEcnRow.headEs_advQuiet t optRtt optUrg cv e
@@ -5613,7 +5619,8 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       rw [hes_eq] at hrto0
       rw [hes_eq]
       exact peerFin_adv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
-        env hmatch0 (Or.inl hest) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt
+        env hmatch0 (Or.inl hest) hseg hsyn hgo (fun _ => hc2tw)
+        htk.agreed htk.send htk.rtt
         (peerFin_tail_ecn env hseg hrst hsyn hack hverd hchecks.1 hchecks.2 hgo hrun
           (by rw [hrecv2]; exact env.next_lim) hfromtw2)
         (fun hntw => (hntw_t hntw).1) (Or.inl hiu) rfl hcex rfl hlift hadv huna_rx hrb.ecn_off_quiet
@@ -6817,7 +6824,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [hes_eq] at hrto0
         rw [hes_eq]
         exact peerFin_adv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
-          env hmatch0 (Or.inr (Or.inr (Or.inr hcw))) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt
+          env hmatch0 (Or.inr (Or.inr (Or.inr (Or.inl hcw)))) hseg hsyn hgo (fun _ => hc2tw)
+          htk.agreed htk.send htk.rtt
           hecn0 (fun _ => hrt_c2) (Or.inl hiu) rfl hcex0 rfl hlift hadv huna_rx hrb.ecn_off_quiet
           hrb.ecn_may_mark hrto0 hent
     · exact hecnOther hadv
@@ -8140,7 +8148,8 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         rw [hes_eq] at hrto0
         rw [hes_eq]
         exact peerFin_adv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
-          env hmatch0 (Or.inr (Or.inl hfw1)) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt
+          env hmatch0 (Or.inr (Or.inl hfw1)) hseg hsyn hgo (fun _ => hc2tw)
+          htk.agreed htk.send htk.rtt
           (peerFin_tail_ecn env hseg hrst hsyn hack hverd hchecks.1 hchecks.2 hgo hrun
             (by rw [hrecv2]; exact env.next_lim) hfromtw2)
           (fun hntw => (hntw_t hntw).1) (hsa.imp id hcongNone) rfl hcex rfl hlift hadv huna_rx
