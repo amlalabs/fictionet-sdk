@@ -5026,7 +5026,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     have hact : x.d.action = .process := rfl
     have hes_eq : es = rs := by
       show burstEs x.t none none none false ++ rs = rs
-      simp [burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry]
+      simp [burstEs, TcpLayerTopDataProcBurst.optEntry]
     rw [hes_eq]
     refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (rs := rs) (x := x)
       hmatch0 hft (by rw [hfw2]; intro h; cases h) (fun h => by rw [hestL] at h; cases h)
@@ -5068,7 +5068,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · unfold congestionSignal
           rw [TcpLayerTopDataProcTail.lastTrigger_append_head_react _ _ _ rfl
             (fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)]
-          simp [hact, hece, hmk, TcpLayerTopDataProcTail.take_append_head_react]
+          simp [hact, hece, hmk]
       · -- no cut: CWR debt and the marker kept, no `cwndReduced`
         left
         have hn := hnocut2 hc
