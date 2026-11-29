@@ -12,8 +12,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Memory, NO_RESET, Owed, RESETS, Recovery,
-    Run, Sack, State, Syns, Tcp, layout, lift_seq, runs_for, wire,
+    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Memory, NO_RESET, Owed, RESETS,
+    Recovery, Run, Sack, State, Syns, Tcp, layout, lift_seq, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
 
@@ -435,7 +435,7 @@ fn data_end_is_past_iss_in_every_open_data_state() {
     let check = |l: &Link, state: State| {
         let row = &l.a.rows[0].incarnation;
         assert_eq!(row.state, state);
-        assert!(row.send.iss + 1 <= data_end(l), "{state:?}");
+        assert!(row.send.iss < data_end(l), "{state:?}");
     };
     // ESTABLISHED with text in flight, then FIN-WAIT-1 with the FIN behind it.
     let mut l = Link::open(Algorithm::Reno, true);
