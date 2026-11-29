@@ -815,10 +815,30 @@ theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
 
 end AckStage
 
+/-- **SND.MAX <= ISS + 2 on a row with no text queued and SND.UNA = ISS**: SND.MAX is at
+most the first text position plus our FIN octet (`RowsInv.send_max_le_buf`). -/
+theorem iss_max_le_of_no_text {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c : conn.Conn Bf Rn}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hft : HasFourTuple c.state) (hlen : c.send_buffer.len = 0#usize)
+    (hui : c.send.una = c.send.iss) :
+    c.send.max.val ≤ c.send.iss.val + 2 := by
+  have hmb := hRows.send_max_le_buf at_ c hslot hft
+  have hlenv : c.send_buffer.len.val = 0 := by
+    have h0 := congrArg UScalar.val hlen
+    have hz : (0#usize : Usize).val = 0 := rfl
+    omega
+  have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
+  unfold textStart at hmb
+  cases hf : c.send.fin <;> simp only [hf] at hmb <;> (try split at hmb) <;> omega
+
+#print axioms iss_max_le_of_no_text
+
 /-- **SND.MAX <= ISS + 2 on the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left**
-(SND.UNA = ISS): no text is queued (`RowMatchesInc.syn_unacked_no_text`), so
-SND.MAX is at most the first text position plus our FIN octet
-(`RowsInv.send_max_le_buf`). -/
+(SND.UNA = ISS): no text is queued (`RowMatchesInc.syn_unacked_no_text`,
+`iss_max_le_of_no_text`). -/
 theorem fw1_iss_max_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -828,14 +848,7 @@ theorem fw1_iss_max_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     (hfw1 : c.state = .FinWait1) (hui : c.send.una = c.send.iss) :
     c.send.max.val ≤ c.send.iss.val + 2 := by
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
-  have hmb := hRows.send_max_le_buf at_ c hslot hft
-  have hlenv : c.send_buffer.len.val = 0 := by
-    have h0 := congrArg UScalar.val (hmatch0.syn_unacked_no_text hft hui hfw1)
-    have hz : (0#usize : Usize).val = 0 := rfl
-    omega
-  have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
-  unfold textStart at hmb
-  cases hf : c.send.fin <;> simp only [hf] at hmb <;> (try split at hmb) <;> omega
+  exact iss_max_le_of_no_text hRows hslot hft (hmatch0.syn_unacked_no_text hft hui hfw1) hui
 
 #print axioms fw1_iss_max_le
 
