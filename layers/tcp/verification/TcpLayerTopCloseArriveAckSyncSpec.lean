@@ -1003,7 +1003,7 @@ private theorem accept_ack_stage_core
           fun off => absurd (he.symm.trans off) (by decide)⟩
       · exact ⟨cm1, c.timers, c.congestion, c.ecn, c.cc.cubic,
           by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl, rfl, rfl, rfl,
-          Or.inr rfl, rfl, Or.inl rfl, fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩,
+          Or.inr rfl, rfl, Or.inl rfl, fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩,
           fun _ => ⟨rfl, rfl⟩⟩
     obtain ⟨cm2, tm2, cg2, ecn2, cb2, hs2_ok, hwf2, hdef2, hcms2, he2_1, he2_2, h2_persist, h2_ack,
       h2_tw, h2_wake, h2_idle, h2_rt, h2_deadline, h2_frame, h2_off⟩ := hs2

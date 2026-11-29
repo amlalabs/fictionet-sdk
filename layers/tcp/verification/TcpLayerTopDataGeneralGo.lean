@@ -1563,7 +1563,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     rw [hbefore_send]
   have hbpe : before.send_cold.prev_loss_end = c.send_cold.prev_loss_end := by
     rw [hbefore_send]
-  obtain ⟨hmss0, hrecover, hrecovery, hcount, hcw, hss⟩ := hframe
+  obtain ⟨hmss0, hrecover, hrecovery, hcount, hcw, hss, -⟩ := hframe
   have hguards := hguard
   obtain ⟨_, _, hnotfast, htwo, hcovered⟩ := hguards
   rw [hrecovery] at hnotfast
