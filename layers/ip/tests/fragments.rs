@@ -957,3 +957,35 @@ fn three_refused_datagrams_before_a_drain_are_each_answered() {
     let out = drain(&mut l, 0);
     assert_eq!(out.len(), 3, "a Port Unreachable for each datagram");
 }
+
+#[test]
+fn a_fragmentation_needed_below_552_leaves_the_ipv4_path_at_552() {
+    // DST round 4 (seeds 20109, 431960, 1009656): a Fragmentation Needed
+    // of 296 or 68 sets the path MTU, and a UDP datagram that fits 552
+    // but not the reported MTU is then refused at the IP layer and lost
+    // (the socket took it). Linux floors the IPv4 path MTU at
+    // net.ipv4.route.min_pmtu, 552 (ip_rt_update_pmtu / __ip_rt_update_pmtu:
+    // "if (mtu < net->ipv4.ip_rt_min_pmtu) { lock = true; mtu = min(old_mtu,
+    // ip_rt_min_pmtu); }"), and sends such datagrams.
+    let mut l = ip();
+    let query = (ME, YOU, 0);
+    let mut notice = fragmentation_needed_notice(17);
+    notice[6..8].copy_from_slice(&296u16.to_be_bytes());
+    notice[2..4].copy_from_slice(&[0, 0]);
+    let sum = internet(&notice);
+    notice[2..4].copy_from_slice(&sum.to_be_bytes());
+    assert!(done(
+        l.arrive(0, v4in(&frag4(1, 41, 0, true, 0, &notice[..16])))
+    ));
+    held(l.arrive(0, v4in(&frag4(1, 41, 2, false, 0, &notice[16..]))));
+    l.release(0, None);
+    assert!(
+        l.max_sizes4(0, query).1 < 1480,
+        "the notice lowered the path"
+    );
+    assert!(
+        l.max_sizes4(0, query).1 >= 552 - 20,
+        "path payload {} after a Fragmentation Needed of 296",
+        l.max_sizes4(0, query).1
+    );
+}
