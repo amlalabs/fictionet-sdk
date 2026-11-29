@@ -45,7 +45,7 @@ open TcpLayerTopDataRunsMem (inBoard boardSeqs)
 /-- The receive tail after the ACK check (`heard`, `note_timestamp`, the ECN
 steps and the text stage) never writes the cold send state: the processed
 row's `send_cold` is the one `arrive_ack_with` returned. -/
-theorem go_slice_cold_epoch_kept {B E : Type}
+theorem go_slice_cold_kept {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -74,9 +74,9 @@ theorem go_slice_cold_epoch_kept {B E : Type}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.send_cold = c2.send_cold ∧ c'.agreed = c2.agreed ∧
       c'.has_rx_ack_window = c2.has_rx_ack_window ∧
-      c'.last_rx_ack_window = c2.last_rx_ack_window ∧ c'.cc.cubic = c2.cc.cubic := by
+      c'.last_rx_ack_window = c2.last_rx_ack_window := by
   let view := fun x : conn.Conn B E =>
-    (x.send_cold, x.agreed, x.has_rx_ack_window, x.last_rx_ack_window, x.cc.cubic)
+    (x.send_cold, x.agreed, x.has_rx_ack_window, x.last_rx_ack_window)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -199,43 +199,7 @@ theorem go_slice_cold_epoch_kept {B E : Type}
     rw [v7, v6, v5, v4, v3]
   obtain ⟨cold, rest⟩ := Prod.mk.inj retained
   obtain ⟨agreed, rest⟩ := Prod.mk.inj rest
-  obtain ⟨has, rest⟩ := Prod.mk.inj rest
-  obtain ⟨last, epoch⟩ := Prod.mk.inj rest
-  exact ⟨cold, agreed, has, last, epoch⟩
-
-theorem go_slice_cold_kept {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv_buffer)
-    (hruns : RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
-    (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
-    (hseg : SegRel sg arv.segment)
-    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
-    c'.send_cold = c2.send_cold ∧ c'.agreed = c2.agreed ∧
-      c'.has_rx_ack_window = c2.has_rx_ack_window ∧
-      c'.last_rx_ack_window = c2.last_rx_ack_window := by
-  obtain ⟨cold, agreed, has, last, _⟩ :=
-    go_slice_cold_epoch_kept lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hgeometry hfin hverd hbytes
+  obtain ⟨has, last⟩ := Prod.mk.inj rest
   exact ⟨cold, agreed, has, last⟩
 
 #print axioms go_slice_cold_kept
@@ -1178,19 +1142,22 @@ bounds across the receive and its quiet congestion reaction. -/
 theorem rowCubicSync_quiet_ack
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
-    {x : Rx} {m : RecvMore} {t : Nat} {reduced : Bool}
+    {x : Rx} {m : RecvMore} {t : Nat} {reduced : Bool} (u : Option Nat)
     (matched : RowMatchesInc lwB lwE l nm c inc)
     (four : HasFourTuple c.state) (notTimeWait : c.state ≠ .TimeWait)
     (noAdvance : acksNew inc.agreed inc.proto x = false)
     (establishedAfter :
-      established (procInc inc (.received x m :: quietReaction c c' t reduced)).agreed
-        (procInc inc (.received x m :: quietReaction c c' t reduced)).proto = true)
+      established (procInc inc (.received x m :: (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          quietReaction c c' t reduced))).agreed
+        (procInc inc (.received x m :: (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          quietReaction c c' t reduced))).proto = true)
     (algorithm : c'.settings.algorithm = c.settings.algorithm)
     (iss : c'.send.iss = c.send.iss) (una : c'.send.una = c.send.una)
     (kept : c'.cc.cubic.epoch_active = true →
       c'.cc.cubic = c.cc.cubic ∧ c'.congestion.cwnd = c.congestion.cwnd ∧
       c'.congestion.recovery = c.congestion.recovery) :
-    rowCubicSync c' (procInc inc (.received x m :: quietReaction c c' t reduced)) := by
+    rowCubicSync c' (procInc inc (.received x m :: (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          quietReaction c c' t reduced))) := by
   intro _ _ active
   obtain ⟨epoch, cwnd, recovery⟩ := kept active
   have activeBefore : c.cc.cubic.epoch_active = true := epoch ▸ active
@@ -1199,14 +1166,23 @@ theorem rowCubicSync_quiet_ack
   obtain ⟨current, currentRead, currentWindow, _, _⟩ :=
     (matched.cong_sync four establishedBefore).1
   let tr := entries inc.log
-  let received : List (Entry Msg) := tr ++ [Entry.received x m]
+  let urgent : List (Entry Msg) :=
+    TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n))
+  let received : List (Entry Msg) := tr ++ [Entry.received x m] ++ urgent
   let cv : CongestionVars :=
     ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
   have afterRead : congestionNow received = some current := by
-    change congestionNow (entries inc.log ++ [.received x m]) = some current
-    simpa [congestionNow] using currentRead
-  have unchanged : cubicCaBounds inc.agreed received = cubicCaBounds inc.agreed tr :=
+    cases u <;> simpa [received, urgent, tr, congestionNow, TcpLayerTopDataProcBurst.optEntry] using currentRead
+  have rxUnchanged : cubicCaBounds inc.agreed (tr ++ [.received x m]) = cubicCaBounds inc.agreed tr :=
     cubicCaBounds_snoc_no_new_ack _ _ _ _ noAdvance
+  have unchanged : cubicCaBounds inc.agreed received = cubicCaBounds inc.agreed tr := by
+    cases u
+    · simpa [received, urgent, TcpLayerTopDataProcBurst.optEntry] using rxUnchanged
+    · simp only [received, urgent, TcpLayerTopDataProcBurst.optEntry]
+      rw [cubicCaBounds_snoc_quiet _ _ _
+        (fun _ _ impossible => by cases impossible)
+        (fun _ _ impossible => by cases impossible)
+        (fun _ impossible => by cases impossible), rxUnchanged]
   have record : cubicCaBounds inc.agreed (received ++ [.congestion t cv]) =
       cubicCaBounds inc.agreed received := by
     unfold cubicCaBounds
@@ -1231,18 +1207,20 @@ theorem rowCubicSync_quiet_ack
           (fun _ _ impossible => by cases impossible)
           (fun _ impossible => by cases impossible), record]
   have bounds : cubicCaBounds inc.agreed
-      (entries (procInc inc (.received x m :: quietReaction c c' t reduced)).log) =
+      (entries (procInc inc (.received x m :: (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          quietReaction c c' t reduced))).log) =
         cubicCaBounds inc.agreed (entries inc.log) := by
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
     change cubicCaBounds inc.agreed
-      (tr ++ ([.received x m] ++ quietReaction c c' t reduced)) = _
-    rw [← List.append_assoc]
+      (tr ++ ([.received x m] ++ (urgent ++ quietReaction c c' t reduced))) = _
+    rw [← List.append_assoc, ← List.append_assoc]
     exact reaction.trans unchanged
   refine ⟨establishedAfter, algorithm.trans cubic, ?_, ?_, ?_, ?_, ?_⟩
   · rwa [recovery]
   · rwa [iss, una]
   · change c'.cc.cubic.w_est.val ≤ max
-      (cubicCaBounds inc.agreed (entries (procInc inc (.received x m :: quietReaction c c' t reduced)).log)).2
+      (cubicCaBounds inc.agreed (entries (procInc inc (.received x m :: (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          quietReaction c c' t reduced))).log)).2
       c'.congestion.cwnd.val
     rwa [epoch, cwnd, bounds]
   · rwa [epoch, cwnd]
@@ -2645,6 +2623,41 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     simp only [Bool.and_eq_true, decide_eq_true_eq, hkeep2.1, huna, hmax, ht, hf]
     exact ⟨⟨⟨⟨trivial, trivial⟩, by simp⟩, hfl⟩, issued⟩
 
+/-- An accepted same or older ACK cannot start an epoch or alter an epoch it
+leaves active. -/
+theorem same_or_older_ack_epoch
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (state : c.state = .Established) (issued : c.send.iss.val < c.send.una.val)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (noAdvance : ack.val ≤ c.send.una.val) (active : c2.cc.cubic.epoch_active = true) :
+    c2.cc.cubic = c.cc.cubic ∧ c2.congestion.cwnd = c.congestion.cwnd ∧
+    c2.congestion.recovery = c.congestion.recovery := by
+  have before (epoch : c.cc.cubic.epoch_active = true) :
+      c.settings.algorithm = .Cubic ∧ c.congestion.recovery ≠ .Fast := by
+    have sync := matched.cubic_sync (by rw [state]; trivial)
+      (by rw [state]; intro impossible; cases impossible) epoch
+    exact ⟨sync.2.1, sync.2.2.1⟩
+  have limit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  have floor := Nat.le_trans env.iss_lo env.iss_le_una
+  by_cases same : ack = c.send.una
+  · subst ack
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+      same_ack_walk lwE env.sacked limit env.cong env.cold floor
+        (Nat.le_of_lt env.max_lim) state issued run lifted
+    exact epoch before active
+  · have strict : ack.val < c.send.una.val :=
+      Nat.lt_of_le_of_ne noAdvance (fun eq => same (UScalar.eq_of_val_eq eq))
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+      TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE env.sacked limit
+        env.cong env.cold floor (Nat.le_of_lt env.max_lim) (Or.inl state) run lifted noAdvance
+    exact epoch strict (fun epoch => (before epoch).1) active
+
 #print axioms same_ack_walk
 
 #print axioms duplicate_first_cold
@@ -2864,13 +2877,14 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
     (hiu : c.send.iss.val < c.send.una.val)
     (hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
       DuplicateFirstGuard c sg.window) :
-    1 < c'.send_cold.ep_seg_budget.val →
+    c2.congestion.recovery = .Fast ∧
+    (1 < c'.send_cold.ep_seg_budget.val →
       0 < c.send_cold.largest_flight_segment.val ∧
       c'.send_cold.ep_seg_budget.val ≤ max ((((c.send.max.val - c.send.una.val) -
         (TcpLayerTopCloseArriveCcSpec.recoverySynLen c c.send.una c.send.max +
           TcpLayerTopCloseArriveCcSpec.recoveryFinLen c c.send.una c.send.max) +
         c.send_cold.largest_flight_segment.val - 1) /
-          c.send_cold.largest_flight_segment.val) / 2) 1 := by
+          c.send_cold.largest_flight_segment.val) / 2) 1) := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨vcold, -, -, -⟩ :=
     go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle hedge
@@ -2885,7 +2899,7 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
       (by rw [← hfl']; exact hfin)
   have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by simp [hfin0]
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, -, -, huna2, hmax2, hkeep2, hhas2,
-    hlast2, hdupC, -, hentry4, hc2cold, _, _⟩ :=
+    hlast2, hdupC, -, hentry4, hc2cold, hc2cong, _⟩ :=
     same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
       (Nat.le_of_lt env.max_lim) hest hiu hgo lifted
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe2
@@ -2900,6 +2914,7 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
     · rw [d7] at enone; cases enone
   subst h43
   have hc'cold : c'.send_cold = self4.send_cold := vcold.trans hc2cold
+  refine ⟨by rw [hc2cong]; exact d7, ?_⟩
   intro hgt
   rw [hc'cold] at hgt ⊢
   obtain ⟨hpos, hb⟩ := d8 hgt
