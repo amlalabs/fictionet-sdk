@@ -12,8 +12,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery,
-    Run, Sack, State, Syns, Tcp, layout, lift_seq, runs_for, wire,
+    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Memory, NO_RESET, Owed, RESETS,
+    Recovery, Run, Sack, State, Syns, Tcp, layout, lift_seq, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
 
@@ -198,6 +198,10 @@ impl Link {
     /// An ACK of `ack` from B, with SACK blocks `sack` (absolute ranges)
     /// and ECN-Echo when `ece`, in the window B last offered.
     fn ack(&mut self, ack: u64, sack: &[(u64, u64)], ece: bool) {
+        self.segment(ack, sack, if ece { ACK | ECE } else { ACK }, &[]);
+    }
+
+    fn segment(&mut self, ack: u64, sack: &[(u64, u64)], flags: u8, text: &[u8]) {
         let row = &self.a.rows[0];
         let mut options = Summary::absent();
         for (i, &(left, right)) in sack.iter().enumerate() {
@@ -212,13 +216,15 @@ impl Link {
             destination_port: 10000,
             sequence: wire(row.incarnation.recv.next),
             acknowledgment: wire(ack),
-            flags: if ece { ACK | ECE } else { ACK },
+            flags,
             window: row.incarnation.last_rx_ack_window,
             urgent: 0,
             options,
         };
-        let n = segment::header_len(&BA, &seg, 0, 0).expect("header");
-        assert!(segment::write(&BA, &seg, &[], n, &mut self.out[..n]));
+        let header = segment::header_len(&BA, &seg, 0, text.len()).expect("header");
+        let n = header + text.len();
+        self.out[header..n].copy_from_slice(text);
+        assert!(segment::write(&BA, &seg, &[], header, &mut self.out[..n]));
         self.now += self.step;
         self.a.take(&BA, &self.out[..n], Syns::Taken, self.now);
     }
@@ -607,5 +613,99 @@ fn fast_recovery_keeps_snd_una_at_or_below_recover() {
                 "{what}"
             );
         }
+    }
+}
+
+fn reenters_after_recovery_exit(algorithm: Algorithm, ecn: bool, state: State, text: &[u8]) {
+    let mut link = Link::open(algorithm, ecn);
+    // Keep unsent data in the queue so CUBIC is not application-limited.
+    let mss = link.mss();
+    for step in 0..5000 {
+        let row = &link.a.rows[0];
+        let queued = row.send_buffer.len as u64;
+        let outstanding = row.incarnation.send.max - row.incarnation.send.una;
+        if row.incarnation.congestion.cwnd < 20 * mss {
+            if queued.saturating_sub(outstanding) < 2 * mss {
+                link.write(row.incarnation.congestion.cwnd / mss + 4);
+            }
+        } else if queued == 0 && outstanding == 0 {
+            break;
+        }
+        link.drain();
+        let max = link.a.rows[0].incarnation.send.max;
+        if link.una() < max {
+            link.ack((link.una() + mss).min(max), &[], false);
+        }
+        assert!(step < 4999, "slow start stalled");
+    }
+    if state == State::CloseWait {
+        link.segment(link.una(), &[], FIN | ACK, &[]);
+        link.drain();
+    }
+    link.write(90);
+    link.drain();
+    if state == State::FinWait1 {
+        link.a.rows[0].close().unwrap();
+        link.drain();
+    }
+
+    let una = link.una();
+    let recover_end = link.a.rows[0].incarnation.send.max;
+    link.ack(una, &[(una + mss, recover_end)], false);
+    assert_eq!(
+        link.a.rows[0].incarnation.congestion.recovery,
+        Recovery::Fast
+    );
+    link.drain();
+    for _ in 0..40 {
+        if link.a.rows[0].incarnation.send.max >= recover_end + 4 * mss {
+            break;
+        }
+        link.ack(una, &[(una + mss, recover_end)], false);
+        link.drain();
+    }
+    let before = link.a.rows[0].incarnation;
+    assert!(before.send.max >= recover_end + 4 * mss);
+    assert_eq!(before.congestion.recover, recover_end - 1);
+
+    link.segment(
+        recover_end,
+        &[(recover_end + mss, recover_end + 4 * mss)],
+        FIN | ACK,
+        text,
+    );
+    let row = &link.a.rows[0];
+    assert_eq!(row.incarnation.send.una, recover_end);
+    assert_eq!(row.incarnation.congestion.recovery, Recovery::Fast);
+    assert_eq!(
+        row.incarnation.congestion.recover,
+        row.incarnation.send.max - 1
+    );
+    assert_eq!(
+        row.recovery_exit,
+        Some(fictionet_layer_tcp::RecoveryExit {
+            cwnd: before.congestion.ssthresh,
+            ssthresh: before.congestion.ssthresh,
+            mss,
+        })
+    );
+
+    link.ack(recover_end, &[], false);
+    assert_eq!(link.a.rows[0].recovery_exit, None);
+}
+
+#[test]
+fn a_repairing_fin_records_the_exit_before_reentering_recovery() {
+    let algorithms = [
+        Algorithm::Reno,
+        #[cfg(feature = "cubic")]
+        Algorithm::Cubic,
+    ];
+    for algorithm in algorithms {
+        reenters_after_recovery_exit(algorithm, false, State::Established, &[]);
+        reenters_after_recovery_exit(algorithm, true, State::Established, &[]);
+        reenters_after_recovery_exit(algorithm, false, State::CloseWait, &[]);
+        reenters_after_recovery_exit(algorithm, true, State::FinWait1, &[]);
+        reenters_after_recovery_exit(algorithm, false, State::Established, b"hello");
     }
 }

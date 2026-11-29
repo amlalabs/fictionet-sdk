@@ -212,7 +212,8 @@ def arrive.Conn.arrive_open
                             with
                             max_window := i13, fin := f
                         }
-                  }
+                  },
+                recovery_exit := none
             } self.incarnation.recv.next self.incarnation.send.una seg.window
         let (s2, b6) ←
           match self1.incarnation.agreed.stamps with

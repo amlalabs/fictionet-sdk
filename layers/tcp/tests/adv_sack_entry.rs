@@ -1,5 +1,5 @@
 //! Witnesses for the loss reaction of a SACK entry on an advancing ACK
-//! (`advEntered`: the ACK check moves SND.UNA to SEG.ACK and then enters
+//! (the ACK check moves SND.UNA to SEG.ACK and then enters
 //! fast recovery, RFC 6675 section 5), the step the peer-FIN and
 //! CLOSING / LAST-ACK reaction claims need. With hand-written ACKs to a real
 //! sender, in ESTABLISHED, CLOSE-WAIT and FIN-WAIT-1, with and without ECN,
@@ -12,20 +12,16 @@
 //! - ssthresh at most `max(FlightSize / 2, 2 * SMSS)` of the flight after the
 //!   ACK (RFC 5681 equation (4), RFC 6675 section 5), cwnd at most ssthresh;
 //! - after a full ACK, the exit of the old recovery leaves cwnd = ssthresh
-//!   before the new entry (the record the peer-FIN R1 ruling names).
+//!   before the new entry.
 //!
-//! `growth_before_an_entry_inside_a_previous_loss_window_breaks_the_cap`
-//! is the run that makes the step false as typed today (no congestion
-//! record before the loss detection): the successive-loss cap of
-//! `cap_successive_loss` uses the cwnd the same ACK grew in
-//! `advance_una_inner`, while the endpoint rule (Endpoint.lean,
-//! NoPendingEndpointObligations clause 9) bounds the new cwnd by half the
-//! congestion values last recorded, those before the ACK.
+//! When the ACK grows the congestion window before entering recovery, the
+//! recorded entry must carry that growth so the successive-loss cap uses
+//! the same starting window as the native transition.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Memory, NO_RESET, Owed, RESETS,
-    Recovery, Run, Sack, State, Syns, Tcp, layout, runs_for, wire,
+    Recovery, RecoveryExit, Run, Sack, State, Syns, Tcp, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
 
@@ -336,6 +332,10 @@ fn advancing_ack_enters_sack_recovery_from_outside_it() {
                     let ack = una + mss;
                     l.ack(ack, &[(ack + mss, ack + 4 * mss)], ece, false);
                     assert_entry_facts(&l, ack, max, 0, &what);
+                    let record = l.a.rows[0]
+                        .recovery_exit
+                        .expect("advancing entry records congestion");
+                    assert_eq!(record.mss, mss, "{what}: pre-entry SMSS");
                     let state = l.a.rows[0].incarnation.state;
                     let want = match place {
                         Where::Established => State::Established,
@@ -412,7 +412,16 @@ fn full_ack_ends_recovery_and_enters_a_new_one() {
                 l.ack(ack, &[(ack + mss, ack + 4 * mss)], false, false);
                 assert_entry_facts(&l, ack, max1, 0, &what);
                 let c = l.a.rows[0].incarnation.congestion;
-                // The exit record: cwnd <= ssthresh (LossRecoveryOk, the R1 record).
+                assert_eq!(
+                    l.a.rows[0].recovery_exit,
+                    Some(RecoveryExit {
+                        cwnd: exit.0,
+                        ssthresh: exit.1,
+                        mss: exit.2
+                    }),
+                    "{what}: record the deflation before entering again"
+                );
+                // The old recovery exits with cwnd at ssthresh.
                 assert!(exit.0 <= exit.1, "{what}: exit record");
                 // The successive-loss rule against the exit values (the
                 // re-entry is inside the window `finish_fast_recovery` sets).
@@ -437,7 +446,7 @@ fn full_ack_ends_recovery_and_enters_a_new_one() {
     }
 }
 
-/// QUESTION witness (Reno, ESTABLISHED, no ECN). A retransmission timeout
+/// Reno, ESTABLISHED, no ECN. A retransmission timeout
 /// inside a SACK recovery sets the previous loss window (RFC 5681 section
 /// 4.3 as `output.rs` and the endpoint log's `lossEpisode` both read it:
 /// from `recover` + 1 to SND.MAX + the loss flight) and cwnd = 1 SMSS. A
@@ -451,7 +460,7 @@ fn full_ack_ends_recovery_and_enters_a_new_one() {
 /// loss reaction after a log with no congestion record of the growth
 /// breaks NoPendingEndpointObligations clause 9.
 #[test]
-fn growth_before_an_entry_inside_a_previous_loss_window_breaks_the_cap() {
+fn growth_before_an_entry_inside_a_previous_loss_window_is_recorded() {
     let mut l = Link::open(Algorithm::Reno, false);
     let mss = l.mss();
     l.grow(20);
@@ -461,6 +470,7 @@ fn growth_before_an_entry_inside_a_previous_loss_window_breaks_the_cap() {
     let una0 = l.una();
     l.ack(una0, &[(una0 + mss, una0 + 4 * mss)], false, false);
     assert_eq!(l.a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    assert_eq!(l.a.rows[0].recovery_exit, None, "the ACK did not advance");
     // The retransmission timeout inside the recovery.
     for _ in 0..4000 {
         l.now += 1;
@@ -508,11 +518,22 @@ fn growth_before_an_entry_inside_a_previous_loss_window_breaks_the_cap() {
     // The native cap: half the cwnd the ACK grew (2 SMSS + SMSS).
     assert_eq!(c.ssthresh, 2 * mss);
     assert_eq!(c.cwnd, (3 * mss / 2).max(mss));
-    // The endpoint rule's bound against the values recorded before the ACK.
+    // The old trace omitted the ACK's growth before applying the loss cap.
     let bound = (partial.cwnd / 2).max(mss);
     assert!(
         c.cwnd > bound,
-        "cwnd {} within the rule's bound {bound}: the run no longer breaks it",
-        c.cwnd
+        "the previous ACK's cwnd gives the stale bound {bound}"
     );
+    let entry = l.a.rows[0]
+        .recovery_exit
+        .expect("record the post-growth window before loss");
+    assert_eq!(
+        entry,
+        RecoveryExit {
+            cwnd: 3 * mss,
+            ssthresh: partial.ssthresh,
+            mss
+        }
+    );
+    assert!(c.cwnd <= (entry.cwnd / 2).max(entry.mss));
 }

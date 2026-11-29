@@ -83,7 +83,7 @@ theorem reopen_unsent {B E : Type}
   obtain ⟨fresh, -, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨row1, accepted, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨actual, ⟨selected, -⟩, edge, cold, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec bR bM eR eM lw { c with incarnation := fresh }
+    TcpLayerTopHandshakeConnOps.accept_syn_full_spec bR bM eR eM lw { c with incarnation := fresh, recovery_exit := none }
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now
   rw [accepted] at selected
   have same : row1 = actual := Result.ok_injective selected

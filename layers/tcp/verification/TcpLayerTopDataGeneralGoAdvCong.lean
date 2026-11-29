@@ -100,25 +100,28 @@ variable {B E : Type}
 
 open TcpLayerTopDataGeneralGoSameAckCong (ColdKeep)
 
-/-- The congestion state and the cold send state of `d` are those of `x`. -/
+/-- The congestion state, the cold send state, the ECN state and the pre-entry congestion
+record (`recovery_exit`) and the settings of `d` are those of `x`. -/
 def CcKeep (x d : conn.Conn B E) : Prop :=
-  d.congestion = x.congestion ∧ d.send_cold = x.send_cold ∧ d.ecn = x.ecn
+  d.congestion = x.congestion ∧ d.send_cold = x.send_cold ∧ d.ecn = x.ecn ∧
+    d.recovery_exit = x.recovery_exit ∧ d.settings = x.settings
 
-theorem CcKeep.refl (x : conn.Conn B E) : CcKeep x x := ⟨rfl, rfl, rfl⟩
+theorem CcKeep.refl (x : conn.Conn B E) : CcKeep x x := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem CcKeep.trans {x y z : conn.Conn B E} (h1 : CcKeep x y) (h2 : CcKeep y z) : CcKeep x z :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
+  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.1.trans h1.2.2.2.1,
+    h2.2.2.2.2.trans h1.2.2.2.2⟩
 
 theorem set_retransmit_cc {x d : conn.Conn B E} {t : U64}
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : CcKeep x d := by
   obtain ⟨tm, hrun, -⟩ := TcpLayerTopDataArriveAck.conn_set_retransmit_spec iR iM eR eM x t
   rw [hrun] at h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem refresh_cold_mask_cc {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : CcKeep x d := by
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
-  exact ⟨rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
@@ -131,13 +134,13 @@ theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} 
     split at h
     · unfold arrive.Conn.sample_karn at h
       split at h
-      · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+    · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   · simp only [↓reduceIte] at h
     cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     | some p =>
       obtain ⟨v, echo⟩ := p
       rw [hs] at h; dsimp only at h
@@ -145,9 +148,9 @@ theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} 
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       split at h
-      · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 theorem congestion_eta_recovery (c : congestion.Congestion) :
     ({ c with recovery := c.recovery } : congestion.Congestion) = c := rfl
@@ -180,7 +183,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   have cong : x1.congestion = x.congestion := hk1.1.trans clearCong
   have send : x1.send = x.send := hs1.trans clearSend
   have settings : x1.settings = x.settings := hc1.trans clearSettings
-  have ecn : x1.ecn = x.ecn := hk1.2.2.trans clearEcn
+  have ecn : x1.ecn = x.ecn := hk1.2.2.1.trans clearEcn
   have cold : ColdKeep x x1 := by
     unfold ColdKeep
     rw [hk1.2.1]
@@ -209,7 +212,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   simp only [hpl, bne_self_eq_false, Bool.false_and, Bool.and_false, Bool.false_eq_true,
     ↓reduceIte, bind_ok] at h
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-  refine ⟨cg, ?_, ?_, ?_, hd.2.2.trans ecn⟩
+  refine ⟨cg, ?_, ?_, ?_, hd.2.2.1.trans ecn⟩
   · change congestion.new_ack x1.congestion acked una ack x1.send.max = ok cg at hcg
     rw [cong, send] at hcg
     unfold congestion.new_ack at hcg
@@ -260,8 +263,8 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       obtain ⟨_, _, hy⟩ := bind_ok_inv hy
       obtain ⟨_, _, hy⟩ := bind_ok_inv hy
       obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : ∃ cg, congestion.open_ack x.congestion acked x.send.una x.send.max = ok cg ∧
       x1.congestion = cg ∧ ColdKeep x x1 ∧ x1.ecn = x.ecn := by
@@ -269,7 +272,7 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
     · obtain ⟨cg, hcg, hc, hk, he⟩ := advance_una_cold_open hx1 (by rw [hy1.2.1]; exact hreno)
         (by rw [hy1.1.1]; exact hnf) (by rw [hy1.1.2.1]; exact hprev)
       rw [hy1.1.1, hy1.2.2] at hcg
-      exact ⟨cg, hcg, hc, ColdKeep.trans (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2⟩
+      exact ⟨cg, hcg, hc, ColdKeep.trans (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2.1⟩
     · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
       obtain ⟨hk2, hs2, -⟩ := sample_from_ack_cc hx2
       obtain ⟨⟨r1, b⟩, hr, hx1⟩ := bind_ok_inv hx1
@@ -285,7 +288,7 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hx1
       obtain ⟨cg, hcg, hx1⟩ := bind_ok_inv hx1
       rw [← ok_inj hx1]
-      refine ⟨cg, ?_, rfl, ColdKeep.of_eq ?_, hk2.2.2.trans hy1.1.2.2⟩
+      refine ⟨cg, ?_, rfl, ColdKeep.of_eq ?_, hk2.2.2.1.trans hy1.1.2.2.1⟩
       · change congestion.open_ack x2.congestion acked x.send.una x2.send.max = ok cg at hcg
         rw [hk2.1, hs2, hy1.1.1, hy1.2.2] at hcg
         exact hcg
@@ -300,7 +303,7 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       (prior : frame before) : frame after := by
     have timer := set_retransmit_cc run
     exact ⟨timer.1.trans prior.1, prior.2.1.trans (ColdKeep.of_eq timer.2.1),
-      timer.2.2.trans prior.2.2⟩
+      timer.2.2.1.trans prior.2.2⟩
   have hfin : frame d := by
     split at h
     · split at h
@@ -343,13 +346,13 @@ theorem update_window_scaled_cc {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : CcKeep x d := by
   unfold arrive.Conn.update_window_scaled at h
   iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
+  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
 
 theorem zwp_acked_cc {x d : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : CcKeep x d := by
   obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
   rw [hrun] at h
-  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl⟩
+  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem take_window_cc {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : CcKeep x d := by
@@ -360,7 +363,7 @@ theorem take_window_cc {x d : conn.Conn B E} {p u a w : U64}
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · have k := zwp_acked_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h; exact a1.trans ⟨k.1, k.2.1, k.2.2⟩
+    · have k := zwp_acked_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h; exact a1.trans k
     · rw [← ok_inj h]; exact a1
   · rw [← ok_inj h]; exact a1
 
@@ -377,16 +380,16 @@ theorem after_ack_cc {x d : conn.Conn B E} {step : arrive.Step}
     by_cases isFinWait : x.state = .FinWait1
     · obtain ⟨_, off, on⟩ := finWait isFinWait
       cases idle : x.incarnation.idle with
-      | Off => rw [off idle]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      | Off => rw [off idle]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       | On =>
         obtain ⟨_, _, rfl, _, _⟩ := on idle
-        exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     · by_cases isClosing : x.state = .Closing
       · obtain ⟨_, _, rfl, _⟩ := closing isClosing
-        exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       · by_cases isLastAck : x.state = .LastAck
         · rw [(lastAck isLastAck).2]
-          exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+          exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
         · rw [(other isFinWait isClosing isLastAck).2]
           exact ⟨CcKeep.refl x, rfl⟩
   · rw [(noFin acked).2]
@@ -518,7 +521,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
       beforeEntry.send.una = ack ∧ afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false = ok afterEntry ∧
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false true = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) := by
   obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
@@ -561,7 +564,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
           ({ c with
             incarnation.state := conn.State.Established,
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
@@ -596,14 +599,15 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     rw [hc3, (open_ack_step hcg).1]
     exact s1Cong ▸ hmss
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
+  rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
   have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
       (entered = self3 ∨
-      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false = ok entered ∧
+      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false true = ok entered ∧
         TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
           self3 self3.sacked entered.congestion)) := by
     have keep (same : entered = self3) : entered.state = self3.state ∧
         entered.send = self3.send ∧ entered.sacked = self3.sacked ∧ (entered = self3 ∨
-          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false = ok entered ∧
+          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false true = ok entered ∧
             TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
               self3 self3.sacked entered.congestion)) :=
       ⟨congrArg conn.Conn.state same, congrArg conn.Conn.send same, congrArg conn.Conn.sacked same, Or.inl same⟩
@@ -630,20 +634,20 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
         have frame := take_window_cc h4
         exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
           (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1⟩
-      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
     have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked := by
       split at h5
       · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1⟩
-      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
     have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked := by
       split at h6
       · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
         rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     have s5 : self5.state = .Established := by
       split at h5
       · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h5).2.1.trans s4
@@ -677,7 +681,7 @@ theorem adv_open_congestion (lwE : PoolProofs.Lawful eR eM)
     adv_ack_congestion_cases lwE hsacked hlim hmss hest hiu hgo hlift hadv hle hreno hnf hecn hprev
   · subst afterEntry
     exact ⟨bytes, cg, openAck, tail.1.trans beforeCong,
-      beforeCold.trans (ColdKeep.of_eq tail.2.1), tail.2.2.trans beforeEcn⟩
+      beforeCold.trans (ColdKeep.of_eq tail.2.1), tail.2.2.1.trans beforeEcn⟩
   · exact (quiet ((congrArg congestion.Congestion.recovery tail.1).trans entered.2.2.2.2.1)).elim
 
 #print axioms adv_open_congestion
