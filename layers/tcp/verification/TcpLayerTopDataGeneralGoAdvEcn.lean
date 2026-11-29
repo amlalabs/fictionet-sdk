@@ -1119,7 +1119,8 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         [Entry.congestion t cv] ++ optCwnd (decide (eceCut c sg)) t))).rto ≤
         (c'.rtt.rto.val : Rat))
     (hno_ent : ¬ (c2.congestion.recovery = .Fast ∧
-      ¬ (c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val))) :
+      ¬ (c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val)))
+    (hcv : cv.cwnd = c'.congestion.cwnd.val) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++ optCwnd (decide (eceCut c sg)) t))) := by
@@ -1135,7 +1136,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨-, -, -, -, -, finKept, -⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback lwB lwE env hest hgo hlift hadv view
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, -, -, -, -, -, -, -, -, -, vst, -⟩ := view
+  obtain ⟨-, vsend, -, -, vcong, -, -, -, -, -, -, -, -, vst, -⟩ := view
   obtain ⟨tagr, tecn, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
@@ -1202,6 +1203,33 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     | None => rw [TcpLayerTier1.eceDataEnd_of_fin_none hf]; omega
     | Queued => rw [TcpLayerTier1.eceDataEnd_of_fin_queued hf]; omega
     | Sent y => rw [TcpLayerTier1.eceDataEnd_val_of_sent hf]; omega
+  -- without a new reduction the receive's own entries keep the last reduction
+  have hquiet : decide (eceCut c sg) = false → x.seg.header.flags.ece = true →
+      c.agreed.ecn = .On → eceGuard c := fun hr hece hon => by
+    by_contra hng
+    exact absurd (hcut_of hece hon hng) (of_decide_eq_false hr)
+  have hnew : acksNew inc.agreed inc.proto x = true := by
+    unfold acksNew
+    rw [env.snd_una, huna']
+    rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+    simp only [TcpProtoSpec.Before.lt32,
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv)
+        (by have := env.flight_le; omega),
+      Bool.and_eq_true, decide_eq_true_eq]
+    have := env.flight_le
+    constructor <;> omega
+  have hcw : decide (eceCut c sg) = false → x.seg.header.flags.ece = true →
+      c.agreed.ecn = .On → c.congestion.recovery ≠ .Fast →
+      c.congestion.cwnd.val ≤ cv.cwnd := by
+    intro hr hece hon hnf
+    have quiet : c2.congestion.recovery ≠ .Fast := fun h2 => hno_ent ⟨h2, fun h => hnf h.1⟩
+    have h2 := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_guard_cwnd lwE env.sacked
+      (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong
+      (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) env.next_lim
+      env.send_shift hgo hlift hadv range.2 hnf hon (by rw [← hfl]; exact hece) quiet
+      (hquiet hr hece hon)
+    have h3 : cv.cwnd = c.congestion.cwnd.val := by rw [hcv, vcong, h2]
+    omega
   refine adv_ecn_sync_row hm hft (by rw [hest]; intro impossible; cases impossible)
     (Or.inl hestL) hact hsyn env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
@@ -1210,9 +1238,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hiu.trans_le env.una_le_max)
     ?_ hoff ?_ ?_ ?_ hrto' ?_ (by rw [vsend, iss2])
     (by rw [vst, est2]; intro impossible; cases impossible) (fun _ => hdeU)
-    (fun hr hece hon => by
-      by_contra hng
-      exact absurd (hcut_of hece hon hng) (of_decide_eq_false hr))
+    (adv_noNew_of_row hm hft (Or.inl hestL) hnew hquiet hcw)
   · -- ECN-Echo owed
     rw [tc4, hcex, hfl, w1]
     have hon : ecnOn c2 = ecnOn c := by unfold ecnOn; rw [agr2]
@@ -1284,7 +1310,8 @@ theorem adv_ecn_sync_slice_nocut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv]))).rto ≤ (c'.rtt.rto.val : Rat))
     (hno_ent : ¬ (c2.congestion.recovery = .Fast ∧
-      ¬ (c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val))) :
+      ¬ (c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val)))
+    (hcv : cv.cwnd = c'.congestion.cwnd.val) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv]))) := by
@@ -1295,7 +1322,7 @@ theorem adv_ecn_sync_slice_nocut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have h := adv_ecn_sync_slice_any (l := l) (l' := l') (nm' := nm') (m := m) (t := t)
     (optRtt := optRtt) (optUrg := optUrg) (cv := cv) lwB lwE env hm hwf hruns hroom hle
     hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hact hcex hxt
-    hlift hadv huna' hoff (fun hc => absurd hc hnc) (by rw [hlog]; exact hrto') hno_ent
+    hlift hadv huna' hoff (fun hc => absurd hc hnc) (by rw [hlog]; exact hrto') hno_ent hcv
   rw [hlog] at h
   exact h
 

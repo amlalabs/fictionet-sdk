@@ -714,9 +714,8 @@ theorem synRecv_go_ecn_sync
     ?_ hoff ?_ ?_ ?_ hrto' ?_ k.iss
     (by rcases k.state with (h0 | h0 | h0) | ⟨-, h0 | h0⟩ <;> rw [h0] <;> intro h1 <;> cases h1)
     (fun _ => synRecv_go_iss_lt_dataEnd hm state hiss_max)
-    (fun hr hece hon => by
-      by_contra hng
-      exact absurd (hcut_of hece hon hng) (of_decide_eq_false hr))
+    (fun _ => TcpLayerTopDataGeneralGoAdvEcnRow.adv_noNew_reduction inc.agreed (entries inc.log)
+      x m t optRtt optUrg cv (fun pc hpc => by rw [hnoCong] at hpc; cases hpc))
   · -- SND.UNA moves by the SYN alone
     have := k.una_le; have := congrArg UScalar.val k.max
     have := congrArg UScalar.val hui

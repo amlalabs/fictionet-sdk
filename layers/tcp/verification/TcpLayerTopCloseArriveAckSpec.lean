@@ -1334,6 +1334,23 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     rw [hm]
     exact ⟨rfl, id, fun h => Or.inl h⟩
 
+/-- `handle_ece` inside the reduced window (SND.UNA below `reduced_until`, or
+the data end at most `reduced_until`) returns at its guard and leaves the row
+as it was (RFC 3168 section 6.1.2: at most one reduction per window of data). -/
+theorem handle_ece_guard_same {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d)
+    (hg : x.send.una.val < x.ecn.reduced_until.val ∨
+      (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) :
+    d = x := by
+  unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
+  split at h
+  · exact (TcpLayerArrive.ok_inj h).symm
+  rename_i hnoguard
+  exact absurd (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg) hnoguard
+
 /-- A saturated hold came from a retained deadline or an allocation with the
 pre-ACK timeout estimate. -/
 def EcnHoldSource {B E : Type} (row : conn.Conn B E) : Prop :=
