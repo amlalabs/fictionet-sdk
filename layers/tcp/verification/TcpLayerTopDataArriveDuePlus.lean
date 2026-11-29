@@ -657,6 +657,8 @@ private theorem rowRecords_open_rto_backoff
           TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
           (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero,
           Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩
+    case syn_sent_timeout =>
+      exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_not hnotSs1
     case fast_una_le =>
       exact fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case cwnd_le_largest =>

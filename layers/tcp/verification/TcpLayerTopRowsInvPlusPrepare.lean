@@ -6117,6 +6117,13 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         have o := hrd0.cwnd_le_largest
         exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest congestion
           (o four).1 (o four).2 cwWf.1 flight
+      case syn_sent_timeout =>
+        -- RFC 5681 section 3.1 / RFC 6298 section 5.5: the RTO at SND.UNA = ISS sets one SMSS
+        intro _ _ hu
+        have e1 : row.send.una = r.send.una := kept .sendUna (by decide)
+        have e2 : row.send.iss = r.send.iss := kept .sendIss (by decide)
+        exact TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss congestion
+          (by rw [← e1, ← e2]; exact hu)
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -7270,6 +7277,13 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     case cwnd_le_largest =>
         rw [hSeatNowEq]
         exact TcpLayerTopRowReads.cwndLeLargest_of_kept hrd0.cwnd_le_largest rfl rfl rfl
+    case syn_sent_timeout =>
+        -- seating keeps cwnd, SMSS and the recovery; the old row was at SND.UNA = ISS
+        intro st hr _
+        have st0 : row.state = .SynSent := by rw [hSeatNowEq] at st; exact st
+        have hr0 : row.congestion.recovery = .Timeout := by rw [hSeatNowEq] at hr; exact hr
+        rw [hSeatNowEq]
+        exact hrd0.syn_sent_timeout st0 hr0 hUnaIss
     case fin_past_iss =>
         exact TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => hFin at' (by rw [hSeatNowEq] at h; exact h))
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
@@ -7614,6 +7628,21 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [hrest_eq]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcw_le hss_eq
+    case syn_sent_timeout =>
+      -- RFC 5681 section 4.1: the restart keeps SMSS and the recovery and does not raise cwnd
+      intro st hr hu
+      have st0 : row.state = .SynSent := by rw [hrest_eq] at st; exact st
+      have hr0 : row.congestion.recovery = .Timeout := by
+        rw [hrest_eq] at hr
+        change c2.recovery = _ at hr
+        rw [hrec_eq] at hr
+        exact hr
+      have hu0 : row.send.una = row.send.iss := by rw [hrest_eq] at hu; exact hu
+      have h0 := hrd0.syn_sent_timeout st0 hr0 hu0
+      rw [hrest_eq]
+      change c2.cwnd.val ≤ c2.mss.val
+      rw [hmss_eq]
+      exact Nat.le_trans hcw_le h0
   · have hv : TcpLayerTopRowPath.rowIpVersion restarted = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hrest_eq]
     have ho : TcpLayerTopRowPath.rowOptions restarted = TcpLayerTopRowPath.rowOptions row := by

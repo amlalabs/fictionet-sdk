@@ -522,6 +522,21 @@ impl Episode {
             );
             rep.fail("cwnd_le_largest", v);
         }
+        // syn_sent_timeout_cwnd (Round 19): SYN-SENT /\ recovery = Timeout
+        // -> cwnd <= SMSS (congestion::timeout / cubic_timeout set cwnd := mss).
+        if r.state == State::SynSent && r.congestion.recovery == Recovery::Timeout {
+            rep.reach("syn_sent_timeout_cwnd");
+            if r.congestion.cwnd > r.congestion.mss {
+                let v = self.violation(
+                    i,
+                    format!(
+                        "SYN-SENT Timeout: cwnd {} > SMSS {}",
+                        r.congestion.cwnd, r.congestion.mss
+                    ),
+                );
+                rep.fail("syn_sent_timeout_cwnd", v);
+            }
+        }
         // mss_pos (ruling 11:27:12): 0 < SMSS (congestion.mss) on every
         // row with a four-tuple.
         rep.reach("mss_pos");
@@ -2113,6 +2128,85 @@ fn ecn_hold_never_at_iss_after_syn_ack_timeouts() {
     }
     eprintln!("FIN-WAIT-1 at ISS reached {reached_fw1} times, {checked} steps checked");
     assert!(reached_fw1 > 0);
+}
+
+/// syn_sent_timeout_cwnd (Round 19) in the search.
+#[test]
+fn syn_sent_timeout_cwnd_search() {
+    holds("syn_sent_timeout_cwnd");
+}
+
+/// syn_sent_timeout_cwnd, targeted: a SYN-SENT row (Reno or CUBIC, ECN and
+/// Timestamps on or off, data queued or not) whose SYN times out
+/// `rtos` times, with an ICMP Packet Too Big quoting ISS (MTU 1280, 576,
+/// 296, 68) before or between the timeouts. After every step: SYN-SENT and
+/// recovery Timeout -> cwnd <= SMSS.
+#[test]
+fn syn_sent_timeout_keeps_cwnd_at_most_smss() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    let too_big = |mtu: u16| {
+        let m = mtu.to_be_bytes();
+        IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, m[0], m[1]],
+        }
+    };
+    let mut checked = 0u64;
+    let mut timeout_seen = 0u64;
+    for opts in 0..16u8 {
+        for mtu in [0u16, 1280, 576, 296, 68] {
+            for icmp_at in 0..4u64 {
+                let mut a = made(65536, 9 + u32::from(opts));
+                if opts & 1 != 0 {
+                    a.rows[0].set_congestion_control(Algorithm::Cubic);
+                }
+                a.rows[0].set_ecn(opts & 2 != 0);
+                a.rows[0].set_timestamps(opts & 4 != 0);
+                let ends = Ends {
+                    network: A_TO_B,
+                    local_port: 10000,
+                    remote_port: 80,
+                };
+                a.connect(0, ends, 1).unwrap();
+                if opts & 8 != 0 {
+                    let _ = a.rows[0].send(&[7; 3000]);
+                }
+                let _ = drain(&mut a, 1);
+                let mut check = |a: &Host, what: &str| {
+                    let r = a.rows[0].incarnation;
+                    checked += 1;
+                    if r.state == State::SynSent && r.congestion.recovery == Recovery::Timeout {
+                        timeout_seen += 1;
+                        assert!(
+                            r.congestion.cwnd <= r.congestion.mss,
+                            "opts {opts:#x} mtu {mtu} icmp_at {icmp_at} {what}: cwnd {} > SMSS {}",
+                            r.congestion.cwnd,
+                            r.congestion.mss
+                        );
+                    }
+                };
+                check(&a, "connect");
+                for k in 0..4u64 {
+                    if mtu != 0 && k == icmp_at {
+                        let iss = a.rows[0].incarnation.send.iss;
+                        let _ = a.rows[0].icmp_error(too_big(mtu), false, wire(iss));
+                        check(&a, "icmp");
+                    }
+                    let now = a.rows[0].incarnation.timers.retransmit;
+                    if now == FAR {
+                        break;
+                    }
+                    a.tick(now);
+                    check(&a, "tick");
+                    let _ = drain(&mut a, now);
+                    check(&a, "drain");
+                }
+            }
+        }
+    }
+    eprintln!("{checked} steps checked, {timeout_seen} in SYN-SENT with recovery Timeout");
+    assert!(timeout_seen > 0);
 }
 
 /// mss_pos (ruling 11:27:12) in the search.
