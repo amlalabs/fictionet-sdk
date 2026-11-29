@@ -6,6 +6,7 @@ public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.conn_RecoveryExit
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit
@@ -71,11 +72,11 @@ def arrive.Conn.hold_fin_loop
   (es : conn.EcnState) (sc : conn.SendCold) (i19 : Std.U64) (b3 : Bool)
   (i20 : Std.Usize) (i21 : Std.U64) (a2 : Array Std.U64 4#usize)
   (i22 : Std.Usize) (kept : Std.U64) (c1 : conn.Cc) (b4 : Bool)
-  (s2 : conn.Settings) (b5 : Bool) (b6 : Bool) (i23 : Std.U64)
-  (b7 : conn.Bound) (r1 : conn.Reset) (i24 : Std.U64) (r2 : conn.Reports)
-  (rs : conn.ReopenState) (r3 : assemble.Runs E) (r4 : ring.Ring B)
-  (r5 : ring.Ring B) (r6 : assemble.Runs E) («at» : Std.U64)
-  (i25 : Std.Usize) :
+  (o2 : Option conn.RecoveryExit) (s2 : conn.Settings) (b5 : Bool) (b6 : Bool)
+  (i23 : Std.U64) (b7 : conn.Bound) (r1 : conn.Reset) (i24 : Std.U64)
+  (r2 : conn.Reports) (rs : conn.ReopenState) (r3 : assemble.Runs E)
+  (r4 : ring.Ring B) (r5 : ring.Ring B) (r6 : assemble.Runs E)
+  («at» : Std.U64) (i25 : Std.Usize) :
   Result (conn.Conn B E)
   := do
   if i25 < r6.len
@@ -152,6 +153,7 @@ def arrive.Conn.hold_fin_loop
                 cc := c1,
                 tw_at_far := b4
               },
+            recovery_exit := o2,
             settings := s2,
             owes := b5,
             changed := b6,
@@ -230,6 +232,7 @@ def arrive.Conn.hold_fin_loop
                 cc := c1,
                 tw_at_far := b4
               },
+            recovery_exit := o2,
             settings := s2,
             owes := b5,
             changed := b6,
@@ -250,8 +253,8 @@ def arrive.Conn.hold_fin_loop
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t
         s1 next i8 i9 i10 i11 b2 c t1 tc o i12 i13 a1 i14 i15 i16 i17 i18 o1 rl
-        kr cl es sc i19 b3 i20 i21 a2 i22 kept c1 b4 s2 b5 b6 i23 b7 r1 i24 r2
-        rs r3 r4 r5 r6 «at» i26
+        kr cl es sc i19 b3 i20 i21 a2 i22 kept c1 b4 o2 s2 b5 b6 i23 b7 r1 i24
+        r2 rs r3 r4 r5 r6 «at» i26
   else
     ok
       {
@@ -314,6 +317,7 @@ def arrive.Conn.hold_fin_loop
             cc := c1,
             tw_at_far := b4
           },
+        recovery_exit := o2,
         settings := s2,
         owes := b5,
         changed := b6,
@@ -374,8 +378,9 @@ def arrive.Conn.hold_fin
       self.incarnation.recv_cold.sack_recent
       self.incarnation.recv_cold.sack_recent_len
       self.incarnation.recv_cold.early_fin self.incarnation.cc
-      self.incarnation.tw_at_far self.settings self.owes self.changed 
-      self.now self.bound self.reset self.generation self.reports self.reopen
-      self.sacked self.send_buffer self.recv_buffer self.early «at» 0#usize
+      self.incarnation.tw_at_far self.recovery_exit self.settings self.owes
+      self.changed self.now self.bound self.reset self.generation self.reports
+      self.reopen self.sacked self.send_buffer self.recv_buffer self.early
+      «at» 0#usize
 
 end fictionet_layer_tcp
