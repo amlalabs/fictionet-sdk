@@ -579,12 +579,12 @@ private theorem plan_text_le_1460 {B E : Type}
         split at h
         · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h)
           have h0u : (0#u64).val = 0 := rfl; dsimp only; omega
-        · exact htail_cold c1 unsent m ts_room false (by omega) (by rw [if_neg Bool.false_ne_true]; exact h)
+        · exact htail_cold c1 unsent m ts_room false (by omega) (by rw [ite_eq_right Bool.false_ne_true]; exact h)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h)
         have h0u : (0#u64).val = 0 := rfl; dsimp only; omega
-      · exact htail_cold c1 unsent m ts_room false (by omega) (by rw [if_neg Bool.false_ne_true]; exact h)
+      · exact htail_cold c1 unsent m ts_room false (by omega) (by rw [ite_eq_right Bool.false_ne_true]; exact h)
   have hnew_tx : ∀ (c1 : conn.Conn B E) (unsent : U64) (counted : Bool),
       c1.incarnation.agreed.send_mss.val ≤ 1460 →
       output.Conn.plan_new_tx iR iM eR eM c1 unsent counted = ok (output.Planned.Segment pl) →
