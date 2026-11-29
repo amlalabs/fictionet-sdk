@@ -118,7 +118,8 @@ open TcpLayerTopCloseArrivePeerFin
    fin_bit_u8_of_nat flags_fin_of_u8 peer_fin_returns peer_fin_acks_new
    peerFin_arrival_quiet peerFin_arrival)
 open TcpLayerTopCloseArrivePeerFinGoRow (peerFin_go_row_fields)
-open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
+open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
+open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopCloseArriveFinLog (FinInOrder bare_fin_in_order)
 open TcpLayerTopCloseArriveFinStep
   (StateSyncAt RcvFinAt TwExactAt TwEntered FinTaken
