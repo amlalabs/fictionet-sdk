@@ -295,7 +295,7 @@ discharges all three urgent-offset/urgent-set conjuncts of `PeerFinGoInputs`. -/
 theorem peerFin_no_urg_clauses {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx}
     (hno : x.seg.header.flags.urg = false ∨ (peerFinSeq inc.agreed inc.proto).isSome = true) :
     (∀ n, (none : Option Nat) = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -304,7 +304,7 @@ theorem peerFin_no_urg_clauses {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx}
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length) ∧
-    (established inc.agreed (inc.proto ++ [.received x]) = true →
+    (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -1181,7 +1181,7 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
   have hfin_io : FinInOrder inc.agreed inc.proto x rs0 0 :=
     bare_fin_in_order env.rcv hfn0 (hfd1.trans hfresh) htaken hfin hsyn hdata_nil
       hready env.peer_syn hseq_eq hrn1.symm hwpos
-  obtain ⟨rs', hrs', hrn', -, hdone'⟩ := TcpLayerTopCloseArriveFinLog.receiveState_fin hfin_io
+  obtain ⟨rs', hrs', hrn', -, hdone', -⟩ := TcpLayerTopCloseArriveFinLog.receiveState_fin hfin_io
   have hpf' := (TcpLayerTopCloseArriveFinLog.peerFinSeq_fin hfin_io).2
   have hrcv_at : RcvFinAt inc.agreed (inc.proto ++ [.received x]) c' := by
     refine ⟨rs', hrs', ?_, by rw [hdone', hfin_done'], by rw [hpf', hfin_done']; rfl⟩
@@ -2787,7 +2787,7 @@ structure PeerFinGoInputsResidual : Prop where
         let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
         ReceiveQueueOk inc.agreed inc.proto x ∧
         (∀ n, optUrg = some n →
-          established inc.agreed (inc.proto ++ [.received x]) = true ∧
+          phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
           (peerFinSeq inc.agreed inc.proto).isNone = true ∧
           ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
             (receivedStream (entries inc.log)).length < uOff ∧
@@ -2796,7 +2796,7 @@ structure PeerFinGoInputsResidual : Prop where
              | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                  decide (v < uOff)) = true ∧
             n = uOff - (receivedStream (entries inc.log)).length) ∧
-        (established inc.agreed (inc.proto ++ [.received x]) = true →
+        (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
           (peerFinSeq inc.agreed inc.proto).isNone = true →
           ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
             (receivedStream (entries inc.log)).length < uOff →
@@ -2923,7 +2923,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) →
     CrossingAckCompatible inc.agreed inc.proto x →
     (∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -2932,7 +2932,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length) →
-    (established inc.agreed (inc.proto ++ [.received x]) = true →
+    (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
