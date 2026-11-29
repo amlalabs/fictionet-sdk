@@ -4048,7 +4048,7 @@ theorem step_status_or_setting_conn_plus
           · exact Or.inl (Or.inl (hpres.owes_mono ho))
           · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
           · exact Or.inr (Or.inl (by rw [hpres.send]; exact hne))
-          · exact Or.inr (Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp)))
+          · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold)))
           · exact Or.inr (Or.inr (Or.inr (by rw [hpres.rtt]; exact Nat.le_trans hfar (Nat.add_le_add_right hclk_le _))))
         · rcases hDue.fin_queued_progress j rj c0 ha0 hq with d1 | d2 | d3 | d4
           · exact Or.inl d1
@@ -4063,7 +4063,7 @@ theorem step_status_or_setting_conn_plus
             (ho | hcd) | hp | hfar
           · exact Or.inl (Or.inl (hpres.owes_mono ho))
           · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-          · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
+          · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold))
           · exact Or.inr (Or.inr (by rw [hpres.rtt]; exact Nat.le_trans hfar (Nat.add_le_add_right hclk_le _)))
         · rcases hDue.unsent_progress j rj c0 ha0 hft hns hpos hum with d1 | d2 | d3
           · exact Or.inl d1

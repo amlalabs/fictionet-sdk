@@ -2245,7 +2245,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · rcases hdue.fin_queued_progress nm.row row last hact0 (hr_fin ▸ hfq) with a | b | c | d
         · exact Or.inl (hr_rod a)
         · exact Or.inr (Or.inl (by rw [hr_una, hr_max]; exact b))
-        · exact Or.inr (Or.inr (Or.inl (by rw [hr_timers]; exact c)))
+        · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs c (by rw [hr_timers]) hr_hold)))
         · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega)))
       · rcases hdue.fin_queued_progress i r0 inc' hact0 hfq with a | b | c | d
         · exact Or.inl a
@@ -2269,7 +2269,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         · rcases hdue.unsent_progress nm.row row last hact0 (hr_state ▸ hft) (hr_state ▸ hne) hpos0
               (by rw [← hr_una, ← hr_max]; exact heq) with a | b | c
           · exact Or.inl (hr_rod a)
-          · exact Or.inr (Or.inl (by rw [hr_timers]; exact b))
+          · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs b (by rw [hr_timers]) hr_hold))
           · exact Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega))
         · exact Or.inl (Or.inl how')
       · rcases hdue.unsent_progress i r0 inc' hact0 hft hne hpos heq with a | b | c

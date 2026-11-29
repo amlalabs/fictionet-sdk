@@ -4553,11 +4553,11 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     rw [rowShape] at queued matched hasData
     exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
   · rw [rowShape] at four notSyn hasData matched
-    rw [timerRead]
     rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
       ready | timer | saturated
     · exact Or.inl (readyAfter ready)
-    · exact Or.inr (Or.inl timer)
+    · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs timer (by rw [timerRead])
+        (by rw [rowShape])))
     · exact Or.inr (Or.inr (clockFloor saturated))
   · apply keepsOwes
     rw [rowShape] at pending

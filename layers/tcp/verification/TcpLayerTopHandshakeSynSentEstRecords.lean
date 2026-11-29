@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeSynSentEstArrive
 import TcpLayerTopHandshakeSynSentAgreedCongFns
 import TcpLayerTopHandshakeSynSentAgreedUserTimers
 import TcpLayerTopRowDeferredOriginRx
+import TcpLayerTopRowReadsFrame
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the new row's records
 
@@ -451,64 +452,14 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       omega
   -- RowReads
   have reads : TcpLayerTopRowReads.RowReads after (synAckInc inc a' x m rtt cg urg) := by
-    have notSR : after.state ≠ .SynReceived := by rw [hstA]; intro e; cases e
-    refine
-      { ka_off_probes := ?_, tw_probes_zero := ?_, ecn_off_quiet := ?_, ecn_may_mark := ?_,
-        tw_no_handoff := ?_, challenge_sync := ?_, syn_sent := ?_, probe_sync := ?_,
-        crossing_taken := fun st => absurd st notSR,
-        crossing_awaited := fun st => absurd st notSR,
-        unsent_wnd := fun st => absurd st notSR,
-        unsent_crossing := fun st => absurd st notSR,
-        awaited_syns := fun st => absurd st notSR,
-        reopened_settled := fun st => absurd st notSR,
-        fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_not_fin hfinR,
-        awaited_fresh := fun st => absurd st notSR,
-        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR,
-        awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSR,
-        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSR
-        syn_unseen := fun _ => TcpLayerTopRowSynUnacked.unseen_of_iss_lt_una (by
-          rw [hissA, hunaA, hack]
-          omega)
-        synack_head := fun _ _ => by
-          apply TcpLayerTopRowSynUnacked.head_of_notMem
-          rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
-            TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
-            TcpLayerTopHandshakeSynSentEstFields.owedReplies_synAck hnp hact, fresh.no_owed]
-          have phaseAfter : phase a' inc.proto = .synSent :=
-            (TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' hnp).symm.trans
-              (by rw [hm.phase_eq]; simp [rowPhase, hst, sentC])
-          by_cases bare : (x.seg.data.isEmpty && !x.seg.header.flags.fin) = true <;>
-            simp [demandedReply, hact, phaseAfter, hackf, bare]
-        shift_off := fun _ _ off => by
-          change after.incarnation.agreed.scaling = .Off at off
-          change after.incarnation.agreed.send_shift.val = 0
-          rw [h.agreed,
-            (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).2.2.2.1] at off
-          rw [h.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).2.1]
-          cases ws with
-          | none => rfl
-          | some sh => cases off
-        recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state (by
-            rw [hstA]
-            exact conn.State.noConfusion) (by
-            rw [hstA]
-            exact conn.State.noConfusion)
-        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same oldReads.fin_past_iss (fun _ => fourC) (by rw [hsendA]) hissA
-        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
-          rw [hstA]
-          exact conn.State.noConfusion)
-        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
-          rw [hstA]
-          exact conn.State.noConfusion) (by rw [hstA]; exact conn.State.noConfusion)
-        synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
-          rw [hstA]; rintro (e | e | e) <;> cases e)
-        seat_reads := TcpLayerTopRowReads.seatReads_of_state
-          ⟨(by rw [hstA]; intro e; cases e), notSR⟩
-        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
-        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSR
-        fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_not_fast (by rw [hrecA]; intro e; cases e)
-        rto_armed := TcpLayerTopRowReads.rtoArmed_of_idle (Nat.le_of_eq heqA.symm) }
-    · intro _ hka
+    refine TcpLayerTopRowReads.RowReads.of_states [.Established] (TcpLayerTopRowReads.state_mem_single hstA) ?_
+    states_rest
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_same oldReads.fin_past_iss (fun _ => fourC) (by rw [hsendA]) hissA
+    case fast_una_le =>
+      exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by rw [hrecA]; intro e; cases e)
+    case ka_off_probes =>
+      intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
         have hset : after.settings = c.settings := h.settings
         show c.settings.keep_alive_ms = _
@@ -521,21 +472,18 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         rw [(h.idle_off hi).2.1]
         exact h0
       | On => exact (h.idle_on hi).2.1
-    · intro st
-      rw [hstA] at st
-      cases st
-    · intro _ _
+    case ecn_off_quiet =>
+      intro _ _
       show after.incarnation.ecn.ece_owed = false
       rw [h.ecn]
       exact fresh.ece_clear
-    · intro _ _ _ hon
+    case ecn_may_mark =>
+      intro _ _ _ hon
       show ecnMayMark (synAckInc inc a' x m rtt cg urg).proto = true
       rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
       exact synAck_ecnMayMark hm hst fresh.ecn_off h hon hnp hact hsyn hflags oursNe
-    · intro st
-      rw [hstA] at st
-      cases st
-    · intro _
+    case challenge_sync =>
+      intro _
       have hch : after.challenge = c.challenge := h.challenge
       obtain ⟨hw, hcount⟩ := oldReads.challenge_sync fourC
       refine ⟨?_, fun rb key => ?_⟩
@@ -545,10 +493,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         rw [challengeCountSince_noProc _ _ hnpE] at hc0
         rw [hch]
         omega
-    · intro st
-      rw [hstA] at st
-      cases st
-    · intro _
+    case probe_sync =>
+      intro _
       have hps : after.retrans.probe_seen = c.retrans.probe_seen := by
         show after.incarnation.retrans.probe_seen = _
         rw [h.retrans]
@@ -560,10 +506,39 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       rw [hold0] at hiff
       refine ⟨?_, fun hy => ?_⟩
       · rw [hps, TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
-          TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hnew0]
-        exact hiff
+          TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed]
+        exact hiff.trans (Iff.of_eq (congrArg (· = true) hnew0.symm))
       · rw [hps]
         exact hans (hpa ▸ hy)
+    case fin_ack_owed =>
+      exact TcpLayerTopRowReads.finAckOwed_of_not_fin hfinR
+    case syn_unseen =>
+      exact fun _ => TcpLayerTopRowSynUnacked.unseen_of_iss_lt_una (by
+        rw [hissA, hunaA, hack]
+        omega)
+    case synack_head =>
+      exact fun _ _ => by
+        apply TcpLayerTopRowSynUnacked.head_of_notMem
+        rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+          TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
+          TcpLayerTopHandshakeSynSentEstFields.owedReplies_synAck hnp hact, fresh.no_owed]
+        have phaseAfter : phase a' inc.proto = .synSent :=
+          (TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' hnp).symm.trans
+            (by rw [hm.phase_eq]; simp [rowPhase, hst, sentC])
+        by_cases bare : (x.seg.data.isEmpty && !x.seg.header.flags.fin) = true <;>
+          simp [demandedReply, hact, phaseAfter, hackf, bare]
+    case shift_off =>
+      exact fun _ _ off => by
+        change after.incarnation.agreed.scaling = .Off at off
+        change after.incarnation.agreed.send_shift.val = 0
+        rw [h.agreed,
+          (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).2.2.2.1] at off
+        rw [h.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).2.1]
+        cases ws with
+        | none => rfl
+        | some sh => cases off
+    case rto_armed =>
+      exact TcpLayerTopRowReads.rtoArmed_of_idle (Nat.le_of_eq heqA.symm)
   -- RowPathCong
   have hsc : after.send_cold = c.send_cold := h.send_cold
   have path : TcpLayerTopRowPath.RowPathCong after (synAckInc inc a' x m rtt cg urg) := by
