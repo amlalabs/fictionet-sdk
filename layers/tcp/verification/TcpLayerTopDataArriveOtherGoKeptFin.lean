@@ -9,8 +9,7 @@ signal the user 'connection closing' ... enter the CLOSE-WAIT state"; the
 native receive path takes the stored FIN when the in-order text reaches its
 backing run). The segment itself carries no FIN.
 
-`otherGoKeptJoinStep_holds` proves
-`TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinStep`, the `KeptJoinSlice`
+`otherGoKeptJoinAdv` proves the `KeptJoinSlice`
 arm of `DataQuietGoLeafResidual.other_go` (advancing ACK without SACK entry
 or ECN-Echo cut, URG clear, outside fast recovery, Reno or CUBIC without
 growth past slow start), through
@@ -42,7 +41,7 @@ open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopRowsInvPlus (RowRecords)
-open TcpLayerTopDataArriveQuietResidual (KeptJoinSlice OtherGoKeptJoinStep)
+open TcpLayerTopDataArriveQuietResidual (KeptJoinSlice OtherGoKeptStepOf)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry CwndOnly cwndOnly_proj proto_procInc)
@@ -63,6 +62,37 @@ namespace TcpLayerTopDataArriveOtherGoKeptFin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- The ESTABLISHED step of a `KeptJoinCase` arm without its ACK class: a retained FIN
+(`KeptFin`), an acceptable segment with URG clear whose in-order text reaches the FIN's
+backing run. -/
+abbrev KeptJoinText (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (arv : Arrival)
+    (sg : arrive.Seg) : Prop :=
+  c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
+    arv.segment.header.flags.urg = false ∧
+    ∃ position textPosition : U64,
+      seq.lift_seq c.recv.next sg.seq = ok position ∧
+      position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+        ok textPosition ∧
+      textPosition.val ≤ c.recv.next.val ∧
+      c.recv.next.val - textPosition.val < sg.text.val ∧
+      ∃ held ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c.early.rows) c.early.len,
+        held.2 = c.recv_cold.early_fin.val ∧
+        held.1 ≤ c.recv.next.val + min
+          (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
+            (c.recv.edge.val - c.recv.next.val))
+            (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_cold.early_fin.val - c.recv.next.val)
+
+theorem keptJoinText_of_slice {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
+    {ack : U64} (h : KeptJoinSlice laws c c2 c' arv sg ack) : KeptJoinText laws c arv sg :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.2.2.2.2.2⟩
+
+theorem keptJoinText_of_quiet
+    {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64}
+    (h : TcpLayerTopDataArriveQuietResidual.KeptJoinQuietSlice laws c c2 c' arv sg ack) :
+    KeptJoinText laws c arv sg :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.2.2.2.2⟩
+
 /-- **The receive tail of a `KeptJoinSlice` step** (`heard`, the Timestamps
 and ECN steps, `arrive_text` taking the retained FIN, the final `owes`):
 it keeps the congestion state and the send side the ACK check left, and the
@@ -73,7 +103,7 @@ theorem kept_join_tail_keep
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
-    {sack_len : U8} {ce : Bool} {ack : U64}
+    {sack_len : U8} {ce : Bool}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ c)
     (_hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -91,9 +121,9 @@ theorem kept_join_tail_keep
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack) :
+    (hslice : KeptJoinText laws c arv sg) :
     c'.congestion = c2.congestion ∧ c'.send = c2.send ∧ c'.state = .CloseWait := by
-  obtain ⟨hest, hkept, hverd, -, -, -, -, -, -, position, textPosition, lifted, textLifted,
+  obtain ⟨hest, hkept, hverd, -, position, textPosition, lifted, textLifted,
     inOrder, newText, reaches⟩ := hslice
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
@@ -158,7 +188,7 @@ theorem est_adv_kept_join_reaction_ok
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false := by
   obtain ⟨tailCong, tailSend, tailState⟩ :=
-    kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+    kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
   obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, hnf, hcc, -⟩ := hslice
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
@@ -196,7 +226,7 @@ theorem kept_join_step
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
-    {sack_len : U8} {ce : Bool} {ack : U64}
+    {sack_len : U8} {ce : Bool}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
@@ -213,7 +243,7 @@ theorem kept_join_step
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack) :
+    (hslice : KeptJoinText laws c arv sg) :
     TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c' ∧
     c'.state = .CloseWait ∧ c'.ack_owed = true ∧ c'.recv.fin = true ∧
     c'.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ c'.early.len = 0#usize ∧
@@ -229,7 +259,7 @@ theorem kept_join_step
         beforeFin sg bytes textPosition ∧
       c'.recv_buffer = beforeFin.recv_buffer ∧
       ((runsLaw laws).view c'.early.rows).length = ((runsLaw laws).view c.early.rows).length := by
-  obtain ⟨hest, hkept, hverd, hurg, -, -, -, -, -, position, textPosition, lifted, textLifted,
+  obtain ⟨hest, hkept, hverd, hurg, position, textPosition, lifted, textLifted,
     inOrder, newText, reaches⟩ := hslice
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -392,7 +422,7 @@ theorem kept_join_timers
     (_htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack)
+    (hslice : KeptJoinText laws c arv sg)
     (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
@@ -450,7 +480,7 @@ theorem kept_join_timers
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) ∧
     c'.outstanding_since = c2.outstanding_since := by
   intro _ _ _ _ _ _ _ _
-  obtain ⟨hest, hkept, hverd, hurg, -, -, -, -, -, position, textPosition, lifted, textLifted,
+  obtain ⟨hest, hkept, hverd, hurg, position, textPosition, lifted, textLifted,
     inOrder, newText, reaches⟩ := hslice
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -851,7 +881,7 @@ theorem kept_join_state_sync
     (_htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack)
+    (hslice : KeptJoinText laws c arv sg)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
     let samp := sampOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -923,15 +953,11 @@ theorem kept_join_recv
     (_htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack)
+    (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hslice : KeptJoinText laws c arv sg)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
-    let samp := sampOf c sg.stamps ack tv
-    let optRtt := rttOf c sg.stamps ack tv
-    let cv : CongestionVars :=
-      ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
-    let es := burstEs x.t optRtt none (some cv) false ++ ([] : List (Entry Msg))
-    let rest := advRest (slotRecordId at_ c) x.t optRtt none (some cv) false []
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
     ReceiveQueueOk inc.agreed inc.proto x ∧
@@ -940,7 +966,7 @@ theorem kept_join_recv
     Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
     Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
-  intro samp _ _ x es _ _ inc'
+  intro x _ inc'
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1
   have hverd : rxVerd c arv.segment = .accept := hslice.2.2.1
@@ -986,9 +1012,6 @@ theorem kept_join_recv
   obtain ⟨hq, h1, h2, h3⟩ := TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row
     (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hest hestL hseg hdata hsyn hfin hverd
     hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' (ce && ecnOn c) samp
-  have hrs : ∀ e ∈ ([] : List (Entry Msg)), Reaction e ∧ e.time = c.now.val :=
-    fun _ he => nomatch he
-  have hes : ∀ e ∈ es, ReactEntry e := burstEs_react hrs
   have hnr : ∀ e ∈ es, ∀ y m', e ≠ .received y m' := by
     intro e he y m' heq
     rcases hes e he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;>
@@ -1048,19 +1071,15 @@ theorem kept_join_ts_sync
     (_htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack)
+    (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hslice : KeptJoinText laws c arv sg)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
-    let samp := sampOf c sg.stamps ack tv
-    let optRtt := rttOf c sg.stamps ack tv
-    let cv : CongestionVars :=
-      ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
-    let es := burstEs x.t optRtt none (some cv) false ++ ([] : List (Entry Msg))
-    let rest := advRest (slotRecordId at_ c) x.t optRtt none (some cv) false []
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
     Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
-  intro samp _ _ _ es _ _ _
+  intro _ _ _
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1
   have hverd : rxVerd c arv.segment = .accept := hslice.2.2.1
@@ -1072,7 +1091,6 @@ theorem kept_join_ts_sync
   have hnext_ge : c.recv.next.val ≤ c'.recv.next.val := by
     rw [hnext']; exact Nat.le_succ_of_le hkept.1
   have hnss' : c'.state ≠ .SynSent := by rw [hcw_st]; intro h0; cases h0
-  have hes : ∀ e ∈ es, ReactEntry e := burstEs_react (rs := []) (fun _ he => nomatch he)
   -- The text stage keeps the Timestamps receive state: it ends in CLOSE-WAIT, not
   -- TIME-WAIT (`TcpLayerTopDataGeneralGo.arrive_text_ts_at`).
   refine peerFin_ts_sync hRows hslot hopen hmatch0 env hseg hrst hsyn hack hverd hm hpass hgo
@@ -1134,7 +1152,7 @@ theorem kept_join_ring
     (_htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack)
+    (hslice : KeptJoinText laws c arv sg)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
     tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
         tcpShiftFor config.receive_bytes.val ∧
@@ -1249,15 +1267,16 @@ theorem peerFin_est_kept_adv_procRowOk
     TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
   obtain ⟨htk, hcw_st, hack_owed', hrfin', hnext', hearly0, hedge', hirs', hrep', hnow',
     hun_lo, hun_hi, -, -, -, -, -, -, -, hrows'⟩ :=
-    kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+    kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
   obtain ⟨hcms', howes', hgen, hrt_k, hackt_k, -, htw_k, htwf_k, hrto_fl, hpers_fl,
     hpers_w, hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
     hkaf, hus, hos, hlh, hps, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos',
-    hhop', hkam', hutm', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ := kept_join_timers hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
-  have hst_sync := kept_join_state_sync hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
-  obtain ⟨hrq, hrecv'⟩ := kept_join_recv hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
-  have hts' := kept_join_ts_sync hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
-  have hring' := kept_join_ring hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
+    hhop', hkam', hutm', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ := kept_join_timers hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv (keptJoinText_of_slice hslice) hclk
+  have hst_sync := kept_join_state_sync hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv (keptJoinText_of_slice hslice) hclk
+  have hesE : ∀ e ∈ es, ReactEntry e := burstEs_react (rs := []) (fun _ he => nomatch he)
+  obtain ⟨hrq, hrecv'⟩ := kept_join_recv hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv samp es rest hesE (keptJoinText_of_slice hslice) hclk
+  have hts' := kept_join_ts_sync hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv samp es rest hesE (keptJoinText_of_slice hslice) hclk
+  have hring' := kept_join_ring hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv (keptJoinText_of_slice hslice) hclk
   have hclk_le : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   have hnow_le : c.now.val ≤ s'.clock.val := by rw [hnow, hclk]
@@ -1565,7 +1584,7 @@ theorem peerFin_est_kept_adv_procRowOk
   have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     obtain ⟨tailCong, tailSend, -⟩ :=
-      kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+      kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
     have hes_c : es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt none ++
         [Entry.congestion x.t cv] := by
       rw [hes_eq, decide_eq_false hncut]; simp [TcpLayerTopDataProcBurst.optCwnd]
@@ -1637,18 +1656,24 @@ theorem peerFin_est_kept_adv_procRowOk
         rw [htail]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
       (fun _ => hrt_k))
+    (peerFin_retransmit_armed hRows hDue hslot hopen hcs_nm hmatch0 env hgo htk
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le howes'
+      (fun _ => by
+        rw [htail]
+        exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
+      (fun _ => hrt_k))
 
-/-- **`OtherGoKeptJoinStep`**: the `ProcOut` of a `KeptJoinSlice` receive,
+/-- **The `KeptJoinSlice` arm of `other_go`**: the `ProcOut` of a `KeptJoinSlice` receive,
 from `est_adv_kept_join_reaction_ok`, `peerFin_est_kept_adv_procRowOk` and
 `TcpLayerTopDataArriveQuietResidual.other_go_procOut_of_procRowOk`: no
 queued position (`receiveQueueOk_nil`), no urgent report (URG clear), the
 reports kept, no further reaction (`no_further_reactions`). -/
-theorem otherGoKeptJoinStep_holds : OtherGoKeptJoinStep := by
+theorem otherGoKeptJoinAdv : OtherGoKeptStepOf @KeptJoinSlice := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
-    sg bytes netR decoded sack sack_len ce ack
+    sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
-    hlift hslice hclk _ _ _ _ _ _ _ _ _ _ _ _
+    hlift hclk _ _ _ _ _ _ _ _ _ _ _ _
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
@@ -1680,6 +1705,6 @@ theorem otherGoKeptJoinStep_holds : OtherGoKeptJoinStep := by
       (fun _ h0 => by cases h0) hok (by rw [hcw']; trivial)⟩
 
 #print axioms kept_join_step
-#print axioms otherGoKeptJoinStep_holds
+#print axioms otherGoKeptJoinAdv
 
 end TcpLayerTopDataArriveOtherGoKeptFin

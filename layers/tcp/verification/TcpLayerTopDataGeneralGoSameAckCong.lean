@@ -1137,38 +1137,27 @@ def quietReaction (c c' : conn.Conn B E) (t : Nat) (reduced : Bool) : List (Entr
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ::
     TcpLayerTopDataProcBurst.optCwnd reduced t
 
-/-- `RowMatchesInc.cong_sync` of the processed row on the same-ACK slice when
-the arrival starts no fast retransmit (`hquiet`), for the record's new log with
-`quietReaction` after the receive. The row facts come from the translated ACK
-check (`same_ack_congestion`, `same_ack_round_cold`, the ACK check's detail
-spec) and the receive tail (`go_slice_ack_view_with_retransmit`,
-`go_slice_cold_kept`). `hlatch` is the case where `inRecovery` reads the
-record as the start of fast recovery and the row is not in fast recovery. -/
-theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
+/-- `same_ack_cong_sync_slice` for any receive tail that keeps the send state, the
+congestion state, the ends, the cold send state, the agreement and the ACK window
+record of the row `c2` the ACK check left. -/
+theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {reply : arrive.Reply} {u : Option Nat}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {u : Option Nat}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv_buffer)
-    (hruns : RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
-    (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg x.seg)
-    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
+    (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hest : c.state = .Established)
+    (hfin : x.seg.header.flags.fin = false)
+    (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion) (vends : c'.ends = c2.ends)
+    (vcold : c'.send_cold = c2.send_cold) (vagr : c'.agreed = c2.agreed)
+    (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
+    (vlast : c'.last_rx_ack_window = c2.last_rx_ack_window)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
@@ -1192,15 +1181,6 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
-  -- the receive tail after the ACK check
-  obtain ⟨view, -, -, -, -, -, -⟩ :=
-    go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
-  obtain ⟨vcold, vagr, vhas, vlast⟩ :=
-    go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   -- the ACK check's row
   obtain ⟨position, lifted, unadvanced, same⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
@@ -1352,6 +1332,68 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
     · obtain ⟨heq, hle⟩ := hnodup (fun ack _ tests => hA ⟨ack, tests⟩)
       refine ⟨hle.trans fcw, ?_⟩
       rw [heq]; exact fss
+
+#print axioms same_ack_cong_sync_slice_tail
+
+/-- `RowMatchesInc.cong_sync` of the processed row on the same-ACK slice when
+the arrival starts no fast retransmit (`hquiet`), for the record's new log with
+`quietReaction` after the receive. The row facts come from the translated ACK
+check (`same_ack_congestion`, `same_ack_round_cold`, the ACK check's detail
+spec) and the receive tail (`go_slice_ack_view_with_retransmit`,
+`go_slice_cold_kept`). `hlatch` is the case where `inRecovery` reads the
+record as the start of fast recovery and the row is not in fast recovery. -/
+theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} {u : Option Nat}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg x.seg)
+    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
+    (hack : x.seg.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hiu : c.send.iss.val < c.send.una.val)
+    (hact : x.d.action = .process)
+    (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
+    (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val →
+      ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
+        DuplicateFirstGuard c sg.window))
+    (hkept : c2.congestion.recovery = c.congestion.recovery)
+    (hsent : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
+    (reduced : Bool)
+    (hlatch : quietReaction c c' x.t reduced ≠ [] →
+      fastRetransmitRecord inc.agreed (entries inc.log ++ [Entry.received x m]) = true →
+      c.congestion.recovery = .Fast) :
+    Fld.cong_sync.holds lwB lwE l' nm' c'
+      (procInc inc (Entry.received x m ::
+        (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          quietReaction c c' x.t reduced))) := by
+  -- the receive tail after the ACK check
+  obtain ⟨view, -, -, -, -, -, -⟩ :=
+    go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
+  obtain ⟨vcold, vagr, vhas, vlast⟩ :=
+    go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+  exact same_ack_cong_sync_slice_tail (u := u) lwB lwE env hm hseg hsyn hack hgo hest hfin vsend vcong
+    vends vcold vagr vhas vlast hiu hact hnoadv hquiet hkept hsent reduced hlatch
 
 #print axioms same_ack_cong_sync_slice
 

@@ -946,11 +946,12 @@ RCV.NXT and below the edge, at the first active held run `run` that reaches
 `at` (every earlier one ends below it): when `run` starts below `at`, the FIN
 is kept at `at`, `run` cut at it and the later runs dropped; when it starts
 at or past `at`, it and the later runs are dropped, no FIN is kept (`FAR`)
-and the cold summary is refreshed. -/
+and the cold summary is refreshed. The ACK bit `ao` keeps an ACK `c0` owes
+(`arrive_text` never clears `ack_owed`). -/
 def FinHeldBoard (lwE : PoolProofs.Lawful eR eM) (c0 c' : conn.Conn B E) (at_ edge : Nat) :
     Prop :=
-  ∃ ao : Bool,
-    (c' = { c0 with incarnation.ack_owed := ao } ∧
+  ∃ ao : Bool, (c0.ack_owed = true → ao = true) ∧
+    ((c' = { c0 with incarnation.ack_owed := ao } ∧
       (at_ ≤ c0.recv.next.val ∨ edge ≤ at_ ∨
         ∀ k (h : k < (lwE.view c0.early.rows).length), k < c0.early.len.val →
           ((lwE.view c0.early.rows).val[k]'h).end.val < at_)) ∨
@@ -968,7 +969,7 @@ def FinHeldBoard (lwE : PoolProofs.Lawful eR eM) (c0 c' : conn.Conn B E) (at_ ed
           (at_ ≤ run.start.val ∧ ∃ mask : U8,
             conn.Conn.refresh_cold_mask iR iM eR eM
               { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := seq.FAR, early.len := index } = ok c' ∧
-            c' = { c0 with incarnation.ack_owed := ao, incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR, early.len := index })))
+            c' = { c0 with incarnation.ack_owed := ao, incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR, early.len := index }))))
 
 private theorem idle_cases (i : conn.Idle) : i = .Off ∨ i = .On := by
   cases i
@@ -1053,7 +1054,7 @@ theorem finHeldBoard_frame (lwE : PoolProofs.Lawful eR eM) {c0 c' : conn.Conn B 
     c'.timers = c0.timers ∧ c'.reports = c0.reports ∧ c'.keep_alive_at = c0.keep_alive_at ∧
       c'.user_timeout_at = c0.user_timeout_at ∧ c'.state = c0.state ∧ c'.idle = c0.idle ∧
       c'.recv.fin = c0.recv.fin ∧ c'.tw_at_far = c0.tw_at_far ∧ TailFrame c0 c' := by
-  obtain ⟨ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ := h <;>
+  obtain ⟨ao, -, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ := h <;>
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Holding a FIN preserves the lower bound on receive runs. A newly kept
@@ -1078,7 +1079,7 @@ theorem finHeldBoard_early_fields (lwE : PoolProofs.Lawful eR eM)
       simpa [board, TcpLayerSackInv.boardOf, Nat.min_eq_left fits] using active
     have lower := above _ (List.getElem_mem (l := board) inBoard)
     simpa [board, TcpLayerSackInv.boardOf, List.getElem_take, rows] using lower
-  rcases held with ⟨ack, ⟨shape, -⟩ | ⟨_, _, index, run, active, entry, _, _,
+  rcases held with ⟨ack, -, ⟨shape, -⟩ | ⟨_, _, index, run, active, entry, _, _,
     ⟨_, fin, table, count, _, size, view, shape⟩ | ⟨_, mask, _, shape⟩⟩⟩
   · subst c'
     have none : keptPeerFin c0 = none :=
@@ -1167,6 +1168,7 @@ its run table cut after the run ending at it. -/
 theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
     (sg : arrive.Seg) (pos : U64) (whole : Bool)
     (hY : Y = { c0 with incarnation.ack_owed := Y.ack_owed })
+    (hao : c0.ack_owed = true → Y.ack_owed = true)
     (hstate0 : c0.state = .Established ∨ c0.state = .FinWait1 ∨ c0.state = .FinWait2)
     (hfresh0 : c0.recv.fin = false) (hedge0 : c0.recv.edge = c.recv.edge)
     (hst0 : c0.state = c.state) (hle0 : c0.recv.next.val ≤ c.recv.edge.val)
@@ -1221,7 +1223,7 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
     obtain ⟨_, _, _, _, hframe⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM
       { c0 with incarnation.ack_owed := ao } final fin hhold
     have hlimF : final.recv.next.val < seq.LIMIT.val := by rw [hframe]; exact hlim0
-    refine ⟨final, ?_, Or.inr (Or.inr ⟨hwF rfl, ao, ?_⟩)⟩
+    refine ⟨final, ?_, Or.inr (Or.inr ⟨hwF rfl, ao, hao, ?_⟩)⟩
     · rw [hstep, hhold, bind_ok]
       exact limitStep_ok iR iM eR eM final hlimF
     rcases hcases with ⟨rfl, reason⟩ |
@@ -1312,6 +1314,18 @@ theorem finTakeKeep_of_post (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, t_rt, t_tw, t_per, t_idle, t_wake, -⟩ := take
   exact ⟨t_rt, t_tw, t_per, t_idle, t_wake,
     reports_close_of_notify (r0 := c0.reports) (r := c.reports) hn1 hn2⟩
+
+/-- The text stage keeps an owed ACK owed: `arrive_text` never clears
+`ack_owed` (`TakeTextBytesPost`). -/
+theorem post_ack_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c0 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    (h : TcpLayerTopDataProcText.ArriveTextOpenPost lwB lwE c c0 sg bytes) :
+    c.ack_owed = true → c0.ack_owed = true := by
+  dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at h
+  obtain ⟨-, -, -, -, -, -, -, take⟩ := h
+  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at take
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, hack, -⟩ := take
+  exact hack
 
 /-- **N1: what `arrive_text` leaves on the board for a FIN segment** (URG
 allowed, no SYN) on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row that has
@@ -1459,6 +1473,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hstage : (∃ (Y : conn.Conn B E) (whole : Bool),
         textStage iR iM eR eM c1 sg bytes pos = ok (Y, whole) ∧
         Y = { c0 with incarnation.ack_owed := Y.ack_owed } ∧
+        (c0.ack_owed = true → Y.ack_owed = true) ∧
         (whole = true → c0.recv.next.val = pos.val + sg.text.val) ∧
         (whole = false → pos.val + sg.text.val ≠ c0.recv.next.val ∨
           c0.recv.next.val = c.recv.edge.val) ∧
@@ -1495,7 +1510,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           obtain ⟨hwT, hwF, hwN, hxle⟩ := hwhole whole x htk
           have hxle' : x.recv.next.val ≤ c.recv.edge.val := by rw [← he1]; exact hxle
           obtain rfl := hzero x whole (by simp only [hts0, htk0, bind_ok, uncurry_apply_pair]) hxle'
-          exact Or.inl ⟨c0, whole, by simp only [hts, htk, bind_ok, uncurry_apply_pair], rfl, hwT,
+          exact Or.inl ⟨c0, whole, by simp only [hts, htk, bind_ok, uncurry_apply_pair], rfl, id, hwT,
             fun h => by rw [← he1]; exact hwF h,
             fun h h1 h2 => hwN h (by rw [hn1v]; exact h1) (by rw [he1]; exact h2)⟩
         · -- `fin_here`: the FIN is in order right after the text.
@@ -1548,7 +1563,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         have hts0 := textStage_shut iR iM eR eM c1 (finFree sg) bytes pos htx hshut
         have he1v := congrArg UScalar.val he1
         obtain rfl := hzero c1 false hts0 hle1
-        exact Or.inl ⟨c0, false, hts, rfl, (fun h => by cases h), fun _ => Or.inr (by omega),
+        exact Or.inl ⟨c0, false, hts, rfl, id, (fun h => by cases h), fun _ => Or.inr (by omega),
           fun _ _ _ => by omega⟩
     · -- No text: the FIN at the segment's place.
       have htext0 : sg.text = 0#usize := by
@@ -1563,18 +1578,22 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       · rw [ite_eq_left hp] at hts hts0
         have hpv : pos.val = c1.recv.next.val := congrArg UScalar.val hp
         obtain rfl := hzero _ true hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
-        exact Or.inl ⟨_, true, hts, rfl,
+        exact Or.inl ⟨_, true, hts, rfl, id,
           fun _ => by show c1.recv.next.val = pos.val + sg.text.val; omega, (fun h => by cases h),
           fun h => by cases h⟩
       · rw [ite_eq_right hp] at hts hts0
         have hpv : pos.val ≠ c1.recv.next.val := fun h => hp (UScalar.eq_of_val_eq h)
         obtain rfl := hzero _ false hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
-        exact Or.inl ⟨_, false, hts, rfl, (fun h => by cases h),
+        refine Or.inl ⟨_, false, hts, rfl, fun h => ?_, (fun h => by cases h),
           fun _ => Or.inl (by show pos.val + sg.text.val ≠ c1.recv.next.val; omega),
           fun _ h1 _ => by show c1.recv.next.val < pos.val + sg.text.val; omega⟩
-  rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF, hwN⟩ |
+        -- The FIN segment's bare step owes an ACK whenever the FIN-free one does.
+        have h1 : c1.incarnation.ack_owed = true := by
+          simpa only [conn.Conn.ack_owed, finFree_fin, Bool.false_and, Bool.false_or] using h
+        simp only [conn.Conn.ack_owed, h1, Bool.or_true]
+  rcases hstage with ⟨Y, whole, hts, hY, hao, hwT, hwF, hwN⟩ |
     ⟨X, hts, hXn, hXlt, hXe, hXf, hXs, hXT, hBytes, hXK, hXu0, hXu1⟩
-  · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hstate0
+  · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hao hstate0
       hfresh0 hedge0 hst0 hle0 hedge_lt hnk0 hlen0 hfin hfit hwT hwF
     refine ⟨c0, c', hrun0c, hpost0, hnk0, hlast Y whole c' hts hc', ?_⟩
     rcases hcases with ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ | hB | ⟨hne, hheld⟩

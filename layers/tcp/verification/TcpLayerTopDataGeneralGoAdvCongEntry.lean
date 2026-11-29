@@ -309,7 +309,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         cases h2 : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
-    obtain ⟨_, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch⟩ :=
+    obtain ⟨_, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have shape : cg.mss = c.congestion.mss ∧ cg.recover = c.congestion.recover ∧
