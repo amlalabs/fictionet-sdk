@@ -542,6 +542,7 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
         type Own = <Arrays as Memory>::Own;
         type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; 9];
         type Routers6 = <Arrays as Memory>::Routers6;
+        type Destinations6 = <Arrays as Memory>::Destinations6;
         type Owed = <Arrays as Memory>::Owed;
         type OwedUp = Vec<fictionet_layer_link::OwedUp>;
     }
@@ -558,6 +559,7 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
             own: defaults.own,
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; 9],
             routers6: defaults.routers6,
+            destinations6: defaults.destinations6,
             owed: defaults.owed,
             owed_up: vec![
                 fictionet_layer_link::NOTHING_UP;
@@ -1746,6 +1748,7 @@ impl<const ARP: usize, const ND: usize> Memory for NeighbourTables<ARP, ND> {
     type Own = <Arrays as Memory>::Own;
     type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; ND];
     type Routers6 = <Arrays as Memory>::Routers6;
+    type Destinations6 = <Arrays as Memory>::Destinations6;
     type Owed = <Arrays as Memory>::Owed;
     type OwedUp = Vec<fictionet_layer_link::OwedUp>;
 }
@@ -1764,6 +1767,7 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
             own: defaults.own,
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; ND],
             routers6: defaults.routers6,
+            destinations6: defaults.destinations6,
             owed: defaults.owed,
             owed_up: vec![
                 fictionet_layer_link::NOTHING_UP;

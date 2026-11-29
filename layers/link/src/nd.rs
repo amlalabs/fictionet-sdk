@@ -967,7 +967,7 @@ pub struct Nd<M: Memory> {
     /// Counts the changes to the addresses' states and the routers.
     pub generation: u64,
     /// The Destination Cache.
-    pub dests: [Dest6; DESTS6],
+    pub dests: M::Destinations6,
     /// Whether the interface was enabled.
     pub enabled: Enabled,
     /// When the interface was enabled (its first address installed).
@@ -1040,10 +1040,16 @@ pub const fn own_in(own: &[Own], address: u128, state: OwnState) -> bool {
 
 impl<M: Memory> Nd<M> {
     /// No addresses, no neighbours, the protocol's default variables, and
-    /// random draws from `source`, on the arenas `own`, `cache` and
-    /// `routers`, every place of which is made empty.
+    /// random draws from `source`, with all entries in the supplied arenas
+    /// initialized as empty.
     #[must_use]
-    pub fn new(source: NdSource, own: M::Own, cache: M::Neighbours6, routers: M::Routers6) -> Self {
+    pub fn new(
+        source: NdSource,
+        own: M::Own,
+        cache: M::Neighbours6,
+        routers: M::Routers6,
+        dests: M::Destinations6,
+    ) -> Self {
         let mut random = source.into_stream();
         let reachable_ms = sample_from(&mut random, REACHABLE_TIME_MS);
         let mut nd = Self {
@@ -1051,7 +1057,7 @@ impl<M: Memory> Nd<M> {
             own_len: 0,
             cache,
             routers,
-            dests: [NO_DEST6; DESTS6],
+            dests,
             enabled: Enabled::No,
             enabled_at: 0,
             rs_delay: 0,
@@ -1073,6 +1079,7 @@ impl<M: Memory> Nd<M> {
         nd.own.as_mut().fill(NO_OWN);
         nd.cache.as_mut().fill(NO_NEIGHBOUR6);
         nd.routers.as_mut().fill(NO_ROUTER6);
+        nd.dests.as_mut().fill(NO_DEST6);
         nd
     }
 
@@ -1373,59 +1380,47 @@ impl<M: Memory> Nd<M> {
         0
     }
 
-    /// Where `destination` is in the Destination Cache, or `DESTS6`.
+    /// Where `destination` is in the Destination Cache, or the cache's length.
     #[must_use]
-    pub const fn dest_place(&self, destination: u128) -> usize {
-        let mut at = 0;
-        while at < DESTS6 {
-            if self.dests[at].destination == destination {
-                return at;
-            }
-            at += 1;
-        }
-        DESTS6
+    pub fn dest_place(&self, destination: u128) -> usize {
+        dest_place_in(self.dests.as_ref(), destination)
     }
 
     /// The first hop the Destination Cache holds for `destination`.
     #[must_use]
-    pub const fn first_hop(&self, destination: u128) -> Option<u128> {
-        if destination == 0 {
-            return None;
-        }
-        let at = self.dest_place(destination);
-        if at == DESTS6 {
-            return None;
-        }
-        Some(self.dests[at].hop)
+    pub fn first_hop(&self, destination: u128) -> Option<u128> {
+        first_hop_in(self.dests.as_ref(), destination)
     }
 
     /// `destination`'s next hop becomes `hop`: in its place, an empty one,
     /// or the next old one collected (RFC 4861 section 5.3).
-    pub const fn set_dest(&mut self, destination: u128, hop: u128) {
-        if destination == 0 {
+    pub fn set_dest(&mut self, destination: u128, hop: u128) {
+        let capacity = self.dests.as_ref().len();
+        if destination == 0 || capacity == 0 {
             return;
         }
         let mut at = self.dest_place(destination);
-        if at == DESTS6 {
+        if at == capacity {
             at = self.dest_place(0);
         }
-        if at == DESTS6 {
+        if at == capacity {
             at = self.dest_next;
-            self.dest_next = (self.dest_next + 1) % DESTS6;
+            self.dest_next = (self.dest_next + 1) % capacity;
         }
-        self.dests[at] = Dest6 { destination, hop };
+        self.dests.as_mut()[at] = Dest6 { destination, hop };
     }
 
     /// Drops every Destination Cache entry whose next hop is `router`
     /// (RFC 4861 sections 6.3.5 and 7.3.3).
-    pub const fn drop_router(&mut self, router: u128) {
+    pub fn drop_router(&mut self, router: u128) {
         if router == 0 {
             return;
         }
         let mut at = 0;
-        while at < DESTS6 {
-            if self.dests[at].hop == router {
-                self.dests[at] = NO_DEST6;
+        let dests = self.dests.as_mut();
+        while at < dests.len() {
+            if dests[at].hop == router {
+                dests[at] = NO_DEST6;
             }
             at += 1;
         }

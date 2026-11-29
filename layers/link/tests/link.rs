@@ -543,6 +543,7 @@ impl fictionet_layer_link::Memory for Heap {
     type Own = Vec<fictionet_layer_link::nd::Own>;
     type Neighbours6 = Vec<fictionet_layer_link::nd::Neighbour6>;
     type Routers6 = Vec<fictionet_layer_link::nd::Router6>;
+    type Destinations6 = Vec<fictionet_layer_link::nd::Dest6>;
     type Owed = Vec<fictionet_layer_link::Owed>;
     type OwedUp = Vec<fictionet_layer_link::OwedUp>;
 }
@@ -560,6 +561,7 @@ fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
         routers6: vec![fictionet_layer_link::nd::NO_ROUTER6; less(need.routers6, 4)],
         owed: vec![fictionet_layer_link::NOTHING_OWED; less(need.owed, 5)],
         owed_up: vec![fictionet_layer_link::NOTHING_UP; less(need.owed_up, 6)],
+        destinations6: vec![fictionet_layer_link::nd::NO_DEST6; less(need.destinations6, 7)],
     }
 }
 
@@ -574,11 +576,12 @@ fn arenas_smaller_than_the_layout_are_refused() {
         addresses6: 1,
         neighbours6: 2,
         routers6: 2,
+        destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 2,
     };
     let make = |a: Arenas<Heap>| Link::new(&config, a, Medium::Ethernet, OURS, source(1)).is_some();
     assert!(make(heap(&config, None)));
-    for arena in 0..6 {
+    for arena in 0..8 {
         assert!(!make(heap(&config, Some(arena))), "arena {arena} short");
     }
     let none = Config {
@@ -587,6 +590,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         addresses6: 0,
         neighbours6: 0,
         routers6: 0,
+        destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 0,
     };
     let need = fictionet_layer_link::layout(&none);
@@ -608,6 +612,7 @@ fn the_cache_and_the_ring_are_the_arenas_sizes() {
         addresses6: 1,
         neighbours6: 1,
         routers6: 1,
+        destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 2,
     };
     let mut l = Link::new(
@@ -758,4 +763,37 @@ fn within_a_second_a_learned_link_address_is_not_replaced() {
     assert_eq!(l.lookup(YOU, 999), Some(PEER));
     l.arrive(1_000, Wire { bytes: &late });
     assert_eq!(l.lookup(YOU, 1_000), Some(other));
+}
+
+#[test]
+fn the_ipv6_destination_cache_uses_its_configured_capacity() {
+    for capacity in [12, 0] {
+        let config = Config {
+            destinations6: capacity,
+            ..Config::DEFAULT
+        };
+        let mut link = Link::new(
+            &config,
+            heap(&config, None),
+            Medium::Ethernet,
+            OURS,
+            source(1),
+        )
+        .unwrap();
+        let destination = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+        let hop = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
+        for offset in 0..capacity.max(1) {
+            link.nd.set_dest(destination + offset as u128, hop);
+        }
+        for offset in 0..capacity {
+            assert_eq!(link.nd.first_hop(destination + offset as u128), Some(hop));
+        }
+        link.nd.set_dest(destination + capacity as u128, hop);
+        assert_eq!(link.nd.first_hop(destination), None);
+        if capacity != 0 {
+            assert_eq!(link.nd.first_hop(destination + capacity as u128), Some(hop));
+            link.nd.drop_router(hop);
+            assert_eq!(link.nd.first_hop(destination + capacity as u128), None);
+        }
+    }
 }
