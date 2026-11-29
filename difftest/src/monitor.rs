@@ -507,6 +507,9 @@ impl Monitor {
         let key = key_of(ip, t);
         if t.has(flag::SYN) {
             self.sent_syn(key, t);
+            // Who sent it: a side may send nothing after its SYN, and what
+            // it owes (an ACK) is still its own.
+            self.sides.entry(key).or_default().who = Some(who);
             return;
         }
         if t.options.mss.is_some() || t.options.wscale.is_some() || t.options.sack_permitted {
@@ -1884,5 +1887,49 @@ mod tests {
         // Control: the same resends 111 ms after the last send with no
         // notice look like the timer's, and go over LW.
         assert_eq!(loss_window(false), 1);
+    }
+
+    #[test]
+    fn an_ack_owed_by_a_side_that_only_sent_its_syn_ack_is_that_sides() {
+        // 10019836 (round 10, ours>gvisor): the peer answers the SYN with
+        // a SYN,ACK and sends nothing more; the octet the stack under test
+        // then sends is never acknowledged. The ACK is the peer's to send,
+        // so the peer is the one flagged.
+        let (syn, ip) = syn_packet();
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let syn_ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: syn.seq + 1,
+            flags: flag::SYN | flag::ACK,
+            ..syn.clone()
+        };
+        let data = Tcp {
+            seq: syn.seq + 1,
+            ack: 501,
+            flags: flag::ACK | flag::PSH,
+            payload: vec![7],
+            ..syn.clone()
+        };
+        let mut monitor = Monitor::default();
+        monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+        monitor.delivered(100, &ip, &syn);
+        monitor.sent_tcp(100, Direction::In, &back, &syn_ack);
+        monitor.delivered(200, &back, &syn_ack);
+        monitor.sent_tcp(200, Direction::Out, &ip, &data);
+        monitor.delivered(300, &ip, &data);
+        monitor.owed_at_end(2_000_000);
+        let owed: Vec<_> = monitor
+            .violations
+            .iter()
+            .filter(|v| v.rule == "ack-delay")
+            .map(|v| v.sender)
+            .collect();
+        assert_eq!(owed, vec![Direction::In]);
     }
 }
