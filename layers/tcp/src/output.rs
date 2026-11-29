@@ -1399,7 +1399,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let rearm = occupies
             & ((self.incarnation.timers.retransmit == FAR)
                 | (prev_max == self.incarnation.send.una));
-        if (plan.text > 0) | rearm {
+        let fast_retransmit = occupies
+            & (plan.seq == self.incarnation.send.una)
+            & (plan.seq < prev_max)
+            & (self.incarnation.send.window > 0)
+            & !self.incarnation.ecn.timer_hold
+            & matches!(
+                self.incarnation.congestion.recovery,
+                congestion::Recovery::Fast
+            );
+        if (plan.text > 0) | rearm | fast_retransmit {
             let rto = self.rto_ms();
             if plan.text > 0 {
                 self.incarnation.send_cold.largest_flight_segment =
@@ -1439,6 +1448,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 if ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
                     | (at > self.incarnation.timers.retransmit)
                 {
+                    self.incarnation.timers.retransmit = at;
+                    timer_changed = true;
+                }
+            } else if fast_retransmit {
+                // A fast retransmission of the oldest octet starts a new RTO interval.
+                let at = now.saturating_add(rto);
+                if at > self.incarnation.timers.retransmit {
                     self.incarnation.timers.retransmit = at;
                     timer_changed = true;
                 }
