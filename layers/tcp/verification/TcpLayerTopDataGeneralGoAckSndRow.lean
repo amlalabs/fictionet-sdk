@@ -308,7 +308,7 @@ theorem go_ack_sender_log
       (by rw [← position]; exact inRange.1) (by rw [← position]; exact inRange.2)
     rw [← position] at same
     exact same.trans ⟨UScalar.eq_of_val_eq, fun h => congrArg UScalar.val h⟩
-  obtain ⟨step, final, row, run, _, stage, stall, _, _, _, congestion⟩ :=
+  obtain ⟨step, final, row, run, _, stage, stall, _, _, _, congestion, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec
       _ _ _ _ lwB lwE c sg sack sack_len ack lifted inRange env.state env.cold
       env.send_buf env.sacked env.iss_lo issLimit env.iss_le_una env.una_le_max
