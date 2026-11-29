@@ -2140,3 +2140,33 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
         "T5: passive SYN-RECEIVED returns to LISTEN on R2 timeout"
     );
 }
+
+#[test]
+fn time_wait_closes_before_an_owed_ack_at_far() {
+    let mut w = World::new(4096, 4096, 10);
+    let t = FAR - 2 * 120_000;
+    w.now = t - 10_000;
+    w.open();
+    let stop = w.run(t - 9_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
+    w.now = t - 5_000;
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(t - 10, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    w.now = t - 10;
+    w.b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 70000];
+    let (n, _) = w.b.pull(&mut out, t - 10).expect("B sends its FIN");
+    let fin = out[..n].to_vec();
+    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, t);
+    let r = &w.a.rows[0];
+    assert_eq!(r.incarnation.state, State::TimeWait);
+    assert!(r.incarnation.tw_at_far);
+    assert_eq!(r.incarnation.timers.time_wait, FAR);
+    assert_eq!(r.incarnation.timers.wake, FAR);
+    assert!(r.owes);
+    assert!(w.a.pull(&mut out, FAR).is_none());
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+}
