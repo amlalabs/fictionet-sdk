@@ -310,6 +310,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
 -- Phase 2 (data): other_go's CLOSE-WAIT arm, ProcOut of the processed row (closeWait_go_procOut).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
+-- Phase 3 (close): CloseGoInputs by ACK class.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoInputs
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
