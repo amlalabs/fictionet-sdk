@@ -4194,32 +4194,6 @@ theorem ect_clears_cwr {B E : Type}
     omega
   simp [noSyn, newData, noProbe]
 
-set_option warningAsError false in
-/-- A sent segment moves the data end, counted from ISS + 1 at least, by at
-most the new data octets it carries (the marker clause of
-`RowMatchesInc.ecn_sync` across a send, RFC 3168 section 6.1.2). Natively
-`Conn::sent` (src/output.rs) moves SND.MAX to cover the segment's end and
-records a FIN at its sequence number: the octets past the old data end (or
-past ISS + 1, for the SYN, which carries no data) are the segment's new data,
-and a FIN or SYN adds no data octet. `SentCursor` states SND.MAX but not the
-FIN record, which this needs. -/
-theorem ecn_sync_after_emit_dataEnd {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
-    {inc : Inc Msg} {pl : output.Plan} {tx : Tx} {end1 : U64}
-    (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
-    (hcore : SentCorePreserved row row')
-    (hcur : SentCursor row pl row' end1)
-    (hnew_octets : newOctets inc.agreed inc.proto tx.seg =
-      pl.seq.val + pl.text.val - max row.send.max.val pl.seq.val) :
-    max (TcpLayerTier1.eceDataEnd row'.send).val (row'.send.iss.val + 1) ≤
-      max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) +
-        newOctets inc.agreed inc.proto tx.seg := by
-  sorry
-
 /-- `RowMatchesInc.ecn_sync` across `Layer.emit`. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -4262,7 +4236,10 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     (hde_mono : (TcpLayerTier1.eceDataEnd row.send).val ≤
       (TcpLayerTier1.eceDataEnd row'.send).val)
     (hdata_end : newOctets inc.agreed inc.proto tx.seg = 0 ∨
-      pl.seq.val + pl.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val) :
+      pl.seq.val + pl.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val)
+    (hde_le : max (TcpLayerTier1.eceDataEnd row'.send).val (row'.send.iss.val + 1) ≤
+      max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) +
+        newOctets inc.agreed inc.proto tx.seg) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       (ectEver inc2.proto = true → row'.agreed.ecn = .On) ∧
@@ -4470,7 +4447,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       · change row'.incarnation.state = .SynSent at h; rw [e] at h; cases h
       · change row'.incarnation.state = .SynSent at h; rw [e] at h; cases h
     have hc := hcov0 hG off hoff
-    have hd := ecn_sync_after_emit_dataEnd hft hrm0 hcore hcur hnew_octets
+    have hd := hde_le
     rw [hsn_eq]
     generalize max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) = X at hc hd
     generalize max (TcpLayerTier1.eceDataEnd row'.send).val (row'.send.iss.val + 1) = X' at hd ⊢
