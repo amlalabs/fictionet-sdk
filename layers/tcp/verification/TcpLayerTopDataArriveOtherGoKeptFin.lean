@@ -1170,9 +1170,11 @@ theorem kept_join_ts_sync
   intro _ c4 c5 c6 _ _ hc6 h54a h54b h54c hc'eq
   rcases TcpLayerTopDataGeneralGo.arrive_text_ts_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with htw | ⟨hat, hrec6, hlas⟩
+      mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with (htw | hcl) | ⟨hat, hrec6, hlas⟩
   · have htw' : c'.state = .TimeWait := by rw [hc'eq]; exact htw
     rw [hcw_st] at htw'; cases htw'
+  · have hcl' : c'.state = .Closed := by rw [hc'eq]; exact hcl
+    rw [hcw_st] at hcl'; cases hcl'
   · rw [hc'eq]
     exact ⟨hrec6.trans h54a, hlas.trans h54b, hat.trans h54c⟩
 

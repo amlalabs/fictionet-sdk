@@ -907,8 +907,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact hdue.fin_queued_ready j r' inc ha0 h1 h2 h3
         fin_queued_progress := fun j r' inc ha hf => by
           have h0 : RowReadyOrDeferred r' ∨ r'.send.una.val < r'.send.max.val ∨
-              r'.timers.persist ≠ seq.FAR ∨
-              seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val := by
+              TcpLayerTopInv.QueuedOutputTimer r' s.clock := by
             rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
             · subst j; subst r'; exact hdue.fin_queued_progress i r inc ha0 hf
             · exact hdue.fin_queued_progress j r' inc ha0 hf
@@ -918,8 +917,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact Or.inr (Or.inr (Or.inl h))
           · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _))))
         unsent_progress := fun j r' inc ha hft hne hbuf huna => by
-          have h0 : RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
-              seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val := by
+          have h0 : RowReadyOrDeferred r' ∨ TcpLayerTopInv.QueuedOutputTimer r' s.clock := by
             rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
             · subst j; subst r'; exact hdue.unsent_progress i r inc ha0 hft hne hbuf huna
             · exact hdue.unsent_progress j r' inc ha0 hft hne hbuf huna

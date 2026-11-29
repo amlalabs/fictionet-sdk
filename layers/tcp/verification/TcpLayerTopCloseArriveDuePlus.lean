@@ -398,7 +398,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     (hr2 : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } })
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI })
     (hack_s : if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
       then a' = true ∧ at' = seq.FAR
       else a' = r2.ack_owed ∧ at' = r2.timers.ack)
@@ -601,7 +601,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     (hr2 : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } })
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI })
     (hack_s : if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
       then a' = true ∧ at' = seq.FAR
       else a' = r2.ack_owed ∧ at' = r2.timers.ack)
@@ -1388,11 +1388,11 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               { rowI with
                 incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-                incarnation.ecn := { rowI.ecn with timer_hold := false } }
+                incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
             have hr2_eq : r2 = { rowI with
                 incarnation.cold_mask := mask,
                 incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-                incarnation.ecn := { rowI.ecn with timer_hold := false } } :=
+                incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
               ok_inj (hr2_call.symm.trans hmask)
             have hstate1 : row1.state = row.state := by
               rw [hrow1_eq, hr2_eq]
