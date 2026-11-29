@@ -2078,7 +2078,9 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           · exact Or.inr (Or.inl r)
         · exact Or.inr (Or.inr (Or.inr d))
       zwp_armed := fun inc _ ha zero buffered =>
-        ⟨fun same => Or.inr ((pArmed ⟨same.symm, by simpa [same.symm] using buffered,
+        ⟨fun same => Or.inr ((pArmed ⟨same.symm, by
+            have e : row.send.next = row.send.una := same.symm
+            simpa [e] using buffered,
             notBlockedOfZero (hback inc ha) zero⟩).imp id (fun near => Or.inr (Or.inl near))),
          fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       fin_queued_progress := fun _ _ _ => by

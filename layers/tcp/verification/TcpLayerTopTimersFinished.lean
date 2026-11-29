@@ -926,7 +926,11 @@ theorem prepare_none_finished_of_rel
                       Uniq.proto_event_time_le hR' hRel'.clock_inv.host_time_le hnm hinc he)
                   have hmsl : TcpProtoSpec.mslMs = 120000 := rfl
                   rw [far_val] at htw_ex ⊢; omega
-                · exact hRel'.clock_inv.row_ecn_hold_clock i row hslot hft htw hheld hret_far
+                · have hc : TcpLayerTopInv.EcnHoldClock row s'.clock :=
+                    hRel'.clock_inv.row_ecn_hold_clock i row hslot
+                  have hft' : HasFourTuple row.state := hft
+                  have hrf : row.timers.retransmit = seq.FAR := hret_far
+                  exact hc hft' htw hheld hrf
               have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
                 Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
               exact hno_near hhalf hnw
