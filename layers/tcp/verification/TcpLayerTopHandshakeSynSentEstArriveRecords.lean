@@ -890,7 +890,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
-      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
         (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
