@@ -194,7 +194,6 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
           le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true) →
       c'.send.window.val = c.send.window.val - (lifted c.send.una.val aw - c.send.una.val) ∧
         c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) :
-    HasFourTuple c'.state → c'.send.iss.val < c'.send.max.val →
     let st := sndState (procInc inc (.received x m :: es)).agreed
       (procInc inc (.received x m :: es)).proto
     st.iss = some (UInt32.ofNat c'.send.iss.val) ∧
@@ -202,12 +201,10 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     st.nxt = UInt32.ofNat c'.send.max.val ∧
     st.synAcked = decide (c'.send.iss.val < c'.send.una.val) ∧
     st.maxWnd = c'.send.max_window.val ∧
-    (c'.state ≠ .TimeWait →
-      ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
-        wl1 = UInt32.ofNat c'.send.wl1.val ∧
-        wl2 = UInt32.ofNat c'.send.wl2.val ∧
-        st.effWnd = c'.send.window.val) := by
-  intro _ _
+    (∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
+      wl1 = UInt32.ofNat c'.send.wl1.val ∧
+      wl2 = UInt32.ofNat c'.send.wl2.val ∧
+      st.effWnd = c'.send.window.val) := by
   obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, hs_wnd⟩ := hm.snd_sync hft hsyn
   set U := c.send.una.val with hU
   set N := c.send.max.val with hN
@@ -256,7 +253,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
         c'.send.max_window.val
       rw [hs_mw, hmw']
-    · intro _ wl1 wl2 wnd hwnd
+    · intro wl1 wl2 wnd hwnd
       by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
           (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
             le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
@@ -315,7 +312,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
         c'.send.max_window.val
       rw [hs_mw, hmw']
-    · intro _ wl1 wl2 wnd hwnd
+    · intro wl1 wl2 wnd hwnd
       by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
           (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
             le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true

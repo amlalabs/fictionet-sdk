@@ -1,6 +1,8 @@
 import TcpLayerTopRowsInvPlusArriveOpenData
 import TcpLayerTopRowRecoveryAck
 import TcpLayerTopDataGeneralEnvTrace
+import TcpLayerTopOpenGoTail
+import TcpLayerTopRowsInvPlusTwRecords
 
 /-! # Whole-step facts of a processed open row (`TcpLayerTopOpenGoFacts`)
 
@@ -116,5 +118,48 @@ theorem burst_no_path {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e)
   · exact ⟨(by intro h; cases h), (by intro h; cases h)⟩
   · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
       exact ⟨(by intro h; cases h), (by intro h; cases h)⟩
+
+/-- **Vacuous `syn_resent_timeout` after the ACK stage**: on an open row the ACK
+stage leaves an open state or TIME-WAIT (`ack_go_facts`), never SYN-SENT. -/
+theorem ack_synResent {c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (henv : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hack : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2)) :
+    c2.state = .SynSent →
+    1 < ((ourSyns inc'.proto).filter (·.isInitialSyn)).length →
+    c2.congestion.recovery = .Timeout := by
+  intro h
+  obtain ⟨-, -, -, -, -, -, -, -, h2st⟩ :=
+    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
+  exfalso
+  rcases h2st with e | ⟨-, e⟩ | ⟨-, e⟩
+  · rw [e] at h
+    rcases henv.state with s | s | s | s | s | s <;> rw [s] at h <;> cases h
+  · rw [e] at h; cases h
+  · rw [e] at h; cases h
+
+/-- **`last_send_sync` after the ACK stage** (`lastSendLe_of_same`): the ACK stage
+keeps `last_send` (`ack_go_facts`); the arrival and its reaction entries send no
+segment with text. -/
+theorem ack_lastSend {c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {es : List (Entry Msg)}
+    (hst : IsCloseOrOpenState c.state) (hrec : RowRecords (runsLaw laws) c inc)
+    (henv : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hack : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (hes : ∀ e ∈ es, ReactEntry e) :
+    LastSendLe c2 inc' := by
+  obtain ⟨-, -, -, -, hlast, -⟩ :=
+    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
+  refine lastSendLe_of_same hrec.1.last_send_sync (fun _ => hst.four) hlast ?_
+  rw [hlog, show entries inc.log ++ Entry.received x m :: es =
+      (entries inc.log ++ [Entry.received x m]) ++ es by simp,
+    lastTextSendAt_append_reaction _ es (fun e he => reaction_of_react (hes e he)),
+    TcpLayerTopRowsInvPlusClose.lastTextSendAt_snoc_received]
 
 end TcpLayerTopOpenGoFacts

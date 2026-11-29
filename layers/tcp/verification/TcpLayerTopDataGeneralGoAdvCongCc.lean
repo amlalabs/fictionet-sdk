@@ -2601,15 +2601,14 @@ theorem adv_cong_sync_slice_cc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   exact adv_cong_sync_of_ack_view_cc lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
     (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends
-    (ColdKeep.of_eq cold)
-    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hnoece quiet
+    (ColdKeep.of_eq cold) agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hnoece quiet
 
 #print axioms adv_cong_sync_slice_cc
 
@@ -2654,15 +2653,14 @@ theorem adv_cong_sync_slice_ece (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   exact adv_cong_sync_of_ack_view_ece lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
     (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends
-    (ColdKeep.of_eq cold)
-    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hon hece quiet
+    (ColdKeep.of_eq cold) agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hon hece quiet
 
 #print axioms adv_cong_sync_slice_ece
 

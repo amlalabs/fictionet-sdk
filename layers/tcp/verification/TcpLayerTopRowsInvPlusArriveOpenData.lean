@@ -1417,6 +1417,16 @@ def OpenGoRowRecords : Prop :=
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c') →
+    -- the segment the ACK stage and the tail ran on is the processed arrival's, past the
+    -- first check (`Outcome.ackStage`): no RST or SYN, ACK on, neither PAWS-rejected nor
+    -- missing its TSopt, processed, its text inside the octets
+    SegRel sg arv.segment →
+    (arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
+      arv.segment.header.flags.ack = true) →
+    (rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs) →
+    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (openRx c c.now.val bts arv .process ceHon q samp)) →
+    sg.at.val + sg.text.val ≤ bytes.length →
     ProcOut mem laws config key s' cs l
       ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
       (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg →
@@ -1514,8 +1524,10 @@ theorem openData_classified_step_records
   have hpair_eq : endsToPair row0.ends = inc.pair := hmatch.pair_eq h4t0
   rw [hpair_eq] at hrem_a hloc_a hnet_pair
   obtain ⟨_, _, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
-  obtain ⟨sg', hseg', -, -, hseg_fl, -⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes h4do
+  obtain ⟨sg', hseg', -, -, hseg_fl, -, -, hseg_at, hseg_text, -⟩ :=
+    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes h4do
   rw [hseg] at hseg'; obtain rfl := ok_inj hseg'
+  have hbytes : sg.at.val + sg.text.val ≤ bytes.length := by omega
   have hign_seg : syn_ignored sg.flags sy net = ok false := by rw [hseg_fl]; exact hign
   obtain ⟨hrecv, hrep, hsr, hsrcp, hdstp⟩ := takeSeg_facts hdec hseg
   let segSpec : Segment := TcpLayerTopDataGeneralGoHost.takeSeg hdec
@@ -1722,7 +1734,8 @@ theorem openData_classified_step_records
       rw [hb]; exact below_of_dgArrival h proto dg ha hn hd rfl rfl hrem_a.symm hloc_a.symm
     have hrec_go : RowRecords (runsLaw laws) row0 inc → RowRecords (runsLaw laws) final inc' :=
       fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net)
-        (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec env hgo hrun hout
+        (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec env hgo hrun
+        hsr hflags hverd hact hbytes hout
     obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_process_step_records_of_out hrel hR hRows hNB hDue
       hslot h4t0 hcs_eq hmatch hb_read hout hrec_go hclk_s' rfl rfl rfl rfl rfl hrep_s'
       rfl rfl rfl ecount hother' hat'
