@@ -2027,29 +2027,8 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   subst h43
   have hc'cong : c'.congestion = self4.congestion := vcong.trans hc2cong
   have hc'cold : c'.send_cold = self4.send_cold := vcold.trans hc2cold
-  have hempty : (X).seg.data.isEmpty = true := by
-    have h := hseg.text
-    rw [ht] at h
-    simp only [List.isEmpty_iff]
-    exact List.eq_nil_of_length_eq_zero h.symm
-  have hwindow : (X).seg.header.window = UInt16.ofNat c.last_rx_ack_window.val := by
-    show arv.segment.header.window = _
-    rw [hseg.window]
-    exact congrArg (fun w : U16 => UInt16.ofNat w.val) gl.symm
   have hrec : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c inc :=
     H.recs
-  have hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
-      c.send.una.val ≤ c.congestion.recover.val + 1 :=
-    (TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
-      (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rows H.slot (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm
-      H.match0 hrec H.net_eq H.syn).newreno (Nat.lt_trans hiu hfl)
-  have henters := TcpLayerTopDataGeneralGo.third_duplicate_enters_fast (bufLaw laws) (runsLaw laws)
-    H.env H.match0 hft hestL hfl g2 rfl H.ackf H.syn hfinS hempty hak gh hwindow g1 g3 hnewreno
-  have hfrl : fastRetransmitLoss inc.agreed (entries inc.log ++ [Entry.received X m]) (X).t
-      (UInt32.ofNat c.send.una.val) = true := by
-    have h := fastRetransmitLoss_snoc_received inc.agreed (entries inc.log) X m
-    rw [show proj (entries inc.log) = inc.proto from rfl, H.env.snd_una] at h
-    exact h.trans henters
   -- the episode's budget against the log's outstanding segments
   have hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received X m]) / 2) 1 := by
@@ -2080,11 +2059,12 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hlog := TcpLayerTopDataGeneralGoSameAckCong.third_dup_log_facts H.match0 hft hestL hnew hisdup
     ⟨g1, g2, g3⟩ (m := m)
   refine TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_third (ur := [])
-    H.env H.match0 hft hestL hiu rfl H.ackf hnew hfrl g1 hlog.1
+    H.env H.match0 hft hestL hiu rfl H.ackf hnew g1 hlog.1
     (by rw [vsend, una2]) (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
     (by rw [vcong, hc2r, hmssB]; exact hframeB.1) (by rw [vcong, hc2r]; exact hrecovery)
     (by rw [vcong, hc2r, hrecover, bm])
-    (by rw [hc'cong, ← hlog.2]; exact d1) (by rw [hc'cong, d2]; exact hround2)
+    (TcpLayerTopDataGeneralGoSameAckCong.dup_sync_of_eq (by rw [hc'cong, ← hlog.2]; exact d1))
+    (by rw [hc'cong, d2]; exact hround2)
     (by rw [vcold, hc2rc, hlf, bm, bu])
     (by rw [hc'cold]; exact d3)
     (by rw [hc'cold, d5]; exact hcold2.1) (by rw [hc'cold, d6]; exact hcold2.2.1)
