@@ -1788,7 +1788,7 @@ theorem adv_avoid_old_fast (c : conn.Conn B E) (inc : Inc Msg) (cv : CongestionV
     have htakeL : ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]).take
         (tr ++ Entry.received x m :: hs).length = tr ++ Entry.received x m :: hs :=
       List.take_left' rfl
-    simp [hgetL, htakeL, hnow0, hcaG]
+    simp only [hgetL, htakeL, hnow0, hcaG, Bool.false_eq_true, and_false, ↓reduceIte]
 
 #print axioms adv_avoid_old_fast
 
@@ -1894,7 +1894,7 @@ theorem adv_reaction_ok_fast {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
       (c.congestion.repair = .Partial →
         nw.cwnd.val ≤ c.congestion.cwnd.val - (ack - c.send.una.val) +
           (if c.congestion.mss.val ≤ ack - c.send.una.val then c.congestion.mss.val else 0)))
-    (hrtt : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
+    (hrtt : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (honce : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
@@ -1905,7 +1905,7 @@ theorem adv_reaction_ok_fast {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
         (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
-    AdvReactionOk lcfg net inc.agreed (entries inc.log) x m optRtt optUrg
+    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk lcfg net inc.agreed (entries inc.log) x m optRtt optUrg
       (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false := by
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, -, -, -, -, o6, o7, o8, -⟩ := hm.cong_sync hft hestL
   set tr := entries inc.log with htr
