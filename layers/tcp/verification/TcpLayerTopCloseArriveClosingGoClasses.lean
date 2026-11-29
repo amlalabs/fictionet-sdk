@@ -2284,7 +2284,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         H.match0 (Or.inr (Or.inl h0))
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, -, -, ron, roff, rhold, -, rcut1, -, -, rmono, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, -, -, -, rhold, -, rcut1, -, -, rmono, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle
@@ -2400,7 +2400,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       simp [lossSuffix, TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd] at h0
     · have hon' : c.agreed.ecn = .On := by
         unfold ecnOn at hon; cases h : c.agreed.ecn <;> simp_all
-      rw [(ron hfirst hon').2]
+      rw [(kon hon').2]
       exact TcpLayerTier1.eceDataEnd_le_max c.send
 
 #print axioms classE3_loss_ecn
