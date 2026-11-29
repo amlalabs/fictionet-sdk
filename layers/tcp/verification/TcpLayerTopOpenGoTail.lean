@@ -107,7 +107,8 @@ theorem goVerdict_of (rb : Usize) (key : Std.Array U8 32#usize)
 /-- **The row the ACK check leaves** (RFC 9293 section 3.10.7.4, fifth check):
 when `arrive_ack_with` answers `Go` on an open row, the ACK was in range
 (an out-of-range ACK answers `Drop`), so `arrive_ack_with_sync_total_spec`
-gives a sound cold mask, the old receive side, and the state kept, or
+gives a sound cold mask, the old receive side, the agreement, `last_send`,
+the path MSS, ISS and SND.MAX, and the state kept, or
 FIN-WAIT-1 left for FIN-WAIT-2 / CLOSING for TIME-WAIT on the ACK of our FIN
 (LAST-ACK on that ACK answers `Drop`). -/
 theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -116,6 +117,9 @@ theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     (env : OpenEnv lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     ColdMaskSound c2 ∧ c2.recv = c.recv ∧ c2.recv_cold = c.recv_cold ∧
+      c2.agreed = c.agreed ∧ c2.last_send = c.last_send ∧
+      c2.send_cold.path_mss = c.send_cold.path_mss ∧ c2.send.iss = c.send.iss ∧
+      c2.send.max = c.send.max ∧
       (c2.state = c.state ∨ (c.state = .FinWait1 ∧ c2.state = .FinWait2) ∨
         (c.state = .Closing ∧ c2.state = .TimeWait)) := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -137,10 +141,10 @@ theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout hoor).1 (by intro h; cases h)
-  obtain ⟨hcms, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, hrcold, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    transition⟩ := hin hrange
-  refine ⟨hcms, hrecv, hrcold, ?_⟩
+  obtain ⟨hcms, -, -, -, -, -, -, -, -, hiss, -, hmax, -, -, hrecv, -, -, hagreed, -, -, -, -, -,
+    -, hlast, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrcold, -, -, -, -, -, -, -, -, hpath, -,
+    -, -, -, -, -, -, transition⟩ := hin hrange
+  refine ⟨hcms, hrecv, hrcold, hagreed, hlast, hpath, hiss, hmax, ?_⟩
   try dsimp only at transition
   cases fin : (match c.send.fin with
     | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
@@ -222,7 +226,7 @@ theorem openTailOut_of_noKept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       ok (arrive.Reply.None, c'))
     (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) :
     OpenTailOut iR iM eR eM c c2 c' sg bytes ce s := by
-  obtain ⟨hcms2, h2recv, -, -⟩ := ack_go_facts lwB lwE env hgo
+  obtain ⟨hcms2, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
   obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, a15⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame lwB lwE env.next_lo env.next_lim env.wnd_le
       hwf hruns hroom hle hedge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2st
@@ -295,7 +299,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (out : OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
     TailKeep c2 c' ∧ c'.sacked = c2.sacked ∧ HasFourTuple c2.state ∧
       (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) := by
-  obtain ⟨-, h2recv, -, -⟩ := ack_go_facts lwB lwE env hgo
+  obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
   obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, timer6, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   have g : TcpLayerTopCloseArriveClosingGoStep.GoKeep c2 c5 :=
