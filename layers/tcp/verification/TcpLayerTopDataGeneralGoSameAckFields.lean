@@ -628,7 +628,7 @@ state, the retransmission timer and the agreement (no entry), or enters
 owes CWR with `reduced_until` at SND.MAX (RFC 3168 section 6.1.2). -/
 theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
     (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
-    (EcnKeep x d ∨ EcnEntry x d) ∧ d.state = x.state := by
+    (d = x ∨ EcnEntry x d) ∧ d.state = x.state := by
   unfold arrive.Conn.enter_sack_recovery at h
   obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -643,12 +643,12 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
         cases hb
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · rw [← ok_inj h]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
+    · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
     split at h
-    · rw [← ok_inj h]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
+    · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · rw [← ok_inj h]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
+    · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -696,7 +696,7 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
       rw [c5]
       show s4.incarnation.congestion.recovery = .Fast
       rw [c4]
-  · rw [← ok_inj h]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
+  · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
 
 /-- The ACK check on an ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT,
 CLOSING or LAST-ACK row whose SEG.ACK (lifted to `a`) does not pass SND.UNA
@@ -885,7 +885,8 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         split at h9
         · split at h9
           · split at h9
-            · exact enter_sack_recovery_ecn h9
+            · obtain ⟨k, st⟩ := enter_sack_recovery_ecn h9
+              exact ⟨k.imp (fun e => by rw [e]; exact EcnKeep.refl _) id, st⟩
             · rw [← ok_inj h9]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
           · rw [← ok_inj h9]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
         · rw [← ok_inj h9]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
