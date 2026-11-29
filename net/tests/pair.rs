@@ -723,22 +723,27 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         fictionet_net::iface::PollIngressSingleResult::PacketProcessed
     );
 
-    // 7. Oversized 1997-byte unicast IPv4 frame must be rejected on
-    //    deliver_frame_eth (matching ethernet::decode's 1996-byte envelope max).
-    let mut eth1997 = Vec::with_capacity(1997);
-    eth1997.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
-    eth1997.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
-    eth1997.extend_from_slice(&0x0800u16.to_be_bytes());
-    eth1997.extend_from_slice(&ipv4(17, 2, 0, [10, 0, 0, 2], my_ip, 20 + udp.len()));
-    eth1997.extend_from_slice(&udp);
-    eth1997.resize(1997, 0);
-    assert_eq!(eth1997.len(), 1997);
-    w.da.rx.borrow_mut().push_back(eth1997);
+    // A padded IPv4 frame must fit the device's advertised receive capacity.
+    let frame_limit = w.da.capabilities().max_transmission_unit;
+    let mut frame = Vec::with_capacity(frame_limit);
+    frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
+    frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
+    frame.extend_from_slice(&0x0800u16.to_be_bytes());
+    frame.extend_from_slice(&ipv4(17, 2, 0, [10, 0, 0, 2], my_ip, 20 + udp.len()));
+    frame.extend_from_slice(&udp);
+    for len in [frame_limit + 1, 1997] {
+        frame.resize(len, 0);
+        w.da.rx.borrow_mut().push_back(frame.clone());
+        w.a.poll(t6, &mut w.da, &mut w.sa);
+        assert!(
+            w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
+            "a {len}-byte frame exceeds the device receive capacity of {frame_limit}"
+        );
+    }
+    frame.resize(frame_limit, 0);
+    w.da.rx.borrow_mut().push_back(frame);
     w.a.poll(t6, &mut w.da, &mut w.sa);
-    assert!(
-        w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
-        "1997-byte unicast IPv4 frame past ethernet::decode's 1996-byte envelope must be rejected"
-    );
+    assert!(w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_ok());
 }
 
 #[test]

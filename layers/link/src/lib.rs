@@ -421,10 +421,8 @@ impl<M: Memory> Link<M> {
     /// The largest Ethernet frame the device can receive without its FCS.
     #[must_use]
     #[inline]
-    pub fn ethernet_frame_limit(&self) -> usize {
-        (self.device_mtu as usize)
-            .saturating_add(HEADER)
-            .max(fictionet_proto_link::ethernet::ENVELOPE_CAPACITY)
+    pub const fn ethernet_frame_limit(&self) -> usize {
+        (self.device_mtu as usize).saturating_add(HEADER)
     }
 
     /// Sets the IPv4 addresses the link answers ARP for to the first of
