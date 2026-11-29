@@ -3639,7 +3639,9 @@ theorem dataStillDue_plus
       goPlus (m := m) relP hR hRows hNb hDue hslot openRow hcs_eq hmatch hRecs_row env
         hnow0 hrecv hdec hseg rfl rfl hrep hdisc hce_back hce_fwd hnet_pair hloc_a.symm
         hloc_port hrem_port rfl hverd.1 hverd.2
-        hflags.1 hflags.2.1 hflags.2.2 hfin_arv hnd hact hgo hrun hclk' rfl rfl rfl rfl rfl
+        hflags.1 hflags.2.1 hflags.2.2 hfin_arv hnd hact hgo hrun
+        (TcpLayerTopDataArriveQuietInputs.runSack_arg_of_take _ _ hdec hseg hflags.2.2)
+        hclk' rfl rfl rfl rfl rfl
         hrep' hadvice rfl rfl ecount' hother' hat'
     have hb : tcpReading.below (downs h) (.record b) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
