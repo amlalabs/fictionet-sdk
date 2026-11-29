@@ -1741,10 +1741,10 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       rw [TcpLayerTopHandshakeEstRxTrace.sentNew_estBurst,
         ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
     exact ⟨off, hlro, fun _ => Or.inl (by rw [hsn]; exact h3 hru), fun _ => by rw [hsn]; exact h3 hru⟩
-  · -- `reduced_until` stays at most SND.MAX
+  · -- The SYN acknowledgment preserves the reduction ceiling.
     have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
-    show row.incarnation.ecn.reduced_until.val ≤ row.incarnation.send.max.val
-    rw [hmx, hecn]
+    have hiss : row.send.iss = c.send.iss := by simp [h.send]
+    rw [TcpLayerTier1.ecnReductionCeiling_congr hiss hmx, hecn]
     exact o11
 
 

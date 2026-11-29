@@ -694,6 +694,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               idleAt.val = min keepAliveAt.val userTimeoutAt.val) ∧
             c' = { synR1Row c with
               incarnation.rtt := rtt1,
+              incarnation.ecn.reduced_until :=
+                TcpLayerTier1.waitingFirstReducedUntil c.send true,
               incarnation.timers := { c.timers with
                 retransmit := core.num.U64.saturating_add now rto, idle := idleAt, wake := wakeAt },
               incarnation.keep_alive_at := keepAliveAt,
@@ -970,11 +972,14 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     have hrtt1_bnd : (RttProofs.tcp rtt1).Bounded := by
       rw [hrtt1_eq]; exact RttSpec.FiniteTcp.expire_bounded ⟨RttProofs.config c.rtt_config, hvalid⟩ _ true hbnd
     by_cases hfl : c.incarnation.send.max = c.incarnation.send.una
-    · -- Nothing in flight: only the estimator and the timer back off.
+    · -- No flight: mark the pending SYN and back off the estimator and timer.
       obtain ⟨rto, hrto, hrto_v⟩ := TcpLayerTopHandshakeSynSentSpecs.rto_ms_spec bR bM eR eM
-        ({ R1x with incarnation.rtt := rtt1 } : conn.Conn B E)
+        ({ R1x with
+          incarnation.rtt := rtt1,
+          incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true } : conn.Conn B E)
       let armed : conn.Conn B E := { R1x with
         incarnation.rtt := rtt1,
+        incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true,
         incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto } }
       obtain ⟨idleOn, hIdleOn⟩ := TcpLayerTopHandshakeRowSpecs.idle_on_spec bR bM eR eM armed
       obtain ⟨idleAt, wakeAt, hArm, hIdleAt, -⟩ :=
@@ -992,7 +997,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         · rename_i hc
           exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
         · unfold output.Conn.backoff_waiting_first
-          simp only [hfl, huna', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok]
           apply bind_ok_congr (a := rtt1)
           · simpa [huna'] using hrtt1
           apply bind_ok_congr (a := rto)

@@ -760,8 +760,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
   let pending : conn.Conn B E :=
     { row with
       incarnation.rtt := rtt
-      incarnation.ecn.reduced_until := if row.send.max = row.send.iss then
-        row.ecn.reduced_until else row.send.max
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
       incarnation.timers.retransmit := core.num.U64.saturating_add now rto }
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
