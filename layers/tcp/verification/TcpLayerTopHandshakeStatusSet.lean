@@ -3153,14 +3153,15 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           unacked_retransmit_armed := fun j rj c0 ha hlt => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rcases hdue.unacked_retransmit_armed i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.send ▸ hlt) with hr | hfar | ⟨hq, ho | hcd⟩
+            · rcases hdue.unacked_retransmit_armed i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.send ▸ hlt) with hr | hfar | ⟨hq, ho | hcd⟩ | hl
               · exact Or.inl (by rw [hpres.timer_retx]; exact hr)
               · exact Or.inr (Or.inl (hfar.of_frame
                   (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
                   (fun h => hpres.ecn_hold.trans h) hclk_le))
-              · exact Or.inr (Or.inr ⟨by rw [hpres.send]; exact hq, Or.inl (hpres.owes_mono ho)⟩)
-              · exact Or.inr (Or.inr ⟨by rw [hpres.send]; exact hq,
-                  Or.inr (by rw [hpres.cold_deferred]; exact hcd)⟩)
+              · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq, Or.inl (hpres.owes_mono ho)⟩))
+              · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq,
+                  Or.inr (by rw [hpres.cold_deferred]; exact hcd)⟩))
+              · exact Or.inr (Or.inr (Or.inr (by rw [hpres.state]; exact hl)))
             · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
                 (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
           zwp_armed := fun j rj c0 b ha hpw hpos => by
@@ -3951,14 +3952,15 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           unacked_retransmit_armed := fun j rj c0 ha hlt => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · rcases hdue.unacked_retransmit_armed nm.row row c0 ha0 (hpres.send ▸ hlt) with hr | hfar | ⟨hq, ho | hcd⟩
+            · rcases hdue.unacked_retransmit_armed nm.row row c0 ha0 (hpres.send ▸ hlt) with hr | hfar | ⟨hq, ho | hcd⟩ | hl
               · exact Or.inl (by rw [hpres.timer_retx]; exact hr)
               · exact Or.inr (Or.inl (hfar.of_frame
                   (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
                   (fun h => hpres.ecn_hold.trans h) hclk_le))
-              · exact Or.inr (Or.inr ⟨by rw [hpres.send]; exact hq, Or.inl (hpres.owes_mono ho)⟩)
-              · exact Or.inr (Or.inr ⟨by rw [hpres.send]; exact hq,
-                  Or.inr (by rw [hpres.cold_deferred]; exact hcd)⟩)
+              · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq, Or.inl (hpres.owes_mono ho)⟩))
+              · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq,
+                  Or.inr (by rw [hpres.cold_deferred]; exact hcd)⟩))
+              · exact Or.inr (Or.inr (Or.inr (by rw [hpres.state]; exact hl)))
             · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
                 (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
           zwp_armed := fun j rj c0 b ha hpw hpos => by

@@ -1062,7 +1062,21 @@ theorem slotInv_planned_nothing
             first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
         have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
         exact ⟨outstanding, retransmitProgress live four outstanding⟩
-      unacked_retransmit_armed := fun inc ha hlt => h.unacked_retransmit_armed inc (hback inc ha) hlt
+      unacked_retransmit_armed := fun inc ha hlt => by
+        have live := hback inc ha
+        rcases Classical.em (row.state = .Listen) with listening | notListen
+        · exact Or.inr (Or.inr (Or.inr listening))
+        have four : HasFourTuple row.state := by
+          cases state : row.state <;>
+            first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
+        rcases h.unacked_retransmit_armed inc live hlt with a | b | ⟨cf, _⟩ | d
+        · exact Or.inl a
+        · exact Or.inr (Or.inl b)
+        · rcases retransmitProgress live four hlt with r | r | r
+          · exact Or.inr (Or.inr (Or.inl ⟨cf, r⟩))
+          · exact Or.inl r
+          · exact Or.inr (Or.inl r)
+        · exact Or.inr (Or.inr (Or.inr d))
       zwp_armed := fun inc _ ha peer buffered => by
         have live := hback inc ha
         rcases Classical.em (row.state = .Listen) with listening | notListen
