@@ -188,6 +188,11 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.Established, .CloseWait] (by
       rcases st' with e | e <;> rw [e] <;> simp) ?_
     states_rest
+    case fast_una_le =>
+      exact fun _ fast => by
+        rw [congestion] at fast
+        rw [send, congestion]
+        exact rd.fast_una_le four fast
     case ka_off_probes =>
       exact fun _ hka => by
         rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)

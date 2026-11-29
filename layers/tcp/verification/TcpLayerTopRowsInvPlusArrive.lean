@@ -3548,6 +3548,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   -- The accepted row is in SYN-RECEIVED.
   refine RowReads.of_states [.SynReceived] (state_mem_single hst) ?_
   states_rest
+  case fast_una_le =>
+    exact fastUnaLe_of_not_fast (by rw [congRecovery]; intro h; cases h)
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprb0
   case ecn_off_quiet =>
@@ -4050,6 +4052,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
       change row.state ≠ .FinWait1; rw [hss]; exact conn.State.noConfusion) (by change row.state ≠ .Closing; rw [hss]; exact conn.State.noConfusion))
     rfl
+    (fun o => TcpLayerTopRowReads.fastUnaLe_of_same o rfl rfl rfl)
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
