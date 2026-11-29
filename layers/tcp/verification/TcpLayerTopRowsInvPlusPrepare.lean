@@ -5306,9 +5306,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have g_ends : row1.ends = row.ends := by rw [hrow1, hr2eq]; exact i_ends
   have g_ka : row1.keep_alive_ms = row.keep_alive_ms := by rw [hrow1, hr2eq]; exact i_ka
   have g_pu : row1.probes_unanswered = row.probes_unanswered := by rw [hrow1, hr2eq]; exact i_pu
-  have g_ecn_en : row1.ecn.enabled = row.ecn.enabled := by rw [hrow1, hr2eq]; exact congrArg (·.enabled) i_ecn
   have g_ecn_ece : row1.ecn.ece_owed = row.ecn.ece_owed := by rw [hrow1, hr2eq]; exact congrArg (·.ece_owed) i_ecn
-  have g_ecn_hold : row1.ecn.timer_hold = false := by rw [hrow1, hr2eq]
+  have g_ecn_hold : row1.ecn.timer_hold = false := by
+    rw [hrow1, hr2eq]
+    change (TcpLayerTier1.releasedEcn rowI).timer_hold = false
+    rfl
   have g_tret : row1.timers.retransmit = seq.FAR := by rw [hrow1, hr2eq]
   have g_chal : row1.challenge = row.challenge := by rw [hrow1, hr2eq]; exact i_chal
   have g_pa : row1.probe_answered = row.probe_answered := by rw [hrow1, hr2eq]; exact i_pa
@@ -5354,20 +5356,16 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     have hlast_some : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [lastOld]; simp
     have hr0 : RowRecords (runsLaw laws) row inc := old.last inc hlast_some
     rw [lastOld] at old
-    rcases cases with ⟨_, lastNew⟩ | ⟨_, lastNew⟩
-    · rw [lastNew]
-      exact old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ =>
-        rowRecords_of_same_fields hr0 g_st (by rw [g_now]; exact hnow_le)
-          g_send g_cong g_sc g_ret g_karn g_rtt g_ls g_ag g_ends g_ka g_pu
-          g_ecn_en g_ecn_ece g_chal g_pa g_recv g_rc g_sack
-          (g_ack_ss inc hr0) (fun _ => g_ecn_hold)
-          g_open (congrArg (·.from_tw) g_reop) g_fao g_la g_offer g_buf
-          (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
-            (by rw [g_ret]; exact noHandoff) g_tret o.syn_prefix_sync)
-          (fun _ => TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret)
-          g_ackm g_red g_isn
-          (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
-            (by rw [g_send]; exact Nat.le_of_not_lt release.2.2.2.2.1)))
+    rcases cases with ⟨htw, _⟩ | ⟨_, lastNew⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft_wf⟩ :=
+        hRows.1.slot_wf at_ row slot
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft_wf hft
+      rw [hlast_some] at last0
+      obtain rfl := Option.some.inj last0
+      have hfinite := release.2.2.2.1.2
+      rw [rmi0.tw_retransmit_clear htw] at hfinite
+      exact (Nat.lt_irrefl _ hfinite).elim
     · rw [lastNew]
       refine old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ => ?_)
       set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))
