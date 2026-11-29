@@ -1464,8 +1464,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Selects the congestion control algorithm (RFC 5681 Reno or RFC 9438 CUBIC).
+    /// Changing algorithms clears the CUBIC history.
     #[cfg_attr(feature = "trace", traced(conn::algorithm))]
     pub const fn set_congestion_control(&mut self, algorithm: Algorithm) {
+        #[cfg(feature = "cubic")]
+        if !matches!(
+            (self.settings.algorithm, algorithm),
+            (Algorithm::Reno, Algorithm::Reno) | (Algorithm::Cubic, Algorithm::Cubic)
+        ) {
+            self.incarnation.cc.cubic = Cubic::INITIAL;
+        }
         self.settings.algorithm = algorithm;
         self.refresh_cold_mask();
     }

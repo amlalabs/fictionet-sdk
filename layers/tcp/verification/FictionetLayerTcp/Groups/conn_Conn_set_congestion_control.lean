@@ -5,6 +5,7 @@ public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,9 +34,25 @@ def conn.Conn.set_congestion_control
   assemble.Run)) (self : conn.Conn B E) (algorithm : congestion.Algorithm) :
   Result (conn.Conn B E)
   := do
+  let b ←
+    match self.settings.algorithm with
+    | congestion.Algorithm.Reno =>
+      match algorithm with
+      | congestion.Algorithm.Reno => ok true
+      | congestion.Algorithm.Cubic => ok false
+    | congestion.Algorithm.Cubic =>
+      match algorithm with
+      | congestion.Algorithm.Reno => ok false
+      | congestion.Algorithm.Cubic => ok true
+  let i ←
+    if b
+    then ok self.incarnation
+    else
+      ok { self.incarnation with cc := { cubic := congestion.Cubic.INITIAL } }
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
-    { self with settings := { self.settings with algorithm } }
+    { self with incarnation := i, settings := { self.settings with algorithm }
+    }
 
 end fictionet_layer_tcp
