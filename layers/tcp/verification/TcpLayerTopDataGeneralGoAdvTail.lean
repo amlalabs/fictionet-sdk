@@ -258,7 +258,7 @@ theorem go_tail_keep {B E : Type}
       c5.recv_cold.early_fin.val < c5.recv.edge.val) ↔
       (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧ c.recv_cold.early_fin.val < c.recv.edge.val)
     rw [h5recv, stageFin]
-  have textFrame : c6.state = .Established ∧ c6.rtt_config = c5.rtt_config ∧
+  have textFrame : c6.state = c.state ∧ c6.rtt_config = c5.rtt_config ∧
       c6.agreed = c5.agreed ∧ IdleView c5 c6 ∧ sender c6 = sender c5 ∧
       OpenTailSettingsFrame c c6 ∧
       c6.timers.persist = c5.timers.persist ∧
@@ -311,7 +311,7 @@ theorem go_tail_keep {B E : Type}
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
         rfl, rfl, Or.inr rfl⟩
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
     ((h43.2.2.2.1.trans h54.2.2.2.1).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -321,7 +321,7 @@ theorem go_tail_keep {B E : Type}
   obtain ⟨view, retained⟩ := Prod.mk.inj senderFinal
   obtain ⟨karn, retainedWindow⟩ := Prod.mk.inj retained
   obtain ⟨hasAckWindow, lastAckWindow⟩ := Prod.mk.inj retainedWindow
-  have stateAfterAck : c2.state = .Established := (v.state.trans h3state).symm.trans h6st
+  have stateAfterAck : c2.state = c.state := (v.state.trans h3state).symm.trans h6st
   obtain ⟨g_cfg, g_send, g_now, g_rtt, g_reopen, g_retrans, g_os, g_idle, g_kam, g_utm, g_agreed,
     g_cold⟩ := h3
   refine ⟨v.retransmit.trans h3rt, ?_, ?_, ?_, v.send.trans g_send, v.now.trans g_now, h6st,

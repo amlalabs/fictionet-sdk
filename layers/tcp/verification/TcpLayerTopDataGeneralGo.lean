@@ -5089,10 +5089,10 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have h6st : c6.state = c.state := by rw [heq]; exact h5st
   have h6at : c6.recv_cold.ts_recent_at = c5.recv_cold.ts_recent_at := by
     rcases arrive_text_ts_at iR iM eR eM hc6 with (h | h) | h
-    · rw [h6st] at h; first | cases h | (rcases hest with e | e | e <;> rw [e] at h <;> cases h)
-    · rw [h6st] at h; first | cases h | (rcases hest with e | e | e <;> rw [e] at h <;> cases h)
+    · rw [h6st] at h; rcases hest with e | e | e <;> rw [e] at h <;> cases h
+    · rw [h6st] at h; rcases hest with e | e | e <;> rw [e] at h <;> cases h
     · exact h.1
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   -- The fields of `c'`, against `c`.
   have hcagr : c6.agreed = c.agreed := by rw [heq]; exact h5agr
   have hcnow : c6.now = c.now := by rw [heq]; exact h5now
@@ -5504,7 +5504,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rw [heq]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       h6idl, h6rt, rfl, rfl, rfl⟩
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have e6 : c6.rtt_config = c5.rtt_config ∧ c6.send = c5.send ∧ c6.now = c5.now := by
     rw [heq]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨h2tw, h2twf, h2wake⟩ :=
@@ -6543,7 +6543,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       exact ⟨h6st.trans h5st, a3, a4, a5, a6⟩
     · obtain rfl := kept_fin_empty_text h5recv (by rw [h5st]; exact hest) hle hedge hsyn0 hfin0 third hc6
       exact ⟨h5st, id, Or.inl rfl, hU5, fun h => absurd rfl h⟩
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have howes : c6.ack_owed = true → (c6.owes || tailOwes c6 u) = true := by
     intro ha; simp [tailOwes, ha]
   refine ⟨h6st, howes, fun hh => a3 (by rw [e5ack]; exact hh), ?_, a5, ?_⟩
