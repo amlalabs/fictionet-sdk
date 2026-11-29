@@ -623,7 +623,8 @@ theorem lossEpisode_open_of_partial (a : Agreed) (tr : List (Entry Msg)) (x : Rx
   · rename_i e he
     rw [hep] at he
     obtain rfl := Option.some.inj he
-    rw [proj_snoc_received, hpart, Bool.false_and, if_neg Bool.false_ne_true]
+    rw [proj_snoc_received, hpart, Bool.false_and,
+      ite_eq_right_of_eq_false _ _ (eq_false Bool.false_ne_true)]
     exact hep
   · simp_all
 
