@@ -3148,6 +3148,14 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
           exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rw [hf_clk]
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · have h0 := hdue.unacked_retransmit_armed at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hlt
+          dsimp only [row']
+          exact h0.imp id (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
+        · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
+            (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -4199,6 +4207,14 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
           exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rw [hf_clk]
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · have h0 := hdue.unacked_retransmit_armed at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hlt
+          dsimp only [row']
+          exact h0.imp id (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
+        · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
+            (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -5300,6 +5316,15 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
           exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rw [hf_clk]
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · have h0 := hdue.unacked_retransmit_armed at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hlt
+          dsimp only [row']
+          exact h0.imp id (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le)
+            (fun hq => hq.imp (fun c => ⟨c.1, c.2.imp how id⟩) id))
+        · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
+            (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

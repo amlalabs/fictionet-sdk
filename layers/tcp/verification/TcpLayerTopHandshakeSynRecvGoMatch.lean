@@ -3923,12 +3923,13 @@ theorem synRecv_go_procRowOk
     r_syn_due, r_reset_owes⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset
       old_close old_shift old_r2 old_ts old_rs old_cfg hlo hwnd hruns hroom hnot hseg hrst hsyn hack
-      hfin hverd hrfin hnoKept hbytes hgo hrun
+      (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨t_rto, t_persist, t_wake_p, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
     t_kam, t_utm, t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk' := s'.clock) state wf
       old_persist_floor old_persist_wake old_tw_only old_idle old_wake old_kam old_utm old_iff
-      old_kaf old_us old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd
+      old_kaf old_us old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst hsyn hack
+      (fun hf => by rw [hfin] at hf; cases hf) hverd
       hrfin hnoKept hbytes hgo hrun old_cfg.2 hclk
   have hntw : c'.state ≠ .TimeWait := by
     rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
@@ -4018,6 +4019,7 @@ theorem synRecv_go_procRowOk
       unacked_rto_armed := fun t0 h => by
         rw [TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hrm hft' (by omega) heq] at h
         cases h
+      unacked_retransmit_armed := fun hlt => absurd hlt (by have := congrArg UScalar.val heq; omega)
       zwp_armed := fun _ _ buffered =>
         ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))

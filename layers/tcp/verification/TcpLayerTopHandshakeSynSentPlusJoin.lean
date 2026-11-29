@@ -713,6 +713,7 @@ private theorem rel_invs_of_slot_update_in_cs {M Bf Rn Rw Ow : Type}
       ack_deadline_armed := fun j r inc idx rx ha =>
         (hall j r ha.1).ack_deadline_armed inc idx rx ha.2
       unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
+      unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
       zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
@@ -886,6 +887,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       unacked_rto_armed := fun inc t0 active hout => by
         have hlt := (h.unacked_rto_armed inc t0 (hback inc active) hout).1
         omega
+      unacked_retransmit_armed := fun _ _ hlt => absurd hlt (Nat.lt_irrefl _)
       zwp_armed := fun inc _ ha _ _ => ⟨fun _ => Or.inl (rdOf inc ha), fun _ => Or.inl (rdOf inc ha)⟩
       fin_queued_progress := fun inc ha _ => Or.inl (rdOf inc ha)
       fin_queued_ready := fun inc ha _ _ _ => rdOf inc ha
@@ -2640,6 +2642,10 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       dsimp only at hout
       rw [hissNone] at hout
       simp at hout
+    unacked_retransmit_armed := fun hlt => by
+      have h1 := congrArg UScalar.val huna_A
+      have h2 := congrArg UScalar.val hmax_A
+      omega
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ => Or.inl hA_owes

@@ -354,7 +354,7 @@ theorem crossingRowOk_of
     (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
     (extra : CrossingSynSentExtra) : CrossingRowOk := by
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row after init inc net bytes decoded sg
-    clock x m rowsFinal rel reads rows notBefore _ records slot state sent list matched baseClock oldClock
+    clock x m rowsFinal rel reads rows notBefore due records slot state sent list matched baseClock oldClock
     callTime _ decode segment _ header optionsRep hx route ports harr guard netMatch
     pairNet agreedOk receive _ _ _
   -- The segment.
@@ -778,9 +778,9 @@ theorem crossingRowOk_of
   have hmatch := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_rowMatchesInc
     (inc' := crossingInc inc a' x m) matched state
     stateAfter hsame ⟨rfl, rfl⟩ hkept hrest
-  exact TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_procRowOk rows notBefore slot list
-    matched state sent oldClock noAck noRst synSet room positive harr
-    (hecnState.2.2.2.trans fx.hold_clear) hmatch
+  exact TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_procRowOk rows notBefore due slot list
+    matched state sent oldClock baseClock noAck noRst synSet room positive harr
+    fx.hold_clear (hecnState.2.2.2.trans fx.hold_clear) hmatch
 
 #print axioms crossingRowOk_of
 

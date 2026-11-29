@@ -1406,6 +1406,11 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id hclk_le))
+          unacked_retransmit_armed := fun i row inc ha hlt => by
+            rcases hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt with h1 | h2 | h3
+            · exact Or.inl h1
+            · exact Or.inr (Or.inl (h2.of_frame (le_refl _) id hclk_le))
+            · exact Or.inr (Or.inr h3)
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
