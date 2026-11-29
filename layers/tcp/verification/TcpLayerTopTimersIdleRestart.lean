@@ -8,6 +8,7 @@ import TcpLayerTopTimersTickRtoRmiLog
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopTimersTickRecordInputs
 import TcpLayerTopDataGeneralEnv
+import TcpLayerTopRowReadsFrame
 
 /-! # Phase 4 (`TcpLayerTopTimersIdleRestart`): idle-restart (`PLAN_AGAIN`) receipt & audit
 
@@ -2253,6 +2254,26 @@ private theorem sentOnce_snoc_idleRestart (a : Agreed) (tr : List (Entry Msg))
 
 private def idleRestartChangedParts : List Part := [.congestion]
 
+/-- An idle restart keeps every part of the row but the congestion state. -/
+private theorem idleRestart_unchanged {B E : Type} {row restarted : conn.Conn B E}
+    (hframe : IdleRestartFullFrame row restarted) :
+    ∀ p, p ∉ idleRestartChangedParts → p.Same row restarted := by
+  intro p hp
+  cases p
+  case congestion => exact absurd (by decide : Part.congestion ∈ idleRestartChangedParts) hp
+  case repair => exact hframe.repair
+  all_goals
+    dsimp only [Part.Same]
+    try rw [hframe.eq]
+    repeat (first | exact rfl | apply And.intro)
+
+/-- An idle restart keeps every row field `RowReads` reads outside `Part`. -/
+private theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
+    (hframe : IdleRestartFullFrame row restarted) :
+    ∀ p, p ∉ ([] : List TcpLayerTopRowReads.XPart) → p.Same row restarted := by
+  intro p _
+  cases p <;> (dsimp only [TcpLayerTopRowReads.XPart.Same]; rw [hframe.eq])
+
 private def idleRestartKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
@@ -2483,15 +2504,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row restarted now mssBound hrun
-  have unchanged : ∀ p, p ∉ idleRestartChangedParts → p.Same row restarted := by
-    intro p hp
-    cases p
-    case congestion => exact absurd (by decide : Part.congestion ∈ idleRestartChangedParts) hp
-    case repair => exact hframe.repair
-    all_goals
-      dsimp only [Part.Same]
-      try rw [hframe.eq]
-      repeat (first | exact rfl | apply And.intro)
+  have unchanged := idleRestart_unchanged hframe
   have kept := idleRestart_log_kept nm l inc now.val cv hstarted hno'
   have bounds := rowBounds_of_rowsInv hRows hslot
   refine rowMatchesInc_frame hrm bounds idleRestartChangedParts unchanged idleRestartKept kept ?_
@@ -3266,53 +3279,26 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.state]; exact id) hframe.send (by rw [hframe.send_cold]) hagr'
             ⟨_, hent'⟩)
           (by rw [hframe.send_cold]),
-        TcpLayerTopRowReads.RowReads.of_same hOldRec.2.1 hframe.state hframe.keep_alive_ms
-          hframe.probes_unanswered (by rw [hframe.agreed]) (by rw [hframe.ecn])
-          (by rw [hframe.retrans]) (by rw [hframe.now]) hframe.challenge hagr'
-          [.idleRestart s.clock.val cv] hent'
-          (TcpLayerTopRowReads.ecnMayMarkReady_of_same hframe.state (congrArg (·.iss) hframe.send) (congrArg (·.max) hframe.send))
-          (by rw [hproto']; exact id)
-          (fun _ hs_ss => by rw [hframe.state] at hs_ss; exact (noSs hs_ss).elim)
-          (fun hp hft => by
-            rw [hproto', hagr']
-            simpa only [hframe.state, hframe.retrans, hframe.probe_answered] using hp (by rw [← hframe.state]; exact hft))
-          (fun h => TcpLayerTopRowReads.crossingTaken_of_same h hframe.state
-            (by rw [hframe.eq]) (by rw [hproto']) (by rw [hproto']; exact id))
-          (fun h => TcpLayerTopRowReads.crossingAwaited_of_same h hframe.state
-            (by rw [hframe.eq]) (by rw [hproto']) (by rw [hproto']; exact id))
-          (fun _ => (TcpLayerTopRowReads.unsent_of_not (Or.inl (by rw [hframe.state]; exact noSr))).1)
-          (fun _ => (TcpLayerTopRowReads.unsent_of_not (Or.inl (by rw [hframe.state]; exact noSr))).2)
-          (fun _ => TcpLayerTopRowReads.awaitedSyns_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.reopenedSettled_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun old => TcpLayerTopRowReads.finAckOwed_of_same old hframe.state
-            (by rw [hframe.recv]) (by rw [hframe.timers]) (fun owed => by rw [hframe.eq]; exact owed))
-          (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u hframe.state (by rw [hframe.send])
-            (by rw [hframe.send]) (by rw [hframe.retrans]))
-          (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hagr' hproto')
-          (fun old => TcpLayerTopRowReads.shiftOff_of_same old hframe.state (by rw [hframe.agreed])
-            (by rw [hframe.agreed]))
-          (fun old => TcpLayerTopRowReads.closingNoText_of_same old hframe.state
-            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.send_buffer]))
-          (fun old => TcpLayerTopRowReads.synAckAck_of_same old hframe.state hagr' hproto'
-            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq]) (by rw [hframe.send]))
-          (fun _ => TcpLayerTopRowReads.seatReads_of_state
-            ⟨by rw [hframe.state]; exact noSs, by rw [hframe.state]; exact noSr⟩)
-          (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun old => TcpLayerTopRowReads.rtoArmed_of_frame old hframe.state hframe.send
-            hframe.ecn hframe.timers hframe.rtt (by rw [hframe.now]))
-          (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by rw [hframe.state]; exact noSr))
+        (by
+          -- An idle restart changes only the congestion state and appends a quiet entry.
+          refine TcpLayerTopRowReads.RowReads.frame hOldRec.2.1 idleRestartChangedParts
+            (idleRestart_unchanged hframe) [] (idleRestart_xsame hframe)
+            TcpLayerTopRowReads.RObs.all
+            (TcpLayerTopRowReads.RObs.kept_of_quiet hagr' _ hent' hproto'
+              (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
+            TcpLayerTopRowReads.syncedStates
+            (by
+              rw [hframe.state]
+              exact TcpLayerTopRowReads.mem_syncedStates_of_four four noTw noSr noSs) ?_
+          reads_rest
           -- RFC 5681 section 4.1: the restart window is below the window before it
-          (fun old => TcpLayerTopRowReads.fw1SynCong_of_cut old hframe.state (by rw [hframe.send])
-            (by rw [hframe.send]) hframe.mss (by rw [hframe.agreed]) hframe.recovery
-            (by rw [hframe.send_cold]) (by rw [hframe.send]) (Nat.le_of_lt hframe.cwnd_lt)
-            (fun h => Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt)
-              (Nat.le_trans h (Nat.le_of_eq (congrArg UScalar.val hframe.mss.symm))))
-            (by rw [hproto']) (by rw [hproto']))
-          (congrArg (·.fin) hframe.recv),
+          case fw1_syn_cong =>
+              exact TcpLayerTopRowReads.fw1SynCong_of_cut hOldRec.2.1.fw1_syn_cong hframe.state (by rw [hframe.send])
+                (by rw [hframe.send]) hframe.mss (by rw [hframe.agreed]) hframe.recovery
+                (by rw [hframe.send_cold]) (by rw [hframe.send]) (Nat.le_of_lt hframe.cwnd_lt)
+                (fun h => Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt)
+                  (Nat.le_trans h (Nat.le_of_eq (congrArg UScalar.val hframe.mss.symm))))
+                (by rw [hproto']) (by rw [hproto'])),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])

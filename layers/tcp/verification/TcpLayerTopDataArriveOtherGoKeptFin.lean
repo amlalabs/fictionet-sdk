@@ -1,4 +1,6 @@
-import TcpLayerTopDataArriveOtherGoCloseWait
+import TcpLayerTopCloseArriveClosingGoSyn
+import TcpLayerTopCloseArriveClosingGoTiming
+import TcpLayerTopCloseArrivePeerFinResidual
 
 /-! # Text that reaches a retained FIN on an ESTABLISHED row (`TcpLayerTopDataArriveOtherGoKeptFin`)
 
