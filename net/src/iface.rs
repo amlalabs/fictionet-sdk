@@ -41,7 +41,7 @@ use fictionet_stack::{IpStep, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Uppe
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
 #[cfg(feature = "socket-dns")]
-use crate::socket::dns::DnsRuntime;
+use crate::socket::dns::{DnsRuntime, DnsTimers};
 use crate::socket::tcp::RunTable;
 use crate::socket::{AnySocket, Socket};
 use crate::storage::ManagedSlice;
@@ -1928,6 +1928,8 @@ pub struct SocketSet<'a> {
     dns_count: usize,
     #[cfg(feature = "socket-dns")]
     dns_runtime: Option<alloc::boxed::Box<DnsRuntime>>,
+    #[cfg(feature = "socket-dns")]
+    dns_timers: DnsTimers,
 }
 
 impl core::fmt::Debug for SocketSet<'_> {
@@ -2049,7 +2051,28 @@ impl<'a> SocketSet<'a> {
             dns_count: 0,
             #[cfg(feature = "socket-dns")]
             dns_runtime: None,
+            #[cfg(feature = "socket-dns")]
+            dns_timers: DnsTimers::DEFAULT,
         }
+    }
+
+    /// Sets the DNS engine's timers. Pending queries restart at the next
+    /// poll and retain their original deadlines.
+    ///
+    /// Returns false if the requested values are outside the DNS engine's
+    /// supported ranges.
+    #[cfg(feature = "socket-dns")]
+    pub fn set_dns_timers(&mut self, timers: DnsTimers) -> bool {
+        if !timers.valid() {
+            return false;
+        }
+        if self.dns_timers != timers {
+            self.dns_timers = timers;
+            if let Some(runtime) = self.dns_runtime.as_deref_mut() {
+                runtime.set_timers(timers);
+            }
+        }
+        true
     }
 
     /// Whether any auxiliary (`DHCPv4` or DNS) socket is present in the set.
@@ -2198,7 +2221,9 @@ impl<'a> SocketSet<'a> {
                 self.dns_count += 1;
                 self.config_gen = aux_gen_set(self.config_gen, true);
                 if self.dns_runtime.is_none() {
-                    self.dns_runtime = Some(alloc::boxed::Box::new(DnsRuntime::new()));
+                    self.dns_runtime = Some(alloc::boxed::Box::new(DnsRuntime::with_timers(
+                        self.dns_timers,
+                    )));
                 }
             }
         }

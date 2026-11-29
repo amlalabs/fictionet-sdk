@@ -1984,3 +1984,65 @@ fn a_flood_does_not_stop_the_poll_sending() {
         Some(Instant::from_millis(0))
     );
 }
+
+#[test]
+fn configured_dns_timer_controls_the_first_retry() {
+    use fictionet_net::socket::dns::DnsTimers;
+
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    assert!(host.set.set_dns_timers(DnsTimers {
+        no_history_ms: 6000,
+        ..DnsTimers::DEFAULT
+    }));
+    assert!(!host.set.set_dns_timers(DnsTimers {
+        retry_limit: 0,
+        ..DnsTimers::DEFAULT
+    }));
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "timed.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+    host.poll_at_ms(7500);
+    assert!(host.take_sent().is_empty());
+    host.poll_at_ms(8999);
+    assert!(host.take_sent().is_empty());
+    host.poll_at_ms(9000);
+    assert_eq!(host.take_sent().len(), 1);
+}
+
+#[test]
+fn changing_dns_timers_restarts_pending_queries() {
+    use fictionet_net::socket::dns::DnsTimers;
+
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "retimed.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+
+    let timers = DnsTimers {
+        no_history_ms: 6000,
+        ..DnsTimers::DEFAULT
+    };
+    assert!(host.set.set_dns_timers(timers));
+    host.poll_at_ms(100);
+    assert_eq!(host.take_sent().len(), 1);
+
+    assert!(host.set.set_dns_timers(timers));
+    host.poll_at_ms(9099);
+    assert!(host.take_sent().is_empty());
+    host.poll_at_ms(9100);
+    assert_eq!(host.take_sent().len(), 1);
+}

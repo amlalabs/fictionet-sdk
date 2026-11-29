@@ -158,6 +158,49 @@ pub(crate) enum DnsArrival {
     Settled,
 }
 
+/// Retransmission and connection timers for a socket set's DNS engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DnsTimers {
+    /// Minimum UDP retry delay, in milliseconds, from 2000 through 5000.
+    pub udp_minimum_ms: u32,
+    /// Assumed RTT without a sample, in milliseconds, from 5000 through 10000.
+    pub no_history_ms: u32,
+    /// Maximum sends per server and transport. Must be nonzero.
+    pub retry_limit: u32,
+    /// TCP connection and reply timeout in milliseconds. Must be positive
+    /// and below the DNS engine's clock limit.
+    pub tcp_wait_ms: u64,
+    /// Server TCP idle timeout in milliseconds.
+    pub server_idle_ms: u64,
+}
+
+impl DnsTimers {
+    pub(crate) const fn valid(self) -> bool {
+        self.udp_minimum_ms >= 2000
+            && self.udp_minimum_ms <= 5000
+            && self.no_history_ms >= 5000
+            && self.no_history_ms <= 10_000
+            && self.retry_limit != 0
+            && self.tcp_wait_ms != 0
+            && self.tcp_wait_ms < fictionet_engine_dns::CLOCK_LIMIT
+    }
+
+    /// Default DNS timers.
+    pub const DEFAULT: Self = Self {
+        udp_minimum_ms: 2000,
+        no_history_ms: 5000,
+        retry_limit: 2,
+        tcp_wait_ms: 5000,
+        server_idle_ms: 1000,
+    };
+}
+
+impl Default for DnsTimers {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 /// The one DNS engine every DNS socket in a set shares, its driver, and
 /// the wire-codec scratch.
 ///
@@ -172,6 +215,8 @@ pub(crate) enum DnsArrival {
 /// Kept out-of-line from [`Socket`] so `Socket` stays small inside
 /// `SocketSet`'s enum.
 pub struct DnsRuntime {
+    timers: DnsTimers,
+    timers_changed: bool,
     engine: Option<DnsEngine>,
     epoch_ms: u64,
     sources: [EngineEndpoint; MAX_SOURCES],
@@ -190,7 +235,13 @@ impl DnsRuntime {
     /// Creates an idle runtime with empty codec scratch tables.
     #[must_use]
     pub const fn new() -> Self {
+        Self::with_timers(DnsTimers::DEFAULT)
+    }
+
+    pub(crate) const fn with_timers(timers: DnsTimers) -> Self {
         Self {
+            timers,
+            timers_changed: false,
             engine: None,
             epoch_ms: 0,
             sources: [EngineEndpoint::ZERO; MAX_SOURCES],
@@ -200,6 +251,14 @@ impl DnsRuntime {
             next_key: 1,
             parser: ProtoMessage::parser(),
             scratch: Scratch::new(),
+        }
+    }
+
+    pub(crate) const fn set_timers(&mut self, timers: DnsTimers) {
+        self.timers = timers;
+        self.timers_changed = true;
+        if self.wake_ms.is_some() {
+            self.wake_ms = Some(0);
         }
     }
 
@@ -318,7 +377,7 @@ impl DnsRuntime {
     }
 
     /// Builds the engine when there is none or the interface addresses
-    /// changed. Every pending query then starts over in the new engine,
+    /// or DNS timers changed. Every pending query then starts over in the new engine,
     /// keeping its deadline, and the old engine's queued sends are
     /// dropped. False when no engine could be built.
     #[inline(never)]
@@ -331,11 +390,18 @@ impl DnsRuntime {
         now_ms: u64,
     ) -> bool {
         if self.engine.is_some()
+            && !self.timers_changed
             && same_sources(&self.sources, self.source_count, &sources, source_count)
         {
             return true;
         }
-        self.engine = Dns::new(build_engine_config(sources, unicast, source_count));
+        self.engine = Dns::new(build_engine_config(
+            sources,
+            unicast,
+            source_count,
+            self.timers,
+        ));
+        self.timers_changed = false;
         self.epoch_ms = now_ms;
         self.sources = sources;
         self.source_count = source_count;
@@ -1978,17 +2044,18 @@ const fn build_engine_config(
     sources: [EngineEndpoint; MAX_SOURCES],
     unicast: [EngineAddress; MAX_SOURCES],
     source_count: usize,
+    timers: DnsTimers,
 ) -> EngineConfig<MAX_SOURCES, MAX_EXCLUDED> {
     EngineConfig {
         work_limit: MAX_ATTEMPTS as u32,
         max_retained: MAX_RETAINED as u64,
         max_lookups: MAX_LOOKUPS as u32,
         udp_receive: UDP_RECEIVE_SIZE,
-        udp_minimum: 2000,
-        no_history: 5000,
-        retry_limit: 2,
-        tcp_wait: 5000,
-        server_idle: 1000,
+        udp_minimum: timers.udp_minimum_ms,
+        no_history: timers.no_history_ms,
+        retry_limit: timers.retry_limit,
+        tcp_wait: timers.tcp_wait_ms,
+        server_idle: timers.server_idle_ms,
         sources,
         source_count,
         excluded: [0; MAX_EXCLUDED],
