@@ -367,7 +367,7 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
 
 #print axioms open_tail_shape
 
-open TcpLayerTopCloseArriveFinTake (finFree FinHeldBoard TextFrame) in
+open TcpLayerTopCloseArriveFinTake (finFree FinHeldBoard TextFrame FinTakeKeep) in
 /-- **`open_tail_shape_any` for a segment with <FIN>**, its text stage split
 over the same segment without its FIN (`TcpLayerTopCloseArriveFinTake.arrive_text_fin_board`,
 RFC 9293 section 3.10.7.4, seventh and eighth checks): `c0`, the row the
@@ -426,7 +426,8 @@ theorem open_tail_shape_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           x.recv.edge = c5.recv.edge ∧ x.recv.fin = false ∧ x.state = c5.state ∧
           c6.recv.fin = true ∧ c6.early.len = 0#usize ∧ TextFrame c5 x ∧
           TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE c5 sg bytes
-            (TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val) x.recv.next.val x.recv_buffer) ∨
+            (TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val) x.recv.next.val x.recv_buffer ∧
+          FinTakeKeep c5 x) ∨
         (c0.recv.next.val = TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ∧
           c0.recv.next.val = c5.recv.edge.val ∧ c6 = { c0 with incarnation.ack_owed := true }) ∨
         ((TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
