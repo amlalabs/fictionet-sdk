@@ -5072,7 +5072,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (fun hold st hu => by
         -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
         -- window together (`icmp.rs` `path_mtu`)
-        have st0 : row.state = .FinWait1 := by rw [ha_shape] at st; exact st
+        have st0 : row.state = .FinWait1 ∨ row.state = .Closing := by rw [ha_shape] at st; exact st
         have hu0 : row.send.una = row.send.iss := by rw [ha_shape] at hu; exact hu
         obtain ⟨h0, hl0⟩ := hold st0 hu0
         have cap := (hwin (Or.inr hu0)).synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
