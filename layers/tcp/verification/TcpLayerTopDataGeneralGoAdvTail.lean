@@ -269,7 +269,7 @@ theorem go_tail_keep {B E : Type}
     rcases hgeometry with hnoKept | ⟨kept, noUrg, position, textPosition, lifted, textLifted,
       inOrder, hasText, cap⟩ | third
     · obtain ⟨actual, run, post⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
-        (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
+        (by rw [h5st]; exact hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
         (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
         (by rw [stageRing, h5recv]; exact hroom)
         (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
@@ -292,7 +292,7 @@ theorem go_tail_keep {B E : Type}
         exact cap
       obtain ⟨_, _, _, _, _, _, timers, _⟩ :=
         TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
-          (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) h54.2.2.2.2.1 (by rw [stageRing]; exact hwf)
+          (by rw [h5st]; exact hest) h54.2.2.2.2.1 (by rw [stageRing]; exact hwf)
           (by rw [stageRuns, h5recv, stageRing, hmin]; exact hruns)
           (by rw [h5recv]; exact hrfin) (keptIff.mpr kept) (by rw [h5recv]; exact hedge)
           (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
@@ -304,7 +304,7 @@ theorem go_tail_keep {B E : Type}
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
-    · obtain rfl := TcpLayerTopDataGeneralGo.kept_fin_empty_text h5recv (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) hle hedge hsyn0 hfin0
+    · obtain rfl := TcpLayerTopDataGeneralGo.kept_fin_empty_text h5recv (by rw [h5st]; exact hest) hle hedge hsyn0 hfin0
         third hc6
       exact ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,

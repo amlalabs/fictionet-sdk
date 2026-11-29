@@ -546,7 +546,7 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨heq, -, -, -, -, -, -, retransmit, timeWait, persist, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) stageRing stageRuns stageFin
+    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask lwB lwE env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
@@ -2185,7 +2185,7 @@ theorem go_slice_cold_mask_sound {B E : Type}
   -- The text stage.
   obtain ⟨_, _, hcms6, _⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM
-      lwB lwE (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) hcms5 (by rw [stageRing]; exact hwf)
+      lwB lwE (by rw [h5st]; exact hest) hcms5 (by rw [stageRing]; exact hwf)
       (by rw [stageRing, stageRuns, h5recv]; exact hruns)
       (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge) hbytes hc6
   by_cases h6cl : c6.state = .Closed
