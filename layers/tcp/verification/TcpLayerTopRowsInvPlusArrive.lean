@@ -3514,6 +3514,23 @@ theorem issGuard_accept_syn {row row' : conn.Conn Bf Rn}
     IssGuard { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } := by
   sorry
 
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 19): `RowReads.mss_pos` of the accepted SYN-RECEIVED row:
+its SMSS is the send MSS (`congMss`). NEEDS `accepted.agreed.send_mss ≠ 0#u64` (lib.rs:2932 resets
+the row otherwise; proved as `nonzeroMss` in TcpLayerTopHandshakeArriveListenSyn.lean:456 and
+TcpLayerTopCloseArriveTwListener.lean:921 but not exported through `ListenSynAcceptResult` /
+`recordsInv_accept_syn`). True natively. Witness: tests/falsify_rest.rs `mss_pos_search`. -/
+theorem mssPos_accept_syn {row row' : conn.Conn Bf Rn}
+    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
+    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
+    (hlis : row.state = .Listen)
+    (hacc : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row mss ws sack_perm sg ends eff = ok row') :
+    MssPos { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } := by
+  sorry
+
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
@@ -3575,6 +3592,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact cwndLeLargest_of_iw (Nat.le_of_eq congWindow) accCongWf.1 (by rw [congSs]; decide)
   case iss_guard =>
     exact issGuard_accept_syn (mem := mem) hlis hacc
+  case mss_pos =>
+    exact mssPos_accept_syn (mem := mem) hlis hacc
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprb0
   case ecn_off_quiet =>

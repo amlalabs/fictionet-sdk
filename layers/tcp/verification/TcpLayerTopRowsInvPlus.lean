@@ -101,6 +101,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   fast_una_le : sv.congestion.recovery = .Fast → sv.send.una.val ≤ sv.congestion.recover.val
   /-- cwnd and ssthresh within the largest window (`RowReads.cwnd_le_largest`). -/
   cwnd_le_largest : sv.congestion.cwnd.val ≤ 1073725440 ∧ sv.congestion.ssthresh.val ≤ 1073725440
+  /-- SMSS is positive (`RowReads.mss_pos`). -/
+  mss_pos : 0 < sv.congestion.mss.val
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

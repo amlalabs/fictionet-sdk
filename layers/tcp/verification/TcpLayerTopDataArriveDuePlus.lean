@@ -659,6 +659,9 @@ private theorem rowRecords_open_rto_backoff
           Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩
     case syn_sent_timeout =>
       exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_not hnotSs1
+    case mss_pos =>
+      -- the RTO keeps SMSS (`CongestionBackoff`)
+      exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
     case fast_una_le =>
       exact fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case cwnd_le_largest =>

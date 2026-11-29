@@ -239,7 +239,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (hs : SynSentSnd c inc) (hmax : c.send.max.val = c.send.iss.val + 1)
     (huna : c.send.una = c.send.iss) (hnp : NoProc inc.proto)
     (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact after)
-    (hack : ack.val = c.send.iss.val + 1) (hsmss : smss.val ≤ 1460)
+    (hack : ack.val = c.send.iss.val + 1) (hsmss : smss.val ≤ 1460) (hroomS : smss ≠ 0#u64)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hsyn : x.seg.isSyn = true) (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
     (hacks : acksNew a' inc.proto x = true)
@@ -460,6 +460,11 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       exact TcpLayerTopRowReads.finPastIss_of_same oldReads.fin_past_iss (fun _ => fourC) (by rw [hsendA]) hissA hmaxA
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by rw [hrecA]; intro e; cases e)
+    case mss_pos =>
+      -- the send MSS of the SYN,ACK leaves room (`hroomS`; zero resets, arrive.rs:300)
+      intro _
+      rw [hcgA.1]
+      exact Nat.pos_of_ne_zero (fun z => hroomS (UScalar.eq_of_val_eq z))
     case cwnd_le_largest =>
       intro _
       have hiw := TcpLayerTopRowReads.initialWindow_le_four smss.val

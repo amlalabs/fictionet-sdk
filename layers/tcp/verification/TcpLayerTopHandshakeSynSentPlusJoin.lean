@@ -3165,6 +3165,9 @@ private theorem crossing_row_reads_unsent {B E : Type}
   states_rest
   case fin_past_iss =>
     exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss maxRead
+  case mss_pos =>
+    exact fun _ => TcpLayerTopHandshakeSynSentCrossingCompose.crossing_mssPos bR bM eR eM row clock
+      mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound state after run
   case iss_guard =>
     exact TcpLayerTopHandshakeSynSentCrossingCompose.crossing_issGuard bR bM eR eM row clock
       oldClock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound state after

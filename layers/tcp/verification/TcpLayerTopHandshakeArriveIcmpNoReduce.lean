@@ -1753,6 +1753,16 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
     case iss_guard =>
       exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle hcpos
+    case mss_pos =>
+      -- the SMSS is kept or cut to a positive value
+      intro four
+      have four0 : HasFourTuple row.state := by rw [hshape] at four; exact four
+      have o := reads.mss_pos four0
+      subst hshape
+      show 0 < cmss.val
+      by_cases hlt : cmss.val < row.congestion.mss.val
+      · exact hcpos hlt
+      · omega
     case syn_sent_timeout =>
       -- at SND.UNA = ISS a window of one SMSS stays at one (lowered) SMSS (`PathMtuWindow`)
       intro st hr hu

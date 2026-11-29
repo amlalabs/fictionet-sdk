@@ -3339,6 +3339,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           case cwnd_le_largest =>
               exact TcpLayerTopRowReads.cwndLeLargest_of_lower hOldRec.2.1.cwnd_le_largest
                 hframe.state (Nat.le_of_lt hframe.cwnd_lt) hframe.ssthresh
+          case mss_pos =>
+              exact TcpLayerTopRowReads.mssPos_of_kept hOldRec.2.1.mss_pos
+                (fun h => hframe.state ▸ h) hframe.mss
           case iss_guard =>
               exact issGuard_of_idle_restart hOldRec.2.1.iss_guard hframe),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1

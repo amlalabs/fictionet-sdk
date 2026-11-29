@@ -517,6 +517,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (congrArg (·.una) hsend)
     case cwnd_le_largest =>
       exact TcpLayerTopRowReads.cwndLeLargest_of_same old.2.1.cwnd_le_largest hstate hcong
+    case mss_pos =>
+      exact TcpLayerTopRowReads.mssPos_of_same old.2.1.mss_pos hstate hcong
     case iss_guard =>
       -- the release clears the hold and puts the reduction marker at the data end
       refine TcpLayerTopRowReads.issGuard_of_marker (by rw [hrow1, hr2]; rfl) ?_
@@ -865,6 +867,9 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case mss_pos =>
+      -- the RTO keeps SMSS (`CongestionBackoff`)
+      exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
     case cwnd_le_largest =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
       obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=

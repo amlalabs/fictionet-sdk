@@ -2723,6 +2723,10 @@ theorem go_rowReads
   isn_due_passive st := absurd st st'.2.2
   fw1_syn_cong := hfc
   recv_fin_state := hrfs
+  syn_sent_timeout st := absurd st st'.2.1
+  mss_pos _ := by
+    rw [k.cong, TcpLayerTopOpenGoReads.ack_mss (bufLaw laws) (runsLaw laws) henv hack]
+    exact hrec.2.1.mss_pos hst.four
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
 /-- The ACK stage keeps SMSS (`TcpLayerTopOpenGoReads.ack_mss`: `open_ack`,

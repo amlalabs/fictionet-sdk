@@ -549,6 +549,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       -- the SYN RTO sets cwnd := SMSS (no zero-window probe at SND.UNA = ISS)
       exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_le
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
+    case mss_pos =>
+      -- the RTO keeps SMSS (`CongestionBackoff`)
+      exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
     case cwnd_le_largest =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
       obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=

@@ -3704,6 +3704,20 @@ theorem crossing_matches_inactive {B E : Type} (iR : core.convert.AsRef B (Slice
   unfold arrive.Conn.crossing_syn_ack_matches
   simp only [h, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
+/-- Outside an awaited crossing no crossed SYN,ACK owes the no-room reset. -/
+theorem crossing_no_send_room_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
+    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
+    arrive.Conn.crossing_syn_ack_no_send_room iR iM eR eM c sg = ok false := by
+  have hm : ∀ a : conn.Agreed, arrive.Conn.crossing_syn_ack_matches iR iM eR eM
+      { c with incarnation := { c.incarnation with agreed := a } } sg = ok false :=
+    fun _ => crossing_matches_inactive iR iM eR eM _ sg inactive
+  unfold arrive.Conn.crossing_syn_ack_no_send_room
+  cases hs : c.incarnation.agreed.stamps <;> simp [lift, hm, TcpLayerUser.syn_timestamp_offer_readback]
+
+#print axioms crossing_no_send_room_inactive
+
 /-- The crossing mark leaves rows outside an awaited crossing unchanged. -/
 theorem crossing_arrived_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
