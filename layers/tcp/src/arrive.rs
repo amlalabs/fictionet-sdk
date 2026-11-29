@@ -110,7 +110,8 @@ pub const fn seg_of(decoded: &Decoded, len: usize) -> Seg {
 }
 
 /// The acceptability test on RCV.NXT `next` and RCV.WND `window`.
-/// A nonempty segment can be trimmed if it overlaps the receive window.
+/// A zero-length segment may start at either window edge. A nonempty
+/// segment can be trimmed if it overlaps the receive window.
 #[allow(
     clippy::inline_always,
     reason = "a few instructions on every segment; keeps Seg in registers inside Tcp::take"
@@ -120,10 +121,7 @@ pub const fn seg_of(decoded: &Decoded, len: usize) -> Seg {
 pub const fn acceptable(next: u64, window: u64, sequence: u32, length: u64) -> bool {
     let position = lift_seq(next, sequence);
     if length == 0 {
-        if window == 0 {
-            return position == next;
-        }
-        return in_window(next, window, position);
+        return (position >= next) & (position.saturating_sub(next) <= window);
     }
     (position.saturating_sub(next) < window) & (next.saturating_sub(position) < length)
 }
