@@ -6003,32 +6003,32 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             hrec0.resent_sync (fun _ => four) four issUna branch.2.2.2.2.1 hout_eo hisIss.symm hisUna hisMax
             loss.1 congestion.2.2.2.1 hafter_ag hafter_ent htail_quiet }
     · -- 2. `RowReads row after`
-      have hnow_le : r.now.val ≤ row.now.val := by
-        rw [fields.clock_eq]; exact slot.row_now_le
       have hmax_ne_iss_row : row.send.max ≠ row.send.iss := by
         rw [hisMax, ← hisIss]
         exact fun heq => (Nat.ne_of_lt (Nat.lt_of_le_of_lt issUna branch.2.2.2.2.1))
           (congrArg UScalar.val heq.symm)
-      have hrxs_after : rxs after.proto = rxs inc.proto := by
-        rw [logEq]
-        cases (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) with
-        | false => rfl
-        | true =>
-          show rxs (inc.proto ++ [Event.cwndReduced s.clock.val]) = rxs inc.proto
-          simp [rxs, List.filterMap_append, Event.rx?]
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
         ([.isn, .activeTsOffer, .ecnHold, .reducedUntil])
         (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1])
-        [.challenge]
+        (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
-          obtain rfl := List.mem_singleton.mp ho
-          exact TcpLayerTopRowReads.RObs.challenge_of_append hafter_ag _ hafter_ent)
+          -- the backoff appends at most one `cwndReduced`: a quiet, non-closing event
+          cases o
+          case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hafter_ag _ hafter_ent
+          case reduction => exact absurd ho (by decide)
+          all_goals
+            have hp := logEq
+            cases cw : (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto)
+            · rw [cw] at hp
+              exact TcpLayerTopRowReads.RObs.kept_of_proto hafter_ag hp _ (by decide)
+            · rw [cw] at hp
+              exact TcpLayerTopRowReads.RObs.kept_of_quietEv hafter_ag hp
+                (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced _) (fun _ _ h => by cases h) _
+                (by decide))
         TcpLayerTopRowReads.allStates
         (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
-      case ecn_may_mark =>
-        exact TcpLayerTopRowReads.ecnMayMark_of_mono hrd0.ecn_may_mark state (congrArg (·.ecn) (kept .agreed (by decide))) (TcpLayerTopRowReads.ecnMayMarkReady_of_same state hisIss.symm hisMax) (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ecnMayMark_cw]; exact id)
       case syn_sent =>
         have hold_ss := hrd0.syn_sent
         intro hss
@@ -6036,82 +6036,12 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             slot branch run hold_ss hss
-      case probe_sync =>
-        have hold_pr := hrd0.probe_sync
-        exact TcpLayerTopRowReads.probeSync_of_same hold_pr state hrow_pseen
-            (kept .probeAnswered (by decide))
-            (by rw [hafter_ag, logEq]; exact effProbeAny_cw _ _ _ _)
-      case crossing_taken =>
-        have hold_ct := hrd0.crossing_taken
-        exact TcpLayerTopRowReads.crossingTaken_of_same hold_ct state hrow_cross
-            (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ourSyns_cw])
-            (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.peerSyns_cw]; exact id)
-      case crossing_awaited =>
-        have hold_ca := hrd0.crossing_awaited
-        exact TcpLayerTopRowReads.crossingAwaited_of_same hold_ca state hrow_cross
-            (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.passiveOpen_cw])
-            (by
-              rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.peerSyns_cw]
-              intro ⟨h1, h2⟩
-              refine ⟨h1, ?_⟩
-              cases cr : (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) with
-              | false => exact h2
-              | true =>
-                show crossingAckSeen (inc.proto ++ [Event.cwndReduced s.clock.val]) = false
-                rw [TcpProtoSpec.Progress.crossingAckSeen_quiet
-                  (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced s.clock.val)]
-                exact h2)
-      case awaited_syns =>
-        have hold_as := hrd0.awaited_syns
-        exact TcpLayerTopRowReads.awaitedSyns_of_same hold_as state hrow_cross
-            (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.passiveOpen_cw])
-            (fun s => ⟨TcpLayerTopRowReads.peerSynIrs_of_same s.1 (kept .recvIrs (by decide)) hrxs_after,
-              TcpLayerTopRowReads.ourSynIss_of_same s.2 (kept .sendIss (by decide))
-                (kept .sendMax (by decide)) (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw])⟩)
       case fin_ack_owed =>
         have hold_fa := hrd0.fin_ack_owed
         exact handled.elim
             (fun hsameT => TcpLayerTopRowReads.finAckOwed_of_same hold_fa state
               (kept .recvFin (by decide)) hsameT keptAck)
             TcpLayerTopRowReads.finAckOwed_of_owed
-      case awaited_fresh =>
-        have hold_af := hrd0.awaited_fresh
-        exact TcpLayerTopRowReads.awaitedFresh_of_same hold_af state hrow_cross
-            (congrArg (·.stamps) (kept .agreed (by decide)))
-            (kept .offerTs (by decide)) (kept .lastAckSent (by decide))
-            (kept .recvNext (by decide)) (kept .recvIrs (by decide))
-            (kept .sendColdTs (by decide)).1 (kept .sendColdTs (by decide)).2
-            hnow_le (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.passiveOpen_cw])
-            (fun t => by unfold bytesSent; rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw])
-            (by
-              rw [hafter_ag, logEq]
-              cases (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) with
-              | false => rfl
-              | true =>
-                show tsState inc.agreed (inc.proto ++ [Event.cwndReduced s.clock.val]) =
-                  tsState inc.agreed inc.proto
-                unfold tsState
-                rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append]
-                rfl)
-            (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ourSyns_cw])
-      case awaited_open =>
-        have hold := hrd0.awaited_open
-        exact TcpLayerTopRowReads.awaitedOpen_of_same hold state hrow_cross
-            (congrArg (·.scaling) (kept .agreed (by decide)))
-            (congrArg (·.send_shift) (kept .agreed (by decide)))
-            (TcpLayerTopRowReads.awaitedLogOk_of_eq hrxs_after
-              (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw]))
-      case awaited_quiet =>
-        have hold := hrd0.awaited_quiet
-        exact TcpLayerTopRowReads.awaitedQuiet_of_same hold state hrow_cross
-            (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.passiveOpen_cw]) ecn.1
-            (by unfold ectEver; rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw])
-      case synack_head =>
-        intro four ntw
-        exact (fun hd => by
-          unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hd ⊢
-          rw [hafter_ag, logEq]
-          exact synAckHeadLog_cw _ _ _ _ hd) (hrd0.synack_head (state ▸ four) (state ▸ ntw))
       case synack_ack =>
         have hold := hrd0.synack_ack
         exact TcpLayerTopRowReads.synAckAck_of_step hold state
