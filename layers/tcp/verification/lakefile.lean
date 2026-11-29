@@ -92,6 +92,12 @@ package layerTcp where
 -- Whole-step facts of a processed open row past the ACK stage (Agreed kept, four-tuple, match, records).
 @[default_target] lean_lib TcpLayerTopOpenGoFacts
 
+-- The receive tail of a processed open row past the ACK stage (ESTABLISHED / FIN-WAIT, CLOSE-WAIT / CLOSING / LAST-ACK).
+@[default_target] lean_lib TcpLayerTopOpenGoTail
+
+-- Row reads of a processed open row past the ACK stage (what the step keeps; the fields that read only that).
+@[default_target] lean_lib TcpLayerTopOpenGoReads
+
 -- The deferred first-handoff record across received segments and closes.
 @[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
 
@@ -313,6 +319,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
 -- Phase 2 (data): other_go's CLOSE-WAIT arm, ProcOut of the processed row (closeWait_go_procOut).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
+-- Phase 2 (data): other_go's arm where the text reaches a retained FIN on an advancing ACK (otherGoKeptJoinAdv).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
+-- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
 -- Phase 3 (close): CloseGoInputs by ACK class.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoInputs
 
@@ -1254,6 +1264,9 @@ lean_lib TcpLayerTopTimersRowEmitActive
 
 @[default_target]
 lean_lib TcpLayerTopHandshakeSynRecvGoCong
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvGoReact
 
 @[default_target]
 lean_lib TcpLayerTopDataArriveDuePlus

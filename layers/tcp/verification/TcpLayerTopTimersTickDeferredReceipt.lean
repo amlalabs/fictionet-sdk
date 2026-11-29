@@ -3702,7 +3702,7 @@ private structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   resend : row1.resend = row.resend
   ecn : row1.ecn = { row.ecn with
     timer_hold := false
-    reduced_until := if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max }
+    reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send (decide (row.send.una = row.send.iss)) }
   probes_unanswered : row1.probes_unanswered = row.probes_unanswered
   last_heard : row1.last_heard = row.last_heard
   outstanding_since : row1.outstanding_since = row.outstanding_since
@@ -4005,13 +4005,9 @@ private theorem deferred_backoff_rmi
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru⟩ := hm.ecn_sync four
-    have markerBound :
-        (if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max).val ≤
-          row.send.max.val := by
-      split
-      · exact hru
-      · exact Nat.le_refl _
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _⟩ := hm.ecn_sync four
+    have markerBound := TcpLayerTier1.waitingFirstReducedUntil_le_ceiling
+      row.send (decide (row.send.una = row.send.iss))
     have hprotoEq : (Inc.appendOwn inc (List.map Ev.entry (waitingBackoffEntries row now))).proto = inc.proto := hproto'
     rw [hprotoEq]
     refine ⟨e1, e2, e3, e4, e5, e6,
@@ -4352,13 +4348,13 @@ private theorem deferred_backoff_rowRecords
         (fun h => by rw [hag, hproto] at h; exact h)
         (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) hwf.ack_owed_mono
         (congrArg (·.una) hwf.send))
-      (fun old opening unsent => by
+      (fun old opening unsent due => by
         rw [hwf.state] at opening
         have empty : row.send.max = row.send.iss := by simpa only [hwf.send] using unsent
-        obtain ⟨marker, handoff⟩ := old opening empty
-        refine ⟨?_, ?_⟩
-        · simpa only [hwf.ecn, empty, ↓reduceIte] using marker
-        · simpa only [hwf.isn, hwf.first_handoff] using handoff)
+        rw [hwf.isn] at due
+        have none := (old opening empty due).2
+        rw [hdef] at none
+        cases none)
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
         hwf.agreed g_ple (congrArg (·.early_fin) hwf.recv_cold))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna))
@@ -4845,8 +4841,7 @@ private theorem deferred_backoff_branch
             by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.idle
           exact this.symm.trans hon
         let backed : conn.Conn Bf Rn := { marked with
-          incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-            marked.ecn.reduced_until else marked.send.max,
+          incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
           incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' }
         obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=
           TcpLayerTopTimersTickRow.arm_idle_spec

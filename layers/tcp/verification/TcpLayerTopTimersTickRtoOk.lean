@@ -526,7 +526,7 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     (openWindow : rtoZwp r = false → r.agreed.ecn = .On → row.ecn.cwr_owed = true)
     (_hold : row.ecn.timer_hold = false)
     (reduced : row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max)
-    (maxKept : row.send.max = r.send.max)
+    (maxKept : row.send.max = r.send.max) (issKept : row.send.iss = r.send.iss)
     (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
     let cr := !rtoZwp r && ectEver inc.proto
     Fld.ecn_sync.holds lwB lwE l nm row
@@ -546,11 +546,12 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     ecnRequired_cw, peerSyn_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
   obtain ⟨seen, marks, required, owed, pending, request, _, _, _, ruOld⟩ := hrm.ecn_sync four
-  have ruNew : row.ecn.reduced_until.val ≤ row.send.max.val := by
-    rw [maxKept]
+  have ruNew : row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send := by
+    rw [TcpLayerTier1.ecnReductionCeiling_congr issKept maxKept]
     rcases reduced with h | h
     · rw [h]; exact ruOld
-    · exact Nat.le_of_eq (congrArg UScalar.val h)
+    · rw [h]
+      exact Nat.le_max_left _ _
   refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_,
     TcpLayerTopInv.reductionWindow_at_sent
       ((TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _).trans
@@ -1809,7 +1810,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       (row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max) at ecn
     obtain ⟨echo, hold, cwr, red⟩ := ecn
     refine ecn_sync_backoff hrm (unchanged .state (by decide)) (unchanged .agreed (by decide))
-      echo ?_ ?_ ?_ hold red (unchanged .sendMax (by decide)) clk.val (rtoCong inc r row.congestion)
+      echo ?_ ?_ ?_ hold red (unchanged .sendMax (by decide)) (unchanged .sendIss (by decide))
+      clk.val (rtoCong inc r row.congestion)
       (rtoR1Hit r clk) (rtoR1Report r clk)
     · intro before
       rw [cwr]
@@ -3248,7 +3250,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
   rw [observed] at again
   cases TcpLayerScoreboard.ok_inj again
   exact ⟨ticked, planned, back,
-    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read wake ready native
+    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read (Or.inl wake) ready native
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
 /-- A due nondeferred offer hands the planner the checked row writer, the

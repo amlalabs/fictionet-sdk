@@ -439,12 +439,14 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           · rw [hpl1] at hpa; unfold PLAN_AGAIN at hpa; exact absurd hpa (by decide)
     · cases (Prod.mk.inj (ok_inj htail)).1
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o, back⟩, hmut, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   cases o with
   | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
     simp only at h
-    split at h
+    by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
+      simp only [active, ↓reduceIte] at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · unfold Tcp.offer_after_tick at h

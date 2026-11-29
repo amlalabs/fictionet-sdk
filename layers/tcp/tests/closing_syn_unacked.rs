@@ -16,8 +16,8 @@ use fictionet_core::Address;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
-    Arenas, COLD_TX, Config, Conn, Memory, NO_RESET, Owed, RESETS, Recovery, Run, State, Syns, Tcp,
-    layout, runs_for,
+    Arenas, COLD_TX, Config, Conn, Fin, Memory, NO_RESET, Owed, RESETS, Recovery, Run, State, Syns,
+    Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -637,4 +637,80 @@ fn packet_too_big_at_iss_lowers_the_initial_window() {
         c.cwnd,
         c.mss
     );
+}
+
+/// Witness against the premise `hsyn_no_fin` of `state_sync_after_emit`
+/// (`TcpLayerTopTimersRowEmitActive`): a segment with SYN goes while our FIN
+/// is already sent. CLOSE in SYN-RECEIVED sends our FIN (FIN-WAIT-1, SND.UNA
+/// = ISS); the retransmission timer expires and the SYN,ACK goes again
+/// (RFC 9293 3.10.8: the segment at the front of the queue) with
+/// `send.fin = Fin::Sent`. The resent SYN,ACK itself carries no FIN.
+#[test]
+fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
+    let mut b = made();
+    let mut out = [0u8; 0];
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut out,
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("passive OPEN answered {other:?}"),
+    };
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let got = drain(&mut b, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(flags(&got[0]), F_SYN | F_ACK);
+    let iss = got[0].fields.sequence;
+
+    let answer = b.host_call(
+        10,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+        &[],
+        &mut out,
+    );
+    assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
+    let got = drain(&mut b, 10);
+    assert_eq!(got.len(), 1);
+    assert_eq!(flags(&got[0]), F_FIN | F_ACK);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    assert_eq!(
+        b.rows[0].incarnation.send.una,
+        b.rows[0].incarnation.send.iss
+    );
+    assert!(matches!(b.rows[0].incarnation.send.fin, Fin::Sent(_)));
+
+    // The retransmission timer expires: the SYN,ACK goes with our FIN sent.
+    let rto_at = b.rows[0].incarnation.timers.retransmit;
+    assert!(rto_at > 10 && rto_at < u64::MAX, "the timer is armed");
+    let mut seen = Vec::new();
+    let mut buf = vec![0u8; 1600];
+    while let Some((n, net)) = b.pull(&mut buf, rto_at) {
+        let fin = b.rows[0].incarnation.send.fin;
+        let d = segment::decode(&net, &buf[..n]).expect("own segment decodes");
+        seen.push((flags(&d), d.fields.sequence, fin));
+        assert!(seen.len() < 16, "the host keeps sending");
+    }
+    let syn = seen
+        .iter()
+        .find(|(f, _, _)| f & F_SYN != 0)
+        .expect("the SYN,ACK goes again");
+    assert_eq!(syn.0, F_SYN | F_ACK, "SYN,ACK without FIN");
+    assert_eq!(syn.1, iss);
+    assert!(
+        matches!(syn.2, Fin::Sent(_)),
+        "our FIN was sent when the SYN went: {:?}",
+        syn.2
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
 }
