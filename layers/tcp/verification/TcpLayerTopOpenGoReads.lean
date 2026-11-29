@@ -386,6 +386,99 @@ theorem open_tail_ackOwed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
 
 #print axioms open_tail_ackOwed
 
+/-- **The ACK stage keeps the owed ACK of a FIN-WAIT-1 or CLOSING row**
+(`arrive_ack_with_stage_detail_spec`): the stage row `r` keeps `ack_owed`, and
+the ACK of our FIN moves FIN-WAIT-1 to FIN-WAIT-2 or CLOSING to TIME-WAIT
+without touching it. -/
+theorem ack_ackOwed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hst : c.state = .FinWait1 ∨ c.state = .Closing) :
+    c2.ack_owed = c.ack_owed := by
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', hlift, hout, -, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨step3, c3, r, hrun3, -, -, -, r_owed, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _ lwB lwE c sg sack
+      sack_len ack hlift hrange env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hrun3
+  obtain ⟨-, hc3⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun3)
+  subst c3
+  obtain ⟨hF, hW, hC⟩ := hfa
+  cases hf : (match c.send.fin with
+      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+      | _ => false)
+  · obtain ⟨-, e⟩ := hF hf
+    rw [e]; exact r_owed
+  · rcases hst with h | h
+    · obtain ⟨-, hoff, hon⟩ := hW hf h
+      rcases (show r.idle = .Off ∨ r.idle = .On by cases r.idle <;> simp) with hidle | hidle
+      · rw [hoff hidle]; exact r_owed
+      · obtain ⟨idl, w, e, -⟩ := hon hidle
+        rw [e]; exact r_owed
+    · obtain ⟨-, tm, e, -⟩ := hC hf h
+      rw [e]; exact r_owed
+
+#print axioms ack_ackOwed
+
+/-- **A SYN-unacknowledged state after the receive tail of an ESTABLISHED /
+FIN-WAIT row** (`OpenTailOut`): the tail keeps the state or moves it as
+`OpenTailState` says, so FIN-WAIT-1 or CLOSING after it means FIN-WAIT-1 before. -/
+theorem open_tail_synUnacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2)
+    (out : TcpLayerTopOpenGoTail.OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
+    TcpLayerTopRowReads.SynUnackedState c'.state → c2.state = .FinWait1 := by
+  intro hsu
+  obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, -, a13, -, -, -, a15⟩ := out
+  have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
+  obtain ⟨h5, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
+      (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
+  have s5 : c5.state = c2.state := by rw [h5] <;> rfl
+  have s' : c'.state = c6.state := by
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> subst e <;> rfl
+  rw [s'] at hsu
+  rcases a13 with e | ⟨-, e⟩ | ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, e⟩
+  · rw [e, s5] at hsu
+    rcases hsu with g | g | g
+    · rcases h2st with f | f | f <;> rw [f] at g <;> cases g
+    · exact g
+    · rcases h2st with f | f | f <;> rw [f] at g <;> cases g
+  · rcases hsu with g | g | g <;> rw [e] at g <;> cases g
+  · rw [← s5]; exact e
+  · rw [← s5]; exact e
+  · rcases hsu with g | g | g <;> rw [e] at g <;> cases g
+
+#print axioms open_tail_synUnacked
+
 /-- **`recv_fin_state` across the receive tail of a CLOSE-WAIT / CLOSING /
 LAST-ACK row** (`close_tail_any`): the peer's FIN stays taken (the receive side
 is the old row's) and the state stays out of FIN-WAIT-1. -/
