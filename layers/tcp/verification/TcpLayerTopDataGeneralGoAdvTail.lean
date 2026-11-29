@@ -74,15 +74,7 @@ theorem go_tail_keep {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hgeometry : (¬ TcpLayerArrive.KeptFin c) ∨
-      (TcpLayerArrive.KeptFin c ∧ (sg.flags &&& arrive.URG) = 0#u8 ∧
-        ∃ position textPosition : U64,
-          seq.lift_seq c.recv.next sg.seq = ok position ∧
-          position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
-            ok textPosition ∧
-          textPosition.val ≤ c.recv.next.val ∧
-          c.recv.next.val - textPosition.val < sg.text.val ∧
-          CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition))
+    (hgeometry : TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.timers.retransmit = c2.timers.retransmit ∧
