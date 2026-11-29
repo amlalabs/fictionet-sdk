@@ -4425,10 +4425,13 @@ theorem arrive_ack_with_nonadvancing_karn_spec
   dsimp only [AckDuplicateOutcome] at outcome
   obtain ⟨seqKept, sentKept, untouched, fresh, -⟩ := outcome
   refine ⟨step, c', (wrapper synAck).trans hacc, ?_, ?_, ?_⟩
-  · rw [finalKarn, seqKept, beforeKarn]
-  · rw [finalKarn, sentKept, beforeKarn]
-  · intro active
-    rw [finalKarn] at active
+  · exact (congrArg conn.KarnRtt.seq finalKarn).trans
+      (seqKept.trans (congrArg conn.KarnRtt.seq beforeKarn))
+  · exact (congrArg conn.KarnRtt.sent_at finalKarn).trans
+      (sentKept.trans (congrArg conn.KarnRtt.sent_at beforeKarn))
+  · intro active0
+    have active : r.karn.active = true :=
+      (congrArg conn.KarnRtt.active finalKarn).symm.trans active0
     by_cases entry : duplicateAckTest before seg ack = true ∧ DuplicateFirstGuard before seg.window
     · obtain ⟨_, cleared, -⟩ := fresh entry.1 entry.2
       rw [cleared] at active
