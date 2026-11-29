@@ -153,6 +153,17 @@ theorem est_adv_kept_join_reaction_ok
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
     hverd hbytes hlift hadv htv hnf hno_ent hncut hcc
 
+/-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
+private theorem sat_unack_bounds (x : U8) :
+    x.val ≤ (core.num.U8.saturating_add x 1#u8).val ∧
+      (core.num.U8.saturating_add x 1#u8).val ≤ x.val + 1 := by
+  have cap : UScalar.max UScalarTy.U8 = 255 :=
+    UScalar.max_UScalarTy_U8_eq.trans U8.max_eq
+  have one : (1#u8).val = 1 := rfl
+  have hb : x.val ≤ 255 := by scalar_tac
+  rw [core.num.U8.saturating_add_val_eq, cap, one]
+  omega
+
 /-- **The row a `KeptJoinSlice` receive leaves** (step a of
 `peerFin_est_kept_adv_procRowOk`): the receive tail (`heard`, the Timestamps
 and ECN steps, `arrive_text` taking the retained FIN, the final `owes`) keeps
@@ -301,21 +312,11 @@ theorem kept_join_step
       exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
         rfl, rfl, rfl, rfl⟩
   obtain ⟨keep, reports', now', unack', rows'⟩ := frame
-  have unackBounds : c2.recv.unacknowledged.val ≤
-        (core.num.U8.saturating_add c2.recv.unacknowledged 1#u8).val ∧
-      (core.num.U8.saturating_add c2.recv.unacknowledged 1#u8).val ≤
-        c2.recv.unacknowledged.val + 1 := by
-    have cap : UScalar.max UScalarTy.U8 = 255 :=
-      UScalar.max_UScalarTy_U8_eq.trans U8.max_eq
-    have one : (1#u8).val = 1 := rfl
-    have hb : c2.recv.unacknowledged.val ≤ 255 := by scalar_tac
-    rw [core.num.U8.saturating_add_val_eq, cap, one]
-    omega
-  rw [hrecv2] at unackBounds
   refine ⟨keep, by rw [hc'eq]; exact closed, by rw [hc'eq]; exact owed6,
     by rw [hc'eq]; exact consumed, by rw [hc'eq]; exact next6, by rw [hc'eq]; exact empty6,
     by rw [hc'eq]; exact edge6, by rw [hc'eq]; exact irs6, reports'.trans hrep2,
-    now'.trans hnow2, by rw [unack']; exact unackBounds.1, by rw [unack']; exact unackBounds.2,
+    now'.trans hnow2, by rw [unack', hrecv2]; exact (sat_unack_bounds _).1,
+    by rw [unack', hrecv2]; exact (sat_unack_bounds _).2,
     position, textPosition, beforeFin, lifted, textLifted, received,
     by rw [hc'eq]; exact ring6, ?_⟩
   rw [rows', bfRows]
