@@ -942,7 +942,13 @@ private theorem init_recovery_budget_ack_storage (x d : conn.Conn B E) (flight u
     (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.init_recovery_budget at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
+  have hfin : f = x.incarnation.send.fin := by
+    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa' <;>
+      first
+      | exact (Prod.mk.inj (ok_inj hfa')).1.symm
+      | (obtain ⟨_, _, hfa'⟩ := bind_ok_inv hfa'; exact (Prod.mk.inj (ok_inj hfa')).1.symm)
+  subst hfin
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1342,7 +1348,13 @@ private theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
     (hfull : full = false → ack.val < x.incarnation.send.max.val) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
+  have hfin : f = x.incarnation.send.fin := by
+    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa' <;>
+      first
+      | exact (Prod.mk.inj (ok_inj hfa')).1.symm
+      | (obtain ⟨_, _, hfa'⟩ := bind_ok_inv hfa'; exact (Prod.mk.inj (ok_inj hfa')).1.symm)
+  subst hfin
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1881,7 +1893,13 @@ private theorem after_ack_ack_storage (x d : conn.Conn B E) (st : arrive.Step)
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.after_ack at h
-  obtain ⟨⟨f, fa⟩, hf, h⟩ := bind_ok_inv h
+  obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
+  have hfin : f = x.incarnation.send.fin := by
+    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa' <;>
+      first
+      | exact (Prod.mk.inj (ok_inj hfa')).1.symm
+      | (obtain ⟨_, _, hfa'⟩ := bind_ok_inv hfa'; exact (Prod.mk.inj (ok_inj hfa')).1.symm)
+  subst hfin
   simp only [uncurry_apply_pair] at h
   split at h
   · rcases hst with hs | hs | hs <;> simp only [hs] at h
@@ -2135,7 +2153,13 @@ private theorem after_ack_go_storage (x d : conn.Conn B E)
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.after_ack at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
+  have hfin : f = x.incarnation.send.fin := by
+    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa' <;>
+      first
+      | exact (Prod.mk.inj (ok_inj hfa')).1.symm
+      | (obtain ⟨_, _, hfa'⟩ := bind_ok_inv hfa'; exact (Prod.mk.inj (ok_inj hfa')).1.symm)
+  subst hfin
   simp only [uncurry_apply_pair] at h
   split at h
   · cases hs : x.incarnation.state <;> simp only [hs] at h
