@@ -1254,6 +1254,9 @@ lean_lib TcpLayerTopCloseArriveDuePlus
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuietResidual
 
+-- The SACK entry on a same ACK: `cong_sync` of the processed row.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckEntry
+
 
 
 @[default_target]
