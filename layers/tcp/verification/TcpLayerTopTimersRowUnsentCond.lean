@@ -1631,7 +1631,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
     h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
     fun f => ⟨(h.1.deferred_origin f).unheld_deferred, (h.1.deferred_origin f).flight_no_handoff,
-      (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).syn_prefix_sync,
+      (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).fin_acked_no_handoff,
+      (h.1.deferred_origin f).syn_prefix_sync,
       (h.1.deferred_origin f).idle_probe_sync⟩,
     h.1.una_since_far, h.1.flight_cover, h.1.resent_sync⟩,
    { ka_off_probes := h.2.1.ka_off_probes

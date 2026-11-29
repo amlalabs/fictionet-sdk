@@ -487,7 +487,9 @@ theorem receiveState_queuedInOrder (a : Agreed) (p : List Event)
 #print axioms receiveState_queuedInOrder
 
 /-- A processed arrival with no new receive positions leaves the pending
-queue, including its FIN, in place when nothing reaches RCV.NXT. -/
+queue, including its FIN, in place when nothing reaches RCV.NXT: the new
+state is the old one with the arrival's queue, which holds the same
+positions. -/
 theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : Rx)
     (rs : ReceiveState)
     (before : receiveState a p = some rs) (pending : rs.finDone = false)
@@ -497,8 +499,8 @@ theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : R
     (eligible : ∀ y ∈ rs.queued, (le32 rs.next y &&
       match rs.fin with | none => true | some f => le32 y f) = true)
     (finAhead : rs.fin.any (fun f => lt32 f rs.next) = false)
-    (keepsQueue : r.d.queued = rs.queued) :
-    ReceiveQueueOk a p r ∧ receiveState a (p ++ [.received r]) = some rs := by
+    (keepsQueue : ∀ y, y ∈ r.d.queued ↔ y ∈ rs.queued) :
+    ReceiveQueueOk a p r ∧ receiveState a (p ++ [.received r]) = some { rs with queued := r.d.queued } := by
   have filterFront : rs.queued.filter (le32 rs.next) = rs.queued :=
     List.filter_eq_self.mpr fun y member => ((Bool.and_eq_true _ _).mp (eligible y member)).1
   have filterBoth : (rs.queued.filter fun y => le32 rs.next y &&
@@ -512,6 +514,7 @@ theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : R
       consumePositions rs.queued.length rs.next rs.queued else rs.next) = rs.next := by
     rw [consumed, ite_self]
   have arrival : receiveArrival a p (some rs) r = some rs := by
+    clear keepsQueue
     unfold receiveArrival
     simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
       pending, noFin, Bool.false_and, nothing, List.append_nil]
@@ -530,30 +533,32 @@ theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : R
     rw [nextEq, queueEq, finAhead, filterFront]
     cases rs
     simp_all
-  have finKept : (rs.fin.filter fun f => rs.finDone || rs.queued.contains f) = rs.fin := by
+  have finKept : (rs.fin.filter fun f => rs.finDone || r.d.queued.contains f) = rs.fin := by
     cases fin : rs.fin with
     | none => rfl
     | some f =>
       have present := receiveState_fin_contained a p rs before f fin
       rw [pending] at present
       have held : rs.queued.contains f = true := present.resolve_left (by decide)
-      simp [pending, List.contains_iff_mem.mp held]
+      simp [pending, (keepsQueue f).mpr (List.contains_iff_mem.mp held)]
   refine ⟨?_, ?_⟩
   · unfold ReceiveQueueOk
-    rw [before, arrival, keepsQueue]
-    exact fun _ member => member
+    rw [before, arrival]
+    exact fun y member => (keepsQueue y).mp member
   · unfold receiveState
     rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    change receiveStep a (receiveState a p) (p, .received r) = some rs
-    simp only [before, receiveStep, arrival, Option.map_some, keepsQueue, finKept]
+    change receiveStep a (receiveState a p) (p, .received r) = _
+    simp only [before, receiveStep, arrival, Option.map_some, finKept]
 
 #print axioms receiveState_open_keeps_pending_fin
 
-/-- A receive with no new positions and the same receive state preserves
-the delivered stream and all held octets. -/
+/-- A receive with no new positions whose new receive state is the old one
+with a queue holding the same positions preserves the delivered stream and
+all held octets. -/
 theorem receiveBytes_unchanged_without_positions (a : Agreed) (p : List Event) (r : Rx)
     (rs : ReceiveState) (prior : receiveState a p = some rs)
-    (after : receiveState a (p ++ [.received r]) = some rs)
+    (after : receiveState a (p ++ [.received r]) = some { rs with queued := r.d.queued })
+    (keepsQueue : ∀ y, y ∈ r.d.queued ↔ y ∈ rs.queued)
     (nothing : receivePositions a p r = []) :
     recvOctets a (p ++ [.received r]) = recvOctets a p ∧
     acceptedBytes a (p ++ [.received r]) = acceptedBytes a p := by
@@ -570,7 +575,8 @@ theorem receiveBytes_unchanged_without_positions (a : Agreed) (p : List Event) (
     | mk held stream =>
       simp only [RecvOctets.mk.injEq, and_true]
       exact List.filter_eq_self.mpr fun h member =>
-        recvOctets_held_subset_queued a p rs prior h (by rwa [bytes])
+        List.contains_iff_mem.mpr ((keepsQueue h.1).mpr (List.contains_iff_mem.mp
+          (recvOctets_held_subset_queued a p rs prior h (by rwa [bytes]))))
   · unfold acceptedBytes
     rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     simp [after, prior, nothing, noAdvance]

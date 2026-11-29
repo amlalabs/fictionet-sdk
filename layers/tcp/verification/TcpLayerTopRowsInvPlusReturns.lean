@@ -604,6 +604,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         { unheld_deferred := fun _ _ htw _ _ _ => absurd htw1 htw
           flight_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           non_live_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
+          fin_acked_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           syn_prefix_sync := by
             rw [hag, hent]
             exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet prev.agreed _ sfx hquiet

@@ -59,6 +59,7 @@ theorem rmi_owes_true {Bf Rn : Type}
     syn_recv_listen_carried := hrm.syn_recv_listen_carried
     agreed_scaling_sync := hrm.agreed_scaling_sync
     agreed_sack_sync := hrm.agreed_sack_sync
+    repair_sack_sync := hrm.repair_sack_sync
     live_sync := hrm.live_sync
     state_sync := hrm.state_sync
     fin_called_iff := hrm.fin_called_iff
@@ -133,6 +134,7 @@ theorem rmi_now_bump {Bf Rn : Type}
       syn_recv_listen_carried := hrm.syn_recv_listen_carried
       agreed_scaling_sync := hrm.agreed_scaling_sync
       agreed_sack_sync := hrm.agreed_sack_sync
+      repair_sack_sync := hrm.repair_sack_sync
       live_sync := hrm.live_sync
       state_sync := hrm.state_sync
       fin_called_iff := hrm.fin_called_iff
@@ -227,6 +229,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           syn_recv_listen_carried := hrm.syn_recv_listen_carried,
           agreed_scaling_sync := hrm.agreed_scaling_sync,
           agreed_sack_sync := hrm.agreed_sack_sync,
+          repair_sack_sync := hrm.repair_sack_sync,
           live_sync := hrm.live_sync, state_sync := hrm.state_sync,
           fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
           fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
@@ -260,6 +263,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           syn_recv_listen_carried := hrm.syn_recv_listen_carried,
           agreed_scaling_sync := hrm.agreed_scaling_sync,
           agreed_sack_sync := hrm.agreed_sack_sync,
+          repair_sack_sync := hrm.repair_sack_sync,
           live_sync := hrm.live_sync, state_sync := hrm.state_sync,
           fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
           fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
@@ -293,6 +297,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           syn_recv_listen_carried := hrm.syn_recv_listen_carried,
           agreed_scaling_sync := hrm.agreed_scaling_sync,
           agreed_sack_sync := hrm.agreed_sack_sync,
+          repair_sack_sync := hrm.repair_sack_sync,
           live_sync := hrm.live_sync, state_sync := hrm.state_sync,
           fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
           fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
@@ -349,6 +354,7 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
       syn_recv_listen_carried := hrm.syn_recv_listen_carried,
       agreed_scaling_sync := hrm.agreed_scaling_sync,
       agreed_sack_sync := hrm.agreed_sack_sync,
+      repair_sack_sync := hrm.repair_sack_sync,
       live_sync := hrm.live_sync, state_sync := hrm.state_sync,
       fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
       fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
@@ -439,6 +445,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       syn_recv_listen_carried := hrm.syn_recv_listen_carried
       agreed_scaling_sync := hrm.agreed_scaling_sync
       agreed_sack_sync := hrm.agreed_sack_sync
+      repair_sack_sync := hrm.repair_sack_sync
       live_sync := hrm.live_sync
       state_sync := hrm.state_sync
       fin_called_iff := hrm.fin_called_iff

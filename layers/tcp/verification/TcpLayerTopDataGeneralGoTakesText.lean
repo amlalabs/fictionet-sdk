@@ -294,12 +294,11 @@ ACK has `ack.val ≤ c.send.una.val` and `c.send.fin = .Sent at'` with `at'.val 
 and `c.send_buffer.len = 0`). -/
 theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
+    {init : List (Inc Msg)} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hfw2 : c.state = .FinWait2) :
     c.send.una = c.send.max ∧ c.send_buffer.len = 0#usize ∧
     ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val < c.send.una.val := by
@@ -319,14 +318,16 @@ theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     | Sent at' => exact ⟨at', rfl⟩
   have hfs_eq : fs = UInt32.ofNat at'.val := by
     have h0 := (hmatch0.fin_sent_iff hft).1 at' hsent; rw [hof_eq] at h0; exact Option.some.inj h0
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf,
-    -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨-, w_iss_una, w_una_next, w_next_max, -, w_flight, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
   have hne_iss := takesText_una_ne_iss hRows hslot ht (by rw [hfw2]; intro h; cases h)
   have hiu : c.send.iss.val < c.send.una.val := by
-    have := env.iss_le_una
+    have := w_iss_una
     have hnev : c.send.una.val ≠ c.send.iss.val := fun e => hne_iss (UScalar.eq_of_val_eq e)
     omega
+  have hsnd_una : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val :=
+    (hmatch0.snd_sync hft (by omega)).2.1
   have hinc_mem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
   obtain ⟨_, -, -, het0⟩ :=
     (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
@@ -338,17 +339,17 @@ theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     have hle_at : c.send.una.val ≤ at'.val := by omega
     have hat_eq : at'.val = textStart c + c.send_buffer.len.val := (hfin_wf at' hsent).1 hle_at
     have hdiff_lt : at'.val - c.send.una.val < 2 ^ 31 := by
-      have := env.flight_le; unfold textStart at htext_le hat_eq; omega
+      have := w_flight; unfold textStart at htext_le hat_eq; omega
     have hlt_false : lt32 (UInt32.ofNat at'.val) (UInt32.ofNat c.send.una.val) = false := by
       simp only [TcpLayerArrive.lt32_nat, TcpLayerArrive.ofNat32, decide_eq_false_iff_not]; omega
     unfold ourFinAcked at hofa0
-    rw [hof_eq, hfs_eq, env.snd_una] at hofa0; dsimp only at hofa0; rw [hlt_false] at hofa0; cases hofa0
+    rw [hof_eq, hfs_eq, hsnd_una] at hofa0; dsimp only at hofa0; rw [hlt_false] at hofa0; cases hofa0
   have hlen0 : c.send_buffer.len.val = 0 := (hfin_wf at' hsent).2 hat_lt_una
   have hmax_le_una : c.send.max.val ≤ c.send.una.val := by
     rw [hsent] at hmax_buf
     have hnotle : ¬ c.send.una.val ≤ at'.val := by omega
     simp only [hnotle, ↓reduceIte, hlen0, textStart, Nat.add_zero] at hmax_buf; omega
-  exact ⟨UScalar.eq_of_val_eq (by have := env.una_le_max; omega),
+  exact ⟨UScalar.eq_of_val_eq (by omega),
     UScalar.eq_of_val_eq hlen0, at', hsent, hat_lt_una⟩
 
 #print axioms finWait2_una_eq_max
