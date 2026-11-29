@@ -87,7 +87,7 @@ structure GoKeep (x d : conn.Conn B E) : Prop where
     (d.state = .TimeWait ∧ d.timers.retransmit = seq.FAR)
 
 theorem GoKeep.refl (x : conn.Conn B E) : GoKeep x x :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
 
 theorem GoKeep.trans {x y z : conn.Conn B E} (h1 : GoKeep x y) (h2 : GoKeep y z) : GoKeep x z :=
   ⟨h2.state.trans h1.state, h2.now.trans h1.now, h2.recv.trans h1.recv, h2.gen.trans h1.gen,
@@ -115,7 +115,7 @@ theorem heard_keep (x d : conn.Conn B E) (now : U64)
   | On =>
     obtain ⟨tm, heq, hret, -⟩ := hon hid
     rw [heq]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
       Or.inl hret⟩
 
 theorem note_timestamp_keep (x d : conn.Conn B E) (sg : arrive.Seg)
@@ -132,7 +132,7 @@ theorem note_timestamp_keep (x d : conn.Conn B E) (sg : arrive.Seg)
     rintro ⟨pos, -, hform⟩
     rw [hform]
     split
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
     · exact GoKeep.refl _
 
 private theorem u64_max_eq : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
@@ -182,10 +182,10 @@ theorem arrive_text_fin_keep (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
       by_cases htw : c.incarnation.state = .TimeWait
       · obtain ⟨tm, hc', hret, -⟩ := (hdup hfin).1 htw
         rw [hc']
-        exact ⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        exact ⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
           Or.inr ⟨rfl, hret⟩⟩
       · rw [(hdup hfin).2 htw]
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
     by_cases fin : (seg.flags &&& arrive.FIN) != 0#u8
     · exact ⟨c', by simp only [fin, hfin, Bool.true_or, ↓reduceIte, hrun], hkeep⟩
     · exact ⟨c, by simp only [fin, Bool.false_eq_true, ↓reduceIte], GoKeep.refl _⟩
@@ -240,15 +240,15 @@ theorem pre_text_keep {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {isAcc ce 
         { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } }
       rw [hc5a hce.1 hce.2.1 hce.2.2] at hm
       obtain rfl := ok_inj hm
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hmask, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        tailEcn_hold c4 sg, Or.inl rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hmask, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        tailEcn_hold c4 sg⟩, Or.inl rfl⟩
     · have hoff : isAcc = true → ce = true → c4.agreed.ecn = .Off := fun hA hc => by
         cases he : c4.agreed.ecn with
         | Off => rfl
         | On => exact absurd ⟨hA, hc, he⟩ hce
       rw [hc5b hoff]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        tailEcn_hold c4 sg, Or.inl rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        tailEcn_hold c4 sg⟩, Or.inl rfl⟩
   exact (k3.trans k4).trans k5
 
 end Keep
@@ -497,7 +497,7 @@ theorem aogw_go_tail_keep {B E : Type}
         try simp only [uncurry_apply_pair] at hc7
         obtain ⟨b11, -, hc7⟩ := bind_ok_inv hc7
         obtain rfl := ok_inj hc7
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
       · rw [ite_t hA] at hc7
         obtain rfl := ok_inj hc7
         exact GoKeep.refl _
@@ -522,11 +522,11 @@ theorem aogw_go_tail_keep {B E : Type}
       · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
         refine ⟨hr1.symm, ?_⟩
         rw [← hr2]
-        exact k7.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+        exact k7.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
       · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
         refine ⟨hr1.symm, ?_⟩
         rw [← hr2]
-        exact k7.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+        exact k7.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
     · exact absurd (hb10.mp hb) hncl7
 
 end Tail
