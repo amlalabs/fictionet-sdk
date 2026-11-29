@@ -1150,7 +1150,10 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   -- carried over the reaction (`react_frame`, `react_kept`), and the named ones
   have hfields1 := go_slice_match_fields (inc' := procInc inc [Entry.received x m])
     (l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]) hRows hdec hsg hslot hest hgo hrun
-    hmatch0 env harv hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hnoadv hce_back m samp hsamp hx
+    hmatch0 env harv hdisc hce hrst hsyn hack hrfin (Or.inl hnoKept)
+    (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
+    hfin hverd hnoadv hce_back m samp hsamp
+    (by rw [TcpLayerTopDataGeneralGo.keptPeerFin_toList_of_not_kept hnoKept, List.append_nil]; exact hx)
     rfl rfl
   have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m])
