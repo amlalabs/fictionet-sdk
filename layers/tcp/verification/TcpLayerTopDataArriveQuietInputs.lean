@@ -688,17 +688,18 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
   have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
   have hst3 : self3.state = .Established := advanceFrame.2.1.trans (f7.trans e1st)
   obtain ⟨entered, entryRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  have e9 : TcpLayerTopDataGeneralGoAdvEcn.TailKeep self3 entered ∧ entered.state = self3.state := by
+  have e9 : entered.ecn.timer_hold = self3.ecn.timer_hold ∧ entered.state = self3.state := by
     split at entryRun
     · split at entryRun
       · split at entryRun
-        · exact TcpLayerTopDataGeneralGoAdvEcn.enter_sack_recovery_tk entryRun
+        · exact ⟨TcpLayerTopDataGeneralGoAdvEcn.enter_sack_recovery_hold entryRun,
+            (TcpLayerTopDataGeneralGoAdvEcn.enter_sack_recovery_tk entryRun).2⟩
         · rw [← TcpLayerArrive.ok_inj entryRun]
-          exact ⟨TcpLayerTopDataGeneralGoAdvEcn.TailKeep.refl _, rfl⟩
+          exact ⟨rfl, rfl⟩
       · rw [← TcpLayerArrive.ok_inj entryRun]
-        exact ⟨TcpLayerTopDataGeneralGoAdvEcn.TailKeep.refl _, rfl⟩
+        exact ⟨rfl, rfl⟩
     · rw [← TcpLayerArrive.ok_inj entryRun]
-      exact ⟨TcpLayerTopDataGeneralGoAdvEcn.TailKeep.refl _, rfl⟩
+      exact ⟨rfl, rfl⟩
   have hrest : TcpLayerTopDataGeneralGoAdvEcn.TailKeep entered c2 := by
     have enteredState : entered.state = .Established := e9.2.trans hst3
     obtain ⟨self4, h4, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -736,7 +737,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       · rw [← TcpLayerArrive.ok_inj h5]; exact s4
     rw [TcpLayerTopDataGeneralGoAdvCong.after_ack_est hgo (by rw [e6.2]; exact s5)]
     exact (e4.trans e5).trans e6.1
-  have hk1 := (e9.1.trans hrest).1
+  have hk1 : c2.ecn.timer_hold = self3.ecn.timer_hold := by rw [hrest.1]; exact e9.1
   rw [hk1, d1]
   exact fhold
 
@@ -1758,7 +1759,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (nm' := slotRecordId at_ c') (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg)
     (cv := cv) (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes hiu rfl rfl rfl hlift hadv
-    huna' hrb.ecn_off_quiet hncut hrto'
+    huna' hrb.ecn_off_quiet hncut hrto' hno_ent
   have howed := TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -2381,7 +2382,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun hest hrfin hnoKept hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) oldSynAcked rfl rfl rfl hestL1
       hrb.ecn_off_quiet (fun _ first => hquietc ⟨first.1, first.2.1, first.2.2.1⟩)
-      hrb.ecn_may_mark
+      hrb.ecn_may_mark hrecKept
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
