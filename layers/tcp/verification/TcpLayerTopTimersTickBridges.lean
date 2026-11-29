@@ -1835,7 +1835,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           change (if (earliestOutstanding inc.agreed inc.proto).isSome && _ then _ else _) = _
           rw [heo_none four]
           rfl
-        rw [hproto', bound]
+        rw [show inc'.agreed = inc.agreed from rfl, hproto', bound]
         exact hrm.cubic_sync four active
       cong_sync := fun hft hest => by
         rw [hproto'] at hest

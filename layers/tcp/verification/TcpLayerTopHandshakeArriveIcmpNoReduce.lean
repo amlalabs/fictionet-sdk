@@ -2573,7 +2573,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
       cubic_sync := fun four active => by
         have prior := hrm.cubic_sync four active
         have cwnd : row'.congestion.cwnd = row.congestion.cwnd := (hcm_est prior.1).2
-        rw [hinc'_proto, hinc'_ent, cwnd, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent, cwnd, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
           (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
         exact prior
       cong_sync := fun hft0 hest => by

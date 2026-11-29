@@ -2585,7 +2585,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
       cubic_sync := fun four active => by
-        rw [hinc'_proto, hinc'_ent, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
           (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
         exact hrm.cubic_sync four active
       cong_sync := fun hft0 hest => by
@@ -3602,7 +3602,7 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
       cubic_sync := fun four active => by
-        rw [hinc'_proto, hinc'_ent]
+        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent]
         rw [show _ ++ [Entry.icmp t ie, Entry.report t rep] =
           (_ ++ [Entry.icmp t ie]) ++ [Entry.report t rep] from (List.append_assoc _ _ _).symm]
         rw [cubicCaBounds_snoc_quiet _ _ (.report t rep)
@@ -4706,7 +4706,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
       cubic_sync := fun four active => by
-        rw [hinc'_proto, hinc'_ent]
+        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent]
         rw [show _ ++ [Entry.icmp t ie, Entry.congestion t cv] =
           (_ ++ [Entry.icmp t ie]) ++ [Entry.congestion t cv] from (List.append_assoc _ _ _).symm]
         have bound : cubicCaBounds inc.agreed
