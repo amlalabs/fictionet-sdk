@@ -3499,6 +3499,30 @@ def phase (a : Agreed) (tr : List Event) : Phase :=
   else if (ourSyns tr).isEmpty then .start
   else .synSent
 
+/-- An established connection is synchronized. -/
+theorem phase_synchronized_of_established {a : Agreed} {tr : List Event}
+    (h : established a tr = true) : phase a tr = .synchronized := by
+  unfold phase; simp [h]
+
+/-- Before our FIN, the connection is synchronized exactly when it is established. -/
+theorem phase_synchronized_beq_of_no_fin {a : Agreed} {tr : List Event}
+    (hf : ourFinSeq tr = none) : (phase a tr == .synchronized) = established a tr := by
+  unfold phase
+  cases he : established a tr
+  · simp only [hf, Option.isSome_none, Bool.and_false, Bool.or_false, Bool.false_eq_true,
+      ↓reduceIte]
+    split
+    · rfl
+    · split <;> rfl
+  · rfl
+
+/-- Before our FIN, a synchronized connection is established. -/
+theorem established_of_phase_synchronized {a : Agreed} {tr : List Event}
+    (h : phase a tr = .synchronized) (hf : ourFinSeq tr = none) :
+    established a tr = true := by
+  rw [← phase_synchronized_beq_of_no_fin hf, h]
+  rfl
+
 /-- `synAckStep` moves ISS, SND.NXT, SND.UNA and the acknowledged-SYN latch
 as `sndStep` does. -/
 theorem synAckStep_agrees (a : Agreed) (st st' : SndState) (pe : List Event × Event)

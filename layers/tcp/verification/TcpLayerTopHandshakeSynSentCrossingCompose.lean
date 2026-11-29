@@ -289,8 +289,12 @@ theorem crossing_more_native {B E : Type}
 /-- No receive urgent pointer is taken before establishment (RFC 9293 section
 3.10.7.4, sixth check: URG is read in ESTABLISHED, FIN-WAIT-1 and FIN-WAIT-2). -/
 theorem rcvUpOffset_crossing {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
-    (hest : established a' (p ++ [.received x]) = false) :
+    (hest : established a' (p ++ [.received x]) = false) (hfin : ourFinSeq p = none) :
     rcvUpOffset a' (p ++ [.received x]) = none := by
+  have hph : (phase a' (p ++ [.received x]) == .synchronized) = false := by
+    rw [phase_synchronized_beq_of_no_fin (by simpa [ourFinSeq, txs, List.filterMap_append,
+      Event.tx?] using hfin)]
+    exact hest
   unfold rcvUpOffset
   apply TcpLayerTopHandshakeSynSentEstKept.foldl_keep
   intro pe hpe acc
@@ -306,7 +310,7 @@ theorem rcvUpOffset_crossing {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoPr
     | _ => rfl
   · simp only [List.mem_singleton] at hpe
     subst hpe
-    simp [hest]
+    simp [hph]
 
 #print axioms rcvUpOffset_crossing
 
@@ -527,7 +531,7 @@ theorem crossingRowOk_of
     TcpLayerTopHandshakeSynSentCrossingFields.not_established_crossing hs noProc hact hackf hinit
   have hrcv := TcpLayerTopHandshakeSynSentCrossingFields.receiveState_crossing (a' := a') noProc
     hlast htaken hq hest
-  have hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none := rcvUpOffset_crossing noProc hest
+  have hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none := rcvUpOffset_crossing noProc hest hfin0
   have hostTimes : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ x.t := by
     intro e member te recorded
     have before := rel.clock_inv.host_time_le e member te recorded

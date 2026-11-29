@@ -6084,7 +6084,7 @@ URGs per RFC 9293 §3.10.7.4 Sixth Check). -/
 def rcvUpOffset (a : Agreed) (p : List Event) : Option Nat :=
   (withPrefix p).foldl (fun up pe => match pe.2 with
     | .received r =>
-      if r.d.action == .process && established a (pe.1 ++ [.received r]) &&
+      if r.d.action == .process && (phase a (pe.1 ++ [.received r]) == .synchronized) &&
           (peerFinSeq a pe.1).isNone then
         match rxUrgentOffset a pe.1 r, up with
         | some u, none => some u
@@ -6156,7 +6156,7 @@ CLOSE-WAIT, CLOSING, LAST-ACK, and TIME-WAIT, URG is ignored. -/
 def UrgentReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i x m, tr[i]? = some (.received x m) → reactionEnd tr i < tr.length → x.d.action = .process →
     let p := proj (tr.take i)
-    established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
     let consumed := (receivedStream (tr.take i)).length
     ∀ uOff, rxUrgentOffset a p x = some uOff → consumed < uOff →
     (match rcvUpOffset a p with
@@ -7912,7 +7912,7 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
       ∃ j x m, j < i ∧ i < reactionEnd tr j ∧ tr[j]? = some (.received x m) ∧
         x.d.action = .process ∧
         let p := proj (tr.take j)
-        established a (p ++ [.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
+        phase a (p ++ [.received x]) = .synchronized ∧ (peerFinSeq a p).isNone = true ∧
         let consumed := (receivedStream (tr.take j)).length
         ∃ uOff, rxUrgentOffset a p x = some uOff ∧ consumed < uOff ∧
           (match rcvUpOffset a p with
@@ -8097,7 +8097,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     i + 1 < tr.length) ∧
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     let p := proj (tr.take i)
-    established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
     let consumed := (receivedStream (tr.take i)).length
     ∀ uOff, rxUrgentOffset a p x = some uOff → consumed < uOff →
     (match rcvUpOffset a p with

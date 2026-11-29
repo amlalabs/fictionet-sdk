@@ -1324,7 +1324,9 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         dsimp only [inc']
         rw [hproto']
         have hru : rcvUpOffset agreed' [.received rx] = none := by
-          simp [rcvUpOffset, withPrefix, withPrefixAux, hest_f]
+          simp [rcvUpOffset, withPrefix, withPrefixAux,
+            (show (phase agreed' [.received rx] == .synchronized) = false from by
+              rw [phase_synchronized_beq_of_no_fin rfl]; exact hest_f)]
         rw [hru]
         exact ⟨fun _ => ⟨h2_urg, by rw [h2_rurg, h1_rnxt, h1_irs]⟩,
           fun _ h => by cases h⟩
@@ -1551,7 +1553,9 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         dsimp only [inc']
         rw [hproto']
         have hru : rcvUpOffset agreed' [.received rx] = none := by
-          simp [rcvUpOffset, withPrefix, withPrefixAux, hest_f]
+          simp [rcvUpOffset, withPrefix, withPrefixAux,
+            (show (phase agreed' [.received rx] == .synchronized) = false from by
+              rw [phase_synchronized_beq_of_no_fin rfl]; exact hest_f)]
         rw [hru]
         exact ⟨by rw [h2_rurg, h1_rnxt, h1_irs], fun _ _ h => by cases h⟩ }
 
