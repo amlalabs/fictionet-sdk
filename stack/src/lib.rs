@@ -25,7 +25,8 @@ use fictionet_layer_link::{
 use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
 
 pub use tx::{
-    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
+    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthPlan, UdpEthStep,
+    UdpIpPlan, UdpIpStep,
 };
 
 /// High bit reserved on generation stamps so a facade can flag auxiliary
@@ -235,6 +236,7 @@ pub struct Stack {
     /// delivery-problem notices consumed from TCP.
     negative_advice_count: u64,
     link_failed: bool,
+    udp_fragment_id: u32,
 }
 
 const fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&[u8]>) -> bool {
@@ -278,6 +280,7 @@ impl Stack {
             generation: 0,
             negative_advice_count: 0,
             link_failed: false,
+            udp_fragment_id: 0,
             sources: (0, 0),
             addresses: UdpAddresses::NONE,
             sizes: (0, 0),

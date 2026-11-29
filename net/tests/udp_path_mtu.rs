@@ -15,14 +15,18 @@ use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::{PacketBuffer, PacketMetadata, Socket};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
-    HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
 };
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
+const ETHERNET_HEADER: usize = 14;
+
 struct Wire {
     rx: Shared,
     tx: Shared,
+    tx_budget: Option<usize>,
+    medium: Medium,
 }
 
 struct Rx(Vec<u8>);
@@ -51,12 +55,21 @@ impl Device for Wire {
         Some((Rx(p), Tx(self.tx.clone())))
     }
     fn transmit(&mut self, _: Instant) -> Option<Tx> {
+        if let Some(budget) = &mut self.tx_budget {
+            if *budget == 0 {
+                return None;
+            }
+            *budget -= 1;
+        }
         Some(Tx(self.tx.clone()))
     }
     fn capabilities(&self) -> DeviceCapabilities {
         let mut caps = DeviceCapabilities::default();
-        caps.medium = Medium::Ip;
-        caps.max_transmission_unit = 1500;
+        caps.medium = self.medium;
+        caps.max_transmission_unit = match self.medium {
+            Medium::Ethernet => 1500 + ETHERNET_HEADER,
+            _ => 1500,
+        };
         caps
     }
 }
@@ -81,17 +94,22 @@ struct Host {
 
 impl Host {
     fn new(address: IpCidr) -> Self {
+        Self::on(address, HardwareAddress::Ip)
+    }
+
+    fn on(address: IpCidr, hardware: HardwareAddress) -> Self {
         let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut wire = Wire {
             rx: inbound.clone(),
             tx: outbound.clone(),
+            tx_budget: None,
+            medium: match hardware {
+                HardwareAddress::Ethernet(_) => Medium::Ethernet,
+                _ => Medium::Ip,
+            },
         };
-        let mut iface = Interface::new(
-            Config::new(HardwareAddress::Ip),
-            &mut wire,
-            Instant::from_millis(0),
-        );
+        let mut iface = Interface::new(Config::new(hardware), &mut wire, Instant::from_millis(0));
         iface.update_ip_addrs(|a| a.push(address).unwrap());
         let meta = || vec![PacketMetadata::EMPTY; 4];
         let mut socket = Socket::new(
@@ -487,4 +505,53 @@ fn a_udp_datagram_over_the_ipv6_path_mtu_goes_in_fragments() {
         "packets {lengths:?} on a 1280-octet path; delivered {:?} octets",
         got.map(|g| g.len())
     );
+}
+
+#[test]
+fn an_ethernet_udp_datagram_resumes_fragmenting_after_transmit_stalls() {
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let local_mac = [2, 0, 0, 0, 0, 1];
+    let peer_mac = [2, 0, 0, 0, 0, 2];
+    let mut host = Host::on(
+        IpCidr::new(IpAddress::Ipv4(LOCAL4), 24),
+        HardwareAddress::Ethernet(EthernetAddress(local_mac)),
+    );
+    let mut peer = Host::on(
+        IpCidr::new(remote, 24),
+        HardwareAddress::Ethernet(EthernetAddress(peer_mac)),
+    );
+    peer.socket().close();
+    peer.socket().bind(REMOTE_PORT).unwrap();
+    let to = IpEndpoint::new(remote, REMOTE_PORT);
+
+    host.socket().send_slice(&[7; 1400], to).unwrap();
+    host.poll();
+    let arp_request = host.outbound.borrow_mut().pop_front().unwrap();
+    peer.arrive(arp_request);
+    let arp_reply = peer.outbound.borrow_mut().pop_front().unwrap();
+    host.arrive(arp_reply);
+    let sent = host.outbound.borrow_mut().pop_front().unwrap();
+    let mut error = Vec::new();
+    error.extend_from_slice(&local_mac);
+    error.extend_from_slice(&peer_mac);
+    error.extend_from_slice(&[8, 0]);
+    error.extend(frag_needed(&sent[ETHERNET_HEADER..], 1000));
+    host.arrive(error);
+
+    let payload: Vec<u8> = (0..1399).map(|i| (i % 251) as u8).collect();
+    host.socket().send_slice(&payload, to).unwrap();
+    for complete in [false, true] {
+        host.wire.tx_budget = Some(1);
+        host.poll();
+        assert_eq!(host.outbound.borrow().len(), 1);
+        let frame = host.outbound.borrow_mut().pop_front().unwrap();
+        assert!(frame.len() <= ETHERNET_HEADER + 1000);
+        peer.arrive(frame);
+        if complete {
+            let (received, _) = peer.socket().recv().unwrap();
+            assert_eq!(received, payload);
+        } else {
+            assert!(peer.socket().recv().is_err());
+        }
+    }
 }

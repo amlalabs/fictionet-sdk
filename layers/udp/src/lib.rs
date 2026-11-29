@@ -222,6 +222,18 @@ pub struct Queue<M, P> {
     pub len: usize,
     /// Where the next datagram's data goes.
     pub tail: usize,
+    fragment: Option<SendProgress>,
+}
+
+/// The next fragment of the datagram at the front of a send queue.
+#[derive(Clone, Copy, Debug)]
+pub struct SendProgress {
+    /// The IP identification shared by this datagram's fragments.
+    pub identification: u32,
+    /// The octets of the UDP header and data already sent.
+    pub offset: usize,
+    /// The source used in the first fragment and its UDP checksum.
+    pub source: Address,
 }
 
 impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P> {
@@ -233,6 +245,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             start: 0,
             len: 0,
             tail: 0,
+            fragment: None,
         }
     }
 
@@ -436,6 +449,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         if self.len == 0 {
             return;
         }
+        self.fragment = None;
         self.len -= 1;
         if self.len == 0 {
             self.start = 0;
@@ -448,6 +462,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Empties the queue.
     pub const fn clear(&mut self) {
+        self.fragment = None;
         self.start = 0;
         self.len = 0;
         self.tail = 0;
@@ -1401,6 +1416,62 @@ const fn send_of(
 }
 
 impl<M: Memory> Udp<M> {
+    /// Fragment progress for the datagram chosen by `prepare`.
+    #[must_use]
+    #[inline]
+    pub fn send_progress(&self) -> Option<SendProgress> {
+        match self.rows.row(self.chosen) {
+            Some(socket) => socket.tx.fragment,
+            None => None,
+        }
+    }
+
+    /// Writes one fragment's UDP octets and leaves the remaining data in
+    /// the queue until the final fragment is emitted.
+    #[cold]
+    pub fn emit_fragment(&mut self, fragment: SendProgress, out: &mut [u8]) {
+        let at = self.chosen;
+        self.chosen = usize::MAX;
+        let Some(socket) = self.rows.row_mut(at) else {
+            return;
+        };
+        let Some(meta) = socket.tx.front() else {
+            return;
+        };
+        let length = HEADER + meta.len;
+        let offset = fragment.offset;
+        if offset >= length || out.is_empty() || out.len() > length - offset {
+            return;
+        }
+        let data = socket.tx.front_data();
+        if offset == 0 {
+            if out.len() < HEADER {
+                return;
+            }
+            let port = match meta.entry {
+                Entry::Outbound { source_port, .. } => source_port,
+                Entry::Datagram { .. } => socket.port,
+            };
+            let Some(addresses) = udp_addresses(&fragment.source, &meta.remote) else {
+                return;
+            };
+            datagram::write_prefix(&addresses, port, meta.port, data, out);
+        } else {
+            if offset < HEADER {
+                return;
+            }
+            let start = offset - HEADER;
+            out.copy_from_slice(&data[start..start + out.len()]);
+        }
+        let offset = offset + out.len();
+        if offset == length {
+            socket.tx.pop();
+            self.turn = at + 1;
+        } else {
+            socket.tx.fragment = Some(SendProgress { offset, ..fragment });
+        }
+    }
+
     /// The socket bound to `port` that takes datagrams whose specific
     /// destination is `specific`'s from `source`, port `source_port`.
     fn find(

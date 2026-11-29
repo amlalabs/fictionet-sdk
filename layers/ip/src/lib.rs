@@ -1796,42 +1796,7 @@ impl<M: Memory> Layer for Ip<M> {
 
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn wrap(&mut self, now: u64, request: &Send, out: &mut [u8]) {
-        let host = &mut self.host;
-        if now > host.now {
-            host.now = now;
-        }
-        let hops = match request.hop_limit {
-            Some(h) => h,
-            None => host.config.hop_limit,
-        };
-        match (request.source, request.destination) {
-            (Address::V4(s), Address::V4(d)) => {
-                let source = u32::from_be_bytes(s);
-                let destination = u32::from_be_bytes(d);
-                if host.last4.0 != destination {
-                    host.cache_hop4(source, destination, request.tos);
-                }
-                // RFC 6864 sections 4.1-4.2: datagrams are sent unfragmented,
-                // as atomic (DF=1, ID=0).
-                let header = ipv4::Outgoing {
-                    tos: request.tos,
-                    identification: 0,
-                    dont_fragment: true,
-                    ttl: hops,
-                    protocol: request.protocol,
-                    source,
-                    destination,
-                };
-                let _ = ipv4::write(out, &header);
-            }
-            (Address::V6(s), Address::V6(d)) => {
-                if host.routes6_len != 0 {
-                    host.set_now(now);
-                }
-                wrap6(host, request.tos, request.protocol, hops, s, d, out);
-            }
-            _ => {}
-        }
+        self.wrap_packet(now, request, None, out);
     }
 
     #[inline]
@@ -1875,6 +1840,107 @@ impl<M: Memory> Holds for Ip<M> {
             }
         }
         self.reasm.release();
+    }
+}
+
+/// The fields shared by the IPv4 and IPv6 source fragment writers.
+#[derive(Clone, Copy, Debug)]
+pub struct SourceFragment {
+    /// The identification shared by this datagram's fragments.
+    pub identification: u32,
+    /// The offset in eight-octet units.
+    pub offset: u16,
+    /// Whether another fragment follows.
+    pub more: bool,
+}
+
+/// The size of the IPv6 Fragment extension header.
+pub const FRAGMENT6_LEN: usize = 8;
+
+impl<M: Memory> Ip<M> {
+    /// Wraps the transport octets of one source fragment.
+    #[cold]
+    pub fn wrap_fragment(
+        &mut self,
+        now: u64,
+        request: &Send,
+        fragment: SourceFragment,
+        out: &mut [u8],
+    ) {
+        self.wrap_packet(now, request, Some(fragment), out);
+    }
+
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn wrap_packet(
+        &mut self,
+        now: u64,
+        request: &Send,
+        fragment: Option<SourceFragment>,
+        out: &mut [u8],
+    ) {
+        let host = &mut self.host;
+        if now > host.now {
+            host.now = now;
+        }
+        let hops = match request.hop_limit {
+            Some(h) => h,
+            None => host.config.hop_limit,
+        };
+        match (request.source, request.destination) {
+            (Address::V4(s), Address::V4(d)) => {
+                let source = u32::from_be_bytes(s);
+                let destination = u32::from_be_bytes(d);
+                if host.last4.0 != destination {
+                    host.cache_hop4(source, destination, request.tos);
+                }
+                // RFC 6864 sections 4.1-4.2: datagrams are sent unfragmented,
+                // as atomic (DF=1, ID=0).
+                let (identification, dont_fragment, more, offset) = match fragment {
+                    Some(part) => (part.identification as u16, false, part.more, part.offset),
+                    None => (0, true, false, 0),
+                };
+                let header = ipv4::Outgoing {
+                    tos: request.tos,
+                    identification,
+                    dont_fragment,
+                    ttl: hops,
+                    protocol: request.protocol,
+                    source,
+                    destination,
+                };
+                match fragment {
+                    Some(_) => {
+                        let _ = ipv4::write_fragment(out, &header, more, offset);
+                    }
+                    None => {
+                        let _ = ipv4::write(out, &header);
+                    }
+                }
+            }
+            (Address::V6(s), Address::V6(d)) => {
+                if host.routes6_len != 0 {
+                    host.set_now(now);
+                }
+                let protocol = match fragment {
+                    Some(part) => {
+                        if out.len() < HEADER6 + FRAGMENT6_LEN {
+                            return;
+                        }
+                        let header = ipv6::fragment_octets(&ipv6::Fragment {
+                            next_header: request.protocol,
+                            offset: part.offset,
+                            more: part.more,
+                            identification: part.identification,
+                        });
+                        out[HEADER6..HEADER6 + FRAGMENT6_LEN].copy_from_slice(&header);
+                        ipv6::FRAGMENT
+                    }
+                    None => request.protocol,
+                };
+                wrap6(host, request.tos, protocol, hops, s, d, out);
+            }
+            _ => {}
+        }
     }
 }
 
