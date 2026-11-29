@@ -230,7 +230,7 @@ private theorem offer_some_reset_readback {M Bf Rn Rw Ow : Type}
   | none => cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
     by_cases hwf : TcpLayerTier1.offerWakeActive row = true
-    · simp only [hwf, ↓reduceIte] at h
+    · simp only [hwf] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heff_eq : eff = effNow s now := by
         apply UScalar.eq_of_val_eq
