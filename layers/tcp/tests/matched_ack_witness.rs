@@ -28,6 +28,14 @@
 //! * `ack_origin`: `ack_origin` (`DeferredOriginRowInv`'s native clauses).
 //! * `ack_sack`: `ack_sack` (every scoreboard run inside `[SND.UNA,
 //!   SND.MAX]`), with D-SACK blocks and blocks past SND.MAX.
+//! * `ack_origin`, `idle_probe_sync` with the probe clock at `seq.FAR`:
+//!   `ack_origin_probe_at_far` (a first segment put off under a zero window
+//!   at the clock's last value, then an ECN-Echo ACK, with the window
+//!   reopened or not: `handle_ece` re-arms at `now.saturating_add(rto)`, which
+//!   is `FAR`, so the waiting hand-off keeps `probe_since = FAR` and
+//!   `retransmit = FAR`). A probe clock of `FAR` in the log needs a log entry
+//!   at that time, so the clock is at `FAR`: the state is reachable only
+//!   there.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 mod witness_common;
@@ -668,4 +676,81 @@ fn ack_sack() {
         seen.cases, seen.board_nonempty
     );
     assert!(seen.board_nonempty > 0);
+}
+
+/// A first segment put off under a zero window at the clock's last value
+/// (`FAR`), then one arrival at that clock: an ECN-Echo ACK or a plain ACK,
+/// with the window reopened or still zero. A waiting idle hand-off after it
+/// keeps the probe clock and the retransmission deadline at `FAR` (the
+/// `idle_probe_sync` `FAR` branch); an ECN-Echo re-arm saturates to `FAR`.
+#[test]
+fn ack_origin_probe_at_far() {
+    let mut deferred = 0usize;
+    let mut held = 0usize;
+    let mut reopened = 0usize;
+    for o in row_opts() {
+        for (flags, reopen, small) in [
+            (F_ACK | F_ECE, true, false),
+            (F_ACK | F_ECE, false, false),
+            (F_ACK | F_ECE, true, true),
+            (F_ACK | F_ECE, false, true),
+            (F_ACK, true, false),
+            (F_ACK, false, false),
+        ] {
+            let (mut a, _b, t) = warm(o);
+            let una = a.rows[0].incarnation.send.una;
+            let s = to_row(&a, &B_TO_A, una, F_ACK, &[], 0);
+            let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
+            assert_eq!(a.rows[0].incarnation.send.window, 0, "{o:?}");
+            a.rows[0].send(&[7u8; 300]).unwrap();
+            // the zero window arms the persist timer; it is due at the clock's last value
+            let _ = drain(&mut a, t + 1);
+            a.tick(FAR);
+            let offered = a.prepare(FAR).is_some();
+            if offered {
+                a.deferred(FAR);
+            }
+            let r0 = a.rows[0].incarnation;
+            if r0.retrans.first_handoff != FirstHandoff::Deferred {
+                continue;
+            }
+            deferred += 1;
+            assert_eq!(r0.send.una, r0.send.max, "{o:?}: idle hand-off");
+            assert_eq!(r0.retrans.probe_since, FAR, "{o:?}: probe clock at FAR");
+            assert_eq!(a.rows[0].now, FAR, "{o:?}: clock at FAR");
+            if small {
+                // `handle_ece`'s re-arm branch: cwnd at one segment and the last
+                // reduction behind SND.UNA (as after a retransmission timeout)
+                let r = &mut a.rows[0].incarnation;
+                r.congestion.cwnd = r.congestion.mss;
+                r.ecn.reduced_until = 0;
+            }
+            let w = if reopen { 4000 } else { 0 };
+            let seg = to_row(&a, &B_TO_A, una, flags, &[], w);
+            let _ = a.take(&B_TO_A, &seg, Syns::Taken, FAR);
+            let c2 = a.rows[0].incarnation;
+            if c2.ecn.timer_hold && !r0.ecn.timer_hold {
+                held += 1;
+            }
+            if c2.retrans.first_handoff == FirstHandoff::Deferred && c2.send.una == c2.send.max {
+                if c2.send.window != 0 {
+                    reopened += 1;
+                }
+                assert_eq!(
+                    c2.retrans.probe_since, FAR,
+                    "{o:?} {flags:#x} {reopen} {small}: probe clock FAR"
+                );
+                assert_eq!(
+                    c2.timers.retransmit, FAR,
+                    "{o:?} {flags:#x} {reopen} {small}: retransmit FAR"
+                );
+            }
+        }
+    }
+    eprintln!(
+        "ack_origin_probe_at_far: {deferred} deferred at FAR, {held} ECN-Echo holds set, {reopened} reopened"
+    );
+    assert!(deferred > 0, "a first segment put off at FAR");
+    assert!(held > 0, "an ECN-Echo re-arm at FAR");
+    assert!(reopened > 0, "a reopened window with the hand-off waiting");
 }
