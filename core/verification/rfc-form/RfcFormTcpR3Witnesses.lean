@@ -222,7 +222,7 @@ private theorem syn2_validTrace :
       owedReplies, withPrefix, withPrefixAux, sndState, SndState.init,
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
       Event.tx?, Event.rx?, ourSyns, tsOkNow, handshakeSeen, peerSyns,
-      tsState, synced, isProbe, peerAckWindow, ectEver, cwrPending,
+      tsState, synced, isProbe, effectiveWindow, peerAckWindow, ectEver, cwrPending,
       syn2Tx, syn2Seg, syn2Bytes, syn2Raw, syn2Cksum, exWireConfig, exWireAgreed, net12, exNet,
       Network.version, defaultSendMss, maxSegmentLen, Segment.isSyn,
       Segment.isInitialSyn, Segment.isSynAck, Segment.mssValues,

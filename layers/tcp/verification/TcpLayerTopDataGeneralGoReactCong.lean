@@ -2512,7 +2512,7 @@ congestion record of the values the ACK check left, and `cwndReduced` when
 report. The congestion step is the loss detection's (RFC 5681 equation (4)),
 read from `same_ack_record_bounds`. Any of the six open states (`OpenEnv.state`):
 with data in flight our FIN, if sent, is not acknowledged (`state_sync`; in
-FIN-WAIT-2 SND.UNA = SND.MAX, `hfw2`, which `peerFin_finWait2_una_eq_max`
+FIN-WAIT-2 SND.UNA = SND.MAX, `hfw2`, which `TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max`
 gives, so the SACK check cannot enter recovery there), so `cwndReduced` keeps
 the rules in LAST-ACK too (RFC 9293 section 3.10.7.4 closes only once our FIN
 is acknowledged). The SACK agreement and RFC 6675

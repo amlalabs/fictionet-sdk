@@ -240,7 +240,8 @@ theorem congestionStepOk_of_open_ack {a : Agreed} {tr : List (Entry Message)}
     (hno_ep : (lossEpisode a tr).1 = none)
     (hno_rec : inRecovery a tr = false)
     (hss : c.ssthresh ≤ pc.ssthresh)
-    (hcw : c.cwnd ≤ pc.cwnd + c.smss)
+    (hcw : c.cwnd ≤ pc.cwnd + c.smss ∨ (cubicOn tr = true ∧ pc.ssthresh < pc.cwnd ∧
+      c.cwnd ≤ (cubicCaBounds a (tr ++ Entry.received x m :: rs)).2))
     (hcubic : cubicOn tr = true → pc.ssthresh < pc.cwnd →
       c.cwnd ≤ (cubicCaBounds a (tr ++ Entry.received x m :: rs)).1) :
     CongestionStepOk a (tr ++ Entry.received x m :: rs) (some pc) c := by
@@ -251,12 +252,17 @@ theorem congestionStepOk_of_open_ack {a : Agreed} {tr : List (Entry Message)}
   refine ⟨Or.inl hss, ?_⟩
   simp only [hno_cong, Bool.false_eq_true, ↓reduceIte, han, hno_ep, Option.isSome_none, hno_rec]
   cases hcub : cubicOn tr with
-  | false => simpa only [Bool.false_eq_true, ↓reduceIte] using hcw
+  | false =>
+    rcases hcw with hcw | ⟨hon, -, -⟩
+    · simpa only [Bool.false_eq_true, ↓reduceIte] using hcw
+    · rw [hcub] at hon; cases hon
   | true =>
     simp only [↓reduceIte]
     split
-    · exact hcw
-    · exact ⟨hcw, hcubic hcub (by omega)⟩
+    · rcases hcw with hcw | ⟨-, hlt, -⟩
+      · exact hcw
+      · omega
+    · exact ⟨hcw.imp_right (fun h => h.2.2), hcubic hcub (by omega)⟩
 
 theorem congestionStepOk_of_lossDetected {a : Agreed} {tr : List (Entry Message)}
     {t : Nat} {y : UInt32} {rs : List (Entry Message)} {pc c : CongestionVars}
