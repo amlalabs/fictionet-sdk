@@ -999,8 +999,7 @@ a FIN. The fields come from
 `TcpLayerTopCloseArriveClosingGoMatch` (`close_go_log_fields`,
 `close_go_recv_fields`, `close_go_state_fields`, `close_go_send_fields`,
 `close_go_ack_allowance`, `snd_sync` by `close_go_snd_sync` when ISS <
-SND.UNA or SND.UNA = ISS stays (the log's send window is set,
-`wnd_isSome_of_peerFin`), and `close_go_snd_sync_syn` when the ACK of our SYN
+SND.UNA or SND.UNA = ISS stays, and `close_go_snd_sync_syn` when the ACK of our SYN
 advances SND.UNA), this module (`crossing_offers` and
 `sent_before` by `close_go_sent_before` from the endpoint trace `htr`) and the
 named inputs: the Snd.Wind.Shift in force (`hshift`), the old row's facts
@@ -1050,8 +1049,6 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     RowMatchesInc lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  have hnss : c.state ≠ .SynSent := by
-    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
   have hno_syn : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have lf := close_go_log_fields (r := r) (m := m) lwB lwE env hm hst hrfin hseg hrst hsyn hack
@@ -1072,9 +1069,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
             hrst hsyn hack hverd hgo hrun).1
           hes hadv
       · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
-          (Or.inr ⟨UScalar.eq_of_val_eq (by have := k.una_ge; omega),
-            TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin lwB lwE
-              htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 rfl rfl hm hft hnss hrfin⟩)
+          (Or.inr (UScalar.eq_of_val_eq (by have := k.una_ge; omega)))
           hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hes
   obtain ⟨sf1, sf2, sf3⟩ := close_go_state_fields (l' := l ++ r) (nm' := nm) (m := m) lwB lwE
     env hm hst hrfin hseg hrst hsyn hack hverd hxa hgo hrun hes hq hsnd hiss_max

@@ -159,7 +159,11 @@ theorem sndState_snoc_received_process_ack (a : Agreed) (p : List Event) (x : Rx
     let advances := lt32 st.una ak && le32 ak st.nxt
     let w := peerWindow x.seg (sndShiftNow a p)
     let newer : Bool := (!st.synAcked && advances) || match st.wnd with
-      | none => true
+      | none => match peerSyn p, st.iss with
+        | some ps, some i =>
+          lt32 ps.seg.header.seq x.seg.header.seq ||
+            (ps.seg.header.seq == x.seg.header.seq && le32 i ak)
+        | _, _ => true
       | some (wl1, wl2, _) => lt32 wl1 x.seg.header.seq || (wl1 == x.seg.header.seq && le32 wl2 ak)
     let adopt := le32 st.una ak && le32 ak st.nxt && newer
     sndState a (p ++ [.received x]) =

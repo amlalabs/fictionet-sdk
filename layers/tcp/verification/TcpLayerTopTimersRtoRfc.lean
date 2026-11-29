@@ -603,7 +603,7 @@ theorem send_window_zero_of_peerAckWindow_zero {B E : Type}
   | none => rw [window] at zero; cases zero
   | some w =>
     rw [window, Option.map_some, Option.some.injEq, Prod.mk.injEq] at zero
-    obtain ⟨_, _, effective⟩ := (matched.snd_sync four issued).2.2.2.2.2 live
+    obtain ⟨_, _, effective⟩ := (matched.snd_sync four issued).2.2.2.2.2.1 live
       w.1 w.2.1 w.2.2 window
     have bounded := sndState_effWnd_le_wnd inc.agreed inc.proto w window
     apply UScalar.eq_of_val_eq

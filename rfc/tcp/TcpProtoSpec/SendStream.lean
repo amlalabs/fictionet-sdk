@@ -3240,17 +3240,13 @@ end Outstanding
 #print axioms sndFlight_lt_half_of_eventOk
 #print axioms sentOctets_held_of_eventOk
 
-/-! ## The send window is taken before the peer's FIN
+/-! ## The send window once set, and our SYN's acknowledgment
 
 RFC 9293 section 3.10.7.4, fifth check: "If SND.UNA =< SEG.ACK =< SND.NXT,
-the send window should be updated". With the RFC 5961 section 5.2 ACK check
-and MAX.SND.WND uncapped, no ACK is processed before SND.WND is first set
-except one that sets it: until then MAX.SND.WND is 0, so a processed ACK lies
-in [SND.UNA, SND.NXT], and the update test passes with no window to compare.
+the send window should be updated". An ACK that acknowledges our SYN always
+passes the update test, so it sets SND.WND.
 
 * `sndStep_wnd_isSome`: once SND.WND is set, no event clears it.
-* `sndStep_wnd_isSome_of_range`: a processed ACK in [SND.UNA, SND.NXT] sets
-  SND.WND when none is set.
 * `synced_process_ack_range`: a segment the synchronized checks process
   carries an ACK, in [SND.UNA, SND.NXT] while MAX.SND.WND is 0.
 * `synAcked_false_of_wnd_none`: with no window set, our SYN is not
@@ -3289,16 +3285,6 @@ theorem sndStep_wnd_isSome (a : Agreed) (st : SndState) (pe : List Event × Even
       · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
   | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
   | pathProbeRequested _ _ _ | closeRequested _ => exact h
-
-/-- A processed ACK in [SND.UNA, SND.NXT] sets SND.WND when none is set: with
-no window to compare the update test passes. -/
-theorem sndStep_wnd_isSome_of_range (a : Agreed) (st : SndState) (pre : List Event) (r : Rx)
-    (hw : st.wnd = none) (hp : r.d.action = .process) (hack : r.seg.header.flags.ack = true)
-    (hiss : st.iss.isSome = true)
-    (h1 : le32 st.una r.seg.header.ack = true) (h2 : le32 r.seg.header.ack st.nxt = true) :
-    (sndStep a st (pre, .received r)).wnd.isSome = true := by
-  unfold sndStep
-  simp [hp, hack, hiss, hw, h1, h2]
 
 /-- A segment the synchronized checks process (`SyncedActionOk`) carries an
 ACK ("if the ACK bit is off, drop the segment and return", RFC 9293 §3.10.7.4);
@@ -3422,7 +3408,6 @@ theorem nxt_eq_of_ourFinSeq {net : Network} {cfg : LocalConfig} {a : Agreed}
 end WndSet
 
 #print axioms sndStep_wnd_isSome
-#print axioms sndStep_wnd_isSome_of_range
 #print axioms synced_process_ack_range
 #print axioms synAcked_false_of_wnd_none
 #print axioms iss_isSome_of_ourFinSeq

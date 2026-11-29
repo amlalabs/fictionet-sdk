@@ -3264,7 +3264,10 @@ def lastRcvNxtSent (tr : List Event) : Option UInt32 :=
   check): "If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK";
   the window is taken when SND.UNA =< SEG.ACK =< SND.NXT and, once a window
   is set, "SND.WL1 < SEG.SEQ or (SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK)"
-  (RFC 9293 §3.10.7.4 fifth check),
+  (RFC 9293 §3.10.7.4 fifth check); before a window is set on a passive open
+  (a peer <SYN> taken), the same test reads SND.WL1 = IRS and SND.WL2 = ISS,
+  the initial values a passive open gives them (RFC 9293 leaves them unset
+  there; Linux tcp_create_openreq_child sets snd_wl1 to the peer's ISN),
   scaled by Snd.Wind.Shift (RFC 7323 §2.3; unscaled on SYN/SYN,ACK, §2.2).
 * Simultaneous open (§3.10.7.3 fourth check): a processed initial <SYN>
   without ACK in SYN-SENT sets SND.WND <- SEG.WND (unscaled, RFC 7323 §2.2),
@@ -3290,7 +3293,11 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
       let advances := lt32 st.una ak && le32 ak st.nxt
       let w := peerWindow r.seg (sndShiftNow a pe.1)
       let newer : Bool := (!st.synAcked && advances) || match st.wnd with
-        | none => true
+        | none => match peerSyn pe.1, st.iss with
+          | some ps, some i =>
+            lt32 ps.seg.header.seq r.seg.header.seq ||
+              (ps.seg.header.seq == r.seg.header.seq && le32 i ak)
+          | _, _ => true
         | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)
       let adopt := le32 st.una ak && le32 ak st.nxt && newer
       { st with
