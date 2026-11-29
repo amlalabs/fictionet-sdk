@@ -983,7 +983,7 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
-    go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
+    go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 (Or.inl hest) hrfin hk
       (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hx.2.2.2.2.2) hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl hncl
   have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
@@ -2116,7 +2116,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     tailHasAckWindow, tailLastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
-      segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
+      segment noRst noSyn hasAck selectedAck selectedOpen (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established establishedRow) freshFin
       (Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
         newText, gap⟩))
       noFin verdict fit
@@ -2130,7 +2130,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         newText, gap⟩))
       noFin verdict fit liftAck advancing remaining
   obtain ⟨sender, sendIss, sendFin⟩ := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
-    establishedRow ackView rtt
+    (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established establishedRow) ackView rtt
   have keptFinal : TcpLayerArrive.KeptFin final := by
     change final.recv.next.val ≤ final.recv_cold.early_fin.val ∧
       final.recv_cold.early_fin.val < final.recv.edge.val
@@ -2160,7 +2160,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (slotRecordId at_ final) final inc' := by
     intro linked sends
     have same := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) (x := x)
-      (bufLaw laws) (runsLaw laws) env rowMatch establishedRow synAcked shift segment
+      (bufLaw laws) (runsLaw laws) env rowMatch (Or.inl establishedRow) synAcked shift segment
       noSyn hasAck rfl rfl selectedAck finalSend linked sends
     dsimp only [Fld.holds]
     rw [show sndState inc'.agreed inc'.proto = _ from
@@ -2262,7 +2262,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ⟨slot, oldLive, witnessLast, witnessMatch⟩
   obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq, ackIdle, ackUrgent, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoHost.go_ack_persist_wake (bufLaw laws) (runsLaw laws) env
-      selectedAck establishedRow finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
+      selectedAck (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established establishedRow) finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
       s.clock (notBefore.persist_at_una at_ c witnessInc activeWitness)
   have persistFloor : final.timers.persist ≠ seq.FAR →
       ∃ armed, armed ≤ final.now.val ∧ min (armed + 1) seq.FAR.val ≤ final.timers.persist.val := by

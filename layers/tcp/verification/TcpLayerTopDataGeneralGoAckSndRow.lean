@@ -186,7 +186,7 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     {x : Rx} {m : RecvMore}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (_hest : c.state = .Established)
+    (_hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hsa : c.send.iss.val < c.send.una.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
@@ -213,7 +213,7 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
   intro _ _
   obtain ⟨iss, una, nxt, acked, maxWnd, window⟩ :=
     go_snd_sync_open (m := m) lwB lwE env hm hsa hshift hseg hsyn hack hxa hact hgo hsend
-  have hft : HasFourTuple c.state := by rw [_hest]; trivial
+  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple _hest
   have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
   have hwnd_some : (sndState inc.agreed inc.proto).wnd.isSome = true := by
     obtain ⟨-, -, -, hsa', -⟩ := hm.snd_sync hft hiss_max
@@ -500,7 +500,7 @@ theorem go_earliestOutstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {x : Rx} {m : RecvMore}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hest : c.state = .Established)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hsa : c.send.iss.val < c.send.una.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
@@ -517,7 +517,7 @@ theorem go_earliestOutstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     earliestOutstanding inc.agreed inc.proto =
       (if UInt32.ofNat c.send.una.val != UInt32.ofNat c.send.max.val then
         some (UInt32.ofNat c.send.una.val) else none) := by
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
   have hiss' : c'.send.iss.val < c'.send.max.val := by rw [hiss, hmax]; exact hiss_max
   have hnew := go_snd_sync (m := m) lwB lwE env hm hest hsa hshift hseg hsyn hack hxa hact hgo hsend hft' hiss'
@@ -679,7 +679,7 @@ theorem go_peerAckWindow_zero (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     go_peerAckWindow (m := m) lwB lwE env hm hest hsa hshift hseg hsyn hack hxa hact hak
   have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
   have hiss' : c'.send.iss.val < c'.send.max.val := by rw [hiss, hmax]; exact hiss_max
-  have hsync := go_snd_sync (m := m) lwB lwE env hm hest hsa hshift hseg hsyn hack hxa hact hgo
+  have hsync := go_snd_sync (m := m) lwB lwE env hm (Or.inl hest) hsa hshift hseg hsyn hack hxa hact hgo
     hsend hft' hiss'
   dsimp only at hsync hwnd' heff hnew
   obtain ⟨-, -, -, -, -, hsw, -⟩ := hsync

@@ -74,7 +74,7 @@ theorem go_tail_keep {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1 c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
@@ -91,7 +91,7 @@ theorem go_tail_keep {B E : Type}
     c'.idle = c2.idle ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
     c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.agreed = c2.agreed ∧
     c'.send_cold = c2.send_cold ∧
-    ackView c' = ackView c2 ∧ c'.karn = c2.karn ∧ c2.state = .Established ∧
+    ackView c' = ackView c2 ∧ c'.karn = c2.karn ∧ c2.state = c.state ∧
     OpenTailSettingsFrame c c' ∧
     (c2.idle = .Off → c'.timers.idle = c2.timers.idle ∧ c'.keep_alive_at = c2.keep_alive_at ∧
       c'.user_timeout_at = c2.user_timeout_at ∧ c'.keep_alive_owed = c2.keep_alive_owed ∧
@@ -144,7 +144,7 @@ theorem go_tail_keep {B E : Type}
     aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_with_karn lwB lwE env hest hgo hc3
+  obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_with_karn lwB lwE env hest hgo hkf1 hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, agreement, generation, ends, -, -, -, -, _, reset, settings, _,
     synRetry, timestampOffset, stageRing, stageRuns, stageFin, repairMode⟩ := hkeep
@@ -242,7 +242,7 @@ theorem go_tail_keep {B E : Type}
         unfold tailEcn
         split <;> rfl
   -- The text stage.
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hmin : min c.recv.edge.val
       (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by clear h3wake; omega
@@ -292,7 +292,7 @@ theorem go_tail_keep {B E : Type}
         exact cap
       obtain ⟨_, _, _, _, _, _, timers, _⟩ :=
         TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
-          h5st h54.2.2.2.2.1 (by rw [stageRing]; exact hwf)
+          (Or.inl h5st) h54.2.2.2.2.1 (by rw [stageRing]; exact hwf)
           (by rw [stageRuns, h5recv, stageRing, hmin]; exact hruns)
           (by rw [h5recv]; exact hrfin) (keptIff.mpr kept) (by rw [h5recv]; exact hedge)
           (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
@@ -304,7 +304,7 @@ theorem go_tail_keep {B E : Type}
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
-    · obtain rfl := TcpLayerTopDataGeneralGo.kept_fin_empty_text h5recv h5st hle hedge hsyn0 hfin0
+    · obtain rfl := TcpLayerTopDataGeneralGo.kept_fin_empty_text h5recv (Or.inl h5st) hle hedge hsyn0 hfin0
         third hc6
       exact ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,

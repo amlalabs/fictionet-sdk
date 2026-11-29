@@ -873,7 +873,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
   have closed := finalState.trans outputState
   have ack := (closes state).2.1
   obtain ⟨clockAfterText, rttAfterText, _, timerAfterText⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE state mask
+    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE (Or.inl state) mask
       (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
       (by rw [hr]; exact kept.1.trans kept.2.le) (by rw [hr]; exact edge) fit textInput
   have survives : output.timers.retransmit = input.timers.retransmit := by
@@ -924,7 +924,7 @@ theorem advancing_ack_without_text {B E : Type}
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
       go liftAck advancing sent
   have same := TcpLayerTopDataGeneralPredictedSpec.arrive_text_empty_eq iR iM eR eM input sg bytes
-    state (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).1
+    (Or.inl state) (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).1
     (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).2.2.1
     (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).2.2.2.1
     (by rw [recv]; exact position) empty
@@ -1059,7 +1059,7 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       exact short)
   obtain ⟨stillOpen, pending, held, pointer, reports, textHost, _, preserved, textSound⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
-      state mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
+      (Or.inl state) mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
       (by rw [recv]; exact fresh) keptInput (by rw [recv]; exact edge)
       (by rw [recv]; exact lifted) textLifted (by rw [recv]; exact inOrder)
       (by rw [recv]; exact newText) noFin noUrg fit textRun staysOpen
@@ -1496,7 +1496,7 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
-    (establishedRow : c.state = .Established)
+    (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (establishedHistory : established inc.agreed inc.proto = true)
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
@@ -1541,8 +1541,8 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
       (final.recv_cold.urgent_signaled = false → ∀ v,
         rcvUpOffset inc'.agreed inc'.proto = some v → v ≤ (receivedStream (entries inc'.log)).length)) := by
   intro queued x
-  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
+  have connected : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple establishedRow
+  have notSynSent : c.state ≠ .SynSent := by rcases establishedRow with e | e | e <;> rw [e] <;> intro h <;> cases h
   have marker : final.recv_cold.early_fin = c.recv_cold.early_fin := congrArg Prod.fst cold
   have signal : final.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled :=
     congrArg (fun fields => fields.2.1) cold
@@ -1761,7 +1761,7 @@ theorem advancing_ack_receives_pending_fin {B E Secret : Type}
       go liftAck advancing sent ring runs kept edge backing fresh liftedStart textStart inOrder newText
       finBit urgBit fit (Or.inr ⟨runBacks, found, finish, stops⟩)
   obtain ⟨queueOk, sync, buffer, early, urgent, needs, processed⟩ :=
-    pending_fin_receive_of_row lwB lwE (bts := bts) env rowMatch history establishedRow establishedHistory
+    pending_fin_receive_of_row lwB lwE (bts := bts) env rowMatch history (Or.inl establishedRow) establishedHistory
       segment data noSyn noFin noUrg verdict fresh kept room textLifted inOrder newText runs pending short
       octets cold pointer (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) sample
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
@@ -2008,7 +2008,7 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
-    (establishedRow : c.state = .Established)
+    (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (runs : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
@@ -2026,8 +2026,8 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     needsAck inc.agreed inc.proto x = false ∧
     RecvBufAt lwB c inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length := by
-  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
+  have connected : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple establishedRow
+  have notSynSent : c.state ≠ .SynSent := by rcases establishedRow with e | e | e <;> rw [e] <;> intro h <;> cases h
   obtain ⟨old, state, next, done, oldMarker, peerFin, _, remainder, inQueue⟩ :=
     rowMatch.rcv_sync connected notSynSent
   rw [env.rcv] at state
@@ -2206,7 +2206,7 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
       [UInt32.ofNat c.recv_cold.early_fin.val]) (sample := sample)
     (a := inc.agreed) (p := inc.proto) verdict empty noSyn noFin
   obtain ⟨queueOk, sync, held, needs, -⟩ := retained_fin_queue_without_new_positions env rowMatch
-    established history fresh kept runs recv buffer early marker accepted noFin noPositions rfl
+    (Or.inl established) history fresh kept runs recv buffer early marker accepted noFin noPositions rfl
     (fun y => by
       show y ∈ _ ++ [_] ↔ _
       rw [List.mem_append, List.mem_singleton])

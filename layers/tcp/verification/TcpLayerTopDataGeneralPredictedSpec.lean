@@ -360,7 +360,7 @@ theorem arrive_text_empty_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hst : x.state = .Established)
+    (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2)
     (hsyn : arrive.has seg.flags arrive.SYN = ok false)
     (hfin : arrive.has seg.flags arrive.FIN = ok false)
     (hurg : arrive.has seg.flags arrive.URG = ok false)

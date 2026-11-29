@@ -4014,7 +4014,7 @@ native arrival retains its earlier FIN marker. -/
 theorem arrive_text_inorder_keeps_pending_fin
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8} {position textPos : U64}
-    (state : c.state = .Established) (sound : ColdMaskSound c)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) (sound : ColdMaskSound c)
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
@@ -4029,8 +4029,8 @@ theorem arrive_text_inorder_keeps_pending_fin
     (noUrg : (seg.flags &&& arrive.URG) = 0#u8)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
-    (staysOpen : final.state = .Established ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
-    final.state = .Established ∧ final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
+    (staysOpen : final.state = c.state ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
+    final.state = c.state ∧ final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
     final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports ∧
     TextHostFrame c final ∧ TextTimerFrame c final ∧
     ((∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
@@ -5155,7 +5155,7 @@ leaves ESTABLISHED or CLOSE-WAIT, never TIME-WAIT). -/
 theorem arrive_text_established_timer_mask_frame
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
-    (state : c.state = .Established) (mask : ColdMaskSound c)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) (mask : ColdMaskSound c)
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
