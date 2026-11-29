@@ -575,7 +575,7 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
   have hTneu : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)), Neutral e := by
     intro e he
     rcases List.mem_append.mp he with he | he
-    · exact (headEs_quiet3 t optRtt none e he).1.neutral
+    · exact (headEs_quiet3 t optRtt optUrg e he).1.neutral
     · rw [List.mem_singleton] at he
       exact (show Quiet3 e from Or.inr (Or.inr ⟨t, pcX, he⟩)).neutral
   have hT1 : (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) = (entries inc.log ++ [Entry.received x m]) ++ (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)) := by simp
