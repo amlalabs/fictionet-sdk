@@ -75,7 +75,7 @@ impl fictionet_layer_ip::Memory for InterfaceIpArena {
     type Slots = alloc::boxed::Box<[fictionet_layer_ip::Slot]>;
     type Reassembly = alloc::boxed::Box<[u8]>;
     type Messages = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Messages;
-    type MessageBytes = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::MessageBytes;
+    type MessageBytes = alloc::boxed::Box<[u8]>;
 }
 
 #[cfg(feature = "alloc")]
@@ -88,14 +88,14 @@ fn interface_stack(
     reassembly_limit: Option<usize>,
 ) -> Option<Stack> {
     use fictionet_layer_ip::{
-        ADDRESSES, Arenas, DATA_MAX, FREE, HEADER4, Ip, Limits, MESSAGE_MAX, NO_CIDR4, NO_CIDR6,
+        ADDRESSES, Arenas, DATA_MAX, FREE, HEADER4, HEADER6, Ip, Limits, NO_CIDR4, NO_CIDR6,
         NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES, layout,
     };
 
     let data_max = reassembly_limit
         .unwrap_or_else(|| REASSEMBLY_DATA.max(mtu.saturating_sub(HEADER4)))
         .min(DATA_MAX);
-    let limits = Limits::new(MESSAGE_MAX, data_max);
+    let limits = Limits::new(mtu.min(u16::MAX as usize + HEADER6), data_max);
     let need = layout(&limits);
     let arenas = Arenas {
         addresses4: [NO_CIDR4; ADDRESSES],
@@ -105,7 +105,7 @@ fn interface_stack(
         slots: alloc::vec![FREE; need.slots].into_boxed_slice(),
         reassembly: alloc::vec![0; need.reassembly_bytes].into_boxed_slice(),
         messages: [NO_MESSAGE; QUEUE],
-        message_bytes: [0; fictionet_stack::MESSAGE_BYTES],
+        message_bytes: alloc::vec![0; need.messages_bytes].into_boxed_slice(),
     };
     let ip = Ip::new(fictionet_layer_ip::Config::new(mtu), &limits, arenas)?;
     Stack::with_ip(medium, address, nd, now, ip)

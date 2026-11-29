@@ -174,7 +174,7 @@ fn link_layer(
 
 /// Builds the stack's IP layer on fixed-size arrays with zero heap allocation.
 fn ip_layer(mtu: usize, data_max: usize) -> Option<Ip<IpArena>> {
-    let limits = IpLimits::new(MESSAGE_MAX, data_max);
+    let limits = IpLimits::new(mtu.min(MESSAGE_MAX), data_max);
     let arenas = IpArenas {
         addresses4: [NO_CIDR4; IP_ADDRESSES],
         addresses6: [NO_CIDR6; IP_ADDRESSES],
