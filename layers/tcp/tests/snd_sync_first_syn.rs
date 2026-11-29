@@ -115,7 +115,11 @@ fn peer_syn_before_our_first_syn_leaves() {
         "after pull: len {} state {:?} iss {} max {} max_window {}",
         sent.0, row.state, row.send.iss, row.send.max, row.send.max_window
     );
-    assert_eq!(row.send.max, row.send.iss + 1, "the SYN,ACK is our first SYN");
+    assert_eq!(
+        row.send.max,
+        row.send.iss + 1,
+        "the SYN,ACK is our first SYN"
+    );
     assert_eq!(
         max_window, 4096,
         "MAX.SND.WND carries the peer SYN's window before our first SYN"
