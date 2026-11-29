@@ -331,7 +331,7 @@ theorem closing_due_kept_plus
     change dgCeBit dg = true at hc
     have hused : sackUsed cT0 decoded sg (dgCeBit dg) = true := by
       unfold sackUsed; simp [hc, hon]
-    rw [if_pos hused]; exact hc
+    simp only [hused, ↓reduceIte]; exact hc
   have hsync1 : TcpLayerTopCloseArriveTotal.SyncState cT0.state :=
     state1.elim (fun hcl => .inr (.inr (.inr (.inr (.inl hcl)))))
       (fun hla => .inr (.inr (.inr (.inr (.inr hla)))))

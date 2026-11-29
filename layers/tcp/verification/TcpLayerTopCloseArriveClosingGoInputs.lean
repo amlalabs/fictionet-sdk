@@ -697,10 +697,11 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   · rw [rece, hb, hceq, ← hfl]
     try rfl
   · intro _ hece hon hng _
+    have hece' : arv.segment.header.flags.ece = true := hece
     have hblk : TcpLayerTopDataGeneralGoSameAckFields.eceBlock c sg = true := by
       unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
-      simp [hece]
+      simp [hece']
     exact absurd ⟨hblk, hng⟩ hnc
 
 /-! ### Class E: SEG.ACK = SND.UNA, no SACK entry, no ECN-Echo cut -/
