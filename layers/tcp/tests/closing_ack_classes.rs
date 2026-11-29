@@ -107,6 +107,8 @@ fn warm_pair() -> (Host, Host, u64) {
         remote_port: 80,
     };
     a.connect(0, ends, 1).unwrap();
+    a.rows[0].set_timestamps(false);
+    b.rows[0].set_timestamps(false);
     settle(&mut a, &mut b, 1);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     let data = vec![1u8; 40000];
@@ -232,4 +234,22 @@ fn class_e3_third_duplicate_enters_fast_recovery_in_closing() {
         }
     }
     assert!(entered, "no fast retransmit in CLOSING");
+}
+
+/// `close_go_karn_covered`: with Timestamps off, an advancing ACK that does not
+/// cover the Karn marker's sequence number leaves the marker active.
+#[test]
+fn class_a_karn_marker_cleared_only_when_covered() {
+    let (mut a, _b, _segs, t) = closing_pair();
+    let una = a.rows[0].incarnation.send.una;
+    let karn = a.rows[0].incarnation.karn;
+    assert!(karn.active, "no Karn marker in flight");
+    let ack = una + 1;
+    assert!(ack < karn.seq, "the marker is the first segment");
+    let adv = ack_from_b(&a, ack);
+    let _ = a.take(&B_TO_A, &adv, Syns::Taken, t);
+    let r = &a.rows[0].incarnation;
+    assert_eq!(r.state, State::Closing);
+    assert_eq!(r.send.una, ack);
+    assert!(r.karn.active, "the marker was cleared by an ACK below it");
 }
