@@ -922,6 +922,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
       hrfin (Or.inl hnoKept) hfin hverd hbytes
+  rw [hest] at t_st
   have k_now : c'.now = c.now := t_now.trans a_now
   have k_una : c'.send.una = ack := by rw [t_send]; exact a_una'
   have k_iss : c'.send.iss = c.send.iss := by rw [t_send]; exact a_iss
