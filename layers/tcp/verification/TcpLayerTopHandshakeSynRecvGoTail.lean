@@ -50,7 +50,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralGo (tailOwes aogw_go_tail)
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
-open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
+open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
+open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopDataProcText (ArriveTextOpenPost arrive_text_nofin_open_bytes_spec)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
