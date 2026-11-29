@@ -219,10 +219,15 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   obtain ⟨-, -, -, ⟨hmono, hcap, hedge'⟩, keptOwed⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
     hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   have harm : c.ack_owed = true → c'.ack_owed = true := by
-    rcases hgeometry with hnoKept | ⟨kept, -⟩
+    rcases hgeometry with hnoKept | ⟨kept, -, -, -, -, -, -, hasText, -⟩ | third
     · exact (TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
-        hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes).2.2.1
-    · exact fun _ => keptOwed kept
+        hle hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes).2.2.1
+    · exact fun _ => keptOwed kept (by
+        have zero : (0#usize).val = 0 := rfl
+        show (0#usize).val < sg.text.val
+        omega)
+    · exact (TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
+        hle hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inr third) hfin hverd hbytes).2.2.1
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   dsimp only [Fld.holds]
   intro _ r hr
