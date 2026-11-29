@@ -1096,9 +1096,14 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
     rcases hverd with h0 | ⟨h0, hw0, -⟩
     · obtain ⟨hrq, hrcv6, hbuf6, hearly6, -⟩ :=
         TcpLayerTopDataGeneralGoTextOpen.text_open_accept (bufLaw laws) (runsLaw laws) (c := c5)
-          (x := x) (by rw [h5st]; exact h2) (by rw [h5recv]; exact hrfin)
-          (by rw [hxseg]; exact hseg)
-          hbytes (by rw [hxseg]; exact hdata) (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hfin)
+          (x := x) (sg := sg) (sl := sg) (by rw [h5st]; exact h2) (by rw [h5recv]; exact hrfin)
+          (by rw [hxseg]; exact hseg) rfl rfl
+          (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+            (by rw [← hseg.flags]; exact hsyn))
+          (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
+            (by rw [← hseg.flags]; exact hfin))
+          hbytes (by rw [hxseg]; exact hdata) (by rw [hxseg]; exact hsyn)
+          (Or.inl (by rw [hxseg]; exact hfin))
           (hacc.trans h0) hact (by rw [h5recv]; exact hnxt) (by rw [h5recv]; exact hrwnd) hq6
           (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph) hest1
           (by rw [h5buf]; exact recvRing) (by rw [h5early, h5recv]; exact hruns)
@@ -1952,7 +1957,8 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
   obtain ⟨-, -, -, -, hurg, hfloor1, hfloor2⟩ :=
     TcpLayerTopDataGeneralGo.go_text_urgent_open (bufLaw laws) (runsLaw laws) (c' := c') (x := x)
       hm hft hnss (by rw [hph]; intro h; cases h) hrfin h5recv hsig5 hrep5 h5buf h5open post
-      (by rw [hxseg]; exact hseg) hurgp hact hest1 hnxt (fun _ => hc')
+      (by rw [hxseg]; exact hseg) hurgp hact (phase_synchronized_of_established hest1) hnxt
+      (fun _ => hc')
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   have hproto : (procInc inc (Entry.received x m :: es)).proto =
       inc.proto ++ [.received x] ++ proj es :=

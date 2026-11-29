@@ -110,7 +110,7 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -119,7 +119,7 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -179,7 +179,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -188,7 +188,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -276,7 +276,7 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -285,7 +285,7 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -686,7 +686,8 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
       (x := openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .process
         (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
-      hm1 hft hnss (by rw [env.phase]; intro h0; cases h0) hrfin hseg hest1 rfl hrem
+      hm1 hft hnss (by rw [env.phase]; intro h0; cases h0) hrfin hseg
+      (phase_synchronized_of_established hest1) rfl hrem
     obtain ⟨-, -, hfits, hretx, hdispatch, hnetI⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process

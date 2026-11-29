@@ -54,15 +54,17 @@ theorem text_open_accept {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {c c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {c c6 : conn.Conn B E} {sg sl : arrive.Seg} {bytes : Slice U8}
     {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (hfin0 : c.recv.fin = false)
-    (hseg : SegRel sg x.seg)
+    (hseg : SegRel sl x.seg) (hslq : sl.seq = sg.seq) (hslt : sl.text = sg.text)
+    (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hfin0' : (sg.flags &&& arrive.FIN) = 0#u8)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       x.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hnosyn : x.seg.header.flags.syn = false) (hnofin : x.seg.header.flags.fin = false)
+    (hnosyn : x.seg.header.flags.syn = false)
+    (hnoOffer : FinNotOffered x c.recv.next.val c.recv.edge.val)
     (hverd : x.d.verdict = .accept) (hact : x.d.action = .process)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
@@ -89,10 +91,6 @@ theorem text_open_accept {B E : Type}
     RecvEarlyAt lwB lwE c6 a (p ++ [.received x]) ∧
     ArriveTextOpenPost lwB lwE c c6 sg bytes := by
   -- The Rust run.
-  have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (by rw [← hseg.flags]; exact hnosyn)
-  have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin)
   obtain ⟨c', hc', hpost, hnoKeptOut⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes hstate hfin0
     hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes hnoKept
   rw [hrun] at hc'
@@ -108,9 +106,9 @@ theorem text_open_accept {B E : Type}
   have hfin6 : c6.recv.fin = c.recv.fin := by rw [heq]
   have hirs6 : c6.recv.irs = c.recv.irs := by rw [heq]
   -- The segment's place and length in the log's terms.
-  have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
-  have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
-  have hdlen : x.seg.data.length ≤ 1073741824 := by have := hseg.text_le; omega
+  have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := by rw [← hslq]; exact hseg.seq_toNat
+  have hlen_eq : x.seg.data.length = sg.text.val := by rw [← hslt]; exact hseg.text.symm
+  have hdlen : x.seg.data.length ≤ 1073741824 := by rw [hlen_eq, ← hslt]; have := hseg.text_le; omega
   -- The receive state before.
   obtain ⟨rs, hrs, hrn, hrfd, hrfin, hpf, hsa1, hsa2, hqu⟩ := hrcv
   have hrfd' : rs.finDone = false := by rw [hrfd, hfin0]
@@ -149,13 +147,13 @@ theorem text_open_accept {B E : Type}
     rw [hpos_eq, hlen_eq]; exact hb1sub
   -- The log after the arrival.
   obtain ⟨hrq, hrs', hpf', hrcvd'⟩ := receiveArrival_open_nofin a p x rs b0 b1
-    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn (Or.inl hnofin) hpeer hest hrs hrn
+    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn hnoOffer hpeer hest hrs hrn
     hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hn_ge hn_le hcov' hstop'
     hb1_win hb1sub' hq
   have hoct := recvOctets_and_acceptedBytes_snoc_process_nofin a p x rs b0 b1 c.recv.irs.val
     c.recv.next.val c6.recv.next.val c.recv.edge.val
     (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
-    hverd hact hnosyn hnofin hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
+    hverd hact hnosyn hnoOffer hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
     hspan hdlen hsa1 hn_ge hn_le hcov' hstop' hb1_win hb1sub' hq hnxt_rcvd'
     (fun q hin => by
       obtain ⟨r, hr, h1, h2⟩ := hin
@@ -328,7 +326,7 @@ theorem receive_from_completed_retained_fin {B E : Type}
   obtain ⟨accepted, peerBefore, peerNew⟩ := recvOctets_and_acceptedBytes_snoc_process_backed_fin a p x rs
     board c.recv.irs.val c.recv.next.val c.recv_cold.early_fin.val c.recv.edge.val
     (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
-    verdict action noSyn noFin peer before oldNext pending marker modelNext boardBounds queued
+    verdict action noSyn peer before oldNext pending marker modelNext boardBounds queued
     rxNext receiveWindow liftable ahead inside.le span lengthBound acks covers' oldCursor'
     (fun q ⟨run, member, lo, hi⟩ => hearly run member q lo hi)
   have finalLen : c6.recv_buffer.len.val =
@@ -565,7 +563,7 @@ theorem receive_from_pending_fin_prefix {B E : Type}
     recvOctets_and_acceptedBytes_snoc_process_before_pending_fin a p x rs board remaining
       c.recv.irs.val c.recv.next.val final.recv.next.val c.recv_cold.early_fin.val c.recv.edge.val
       (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
-      verdict action noSyn noFin peer prior priorNext priorPending priorMarker (by
+      verdict action noSyn peer prior priorNext priorPending priorMarker (by
         rw [outputQueue] at after
         exact after)
       oldBounds queueForm rxNext receiveWindow liftable progress short finishInside.le span textBound
@@ -1593,7 +1591,8 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     simp only [rxUrgentOffset, rxUrgent, clear, Bool.false_eq_true, ↓reduceIte]
   have urgentOffset : rcvUpOffset inc.agreed (inc.proto ++ [.received x]) =
       rcvUpOffset inc.agreed inc.proto := by
-    rw [rcvUpOffset_snoc_process_open inc.agreed inc.proto x rfl establishedAfter noPeerFin, noOffset]
+    rw [rcvUpOffset_snoc_process_open inc.agreed inc.proto x rfl
+      (phase_synchronized_of_established establishedAfter) noPeerFin, noOffset]
   have urgentSync : RxUrgentAt final inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length := by
     unfold RxUrgentAt

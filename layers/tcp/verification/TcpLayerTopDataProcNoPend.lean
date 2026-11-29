@@ -207,7 +207,7 @@ theorem noPendingEndpointObligations_snoc_process_react
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (hurg_new :
       let p := proj tr
-      established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+      phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
       ∀ uOff, rxUrgentOffset a p x = some uOff → (receivedStream tr).length < uOff →
       (match rcvUpOffset a p with
        | none => true

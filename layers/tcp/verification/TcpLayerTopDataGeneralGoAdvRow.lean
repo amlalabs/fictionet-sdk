@@ -1097,7 +1097,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest hrfin
         stage textFacts.2.2.2.2.2 (by subst hx; exact hseg) (by subst hx; exact hurgp) hact_x
-        t_est' (by subst hx; rfl) tail
+        (phase_synchronized_of_established t_est') (by subst hx; rfl) tail
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
       rcvUpOffset inc.agreed (inc.proto ++ [.received x]) := by
