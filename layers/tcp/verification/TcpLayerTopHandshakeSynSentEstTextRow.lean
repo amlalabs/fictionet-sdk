@@ -410,7 +410,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
         revert hp hne
         cases p <;> decide)) hnextLe (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
-  · intro _ active
+  · intro _ _ active
     have oldEpoch : c.cc.cubic.epoch_active = true := by
       have kept := hrow .cubic (by decide)
       change _ = c.cc.cubic at kept
@@ -825,7 +825,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
         revert hp hne
         cases p <;> decide)) hnextLe (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
-  · intro _ active
+  · intro _ _ active
     have oldEpoch : c.cc.cubic.epoch_active = true := by
       have kept := hrow .cubic (by decide)
       change _ = c.cc.cubic at kept
@@ -1216,7 +1216,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
         revert hp hne
         cases p <;> decide)) hnextLe hmidSt (hnine _ (by simp [synAckNine]))
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · intro _ active
+  · intro _ _ active
     have oldEpoch : c.cc.cubic.epoch_active = true := by
       have kept := hrow .cubic (by decide)
       change _ = c.cc.cubic at kept
@@ -1561,7 +1561,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
         revert hp hne
         cases p <;> decide)) hnextLe (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
-  · intro _ active
+  · intro _ _ active
     have oldEpoch : c.cc.cubic.epoch_active = true := by
       have kept := hrow .cubic (by decide)
       change _ = c.cc.cubic at kept
