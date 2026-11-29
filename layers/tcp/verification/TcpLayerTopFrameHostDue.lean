@@ -138,6 +138,7 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max →
     row'.send_buffer.len = 0#usize →
+    row'.ecn.timer_hold = false →
     RowReadyOrDeferred row'
   unsent_progress : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
