@@ -7127,7 +7127,8 @@ theorem agreed_sack_after_emit {Bf Rn : Type}
     rcases hcore.state_step with e | ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
     · rw [← e]; exact ⟨hft1, hss1, htw1⟩
     all_goals
-      rw [e]; exact ⟨trivial, fun h => by cases h, fun h => by cases h⟩
+      rw [e]
+      refine And.intro (by trivial) (And.intro ?_ ?_) <;> intro h <;> cases h
   obtain ⟨hiff, himp⟩ := hrm0.agreed_sack_sync hold.1 hold.2.1 hold.2.2
   have hag : row'.agreed.sack = row.agreed.sack := by
     show row'.incarnation.agreed.sack = row.incarnation.agreed.sack
