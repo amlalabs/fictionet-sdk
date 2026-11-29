@@ -764,6 +764,7 @@ fn open_tail_kept_fin() {
                             && !r.recv.fin,
                         "{l}: the FIN is held (KeptFin), not taken"
                     );
+                    let owed0 = r.ack_owed;
                     let flight = r.send.max - r.send.una;
                     let mss = r.congestion.mss;
                     let ack = if all {
@@ -835,6 +836,7 @@ fn open_tail_kept_fin() {
                     );
                     assert_eq!(after.sacked_len, twin.sacked_len, "{l}: sacked");
                     assert_eq!(sacked(&a), sacked(&ta), "{l}: sacked");
+                    assert!(!owed0 || r.ack_owed, "{l}: an owed ACK stays owed");
                 }
             }
         }
