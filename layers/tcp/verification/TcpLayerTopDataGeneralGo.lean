@@ -2505,7 +2505,8 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       reports_none := fun _ => hrep
       reports_some := fun n hn => by cases hn
       advice := hadv
-      ok := hok }
+      ok := hok
+      burst := burst_of_procInc inc x m (es := []) (fun _ he => nomatch he) }
   have hp : inc'.proto = inc.proto ++ [.received x] := by
     rw [show inc' = procInc inc (Entry.received x m :: []) from rfl,
       TcpLayerTopDataGeneralGoTextRecv.procInc_proto]
@@ -2830,7 +2831,8 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       reports_none := fun hn => (hnone hn).2
       reports_some := hsome
       advice := adv
-      ok := hok }
+      ok := hok
+      burst := burst_of_procInc inc x m (burstEntry_optUrgent optUrg x.t) }
   · intro e he
     cases hopt : optUrg with
     | none => simp [rest, hopt] at he
