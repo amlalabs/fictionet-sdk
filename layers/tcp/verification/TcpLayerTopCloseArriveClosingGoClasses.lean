@@ -1051,7 +1051,7 @@ theorem nonadv_recovery_kept (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       H.env.cold (Nat.le_trans H.env.iss_lo H.env.iss_le_una) (Nat.le_of_lt H.env.max_lim) hopen
       H.go H.lift hle
   obtain ⟨-, f0rec, f0recov, f0dup, -, -, -⟩ := hframe0
-  rcases hentry0 with ⟨same, -⟩ | ⟨r3, -, -, entered⟩
+  rcases hentry0 with ⟨same, -⟩ | ⟨r3, -, -, entered, -⟩
   · rw [same]
     by_cases hA : ack = c.send.una ∧ sg.text = 0#usize ∧
         ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
@@ -2077,12 +2077,14 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   show Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) _ NM c'
     (procInc inc (Entry.received X m :: ([] ++ lossSuffix c c2 c.now.val (ecnOn c))))
   rw [hls]
+  have hlog := TcpLayerTopDataGeneralGoSameAckCong.third_dup_log_facts H.match0 hft hestL hnew hisdup
+    ⟨g1, g2, g3⟩ (m := m)
   refine TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_third (ur := [])
-    H.env H.match0 hft hestL hiu rfl H.ackf hnew hisdup hfrl ⟨g1, g2, g3⟩
+    H.env H.match0 hft hestL hiu rfl H.ackf hnew hfrl g1 hlog.1
     (by rw [vsend, una2]) (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
     (by rw [vcong, hc2r, hmssB]; exact hframeB.1) (by rw [vcong, hc2r]; exact hrecovery)
     (by rw [vcong, hc2r, hrecover, bm])
-    (by rw [hc'cong]; exact d1) (by rw [hc'cong, d2]; exact hround2)
+    (by rw [hc'cong, ← hlog.2]; exact d1) (by rw [hc'cong, d2]; exact hround2)
     (by rw [vcold, hc2rc, hlf, bm, bu])
     (by rw [hc'cold]; exact d3)
     (by rw [hc'cold, d5]; exact hcold2.1) (by rw [hc'cold, d6]; exact hcold2.2.1)

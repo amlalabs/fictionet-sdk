@@ -292,7 +292,7 @@ theorem rcvUpOffset_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
   obtain ⟨h1, h2⟩ := noProc_mem_withPrefix h hm
   cases e with
   | received _r =>
-    simp only [established_noProc a a' h2, peerFinSeq_noProc a a' h1, rxUrgentOffset_noProc a a' h1]
+    simp only [phase_noProc a a' h2, peerFinSeq_noProc a a' h1, rxUrgentOffset_noProc a a' h1]
   | _ => rfl
 
 theorem receivePositions_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) (r : Rx) :

@@ -3290,7 +3290,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest hrfin
         stage textFacts.2.2.2.2.2 (by rw [hx]; exact hseg) (by rw [hx]; exact hurgp) hact
-        (by rw [hx]; exact t_est) (by rw [hx]; rfl) tail
+        (by rw [hx]; exact phase_synchronized_of_established t_est) (by rw [hx]; rfl) tail
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
       rcvUpOffset inc.agreed (inc.proto ++ [.received x]) := by
