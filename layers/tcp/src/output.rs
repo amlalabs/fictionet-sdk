@@ -1607,16 +1607,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.idle_due(now) {
             return;
         }
-        if reached(self.incarnation.timers.held, now) {
-            let due = self.held_due();
-            if self.early.len == 0 {
-                self.incarnation.timers.held = FAR;
-            } else if reached(due, now) {
-                self.drop_held();
-            } else {
-                self.incarnation.timers.held = due;
-            }
-        }
         if reached(self.incarnation.timers.retransmit, now) {
             if (self.incarnation.send.max == self.incarnation.send.una)
                 & self.incarnation.ecn.timer_hold

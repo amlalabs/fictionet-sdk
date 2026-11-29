@@ -293,10 +293,7 @@ pub struct Timers {
     /// The next keep-alive is due (section 3.8.4) or the user timeout
     /// expires (section 3.9.1.1), whichever is first (`alive.rs`).
     pub idle: u64,
-    /// The out-of-order text held is dropped: 6 RTOs after the last
-    /// segment heard while it is held (lwIP `TCP_OOSEQ_TIMEOUT`).
-    pub held: u64,
-    /// The earliest of the six.
+    /// The earliest of the five.
     pub wake: u64,
 }
 
@@ -308,7 +305,6 @@ impl Timers {
         time_wait: FAR,
         ack: FAR,
         idle: FAR,
-        held: FAR,
         wake: FAR,
     };
 
@@ -316,7 +312,7 @@ impl Timers {
     pub const fn settle(&mut self) {
         let first = min64(self.retransmit, self.persist);
         let second = min64(self.time_wait, self.ack);
-        self.wake = min64(min64(first, second), min64(self.idle, self.held));
+        self.wake = min64(min64(first, second), self.idle);
     }
 }
 
@@ -602,9 +598,6 @@ pub struct RecvCold {
     /// that occupies no sequence space; `FAR` when none
     /// ([`INVALID_RATELIMIT_MS`]).
     pub invalid_ack_at: u64,
-    /// Host time (ms) of the last segment heard while out-of-order text is
-    /// held, from which its timer runs (lwIP `pcb->tmr`).
-    pub held_heard: u64,
 }
 
 impl RecvCold {
@@ -618,7 +611,6 @@ impl RecvCold {
         sack_recent_len: 0,
         early_fin: FAR,
         invalid_ack_at: FAR,
-        held_heard: 0,
     };
 }
 
@@ -1099,11 +1091,6 @@ pub const INVALID_RATELIMIT_MS: u64 = 500;
 /// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
 /// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
 pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
-
-/// The RTOs with no segment heard after which the out-of-order text held
-/// is dropped: lwIP's `TCP_OOSEQ_TIMEOUT` (`opt.h`, 6), checked in
-/// `tcp_slowtmr` against `pcb->tmr`, the time of the last segment.
-pub const EARLY_TIMEOUT_RTOS: u64 = 6;
 /// Linux's `TCP_FIN_TIMEOUT_MAX`, in milliseconds: the longest FIN-WAIT-2
 /// timeout a setting can ask for (`include/net/tcp.h`, 120 s).
 pub const TCP_FIN_TIMEOUT_MAX_MS: u64 = 120_000;

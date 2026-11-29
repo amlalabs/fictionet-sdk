@@ -316,22 +316,12 @@ fn the_senders_retransmissions_fill_what_the_cap_refused() {
     assert!(got == data, "the stream is whole and in order");
 }
 
-/// B sends one octet at `now`; answers the SACK blocks it carries.
-fn sack_on_next_segment(b: &mut Host, now: u64) -> Vec<(u32, u32)> {
-    b.rows[0].send(b"x").unwrap();
-    let mut out = vec![0u8; 70000];
-    let (n, _) = b.pull(&mut out, now).expect("B sends its octet");
-    let blocks = sack_blocks(&out[..n]);
-    while b.pull(&mut out, now).is_some() {}
-    blocks
-}
 
-/// Held runs are dropped once no segment is heard for 6 RTOs (lwIP's
-/// TCP_OOSEQ_TIMEOUT, `tcp_slowtmr`: "dropping OOSEQ queued data" when
-/// `tcp_ticks - pcb->tmr >= pcb->rto * TCP_OOSEQ_TIMEOUT`, `tmr` the time
-/// of the last segment), with a FIN kept after them.
+/// Held runs stay held however long nothing is heard: no timer drops the
+/// out-of-order store (Linux never times out its ofo queue; it prunes
+/// only under memory pressure), and the run cap bounds it.
 #[test]
-fn held_runs_are_dropped_after_six_rtos_with_nothing_heard() {
+fn held_runs_stay_held_with_nothing_heard() {
     let (_a, mut b) = pair(EARLY_RUNS, 1_000);
     let next = b.rows[0].incarnation.recv.next;
     let n = wire(next);
@@ -339,74 +329,9 @@ fn held_runs_are_dropped_after_six_rtos_with_nothing_heard() {
     let rto = b.rows[0].rto_ms();
     deliver(&mut b, &text(n, ack, 100, 100, F_ACK), 2_000);
     deliver(&mut b, &text(n, ack, 300, 100, F_ACK | F_FIN), 2_000);
-    assert_eq!(held(&b, next), vec![(100, 200), (300, 400)]);
-    assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, next + 400);
-    b.tick(2_000 + 6 * rto - 1);
+    b.tick(2_000 + 60 * rto);
     assert_eq!(held(&b, next), vec![(100, 200), (300, 400)], "still held");
-    b.tick(2_000 + 6 * rto);
-    assert_eq!(held(&b, next), vec![], "dropped after 6 RTOs");
-    assert_eq!(
-        b.rows[0].incarnation.recv_cold.early_fin,
-        fictionet_layer_tcp::FAR,
-        "the kept FIN goes with its text"
-    );
-    assert_eq!(b.rows[0].incarnation.recv.next, next);
-    assert_eq!(b.rows[0].incarnation.state, State::Established);
-}
-
-/// Every segment heard while runs are held starts the 6 RTOs again, as
-/// lwIP's `pcb->tmr` is set on each segment taken.
-#[test]
-fn a_segment_heard_starts_the_held_wait_again() {
-    let (_a, mut b) = pair(EARLY_RUNS, 1_000);
-    let next = b.rows[0].incarnation.recv.next;
-    let n = wire(next);
-    let ack = wire(b.rows[0].incarnation.send.next);
-    let rto = b.rows[0].rto_ms();
-    deliver(&mut b, &text(n, ack, 100, 100, F_ACK), 2_000);
-    let later = 2_000 + 5 * rto;
-    b.tick(later);
-    deliver(&mut b, &text(n, ack, 300, 100, F_ACK), later);
-    b.tick(2_000 + 6 * rto);
-    assert_eq!(held(&b, next), vec![(100, 200), (300, 400)]);
-    b.tick(later + 6 * rto - 1);
-    assert_eq!(held(&b, next), vec![(100, 200), (300, 400)]);
-    b.tick(later + 6 * rto);
-    assert_eq!(held(&b, next), vec![]);
-}
-
-/// Once the held runs are dropped, B's segments carry no SACK blocks for
-/// them; the text sent again is held and reported anew, and the stream
-/// arrives whole.
-#[test]
-fn sack_blocks_stop_once_held_runs_are_dropped() {
-    let (_a, mut b) = pair(EARLY_RUNS, 1_000);
-    let next = b.rows[0].incarnation.recv.next;
-    let n = wire(next);
-    let ack = wire(b.rows[0].incarnation.send.next);
-    let rto = b.rows[0].rto_ms();
-    deliver(&mut b, &text(n, ack, 100, 100, F_ACK), 2_000);
-    deliver(&mut b, &text(n, ack, 300, 100, F_ACK), 2_000);
-    let before = sack_on_next_segment(&mut b, 2_001);
-    assert!(before.contains(&(n.wrapping_add(300), n.wrapping_add(400))));
-    assert!(before.contains(&(n.wrapping_add(100), n.wrapping_add(200))));
-    b.tick(2_001 + 6 * rto);
-    assert_eq!(b.rows[0].early.len, 0);
-    let after = sack_on_next_segment(&mut b, 2_002 + 6 * rto);
-    assert_eq!(after, vec![], "no SACK block for the dropped runs");
-    let now = 2_003 + 6 * rto;
-    let acks = deliver(&mut b, &text(n, ack, 300, 100, F_ACK), now);
-    assert_eq!(
-        acks.last().unwrap(),
-        &vec![(n.wrapping_add(300), n.wrapping_add(400))],
-        "only the run held again is reported"
-    );
-    deliver(&mut b, &text(n, ack, 0, 300, F_ACK), now);
-    assert_eq!(b.rows[0].receive_queue(), 400);
-    let (x, y) = b.rows[0].readable();
-    let got: Vec<u8> = x.iter().chain(y).copied().collect();
-    let want: Vec<u8> = (0..400).map(octet).collect();
-    assert_eq!(got, want);
+    assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, next + 400);
 }
 
 /// Nanoseconds per one-octet segment past every held run, at a receiver
