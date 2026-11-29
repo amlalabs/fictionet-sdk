@@ -107,24 +107,6 @@ private theorem rowSackCong_of_una_eq_max {Bf Rn : Type}
     exact TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns
   exact RowSackCong.of_empty (by rw [hlen, hlen0]) hist
 
-/-- Appending non-`.sent` protocol events preserves `effProbeAny`. -/
-private theorem effProbeAny_append_no_sent (a : Agreed) (p es : List Event)
-    (hno : ∀ e ∈ es, match e with | .sent _ => False | _ => True) :
-    effProbeAny a (p ++ es) = effProbeAny a p := by
-  induction es using List.reverseRecOn with
-  | nil => simp
-  | append_singleton rest e ih =>
-    have hrest : ∀ x ∈ rest, match x with | .sent _ => False | _ => True :=
-      fun x hx => hno x (List.mem_append_left _ hx)
-    have he : ∀ x, e ≠ .sent x := fun x hx => by
-      subst hx; exact hno (.sent x) (List.mem_append_right _ (List.mem_singleton_self _))
-    rw [← List.append_assoc, ← ih hrest]
-    unfold effProbeAny
-    rw [TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-    cases e with
-    | sent x => exact absurd rfl (he x)
-    | _ => simp
-
 /-- Appending `.timerExpired t` preserves `(rtoAfter p a tr).estimate`. -/
 private theorem rtoAfter_estimate_snoc_timer (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Msg)) (t : Nat) :
