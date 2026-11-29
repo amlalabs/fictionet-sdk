@@ -2109,15 +2109,13 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sacks sackLen ce = ok (.None, final) := by
     rw [← quiet]
     exact selected
-  have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
-    (segment.flags ▸ noUrg)
   obtain ⟨retransmit, _, _, wake, finalSend, tailNow, _, rtt, _, retrans, outstandingSince, reopen,
     tailIdle, tailKeepAlive, tailTimeout, tailAgreed, sendCold, ackView, karnTail, ackState, rowSettings, idleOff, idleOn,
     tailHasAckWindow, tailLastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
-      (Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
+      (Or.inr (Or.inl ⟨kept, position, textPosition, liftedStart, textStart, inOrder,
         newText, gap⟩))
       noFin verdict fit
   -- a partial ACK keeps the retransmission timer armed (RFC 6298 5.3)
@@ -2126,7 +2124,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
-      (Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
+      (Or.inr (Or.inl ⟨kept, position, textPosition, liftedStart, textStart, inOrder,
         newText, gap⟩))
       noFin verdict fit liftAck advancing remaining
   obtain ⟨sender, sendIss, sendFin⟩ := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
