@@ -354,7 +354,7 @@ theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
       ok (.Row i, { s with clock := now1, rows := rows_final, reports_owed := true }) := by
     rw [htake]
     simp only [s0, hadvice]
-  obtain ⟨es, hrel', hat, htime⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
+  obtain ⟨es, hrel', hat, htime, -⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
     config key now b hrel
     hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
     hrem_a hloc_a hloc_port hrem_port hnet_pair hcount hrow hother
