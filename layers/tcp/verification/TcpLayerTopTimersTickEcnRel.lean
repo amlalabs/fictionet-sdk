@@ -115,11 +115,11 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { rowI with
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn rowI }
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
   have hr2eq : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn rowI } := ok_inj (hr2.symm.trans hm)
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI } := ok_inj (hr2.symm.trans hm)
   -- the fields of the released row
   have k1 : r2.state = row.state := by rw [hr2eq]; exact f1
   have k2 : r2.generation = row.generation := by rw [hr2eq]; exact f2
@@ -290,7 +290,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           r2 = { rowI with
             incarnation.cold_mask := mask',
             incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-            incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn rowI } →
+            incarnation.ecn := TcpLayerTier1.releasedEcn rowI } →
           ∀ w : U64, RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [e0]) nm
             { r2 with incarnation.timers := { r2.timers with wake := w } } inc' := by
         intro mask' heq w

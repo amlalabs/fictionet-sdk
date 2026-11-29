@@ -47,6 +47,10 @@ def eceDataEnd (send : conn.Sending) : U64 :=
   | .Sent _ => core.num.U64.saturating_sub send.max 1#u64
   | _ => send.max
 
+/-- The retransmission deadline ends ECN pacing and records the current data end. -/
+def releasedEcn {B E : Type} (row : conn.Conn B E) : conn.EcnState :=
+  { row.ecn with timer_hold := false, reduced_until := eceDataEnd row.send }
+
 theorem eceDataEnd_read (send : conn.Sending) :
     conn.Sending.data_end send = ok (eceDataEnd send) := by
   unfold conn.Sending.data_end eceDataEnd

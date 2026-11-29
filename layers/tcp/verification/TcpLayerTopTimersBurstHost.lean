@@ -1394,7 +1394,7 @@ private theorem tick_preserves_ft_wf {B E : Type}
                   (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
                     { self1 with
                       incarnation.timers.retransmit := deadline
-                      incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn self1 } = ok ready) :
+                      incarnation.ecn := TcpLayerTier1.releasedEcn self1 } = ok ready) :
                   BurstRowWf lwE now ready ∧ HasFourTuple ready.state ∧
                     rowMssBudget ready = rowMssBudget self1 := by
                 obtain ⟨hm_eq, hcm2⟩ := refresh_cold_mask_coldTx iR iM eR eM _ ready refresh
