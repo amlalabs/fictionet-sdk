@@ -221,7 +221,7 @@ theorem kept_join_step
   obtain ⟨hm, hpass⟩ :=
     TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    TcpLayerTopDataGeneralOpenBranch.aogw_go_tail _ _ _ _ c sg bytes sack sack_len ce _ c' c2
+    TcpLayerTopDataGeneralGo.aogw_go_tail _ _ _ _ c sg bytes sack sack_len ce _ c' c2
       hrun hr' hm hpass hsyn' hack' hgo
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
