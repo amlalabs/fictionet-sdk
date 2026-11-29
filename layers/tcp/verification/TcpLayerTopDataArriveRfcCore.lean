@@ -1272,7 +1272,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inr hne)]
         exact hm.snd_sync hft (hsend ▸ hiss)
       unsent_syn_no_syns := fun _ hmax => by
-        rw [hproto_eq, ourSyns_snoc_received, hsend, TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inr hne)]
+        rw [hproto_eq, ourSyns_snoc_received, hsend, hrecv,
+          TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inr hne)]
         exact hm.unsent_syn_no_syns hft (hsend ▸ hmax)
       rcv_sync := fun _ hne_ss => by
         have hne_ss0 : row.state ≠ .SynSent := hstate ▸ hne_ss

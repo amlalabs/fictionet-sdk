@@ -1231,7 +1231,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     (huna_le : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
     (hmax_span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (hseq_ge : row.incarnation.send.una.val ≤ pl.seq.val ∨
-      pl.seq.val + 1 = row.incarnation.send.next.val)
+      pl.seq.val + 1 = row.incarnation.send.una.val)
     (hseq_le : pl.seq.val ≤ row.incarnation.send.max.val)
     (hmax_bound : row.incarnation.send.max.val < end1.val →
       end1.val - row.incarnation.send.una.val ≤ 1073741826)

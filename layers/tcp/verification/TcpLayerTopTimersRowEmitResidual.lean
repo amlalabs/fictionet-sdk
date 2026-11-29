@@ -8040,10 +8040,14 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       omega
     rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn_f,
       TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]
-    obtain ⟨hns0, hmw0⟩ := hrm0.unsent_syn_no_syns hft hmeq0
-    refine ⟨by simpa using hns0, ?_⟩
-    show row'.incarnation.send.max_window.val = _
-    rw [hcore.send_max_window_eq]; exact hmw0
+    obtain ⟨hns0, hmw0, hwu0⟩ := hrm0.unsent_syn_no_syns hft hmeq0
+    refine ⟨by simpa using hns0, ?_, ?_⟩
+    · show row'.incarnation.send.max_window.val = _
+      rw [hcore.send_max_window_eq]; exact hmw0
+    · show WndUnsetSync row'.incarnation.send.wl1 row'.incarnation.recv.irs
+        row'.incarnation.send.wl2 row'.incarnation.send.iss _ none
+      rw [hcore.send_wl1_eq, hcore.recv_irs_eq, hcore.send_wl2_eq, hcore.send_iss_eq]
+      exact hwu0
   case rcv_sync =>
     exact rcv_sync_after_emit hrm0 hcore hpost hloc hno_rst hack_iff hack_val hwin_le hedge_lt' hearly_fin
   case rx_ack_window_sync =>
