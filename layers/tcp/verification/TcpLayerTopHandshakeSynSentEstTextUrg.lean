@@ -366,11 +366,11 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
       rcases he with (he | he) | he
       · cases rtt with
         | none => simp at he
-        | some r => exact Or.inr (Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩)
-      · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩)))
+        | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
+      · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
       · cases urg with
         | none => simp at he
-        | some n => exact Or.inr (Or.inr (Or.inl ⟨x.t, n, List.mem_singleton.mp he⟩))
+        | some n => exact Or.inr (Or.inl ⟨x.t, n, List.mem_singleton.mp he⟩)
 
 /-! ## URG, and no FIN or a FIN at or past the window -/
 
