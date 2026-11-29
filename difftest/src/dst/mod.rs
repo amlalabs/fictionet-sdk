@@ -26,6 +26,7 @@
 //! the clause checker (`CLAUSE_TRACE_DIR`), named
 //! `difftest.dst.<pairing>.seed<S>.<side>`.
 
+pub mod edge;
 pub mod frames;
 pub mod judge;
 pub mod plan;

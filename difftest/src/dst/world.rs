@@ -12,9 +12,11 @@ use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, fill, mismatch};
 
+use super::edge::{Edge, EdgeLog};
 use super::frames::{self, Piece, Seg};
 use super::plan::{
-    Act, Chaos, Conn, Event as NetEvent, Forge, Icmp, Net, Open, Rng, Scenario, Strip, Udp, When,
+    Act, Chaos, Conn, Event as NetEvent, Forge, Icmp, Net, Open, Rng, Scenario, Strip, TimeWaitSyn,
+    Udp, When, flood_port,
 };
 use crate::app::{App, Mode, Report, Role, Spec};
 use crate::link::Direction;
@@ -217,6 +219,8 @@ pub struct Outcome {
     pub outages: Vec<(i64, i64)>,
     /// Whether the peer runs in real time (Linux).
     pub real_time: bool,
+    /// Per connection: what the round 11 middlebox did.
+    pub edge: Vec<EdgeLog>,
 }
 
 /// Frames one connection may send (both ends together) in one run.
@@ -677,7 +681,9 @@ const fn index(d: Direction) -> usize {
     }
 }
 
-const fn other(d: Direction) -> Direction {
+/// The other direction.
+#[must_use]
+pub const fn other(d: Direction) -> Direction {
     match d {
         Direction::Out => Direction::In,
         Direction::In => Direction::Out,
@@ -1327,6 +1333,12 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         .map(|c| !matches!(c.open, Open::SubjectListens | Open::Simultaneous))
         .collect();
     let mut events_done = vec![false; scenario.events.len()];
+    let mut edge = Edge::new(scenario);
+    // Round 11: the SYN to a side in TIME-WAIT (when due, whether sent),
+    // and the SYNs to a listener (how many sent).
+    let mut tw_due: Vec<Option<i64>> = vec![None; scenario.conns.len()];
+    let mut tw_sent = vec![false; scenario.conns.len()];
+    let mut flood_sent = vec![0usize; scenario.conns.len()];
     // Frames sent per connection: (stack under test, peer).
     let mut frame_counts = vec![(0_u64, 0_u64); scenario.conns.len()];
     let mut flooded: Option<usize> = None;
@@ -1392,6 +1404,37 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
                 .push((now, format!("udp item {i}: {}", summary(&f))));
             link.enqueue(d, now, f);
         }
+        // Round 11: SYNs to a side in TIME-WAIT, and to a listener.
+        for (i, c) in scenario.conns.iter().enumerate() {
+            if let Some(tw) = c.extra.time_wait_syn
+                && !tw_sent[i]
+            {
+                if tw_due[i].is_none() {
+                    tw_due[i] = time_wait_entered(&apps.sides[i], tw).map(|t| t + tw.after_us);
+                }
+                if tw_due[i].is_some_and(|t| now >= t) {
+                    tw_sent[i] = true;
+                    let state = apps.sides[i]
+                        .socket
+                        .map_or(TcpState::Closed, |k| subject.tcp_state(k));
+                    time_wait_syn(scenario, i, tw, now, state, &mut link, &mut out, &mut edge);
+                }
+            }
+            if let Some(f) = c.extra.syn_flood {
+                while flood_sent[i] < usize::from(f.count) && now >= flood_at(c, f, flood_sent[i]) {
+                    flood_syn(
+                        scenario,
+                        i,
+                        flood_sent[i],
+                        now,
+                        &mut link,
+                        &mut out,
+                        &mut edge,
+                    );
+                    flood_sent[i] += 1;
+                }
+            }
+        }
         // Peers' active opens.
         for (i, c) in scenario.conns.iter().enumerate() {
             if !peer_started[i] && now >= c.peer_at {
@@ -1402,23 +1445,26 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             }
         }
         // The peer.
-        for (frame, shown) in link.due(Direction::Out, now) {
+        for (mut frame, shown) in link.due(Direction::Out, now) {
             log_delivered(&mut out, now, Direction::Out, &frame, shown);
+            edge.inbound(Direction::Out, &mut frame);
             peer.deliver(&frame);
         }
         let mut sent = Vec::new();
         peer.advance(now, &mut sent);
-        for frame in sent {
+        for mut frame in sent {
+            let dropped = edge.outbound(Direction::In, now, &mut frame);
             if let Some(i) = count_frame(&mut frame_counts, scenario, Direction::In, &frame) {
                 flooded.get_or_insert(i);
             }
             log(&mut out, now, Direction::In, true, &frame);
-            let lost = link.send(Direction::In, now, frame);
+            let lost = dropped || link.send(Direction::In, now, frame);
             mark(&mut out, lost);
         }
         // The stack under test.
-        for (frame, shown) in link.due(Direction::In, now) {
+        for (mut frame, shown) in link.due(Direction::In, now) {
             log_delivered(&mut out, now, Direction::In, &frame, shown);
+            edge.inbound(Direction::In, &mut frame);
             subject.receive(frame);
         }
         let mut sent = Vec::new();
@@ -1431,12 +1477,13 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         }
         subject.poll(now, &mut sent);
         let quiet = sent.is_empty();
-        for frame in sent {
+        for mut frame in sent {
+            let dropped = edge.outbound(Direction::Out, now, &mut frame);
             if let Some(i) = count_frame(&mut frame_counts, scenario, Direction::Out, &frame) {
                 flooded.get_or_insert(i);
             }
             log(&mut out, now, Direction::Out, true, &frame);
-            let lost = link.send(Direction::Out, now, frame);
+            let lost = dropped || link.send(Direction::Out, now, frame);
             mark(&mut out, lost);
         }
         for (d, frame) in std::mem::take(&mut link.owed) {
@@ -1466,6 +1513,11 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             let sync = apps.sides[i].synchronized() || apps.sides[i].entered(TcpState::SynReceived);
             out.peer_ended[i] = peer.ended(i, sync);
             all &= out.peer_ended[i];
+            all &= tw_sent[i] || tw_due[i].is_none();
+            all &= scenario.conns[i]
+                .extra
+                .syn_flood
+                .is_none_or(|f| flood_sent[i] == usize::from(f.count));
         }
         if all && ended_at.is_none() {
             ended_at = Some(now);
@@ -1516,6 +1568,21 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
                 .filter(|(_, s)| !**s)
                 .map(|(c, _)| c.peer_at)
                 .min(),
+            tw_due
+                .iter()
+                .zip(&tw_sent)
+                .filter(|(_, s)| !**s)
+                .filter_map(|(t, _)| *t)
+                .min(),
+            scenario
+                .conns
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| {
+                    let f = c.extra.syn_flood?;
+                    (flood_sent[i] < usize::from(f.count)).then(|| flood_at(c, f, flood_sent[i]))
+                })
+                .min(),
         ]
         .into_iter()
         .flatten()
@@ -1554,6 +1621,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         }
     }
     out.subject = apps.sides;
+    out.edge = edge.logs();
     out.elapsed = now;
     out.outages = link.outages.iter().map(|(s, e, _)| (*s, *e)).collect();
     out.port_unreachables(scenario);
@@ -1778,6 +1846,7 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
                     seg.ack = snd_max.wrapping_add(100_000);
                     seg.flags = flag::ACK;
                 }
+                Forge::TimeWaitSyn(_) | Forge::FloodSyn(_) => return,
                 Forge::Replay(back) => {
                     let n = sender.frames.len();
                     let k = (back as usize).min(n);
@@ -1811,6 +1880,164 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
             link.enqueue(d, now, frame);
         }
     }
+}
+
+/// When the side `tw` is toward entered TIME-WAIT, as the stack under
+/// test's states show it: its own TIME-WAIT, or the peer's (the stack under
+/// test went from LAST-ACK to CLOSED: its FIN was acknowledged after the
+/// peer's).
+fn time_wait_entered(side: &SubjectSide, tw: TimeWaitSyn) -> Option<i64> {
+    if tw.toward == Direction::In {
+        return side
+            .states
+            .iter()
+            .find(|(_, s)| *s == TcpState::TimeWait)
+            .map(|(t, _)| *t);
+    }
+    let p = side
+        .states
+        .iter()
+        .position(|(_, s)| *s == TcpState::LastAck)?;
+    side.states[p..]
+        .iter()
+        .find(|(_, s)| *s == TcpState::Closed)
+        .map(|(t, _)| *t)
+}
+
+/// SYN options: MSS, SACK-permitted, window scale 7, and a `TSopt` when
+/// `tsval` is given.
+fn syn_options(v6: bool, tsval: Option<u32>) -> Vec<u8> {
+    let mss: u16 = if v6 { 1220 } else { 1460 };
+    let mut o = vec![2, 4];
+    o.extend_from_slice(&mss.to_be_bytes());
+    o.extend_from_slice(&[1, 1, 4, 2, 1, 3, 3, 7]);
+    if let Some(v) = tsval {
+        o.extend_from_slice(&[1, 1, 8, 10]);
+        o.extend_from_slice(&v.to_be_bytes());
+        o.extend_from_slice(&[0, 0, 0, 0]);
+    }
+    o
+}
+
+/// Round 11: the SYN to the side in TIME-WAIT on connection `i`'s 4-tuple,
+/// as if from the other side reopening it ([`TimeWaitSyn`]).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the run's state it reads and writes"
+)]
+fn time_wait_syn(
+    scenario: &Scenario,
+    i: usize,
+    tw: TimeWaitSyn,
+    now: i64,
+    state: TcpState,
+    link: &mut Link,
+    out: &mut Outcome,
+    edge: &mut Edge,
+) {
+    let c = &scenario.conns[i];
+    let d = tw.toward;
+    let (sport, dport, src, dst) = if d == Direction::In {
+        (c.peer_port, c.subject_port, peer_ip(c.v6), subject_ip(c.v6))
+    } else {
+        (c.subject_port, c.peer_port, subject_ip(c.v6), peer_ip(c.v6))
+    };
+    let sender = wire_side(&out.events, d, sport, dport);
+    let Some(snd_max) = sender.snd_max else {
+        return;
+    };
+    let seq = if tw.higher {
+        snd_max.wrapping_add(tw.delta)
+    } else {
+        snd_max.wrapping_sub(tw.delta)
+    };
+    let last_ts = sender
+        .frames
+        .iter()
+        .rev()
+        .find_map(|f| match wire::parse(f)?.packet {
+            Packet::Ip(ip) => match ip.transport {
+                Transport::Tcp(t) => t.options.timestamps.map(|(v, _)| v),
+                _ => None,
+            },
+            _ => None,
+        });
+    let tsval = if tw.timestamps {
+        last_ts.map(|v| v.wrapping_add(1000))
+    } else {
+        None
+    };
+    let seg = Seg {
+        sport,
+        dport,
+        seq,
+        flags: flag::SYN,
+        window: 65_535,
+        options: syn_options(c.v6, tsval),
+        ..Seg::default()
+    };
+    let t = frames::tcp(src, dst, &seg);
+    let packet = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
+    let frame = ip_frame_for(d == Direction::In, &packet);
+    out.injected_lines
+        .push((now, format!("time-wait syn conn {i}: {}", summary(&frame))));
+    out.injected.push(Injected {
+        at: now,
+        net: Net::Forge(i, d, Forge::TimeWaitSyn(tw.higher)),
+        receiver_synchronized: true,
+        replay_flags: None,
+        in_window: false,
+    });
+    edge.log_mut(i).time_wait_syn = Some((now, seq, tsval.is_some(), state));
+    link.enqueue(d, now, frame);
+}
+
+/// When the `k`-th SYN of connection `c`'s flood goes.
+fn flood_at(c: &Conn, f: super::plan::SynFlood, k: usize) -> i64 {
+    let first = (c.peer_at - f.lead_us).max(c.open_at + 1);
+    let span = (c.peer_at - first).max(0);
+    first + span * k as i64 / i64::from(f.count.max(1))
+}
+
+/// Round 11: the `k`-th SYN to connection `i`'s listener from another port
+/// of the peer's address ([`super::plan::SynFlood`]).
+fn flood_syn(
+    scenario: &Scenario,
+    i: usize,
+    k: usize,
+    now: i64,
+    link: &mut Link,
+    out: &mut Outcome,
+    edge: &mut Edge,
+) {
+    let c = &scenario.conns[i];
+    let (src, dst) = (peer_ip(c.v6), subject_ip(c.v6));
+    let sport = flood_port(i, k);
+    let seq = (link.rng.next() >> 32) as u32;
+    let tsval = c.tcp.timestamps.then(|| (link.rng.next() >> 32) as u32);
+    let seg = Seg {
+        sport,
+        dport: c.subject_port,
+        seq,
+        flags: flag::SYN,
+        window: 65_535,
+        options: syn_options(c.v6, tsval),
+        ..Seg::default()
+    };
+    let t = frames::tcp(src, dst, &seg);
+    let packet = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
+    let frame = ip_frame_for(true, &packet);
+    out.injected_lines
+        .push((now, format!("flood syn conn {i}: {}", summary(&frame))));
+    out.injected.push(Injected {
+        at: now,
+        net: Net::Forge(i, Direction::In, Forge::FloodSyn(sport)),
+        receiver_synchronized: false,
+        replay_flags: None,
+        in_window: false,
+    });
+    edge.log_mut(i).flood.push((now, sport, seq));
+    link.enqueue(Direction::In, now, frame);
 }
 
 /// Checks the octets of every data segment on the wire against the

@@ -171,6 +171,122 @@ pub struct Conn {
     pub actions: Vec<Action>,
     /// Options a middlebox strips from the SYN (without ACK) going this way.
     pub strip: Option<(Direction, Strip)>,
+    /// Round 11: what a middlebox or the network does to the connection
+    /// that no stack's API asks for.
+    pub extra: Extra,
+}
+
+/// Where the urgent pointer of a marked segment points (RFC 9293 3.8.5,
+/// RFC 6093 3: to the octet following the urgent data, as an offset from
+/// the segment's sequence number).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UrgentPointer {
+    /// Past the segment's last octet: the urgent data ends there.
+    End,
+    /// Inside the segment, this far in (taken modulo its length, at least 1).
+    Inside(u16),
+    /// Past the segment by this many octets: the urgent data goes on in
+    /// later segments.
+    Beyond(u16),
+}
+
+/// Urgent data on the segments one side sends: a middlebox sets URG and the
+/// urgent pointer on every `every`-th new data segment (as a sender using
+/// the urgent mechanism would).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Urgent {
+    /// Every this many new data segments, from the first.
+    pub every: u8,
+    /// Where the pointer points.
+    pub pointer: UrgentPointer,
+}
+
+/// A SYN on the connection's 4-tuple to the side in TIME-WAIT
+/// (RFC 9293 3.10.7.4; RFC 1122 4.2.2.13; RFC 6191), sent by the network
+/// as if from the other side reopening the connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeWaitSyn {
+    /// Toward the side in TIME-WAIT: `In` the stack under test (it closes
+    /// first), `Out` the peer (it closes first).
+    pub toward: Direction,
+    /// Its sequence number above the other side's last (`true`) or below.
+    pub higher: bool,
+    /// How far above or below.
+    pub delta: u32,
+    /// With a `TSopt` whose `TSval` is newer than the other side's last.
+    pub timestamps: bool,
+    /// How long after TIME-WAIT is entered (µs).
+    pub after_us: i64,
+}
+
+/// One sender's sequence and timestamp spaces, moved to wrap past 2^32.
+///
+/// A middlebox next to the sender moves them (RFC 9293 3.4, RFC 7323 5.2);
+/// the sender itself never sees the move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wrap {
+    /// The ISN on the wire this many octets below 2^32.
+    pub seq_before: Option<u32>,
+    /// The first `TSval` on the wire this many ticks below 2^32.
+    pub ts_before: Option<u32>,
+}
+
+/// The receiver of the data going `toward` reneges (RFC 2018 8).
+///
+/// The network drops two
+/// new data segments in a row (the `nth` and the next), and the receiver's
+/// SACK blocks that start where the second ends are widened over it until
+/// its cumulative ACK reaches the second, which it never had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Renege {
+    /// The data's direction.
+    pub toward: Direction,
+    /// Which new data segment is dropped first (1 is the first).
+    pub nth: u8,
+}
+
+/// SYNs the network sends to the stack under test's listener from other
+/// ports of the peer's address, before the peer's own: more SYNs than the
+/// backlog (one socket listens, so the backlog is one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SynFlood {
+    /// How many.
+    pub count: u8,
+    /// How long before the peer connects the first is sent (µs); the rest
+    /// follow evenly over that time.
+    pub lead_us: i64,
+}
+
+/// What round 11 adds to a connection (none by default).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Extra {
+    /// The MSS option of each SYN going this way rewritten to this value
+    /// (1 to 60).
+    pub mss: Option<(Direction, u16)>,
+    /// Urgent data on the segments each side sends (`[Out, In]`).
+    pub urgent: [Option<Urgent>; 2],
+    /// A SYN to the side in TIME-WAIT.
+    pub time_wait_syn: Option<TimeWaitSyn>,
+    /// Each sender's spaces moved to wrap (`[Out, In]`).
+    pub wrap: [Option<Wrap>; 2],
+    /// A SACK renege.
+    pub renege: Option<Renege>,
+    /// SYNs to the listener from other ports.
+    pub syn_flood: Option<SynFlood>,
+}
+
+impl Extra {
+    /// Whether nothing is added.
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The source port of the `k`-th SYN of connection `i`'s [`SynFlood`].
+#[must_use]
+pub const fn flood_port(i: usize, k: usize) -> u16 {
+    60_000 + (i as u16) * 8 + k as u16
 }
 
 /// A segment the network injects into a connection.
@@ -190,6 +306,13 @@ pub enum Forge {
     AckUnsent,
     /// An old segment, as sent this many segments earlier, again.
     Replay(u32),
+    /// Round 11: a SYN on the connection's 4-tuple to the side in
+    /// TIME-WAIT, its ISN above the other side's last (`true`) or below
+    /// ([`TimeWaitSyn`]).
+    TimeWaitSyn(bool),
+    /// Round 11: a SYN to the listener from this other port of the peer's
+    /// address ([`SynFlood`]).
+    FloodSyn(u16),
 }
 
 /// An ICMP error the network sends about a connection.
@@ -510,6 +633,7 @@ fn conn(r: &mut Rng, index: usize, base_port: u16, until: i64, linux: bool) -> C
         seed: r.next() >> 16,
         actions,
         strip,
+        extra: Extra::default(),
     }
 }
 
@@ -767,8 +891,10 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
     let scenario = draw_round9(seed, linux_every);
     let scenario = if round9_draw() {
         scenario
-    } else {
+    } else if round10_draw() {
         aimed(scenario)
+    } else {
+        round11(aimed(scenario))
     };
     if no_v6_smaller_path() {
         ipv4_when_the_path_shrinks(scenario)
@@ -782,6 +908,252 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
 fn round9_draw() -> bool {
     static R9: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *R9.get_or_init(|| std::env::var("DST_ROUND9_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// Whether `DST_ROUND10_DRAW=1` is set: seeds then draw as the round 10
+/// generator did, without [`round11`] (reruns of round 10 seeds).
+fn round10_draw() -> bool {
+    static R10: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *R10.get_or_init(|| std::env::var("DST_ROUND10_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// `c` opened as `open`, with the peer's time drawn as [`conn`] draws it.
+fn reopen(r: &mut Rng, c: &mut Conn, open: Open) {
+    if c.open == open {
+        return;
+    }
+    c.open = open;
+    c.peer_at = match open {
+        Open::SubjectListens => c.open_at + r.log(1, 20_000) as i64,
+        Open::Simultaneous => c.open_at + r.range(0, 3000) as i64,
+        _ => 0,
+    };
+    if open == Open::Simultaneous {
+        c.strip = None;
+    }
+}
+
+/// The most octets either application of a tiny-MSS connection writes.
+pub const TINY_MSS_OCTETS: u64 = 3000;
+
+/// `mode` sending at most `cap` octets.
+const fn capped(mode: Mode, cap: u64) -> Mode {
+    match mode {
+        Mode::Source(n) => Mode::Source(if n < cap { n } else { cap }),
+        Mode::Duplex(n) => Mode::Duplex(if n < cap { n } else { cap }),
+        Mode::Trickle(n, w) => Mode::Trickle(if n < cap { n } else { cap }, w),
+        m => m,
+    }
+}
+
+/// Round 11: per connection, at most one of what no stack's API asks for,
+/// from a draw of its own after the round 10 pass (so the rest of the
+/// scenario is as round 10 drew it): a peer advertising a tiny MSS (1 to
+/// 60, with and without timestamps, on an active, passive or simultaneous
+/// open); urgent data one way or both; a SYN to the side in TIME-WAIT on
+/// the same 4-tuple, its ISN above or below the other side's last; each
+/// sender's sequence and timestamp spaces moved to wrap past 2^32; a SACK
+/// renege; and SYNs from other ports to the listener before the peer's
+/// (more SYNs than the backlog of one).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the round 11 draws in their fixed order"
+)]
+fn round11(mut s: Scenario) -> Scenario {
+    let mut r = Rng::new(s.seed ^ 0x0b11_2026_1129_0011);
+    let linux = s.linux;
+    let until_ms = (s.finish_at / 1000).max(2) as u64;
+    let big = if linux { 150_000 } else { 1_000_000 };
+    for c in &mut s.conns {
+        if c.open == Open::ClosedPort {
+            continue;
+        }
+        let kind = r.range(0, 99);
+        if kind < 7 {
+            // A tiny MSS.
+            let open = r.pick(&[
+                Open::SubjectConnects,
+                Open::SubjectListens,
+                Open::Simultaneous,
+            ]);
+            reopen(&mut r, c, open);
+            let toward = if r.chance(70) {
+                Direction::In
+            } else {
+                Direction::Out
+            };
+            c.extra.mss = Some((toward, r.range(1, 60) as u16));
+            let ts = r.chance(50);
+            c.tcp.timestamps = ts;
+            c.peer.tcp.timestamps = ts;
+            c.peer.mss = None;
+            c.strip = None;
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Set(TcpSetting::Timestamps(_))));
+            for a in &mut c.actions {
+                if let Act::Send(n) = a.act {
+                    a.act = Act::Send(n.min(TINY_MSS_OCTETS));
+                }
+            }
+            c.peer.mode = capped(c.peer.mode, TINY_MSS_OCTETS);
+        } else if kind < 14 {
+            // Urgent data: out, in, or both.
+            let ways = r.range(0, 2);
+            for (k, d) in [Direction::Out, Direction::In].into_iter().enumerate() {
+                if ways != 2 && ways as usize != k {
+                    continue;
+                }
+                let pointer = match r.weighted(&[3, 2, 2]) {
+                    0 => UrgentPointer::End,
+                    1 => UrgentPointer::Inside(r.range(0, 1999) as u16),
+                    _ => UrgentPointer::Beyond(r.range(1, 3000) as u16),
+                };
+                c.extra.urgent[k] = Some(Urgent {
+                    every: r.range(1, 8) as u8,
+                    pointer,
+                });
+                if d == Direction::Out {
+                    c.actions.push(Action {
+                        when: When::OnState(TcpState::Established, 0),
+                        act: Act::Send(r.log(1000, big)),
+                    });
+                } else {
+                    c.peer.mode = Mode::Duplex(r.log(1000, big));
+                    c.peer.close_rst = false;
+                }
+            }
+        } else if kind < 21 {
+            // A SYN to the side in TIME-WAIT.
+            let toward = if r.chance(70) {
+                Direction::In
+            } else {
+                Direction::Out
+            };
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Close | Act::Abort));
+            c.peer.close_rst = false;
+            c.strip = None;
+            if toward == Direction::In {
+                c.peer.mode = Mode::Sink;
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::Established, 0),
+                    act: Act::Send(r.log(1, 20_000)),
+                });
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::Established, r.log(1, 200_000) as i64),
+                    act: Act::Close,
+                });
+            } else {
+                c.peer.mode = if r.chance(50) {
+                    Mode::Shut
+                } else {
+                    Mode::Source(r.log(1, 20_000))
+                };
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::CloseWait, r.log(1, 50_000) as i64),
+                    act: Act::Close,
+                });
+            }
+            let timestamps = r.chance(50);
+            if timestamps {
+                c.tcp.timestamps = true;
+                c.peer.tcp.timestamps = true;
+                c.actions
+                    .retain(|a| !matches!(a.act, Act::Set(TcpSetting::Timestamps(_))));
+            }
+            c.extra.time_wait_syn = Some(TimeWaitSyn {
+                toward,
+                higher: r.chance(50),
+                delta: r.log(1, 1 << 24) as u32,
+                timestamps,
+                after_us: r.log(100, 1_000_000) as i64,
+            });
+        } else if kind < 28 {
+            // Sequence and timestamp wrap.
+            let mut any = false;
+            for k in 0..2 {
+                if !r.chance(75) {
+                    continue;
+                }
+                let w = Wrap {
+                    seq_before: r
+                        .chance(80)
+                        .then(|| r.log(1, if linux { 100_000 } else { 300_000 }) as u32),
+                    ts_before: r.chance(60).then(|| r.log(1, until_ms) as u32),
+                };
+                if w.seq_before.is_none() && w.ts_before.is_none() {
+                    continue;
+                }
+                any = true;
+                c.extra.wrap[k] = Some(w);
+            }
+            if !any {
+                c.extra.wrap[0] = Some(Wrap {
+                    seq_before: Some(r.log(1, 100_000) as u32),
+                    ts_before: None,
+                });
+            }
+            if c.extra.wrap.iter().flatten().any(|w| w.ts_before.is_some()) {
+                c.tcp.timestamps = true;
+                c.peer.tcp.timestamps = true;
+                c.actions
+                    .retain(|a| !matches!(a.act, Act::Set(TcpSetting::Timestamps(_))));
+                c.strip = None;
+            }
+            if let Some(Wrap {
+                seq_before: Some(n),
+                ..
+            }) = c.extra.wrap[0]
+            {
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::Established, 0),
+                    act: Act::Send(2 * u64::from(n) + r.log(1, 10_000)),
+                });
+            }
+            if let Some(Wrap {
+                seq_before: Some(n),
+                ..
+            }) = c.extra.wrap[1]
+            {
+                c.peer.mode = Mode::Duplex(2 * u64::from(n) + r.log(1, 10_000));
+                c.peer.close_rst = false;
+            }
+        } else if kind < 34 {
+            // A SACK renege.
+            let toward = if r.chance(60) {
+                Direction::In
+            } else {
+                Direction::Out
+            };
+            c.strip = None;
+            c.peer.close_rst = false;
+            let bytes = r.log(30_000, big);
+            if toward == Direction::In {
+                c.peer.mode = Mode::Source(bytes);
+            } else {
+                c.peer.mode = Mode::Sink;
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::Established, 0),
+                    act: Act::Send(bytes),
+                });
+            }
+            c.extra.renege = Some(Renege {
+                toward,
+                nth: r.range(2, 8) as u8,
+            });
+        } else if kind < 40 {
+            // More SYNs than the backlog.
+            reopen(&mut r, c, Open::SubjectListens);
+            if c.peer_at <= c.open_at + 1000 {
+                c.peer_at = c.open_at + r.log(1000, 20_000) as i64;
+            }
+            c.extra.syn_flood = Some(SynFlood {
+                count: r.range(2, 6) as u8,
+                lead_us: r.log(1, 20_000) as i64,
+            });
+        }
+    }
+    s
 }
 
 /// Round 10: the scenario with more of what rounds 5-9 drew least, from a
@@ -1162,6 +1534,9 @@ impl fmt::Display for Scenario {
             if let Some((d, s)) = k.strip {
                 writeln!(f, "    SYNs going {d:?} lose options {s:?}")?;
             }
+            if !k.extra.is_none() {
+                writeln!(f, "    round 11: {:?}", k.extra)?;
+            }
             for a in &k.actions {
                 writeln!(f, "    {:?}: {:?}", a.when, a.act)?;
             }
@@ -1400,6 +1775,133 @@ mod tests {
                 r9_n[i]
             );
         }
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "each round 11 draw and its bounds")]
+    fn round_11_draws_cover_each_new_behavior_and_keep_round_10_seeds() {
+        // Counts: tiny MSS [In, Out, with TS, without, active, passive,
+        // simultaneous], urgent [Out, In, both], TIME-WAIT SYN [In, Out,
+        // higher, lower, TSopt], wrap [seq Out, seq In, ts Out, ts In],
+        // renege [In, Out], SYN flood.
+        let mut mss = [0; 7];
+        let mut urgent = [0; 3];
+        let mut tw = [0; 5];
+        let mut wrap = [0; 4];
+        let mut renege = [0; 2];
+        let mut flood = 0;
+        for seed in 10_000_001..10_003_001 {
+            let r10 = aimed(draw_round9(seed, 300));
+            let s = round11(r10.clone());
+            assert_eq!(format!("{:?}", r10.events), format!("{:?}", s.events));
+            assert_eq!(r10.conns.len(), s.conns.len());
+            let mut ports: Vec<u16> = Vec::new();
+            for (i, (a, c)) in r10.conns.iter().zip(&s.conns).enumerate() {
+                assert!(a.extra.is_none(), "round 10 draws no round 11 extra");
+                ports.extend([c.subject_port, c.peer_port]);
+                let e = c.extra;
+                if e.is_none() {
+                    assert_eq!(format!("{a:?}"), format!("{c:?}"), "seed {seed} conn {i}");
+                    continue;
+                }
+                let set = [
+                    e.mss.is_some(),
+                    e.urgent.iter().any(Option::is_some),
+                    e.time_wait_syn.is_some(),
+                    e.wrap.iter().any(Option::is_some),
+                    e.renege.is_some(),
+                    e.syn_flood.is_some(),
+                ];
+                assert_eq!(
+                    set.iter().filter(|x| **x).count(),
+                    1,
+                    "one extra a connection"
+                );
+                assert_ne!(c.open, Open::ClosedPort);
+                if let Some((d, v)) = e.mss {
+                    assert!((1..=60).contains(&v));
+                    mss[usize::from(d == Direction::Out)] += 1;
+                    assert_eq!(c.tcp.timestamps, c.peer.tcp.timestamps);
+                    mss[if c.tcp.timestamps { 2 } else { 3 }] += 1;
+                    mss[match c.open {
+                        Open::SubjectConnects => 4,
+                        Open::SubjectListens => 5,
+                        _ => 6,
+                    }] += 1;
+                    assert!(c.strip.is_none());
+                    for a in &c.actions {
+                        if let Act::Send(n) = a.act {
+                            assert!(n <= TINY_MSS_OCTETS);
+                        }
+                    }
+                    if let Mode::Source(n) | Mode::Duplex(n) | Mode::Trickle(n, _) = c.peer.mode {
+                        assert!(n <= TINY_MSS_OCTETS);
+                    }
+                }
+                match e.urgent {
+                    [Some(_), Some(_)] => urgent[2] += 1,
+                    [Some(_), None] => urgent[0] += 1,
+                    [None, Some(_)] => urgent[1] += 1,
+                    [None, None] => {}
+                }
+                if let Some(t) = e.time_wait_syn {
+                    tw[usize::from(t.toward == Direction::Out)] += 1;
+                    tw[if t.higher { 2 } else { 3 }] += 1;
+                    tw[4] += usize::from(t.timestamps);
+                    assert!(t.delta >= 1);
+                    assert!(
+                        !c.actions.iter().any(|a| a.act == Act::Abort),
+                        "nothing aborts before TIME-WAIT"
+                    );
+                    if t.timestamps {
+                        assert!(c.tcp.timestamps && c.peer.tcp.timestamps);
+                    }
+                }
+                for (k, w) in e.wrap.iter().enumerate() {
+                    if let Some(w) = w {
+                        wrap[k] += usize::from(w.seq_before.is_some());
+                        wrap[2 + k] += usize::from(w.ts_before.is_some());
+                        if w.ts_before.is_some() {
+                            assert!(c.tcp.timestamps && c.peer.tcp.timestamps && c.strip.is_none());
+                        }
+                    }
+                }
+                if let Some(r) = e.renege {
+                    renege[usize::from(r.toward == Direction::Out)] += 1;
+                    assert!((2..=8).contains(&r.nth));
+                    assert!(c.strip.is_none());
+                }
+                if let Some(f) = e.syn_flood {
+                    flood += 1;
+                    assert_eq!(c.open, Open::SubjectListens);
+                    assert!(c.peer_at > c.open_at);
+                    assert!((2..=6).contains(&f.count));
+                    for k in 0..usize::from(f.count) {
+                        ports.push(flood_port(i, k));
+                    }
+                }
+            }
+            let n = ports.len();
+            ports.sort_unstable();
+            ports.dedup();
+            assert_eq!(ports.len(), n, "seed {seed}: ports distinct");
+        }
+        eprintln!(
+            "mss {mss:?} urgent {urgent:?} tw {tw:?} wrap {wrap:?} renege {renege:?} flood {flood}"
+        );
+        for n in mss
+            .iter()
+            .chain(&urgent)
+            .chain(&tw)
+            .chain(&wrap)
+            .chain(&renege)
+        {
+            assert!(
+                *n >= 30,
+                "every new draw at least 30 times in 3,000 seeds: {n}"
+            );
+        }
+        assert!(flood >= 30);
     }
 
     #[test]
