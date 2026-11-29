@@ -3616,7 +3616,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       (by rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received, noSyns])
     simp [established, hsa]
   have hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none :=
-    TcpLayerTopHandshakeSynSentCrossingCompose.rcvUpOffset_crossing noProc hestFalse
+    TcpLayerTopHandshakeSynSentCrossingCompose.rcvUpOffset_crossing noProc hestFalse hfin0
   have entryTimes : ∀ e ∈ entries inc.log, e.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads reads hostTimes matchedSeat.in_names inc
       incMember

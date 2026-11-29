@@ -2375,7 +2375,7 @@ def OpenDataGoInputs : Prop :=
             arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
       TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto x ∧
       (∀ n, optUrg = some n →
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
         (peerFinSeq inc.agreed inc.proto).isNone = true ∧
         ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
           (receivedStream (entries inc.log)).length < uOff ∧
@@ -2384,7 +2384,7 @@ def OpenDataGoInputs : Prop :=
            | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                decide (v < uOff)) = true ∧
           n = uOff - (receivedStream (entries inc.log)).length) ∧
-      (established inc.agreed (inc.proto ++ [.received x]) = true →
+      (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
         (peerFinSeq inc.agreed inc.proto).isNone = true →
         ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
           (receivedStream (entries inc.log)).length < uOff →
