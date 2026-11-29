@@ -1351,7 +1351,9 @@ impl<M: Memory> Tcp<M> {
             return None;
         };
         // An exact TIME-WAIT deadline at FAR still expires.
-        if (row.incarnation.timers.wake < FAR) | row.incarnation.tw_at_far {
+        if (row.incarnation.timers.wake < FAR)
+            | (row.incarnation.tw_at_far & (row.incarnation.state == State::TimeWait))
+        {
             let eff = if now < self.clock { self.clock } else { now };
             if row.incarnation.timers.wake <= eff {
                 return self.offer_after_tick(at, now, eff);
