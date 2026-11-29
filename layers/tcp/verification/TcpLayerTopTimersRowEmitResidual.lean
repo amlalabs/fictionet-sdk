@@ -48,7 +48,7 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
      and all preserved observables (`live`, `obl`, `calls`, `rcv`, `sack`, `cong`, `loss`, `rto`).
    * `rto_sync_after_emit`, `last_send_rto_after_emit`, `rcv_sync_after_emit`, and
      `rowMatchesInc_after_emit_of_minimal` (discharging 45 of 62 `RowMatchesInc` fields via
-     `rowMatchesInc_frame`, isolating the remaining 16 write-affected fields in `EmitTouchedResidual`).
+     `rowMatchesInc_frame`, isolating the remaining 15 write-affected fields in `EmitTouchedResidual`).
 
 5. **Section 5 (`SynAckTsAndReopens`):**
    * `options_ts_of_syn_ack`, `outgoing_ts_of_syn_ack`, `write_syn_ack_ts_iff`: unconditional
@@ -137,6 +137,7 @@ structure PlanFlagFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
     pl.flags = match c.incarnation.state with
       | .SynSent => arrive.SYN
       | _ => arrive.SYN ||| arrive.ACK
+  ack_unless_syn : pl.flags.val.testBit 1 = false → pl.flags.val.testBit 4 = true
 
 private theorem fin_goes_sent_le {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -172,6 +173,22 @@ private theorem psh_bit0_false : arrive.PSH.val.testBit 0 = false := by
 private theorem or_bit_false {a b : U8} {k : Nat} (ha : a.val.testBit k = false)
     (hb : b.val.testBit k = false) : (a ||| b).val.testBit k = false := by
   rw [UScalar.val_or, Nat.testBit_or, ha, hb]; rfl
+
+private theorem ack_bit4_true : arrive.ACK.val.testBit 4 = true := by
+  unfold arrive.ACK; decide
+
+private theorem syn_bit1_true : arrive.SYN.val.testBit 1 = true := by
+  unfold arrive.SYN; decide
+
+private theorem fin_ack_bit4_true : (arrive.FIN ||| arrive.ACK).val.testBit 4 = true := by
+  unfold arrive.FIN arrive.ACK; decide
+
+private theorem syn_ack_bit4_true : (arrive.SYN ||| arrive.ACK).val.testBit 4 = true := by
+  unfold arrive.SYN arrive.ACK; decide
+
+private theorem or_bit_true_left {a b : U8} {k : Nat} (ha : a.val.testBit k = true) :
+    (a ||| b).val.testBit k = true := by
+  rw [UScalar.val_or, Nat.testBit_or, ha]; rfl
 
 private theorem ack_no_syn_fin : (arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
   unfold arrive.ACK arrive.SYN arrive.FIN; decide
@@ -220,7 +237,7 @@ theorem plan_ack_flag_facts {B E : Type}
       (fun h0 _ _ => by rw [ack_bit0_false] at h0; cases h0),
       (fun _ h1 => by rw [ack_bit1_false] at h1; cases h1),
       (fun h1 => by rw [ack_bit1_false] at h1; cases h1),
-      (fun _ => rfl), (fun h1 => by rw [ack_bit1_false] at h1; cases h1)⟩
+      (fun _ => rfl), (fun h1 => by rw [ack_bit1_false] at h1; cases h1), (fun _ => ack_bit4_true)⟩
   · cases ok_inj h
 
 private theorem plan_again_flag_facts {B E : Type}
@@ -231,7 +248,8 @@ private theorem plan_again_flag_facts {B E : Type}
     p.flags.val.testBit 2 = false ∧ p.flags.val.testBit 1 = false ∧
     (p.flags.val.testBit 0 = true → c.incarnation.send.fin = conn.Fin.Queued → False) ∧
     (p.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      p.seq.val + p.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+      p.seq.val + p.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+    p.flags.val.testBit 4 = true := by
   unfold output.Conn.plan_again at h
   obtain ⟨fin, hfin_m, h⟩ := bind_ok_inv h
   have hfin_q : c.incarnation.send.fin = conn.Fin.Queued → fin = false := by
@@ -247,24 +265,25 @@ private theorem plan_again_flag_facts {B E : Type}
     have : i = at0 := of_decide_eq_true hbe
     rw [← hi_val, this]
   obtain ⟨fl, hfl, h⟩ := bind_ok_inv h
-  have hfl12 : fl.val.testBit 2 = false ∧ fl.val.testBit 1 = false ∧ fl.val.testBit 0 = false := by
+  have hfl12 : fl.val.testBit 2 = false ∧ fl.val.testBit 1 = false ∧ fl.val.testBit 0 = false ∧
+      fl.val.testBit 4 = true := by
     split at hfl
     · obtain rfl := ok_inj hfl
       exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-        or_bit_false ack_bit0_false psh_bit0_false⟩
-    · obtain rfl := ok_inj hfl; exact ⟨ack_bit2_false, ack_bit1_false, ack_bit0_false⟩
+        or_bit_false ack_bit0_false psh_bit0_false, or_bit_true_left ack_bit4_true⟩
+    · obtain rfl := ok_inj hfl; exact ⟨ack_bit2_false, ack_bit1_false, ack_bit0_false, ack_bit4_true⟩
   cases fin with
   | true =>
     simp only [↓reduceIte, lift, bind_ok] at h
     obtain rfl := ok_inj h
     exact ⟨or_bit2_false hfl12.1 fin_bit2_false, or_bit_false hfl12.2.1 fin_bit1_false,
       (fun _ hq => by have := hfin_q hq; cases this),
-      (fun _ at0 hs => Or.inl (hfin_s rfl at0 hs))⟩
+      (fun _ at0 hs => Or.inl (hfin_s rfl at0 hs)), or_bit_true_left hfl12.2.2.2⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain rfl := ok_inj h
-    exact ⟨hfl12.1, hfl12.2.1, (fun hb _ => by rw [hfl12.2.2] at hb; cases hb),
-      (fun hb _ _ => by rw [hfl12.2.2] at hb; cases hb)⟩
+    exact ⟨hfl12.1, hfl12.2.1, (fun hb _ => by rw [hfl12.2.2.1] at hb; cases hb),
+      (fun hb _ _ => by rw [hfl12.2.2.1] at hb; cases hb), hfl12.2.2.2⟩
 
 private theorem plan_limited_transmit_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -274,7 +293,8 @@ private theorem plan_limited_transmit_flag_facts {B E : Type}
     p.flags.val.testBit 2 = false ∧ p.flags.val.testBit 1 = false ∧
     (p.flags.val.testBit 0 = true → p.seq = c.incarnation.send.next) ∧
     (p.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      p.seq.val + p.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+      p.seq.val + p.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+    p.flags.val.testBit 4 = true := by
   unfold output.Conn.plan_limited_transmit at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
@@ -292,7 +312,8 @@ private theorem plan_limited_transmit_flag_facts {B E : Type}
     · obtain rfl := Option.some.inj (ok_inj h)
       exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
         (fun hb => absurd hb (by rw [or_bit_false ack_bit0_false psh_bit0_false]; decide)),
-        (fun hb _ _ => absurd hb (by rw [or_bit_false ack_bit0_false psh_bit0_false]; decide))⟩
+        (fun hb _ _ => absurd hb (by rw [or_bit_false ack_bit0_false psh_bit0_false]; decide)),
+        or_bit_true_left ack_bit4_true⟩
 
 private theorem plan_new_text_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -302,28 +323,31 @@ private theorem plan_new_text_flag_facts {B E : Type}
     pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
     (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+    pl.flags.val.testBit 4 = true := by
   unfold output.Conn.plan_new_text at h
   obtain ⟨fin, hfg, h⟩ := bind_ok_inv h
   split at h
   · obtain ⟨fl, hfl, h⟩ := bind_ok_inv h
-    have hfl12 : fl.val.testBit 2 = false ∧ fl.val.testBit 1 = false ∧ fl.val.testBit 0 = false := by
+    have hfl12 : fl.val.testBit 2 = false ∧ fl.val.testBit 1 = false ∧ fl.val.testBit 0 = false ∧
+        fl.val.testBit 4 = true := by
       split at hfl
       · obtain rfl := ok_inj hfl
         exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-          or_bit_false ack_bit0_false psh_bit0_false⟩
-      · obtain rfl := ok_inj hfl; exact ⟨ack_bit2_false, ack_bit1_false, ack_bit0_false⟩
+          or_bit_false ack_bit0_false psh_bit0_false, or_bit_true_left ack_bit4_true⟩
+      · obtain rfl := ok_inj hfl; exact ⟨ack_bit2_false, ack_bit1_false, ack_bit0_false, ack_bit4_true⟩
     cases fin with
     | true =>
       simp only [↓reduceIte, lift, bind_ok] at h
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact ⟨or_bit2_false hfl12.1 fin_bit2_false, or_bit_false hfl12.2.1 fin_bit1_false,
-        (fun _ => rfl), (fun _ at0 hs => Or.inr (fin_goes_sent_le bR bM eR eM c text u at0 hfg hs))⟩
+        (fun _ => rfl), (fun _ at0 hs => Or.inr (fin_goes_sent_le bR bM eR eM c text u at0 hfg hs)),
+        or_bit_true_left hfl12.2.2.2⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact ⟨hfl12.1, hfl12.2.1, (fun _ => rfl),
-        (fun hb _ _ => by rw [hfl12.2.2] at hb; cases hb)⟩
+        (fun hb _ _ => by rw [hfl12.2.2.1] at hb; cases hb), hfl12.2.2.2⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -331,16 +355,18 @@ private theorem plan_new_text_flag_facts {B E : Type}
       split at h
       · obtain rfl := output.Planned.Segment.inj (ok_inj h)
         exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-          (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb)⟩
+          (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
+          or_bit_true_left ack_bit4_true⟩
       · obtain rfl := output.Planned.Segment.inj (ok_inj h)
         exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-          (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb)⟩
+          (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
+          or_bit_true_left ack_bit4_true⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
         exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-          (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb)⟩
+          (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h
         cases o with
         | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
@@ -350,7 +376,7 @@ private theorem plan_new_text_flag_facts {B E : Type}
           split at ho
           · obtain rfl := Option.some.inj (ok_inj ho)
             exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-              (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb)⟩
+              (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
           · cases ok_inj ho
 
 private theorem plan_ecn_hold_flag_facts {B E : Type}
@@ -361,7 +387,8 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
     pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
     (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+    pl.flags.val.testBit 4 = true := by
   have htail : ∀ (mss ts_room : U64),
       (do
         let b ← output.Conn.fin_goes bR bM eR eM c 0#u64 u
@@ -393,7 +420,8 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
       pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
       (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
       (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-        pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+        pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+      pl.flags.val.testBit 4 = true := by
     intro mss ts_room ht
     obtain ⟨bf, hfg, ht⟩ := bind_ok_inv ht
     cases bf with
@@ -401,7 +429,8 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
       simp only [↓reduceIte, lift, bind_ok] at ht
       obtain rfl := output.Planned.Segment.inj (ok_inj ht)
       exact ⟨or_bit2_false ack_bit2_false fin_bit2_false, or_bit_false ack_bit1_false fin_bit1_false,
-        (fun _ => rfl), (fun _ at0 hs => Or.inr (fin_goes_sent_le bR bM eR eM c 0#u64 u at0 hfg hs))⟩
+        (fun _ => rfl), (fun _ at0 hs => Or.inr (fin_goes_sent_le bR bM eR eM c 0#u64 u at0 hfg hs)),
+        or_bit_true_left ack_bit4_true⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at ht
       obtain ⟨_, _, ht⟩ := bind_ok_inv ht
@@ -412,16 +441,18 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
         split at ht
         · obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-            (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb)⟩
+            (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
+            or_bit_true_left ack_bit4_true⟩
         · obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-            (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb)⟩
+            (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
+            or_bit_true_left ack_bit4_true⟩
       · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
         split at ht
         · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb)⟩
+            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
         · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
           cases o with
           | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
@@ -431,7 +462,7 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
             split at ho
             · obtain rfl := Option.some.inj (ok_inj ho)
               exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-                (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb)⟩
+                (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
             · cases ok_inj ho
   unfold output.Conn.plan_ecn_hold at h
   obtain ⟨mss, _, h⟩ := bind_ok_inv h
@@ -450,12 +481,14 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
         exact ⟨or_bit2_false (or_bit2_false ack_bit2_false psh_bit2_false) fin_bit2_false,
           or_bit_false (or_bit_false ack_bit1_false psh_bit1_false) fin_bit1_false, (fun _ => rfl),
-          (fun _ at0 hs => Or.inr (fin_goes_sent_le bR bM eR eM c _ u at0 hfg hs))⟩
+          (fun _ at0 hs => Or.inr (fin_goes_sent_le bR bM eR eM c _ u at0 hfg hs)),
+          or_bit_true_left (or_bit_true_left ack_bit4_true)⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
         exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-          (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb)⟩
+          (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
+          or_bit_true_left ack_bit4_true⟩
     · exact htail mss ts_room h
   · exact htail mss ts_room h
 
@@ -467,7 +500,8 @@ private theorem plan_new_tx_flag_facts {B E : Type}
     pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
     (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+    pl.flags.val.testBit 4 = true := by
   have hpersist : ∀ (c1 : conn.Conn B E) (s : conn.Sending) (mss ts_room : U64) (cond : Bool),
       s.next = c.incarnation.send.next →
       (do
@@ -495,7 +529,8 @@ private theorem plan_new_tx_flag_facts {B E : Type}
       pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
       (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
       (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-        pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+        pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+      pl.flags.val.testBit 4 = true := by
     intro c1 s mss ts_room cond hsn hp
     obtain ⟨_, _, hp⟩ := bind_ok_inv hp
     split at hp
@@ -505,16 +540,18 @@ private theorem plan_new_tx_flag_facts {B E : Type}
       split at hp
       · obtain rfl := output.Planned.Segment.inj (ok_inj hp)
         exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-          (fun _ => hsn), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb)⟩
+          (fun _ => hsn), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
+          or_bit_true_left ack_bit4_true⟩
       · obtain rfl := output.Planned.Segment.inj (ok_inj hp)
         exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-          (fun _ => hsn), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb)⟩
+          (fun _ => hsn), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
+          or_bit_true_left ack_bit4_true⟩
     · obtain ⟨_, _, hp⟩ := bind_ok_inv hp
       split at hp
       · obtain ⟨_, _, hp⟩ := bind_ok_inv hp
         obtain rfl := output.Planned.Segment.inj (ok_inj hp)
         exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-          (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb)⟩
+          (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
       · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
         cases o with
         | none => by_cases hu : u > 0#u64 <;> simp [hu] at hp
@@ -524,7 +561,7 @@ private theorem plan_new_tx_flag_facts {B E : Type}
           split at ho
           · obtain rfl := Option.some.inj (ok_inj ho)
             exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-              (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb)⟩
+              (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
           · cases ok_inj ho
   unfold output.Conn.plan_new_tx at h
   split at h
@@ -559,12 +596,13 @@ private theorem plan_new_tx_flag_facts {B E : Type}
       obtain ⟨fin, hfg, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨fl, hfl, h⟩ := bind_ok_inv h
-        have hfl12 : fl.val.testBit 2 = false ∧ fl.val.testBit 1 = false ∧ fl.val.testBit 0 = false := by
+        have hfl12 : fl.val.testBit 2 = false ∧ fl.val.testBit 1 = false ∧ fl.val.testBit 0 = false ∧
+            fl.val.testBit 4 = true := by
           split at hfl
           · obtain rfl := ok_inj hfl
             exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-              or_bit_false ack_bit0_false psh_bit0_false⟩
-          · obtain rfl := ok_inj hfl; exact ⟨ack_bit2_false, ack_bit1_false, ack_bit0_false⟩
+              or_bit_false ack_bit0_false psh_bit0_false, or_bit_true_left ack_bit4_true⟩
+          · obtain rfl := ok_inj hfl; exact ⟨ack_bit2_false, ack_bit1_false, ack_bit0_false, ack_bit4_true⟩
         cases fin with
         | true =>
           simp only [↓reduceIte, lift, bind_ok] at h
@@ -573,12 +611,12 @@ private theorem plan_new_tx_flag_facts {B E : Type}
             (fun _ => hs_nxt),
             (fun _ at0 hs => Or.inr (by
               have hle := fin_goes_sent_le bR bM eR eM _ text u at0 hfg (by dsimp only; rw [hs_eq]; exact hs)
-              dsimp only at hle; rw [hs_nxt] at hle; exact hle))⟩
+              dsimp only at hle; rw [hs_nxt] at hle; exact hle)), or_bit_true_left hfl12.2.2.2⟩
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           exact ⟨hfl12.1, hfl12.2.1, (fun _ => hs_nxt),
-            (fun hb _ _ => by rw [hfl12.2.2] at hb; cases hb)⟩
+            (fun hb _ _ => by rw [hfl12.2.2.1] at hb; cases hb), hfl12.2.2.2⟩
       · exact hpersist _ s mss ts_room _ hs_nxt h
     · exact hpersist _ c.incarnation.send mss ts_room _ rfl h
 
@@ -590,7 +628,8 @@ private theorem plan_new_cold_flag_facts {B E : Type}
     pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
     (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+    pl.flags.val.testBit 4 = true := by
   unfold output.Conn.plan_new_cold at h
   obtain ⟨o, ho, h⟩ := bind_ok_inv h
   cases o with
@@ -617,7 +656,8 @@ private theorem plan_new_flag_facts {B E : Type}
     pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
     (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+      pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+    pl.flags.val.testBit 4 = true := by
   unfold output.Conn.plan_new at h
   obtain ⟨u, _, h⟩ := bind_ok_inv h
   split at h
@@ -634,17 +674,19 @@ private theorem plan_new_flag_facts {B E : Type}
         split at ho
         · obtain rfl := Option.some.inj (ok_inj ho)
           exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb)⟩
+            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
         · cases ok_inj ho
     · simp only [lift, bind_ok] at h
       have hf_eq : f = c.incarnation.send.fin := by
         cases h0 : c.incarnation.send.fin <;> simp_all
       split at h
       · have hr := plan_new_cold_flag_facts bR bM eR eM _ u pl h
-        exact ⟨hr.1, hr.2.1, hr.2.2.1, fun hb at0 hs => hr.2.2.2 hb at0 (by dsimp only; rw [hf_eq]; exact hs)⟩
+        exact ⟨hr.1, hr.2.1, hr.2.2.1, fun hb at0 hs => hr.2.2.2.1 hb at0 (by dsimp only; rw [hf_eq]; exact hs),
+          hr.2.2.2.2⟩
       · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         have hr := plan_new_text_flag_facts bR bM eR eM _ u text pl h
-        exact ⟨hr.1, hr.2.1, hr.2.2.1, fun hb at0 hs => hr.2.2.2 hb at0 (by dsimp only; rw [hf_eq]; exact hs)⟩
+        exact ⟨hr.1, hr.2.1, hr.2.2.1, fun hb at0 hs => hr.2.2.2.1 hb at0 (by dsimp only; rw [hf_eq]; exact hs),
+          hr.2.2.2.2⟩
   · simp only [lift, bind_ok] at h
     split at h
     · exact plan_new_cold_flag_facts bR bM eR eM _ u pl h
@@ -660,7 +702,8 @@ private theorem plan_resend_flag_facts {B E : Type}
     p.flags.val.testBit 2 = false ∧ p.flags.val.testBit 1 = false ∧
     (p.flags.val.testBit 0 = true → c.incarnation.send.fin = conn.Fin.Queued → False) ∧
     (p.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      p.seq.val + p.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) := by
+      p.seq.val + p.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+    p.flags.val.testBit 4 = true := by
   unfold output.Conn.plan_resend at h
   obtain ⟨⟨r, b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
@@ -705,21 +748,25 @@ private theorem plan_syn_flag_facts {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (fl : U8) (p : output.Plan)
     (hfl2 : fl.val.testBit 2 = false) (hfl0 : fl.val.testBit 0 = false)
+    (hfl1 : fl.val.testBit 1 = true)
     (h : output.Conn.plan_syn bR bM eR eM c fl = ok (some p)) :
     p.flags.val.testBit 2 = false ∧
     (p.flags.val.testBit 1 = true → p.seq = c.incarnation.send.iss ∧ p.text = 0#u64 ∧ p.flags.val.testBit 0 = false) ∧
     p.text = 0#u64 ∧ p.flags.val.testBit 0 = false ∧
-    (p.flags.val.testBit 1 = true → p.flags = fl) := by
+    (p.flags.val.testBit 1 = true → p.flags = fl) ∧
+    (p.flags.val.testBit 1 = false → p.flags.val.testBit 4 = true) := by
   unfold output.Conn.plan_syn at h
   split at h
-  · obtain rfl := Option.some.inj (ok_inj h); exact ⟨hfl2, fun _ => ⟨rfl, rfl, hfl0⟩, rfl, hfl0, fun _ => rfl⟩
+  · obtain rfl := Option.some.inj (ok_inj h)
+    exact ⟨hfl2, fun _ => ⟨rfl, rfl, hfl0⟩, rfl, hfl0, fun _ => rfl,
+      fun h1 => by rw [hfl1] at h1; cases h1⟩
   · have hf := plan_ack_flag_facts bR bM eR eM c p h
     unfold output.Conn.plan_ack at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain rfl := Option.some.inj (ok_inj h)
       exact ⟨hf.no_rst, hf.syn_at_iss, rfl, ack_bit0_false,
-        fun hs => by rw [ack_bit1_false] at hs; cases hs⟩
+        (fun hs => by rw [ack_bit1_false] at hs; cases hs), (fun _ => ack_bit4_true)⟩
     · cases ok_inj h
 
 private theorem plan_open_flag_facts {B E : Type}
@@ -734,7 +781,8 @@ private theorem plan_open_flag_facts {B E : Type}
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
       pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
     (pl.flags.val.testBit 1 = true → c.incarnation.send.next = c.incarnation.send.iss) ∧
-    (pl.flags.val.testBit 1 = true → pl.flags = arrive.SYN ||| arrive.ACK) := by
+    (pl.flags.val.testBit 1 = true → pl.flags = arrive.SYN ||| arrive.ACK) ∧
+    (pl.flags.val.testBit 1 = false → pl.flags.val.testBit 4 = true) := by
   unfold output.Conn.plan_open at h
   split at h
   · rename_i heq_ni
@@ -745,23 +793,24 @@ private theorem plan_open_flag_facts {B E : Type}
     | none => cases ok_inj h
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      obtain ⟨h2, hs, _, hf0, synFlags⟩ := plan_syn_flag_facts bR bM eR eM c _ p
-        (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false) ho
+      obtain ⟨h2, hs, _, hf0, synFlags, h4⟩ := plan_syn_flag_facts bR bM eR eM c _ p
+        (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
+        (or_bit_true_left syn_bit1_true) ho
       exact ⟨h2, hs, (fun h0 _ => by rw [hf0] at h0; cases h0),
-        (fun h0 _ _ => by rw [hf0] at h0; cases h0), (fun _ => heq_ni), synFlags⟩
+        (fun h0 _ _ => by rw [hf0] at h0; cases h0), (fun _ => heq_ni), synFlags, h4⟩
   · rename_i hne_ni
     obtain ⟨⟨r, b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨h2, h1, h0, hfs⟩ := plan_new_flag_facts bR bM eR eM _ pl h
+    · obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_new_flag_facts bR bM eR eM _ pl h
       exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht), (fun hb _ => ⟨h0 hb, hne_ni⟩), hfs,
-        (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht)⟩
+        (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4)⟩
     · unfold output.Conn.plan_owed at h
       obtain ⟨o, ho, h⟩ := bind_ok_inv h
       cases o with
       | none =>
-        obtain ⟨h2, h1, h0, hfs⟩ := plan_new_flag_facts bR bM eR eM _ pl h
+        obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_new_flag_facts bR bM eR eM _ pl h
         exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht), (fun hb _ => ⟨h0 hb, hne_ni⟩), hfs,
-          (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht)⟩
+          (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4)⟩
       | some p =>
         obtain ⟨sh, _, h⟩ := bind_ok_inv h
         split at h
@@ -779,11 +828,12 @@ private theorem plan_open_flag_facts {B E : Type}
                 exact ack_bit1_false
               · cases ok_inj ho1
             exact ⟨hf.no_rst, hf.syn_at_iss, hf.fin_queued_at_next, hf.fin_sent_at_ge,
-              (fun ht => by rw [noSyn] at ht; cases ht), (fun ht => by rw [noSyn] at ht; cases ht)⟩
+              (fun ht => by rw [noSyn] at ht; cases ht), (fun ht => by rw [noSyn] at ht; cases ht),
+              hf.ack_unless_syn⟩
         · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          obtain ⟨h2, h1, h0, hfs⟩ := plan_resend_flag_facts bR bM eR eM _ p ho
+          obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_resend_flag_facts bR bM eR eM _ p ho
           exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht), (fun hb hq => False.elim (h0 hb hq)), hfs,
-            (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht)⟩
+            (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4)⟩
 
 private theorem syn_ack_has_ack : ((arrive.SYN ||| arrive.ACK) &&& arrive.ACK) ≠ 0#u8 := by
   unfold arrive.SYN arrive.ACK; decide
@@ -804,11 +854,12 @@ theorem plan_flag_facts {B E : Type}
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
     cases o with | none => cases ok_inj h | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      obtain ⟨h2, hs, ht0, hf0, synFlags⟩ := plan_syn_flag_facts bR bM eR eM c arrive.SYN p syn_bit2_false syn_bit0_false ho
+      obtain ⟨h2, hs, ht0, hf0, synFlags, h4⟩ := plan_syn_flag_facts bR bM eR eM c arrive.SYN p syn_bit2_false syn_bit0_false
+        syn_bit1_true ho
       exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun _ => ⟨ht0, hf0⟩),
         (fun h0 _ => by rw [hf0] at h0; cases h0), (fun h0 _ _ => by rw [hf0] at h0; cases h0),
         (fun hsr _ => by rw [hst] at hsr; cases hsr), (fun _ => Or.inl hst),
-        (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs)⟩
+        (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
   · unfold output.Conn.plan_syn_received at h
     split at h
     · rename_i heq_ni
@@ -816,8 +867,9 @@ theorem plan_flag_facts {B E : Type}
       obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
       cases o with | none => cases ok_inj h | some p =>
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        obtain ⟨h2, hs, ht0, hf0, synFlags⟩ := plan_syn_flag_facts bR bM eR eM c _ p
-          (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false) ho
+        obtain ⟨h2, hs, ht0, hf0, synFlags, h4⟩ := plan_syn_flag_facts bR bM eR eM c _ p
+          (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
+          (or_bit_true_left syn_bit1_true) ho
         have hsa : p.flags.val.testBit 1 = true → (p.flags &&& arrive.ACK) ≠ 0#u8 := by
           intro _
           rw [output.Conn.plan_syn, ite_eq_left heq_ni] at ho
@@ -826,7 +878,7 @@ theorem plan_flag_facts {B E : Type}
         exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => by rw [hst] at hss; cases hss),
           (fun h0 _ => by rw [hf0] at h0; cases h0), (fun h0 _ _ => by rw [hf0] at h0; cases h0),
           (fun _ h1 => hsa h1), (fun _ => Or.inr heq_ni),
-          (fun _ => ht0), (fun hs => by rw [hst]; exact synFlags hs)⟩
+          (fun _ => ht0), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
     · rename_i hne_ni
       obtain ⟨⟨f, b⟩, hfb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have hfb_eq : f = c.incarnation.send.fin ∧ (b = true → c.incarnation.send.fin = conn.Fin.Queued) := by
@@ -845,7 +897,8 @@ theorem plan_flag_facts {B E : Type}
             (fun _ _ hs => by rw [hq] at hs; cases hs),
             (fun _ h1 => by rw [or_bit_false fin_bit1_false ack_bit1_false] at h1; cases h1),
             (fun h1 => by rw [or_bit_false fin_bit1_false ack_bit1_false] at h1; cases h1),
-            (fun _ => rfl), (fun h1 => by rw [or_bit_false fin_bit1_false ack_bit1_false] at h1; cases h1)⟩
+            (fun _ => rfl), (fun h1 => by rw [or_bit_false fin_bit1_false ack_bit1_false] at h1; cases h1),
+            (fun _ => fin_ack_bit4_true)⟩
         · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
           cases o with | none => cases ok_inj h | some p =>
             obtain rfl := output.Planned.Segment.inj (ok_inj h)
@@ -855,7 +908,8 @@ theorem plan_flag_facts {B E : Type}
               (fun h0 hq0 => hf.fin_queued_at_next h0 (by dsimp only; rw [hfb_eq.1]; exact hq0)),
               (fun h0 at0 hs0 => hf.fin_sent_at_ge h0 at0 (by dsimp only; rw [hfb_eq.1]; exact hs0)),
               (fun hsr h1 => hf.syn_recv_syn_has_ack hsr h1),
-              (fun h1 => hf.syn_only_at_unacked h1), hf.synRecv_no_text, hf.syn_flags⟩
+              (fun h1 => hf.syn_only_at_unacked h1), hf.synRecv_no_text, hf.syn_flags,
+              hf.ack_unless_syn⟩
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
         cases o with | none => cases ok_inj h | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
@@ -865,33 +919,48 @@ theorem plan_flag_facts {B E : Type}
             (fun h0 hq0 => hf.fin_queued_at_next h0 (by dsimp only; rw [hfb_eq.1]; exact hq0)),
             (fun h0 at0 hs0 => hf.fin_sent_at_ge h0 at0 (by dsimp only; rw [hfb_eq.1]; exact hs0)),
             (fun hsr h1 => hf.syn_recv_syn_has_ack hsr h1),
-            (fun h1 => hf.syn_only_at_unacked h1), hf.synRecv_no_text, hf.syn_flags⟩
-  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags⟩ := plan_open_flag_facts bR bM eR eM c pl h
+            (fun h1 => hf.syn_only_at_unacked h1), hf.synRecv_no_text, hf.syn_flags,
+            hf.ack_unless_syn⟩
+  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags, h4⟩ := plan_open_flag_facts bR bM eR eM c pl h
     exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => by rw [hst] at hss; cases hss), hfq, hfs,
       (fun hsr _ => by rw [hst] at hsr; cases hsr), (fun h1 => Or.inr (hsu h1)),
-      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs)⟩
-  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags⟩ := plan_open_flag_facts bR bM eR eM c pl h
+      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
+  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags, h4⟩ := plan_open_flag_facts bR bM eR eM c pl h
     exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => by rw [hst] at hss; cases hss), hfq, hfs,
       (fun hsr _ => by rw [hst] at hsr; cases hsr), (fun h1 => Or.inr (hsu h1)),
-      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs)⟩
-  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags⟩ := plan_open_flag_facts bR bM eR eM c pl h
+      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
+  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags, h4⟩ := plan_open_flag_facts bR bM eR eM c pl h
     exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => by rw [hst] at hss; cases hss), hfq, hfs,
       (fun hsr _ => by rw [hst] at hsr; cases hsr), (fun h1 => Or.inr (hsu h1)),
-      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs)⟩
-  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags⟩ := plan_open_flag_facts bR bM eR eM c pl h
+      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
+  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags, h4⟩ := plan_open_flag_facts bR bM eR eM c pl h
     exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => by rw [hst] at hss; cases hss), hfq, hfs,
       (fun hsr _ => by rw [hst] at hsr; cases hsr), (fun h1 => Or.inr (hsu h1)),
-      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs)⟩
-  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags⟩ := plan_open_flag_facts bR bM eR eM c pl h
+      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
+  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags, h4⟩ := plan_open_flag_facts bR bM eR eM c pl h
     exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => by rw [hst] at hss; cases hss), hfq, hfs,
       (fun hsr _ => by rw [hst] at hsr; cases hsr), (fun h1 => Or.inr (hsu h1)),
-      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs)⟩
-  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags⟩ := plan_open_flag_facts bR bM eR eM c pl h
+      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
+  · obtain ⟨h2, hs, hfq, hfs, hsu, synFlags, h4⟩ := plan_open_flag_facts bR bM eR eM c pl h
     exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => by rw [hst] at hss; cases hss), hfq, hfs,
       (fun hsr _ => by rw [hst] at hsr; cases hsr), (fun h1 => Or.inr (hsu h1)),
-      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs)⟩
+      (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4⟩
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
     cases o with | none => cases ok_inj h | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); exact plan_ack_flag_facts bR bM eR eM c p ho
+
+/-- Every plan outside `SYN-SENT` carries `ACK` (bit 4): a non-SYN plan by `ack_unless_syn`, and a
+SYN plan is `<SYN,ACK>` by `syn_flags`. -/
+theorem PlanFlagFacts.ack_unless_synSent {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
+    (h : PlanFlagFacts c pl) (hst : c.incarnation.state ≠ .SynSent) :
+    pl.flags.val.testBit 4 = true := by
+  cases h1 : pl.flags.val.testBit 1 with
+  | false => exact h.ack_unless_syn h1
+  | true =>
+    have hf := h.syn_flags h1
+    have hsa : pl.flags = arrive.SYN ||| arrive.ACK := by
+      rw [hf]
+      cases hs : c.incarnation.state <;> first | exact absurd hs hst | rfl
+    exact (congrArg (fun f : U8 => f.val.testBit 4) hsa).trans syn_ack_bit4_true
 
 /-- A plan carrying text already has a send cursor beyond the SYN. -/
 theorem plan_text_after_syn_cursor {B E : Type}
@@ -978,7 +1047,7 @@ theorem plan_row_flag_facts {B E : Type}
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_ab
       rw [TcpLayerSegmentOut.build_facts bR bM eR eM { cur with now := clk } chosen out hb]
       exact ⟨hf.no_rst, hf.syn_at_iss, hf.tw_ack_only, hf.synSent_only, hf.fin_queued_at_next, hf.fin_sent_at_ge,
-        hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags⟩
+        hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags, hf.ack_unless_syn⟩
   unfold plan_row at hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨selected, _, hrun⟩ := bind_ok_inv hrun
@@ -1027,7 +1096,8 @@ theorem plan_row_flag_facts {B E : Type}
            fun hsr h1 => hpl_f.syn_recv_syn_has_ack (hrest_eqs.1.symm.trans hsr) h1,
            fun h1 => by rw [hrest_eqs.1, hrest_eqs.2]; exact hpl_f.syn_only_at_unacked h1,
            fun hsr => hpl_f.synRecv_no_text (hrest_eqs.1.symm.trans hsr),
-           fun h1 => by rw [hrest_eqs.1]; exact hpl_f.syn_flags h1⟩
+           fun h1 => by rw [hrest_eqs.1]; exact hpl_f.syn_flags h1,
+           hpl_f.ack_unless_syn⟩
         by_cases retry : again = true
         case' neg => rw [ite_eq_right retry] at hrun
         case' pos =>
@@ -1066,7 +1136,8 @@ theorem plan_row_flag_facts {B E : Type}
                 fun hsr => hrest_f.synRecv_no_text ((congrArg (·.incarnation.state) hsh).symm.trans hsr),
                 fun h1 => by
                   rw [show actual.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh]
-                  exact hrest_f.syn_flags h1⟩ hrun
+                  exact hrest_f.syn_flags h1,
+                hrest_f.ack_unless_syn⟩ hrun
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun
             obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
@@ -6974,13 +7045,27 @@ structure EmitTouchedResidual {Bf Rn : Type}
   snd_sync : Fld.holds lwB lwE l' nm row' inc2 .snd_sync
   sent_before : Fld.holds lwB lwE l' nm row' inc2 .sent_before
   written_eq : Fld.holds lwB lwE l' nm row' inc2 .written_eq
-  ack_allowance_sync : Fld.holds lwB lwE l' nm row' inc2 .ack_allowance_sync
   cong_sync : Fld.holds lwB lwE l' nm row' inc2 .cong_sync
   ts_sync : Fld.holds lwB lwE l' nm row' inc2 .ts_sync
   alive_sync : Fld.holds lwB lwE l' nm row' inc2 .alive_sync
   retrans_sync : Fld.holds lwB lwE l' nm row' inc2 .retrans_sync
   retrans_timer_ge_lastSend : Fld.holds lwB lwE l' nm row' inc2 .retrans_timer_ge_lastSend
   karn_sync : Fld.holds lwB lwE l' nm row' inc2 .karn_sync
+
+/-- Bit 4 of a flag byte is the `ACK` mask: a set bit 4 makes `flags &&& ACK` nonzero. -/
+private theorem and_ack_ne_zero_of_bit4 {f : U8} (h : f.val.testBit 4 = true) :
+    (f &&& arrive.ACK) ≠ 0#u8 := by
+  have hm : arrive.ACK.val = 2 ^ 4 := by simp [arrive.ACK]
+  have hval : (f &&& arrive.ACK).val = if f.val.testBit 4 then 2 ^ 4 else 0 := by
+    rw [UScalar.val_and, hm, Nat.and_two_pow]
+    cases f.val.testBit 4 <;> simp
+  rw [h] at hval
+  simp only [↓reduceIte] at hval
+  intro heq
+  have hv := congrArg UScalar.val heq
+  rw [hval] at hv
+  change 2 ^ 4 = 0 at hv
+  omega
 
 /-- **Full `RowMatchesInc` frame producer across `Layer.emit`** via
 `TcpLayerTopFrame.rowMatchesInc_frame` (ZERO 61-field constructors): discharges 45 of the 62
@@ -7256,7 +7341,12 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     dsimp only [Fld.holds]
     exact TcpLayerTopTimersRowEmitActive.owed_sync_after_emit hft hrm0 hno_rst
       hvu'.2.2.2.2.2.2.2.2.2.2 hack_val
-  case ack_allowance_sync => exact htr_res.ack_allowance_sync
+  case ack_allowance_sync =>
+    dsimp only [Fld.holds]
+    exact TcpLayerTopTimersRowEmitActive.ack_allowance_sync_after_emit hcore
+      (fun hst => hack_iff.mpr (and_ack_ne_zero_of_bit4 (hff.ack_unless_synSent hst)))
+      (fun hack => ⟨(hpost.ack_set (hack_iff.mp hack)).1,
+        (hpost.ack_set (hack_iff.mp hack)).2.2.2.1⟩)
   case cong_sync => exact htr_res.cong_sync
   case ecn_sync => exact hecn
   case ts_sync => exact htr_res.ts_sync
