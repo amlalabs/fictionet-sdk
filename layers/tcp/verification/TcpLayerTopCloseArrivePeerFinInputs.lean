@@ -2090,7 +2090,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
     have h1 := TcpLayerArrive.has_fin sg.flags
     rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
-  obtain ⟨_, _, _, _, _, _, _, _, readRound⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, readRound, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion (runsLaw laws) env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
       (hest.imp id (fun h => Or.inr (Or.inl h))) hgo hlift hle

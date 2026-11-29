@@ -2423,8 +2423,8 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
   have hdisc0 : (discardsSyn arv ||
       (arv.segment.header.flags.syn && (TcpSegmentRfc.netOf netR).localGroup)) = false := by
     rw [hsyn] at hdisc ⊢; simpa using hdisc
-  obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      sameUna, sameMax, -, -, -, -, -, -, -, t_est⟩ :=
+  obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameIss,
+      sameUna, sameMax, -, -, sameSettings, -, -, -, -, t_est⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_tail_owes (config := config) (key := key)
       hRows hslot hmatch0 env hrecv0 hseg hdisc0 hce hrst hsyn hack hgo hrun hest hrfin hnoKept
       hfin hverd hnoadv hce_back hbytes hdata none (fun _ _ hs => nomatch hs)
@@ -2557,7 +2557,19 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
         · rw [← hesdef, ← hrestdef]
           exact hretrans u hfl
         · exact same_ack_retrans_sync_of_no_flight sameUna sameMax hfl
-      exact open_fields hcong hecn howed halive hallow hretrans_full hkarn hrtimer)
+      have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws)
+          (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+                (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
+          rw [← hesdef]
+          obtain ⟨epochView, _, _, _, _, _, _⟩ :=
+            go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+              timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+              hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+          simp only [ackView, Prod.mk.injEq] at epochView
+          exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_quiet (u := u)
+            env hmatch0 hest oldSynAcked hseg hnoadv hgo epochView.2.2.2.2.1
+            epochView.2.2.2.2.2.1 sameSettings sameIss sameUna t_est
+      exact open_fields hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic)
   exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
 /-- The finite retransmission deadline after a same ACK covers the last send. -/
@@ -3806,9 +3818,9 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
   have hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1 := by
     refine third_budget_of_gt_one (fun hgt => ?_)
-    obtain ⟨hpos, hb⟩ := TcpLayerTopDataGeneralGoSameAckCong.same_ack_third_budget (x := x)
+    obtain ⟨hpos, hb⟩ := (TcpLayerTopDataGeneralGoSameAckCong.same_ack_third_budget (x := x)
       (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe
-      (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked hthird hgt
+      (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked hthird).2 hgt
     have hissSome : (sndState inc.agreed (proj (entries inc.log))).iss.isSome = true := by
       change (sndState inc.agreed inc.proto).iss.isSome = true
       simp only [(TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt hmatch0 hft
@@ -3903,7 +3915,16 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
         same_ack_retrans_sync_any (x := x) (m := m) (rs := es) hR hRows hslot hcs_nm hmatch0
           env hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) rfl rfl rfl
           (fun e he => quietEntry_react (hesQ e he))
-      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer)
+      have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws)
+          (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+                (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
+          have fast := (TcpLayerTopDataGeneralGoSameAckCong.same_ack_third_budget (x := x)
+            (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1
+            recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
+            hverd hbytes hak oldSynAcked hthird).1
+          exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
+            env hmatch0 hest oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.2.1 fast
+      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic)
   exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
 private theorem adv_open_fields_local {P : Fld → Prop}

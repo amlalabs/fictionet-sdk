@@ -1523,7 +1523,12 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       (((seg.flags &&& arrive.FIN) != 0#u8) = true →
         c2.congestion.recovery = c.congestion.recovery → SackRoundRead c c2) ∧
       (c.congestion.recovery ≠ .Fast → c2.congestion.recovery = c.congestion.recovery →
-        SackRoundRead c c2) := by
+        SackRoundRead c c2) ∧
+      (a.val < c.send.una.val →
+        (c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
+        c2.cc.cubic.epoch_active = true →
+        c2.cc.cubic = c.cc.cubic ∧ c2.congestion.cwnd = c.congestion.cwnd ∧
+        c2.congestion.recovery = c.congestion.recovery) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
       c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck := hopen
@@ -1643,6 +1648,17 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       rw [hself1.1, hself1.2.2.2.2.2.1]; exact hwf
     obtain ⟨-, -, -, -, -, -, -, -, s1set, s1pls, s1ple, s1cms, s1runs, s1cold, s1round, s1iss,
       s1sack⟩ := id hself1
+    have eceEpoch : self2.cc.cubic.epoch_active = false ∨
+        (self2.cc.cubic = c.cc.cubic ∧
+          (c.settings.algorithm = .Cubic → self2.congestion.cwnd = c.congestion.cwnd)) := by
+      have cc : self1.cc = c.cc := hself1.2.2.2.2.2.1
+      have cwnd : self1.congestion.cwnd = c.congestion.cwnd :=
+        congrArg congestion.Congestion.cwnd hself1.1
+      split at h2
+      · have native := handle_ece_epoch h2
+        rwa [cc, cwnd, s1set] at native
+      · obtain rfl := ok_inj h2
+        exact Or.inr ⟨congrArg conn.Cc.cubic cc, fun _ => cwnd⟩
     -- the ECN-Echo step: only lowers the congestion state
     have hself2 : TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion self2.congestion ∧
         self2.has_rx_ack_window = c.has_rx_ack_window ∧
@@ -1782,33 +1798,65 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         · exact keep (ok_inj h4).symm
       · exact keep (ok_inj h4).symm
     have hrest : c2.congestion = self4.congestion ∧ c2.sacked = self4.sacked ∧
-        c2.send_cold = self4.send_cold := by
+        c2.send_cold = self4.send_cold ∧ c2.cc = self4.cc := by
       obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
       have e5 : self5.congestion = self4.congestion ∧ self5.sacked = self4.sacked ∧
-          self5.send_cold = self4.send_cold := by
+          self5.send_cold = self4.send_cold ∧ self5.cc = self4.cc := by
         split at h5
         · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
-          have := take_window_cong h5
+          have := take_window_cong_with_epoch h5
           exact this
-        · rw [← ok_inj h5]; exact ⟨rfl, rfl, rfl⟩
+        · rw [← ok_inj h5]; exact ⟨rfl, rfl, rfl, rfl⟩
       obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
       have e6 : self6.congestion = self5.congestion ∧ self6.sacked = self5.sacked ∧
-          self6.send_cold = self5.send_cold := by
+          self6.send_cold = self5.send_cold ∧ self6.cc = self5.cc := by
         split at h6
-        · exact zwp_acked_cong h6
-        · rw [← ok_inj h6]; exact ⟨rfl, rfl, rfl⟩
+        · exact zwp_acked_cong_with_epoch h6
+        · rw [← ok_inj h6]; exact ⟨rfl, rfl, rfl, rfl⟩
       obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
       obtain ⟨self7, h7, hgo⟩ := bind_ok_inv hgo
       have e7 : self7.congestion = self6.congestion ∧ self7.sacked = self6.sacked ∧
-          self7.send_cold = self6.send_cold ∧ self7.state = self6.state := by
+          self7.send_cold = self6.send_cold ∧ self7.cc = self6.cc := by
         split at h7
         · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
           rw [hrun] at h7
           rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
         · rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-      obtain ⟨a1, a2, a3⟩ := after_ack_cong hgo
+      obtain ⟨a1, a2, a3, a4⟩ := after_ack_cong_with_epoch hgo
       exact ⟨a1.trans (e7.1.trans (e6.1.trans e5.1)), a2.trans (e7.2.1.trans (e6.2.1.trans e5.2.1)),
-        a3.trans (e7.2.2.1.trans (e6.2.2.trans e5.2.2))⟩
+        a3.trans (e7.2.2.1.trans (e6.2.2.1.trans e5.2.2.1)),
+        a4.trans (e7.2.2.2.trans (e6.2.2.2.trans e5.2.2.2))⟩
+    have oldEpoch (old : a.val < c.send.una.val)
+        (before : c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic)
+        (active : c2.cc.cubic.epoch_active = true) :
+        c2.cc.cubic = c.cc.cubic ∧ c2.congestion.cwnd = c.congestion.cwnd ∧
+        c2.congestion.recovery = c.congestion.recovery := by
+      have neq : a ≠ self2.send.una := by
+        rw [huna]
+        intro equal
+        rw [equal] at old
+        exact Nat.lt_irrefl _ old
+      have noDup : (((((a = self2.send.una) && (seg.text = 0#usize)) &&
+          (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
+          (self2.send.una > self2.send.iss)) = false := by simp [neq]
+      have h3' := h3
+      simp only [noDup, Bool.false_eq_true, ↓reduceIte] at h3'
+      have same3 : self3 = self2 := (ok_inj h3').symm
+      have same4 : self4 = self3 := by
+        rcases hentry.2.2 with same | ⟨equal, _⟩
+        · exact same
+        · rw [equal] at old
+          exact (Nat.lt_irrefl _ old).elim
+      have epoch : c2.cc = self2.cc := by rw [hrest.2.2.2, same4, same3]
+      have cong : c2.congestion = self2.congestion := by rw [hrest.1, same4, same3]
+      rw [epoch] at active
+      rcases eceEpoch with stopped | ⟨cc, cwnd⟩
+      · rw [stopped] at active
+        cases active
+      · have cubic := before (cc ▸ active)
+        exact ⟨(congrArg conn.Cc.cubic epoch).trans cc,
+          (congrArg congestion.Congestion.cwnd cong).trans (cwnd cubic),
+          (congrArg congestion.Congestion.recovery cong).trans hframe.2.2.1⟩
     have hC : (c2.congestion = self3.congestion ∧
           (¬ (a = c.send.una ∧ seg.text = 0#usize ∧
             ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
@@ -1823,7 +1871,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         refine ⟨by rw [hrest.1, same], fun hng => ?_⟩
         have k := hstage.2.2.2.1 hng
         rw [← same] at k
-        exact k.trans (ColdFrame.of_eq hrest.2.2)
+        exact k.trans (ColdFrame.of_eq hrest.2.2.1)
       · right
         have pre := hstage.2.2.1 entered.1
         refine ⟨self3, haeq, ?_, ?_⟩
@@ -1835,7 +1883,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       · have after : self3.congestion.recovery ≠ .Fast := by
           rw [← same, ← hrest.1, recovery]
           exact before
-        exact s2count.keep ((congrArg (·.ep_seg_sent) (hrest.2.2.trans
+        exact s2count.keep ((congrArg (·.ep_seg_sent) (hrest.2.2.1.trans
           (congrArg conn.Conn.send_cold same))).trans (hstage.2.2.2.2 before after))
       · have finish := entered.2.2.2.2.1
         rw [← hrest.1, recovery] at finish
@@ -1850,7 +1898,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       have beforeEntry : self3 = self2 := (ok_inj h3).symm
       rcases hentry.2.2 with same | ⟨-, entered⟩
       · exact s2count.keep (congrArg (·.ep_seg_sent)
-          (hrest.2.2.trans ((congrArg conn.Conn.send_cold same).trans
+          (hrest.2.2.1.trans ((congrArg conn.Conn.send_cold same).trans
             (congrArg conn.Conn.send_cold beforeEntry))))
       · have start := entered.1
         rw [beforeEntry, hframe.2.2.1] at start
@@ -1871,7 +1919,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         (self2.send.una > self2.send.iss)) = true
     · simp only [hd, ↓reduceIte] at h3
       obtain ⟨hmis, hq⟩ := duplicate_quiet hmss2 h3
-      refine ⟨fun _ _ hA hg => ?_, fun hA => ?_, hC, hSack, finRound, quietRound⟩
+      refine ⟨fun _ _ hA hg => ?_, fun hA => ?_, hC, hSack, finRound, quietRound, oldEpoch⟩
       · rw [← huna] at hg
         exact (hq (by rw [hhas]; exact hA.2.2.2.1) (by rw [hlast]; exact hA.2.2.2.2) hg).1
       · have hdv := hd
@@ -1894,7 +1942,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
       have e3 := ok_inj h3
       subst e3
-      refine ⟨fun ha issued hA => ?_, fun _ => ⟨rfl, le_rfl⟩, hC, hSack, finRound, quietRound⟩
+      refine ⟨fun ha issued hA => ?_, fun _ => ⟨rfl, le_rfl⟩, hC, hSack, finRound, quietRound, oldEpoch⟩
       exfalso; apply hd
       obtain ⟨ht, hf, hfl, -, -⟩ := hA
       simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, hiss, ht, hf, ha]

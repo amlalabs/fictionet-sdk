@@ -2337,11 +2337,96 @@ open TcpLayerTopDataGeneralGoHost
 open TcpLayerTopDataGeneralGoSameAckReact
 
 
+theorem same_ack_cubic_sync_quiet
+    {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {sg : arrive.Seg} {x : Rx} {m : RecvMore}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {u : Option Nat} {t : Nat} {reduced : Bool}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (state : c.state = .Established) (issued : c.send.iss.val < c.send.una.val)
+    (seg : SegRel sg x.seg)
+    (noAdvance : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (congestion : c'.congestion = c2.congestion) (cc : c'.cc = c2.cc)
+    (settings : TcpLayerTopDataGeneralGo.receiveSettings c' = TcpLayerTopDataGeneralGo.receiveSettings c)
+    (iss : c'.send.iss = c.send.iss) (una : c'.send.una = c.send.una)
+    (establishedRx : established inc.agreed (inc.proto ++ [.received x]) = true) :
+    Fld.cubic_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+        TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t reduced)) := by
+  have four : HasFourTuple c.state := by rw [state]; trivial
+  have notTimeWait : c.state ≠ .TimeWait := by rw [state]; intro impossible; cases impossible
+  obtain ⟨_, lifted, old, _⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env seg noAdvance
+  have kept (active : c'.cc.cubic.epoch_active = true) :
+      c'.cc.cubic = c.cc.cubic ∧ c'.congestion.cwnd = c.congestion.cwnd ∧
+      c'.congestion.recovery = c.congestion.recovery := by
+    rw [cc] at active
+    rw [cc, congestion]
+    exact TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched state issued run
+      lifted old active
+  have noNew : acksNew inc.agreed inc.proto x = false := by
+    unfold acksNew
+    rw [TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x
+      (by rw [env.snd_una]; exact noAdvance)]
+    exact TcpProtoSpec.SendStream.lt32_self _
+  let suffix :=
+    TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+      TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t reduced
+  have allReact : ∀ e ∈ suffix, TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
+    intro e member
+    rcases List.mem_append.mp member with report | reaction
+    · cases u
+      · cases report
+      · simp only [TcpLayerTopDataProcBurst.optEntry, List.mem_singleton] at report
+        exact quietEntry_react (Or.inr ⟨_, _, report⟩)
+    · exact quietReact_react (quietReaction_quiet c c' _ _ e reaction)
+  have hestFull : established (procInc inc (Entry.received x m :: suffix)).agreed
+      (procInc inc (Entry.received x m :: suffix)).proto = true := by
+    change established inc.agreed (proj (entries (procInc inc _).log)) = true
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries, ← List.append_assoc]
+    apply TcpLayerTopDataGeneralGoAdvRtt.established_append_react _ _ _ allReact
+    rw [TcpProtoSpec.SendStream.proj_append]
+    exact establishedRx
+  exact TcpLayerTopDataGeneralGoSameAckCong.rowCubicSync_quiet_ack u matched four notTimeWait
+    noNew hestFull (congrArg (fun r => r.2.1) settings) iss una kept
+
+theorem same_ack_cubic_sync_loss
+    {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc inc' : Inc Msg}
+    {rs : ReceiveState} {sg : arrive.Seg} {x : Rx}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (state : c.state = .Established) (issued : c.send.iss.val < c.send.una.val)
+    (seg : SegRel sg x.seg)
+    (noAdvance : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (cc : c'.cc = c2.cc) (fast : c2.congestion.recovery = .Fast) :
+    Fld.cubic_sync.holds lwB lwE l' nm' c' inc' := by
+  intro _ _ active
+  rw [cc] at active
+  obtain ⟨_, lifted, old, _⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env seg noAdvance
+  obtain ⟨epoch, _, recovery⟩ := TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch
+    env matched state issued run lifted old active
+  rw [epoch] at active
+  have prior := (matched.cubic_sync (by rw [state]; trivial)
+    (by rw [state]; intro impossible; cases impossible) active).2.2.1
+  rw [fast] at recovery
+  exact (prior recovery.symm).elim
+
 /-- A property of every field but the eight `take_general_go_slice_react`
 names follows from those eight. -/
 theorem open_fields {P : Fld → Prop} (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync)
     (h4 : P .alive_sync) (h5 : P .ack_allowance_sync) (h6 : P .retrans_sync) (h7 : P .karn_sync)
-    (h8 : P .retrans_timer_ge_lastSend) :
+    (h8 : P .retrans_timer_ge_lastSend) (hcubic : P .cubic_sync) :
     ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_abort_call →
@@ -2538,8 +2623,8 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg hrecv0 hrep0
-  obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      sameUna, sameMax, -, -, -, -, -, -, -, t_est⟩ :=
+  obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameIss,
+      sameUna, sameMax, -, -, sameSettings, -, -, -, -, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
       hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hnoadv
       hce_back hbytes hdata samp hsamp
@@ -2615,6 +2700,17 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes
       oldSynAcked rfl hnoadv hquietc hrecKept hsentKept (decide (eceCut c sg)) hlatch
+  have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ c') c' inc' := by
+    rw [hinc']
+    obtain ⟨view, _, _, _, _, _, _⟩ :=
+      go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+        timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+        hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+    simp only [ackView, Prod.mk.injEq] at view
+    exact same_ack_cubic_sync_quiet (u := none) env hmatch0 hest oldSynAcked
+      (by rw [hx]; exact hseg) (by rw [hx]; exact hnoadv) hgo view.2.2.2.2.1 view.2.2.2.2.2.1
+      sameSettings sameIss sameUna (by rw [hx]; exact t_est)
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
@@ -2653,7 +2749,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     hnoadv hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
-    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer)
+    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic)
 
 #print axioms take_general_go_same_ack_quiet
 
@@ -2914,6 +3010,17 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes
       oldSynAcked rfl hak hthird (ecnOn c) hnewreno hbudget
+  have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ c') c' inc' := by
+    have fast := (TcpLayerTopDataGeneralGoSameAckCong.same_ack_third_budget (x := x)
+      (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1
+        recvRoom recvLe (by omega) (by rw [hx]; exact hseg) (by rw [hx]; exact hrst)
+        (by rw [hx]; exact hsyn) (by rw [hx]; exact hack) hgo hrun hest hrfin hnoKept
+        (by rw [hx]; exact hfin) (by rw [hx]; exact hverd) hbytes (by rw [hx]; exact hak)
+        oldSynAcked hthird).1
+    exact same_ack_cubic_sync_loss (x := x) env hmatch0 hest oldSynAcked
+      (by rw [hx]; exact hseg) (by rw [hx]; exact TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+      hgo view.2.2.2.2.2.1 fast
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc', ← hc2]
     subst hx
@@ -2950,7 +3057,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb
-    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer)
+    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic)
 
 #print axioms take_general_go_same_ack_third
 
