@@ -168,7 +168,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   · exact hten _ (by simp [synAckTen])
   · exact hten _ (by simp [synAckTen])
   · exact hten _ (by simp [synAckTen])
-  · intro _ active
+  · intro _ _ active
     have oldEpoch : c.cc.cubic.epoch_active = true := by
       change row.incarnation.cc.cubic.epoch_active = true at active
       rwa [h.cc] at active
