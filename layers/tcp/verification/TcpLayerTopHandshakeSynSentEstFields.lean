@@ -153,7 +153,7 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     simp only [Prod.mk.injEq] at hwnd'
     obtain ⟨rfl, rfl, rfl⟩ := hwnd'
     exact ⟨hseqw, rfl, hw⟩
-  · intro _ _ hn
+  · intro _ _ _ hn
     cases hn
 
 /-- Nothing is outstanding on the ESTABLISHED row (`retrans_sync`). -/
