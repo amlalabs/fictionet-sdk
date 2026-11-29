@@ -765,14 +765,14 @@ theorem go_ack_persist_wake {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1 c sg) (state : c'.state = .Established)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1 c sg) (state : c'.state = c.state)
     (view : ackView c' = ackView c2) (rowNow : c'.now = c2.now)
     (stamps : c'.agreed.stamps = c2.agreed.stamps)
     (clock : U64) (prior : PersistWake clock c) :
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-    c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config ∧
+    c'.state = c.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config ∧
     AckIdleFrame c c2 ∧ c2.send_cold.urgent = c.send_cold.urgent ∧
     c2.has_rx_ack_window = true ∧ c2.last_rx_ack_window = sg.window := by
   simp only [ackView, Prod.mk.injEq] at view
@@ -867,7 +867,7 @@ theorem go_slice_persist_wake {B E : Type}
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-    c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
+    c'.state = c.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
   obtain ⟨view, _, rowNow, _, afterState, _, stamps⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
@@ -2526,7 +2526,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
-    c'.state = .Established ∧ c'.agreed = c.agreed ∧
+    c'.state = c.state ∧ c'.agreed = c.agreed ∧
     c'.reset = c.reset ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
     c'.ends = c.ends ∧
@@ -2673,7 +2673,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
-    c'.state = .Established ∧ c'.agreed = c.agreed ∧
+    c'.state = c.state ∧ c'.agreed = c.agreed ∧
     c'.reset = c.reset ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
     c'.ends = c.ends ∧

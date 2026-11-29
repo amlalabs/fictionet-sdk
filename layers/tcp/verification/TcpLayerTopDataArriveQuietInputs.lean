@@ -911,7 +911,7 @@ theorem est_tail_alive_fields {B E : Type}
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
-    c'.state = .Established ∧ c'.idle = c2.idle ∧ c'.send = c2.send ∧
+    c'.state = c.state ∧ c'.idle = c2.idle ∧ c'.send = c2.send ∧
       c'.probe_answered = c2.probe_answered ∧
       (c2.idle = .Off → c'.probes_unanswered = c2.probes_unanswered) ∧
       (c2.idle = .On →

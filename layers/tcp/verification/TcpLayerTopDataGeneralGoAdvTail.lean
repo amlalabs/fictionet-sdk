@@ -85,7 +85,7 @@ theorem go_tail_keep {B E : Type}
       (min c'.timers.ack.val (min c'.timers.time_wait.val
         (min c'.timers.persist.val c'.timers.idle.val))) ∨
      c'.timers = c2.timers) ∧
-    c'.send = c2.send ∧ c'.now = c2.now ∧ c'.state = .Established ∧
+    c'.send = c2.send ∧ c'.now = c2.now ∧ c'.state = c.state ∧
     c'.rtt = c2.rtt ∧ c'.rtt_config = c2.rtt_config ∧ c'.retrans = c2.retrans ∧
     c'.outstanding_since = c2.outstanding_since ∧ c'.reopen = c2.reopen ∧
     c'.idle = c2.idle ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
