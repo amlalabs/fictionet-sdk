@@ -5,6 +5,7 @@ import TcpLayerTopDataGeneralGoAckInputs
 import TcpLayerTopDataGeneralGoRttInputs
 import TcpLayerTopHandshakeSynRecvGoHost
 import TcpLayerTopRowPeerFinSynAcked
+import TcpLayerTopHandshakeSynRecvGoReact
 
 /-! # The processed row of a SYN-RECEIVED arrival past the ACK check (`TcpLayerTopHandshakeSynRecvGoStep`)
 
@@ -28,9 +29,12 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
   `go_slice_reads_open` on the SYN-RECEIVED log.
 * `SynRecvGoInputs`: what stays named for a segment without <SYN>, as for
   CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`)
-  and ESTABLISHED (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): the
-  receive's own reactions with their RFC justifications (no reaction after
-  them: `rs = []`), and its `ProcRowOk`. The decision queues the positions the
+  and ESTABLISHED (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): that a
+  `handle_ece` cut comes in a window not yet reduced (RFC 3168 section 6.1.2),
+  and its `ProcRowOk`, against the receive's own reactions as the run makes
+  them (no reaction after them: `rs = []`): its RTT sample, the first
+  congestion record (the processed row's congestion state) and `cwndReduced`
+  exactly on a cut. The decision queues the positions the
   processed row holds and the FIN it keeps, whose `ReceiveQueueOk` is
   `TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_queue`; its RTT sample is the
   run's, `sampOf`, whose witness is
@@ -52,7 +56,9 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
   is proved (`TcpLayerTopHandshakeSynRecvDispatchProc.recvOk_go_sr`), the
   host reads the log step (`go_reads_synRecv`), and `ProcOut` follows by the
   state-generic `TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv` on the row
-  after its clock step.
+  after its clock step. The receive's own reactions meet `AdvReactionOk`
+  (`TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction`, with the ACK
+  stage's congestion state `TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -327,7 +333,11 @@ the ACK check (see the module comment). The decision honors the CE mark as
 the FIN it keeps; its RTT sample is the run's (`sampOf` at the
 lifted ACK `ack` and the run's TSval `tv`), and its urgent report is the run's
 (`urgentReport`: the octets left to the urgent pointer when `note_urgent`
-signalled). -/
+signalled). Its own reactions are the run's: the RTT sample `rttOf`, the
+first congestion record the processed row's congestion state, and
+`cwndReduced` exactly on a `handle_ece` cut (`eceCut`); what stays named is
+that such a cut comes in a window not yet reduced (RFC 3168 section 6.1.2),
+and the processed row's `ProcRowOk`. -/
 def SynRecvGoInputs : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -413,8 +423,14 @@ def SynRecvGoInputs : Prop :=
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst ({ row with now := eff } : conn.Conn Bf Rn) =
         ok tv →
-    ∃ (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool),
       let c := ({ row with now := eff } : conn.Conn Bf Rn)
+      -- the run's RTT sample (RFC 7323 section 4.1), the first congestion record (the processed
+      -- row's congestion state, RFC 5681 section 3.1) and `cwndReduced` exactly on a `handle_ece`
+      -- cut (RFC 3168 section 6.1.2)
+      let optRtt : Option Nat := TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv
+      let optCong : Option CongestionVars :=
+        some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
+      let emitCwndRed : Bool := decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)
       -- the decision's queue: the positions the processed row holds and the FIN it keeps
       let q : List UInt32 := TcpLayerTopDataRunsMem.boardSeqs
         (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
@@ -433,9 +449,9 @@ def SynRecvGoInputs : Prop :=
         { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed }
       let l' := l ++ procEv (slotRecordId at_ row) inc.pair x segIn.ip :: rest
-      -- the receive's own reactions
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) (netSwap (netOf net)) inc.agreed
-        (entries inc.log) x segIn.ip optRtt optUrg optCong emitCwndRed ∧
+      -- a cut comes in a window not yet reduced (RFC 3168 section 6.1.2)
+      (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
+        reducedThisWindow inc.agreed (entries inc.log) = false) ∧
       -- and the processed row's row clauses
       ProcRowOk mem laws config key s' l' at_ c' inc'
 
@@ -547,10 +563,18 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ row with now := eff } : conn.Conn Bf Rn)
-    obtain ⟨optRtt, optCong, emitCwndRed, hreact, hok⟩ :=
+    obtain ⟨hcut, hok⟩ :=
       inputs F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
         hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
         ack tv hlift htv
+    -- The receive's own reactions as the run makes them: its RTT sample, the first congestion
+    -- record (the processed row's congestion state) and `cwndReduced` exactly on a cut.
+    set optRtt : Option Nat := TcpLayerTopDataGeneralGoRttInputs.rttOf
+      ({ row with now := eff } : conn.Conn Bf Rn) sg.stamps ack tv
+    set optCong : Option CongestionVars :=
+      some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
+    set emitCwndRed : Bool := decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut
+      ({ row with now := eff } : conn.Conn Bf Rn) sg)
     -- The decision's queue: the positions the processed row holds and the FIN it keeps.
     set q : List UInt32 := TcpLayerTopDataRunsMem.boardSeqs
       (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
@@ -716,6 +740,112 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
       have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
         rw [hRel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [← F.clock_eq]; omega
+    -- The receive's own reactions meet their RFC justifications (`synRecv_adv_reaction`):
+    -- the ACK stage leaves at most the old window and the same SMSS
+    -- (`synRecv_go_cong_native`, with or without <FIN>), the old log is not established,
+    -- and a cut comes in a window not yet reduced (`hcut`).
+    have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) (netSwap (netOf net))
+        inc.agreed (entries inc.log)
+        (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+          (arrOf srcA dstA segIn seg).arrival .process
+          (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
+        segIn.ip optRtt optUrg optCong emitCwndRed := by
+      obtain ⟨net', hnet', -, htrR⟩ := (hR.1 (slotRecordId at_ row) hm.in_names).2.2.2.2.2.2.2.2 inc hmem
+      rw [hnetI] at hnet'
+      obtain rfl := Option.some.inj hnet'
+      have hlastR : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
+      have readsR := hRowsPlus.reads hslot hlastR
+      have freshR := readsR.syn_recv_fresh hsr
+      have hui : row.send.una = row.send.iss := env.una_iss
+      have hiss_max : row.send.iss.val < row.send.max.val := by
+        have := congrArg UScalar.val hui
+        omega
+      have hnest : established inc.agreed inc.proto = false := by
+        have hsa := (hm.snd_sync hft hiss_max).2.2.2.1
+        unfold established
+        rw [hsa, hui]
+        simp
+      -- The ACK stage and the receive tail (`synRecv_go_cong_native`).
+      obtain ⟨c2a, hgoA, -, -, -, -, -, -⟩ :=
+        TcpLayerTopHandshakeSynRecvGoHost.synRecv_ack_go
+          (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot sack sack_len hlift
+          hadvA hle hlowA
+      have hwfR := hRows.slot_wf at_ row hslot
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+        -, -, -, -, -, hroomR, -⟩ := hwfR.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      have hlo : 4294967296 ≤ row.recv.next.val := by
+        have hc := env.recv_cycle
+        have hi := env.recv_irs_nxt
+        have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
+        change seq.CYCLE.val ≤ row.recv.irs.val at hc
+        change row.recv.irs.val ≤ row.recv.next.val at hi
+        omega
+      have nat := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native
+        (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
+        env.recv_win hwfR.2.2.2.2.2.2.2.1 hroomR
+        (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
+        hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen freshR.not_fast
+        freshR.prev_loss_zero env.una_iss (readsR.synrecv_max hsr)
+      -- The run's RTT sample: its witness (`synRecv_rtt_inputs`) and the obligation the ACK
+      -- opens for a once-sent segment (`honce_open`).
+      have hsynX : (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+          (arrOf srcA dstA segIn seg).arrival .process
+          (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).seg.header.flags.syn = false := hsyn
+      have hsynx : (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+          (arrOf srcA dstA segIn seg).arrival .process
+          (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).seg.isSyn = false := by
+        simpa [Segment.isSyn] using hsynX
+      have tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+          (arrOf srcA dstA segIn seg).arrival .process
+          (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)]) =
+          tsOkNow inc.agreed inc.proto := by
+        unfold tsOkNow handshakeSeen
+        rw [TcpLayerTopCloseArriveTwRfc.peerSyn_snoc_tw (Or.inl hsynx),
+          TcpLayerTopCloseArriveTwRfc.peerSyns_snoc_tw (Or.inl hsynx)
+            (TcpLayerTopCloseArriveClosingGo.crossingSynAck_false_of_no_syn _ _ hsynX),
+          TcpLayerTopDataRfcRx.ourSyns_snoc_received]
+      have hports' := hports
+      unfold ConnectionPortsOk at hports'
+      dsimp only at hports'
+      have hss := hm1.snd_sync hft hiss_max
+      have hpost := (TcpLayerTopDataGeneralGoRttInputs.advancing_post_una
+        (c := ({ row with now := eff } : conn.Conn Bf Rn))
+        (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+          (arrOf srcA dstA segIn seg).arrival .process
+          (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp))
+        hm1 hft env.send_cycle env.send_iss_una (env.send_una_nxt.trans env.send_nxt_max)
+        env.send_max_lim env.send_span hseg.ack rfl hflags.2 hlift hadvA hle).1
+      have hoffset := TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair (c := row) hRows hslot hft
+        (hm.pair_eq hft) hnetI hfits.1 hfits.2.1
+      have honce := TcpLayerTopDataGeneralGoRttInputs.honce_open
+        (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+          (arrOf srcA dstA segIn seg).arrival .process
+          (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp))
+        (m := segIn.ip) hm1
+        (TcpLayerTopDataArriveQuietInputs.rowRecovery_of_now_bump (hRowsPlus.recovery hslot hlastR))
+        hft htrR env.ts_now tsAfter hss.2.1 hss.2.2.1 (env.send_una_nxt.trans env.send_nxt_max)
+        (by have := env.send_span; omega) hadvA hle hpost
+        (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
+        hseg rfl
+        hoffset
+        (fun y hy => hports' y (by rw [List.filterMap_append]; exact List.mem_append_left _ hy) _
+          (by
+            rw [List.filterMap_append]
+            exact List.mem_append_right _
+              (List.mem_filterMap.mpr ⟨.received (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+          (arrOf srcA dstA segIn seg).arrival .process
+          (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp),
+                List.mem_singleton_self _, rfl⟩)))
+        htv
+      exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction config.receive_bytes key
+        (netSwap (netOf net)) htrR hm1
+        (TcpLayerTopChallengeWire.rowReads_of_now_bump readsR hn)
+        (TcpLayerTopDataArriveQuietInputs.rowPathCong_of_now_bump (hRowsPlus.path hslot hlastR))
+        (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel hRel hR hcs_nm hm)
+        hsr env.phase env.fin hnetI hiss_max nat hnest hest1 hseg rfl hsyn rfl hret
+        (fun r hr => hrtt.2 segIn.bytes
+          (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q r hr)
+        honce hcut
     have hreads := go_reads_synRecv config.receive_bytes key (netSwap (netOf net))
       (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := [])
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)

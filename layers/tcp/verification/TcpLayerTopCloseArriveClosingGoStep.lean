@@ -1047,7 +1047,7 @@ def CloseGoInputs : Prop :=
     m.localAddress = inc.pair.localSocket.address →
     arv.segment.header.dstPort = inc.pair.localSocket.port →
     arv.segment.header.srcPort = inc.pair.remoteSocket.port →
-    (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+    arv.returnRoute = none →
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .rejectSendAck →
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
@@ -1162,7 +1162,8 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     | rejectSendAck => exact absurd hv hv1
     | dropMissingTs => exact absurd hv hv2
   obtain ⟨-, -, hout⟩ := close_go_procOut (s' := s') (m := m) hrel hR hRows hslot hst hcs_nm hmatch0
-    env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv2 hrst hsyn hack hingress hact
+    env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc
+    (fun h => by simp [hret] at h) hv2 hrst hsyn hack hingress hact
     hgo hrun hverd (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)
     (hrtt.1 bts (arv.ce && rxInWin c arv.segment && ecnOn c) []) hfresh hoff
     optRtt optCong emitCwndRed hreact rs hrs hstep

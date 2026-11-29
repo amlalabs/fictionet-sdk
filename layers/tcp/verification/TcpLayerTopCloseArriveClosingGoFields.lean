@@ -90,7 +90,7 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         wl1 = UInt32.ofNat c'.send.wl1.val ∧
         wl2 = UInt32.ofNat c'.send.wl2.val ∧
         st.effWnd = c'.send.window.val) := by
-  intro hft' hlt'
+  intro _ hlt'
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una
@@ -192,15 +192,17 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       ¬ c.send.una.val < lifted c.send.una.val sg.ack.val := by
     rw [← hackv]; exact hnadv
   rw [hackv] at hupd hkeep hrange
-  exact snd_sync_go (es := []) (aw := sg.ack.val) (wv := sg.window.val) hm hft
-    htw (by simp) hiss_max hsa2 hU env.una_le_max env.flight_le
-    env.max_window_le hshift hwnd_some hact (by rw [hxseg]; exact hack)
-    (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack) haw hxwin hrange.1 hrange.2
-    (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
-    (by rw [hsend, h2una, ← hackv]; by_cases h : c.send.una.val < ack.val <;> simp [h])
-    (by rw [hsend]; exact h2mw)
-    (fun h1 h2 => by rw [hsend]; exact hupd h1 h2)
-    (fun h => by rw [hsend]; exact hkeep h) hft' hlt'
+  obtain ⟨iss, una, nxt, acked, maxWnd, window⟩ :=
+    snd_sync_go (es := []) (aw := sg.ack.val) (wv := sg.window.val) hm hft
+      htw (by simp) hiss_max hsa2 hU env.una_le_max env.flight_le
+      env.max_window_le hshift hwnd_some hact (by rw [hxseg]; exact hack)
+      (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack) haw hxwin hrange.1 hrange.2
+      (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
+      (by rw [hsend, h2una, ← hackv]; by_cases h : c.send.una.val < ack.val <;> simp [h])
+      (by rw [hsend]; exact h2mw)
+      (fun h1 h2 => by rw [hsend]; exact hupd h1 h2)
+      (fun h => by rw [hsend]; exact hkeep h)
+  exact ⟨iss, una, nxt, acked, maxWnd, fun _ => window⟩
 
 #print axioms go_snd_sync_open
 
