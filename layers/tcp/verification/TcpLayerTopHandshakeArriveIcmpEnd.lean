@@ -4640,7 +4640,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
     have recordId := TcpLayerTopFrameHost.recordId_eq step
     refine ⟨by rw [rowShape]; exact state,
       by rw [step.start_eq]; exact start,
-      saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_, by reopen_seat bodySeat⟩
+      saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_, by rw [rowShape]; exact bodySeat⟩
     · rw [recordId, step.cs'_nm, earlierRecords, List.append_assoc]
       rfl
     · obtain ⟨nag, cubic, r2, user, alive, interval, reports, tos, ttl, _⟩ :=

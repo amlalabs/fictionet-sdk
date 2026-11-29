@@ -3868,7 +3868,7 @@ theorem step_status_or_setting_conn_plus
             have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by rw [← hcs_nm, hcs_eq]; simp
             exact (List.append_inj' h1 rfl).1
           refine ⟨by rw [hpres.state]; exact r1, r2, sv, pre, prev, by rw [hpres.reopen]; exact hsv,
-            by rw [hid_eq]; simp [cs', hpre_eq], ?_, by reopen_seat hbodySeat⟩
+            by rw [hid_eq]; simp [cs', hpre_eq], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbodySeat hpres.send hpres.reopen hpres.isn⟩
           have hbody1 := TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hnow_ge
           have hbody2 := reopenBody_latest_settings_local (inc' := inc') (row' := row')
             hbody1 rfl (by rw [hinc'_entries]; exact hsettings_new (entries inc.log) hsm0)

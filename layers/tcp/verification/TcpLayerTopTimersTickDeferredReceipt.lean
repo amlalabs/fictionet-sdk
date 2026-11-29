@@ -4868,6 +4868,14 @@ private theorem deferred_backoff_branch
           (by rw [hkaSame, hafter, hkaEq]; exact hka')
           (by rw [hutSame, hafter, hutEq]; exact hut')
           (by rw [hafter, hidEq, hkaEq, hutEq]; exact hidle')
+    have hisn1 : row1.isn = row.isn := by
+      have hI : ready.incarnation.isn = row.incarnation.isn := by
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
+      have hM : marked.incarnation.isn = ready.incarnation.isn := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
+      rw [hafter]
+      rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
     have hslot1 : SlotInv laws config key cs' (l ++ es) s.clock
         (row1.reports.pending || s.reports_owed)
         (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1 := by
@@ -4973,7 +4981,7 @@ private theorem deferred_backoff_branch
           have hpre : pre = pre0 ++ [prev] := List.append_inj_left' (by rw [← hcs, hc]; simp) rfl
           refine ⟨hwf.state.trans b1, b2, sv, pre0, prev, by rw [hwf.reopen]; exact hs,
             by rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
-              TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, by reopen_seat hbSeat⟩
+              TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
           rw [hwf.settings, hwf.reopen, hwf.ends, hwf.recv_buffer, hwf.now]
           exact TcpLayerTopTimersTickSlot.reopenBody_now_mono
             (reopenBody_backoff now.val none false na rep hb) hle
@@ -5072,14 +5080,6 @@ private theorem deferred_backoff_branch
         obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
       have hM : marked.incarnation.last_send = ready.incarnation.last_send := by
-        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
-      rw [hafter]
-      rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
-    have hisn1 : row1.isn = row.isn := by
-      have hI : ready.incarnation.isn = row.incarnation.isn := by
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
-        rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
-      have hM : marked.incarnation.isn = ready.incarnation.isn := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
       rw [hafter]
       rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
