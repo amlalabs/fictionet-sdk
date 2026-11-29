@@ -163,7 +163,7 @@ theorem unsentEnv_of_slot
       time_wait := htw
       passive := hm.syn_recv_passive hsr
       paws := hpaws
-      syns := hm.unsent_syn_no_syns hft (by rw [hmax])
+      syns := (hm.unsent_syn_no_syns hft (by rw [hmax])).1
       lr_le := fun tc htc =>
         (TcpLayerTopDataProcRecvOk.tsState_lastRecord_le_lastSegment _ _ hvu.2.2.2.2.2.2.1 tc htc).1
       rcv := hrs

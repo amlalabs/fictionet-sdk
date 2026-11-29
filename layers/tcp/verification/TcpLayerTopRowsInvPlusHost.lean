@@ -3099,7 +3099,7 @@ private theorem rmi_snoc_status_or_setting
         have hwf := (hRows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
         have hiss_le : row.send.iss.val ≤ row.send.max.val := Nat.le_trans hwf.2.1 (Nat.le_trans hwf.2.2.1 hwf.2.2.2.1)
         have hne_max : row.send.max.val ≠ row.send.iss.val := fun heq => by
-          have hempty := hrm.unsent_syn_no_syns hft heq
+          have hempty := (hrm.unsent_syn_no_syns hft heq).1
           rw [hempty] at hs0; cases hs0
         have hlt : row'.send.iss < row'.send.max := by
           change row'.send.iss.val < row'.send.max.val; rw [hpres.send]
@@ -3167,8 +3167,10 @@ private theorem rmi_snoc_status_or_setting
               exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_or_setting
                 cfgOf secret net0 0 tcpEndpointConfig a0 (entries (listenCarried inc.agreed inc.log)) false t uc
                 het0 hno0 (fun e he => hinc_time_le e (mem_entries_listenCarried_local inc.agreed inc.log e he)) huc (fun h => absurd h hne_stat)⟩
-      snd_sync := fun hft hlt => by rw [hproto, hst, hpres.send]; exact hrm.snd_sync (hst ▸ hft) (hpres.send ▸ hlt)
-      unsent_syn_no_syns := fun hft hmax => by rw [hproto]; exact hrm.unsent_syn_no_syns (hst ▸ hft) (hpres.send ▸ hmax)
+      snd_sync := fun hft hlt => by
+        rw [hproto, hst, hpres.send, hpres.recv]; exact hrm.snd_sync (hst ▸ hft) (hpres.send ▸ hlt)
+      unsent_syn_no_syns := fun hft hmax => by
+        rw [hproto, hpres.send]; exact hrm.unsent_syn_no_syns (hst ▸ hft) (hpres.send ▸ hmax)
       rcv_sync := fun hft hns => by
         rw [hproto]
         simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using hrm.rcv_sync (hst ▸ hft) (hst ▸ hns)

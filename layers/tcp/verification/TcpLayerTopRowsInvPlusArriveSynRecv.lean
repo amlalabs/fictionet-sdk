@@ -1640,7 +1640,7 @@ theorem synRecv_connRst_step_plus
     · have heq_im : row.send.max.val = row.send.iss.val := by
         have := hwf0.2.1; have := hwf0.2.2.1; have := hwf0.2.2.2.1; omega
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-        (hmatch0.unsent_syn_no_syns hft heq_im)
+        (hmatch0.unsent_syn_no_syns hft heq_im).1
       rw [hnone] at hiss_some; cases hiss_some
   have htime_L : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t :=
     fun e he te hte => Nat.le_trans (hclk.host_time_le e he te hte) hnow_le_t
@@ -1847,7 +1847,7 @@ theorem synRecv_nonProcess_step_plus
     · have heq_im : row.send.max.val = row.send.iss.val := by
         have := hwf0.2.1; have := hwf0.2.2.1; have := hwf0.2.2.2.1; omega
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-        (hmatch0.unsent_syn_no_syns hft heq_im)
+        (hmatch0.unsent_syn_no_syns hft heq_im).1
       rw [hnone] at hiss_some; cases hiss_some
   have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
   have hrec_nm := hR.1 nm hmatch0.in_names

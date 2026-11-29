@@ -873,6 +873,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (hsg_seq : sg.seq = decoded.fields.sequence)
     (hsg_flags : sg.flags = decoded.fields.flags)
     (hsg_stamps : sg.stamps = (decoded.options.timestamps.map fun ts => (ts.value, ts.echo)))
+    (hsg_window : sg.window = decoded.fields.window)
     (hacc : user.Conn.accept_syn
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1298,7 +1299,24 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           rw [hproto']
           rfl
       snd_sync := fun _ hlt => by rw [h1_iss, h1_max] at hlt; omega
-      unsent_syn_no_syns := fun _ _ => by rw [hproto']; rfl
+      unsent_syn_no_syns := fun _ _ => by
+        have hrx_seg : rx.seg = seg := harr_arr.1
+        have hsyn_rx : rx.seg.isSyn = true := by rw [hrx_seg]; exact hsyn
+        have hps : peerSyn inc'.proto = some rx := by
+          rw [hproto']
+          simp [peerSyn, rxs, Event.rx?, List.find?_cons, hsyn_rx, rx]
+        have hsend_sync := accept_syn_send_sync mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
+          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff hacc
+        rw [hps]
+        refine ⟨by rw [hproto']; rfl, ?_⟩
+        show row'.send.max_window.val = peerWindow rx.seg 0
+        rw [hsend_sync.1, hsg_window]
+        unfold peerWindow
+        simp only [hsyn_rx, ↓reduceIte]
+        rw [hrx_seg, hseg_hdr]
+        exact (UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.window.hBounds)).symm
       rcv_sync := fun _ _ => by
         refine ⟨{ next := rx.seg.header.seq + 1, queued := [], fin := none, finDone := false },
           ?_, hrnxt_u32.symm, h1_rfin.symm, (fun _ => (keptPeerFin_fresh row' marker).symm),
@@ -2483,7 +2501,7 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
     have before := hRel.clock_inv.host_time_le entry member time recorded
     rw [hRel.clock_inv.clock_eq] at before
     exact Nat.le_trans before (Nat.le_max_right _ _)
-  obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, -, hsg_stamps, -, hhel, hher,
+  obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel, hher,
       hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn, finalReports,
       finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected, finalOther⟩ :=
     arrive_listen_syn_step now proto dg net bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
@@ -2667,7 +2685,7 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
     have matched :=
       accept_syn_rowMatchesInc_core (mem := mem) (laws := laws) (config := config)
         (key := key) (arr := arr) hrm_old hclean hlis hnet_of
-        hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hacc
+        hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hsg_window hacc
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
         pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff

@@ -305,7 +305,7 @@ theorem wnd_isSome_of_finDone {Secret : Type} {cfgOf : Secret → LocalConfig}
               cases hw : (sndState a (pre ++ [.received r])).wnd with
               | some _ => rfl
               | none =>
-                have h := (TcpProtoSpec.SendStream.wnd_none_maxWnd_zero hmit hcap _ hEvs hw).2
+                have h := TcpProtoSpec.SendStream.synAcked_false_of_wnd_none a _ hw
                 rw [hsa] at h
                 cases h
             · rw [TcpProtoSpec.ZeroWindow.sndState_append]

@@ -140,7 +140,7 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   intro _ _
   rw [sndState_synAckInc hs hnp hact hackf hack hackw]
   rw [show row.send = _ from hsend]
-  refine ⟨hs.iss, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨hs.iss, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · show (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val
     rw [hs.nxt, hmax, ofNat_succ]
   · show true = decide (c.send.iss.val < ack.val)
@@ -153,6 +153,8 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     simp only [Prod.mk.injEq] at hwnd'
     obtain ⟨rfl, rfl, rfl⟩ := hwnd'
     exact ⟨hseqw, rfl, hw⟩
+  · intro _ _ hn
+    cases hn
 
 /-- Nothing is outstanding on the ESTABLISHED row (`retrans_sync`). -/
 theorem synAck_retrans_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}

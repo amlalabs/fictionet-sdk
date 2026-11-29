@@ -3087,7 +3087,7 @@ theorem established_row_una_gt_iss
   have emitted : row.send.iss.val < row.send.max.val := by
     by_contra absent
     have same : row.send.max.val = row.send.iss.val := by omega
-    have empty := matching.unsent_syn_no_syns four same
+    have empty := (matching.unsent_syn_no_syns four same).1
     have notAcknowledged := sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto empty
     rw [notAcknowledged] at acknowledged
     cases acknowledged

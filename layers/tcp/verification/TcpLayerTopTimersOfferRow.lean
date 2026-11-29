@@ -1308,7 +1308,7 @@ private theorem fin_not_sent_of_pre_sync {Bf Rn : Type}
       · exfalso
         cases hest : established inc.agreed inc.proto <;> simp [hps, hest, hof] at hph
     have hNoSyns : ourSyns inc.proto = [] :=
-      hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)
+      (hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)).1
     unfold ourFinSeq at hof
     obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
     have htxMem : tx ∈ txs inc.proto := List.mem_of_find?_eq_some hfind

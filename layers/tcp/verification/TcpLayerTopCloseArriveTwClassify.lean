@@ -4294,7 +4294,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
   have hiss_lt : row.send.iss.val < row.send.max.val := by
     by_contra hge
     have heq : row.send.max.val = row.send.iss.val := by omega
-    have hns := hrmi.unsent_syn_no_syns h4t heq
+    have hns := (hrmi.unsent_syn_no_syns h4t heq).1
     have hofa : ourFinAcked inc.agreed inc.proto = true := by
       have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
     exact ourFinAcked_implies_ourSyns_ne_nil hvu0 hofa hns

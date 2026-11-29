@@ -106,7 +106,7 @@ theorem cong_clean_of_row {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     have hmeq : row.send.max.val = row.send.iss.val := by
       have : row.send.una.val = row.send.max.val := by rw [huna]
       omega
-    have hnosyn := hrm.unsent_syn_no_syns hft hmeq
+    have hnosyn := (hrm.unsent_syn_no_syns hft hmeq).1
     have hiss_n := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnosyn
     have hevs := htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
     have hnoiss := TcpProtoSpec.SendStream.noIss_inv inc.proto hevs hiss_n

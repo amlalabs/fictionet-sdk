@@ -2760,8 +2760,10 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     case snd_sync => exact hsnd
     case unsent_syn_no_syns =>
       intro _ h
-      rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours]
-      apply hmatch0.unsent_syn_no_syns hft
+      exfalso
+      have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [hcs_nm]; simp
+      have hlt := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
+        (open_data_state6 hst) hlast hmatch0
       have h1 := congrArg UScalar.val hmax'; have h2 := congrArg UScalar.val hiss'; omega
     case rcv_sync => exact hrecv_fields.1
     case rx_ack_window_sync =>
@@ -7622,7 +7624,7 @@ theorem peerFin_iss_lt_max_of_ready {l : List (CallsEv Msg)} {at_ : Usize} {c : 
     have := env.iss_le_una; have := env.una_le_max; omega
   have hnil : ourSyns (inc.proto ++ [.received x]) = [] := by
     rw [TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received]
-    exact hmatch0.unsent_syn_no_syns hft heq
+    exact (hmatch0.unsent_syn_no_syns hft heq).1
   have hsa := TcpProtoSpec.sndState_synAcked_false_of_ourSyns_nil inc.agreed _ hnil
   unfold established at hready
   rw [hsa, Bool.and_false] at hready

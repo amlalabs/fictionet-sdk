@@ -1202,7 +1202,7 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
       omega
     · have heq_im : row.send.max.val = row.send.iss.val := by omega
-      have hnil := hm.unsent_syn_no_syns hft heq_im
+      have hnil := (hm.unsent_syn_no_syns hft heq_im).1
       have hc := aw.crossed
       unfold crossingSyns at hc
       rw [hnil] at hc

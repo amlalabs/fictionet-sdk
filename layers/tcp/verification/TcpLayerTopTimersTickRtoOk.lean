@@ -783,7 +783,7 @@ theorem timer_resent_active_backoff {row : conn.Conn Bf Rn}
     cases window : (sndState inc.agreed inc.proto).wnd with
     | none => rw [window] at hasWindow; cases hasWindow
     | some w =>
-      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2 noTimeWait
+      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2.1 noTimeWait
         w.1 w.2.1 w.2.2 window).2.2
       unfold zeroWindowRegime adoptedZero effectiveWindow
       dsimp only
@@ -981,7 +981,7 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
           TcpLayerTopDataProcPos.ofNat32_sub_toNat unaMax (by omega)] at covered
         omega
       · have none := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-          (hrm.unsent_syn_no_syns four (by omega))
+          (hrm.unsent_syn_no_syns four (by omega)).1
         simp [outstanding, none]
     rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent_unmarked_of_new_position
       inc.agreed (entries inc.log) shape events x more (UInt32.ofNat pos) notOutstanding]
