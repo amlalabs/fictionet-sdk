@@ -788,14 +788,15 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   -- `unacked_retransmit_armed`: SND.UNA and SND.MAX as they were; the timer kept or rearmed
   have h_unacked_retransmit_armed : c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
-        c'.send.fin = conn.Fin.Queued := by
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen := by
     intro hlt
     rw [k_una, k_max] at hlt
     rcases k_rt.1 with hk | hk
-    · rcases hDue.unacked_retransmit_armed at_ c inc hact hlt with h | h | h
+    · rcases hDue.unacked_retransmit_armed at_ c inc hact hlt with h | h | ⟨hf, hr⟩ | hl
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (h.of_frame (by rw [k_rtt]) keepHold hclk))
-      · exact Or.inr (Or.inr (by rw [k_fin]; exact h))
+      · exact Or.inr (Or.inr (Or.inl ⟨by rw [k_fin]; exact hf, hready hr⟩))
+      · rw [hest] at hl; cases hl
     · rcases rto_deadline_armed c with h | h
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (Or.inl (by rw [k_rtt]; omega)))

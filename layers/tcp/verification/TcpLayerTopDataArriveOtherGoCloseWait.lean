@@ -181,7 +181,7 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) o_rhi hs_le hnow' hlt
   have hretx : c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
-        c'.send.fin = conn.Fin.Queued :=
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen :=
     fun hlt =>
       TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_retransmit_armed (bufLaw laws)
         (runsLaw laws) env hmatch0 hcw hrfin hseg hrst hsyn hack hverd hgo hrun
