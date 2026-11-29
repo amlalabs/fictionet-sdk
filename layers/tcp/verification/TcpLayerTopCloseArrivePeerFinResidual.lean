@@ -2597,8 +2597,10 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (hnag' : c'.nagle = c.nagle) (hop' : c'.opened = c.opened)
     (htos' : c'.tos = c.tos) (hhop' : c'.hop_limit = c.hop_limit)
     (hkam' : c'.keep_alive_ms = c.keep_alive_ms) (hutm' : c'.user_timeout_ms = c.user_timeout_ms)
-    (hunack' : c'.recv.unacknowledged = c.recv.unacknowledged)
-    (htimer_ack' : c'.state ≠ .TimeWait → c'.timers.ack = c.timers.ack)
+    (hunack' : c.recv.unacknowledged.val ≤ c'.recv.unacknowledged.val ∧
+      c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1)
+    (htimer_ack' : c'.state ≠ .TimeWait →
+      c'.timers.ack = c.timers.ack ∨ 0 < c'.recv.unacknowledged.val)
     (htw_rt' : c'.state = .TimeWait → c'.timers.retransmit = seq.FAR)
     (htw_ack' : c'.state = .TimeWait → c'.timers.ack = seq.FAR)
     (htw_kao' : c'.state = .TimeWait → c'.keep_alive_owed = .No)
@@ -2936,14 +2938,15 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   | alive_sync => exact openF.alive_sync
   | ack_allowance_sync =>
     exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hmatch0 hft hnss hws
-      hproto rfl rfl (by rw [hunack']; omega)
+      hproto rfl rfl hunack'.2
   | ack_timer_unacked =>
     intro _ _ hne
     by_cases htw : c'.state = .TimeWait
     · exact absurd (htw_ack' htw) hne
-    · rw [htimer_ack' htw] at hne
-      rw [hunack']
-      exact hmatch0.ack_timer_unacked hft hnss hne
+    · rcases htimer_ack' htw with hsame | hpos
+      · rw [hsame] at hne
+        exact Nat.lt_of_lt_of_le (hmatch0.ack_timer_unacked hft hnss hne) hunack'.1
+      · exact hpos
   | syn_probe_unanswered => intro _ hui; exact hprobe_syn hui
   | tw_una_max => exact fun htw => ⟨htw_um' htw, htw_kao' htw⟩
   | tw_retransmit_clear => exact htw_rt'
@@ -4873,8 +4876,8 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (by rw [hfw2]; intro h; cases h) hmatch0 env offers)
     (fun _ _ uOff hu _ _ => by rw [rxUrgentOffset_none_of_no_urg inc.agreed inc.proto _ hurg] at hu; cases hu)
     hreact_full hrs hstep hst'3 hrfin' hnow' hfin' g_iss g_max g_uge g_agr g_ends g_set g_has g_lastw
-    hnag' hop' htos' hhop' hkam' hutm' hunack'
-    (fun hntw => (hntw_t hntw).2.1) (fun _ => htw_ent.retransmit) (fun _ => htw_ent.ack) htw_kao'
+    hnag' hop' htos' hhop' hkam' hutm' (by rw [hunack']; exact ⟨Nat.le_refl _, Nat.le_succ _⟩)
+    (fun hntw => Or.inl (hntw_t hntw).2.1) (fun _ => htw_ent.retransmit) (fun _ => htw_ent.ack) htw_kao'
     (fun _ => hum') (fun hcl => by rw [htw_st] at hcl; cases hcl)
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
@@ -5610,8 +5613,8 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       (by rw [hest]; intro h; cases h) hmatch0 env offers)
     (fun _ _ uOff hu _ _ => by rw [rxUrgentOffset_none_of_no_urg inc.agreed inc.proto _ hurg] at hu; cases hu)
     hreact hrs hstep hst'3 hrfin' hnow' hfin' g_iss g_max g_uge g_agr g_ends g_set g_has g_lastw
-    hnag' hop' htos' hhop' hkam' hutm' hunack'
-    (fun hntw => (hntw_t hntw).2.1) (fun htw => absurd htw hntw') (fun htw => absurd htw hntw')
+    hnag' hop' htos' hhop' hkam' hutm' (by rw [hunack']; exact ⟨Nat.le_refl _, Nat.le_succ _⟩)
+    (fun hntw => Or.inl (hntw_t hntw).2.1) (fun htw => absurd htw hntw') (fun htw => absurd htw hntw')
     htw_kao' (fun htw => absurd htw hntw') (fun hcl => by rw [hcw_st] at hcl; cases hcl)
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
@@ -6009,8 +6012,8 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
       (by rw [hest]; intro h; cases h) hmatch0 env offers)
     (fun _ _ uOff hu _ _ => by rw [rxUrgentOffset_none_of_no_urg inc.agreed inc.proto _ hurg] at hu; cases hu)
     hreact_full hrs hstep hst'3 hrfin' hnow' hfin' g_iss g_max g_uge g_agr g_ends g_set g_has g_lastw
-    hnag' hop' htos' hhop' hkam' hutm' hunack'
-    (fun hntw => (hntw_t hntw).2.1) (fun htw => absurd htw hntw') (fun htw => absurd htw hntw')
+    hnag' hop' htos' hhop' hkam' hutm' (by rw [hunack']; exact ⟨Nat.le_refl _, Nat.le_succ _⟩)
+    (fun hntw => Or.inl (hntw_t hntw).2.1) (fun htw => absurd htw hntw') (fun htw => absurd htw hntw')
     htw_kao' (fun htw => absurd htw hntw') (fun hcl => by rw [hcw_st] at hcl; cases hcl)
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
@@ -6820,8 +6823,9 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       | none => rw [h0] at hpf_some; cases hpf_some
       | some _ => rw [h0] at hnone; cases hnone)
     hreact_full hrs hstep (Or.inl hcw_st) (by rw [hrecv']; exact hrfin) hnow' hfin' g_iss g_max
-    g_uge g_agr g_ends g_set g_has g_lastw hnag' hop' htos' hhop' hkam' hutm' (by rw [hrecv'])
-    (fun _ => hrt_ack) (fun htw => absurd htw hntw') (fun htw => absurd htw hntw')
+    g_uge g_agr g_ends g_set g_has g_lastw hnag' hop' htos' hhop' hkam' hutm'
+    (by rw [hrecv']; exact ⟨Nat.le_refl _, Nat.le_succ _⟩)
+    (fun _ => Or.inl hrt_ack) (fun htw => absurd htw hntw') (fun htw => absurd htw hntw')
     (fun htw => absurd htw hntw') (fun htw => absurd htw hntw')
     (fun hcl => by rw [hcw_st] at hcl; cases hcl)
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
@@ -8141,8 +8145,8 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         TcpLayerTopRowReads.finWait1_una_iss_send_shift_off_of_reads hrec.2.1 hfw1' hu))
     (fun _ _ uOff hu _ _ => by rw [rxUrgentOffset_none_of_no_urg inc.agreed inc.proto _ hurg] at hu; cases hu)
     hreact_full hrs hstep hst'3 hrfin' hnow' hfin' g_iss g_max g_uge g_agr g_ends g_set g_has g_lastw
-    hnag' hop' htos' hhop' hkam' hutm' hunack'
-    (fun hntw => (hntw_t hntw).2.1) (fun htw => (hTW htw).1.retransmit) (fun htw => (hTW htw).1.ack)
+    hnag' hop' htos' hhop' hkam' hutm' (by rw [hunack']; exact ⟨Nat.le_refl _, Nat.le_succ _⟩)
+    (fun hntw => Or.inl (hntw_t hntw).2.1) (fun htw => (hTW htw).1.retransmit) (fun htw => (hTW htw).1.ack)
     htw_kao' (fun htw => (hTW htw).2.2) hcl_fin
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
