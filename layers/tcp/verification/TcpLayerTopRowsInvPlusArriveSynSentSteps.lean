@@ -526,6 +526,7 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       (by change row.state ≠ .FinWait1; rw [hss]; exact conn.State.noConfusion) (by change row.state ≠ .Closing; rw [hss]; exact conn.State.noConfusion))
     rfl
     (fun o => TcpLayerTopRowReads.fastUnaLe_of_same o rfl rfl rfl)
+    (fun o => TcpLayerTopRowReads.cwndLeLargest_of_same o rfl rfl)
 
 /-- `RowRecords` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
 theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
