@@ -2926,7 +2926,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 rw [← hcs_nm, hcs_eq, List.append_assoc]; rfl
               exact List.append_inj_left' h1' rfl
             refine ⟨by simpa only [hpres.state] using h1, h2, h3, pre, prev,
-              by simpa only [hpres.reopen] using hSaved, ?_, ?_, by reopen_seat hrestSeat⟩
+              by simpa only [hpres.reopen] using hSaved, ?_, ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hrestSeat hpres.send hpres.reopen hpres.isn⟩
             · rw [hslot_id_eq]; simp only [cs', ↓reduceIte, hinit_eq, List.append_assoc]; rfl
             · have oldBody : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev
                   h3 row.settings row.reopen.prev_max row.ends
@@ -3820,7 +3820,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                 hrows.reopen_saved_sync nm.row row c0 ha0 (hpres.reopen ▸ hftw)
               refine ⟨by simpa only [hpres.state] using h1, h2, h3, pre, prev,
                 by simpa only [hpres.reopen] using hSaved,
-                by rw [hslot_id_eq]; exact hcs_eq, ?_, by reopen_seat hrestSeat⟩
+                by rw [hslot_id_eq]; exact hcs_eq, ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hrestSeat hpres.send hpres.reopen hpres.isn⟩
               have oldBody : TcpLayerTopTimersTickSlot.ReopenBody config key c0 prev
                   h3 row.settings row.reopen.prev_max row.ends
                   ((bufLaw laws).view row.recv_buffer.storage).length row.now.val := hrest

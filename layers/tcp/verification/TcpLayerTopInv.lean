@@ -2649,6 +2649,13 @@ theorem ReopenSeatIss.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     exact Or.inl ⟨hd', hm'.trans (hm.trans eiss.symm)⟩
   · exact Or.inr (by rw [eiss, epm]; exact hlt)
 
+/-- `ReopenSeatIss` across a step that keeps the sending record, the reopen
+record and the ISN state. -/
+theorem ReopenSeatIss.of_eqs {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : ReopenSeatIss row) (es : row'.send = row.send) (er : row'.reopen = row.reopen)
+    (ei : row'.isn = row.isn) : ReopenSeatIss row' :=
+  ReopenSeatIss.frame h (by rw [es]) (by rw [er]) (fun hd => ⟨ei.trans hd, by rw [es]⟩)
+
 /-- Carry `ReopenSeatIss` from the old row `h` to the goal's row: by
 definitional equality when the step leaves the ISS, the saved SND.MAX, the ISN
 state and SND.MAX as they were, otherwise through `ReopenSeatIss.frame` with the
