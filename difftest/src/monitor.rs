@@ -115,6 +115,8 @@ struct Side {
     heard_tsvals: HashMap<u32, i64>,
     /// The timestamp this side last echoed, with its earliest delivery time.
     echoed_timestamp: Option<(u32, i64)>,
+    /// A window update may have refreshed TS.Recent before the receiver echoed it.
+    window_timestamp: Option<(u32, i64)>,
     heard_right_edge: Option<u32>,
     heard_end: Option<u32>,
     heard_una: Option<u32>,
@@ -286,11 +288,12 @@ fn take_bounded(
     }
 }
 
+const PAWS_IDLE_US: i64 = 24 * 24 * 60 * 60 * 1_000_000;
+
 /// RFC 7323 sections 4.3, 5.3 and 5.5. An observed echo establishes a
 /// timestamp the receiver has already recorded. Use its earliest possible
 /// delivery to bound how long that observation can support a PAWS rejection.
 fn stale_timestamp(side: &mut Side, now: i64, t: &Tcp, peer: Option<&wire::TcpOptions>) -> bool {
-    const PAWS_IDLE_US: i64 = 24 * 24 * 60 * 60 * 1_000_000;
     let Some((val, _)) = t.options.timestamps else {
         return false;
     };
@@ -309,7 +312,29 @@ fn stale_timestamp(side: &mut Side, now: i64, t: &Tcp, peer: Option<&wire::TcpOp
 /// be acceptable (at RCV.NXT) may move an edge left; any other only widens
 /// it, so the monitor never holds the sender to a window it may have
 /// dropped.
-fn update_window(side: &mut Side, sure: bool, t: &Tcp, edge: u32) {
+fn update_window(
+    side: &mut Side,
+    now: i64,
+    at_next: bool,
+    t: &Tcp,
+    edge: u32,
+    peer: Option<&wire::TcpOptions>,
+) {
+    let mut sure = at_next;
+    if at_next
+        && side.syn.as_ref().is_some_and(|o| o.timestamps.is_some())
+        && peer.is_some_and(|o| o.timestamps.is_some())
+        && let Some((val, _)) = t.options.timestamps
+    {
+        // The previous ACK may have refreshed TS.Recent without an outgoing echo.
+        // RFC 7323 sections 4.3 and 5.3.
+        sure = side.window_timestamp.is_none_or(|(recent, delivered)| {
+            now - delivered > PAWS_IDLE_US || !seq_lt(val, recent)
+        });
+        if sure && side.last_ack.is_some_and(|last| seq_le(t.seq, last)) {
+            side.window_timestamp = Some((val, now));
+        }
+    }
     if sure || side.latest_edge.is_none_or(|e| seq_lt(e, edge)) {
         side.latest_edge = Some(edge);
     }
@@ -1130,7 +1155,14 @@ impl Monitor {
                 }
             }
             if una.is_none_or(|u| seq_le(u, t.ack)) {
-                update_window(side, rcv_nxt == Some(t.seq), t, edge);
+                update_window(
+                    side,
+                    now,
+                    rcv_nxt == Some(t.seq),
+                    t,
+                    edge,
+                    sender_syn.as_ref(),
+                );
             }
         }
     }
@@ -1193,8 +1225,7 @@ impl Monitor {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_syn_ack_answering_a_duplicate_syn_does_not_imply_loss() {
+    fn syn_packet() -> (Tcp, wire::Ip) {
         let syn = Tcp {
             sport: 1024,
             dport: 80,
@@ -1217,6 +1248,12 @@ mod tests {
             total_len: 40,
             transport: Transport::Tcp(syn.clone()),
         };
+        (syn, ip)
+    }
+
+    #[test]
+    fn a_syn_ack_answering_a_duplicate_syn_does_not_imply_loss() {
+        let (syn, ip) = syn_packet();
         let syn_ack = Tcp {
             sport: syn.dport,
             dport: syn.sport,
@@ -1235,5 +1272,48 @@ mod tests {
 
         monitor.sent_syn(server, &syn_ack);
         assert!(monitor.sides[&server].syn_resent);
+    }
+
+    #[test]
+    fn older_timestamp_cannot_narrow_the_window_before_an_echo() {
+        let (mut ack, ip) = syn_packet();
+        ack.flags = flag::ACK;
+        ack.ack = 500;
+        ack.options.timestamps = Some((30, 15));
+
+        let sender = key_of(&ip, &ack);
+        let receiver = reverse(&sender);
+        let mut monitor = Monitor::default();
+        monitor.sides.insert(
+            sender,
+            Side {
+                syn: Some(ack.options.clone()),
+                ..Side::default()
+            },
+        );
+        monitor.sides.insert(
+            receiver,
+            Side {
+                syn: Some(ack.options.clone()),
+                heard_end: Some(ack.seq),
+                last_ack: Some(ack.seq),
+                heard_una: Some(ack.ack),
+                snd_max: Some(ack.ack),
+                ..Side::default()
+            },
+        );
+
+        monitor.delivered(20, &ip, &ack);
+        let right = ack.ack + u32::from(ack.window);
+        assert_eq!(monitor.sides[&receiver].latest_edge, Some(right));
+
+        ack.window = 0;
+        ack.options.timestamps = Some((29, 15));
+        monitor.delivered(21, &ip, &ack);
+        assert_eq!(monitor.sides[&receiver].latest_edge, Some(right));
+
+        ack.options.timestamps = Some((31, 15));
+        monitor.delivered(22, &ip, &ack);
+        assert_eq!(monitor.sides[&receiver].latest_edge, Some(ack.ack));
     }
 }
