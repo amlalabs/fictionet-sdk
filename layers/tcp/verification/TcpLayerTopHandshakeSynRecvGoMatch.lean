@@ -363,7 +363,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
         · rw [hs, f] at h2; cases h2
   -- The receive tail.
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -,
-    frame, -, -, -, -, hfinal⟩ :=
+    frame, -, -, -, -, -, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 hrecv2
@@ -4019,6 +4019,7 @@ theorem synRecv_go_procRowOk
       unacked_rto_armed := fun t0 h => by
         rw [TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hrm hft' (by omega) heq] at h
         cases h
+      unacked_retransmit_armed := fun hlt => absurd hlt (by have := congrArg UScalar.val heq; omega)
       zwp_armed := fun _ _ buffered =>
         ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
