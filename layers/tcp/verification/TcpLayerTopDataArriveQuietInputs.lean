@@ -1580,12 +1580,12 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
     apply TcpLayerTopDataGeneralGoAdvRtt.established_append_react
     · intro e member
       rcases List.mem_append.mp member with headMember | tailMember
-      · obtain ⟨kind, _⟩ :=
-          TcpLayerTopDataGeneralGoAdvCong.headEs_quiet3 x.t optRtt optUrg e headMember
-        rcases kind with rtt | report | record
-        · exact Or.inl rtt
-        · exact Or.inr (Or.inl report)
-        · exact Or.inr (Or.inr (Or.inl record))
+      · simp only [head, headEs, List.mem_append] at headMember
+        rcases headMember with sample | urgent
+        · cases optRtt with
+          | none => simp [optEntry] at sample
+          | some rtt => exact Or.inl ⟨x.t, rtt, List.mem_singleton.mp sample⟩
+        · exact TcpLayerTopDataGeneralGo.reactEntry_optUrgent optUrg x.t e urgent
       · have eq := List.mem_singleton.mp tailMember
         exact Or.inr (Or.inr (Or.inl ⟨_, _, eq⟩))
     · rw [TcpProtoSpec.SendStream.proj_append]
