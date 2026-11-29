@@ -1323,7 +1323,7 @@ theorem adv_open_cubic_call
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hest : c.state = .Established)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (hcub_alg : c.settings.algorithm = .Cubic)
     (hnf : c.congestion.recovery ≠ .Fast)
@@ -1339,8 +1339,6 @@ theorem adv_open_cubic_call
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hquiet : c2.congestion.recovery ≠ .Fast :=
     not_fast2_of_not_fast_and_not_advEntered hnf hno_ent
-  have notSynReceived : c.state ≠ .SynReceived := by rw [hest]; intro h0; cases h0
-  have notTimeWait : c.state ≠ .TimeWait := by rw [hest]; intro h0; cases h0
   rcases adv_open_epoch (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait
       env.next_lim env.send_shift hgo hlift hadv hack_le hnf hquiet env.cold hncut with
     ⟨epoch, window⟩ | ⟨reno, _⟩ | ⟨acked, _, bytes, ack', rtt, now', app, run⟩
@@ -1366,7 +1364,8 @@ theorem est_adv_cubic_cw_bound
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hest : c.state = .Established) (htailCong : c'.congestion = c2.congestion)
+    (hft : HasFourTuple c.state) (notSynReceived : c.state ≠ .SynReceived)
+    (notTimeWait : c.state ≠ .TimeWait) (htailCong : c'.congestion = c2.congestion)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (hcub_alg : c.settings.algorithm = .Cubic)
     (hnf : c.congestion.recovery ≠ .Fast)
@@ -1384,7 +1383,6 @@ theorem est_adv_cubic_cw_bound
       (c.congestion.ssthresh.val < c.congestion.cwnd.val →
         c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
           (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg)).1) := by
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hcub : cubicOn (entries inc.log) = true := by
     have h := hmatch0.settings_sync.2.1
     rw [hcub_alg] at h
@@ -1411,14 +1409,13 @@ theorem est_adv_cubic_cw_bound
     · cases optUrg with
       | none => simp [optEntry] at he
       | some n => simp only [optEntry, List.mem_singleton] at he; subst he; simp
-  rcases adv_open_cubic_call env hgo hest hlift hadv hcub_alg hnf hno_ent hncut with
+  rcases adv_open_cubic_call env hgo notSynReceived notTimeWait hlift hadv hcub_alg hnf hno_ent hncut with
     hkeepw | ⟨acked, ack', rtt', now', app, hrun', hacked⟩
   · intro hlt
     rw [htailCong, hkeepw.1] at hlt
     exact absurd hlt (Nat.lt_irrefl _)
   · rw [htailCong]
-    exact TcpLayerTopCubicSync.cubic_hcw_bound hsync hft
-      (by rw [hest]; exact nofun) hnf hpc
+    exact TcpLayerTopCubicSync.cubic_hcw_bound hsync hft notTimeWait hnf hpc
       hpcw hpss hpsm hcub hnew hnorec hnoep hes hrun' (hacked.trans_eq hAeq.symm)
 
 open TcpLayerTopDataGeneralGoAdvCongCc (cubicOn_head) in
@@ -1559,7 +1556,8 @@ theorem est_adv_cubic_reaction_ok_of_no_eceCut
     (fun r hr => hrtt bts (ce && ecnOn c) q r hr)
     (est_adv_cubic_cw_bound (x := xq) (m := m) (t := xq.t)
       (optRtt := rttOf c sg.stamps ack tv) (optUrg := optUrg)
-      hmatch0 hmatch0.cubic_sync env hgo hest htailCong hlift hadv hcub_alg hnf hno_ent hncut hestL hnew hAeq)
+      hmatch0 hmatch0.cubic_sync env hgo hft (by rw [hest]; intro h0; cases h0)
+        (by rw [hest]; intro h0; cases h0) htailCong hlift hadv hcub_alg hnf hno_ent hncut hestL hnew hAeq)
     (honce q)
 
 /-- The advancing reaction satisfies either controller's congestion rules outside fast recovery. -/
@@ -4984,21 +4982,17 @@ def OtherGoKeptStepOf
 the dispatcher `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoKeptJoinStep : Prop := OtherGoKeptStepOf @KeptJoinCase
 
-/-- The CLOSE-WAIT arms of `DataQuietGoLeafResidual.other_go` past ISS < SND.UNA whose ACK class
-is proved on CLOSE-WAIT, CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoClasses`): outside
-fast recovery, not entering it and no ECN-Echo cut, with an ACK of nothing new or an advancing
-ACK under Reno, in slow start or without window growth (classes A, E and F); the third duplicate
+/-- The CLOSE-WAIT arms of `DataQuietGoLeafResidual.other_go` whose ACK class is proved on
+CLOSE-WAIT, CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoClasses`; a CLOSE-WAIT row has
+ISS < SND.UNA by `RowsInv.syn_una_iss_sync`, so SND.UNA = ISS needs no arm): outside
+fast recovery, not entering it and no ECN-Echo cut (classes A, E and F); the third duplicate
 ACK entering fast recovery (class E3); an advancing ACK in fast recovery with no SACK entry and
 no ECN-Echo cut (class B). -/
 abbrev CloseWaitClassSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (_laws : TcpStorageLaws mem) (c c2 c' : conn.Conn Bf Rn) (_arv : Arrival) (sg : arrive.Seg)
+    (_laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (_arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  c.state = .CloseWait ∧ c.send.iss.val < c.send.una.val ∧
-    ((c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery ≠ .Fast ∧ ¬ eceCut c sg ∧
-        (¬ c.send.una.val < ack.val ∨
-          (c.settings.algorithm = .Reno ∨
-            c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∨
-            c'.congestion.cwnd.val ≤ c.congestion.cwnd.val))) ∨
+  c.state = .CloseWait ∧
+    ((c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery ≠ .Fast ∧ ¬ eceCut c sg) ∨
      (c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery = .Fast ∧
         ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
         c.send.una.val < c.send.max.val ∧
