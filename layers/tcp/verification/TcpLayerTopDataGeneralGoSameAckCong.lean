@@ -116,7 +116,7 @@ theorem go_slice_cold_kept {B E : Type}
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, h5now, -, -, -, -, -, -, -, -, -,
-    stageRing, stageRuns, stageFin⟩ := hkeep
+    stageRing, stageRuns, stageFin, _⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]

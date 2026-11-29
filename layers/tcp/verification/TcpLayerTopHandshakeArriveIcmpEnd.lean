@@ -4885,6 +4885,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             { unheld_deferred := fun h1 h2 h3 h4 h5 h6 => o0.unheld_deferred h1 h2 h3 h4 h5 h6
               flight_no_handoff := fun hfl => o0.flight_no_handoff hfl
               non_live_no_handoff := fun hnl => o0.non_live_no_handoff hnl
+              fin_acked_no_handoff := fun hfw => o0.fin_acked_no_handoff hfw
               syn_prefix_sync := ?_
               idle_probe_sync := fun h4 huna hd o ho => by
                 rw [hag', hdef_eq] at ho
@@ -7141,7 +7142,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               by rwa [List.getElem?_append_left before]⟩
                           let provedFields : List TcpLayerTopFrame.Fld :=
                             [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
-                              .agreed_sack_sync,
+                              .agreed_sack_sync, .repair_sack_sync,
                               .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
                               .ack_allowance_sync, .karn_sync, .cong_sync, .ecn_sync, .retrans_sync]
                           have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
@@ -7150,7 +7151,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (slotRecordId at_ row) row1 next := by
                             simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
                             rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-                              rfl
+                              rfl | rfl
                             · exact agreement
                             · intro state
                               have four := hft
@@ -7170,6 +7171,9 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 exact TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)
                               rw [rowShape, nextPeer, nextSyns.1]
                               exact matchedPath.agreed_sack_sync
+                            · simp only [TcpLayerTopFrame.Fld.holds]
+                              rw [rowShape]
+                              exact matchedPath.repair_sack_sync
                             · simp only [TcpLayerTopFrame.Fld.holds]
                               rw [rowShape]
                               exact matchedPath.receive_mss_ok
