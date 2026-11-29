@@ -1879,7 +1879,7 @@ private abbrev textColdTail (mask : U8) : Prop :=
   ((mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8) = true ∧
     ¬ (mask &&& conn.COLD_IW ≠ 0#u8 ∧ mask &&& conn.COLD_TX = 0#u8)
 
-private theorem textColdTail_of_tx (mask : U8)
+theorem textColdTail_of_tx (mask : U8)
     (tx : (mask.val &&& conn.COLD_TX.val) ≠ 0) : textColdTail mask := by
   have txBit := bne_iff_ne.mp ((cold_tx_ne_iff mask).mpr tx)
   refine ⟨bne_iff_ne.mpr fun zero => txBit ?_, fun quiet => txBit quiet.2⟩

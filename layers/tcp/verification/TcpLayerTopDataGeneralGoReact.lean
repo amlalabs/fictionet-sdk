@@ -66,25 +66,6 @@ theorem reaction_reactEntry {e : Entry Msg} (h : Reaction e) :
   · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
   · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
 
-/-- A reaction entry is a burst entry. -/
-theorem reaction_burstEntry {e : Entry Msg} (h : Reaction e) :
-    TcpLayerTopDataGeneralGoLog.BurstEntry e := by
-  rcases h with h | h | h | h
-  · exact Or.inr (Or.inl h)
-  · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
-
-/-- An urgent report and reactions: burst entries. -/
-theorem burstEntry_urgent_react (optUrg : Option Nat) (t : Nat) {rs : List (Entry Msg)}
-    (h : ∀ e ∈ rs, Reaction e) :
-    ∀ e ∈ TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report t (.urgent n)) ++ rs,
-      TcpLayerTopDataGeneralGoLog.BurstEntry e := by
-  intro e he
-  rcases List.mem_append.mp he with he | he
-  · exact TcpLayerTopDataGeneralGo.burstEntry_optUrgent optUrg t e he
-  · exact reaction_burstEntry (h e he)
-
 theorem reaction_ackObs {e : Entry Msg} (h : Reaction e) :
     TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
   rcases h with h | h | h | h
@@ -92,6 +73,16 @@ theorem reaction_ackObs {e : Entry Msg} (h : Reaction e) :
   · exact Or.inr (Or.inr (Or.inl h))
   · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
   · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+
+/-- An urgent report and reactions: reaction entries. -/
+theorem reactEntry_urgent_react (optUrg : Option Nat) (t : Nat) {rs : List (Entry Msg)}
+    (h : ∀ e ∈ rs, Reaction e) :
+    ∀ e ∈ TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report t (.urgent n)) ++ rs,
+      TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
+  intro e he
+  rcases List.mem_append.mp he with he | he
+  · exact TcpLayerTopDataGeneralGo.reactEntry_optUrgent optUrg t e he
+  · exact reaction_ackObs (h e he)
 
 theorem toHostLog_reactCalls (nm : Nat) (rs : List (Entry Msg)) :
     toHostLog (rs.map (reactCall nm)) = rs.map fun e => HostEv.conn nm (reactTag e) := by
@@ -721,7 +712,7 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       advice := adv
       ok := hok
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
-        (burstEntry_urgent_react optUrg x.t fun e he => (hrsx e he).1) }
+        (reactEntry_urgent_react optUrg x.t fun e he => (hrsx e he).1) }
   · intro e he
     rcases List.mem_append.mp he with he | he
     · obtain ⟨n, -, rfl⟩ := hurRest e he
