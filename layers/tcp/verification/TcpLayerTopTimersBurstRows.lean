@@ -259,10 +259,12 @@ private theorem hold_burst_eq {B E : Type}
       · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
         split at h1
-        · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          simp only [lift, bind_ok] at h1
-          obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · split at h1
+          · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
+            simp only [lift, bind_ok] at h1
+            obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hr1_eq.1, ?_, hr1_eq.2.2.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.2.2⟩
   unfold tickingCount
   simp only [hr1_eq.2.1, hr1_eq.2.2.1, hr1_eq.2.2.2.1, ht1_fields.1, ht1_fields.2.1,

@@ -490,21 +490,6 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
       pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
       (pl.seq = c.incarnation.send.una ∨ pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val) := by
   unfold output.Conn.plan_first at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨d0, hd0, h⟩ := bind_ok_inv h
-  split at h
-  · -- The zero-window probe: one octet at SND.UNA, inside the flight.
-    rename_i hc
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain rfl := Option.some.inj (ok_inj h)
-    have hd_le := data_mss_le iR iM eR eM _ d0 hd0
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    obtain ⟨⟨⟨⟨⟨_, _⟩, hum⟩, _⟩, _⟩, hdpos⟩ := hc
-    have hd1 : 0 < d0.val := hdpos
-    have hum' : c.incarnation.send.una.val < c.incarnation.send.max.val := hum
-    have hsm : d0.val ≤ c.incarnation.agreed.send_mss.val := hd_le
-    refine ⟨Nat.le_refl _, ?_, ?_, Or.inl rfl⟩ <;> simp <;> omega
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   have hiv := min64_val _ _ _ hi
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
@@ -556,172 +541,9 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
     rw [e1, e2]
     exact ⟨hsab.1, by omega, by omega, hsab.2.2.imp id (fun hle => by omega)⟩
 
-/-- Whether our FIN has been sent (`Fin::Sent`); `plan_ecn_hold` puts FIN
-only on a FIN already sent (RFC 3168 section 6.1.2: no new packet under the
-ECN timer hold). -/
-def finSent (c : conn.Conn B E) : Bool :=
-  match c.incarnation.send.fin with
-  | conn.Fin.Sent _ => true
-  | _ => false
-
-/-- `plan_ecn_hold` with its `Fin` match folded into `finSent` (the
-translation rebuilds `self` with the same `fin`). -/
-theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
-    output.Conn.plan_ecn_hold iR iM eR eM self unsent = (do
-    let mss ←
-      output.Conn.data_mss_cold iR
-        iM eR
-        eM self
-    let ts_room ←
-      output.Conn.ts_byte_room iR
-        iM eR
-        eM self
-    let retransmit_room ←
-      seq.sub0 self.incarnation.send.max self.incarnation.send.next
-    if (((retransmit_room > 0#u64) && (unsent > 0#u64)) && (mss > 0#u64)) &&
-      (ts_room > 0#u64)
-    then
-      let i ←
-        output.Conn.sendable_unsent iR
-          iM eR
-          eM
-          self unsent mss
-      let i1 ← seq.min64 i retransmit_room
-      let text ← seq.min64 i1 ts_room
-      if text > 0#u64
-      then
-        let b ←
-          output.Conn.fin_goes iR
-            iM eR
-            eM
-            self text unsent
-        let flags ← lift (arrive.ACK ||| arrive.PSH)
-        if (finSent self) && b
-        then
-          let flags1 ← lift (flags ||| arrive.FIN)
-          ok (output.Planned.Segment
-            { seq := self.incarnation.send.next, text, flags := flags1 })
-        else
-          ok (output.Planned.Segment
-            { seq := self.incarnation.send.next, text, flags })
-      else
-        let b ←
-          output.Conn.fin_goes iR
-            iM eR
-            eM
-            self 0#u64 unsent
-        if (finSent self) && b
-        then
-          let i2 ← lift (arrive.ACK ||| arrive.FIN)
-          ok (output.Planned.Segment
-            { seq := self.incarnation.send.next, text := 0#u64, flags := i2 })
-        else
-          let b1 ← seq.reached self.incarnation.timers.persist self.now
-          if (((((self.incarnation.send.window = 0#u64) && b1) &&
-            (self.incarnation.send.max = self.incarnation.send.una)) && (unsent >
-            0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
-          then
-            let i2 ←
-              output.Conn.fits iR
-                iM eR
-                eM
-                self unsent mss
-            let fits ← seq.min64 i2 ts_room
-            let i3 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64
-            then
-              ok (output.Planned.Segment
-                { seq := self.incarnation.send.next, text := fits, flags := i3 })
-            else
-              ok (output.Planned.Segment
-                { seq := self.incarnation.send.next, text := 1#u64, flags := i3 })
-          else
-            let b2 ←
-              match self.incarnation.keep_alive_owed with
-              | conn.KeepAlive.No => ok false
-              | conn.KeepAlive.Owed => ok true
-            if (b2 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-              (¬ self.incarnation.ack_owed)
-            then
-              let i2 ← self.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment
-                { seq := i2, text := 0#u64, flags := arrive.ACK })
-            else
-              let o ←
-                output.Conn.plan_ack iR
-                  iM eR
-                  eM
-                  self
-              match o with
-              | none =>
-                if unsent > 0#u64
-                then ok output.Planned.Held
-                else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)
-    else
-      let b ←
-        output.Conn.fin_goes iR
-          iM eR
-          eM
-          self 0#u64 unsent
-      if (finSent self) && b
-      then
-        let i ← lift (arrive.ACK ||| arrive.FIN)
-        ok (output.Planned.Segment
-          { seq := self.incarnation.send.next, text := 0#u64, flags := i })
-      else
-        let b1 ← seq.reached self.incarnation.timers.persist self.now
-        if (((((self.incarnation.send.window = 0#u64) && b1) &&
-          (self.incarnation.send.max = self.incarnation.send.una)) && (unsent >
-          0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
-        then
-          let i ←
-            output.Conn.fits iR
-              iM eR
-              eM
-              self unsent mss
-          let fits ← seq.min64 i ts_room
-          let i1 ← lift (arrive.ACK ||| arrive.PSH)
-          if fits > 0#u64
-          then
-            ok (output.Planned.Segment
-              { seq := self.incarnation.send.next, text := fits, flags := i1 })
-          else
-            ok (output.Planned.Segment
-              { seq := self.incarnation.send.next, text := 1#u64, flags := i1 })
-        else
-          let b2 ←
-            match self.incarnation.keep_alive_owed with
-            | conn.KeepAlive.No => ok false
-            | conn.KeepAlive.Owed => ok true
-          if (b2 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-            (¬ self.incarnation.ack_owed)
-          then
-            let i ← self.incarnation.send.next - 1#u64
-            ok (output.Planned.Segment
-              { seq := i, text := 0#u64, flags := arrive.ACK })
-          else
-            let o ←
-              output.Conn.plan_ack iR
-                iM eR
-                eM
-                self
-            match o with
-            | none =>
-              if unsent > 0#u64
-              then ok output.Planned.Held
-              else ok output.Planned.Nothing
-            | some p => ok (output.Planned.Segment p)) := by
-  unfold output.Conn.plan_ecn_hold
-  have e : ∀ f, self.incarnation.send.fin = f →
-      ({ self with incarnation := { self.incarnation with
-          send := { self.incarnation.send with fin := f } } } : conn.Conn B E) = self := by
-    intro f h; subst h; rfl
-  cases hf : self.incarnation.send.fin <;> simp only [finSent, hf, bind_ok, bind_tc_ok, uncurry_apply_pair, e _ hf]
-
 theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : PlanOk c pl := by
-  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
+  unfold output.Conn.plan_ecn_hold at h
   obtain ⟨mss, hmss, h⟩ := bind_ok_inv h
   have hmss_le := data_mss_cold_le iR iM eR eM c mss hmss
   obtain ⟨ts_room, -, h⟩ := bind_ok_inv h
@@ -729,13 +551,12 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
   have handle_fin_tail :
       (do
         let b ← output.Conn.fin_goes iR iM eR eM c 0#u64 u
-        if (finSent c && b) = true then
+        if b = true then
           let i ← lift (arrive.ACK ||| arrive.FIN)
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i })
         else
           let b1 ← seq.reached c.timers.persist c.now
-          if (((((decide (c.incarnation.send.window = 0#u64) && b1) &&
-              decide (c.incarnation.send.max = c.incarnation.send.una)) && decide (u > 0#u64)) &&
+          if ((((decide (c.incarnation.send.window = 0#u64) && b1) && decide (u > 0#u64)) &&
               decide (mss > 0#u64)) && decide (ts_room > 0#u64)) = true then
             let i ← output.Conn.fits iR iM eR eM c u mss
             let fits ← seq.min64 i ts_room
@@ -769,7 +590,7 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
         obtain ⟨f, hf, ht⟩ := bind_ok_inv ht
         have hfv := min64_val _ _ _ hf
         obtain ⟨_, -, ht⟩ := bind_ok_inv ht
-        have hbt : b1 = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.1.2
+        have hbt : b1 = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.2
         split at ht
         · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
           rcases fits_val iR iM eR eM _ _ _ _ hi with h1 | h0
@@ -969,8 +790,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           c1.now = c'.now →
           (do
             let b ← seq.reached c'.timers.persist c'.now
-            if ((((((¬ (in_fast && hold)) && b) &&
-                (c'.incarnation.send.max = c'.incarnation.send.una)) &&
+            if (((((¬ (in_fast && hold)) && b) &&
                 (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)) then
               let i0 ← output.Conn.fits iR iM eR eM c1 u mss
               let fits ← seq.min64 i0 ts_room
@@ -999,7 +819,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           obtain ⟨f, hf, ht⟩ := bind_ok_inv ht
           have hfv := min64_val _ _ _ hf
           obtain ⟨_, -, ht⟩ := bind_ok_inv ht
-          have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.1.2
+          have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.2
           split at ht
           · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
             rcases fits_val iR iM eR eM c1 u mss i0 hi0 with h1 | h0
@@ -1113,7 +933,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       · rename_i hc
         obtain ⟨f, hf, hs⟩ := bind_ok_inv hs
         obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-        have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1
+        have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1
         split at hs
         · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
           rcases fits_val iR iM eR eM _ _ _ _ hf with h1 | h0

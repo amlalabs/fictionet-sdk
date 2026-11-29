@@ -421,7 +421,7 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
     (h : output.Conn.plan_ecn_hold iR iM eR eM row u = ok p)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨tsr, -, h⟩ := bind_ok_inv h
   obtain ⟨rr, -, h⟩ := bind_ok_inv h

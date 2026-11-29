@@ -865,7 +865,7 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
     r.incarnation.send.una.val ≤ plan.seq.val := by
   unfold output.Conn.plan_new_tx at h
   split at h
-  · rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
+  · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
     obtain ⟨m, _, h⟩ := bind_ok_inv h
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1992,7 +1992,8 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (pArmed : row.send.max = row.send.una ∧
       0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) ∧
       ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
-      persist ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+      persist ≠ seq.FAR ∨ (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
+        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
     (pWake : PersistWake s.clock
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } })
     (rmiKeep : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
@@ -2034,7 +2035,10 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     · unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
       exact Or.inr (Or.inl (Or.inr blocked.1))
     · have e : row.send.next = row.send.una := nextUna same.symm
-      exact Or.inr ((pArmed ⟨same, by simpa [e] using buffered, blocked⟩).imp Or.inl id)
+      rcases pArmed ⟨same, by simpa [e] using buffered, blocked⟩ with p | ⟨hh, _⟩ | near
+      · exact Or.inr (Or.inl (Or.inl p))
+      · exact Or.inr (Or.inl (Or.inr hh))
+      · exact Or.inr (Or.inr near)
   -- A zero window advertised by the peer is the native zero window, so the
   -- hold does not stop the persist timer there.
   have notBlockedOfZero {inc : Inc Msg} {b : UInt32} (live : ActiveAt laws cs l i row inc)
@@ -2115,10 +2119,13 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
             -- The persist timer runs only with nothing in flight (SND.MAX = SND.UNA);
             -- after an RTO reset (SND.NXT = SND.UNA < SND.MAX) the retransmission timer serves.
             by_cases mx : row.send.max = row.send.una
-            · exact Or.inr ((pArmed ⟨mx, by
+            · rcases pArmed ⟨mx, by
                 have e : row.send.next = row.send.una := same.symm
                 simpa [e] using buffered,
-                notBlockedOfZero (hback inc ha) zero⟩).imp id (fun near => Or.inr (Or.inl near)))
+                notBlockedOfZero (hback inc ha) zero⟩ with p | ⟨hh, far⟩ | near
+              · exact Or.inr (Or.inl p)
+              · exact Or.inr (Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hh far)))
+              · exact Or.inr (Or.inr (Or.inr (Or.inl near)))
             · have lt : row.send.una.val < row.send.max.val := by
                 have : row.send.max.val ≠ row.send.una.val := fun e => mx (UScalar.eq_of_val_eq e)
                 have := nextBounds.1

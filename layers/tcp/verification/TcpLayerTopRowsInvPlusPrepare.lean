@@ -8493,13 +8493,23 @@ private theorem offer_tail_single_pass_plus
         obtain ⟨at_, before, fl⟩ := inv.persist_floor inc
           ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩ hfin
         exact ⟨at_, before.trans (by rw [clockSettled, nextClock]; exact rowNowLe), fl⟩
+      have hRtFloor : row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR →
+          ∃ armedAt, armedAt ≤ (effNow (stepped s now) now).val ∧
+            min (armedAt + 1) seq.FAR.val ≤ row.timers.retransmit.val := by
+        intro _ hfin
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+          inc, last, matched, _⟩ := bounds four
+        obtain ⟨at_, before, fl⟩ := inv.rto_floor inc
+          ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩ hfin
+        exact ⟨at_, before.trans (by rw [clockSettled, nextClock]; exact rowNowLe), by omega⟩
       have hRtoPos : 1 ≤ row.rtt.rto.val := by
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlo, _⟩ := bounds four
         omega
       obtain ⟨persist, wake, hHold, hSettled, hFloor, hArmed, _, _, hWake, hRmi⟩ :=
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
-          owes noReset hSynFalse rfl hp hPrevFloor hRtoPos (by
+          owes noReset hSynFalse rfl hp hPrevFloor hRtFloor hRtoPos (by
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
             exact ⟨(bounds four).2.2.1, (bounds four).2.2.2.1⟩)
       rw [clockSettled] at hHold hFloor hArmed hWake
