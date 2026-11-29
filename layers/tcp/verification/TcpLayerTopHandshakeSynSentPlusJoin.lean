@@ -2198,7 +2198,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
     (hKarn : TcpLayerTopFrame.Fld.karn_sync.holds lwB lwE l' nm row'
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
-    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
+    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (hmw : peerWindow x.seg 0 = row'.send.max_window.val) :
     ∀ f ∈ TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds,
       f.holds lwB lwE l' nm row'
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
@@ -2266,7 +2267,10 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     intro _ hlt; rw [hmaxEqIss'] at hlt; exact (Nat.lt_irrefl _ hlt).elim
   · simp only [TcpLayerTopFrame.Fld.holds,
       TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
-    intro _ _; exact hnoSyns'
+    intro _ _
+    refine ⟨hnoSyns', ?_⟩
+    rw [TcpLayerTopHandshakeSynSentCrossingFields.peerSyn_snoc_crossing hnp hsyn hact]
+    exact hmw.symm
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rcv_sync hnp hrcv hq hsa0 hirs
       hrnext hrfin hkf
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rx_ack_window_sync hm hst hackf hhas hlast
@@ -3823,6 +3827,16 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     hrxAck.1 hrxAck.2 rtAfter (hrow .rtt (by decide)) rmssN (hopen.trans openedSeat)
     (htw.trans fromTwSeat) settledAfter hecn hscale hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn
     (hrow .offerTs (by decide))
+    (by
+      have hwinN : x.seg.header.window.toNat = sg.window.val := by
+        rw [xHeader, specWindow, UInt16.toNat_ofNat']
+        have := sg.window.hBounds
+        simp only [UScalarTy.U16_numBits_eq] at this
+        omega
+      unfold peerWindow
+      simp only [hsyn, ↓reduceIte]
+      rw [hwinN]
+      exact maxWindowAfter.symm)
   have hoff : ackedStreamOffset a' (inc.proto ++ [.received x]) =
       ackedStreamOffset inc.agreed inc.proto := by
     rw [TcpLayerTopTimersOfferRowInputs.ackedStreamOffset_eq_zero_of_ourSyns_nil a' _

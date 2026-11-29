@@ -1623,7 +1623,8 @@ theorem peerFin_est_kept_adv_procRowOk
       dsimp only [Fld.holds] at hsnd ⊢
       intro h1 h2
       have h := hsnd h1 h2
-      rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes] at h
+      rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+        TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes] at h
     have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw' hiu' hum'
     exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp (bufLaw laws) (runsLaw laws) env.state
       env.cold env.send_buf env.sacked env.iss_lo
