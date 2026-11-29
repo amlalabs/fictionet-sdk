@@ -176,7 +176,7 @@ theorem adoptedZero_noProc {p : List Event} (h : NoProc p) :
 
 theorem isProbe_noProc {p : List Event} (h : NoProc p) (s : Segment) :
     isProbe a p s = isProbe a' p s := by
-  unfold isProbe; rw [peerAckWindow_noProc a a' h]
+  unfold isProbe effectiveWindow; rw [sndState_agreed_noProc a a' p h]
 
 theorem acksNew_noProc {p : List Event} (h : NoProc p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
