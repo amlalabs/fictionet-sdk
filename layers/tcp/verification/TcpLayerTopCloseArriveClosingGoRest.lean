@@ -883,6 +883,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   | syn_recv_not_resumed => exact lf.syn_recv_not_resumed
   | syn_recv_listen_carried => exact lf.syn_recv_listen_carried
   | agreed_scaling_sync => exact lf.agreed_scaling_sync
+  | agreed_sack_sync => exact lf.agreed_sack_sync
   | live_sync => exact lf.live_sync
   | state_sync => exact sf1
   | fin_called_iff => exact lf.fin_called_iff

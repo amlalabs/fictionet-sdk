@@ -2482,7 +2482,7 @@ theorem ex_rule1_10 :
     have hl := (witness_lost_edge_rfc 10 ex_unsacked_10).1 (by simp)
     have h0 : 10 < (0#u64 : U64).val := h.2 hl
     simp at h0)
-  (pin := 7745625744766657380)
+  (pin := 3121113709702107182)
 
 #rfc_acceptance TcpLayerScoreboard.pipe_rfc
   (witness := ⟨exRows, 1#usize, 2#u64, 10#u64, 24#u64, 12#u64, 10#u64, 4#u64, witness_pipe,
@@ -2494,7 +2494,7 @@ theorem ex_rule1_10 :
     rw [witness_board] at h
     have h0 : ¬ PipeOk [(12, 20)] 2 10 24 10 0 := by decide
     exact h0 h)
-  (pin := 10636082567817157995)
+  (pin := 748440375005983281)
 
 #rfc_acceptance TcpLayerScoreboard.first_hole_rfc
   (witness := ⟨exRows, 1#usize, 10#u64, 12#u64, 10#u64, 12#u64, witness_first_hole,
@@ -2515,7 +2515,7 @@ theorem ex_rule1_10 :
       witness_max64 rfl witness_apart (fun r hr => (witness_within r hr).2)
       witness_lost_edge_rfc
     exact h.2 (by simp) 10 ex_rule1_10)
-  (pin := 13249849590573907269)
+  (pin := 376263462576458447)
 
 /-- The example connection with lost segments owed and cwnd 8. -/
 local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
@@ -2535,7 +2535,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (ex_send_mss_le rowA _ _) rfl
     have h0 : 0 < (0#u64 : U64).val := h.1.2.2.1
     simp at h0)
-  (pin := 9993966450901095744)
+  (pin := 2456374639965268938)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_lost_none_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, bufRef, bufMut, runsRef, runsMut, runsLawful,
@@ -2554,7 +2554,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
         omega
       · have hw : 10 + 20 ≤ start := hwnd
         omega)
-  (pin := 2389526120200850665)
+  (pin := 3641678255264886979)
 
 #rfc_acceptance TcpLayerSackRecovery.sack_recovery_rfc
   (witness := by
@@ -2571,7 +2571,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 4329472457618854690)
+  (pin := 14539131753550099368)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -4698,7 +4698,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 3326463011663104929)
+  (pin := 3256252207234546425)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

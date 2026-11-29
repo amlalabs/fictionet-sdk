@@ -485,7 +485,8 @@ theorem sackedBlocks_ack_to_max {Message : Type} (a : Agreed) (tr : List (Entry 
 
 The native loss edge (`lost_edge_suffix`) above SND.UNA names a suffix of
 the board whose runs all start above SND.UNA, with three runs starting at or
-past the dropped marker, or more than two segments of octets. Read against a
+past the dropped marker, or, with a positive SMSS, more than two segments of
+octets. Read against a
 SACK history in which
 
 * every block ends in `(SND.UNA, SND.MAX]` (`hright`),
@@ -507,9 +508,9 @@ theorem lost_of_history {U M Dr mss : Nat} {b : Board} {H : List SackBlock}
     (hhist : ∀ blk ∈ H, 0 < seqOff U blk.left → seqOff U blk.left < seqOff U blk.right →
       (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
         ∃ r ∈ b, r.1 ≤ p ∧ p < r.2) ∨ U + seqOff U blk.right ≤ Dr)
-    (hmss : 0 < mss) {k : Nat} (hk : k < b.length) (hUk : U < (b[k]'hk).1)
+    {k : Nat} (hk : k < b.length) (hUk : U < (b[k]'hk).1)
     (hev : 3 ≤ ((b.drop k).filter (fun r => decide (Dr ≤ r.1))).length ∨
-      2 * mss < ((b.drop k).map fun r => r.2 - r.1).sum)
+      (0 < mss ∧ 2 * mss < ((b.drop k).map fun r => r.2 - r.1).sum))
     (blocks : List (Nat × Nat))
     (hblocks : blocks = H.filterMap fun blk =>
       if lt32 (UInt32.ofNat U) blk.left && lt32 blk.left blk.right &&
@@ -582,7 +583,7 @@ theorem lost_of_history {U M Dr mss : Nat} {b : Board} {H : List SackBlock}
       have h2 := hw b[k] (List.getElem_mem hk)
       omega
   rw [Bool.or_eq_true]
-  rcases hev with hruns | hbytes
+  rcases hev with hruns | ⟨hmss, hbytes⟩
   · -- three runs at or past the dropped marker: three merged intervals
     left
     obtain ⟨K, hK⟩ : ∃ K, K = (b.drop k).filter (fun r => decide (Dr ≤ r.1)) := ⟨_, rfl⟩
@@ -663,13 +664,13 @@ theorem sackIsLost_of_history {Message : Type} (a : Agreed) (tr : List (Entry Me
       seqOff U blk.left < seqOff U blk.right →
       (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
         ∃ r ∈ b, r.1 ≤ p ∧ p < r.2) ∨ U + seqOff U blk.right ≤ Dr)
-    (hmss : 0 < pc.smss) {k : Nat} (hk : k < b.length) (hUk : U < (b[k]'hk).1)
+    {k : Nat} (hk : k < b.length) (hUk : U < (b[k]'hk).1)
     (hev : 3 ≤ ((b.drop k).filter (fun r => decide (Dr ≤ r.1))).length ∨
-      2 * pc.smss < ((b.drop k).map fun r => r.2 - r.1).sum) :
+      (0 < pc.smss ∧ 2 * pc.smss < ((b.drop k).map fun r => r.2 - r.1).sum)) :
     sackIsLost a tr (UInt32.ofNat U) = true := by
   unfold sackIsLost
   simp only [hol, hnxt, hcong, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  exact lost_of_history hUM hspan hap hright habove hhist hmss hk hUk hev _ rfl
+  exact lost_of_history hUM hspan hap hright habove hhist hk hUk hev _ rfl
 
 /-- **The native edge against the SACK history.** A native loss edge above
 `U` on a scoreboard in order within `[U, M]`, read with the SMSS of the
@@ -696,8 +697,7 @@ theorem sack_lost_of_edge {Message : Type} {E : Type}
       seqOff U blk.left < seqOff U blk.right →
       (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
         ∃ q ∈ TcpLayerSackInv.boardOf (lw.view r.rows) r.len, q.1 ≤ p ∧ p < q.2) ∨
-        U + seqOff U blk.right ≤ r.dropped.val)
-    (hmss : 0 < mss.val) :
+        U + seqOff U blk.right ≤ r.dropped.val) :
     sackAgreed (proj tr) = true ∧ sackIsLost a tr (UInt32.ofNat U) = true := by
   rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lw r mss] at hedge
   obtain ⟨k, hk, he, hev⟩ :=
@@ -711,7 +711,7 @@ theorem sack_lost_of_edge {Message : Type} {E : Type}
   obtain ⟨blk, hblk, -⟩ := habove _ (List.getElem_mem hk) hUk _ (Nat.le_refl _) hwk
   refine ⟨sackAgreed_of_mem_history a tr blk hblk, ?_⟩
   exact sackIsLost_of_history a tr hol hnxt hcong hUM hspan hap hright habove hhist
-    (by rw [hsmss]; exact hmss) hk hUk (by rw [hsmss]; exact hev)
+    hk hUk (by rw [hsmss]; exact hev)
 
 end TcpLayerTopRowSackMerge
 

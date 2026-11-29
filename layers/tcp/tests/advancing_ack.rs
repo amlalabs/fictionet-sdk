@@ -265,3 +265,59 @@ fn each_partial_ack_retransmits_the_next_hole() {
         );
     }
 }
+
+/// RFC 3168 section 6.1.2: "TCP should not react to congestion indications
+/// more than once every window of data." Fast retransmit reduces for the
+/// window ending at M0. ECN-Echo on the partial ACKs of that window is stale:
+/// recovery deflation takes cwnd below one SMSS, yet nothing new is
+/// reduced and `reduced_until` stays M0. Once SND.UNA reaches M0, an
+/// ECN-Echo for the 100 octets sent in recovery is fresh and reduces again,
+/// recording their end.
+#[test]
+fn stale_echo_during_deflation_is_no_reduction_and_the_next_window_cuts() {
+    let (mut a, iss) = open(true, 8192);
+    a.rows[0].set_congestion_control(Algorithm::Reno);
+    a.rows[0].set_nagle_off();
+    a.rows[0].send(&[1u8; MSS as usize]).expect("send");
+    assert_eq!(pull_all(&mut a, 20).len(), 1);
+    ack(&mut a, iss, 1 + MSS, 0, 30);
+    let base = 1 + MSS;
+    let flight = 4 * MSS + 10;
+    a.rows[0].send(&vec![2u8; flight as usize]).expect("send");
+    assert_eq!(pull_all(&mut a, 40).len(), 5);
+    for t in 50..53 {
+        ack(&mut a, iss, base, 0, t);
+    }
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    let _ = pull_all(&mut a, 53);
+    let m0 = a.rows[0].incarnation.send.max;
+    assert_eq!(a.rows[0].incarnation.ecn.reduced_until, m0);
+    // 100 new octets go out in recovery.
+    a.rows[0].send(&[3u8; 100]).expect("send");
+    assert_eq!(pull_all(&mut a, 54).len(), 1);
+    assert_eq!(a.rows[0].incarnation.send.max, m0 + 100);
+    // Partial ACKs of the fast-retransmit window, each under one SMSS and
+    // each with ECN-Echo.
+    let recover = base + flight;
+    let mut acked = base;
+    let mut now = 60;
+    while acked < recover - 1 {
+        acked = (acked + 500).min(recover - 1);
+        ack(&mut a, iss, acked, ECE, now);
+        let _ = pull_all(&mut a, now);
+        now += 1;
+        assert_eq!(a.rows[0].incarnation.ecn.reduced_until, m0);
+        assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    }
+    assert!(a.rows[0].incarnation.congestion.cwnd <= MSS);
+    // The ACK of the whole window ends recovery; its echo is stale too.
+    ack(&mut a, iss, recover, ECE, now);
+    let _ = pull_all(&mut a, now);
+    now += 1;
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::None);
+    assert_eq!(a.rows[0].incarnation.ecn.reduced_until, m0);
+    // An echo for the data sent in recovery reduces once more.
+    ack(&mut a, iss, recover + 50, ECE, now);
+    assert_eq!(a.rows[0].incarnation.ecn.reduced_until, m0 + 100);
+    assert!(a.rows[0].incarnation.ecn.cwr_owed);
+}
