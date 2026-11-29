@@ -321,8 +321,8 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         rcases hround with ⟨h, -⟩ | ⟨h, -⟩
         · exact Or.inl (congrArg UScalar.val h)
         · exact Or.inr h
-      · exact ⟨by rw [hshape], by rw [hshape], by rw [hshape], by rw [hshape],
-          Or.inl (by rw [hshape])⟩
+      · exact ⟨by rw [hshape.1], by rw [hshape.1], by rw [hshape.1], by rw [hshape.1],
+          Or.inl (by rw [hshape.1])⟩
     obtain ⟨g1, g2, g3, g4, g5⟩ := shape
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10⟩ :=
       entry_core (by rw [xcong, g1]; exact hmss)
