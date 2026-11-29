@@ -325,6 +325,13 @@ theorem closing_due_kept_plus
     split at hc
     · exact hc
     · exact absurd hc Bool.false_ne_true
+  have hce_back : arv.ce = true → cT0.agreed.ecn = .On →
+      (if sackUsed cT0 decoded sg (dgCeBit dg) = true then dgCeBit dg else false) = true := by
+    intro hc hon
+    change dgCeBit dg = true at hc
+    have hused : sackUsed cT0 decoded sg (dgCeBit dg) = true := by
+      unfold sackUsed; simp [hc, hon]
+    simp only [hused, ↓reduceIte]; exact hc
   have hsync1 : TcpLayerTopCloseArriveTotal.SyncState cT0.state :=
     state1.elim (fun hcl => .inr (.inr (.inr (.inr (.inl hcl)))))
       (fun hla => .inr (.inr (.inr (.inr (.inr hla)))))
@@ -573,7 +580,8 @@ theorem closing_due_kept_plus
       let go : CloseGoStep := TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs closeGoInputs
       obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
         go (m := m) rel1 reads1 rowsPlus1 nb1 due1 curSlot
-          state1 hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hnet_pair hloc_a.symm
+          state1 hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hce_back hnet_pair
+          hloc_a.symm
           hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
           hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd hact
           hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
