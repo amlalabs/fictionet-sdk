@@ -494,7 +494,8 @@ theorem sack_recovery_changes (x d : conn.Conn B E)
       d = { x with
               incarnation.resend := r,
               incarnation.congestion := { x.incarnation.congestion with cwnd := cwnd },
-              incarnation.send_cold := { x.incarnation.send_cold with room := room, sack_resent := 0#u64 } } := by
+              incarnation.send_cold := { x.incarnation.send_cold with room := room, sack_resent := 0#u64 } } ∧
+      cwnd.val ≤ x.incarnation.congestion.cwnd.val := by
   unfold arrive.Conn.sack_recovery at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -503,30 +504,37 @@ theorem sack_recovery_changes (x d : conn.Conn B E)
   unfold congestion.sack_window at hc
   obtain ⟨_, _, hc⟩ := bind_ok_inv hc
   obtain ⟨_, _, hc⟩ := bind_ok_inv hc
-  obtain ⟨w, _, hc⟩ := bind_ok_inv hc
+  obtain ⟨w, minimum, hc⟩ := bind_ok_inv hc
+  have bound : w.val ≤ x.incarnation.congestion.cwnd.val := by
+    unfold seq.min64 at minimum
+    split at minimum
+    · rw [← ok_inj minimum]
+    · rename_i notSmaller
+      rw [← ok_inj minimum]
+      exact Nat.le_of_not_gt notSmaller
   have ec := ok_inj hc
   subst ec
   obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   split at h
-  · rw [← ok_inj h]; exact ⟨r, w, x.incarnation.send_cold.room, rfl⟩
+  · rw [← ok_inj h]; exact ⟨r, w, x.incarnation.send_cold.room, rfl, bound⟩
   · split at h
-    · rw [← ok_inj h]; exact ⟨.No, w, x.incarnation.send_cold.room, rfl⟩
+    · rw [← ok_inj h]; exact ⟨.No, w, x.incarnation.send_cold.room, rfl, bound⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
-      · rw [← ok_inj h]; exact ⟨.No, w, x.incarnation.send_cold.room, rfl⟩
+      · rw [← ok_inj h]; exact ⟨.No, w, x.incarnation.send_cold.room, rfl, bound⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
         split at h
-        · rw [← ok_inj h]; exact ⟨.No, w, x.incarnation.send_cold.room, rfl⟩
+        · rw [← ok_inj h]; exact ⟨.No, w, x.incarnation.send_cold.room, rfl, bound⟩
         · obtain ⟨room, _, h⟩ := bind_ok_inv h
-          rw [← ok_inj h]; exact ⟨.Lost, w, room, rfl⟩
+          rw [← ok_inj h]; exact ⟨.Lost, w, room, rfl, bound⟩
 
 theorem sack_recovery_frame (x d : conn.Conn B E)
     (h : arrive.Conn.sack_recovery iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  obtain ⟨_, _, _, e⟩ := sack_recovery_changes iR iM eR eM x d h
+  obtain ⟨_, _, _, e, -⟩ := sack_recovery_changes iR iM eR eM x d h
   rw [e]; exact ⟨rfl, rfl, rfl⟩
 
 /-- `Conn::recovery_acked`, case by case. Outside fast recovery it changes
@@ -976,7 +984,7 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
   · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨_, _, _, hd⟩ := sack_recovery_changes iR iM eR eM _ d h
+    · obtain ⟨_, _, _, hd, -⟩ := sack_recovery_changes iR iM eR eM _ d h
       rw [hd]
       exact firstFrame
     · rw [← ok_inj h]
@@ -1048,7 +1056,7 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨_, _, _, hd⟩ := sack_recovery_changes iR iM eR eM _ d h
+    · obtain ⟨_, _, _, hd, -⟩ := sack_recovery_changes iR iM eR eM _ d h
       rw [hd]
       exact thirdFrame
     · rw [← ok_inj h]
@@ -1253,7 +1261,7 @@ private theorem recovery_acked_ack_storage (x d : conn.Conn B E)
     cases hp : x.incarnation.congestion.repair with
     | Partial => rw [h2 hr hp]
     | Sack =>
-      obtain ⟨_, _, _, e⟩ := sack_recovery_changes iR iM eR eM x d (h3 hr hp)
+      obtain ⟨_, _, _, e, -⟩ := sack_recovery_changes iR iM eR eM x d (h3 hr hp)
       rw [e]
   | None | Timeout =>
     rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]

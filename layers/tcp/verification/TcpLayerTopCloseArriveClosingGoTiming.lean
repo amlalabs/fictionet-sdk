@@ -351,7 +351,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       hlift hle
   have hk3 : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s3 c2 :=
     hk30.resolve_right fun hcl => hntw2 hcl.2
-  obtain ⟨fmss, frec, frecov, fdup, -, -⟩ := hframe
+  obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
   obtain ⟨c21, c22, -, c24, c25, c26⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece (iR := iR) (iM := iM)
       (eR := eR) (eM := eM) (sg := sg) e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt hecev hcall hskip
