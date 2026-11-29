@@ -368,7 +368,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
       cong_sync := fun _ he => by
         rw [hproto, hest2] at he; exact absurd he (by decide)
       cubic_sync := fun four _ active => by
-        have prior := (hm.cubic_sync four (by rw [hst]; intro impossible; cases impossible) active).1
+        have prior := (hm.cubic_sync four (by rw [hss]; intro impossible; cases impossible) active).1
         rw [hest] at prior
         cases prior
       ecn_sync := fun h => by
