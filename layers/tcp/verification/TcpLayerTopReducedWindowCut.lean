@@ -184,8 +184,8 @@ theorem not_eceCut_of_fast {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
   intro ⟨hblock, hguard⟩
   have on : c.agreed.ecn = conn.Ecn.On := by
     unfold eceBlock ecnOn at hblock
-    cases h : c.agreed.ecn <;> rw [h] at hblock
-    · simp at hblock
+    cases h : c.agreed.ecn
+    · rw [h] at hblock; simp at hblock
     · rfl
   have hle := reads.fast_una_le hft hf
   have hlt := reads.fast_recover_lt_ru hft on hf
