@@ -1560,7 +1560,8 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
           ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
           c.last_rx_ack_window = seg.window) →
-        TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una → c3.recovery = .Fast) := by
+        TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una → c3.recovery = .Fast) ∧
+      (a.val < c.send.una.val → SackRoundRead c c2) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
       c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck := hopen
@@ -1970,6 +1971,26 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         have finish := entered.2.2.2.2.1
         rw [← hrest.1, recovery, start] at finish
         cases finish
+    -- an ACK below SND.UNA: no duplicate stage and no SACK entry, so the round's send count is
+    -- what the SACK blocks left (`ep_round_check` in fast recovery)
+    have oldRound (old : a.val < c.send.una.val) : SackRoundRead c c2 := by
+      have neq : a ≠ self2.send.una := by
+        rw [huna]
+        intro equal
+        rw [equal] at old
+        exact Nat.lt_irrefl _ old
+      have noDup : (((((a = self2.send.una) && (seg.text = 0#usize)) &&
+          (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
+          (self2.send.una > self2.send.iss)) = false := by simp [neq]
+      have h3' := h3
+      simp only [noDup, Bool.false_eq_true, ↓reduceIte] at h3'
+      have same3 : self3 = self2 := (ok_inj h3').symm
+      rcases hentry.2.2 with same | ⟨equal, _⟩
+      · exact s2count.keep (congrArg (·.ep_seg_sent)
+          (hrest.2.2.1.trans ((congrArg conn.Conn.send_cold same).trans
+            (congrArg conn.Conn.send_cold same3))))
+      · rw [equal] at old
+        exact (Nat.lt_irrefl _ old).elim
     have hSack : ∃ mw' : U64, (((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ c2.sacked = c.sacked) ∨
         (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
           arrive.Conn.ingest_sack_blocks iR iM eR eM
@@ -2010,7 +2031,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     · simp only [hd, ↓reduceIte] at h3
       obtain ⟨hmis, hq⟩ := duplicate_quiet hmss2 h3
       refine ⟨fun _ _ hA hg => ?_, fun hA => ?_, hC, hSack, finRound, quietRound, oldEpoch,
-        hfirst3⟩
+        hfirst3, oldRound⟩
       · rw [← huna] at hg
         exact (hq (by rw [hhas]; exact hA.2.2.2.1) (by rw [hlast]; exact hA.2.2.2.2) hg).1
       · have hdv := hd
@@ -2034,7 +2055,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       have e3 := ok_inj h3
       subst e3
       refine ⟨fun ha issued hA => ?_, fun _ => ⟨rfl, le_rfl⟩, hC, hSack, finRound, quietRound, oldEpoch,
-        hfirst3⟩
+        hfirst3, oldRound⟩
       exfalso; apply hd
       obtain ⟨ht, hf, hfl, -, -⟩ := hA
       simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, hiss, ht, hf, ha]
