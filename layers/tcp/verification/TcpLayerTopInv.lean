@@ -1512,6 +1512,14 @@ theorem cubicCaBounds_snoc_quiet {M : Type} (a : Agreed) (tr : List (Entry M)) (
     | exact absurd rfl (noCongestion _ _)
     | exact absurd rfl (noTimeout _)
 
+/-- A receive that acknowledges no new sequence space keeps the CUBIC bounds. -/
+theorem cubicCaBounds_snoc_no_new_ack {M : Type} (a : Agreed) (tr : List (Entry M))
+    (x : Rx) (m : RecvMore) (noAdvance : acksNew a (proj tr) x = false) :
+    cubicCaBounds a (tr ++ [.received x m]) = cubicCaBounds a tr := by
+  unfold cubicCaBounds
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases current : congestionNow tr <;> simp [current, noAdvance]
+
 /-- An active CUBIC epoch follows the acknowledged data and congestion bounds
 recorded in the log. The carried remainders are smaller than one update. -/
 def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
