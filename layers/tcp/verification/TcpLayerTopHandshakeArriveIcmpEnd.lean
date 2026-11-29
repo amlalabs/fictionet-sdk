@@ -3794,6 +3794,28 @@ theorem path_reduction_cong_sync {B E : Type}
 
 #print axioms path_reduction_cong_sync
 
+private theorem cubic_bounds_after_path_report {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (icmpAt reportAt : Nat) (err : IcmpError M)
+    (path : Event) (prior recorded : CongestionVars)
+    (read : congestionNow tr = some prior) (cwnd : recorded.cwnd = prior.cwnd) :
+    cubicCaBounds a (((tr ++ [.icmp icmpAt err]) ++ [.wire path]) ++
+      [.congestion reportAt recorded]) = cubicCaBounds a tr := by
+  have pathRead : congestionNow ((tr ++ [.icmp icmpAt err]) ++ [.wire path]) = some prior := by
+    rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong
+        (tr ++ [.icmp icmpAt err]) (.wire path) (fun _ _ => nofun) (fun _ _ => nofun),
+      TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong
+        tr (.icmp icmpAt err) (fun _ _ => nofun) (fun _ _ => nofun)]
+    exact read
+  have reportKept : cubicCaBounds a (((tr ++ [.icmp icmpAt err]) ++ [.wire path]) ++
+      [.congestion reportAt recorded]) = cubicCaBounds a ((tr ++ [.icmp icmpAt err]) ++ [.wire path]) := by
+    unfold cubicCaBounds
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp only [pathRead, cwnd, Nat.lt_irrefl, ↓reduceIte]
+  rw [reportKept, cubicCaBounds_snoc_quiet a (tr ++ [.icmp icmpAt err]) (.wire path)
+      (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun),
+    cubicCaBounds_snoc_quiet a tr (.icmp icmpAt err)
+      (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun)]
+
 /-- Path feedback is neither a new send nor a congestion signal. Even when it
 shrinks the native congestion window, it leaves ECN's last reduction alone. -/
 theorem path_reduction_ecn_observers {M : Type}
@@ -5050,7 +5072,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (fun hold st hu => by
         -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
         -- window together (`icmp.rs` `path_mtu`)
-        have st0 : row.state = .FinWait1 := by rw [ha_shape] at st; exact st
+        have st0 : row.state = .FinWait1 ∨ row.state = .Closing := by rw [ha_shape] at st; exact st
         have hu0 : row.send.una = row.send.iss := by rw [ha_shape] at hu; exact hu
         obtain ⟨h0, hl0⟩ := hold st0 hu0
         have cap := (hwin (Or.inr hu0)).synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
@@ -7154,18 +7176,76 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (fun entry member => (quietStall entry member).1) same,
                               by rw [List.take_append_of_le_length (Nat.le_of_lt before)]; exact reached,
                               by rwa [List.getElem?_append_left before]⟩
+                          have cubicKept : TcpLayerTopFrame.Fld.cubic_sync.holds
+                              (bufLaw laws) (runsLaw laws)
+                              ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
+                              (slotRecordId at_ row) row1 next := by
+                            intro _ notTimeWait active
+                            have oldEpoch : row.cc.cubic.epoch_active = true := by
+                              rw [rowShape] at active
+                              exact active
+                            have old := matchedPath.cubic_sync hft
+                              (fun tw => notTimeWait (by rw [rowShape]; exact tw)) oldEpoch
+                            have issued := old.2.2.2.1
+                            have cwndKept : row1.congestion.cwnd = row.congestion.cwnd := by
+                              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, window, reducedShape⟩ := written
+                              have reducedKept := window.2 (fun ⟨state, _⟩ => by
+                                rcases state with syn | una
+                                · exact notSynRecv old.1 syn
+                                · rw [una] at issued
+                                  exact (Nat.not_lt_of_ge (Nat.le_succ _)) issued)
+                              split at capped
+                              · rename_i adjusted
+                                have sameSend : reduced.send = row.send := by rw [reducedShape]
+                                have una := congrArg UScalar.val adjusted.2
+                                rw [sameSend, TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far] at una
+                                have bound := Nat.min_le_left (row.send.iss.val + (1#u64).val) seq.FAR.val
+                                have one : (1#u64 : U64).val = 1 := rfl
+                                rw [one] at una bound
+                                exact ((Nat.not_lt_of_ge (una.le.trans bound)) issued).elim
+                              · rw [capped, reducedKept]
+                            obtain ⟨⟨previous, prevRecord, prevCwnd, _, _⟩, _⟩ :=
+                              matchedPath.cong_sync hft old.1
+                            obtain ⟨record, selectedRecord⟩ : ∃ record, current = some record := by
+                              cases chosen : current
+                              · have present := establishedTail.mp old.1
+                                rw [chosen] at present
+                                cases present
+                              · exact ⟨_, rfl⟩
+                            have recordCwnd : record.cwnd = previous.cwnd := by
+                              exact ((nativeRecord record selectedRecord).1.trans
+                                (congrArg UScalar.val cwndKept)).trans prevCwnd.symm
+                            let icmpEntry : Entry Msg := .icmp t (tcpErroredOf e)
+                            let pathEntry : Entry Msg := .wire pathEvent
+                            let priorEntries := (entries incPath.log ++ [icmpEntry]) ++ [pathEntry]
+                            have appended : entries next.log = priorEntries ++ [.congestion t record] := by
+                              rw [entriesRead]
+                              change entries incPath.log ++ ([icmpEntry, pathEntry] ++ congestionTail current) = _
+                              rw [selectedRecord]
+                              simp [priorEntries, congestionTail, List.append_assoc]
+                            have bounds : cubicCaBounds next.agreed (entries next.log) =
+                                cubicCaBounds incPath.agreed (entries incPath.log) := by
+                              rw [agreementRead, appended]
+                              exact cubic_bounds_after_path_report incPath.agreed (entries incPath.log)
+                                t t (tcpErroredOf e) pathEvent previous record prevRecord recordCwnd
+                            rw [establishedRead, bounds, rowShape]
+                            have oldWindow : congestionWindow = row.congestion.cwnd := by
+                              rw [rowShape] at cwndKept
+                              exact cwndKept
+                            simp only [oldWindow]
+                            exact old
                           let provedFields : List TcpLayerTopFrame.Fld :=
                             [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
                               .agreed_sack_sync, .repair_sack_sync,
                               .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
-                              .ack_allowance_sync, .karn_sync, .cong_sync, .ecn_sync, .retrans_sync]
+                              .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync]
                           have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
                               field.holds (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
                             simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
                             rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-                              rfl | rfl
+                              rfl | rfl | rfl
                             · exact agreement
                             · intro state
                               have four := hft
@@ -7214,6 +7294,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               exact matchedPath.ack_allowance_sync
                             · exact karnKept
                             · exact congestionKept
+                            · exact cubicKept
                             · exact ecnKept
                             · exact retransKept
                           have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)

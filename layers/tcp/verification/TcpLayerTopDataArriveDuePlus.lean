@@ -671,7 +671,7 @@ private theorem rowRecords_open_rto_backoff
       -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
       fw1_syn_cong := fun hfw hu => by
         have hu0 : row.send.una = row.send.iss := by rw [← huna, ← hiss]; exact hu
-        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (hstate.symm.trans hfw) hu0
+        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (by rw [← hstate]; exact hfw) hu0
         have hle := TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hu0
         exact ⟨⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
           TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
@@ -1289,6 +1289,19 @@ private theorem waiting_rowMatchesInc
       (.timerExpired now.val)
       (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb_def, rtoBackoffEntries_eq]; rfl)
     simp [Entry.ecnHoldExpiry?] at hne
+  case cubic_sync =>
+    have noOutstanding : earliestOutstanding inc.agreed inc.proto = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
+    have bounds := TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff
+      inc.agreed (entries inc.log) now.val na rep (by
+        change ((earliestOutstanding inc.agreed inc.proto).isSome && _) = false
+        rw [noOutstanding]
+        rfl)
+    intro four live active
+    rw [hproto']
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, hwb_def, bounds,
+      hwf.settings, hwf.congestion, hwf.send, hwf.cc] at active ⊢
+    exact hm.cubic_sync (hwf.state ▸ four) (hwf.state ▸ live) active
   case owed_sync =>
     simp only [Fld.holds, hwf.state, hwf.send, hwf.recv]
     intro four r0 hr0

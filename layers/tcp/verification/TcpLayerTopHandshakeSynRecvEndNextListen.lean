@@ -250,6 +250,7 @@ theorem listenRow_match_of {Bf Rn : Type}
       ts_sync := fun h => absurd h hnft
       settings_sync := ?_
       cong_sync := fun h => absurd h hnft
+      cubic_sync := fun h => absurd h hnft
       ecn_sync := fun h => absurd h hnft
       owed_sync := fun h => absurd h hnft
       receive_mss_ok := fun h => absurd h hnft
