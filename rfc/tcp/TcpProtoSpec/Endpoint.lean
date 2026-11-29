@@ -5679,8 +5679,17 @@ def congestionSignal (a : Agreed) (pre : List (Entry Message)) : Bool :=
 reduction in `tr` (`.timerExpired _`, `.lossDetected _ _`, and, when they
 answer a congestion signal (`congestionSignal`), `.wire (.cwndReduced _)` and
 non-deflation `.congestion` reductions; and `cwnd ≤ smss` congestion
-responses to `ECE = 1`). Safe across 32-bit sequence wraparound (RFC 3168
-§§5, 6.1.2). -/
+responses to a fresh `ECE = 1`). Safe across 32-bit sequence wraparound (RFC 3168
+§§5, 6.1.2).
+
+An echo is fresh when no reduction already covers its window on the history
+before the triggering ACK (`reducedThisWindow` of `pe.1.take j` is false):
+TCP "should not react to congestion indications more than once every window
+of data" (RFC 3168 §6.1.2), so a `cwnd ≤ smss` record after a stale echo (for example recovery deflation
+during the fast-retransmit window) is no new reduction. The scan carries the
+prior offset `acc`; only reactions lie between the trigger and the record, and
+they add no sent octets, so a reduction among them leaves the same offset
+either way. -/
 def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
     | .wire (.cwndReduced _) =>
@@ -5695,7 +5704,11 @@ def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
           let floorEce := decide (c.cwnd ≤ c.smss) &&
             (match lastTrigger pe.1 with
              | some (j, .received x _) =>
-               x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj (pe.1.take j))
+               x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj (pe.1.take j)) &&
+                 (match acc with
+                  | some off => !(decide (ackedStreamOffset a (proj (pe.1.take j)) < off ∨
+                      sentNew a (pe.1.take j) ≤ off))
+                  | none => true)
              | some (_, .timerExpired _) => true
              | _ => false)
           if strictDrop || floorEce then some (sentNew a pe.1) else acc
