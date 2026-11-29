@@ -289,7 +289,7 @@ theorem left_handshake_edge_cubic {x y : conn.Conn B E} {una ack : U64}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h] <;> rfl
+  rw [← ok_inj h]
 
 /-- With the cold mask's receive bits clear, a row whose `COLD_RX` bit is sound
 has no previous loss window, is not in fast recovery and runs Reno (CUBIC sets

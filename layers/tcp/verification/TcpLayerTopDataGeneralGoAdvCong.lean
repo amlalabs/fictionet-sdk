@@ -395,7 +395,7 @@ theorem set_retransmit_cubic {x d : conn.Conn B E} {t : U64}
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : d.cc = x.cc := by
   obtain ⟨tm, hrun, -⟩ := TcpLayerTopDataArriveAck.conn_set_retransmit_spec iR iM eR eM x t
   rw [hrun] at h
-  rw [← ok_inj h] <;> rfl
+  rw [← ok_inj h]
 
 theorem refresh_cold_mask_cubic {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : d.cc = x.cc := by
@@ -412,13 +412,13 @@ theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32
     split at h
     · unfold arrive.Conn.sample_karn at h
       split at h
-      · rw [← ok_inj h] <;> rfl
+      · rw [← ok_inj h]
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h] <;> rfl
-    · rw [← ok_inj h] <;> rfl
+        rw [← ok_inj h]
+    · rw [← ok_inj h]
   · simp only [↓reduceIte] at h
     cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h] <;> rfl
+    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]
     | some p =>
       obtain ⟨v, echo⟩ := p
       rw [hs] at h; dsimp only at h
@@ -426,21 +426,21 @@ theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       split at h
-      · rw [← ok_inj h] <;> rfl
+      · rw [← ok_inj h]
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h] <;> rfl
+        rw [← ok_inj h]
 
 theorem update_window_scaled_cubic {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : d.cc = x.cc := by
   unfold arrive.Conn.update_window_scaled at h
   iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> (rw [← ok_inj h] <;> rfl)
+  split at h <;> (rw [← ok_inj h])
 
 theorem zwp_acked_cubic {x d : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : d.cc = x.cc := by
   obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
   rw [hrun] at h
-  rw [← ok_inj h, fields] <;> rfl
+  rw [← ok_inj h, fields]
 
 theorem take_window_cubic {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : d.cc = x.cc := by
@@ -465,7 +465,7 @@ theorem after_ack_cubic {x d : conn.Conn B E} {step : arrive.Step}
     by_cases isFinWait : x.state = .FinWait1
     · obtain ⟨_, off, on⟩ := finWait isFinWait
       cases idle : x.incarnation.idle with
-      | Off => rw [off idle] <;> rfl
+      | Off => rw [off idle]
       | On =>
         obtain ⟨_, _, rfl, _, _⟩ := on idle
         rfl
@@ -473,9 +473,9 @@ theorem after_ack_cubic {x d : conn.Conn B E} {step : arrive.Step}
       · obtain ⟨_, _, rfl, _⟩ := closing isClosing
         rfl
       · by_cases isLastAck : x.state = .LastAck
-        · rw [(lastAck isLastAck).2] <;> rfl
-        · rw [(other isFinWait isClosing isLastAck).2] <;> rfl
-  · rw [(noFin acked).2] <;> rfl
+        · rw [(lastAck isLastAck).2]
+        · rw [(other isFinWait isClosing isLastAck).2]
+  · rw [(noFin acked).2]
 
 #print axioms after_ack_cubic
 
