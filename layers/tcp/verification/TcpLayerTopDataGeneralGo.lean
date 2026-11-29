@@ -136,6 +136,10 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (toHostLog (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest))
     (Function.update cs (slotRecordId at_ row) (init ++ [inc']))
   carried : inc'.carried = inc.carried
+  /-- On a synchronized connection the arrival negotiates nothing: the record
+  keeps its `Agreed` (a SYN-SENT row's `<SYN,ACK>` fixes it). -/
+  agreed : TcpProtoSpec.phase inc.agreed inc.proto = TcpProtoSpec.Phase.synchronized →
+    inc'.agreed = inc.agreed
   syns : TcpProtoSpec.crossingSyns inc'.proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
@@ -3183,6 +3187,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       reports_some := fun n hn => by cases hn
       advice := hadv
       ok := hok
+      agreed := fun _ => rfl
       burst := burst_of_procInc inc x m (es := []) (fun _ he => nomatch he) }
   have hp : inc'.proto = inc.proto ++ [.received x] := by
     rw [show inc' = procInc inc (Entry.received x m :: []) from rfl,
@@ -3509,6 +3514,7 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       reports_some := hsome
       advice := adv
       ok := hok
+      agreed := fun _ => rfl
       burst := burst_of_procInc inc x m (reactEntry_optUrgent optUrg x.t) }
   · intro e he
     cases hopt : optUrg with
