@@ -564,7 +564,7 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     have stamps : c6.agreed.stamps = c5.agreed.stamps := by rw [heq]
     dsimp only [view]
     rw [base, rtt, now, retransmit, state, karn, stamps]
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
   have v7 : view { c6 with owes := c6.owes || tailOwes c6 u } = view c6 := rfl
   have retained : view { c6 with owes := c6.owes || tailOwes c6 u } = view c2 := by
     rw [v7, v6, v5, v4, v3]
@@ -2575,7 +2575,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     exact hnot (by
       rw [TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) hurg']
       rfl)
-  obtain ⟨u, hu, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  obtain ⟨u, hu, hc'⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
   have hdef : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hc']
@@ -2852,7 +2852,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   simp only [stageRuns] at b_elen
   simp only [h5recv] at b_nge b_edge b_irs
   have h6st : c6.state = .Established := b_st.trans h5st
-  obtain ⟨u, -, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  obtain ⟨u, -, hc'⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
   have finalState : c'.state = .Established := by rw [hc']; exact h6st
   have e_recv : c'.recv = c6.recv := by rw [hc']
   have e_buffer : c'.recv_buffer = c6.recv_buffer := by rw [hc']

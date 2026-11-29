@@ -662,7 +662,7 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, htail⟩ := hread
   have hst6 : c6.state = .Established := by rw [hpost.1]; exact hk.2.2.2.1
-  obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; intro h; cases h)
+  obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; first | (intro h; cases h) | (rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h))
   have gen : c'.generation = c.generation := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.1
   have ends : c'.ends = c.ends := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.1
   have state : c'.state = .Established := by rw [hfinal]; exact hst6
