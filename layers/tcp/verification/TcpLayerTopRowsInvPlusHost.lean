@@ -2064,6 +2064,49 @@ structure SettingRecordsKept {B E : Type} (c c' : conn.Conn B E) : Prop where
   ka_off_probes : c'.keep_alive_ms = seq.FAR →
     c.keep_alive_ms = seq.FAR ∨ c'.probes_unanswered = 0#u8
 
+/-- The row parts a status or setting call can change, beyond the parts no row
+read reads: the keep-alive interval and its probe count, the R1-advised flag
+(in `retransState`) and the SYN timestamp offer. -/
+def settingChangedParts : List TcpLayerTopFrame.Part :=
+  [.keepAliveMs, .probesUnanswered, .retransState, .offerTs] ++ TcpLayerTopRowReads.unreadParts
+
+/-- The other row fields a status or setting call can change: the challenge ACK
+window and the active-open timestamp offer. -/
+def settingChangedX : List TcpLayerTopRowReads.XPart := [.challenge, .activeTsOffer]
+
+/-- A status or setting call keeps every row part outside `settingChangedParts`. -/
+theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
+    (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
+    (hnow_ge : row.now.val ≤ row'.now.val) :
+    ∀ p, p ∉ settingChangedParts → p.Same row row' := by
+  have hpres := hstep.preserves
+  have c0 : row'.send_cold.crossing = row.send_cold.crossing := congrArg (·.crossing) hpres.send_cold
+  have c1 : row'.send_cold.ts_bytes = row.send_cold.ts_bytes := congrArg (·.ts_bytes) hpres.send_cold
+  have c2 : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at := congrArg (·.ts_bytes_at) hpres.send_cold
+  have c3 : row'.send_cold.loss_flight = row.send_cold.loss_flight := congrArg (·.loss_flight) hpres.send_cold
+  have c4 : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := congrArg (·.ep_seg_budget) hpres.send_cold
+  have c5 : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := congrArg (·.ep_seg_sent) hpres.send_cold
+  have c6 : row'.send_cold.ep_last_seq = row.send_cold.ep_last_seq := congrArg (·.ep_last_seq) hpres.send_cold
+  have c7 : row'.send_cold.ep_last_at = row.send_cold.ep_last_at := congrArg (·.ep_last_at) hpres.send_cold
+  have c8 : row'.send_cold.prev_loss_start = row.send_cold.prev_loss_start := congrArg (·.prev_loss_start) hpres.send_cold
+  have c9 : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end := congrArg (·.prev_loss_end) hpres.send_cold
+  intro p hp
+  cases p <;> first
+    | exact False.elim (hp (by decide))
+    | exact hnow_ge
+    | (simp only [TcpLayerTopFrame.Part.Same, hpres.state, hpres.agreed, hpres.send,
+        hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.retrans_una, hstep.retrans_probe,
+        hpres.opened, hpres.congestion, hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed,
+        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
+        and_self])
+
+/-- A status or setting call keeps every other row field outside `settingChangedX`. -/
+theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
+    (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t) (hkept : SettingRecordsKept row row') :
+    ∀ p, p ∉ settingChangedX → p.Same row row' := by
+  xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.ecn_ece, hstep.ecn_th,
+    hstep.ecn_red]
+
 private theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=
   ⟨rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h⟩
@@ -2352,119 +2395,63 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun hf => hpres.state ▸ hf)
         hpres.send (by rw [hsc]) hagreed ⟨_, hlog⟩)
       (by rw [hsc])
-  · refine
-      { ka_off_probes := fun hft hka => by
-          rcases hkept.ka_off_probes hka with hka0 | h0
-          · have h0' := reads0.ka_off_probes (hpres.state ▸ hft) hka0
-            have hle := hstep.probes_le
-            rw [h0'] at hle
-            exact UScalar.eq_of_val_eq (Nat.eq_zero_of_le_zero hle)
-          · exact h0
-        tw_probes_zero := fun htw => by
-          have h0' := reads0.tw_probes_zero (hpres.state ▸ htw)
+  · -- `RowReads row' inc'`
+    refine TcpLayerTopRowReads.RowReads.frame reads0 settingChangedParts (setting_parts_same hstep hnow_ge)
+      settingChangedX (setting_xparts_same hstep hkept)
+      TcpLayerTopRowReads.RObs.all
+      (TcpLayerTopRowReads.RObs.kept_of_quiet hagreed _ hlog hproto (fun e he => by
+        obtain rfl := List.mem_singleton.mp he
+        exact True.intro))
+      TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
+    reads_rest
+    case ka_off_probes =>
+      exact fun hft hka => by
+        rcases hkept.ka_off_probes hka with hka0 | h0
+        · have h0' := reads0.ka_off_probes (hpres.state ▸ hft) hka0
           have hle := hstep.probes_le
           rw [h0'] at hle
           exact UScalar.eq_of_val_eq (Nat.eq_zero_of_le_zero hle)
-        ecn_off_quiet := TcpLayerTopRowReads.ecnOffQuiet_of_same reads0.ecn_off_quiet
-          hpres.state (by rw [hpres.agreed]) hstep.ecn_ece
-        ecn_may_mark := TcpLayerTopRowReads.ecnMayMark_of_mono reads0.ecn_may_mark
-          hpres.state (by rw [hpres.agreed])
-          (TcpLayerTopRowReads.ecnMayMarkReady_of_same hpres.state (congrArg (·.iss) hpres.send) (congrArg (·.max) hpres.send))
-          (by rw [hproto]; exact id)
-        tw_no_handoff := TcpLayerTopRowReads.twNoHandoff_of_same reads0.tw_no_handoff
-          hpres.state hkept.first_handoff
-        challenge_sync := fun hft => by
-          obtain ⟨hw, hc⟩ := reads0.challenge_sync (hpres.state ▸ hft)
-          rw [hagreed, hlog, hkept.chal_window]
-          refine ⟨Nat.le_trans hw hnow_ge, fun rb key =>
-            Nat.le_trans hkept.chal_count_le (Nat.le_trans (hc rb key)
-              (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ [.user t uc] _))⟩
-        syn_sent := TcpLayerTopRowReads.synSent_of_same reads0.syn_sent hpres.state
-          hpres.timer_ack (by rw [hpres.recv]) (by rw [hpres.recv_cold])
-          (by rw [hpres.recv]) (by rw [hpres.recv]) (by rw [hpres.recv_cold])
-          (by rw [hagreed, hproto]; exact id)
-          (by rw [hsc]) (by rw [hsc]) hnow_ge (by rw [hsc])
-          hstep.ecn_ece hstep.ecn_th (by rw [hproto]; exact id)
-          (by rw [hpres.agreed]) hstep.retrans_probe
-          (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto]))
-          (by rw [hpres.agreed]) hpres.opened
-          (TcpLayerTopRowReads.recoverIss_of_same (by rw [hpres.congestion]) (by rw [hpres.send]))
-          (TcpLayerTopRowReads.handoffSent_of_same (by rw [hpres.send]) (by rw [hpres.send])
-            hkept.first_handoff)
-          (fun h => by rw [hpres.congestion]; exact h)
-          (fun hst old heq => by
-            rw [hpres.send] at heq
-            exact (hpres.unsent_ts_offer hst heq).trans (old heq))
-        probe_sync := TcpLayerTopRowReads.probeSync_of_same reads0.probe_sync
-          hpres.state hkept.probe_seen hstep.probe_ans_eq
-          (by unfold TcpLayerTopRowReads.effProbeAny; rw [hagreed, hproto])
-        crossing_taken := TcpLayerTopRowReads.crossingTaken_of_same reads0.crossing_taken
-          hpres.state (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc]) (by rw [hproto]) (by rw [hproto]; exact id)
-        crossing_awaited := TcpLayerTopRowReads.crossingAwaited_of_same reads0.crossing_awaited
-          hpres.state (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc]) (by rw [hproto]) (by rw [hproto]; exact id)
-        unsent_wnd := TcpLayerTopRowReads.unsentWnd_of_same reads0.unsent_wnd
-          hpres.state hpres.send (by rw [hpres.recv]) (by rw [hpres.recv])
-        unsent_crossing := TcpLayerTopRowReads.unsentCrossing_of_same reads0.unsent_crossing
-          hpres.state hpres.send (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
-        awaited_syns := TcpLayerTopRowReads.awaitedSyns_of_same reads0.awaited_syns
-          hpres.state (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc]) (by rw [hproto])
-          (fun ⟨p1, p2⟩ => ⟨TcpLayerTopRowReads.peerSynIrs_of_same p1 (by rw [hpres.recv]) (by rw [hproto]),
-            TcpLayerTopRowReads.ourSynIss_of_same p2 (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto])⟩)
-        reopened_settled := TcpLayerTopRowReads.reopenedSettled_of_same reads0.reopened_settled
-          hpres.state (by rw [hpres.reopen]) (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
-        fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_same reads0.fin_ack_owed
-          hpres.state (by rw [hpres.recv]) hpres.timer_ack (by rw [hpres.ack_owed]; exact id)
-        awaited_fresh := fun synRecv passive awaited stamps offered => by
-          have offerKept := (hstep.syn_opts_ok ((TcpLayerUser.connSynOfferUnsettled_iff row').2
-            (Or.inr ⟨synRecv, fun settled => conn.Crossing.noConfusion (awaited.symm.trans settled)⟩))).1
-          exact TcpLayerTopRowReads.awaitedFresh_of_same reads0.awaited_fresh hpres.state
-            (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
-            (by rw [hpres.agreed]) offerKept hpres.last_ack_sent
-            (by rw [hpres.recv]) (by rw [hpres.recv]) (by rw [hsc]) (by rw [hsc])
-            hnow_ge (by rw [hproto]) (by intro t; rw [hproto]) (by rw [hagreed, hproto])
-            (by rw [hproto]) synRecv passive awaited stamps offered
-        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same reads0.synrecv_max
-          hpres.state (by rw [hpres.send]) (by rw [hpres.send])
-        awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open hpres.state
+        · exact h0
+    case tw_probes_zero =>
+      exact fun htw => by
+        have h0' := reads0.tw_probes_zero (hpres.state ▸ htw)
+        have hle := hstep.probes_le
+        rw [h0'] at hle
+        exact UScalar.eq_of_val_eq (Nat.eq_zero_of_le_zero hle)
+    case challenge_sync =>
+      exact fun hft => by
+        obtain ⟨hw, hc⟩ := reads0.challenge_sync (hpres.state ▸ hft)
+        rw [hagreed, hlog, hkept.chal_window]
+        refine ⟨Nat.le_trans hw hnow_ge, fun rb key =>
+          Nat.le_trans hkept.chal_count_le (Nat.le_trans (hc rb key)
+            (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ [.user t uc] _))⟩
+    case syn_sent =>
+      exact TcpLayerTopRowReads.synSent_of_same reads0.syn_sent hpres.state
+        hpres.timer_ack (by rw [hpres.recv]) (by rw [hpres.recv_cold])
+        (by rw [hpres.recv]) (by rw [hpres.recv]) (by rw [hpres.recv_cold])
+        (by rw [hagreed, hproto]; exact id)
+        (by rw [hsc]) (by rw [hsc]) hnow_ge (by rw [hsc])
+        hstep.ecn_ece hstep.ecn_th (by rw [hproto]; exact id)
+        (by rw [hpres.agreed]) hstep.retrans_probe
+        (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto]))
+        (by rw [hpres.agreed]) hpres.opened
+        (TcpLayerTopRowReads.recoverIss_of_same (by rw [hpres.congestion]) (by rw [hpres.send]))
+        (TcpLayerTopRowReads.handoffSent_of_same (by rw [hpres.send]) (by rw [hpres.send])
+          hkept.first_handoff)
+        (fun h => by rw [hpres.congestion]; exact h)
+        (fun hst old heq => by
+          rw [hpres.send] at heq
+          exact (hpres.unsent_ts_offer hst heq).trans (old heq))
+    case awaited_fresh =>
+      exact fun synRecv passive awaited stamps offered => by
+        have offerKept := (hstep.syn_opts_ok ((TcpLayerUser.connSynOfferUnsettled_iff row').2
+          (Or.inr ⟨synRecv, fun settled => conn.Crossing.noConfusion (awaited.symm.trans settled)⟩))).1
+        exact TcpLayerTopRowReads.awaitedFresh_of_same reads0.awaited_fresh hpres.state
           (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
-          (by rw [hpres.agreed]) (by rw [hpres.agreed]) (fun h => by rw [hproto]; exact h)
-        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same reads0.awaited_quiet hpres.state
-          (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc]) (by rw [hproto])
-          hstep.ecn_ece (by rw [hproto])
-        syn_unseen := TcpLayerTopRowReads.synUnseen_of_same reads0.syn_unseen hpres.state
-          (by rw [hpres.send]) (by rw [hpres.send]) hkept.probe_seen
-        synack_head := TcpLayerTopRowReads.synackHead_of_log reads0.synack_head hpres.state hagreed
-          hproto
-        shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hpres.state
-          (by rw [hpres.agreed]) (by rw [hpres.agreed])
-        recv_fin_state := TcpLayerTopRowReads.recvFinState_of_same reads0.recv_fin_state
-          hpres.state (by rw [hpres.recv])
-        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same reads0.fin_past_iss (fun f => hpres.state ▸ f) (by rw [hpres.send]) (by rw [hpres.send])
-        closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
-          hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send_buffer])
-        synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hpres.state hagreed
-          hproto (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.ack_owed])
-          (by rw [hpres.send])
-        seat_reads := TcpLayerTopRowReads.seatReads_of_append reads0.seat_reads hpres.state
-          (by rw [hpres.send]) (by rw [hpres.send]) hstep.ecn_red (by rw [hpres.isn])
-          hkept.first_handoff hstep.ecn_th hagreed _ hlog
-          (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
-        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same reads0.syn_recv_fresh
-          hpres.state (by rw [hpres.congestion]) (by rw [hpres.agreed]) (by rw [hpres.congestion])
-          (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.recv_cold])
-        rto_armed := TcpLayerTopRowReads.rtoArmed_of_same reads0.rto_armed hpres.state hstep.ecn_th
-          (by rw [hpres.send]) (by rw [hpres.send]) hpres.timer_retx (by rw [hpres.rtt]) hnow_ge
-        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same reads0.syn_recv_lost
-          hpres.state (by rw [hpres.congestion]) (by rw [hpres.congestion]) (by rw [hpres.send])
-          (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto])
-        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_same reads0.fw1_syn_cong
-          hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.congestion])
-          (by rw [hpres.agreed]) (by rw [hpres.congestion]) (by rw [hsc]) (by rw [hpres.congestion])
-          (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto])
-        fast_una_le := TcpLayerTopRowReads.fastUnaLe_of_kept reads0.fast_una_le hpres.state
-          (by rw [hpres.congestion]) (by rw [hpres.congestion]) (by rw [hpres.send])
-        cwnd_le_largest := TcpLayerTopRowReads.cwndLeLargest_of_kept reads0.cwnd_le_largest hpres.state
-          (by rw [hpres.congestion]) (by rw [hpres.congestion]) }
+          (by rw [hpres.agreed]) offerKept hpres.last_ack_sent
+          (by rw [hpres.recv]) (by rw [hpres.recv]) (by rw [hsc]) (by rw [hsc])
+          hnow_ge (by rw [hproto]) (by intro t; rw [hproto]) (by rw [hagreed, hproto])
+          (by rw [hproto]) synRecv passive awaited stamps offered
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -7306,6 +7293,8 @@ end OpenCalls
 #print axioms deferred_reset_plus
 #print axioms deferred_of_same_hostLog
 #print axioms apply_setting_records_fields
+#print axioms setting_parts_same
+#print axioms setting_xparts_same
 #print axioms rowRecords_of_rowStepOk
 #print axioms step_status_or_setting_conn_plus
 #print axioms call_status_plus
