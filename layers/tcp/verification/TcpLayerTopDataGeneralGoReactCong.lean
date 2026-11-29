@@ -1374,7 +1374,10 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             c.last_rx_ack_window = seg.window ∧
             TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) → ColdFrame c c2)) ∨
         ∃ r3 : conn.Conn B E, a = c.send.una ∧ PreEntry c r3 c3 c2.sacked ∧
-          SackEntryCong (eR := eR) (eM := eM) r3 c2.sacked c2.congestion) ∧
+          SackEntryCong (eR := eR) (eM := eM) r3 c2.sacked c2.congestion ∧
+          ∃ (d : conn.Conn B E) (ece : Bool),
+            arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece = ok d ∧
+            c2.congestion = d.congestion ∧ c2.send_cold = d.send_cold) ∧
       (∃ mw : U64, (((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ c2.sacked = c.sacked) ∨
           (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
             arrive.Conn.ingest_sack_blocks iR iM eR eM
@@ -1621,10 +1624,12 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
     have hentry : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
         (self4 = self3 ∨ (a = c.send.una ∧
-          SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion)) := by
+          SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion ∧
+          ∃ ece : Bool, arrive.Conn.enter_sack_recovery iR iM eR eM self3 ece = ok self4)) := by
       have keep (h : self4 = self3) : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
           (self4 = self3 ∨ (a = c.send.una ∧
-            SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion)) := by
+            SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion ∧
+            ∃ ece : Bool, arrive.Conn.enter_sack_recovery iR iM eR eM self3 ece = ok self4)) := by
         subst h; exact ⟨rfl, rfl, Or.inl rfl⟩
       split at h4
       · split at h4
@@ -1637,7 +1642,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
           · obtain ⟨ksacked, -, -, kstate, kout⟩ := enter_sack_recovery_cong hstage.2.1 h4
             rcases kout with kout | kout
             · exact ⟨kstate, ksacked, Or.inl kout⟩
-            · exact ⟨kstate, ksacked, Or.inr ⟨haeq, kout⟩⟩
+            · exact ⟨kstate, ksacked, Or.inr ⟨haeq, kout, _, h4⟩⟩
           · exact keep (ok_inj h4).symm
         · exact keep (ok_inj h4).symm
       · exact keep (ok_inj h4).symm
@@ -1677,8 +1682,11 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion c.send.una) →
             ColdFrame c c2)) ∨
         ∃ r3 : conn.Conn B E, a = c.send.una ∧ PreEntry c r3 self3.congestion c2.sacked ∧
-          SackEntryCong (eR := eR) (eM := eM) r3 c2.sacked c2.congestion := by
-      rcases hentry.2.2 with same | ⟨haeq, entered⟩
+          SackEntryCong (eR := eR) (eM := eM) r3 c2.sacked c2.congestion ∧
+          ∃ (d : conn.Conn B E) (ece : Bool),
+            arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece = ok d ∧
+            c2.congestion = d.congestion ∧ c2.send_cold = d.send_cold := by
+      rcases hentry.2.2 with same | ⟨haeq, entered, ece, hrun⟩
       · left
         refine ⟨by rw [hrest.1, same], fun hng => ?_⟩
         have k := hstage.2.2.2.1 hng
@@ -1686,12 +1694,12 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         exact k.trans (ColdFrame.of_eq hrest.2.2)
       · right
         have pre := hstage.2.2.1 entered.1
-        refine ⟨self3, haeq, ?_, ?_⟩
+        refine ⟨self3, haeq, ?_, ?_, self4, ece, hrun, hrest.1, hrest.2.2⟩
         · rw [hrest.2.1, hentry.2.1]; exact pre
         · rw [hrest.2.1, hentry.2.1, hrest.1]; exact entered
     have quietRound (before : c.congestion.recovery ≠ .Fast)
         (recovery : c2.congestion.recovery = c.congestion.recovery) : SackRoundRead c c2 := by
-      rcases hentry.2.2 with same | ⟨_, entered⟩
+      rcases hentry.2.2 with same | ⟨_, entered, -⟩
       · have after : self3.congestion.recovery ≠ .Fast := by
           rw [← same, ← hrest.1, recovery]
           exact before
@@ -1708,7 +1716,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         simp [fin]
       simp only [noDup, Bool.false_eq_true, ↓reduceIte] at h3
       have beforeEntry : self3 = self2 := (ok_inj h3).symm
-      rcases hentry.2.2 with same | ⟨-, entered⟩
+      rcases hentry.2.2 with same | ⟨-, entered, -⟩
       · exact s2count.keep (congrArg (·.ep_seg_sent)
           (hrest.2.2.trans ((congrArg conn.Conn.send_cold same).trans
             (congrArg conn.Conn.send_cold beforeEntry))))
@@ -2338,7 +2346,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       exact ⟨hm3, hr3, hv3, by rw [hs3]; exact fss, by omega, Or.inl (hle.trans fcw),
         fun _ => hle.trans fcw⟩
   obtain ⟨hm3, hr3, hv3, hs3, hg3, hcw3, hnf3⟩ := hstage
-  rcases hentry with ⟨same, -⟩ | ⟨r3, -, ⟨pu, pm, pset, pcong, ppls, pple, -⟩, entered⟩
+  rcases hentry with ⟨same, -⟩ | ⟨r3, -, ⟨pu, pm, pset, pcong, ppls, pple, -⟩, entered, -⟩
   · -- quiet: the duplicate stage's values are the row's
     have hmss2 : c2.congestion.mss = c.congestion.mss := by rw [same, hm3]
     refine ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, Or.inl ⟨by rw [same, hr3], ?_, ?_, ?_⟩⟩
