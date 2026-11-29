@@ -1593,7 +1593,8 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     simp only [rxUrgentOffset, rxUrgent, clear, Bool.false_eq_true, ↓reduceIte]
   have urgentOffset : rcvUpOffset inc.agreed (inc.proto ++ [.received x]) =
       rcvUpOffset inc.agreed inc.proto := by
-    rw [rcvUpOffset_snoc_process_open inc.agreed inc.proto x rfl establishedAfter noPeerFin, noOffset]
+    rw [rcvUpOffset_snoc_process_open inc.agreed inc.proto x rfl
+      (phase_synchronized_of_established establishedAfter) noPeerFin, noOffset]
   have urgentSync : RxUrgentAt final inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length := by
     unfold RxUrgentAt
