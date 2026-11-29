@@ -265,9 +265,9 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
   · -- reopen_saved_sync
     intro i r0 inc0 hact_i hftw
     obtain ⟨hne_i, hact0⟩ := close_active H hRows i r0 inc0 hact_i
-    obtain ⟨h1, h2, saved, pre, prev, savedEq, hcs_pre, hrest⟩ :=
+    obtain ⟨h1, h2, saved, pre, prev, savedEq, hcs_pre, hrest, hrestSeat⟩ :=
       hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-    exact ⟨h1, h2, saved, pre, prev, savedEq, by rw [hslot_cs i r0 hne_i]; exact hcs_pre, hrest⟩
+    exact ⟨h1, h2, saved, pre, prev, savedEq, by rw [hslot_cs i r0 hne_i]; exact hcs_pre, hrest, hrestSeat⟩
 
 /-! ## `NotBeforeInv` -/
 
@@ -332,8 +332,8 @@ theorem close_due (H : CloseStep mem laws config key s s' cs l now at_ row row2 
     fun _ h => List.mem_append_left _ h
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, zwp_armed := ?_, fin_queued_progress := ?_,
-      fin_queued_ready := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
+      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
+      fin_queued_progress := ?_, fin_queued_ready := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
       pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
     exact hDue.owed_conn_replies i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 how
@@ -353,6 +353,12 @@ theorem close_due (H : CloseStep mem laws config key s s' cs l now at_ row row2 
     obtain ⟨hlt, progress⟩ := hDue.unacked_rto_armed i r0 inc0 t0
       (close_active H hRows i r0 inc0 hact_i).2 heo
     exact ⟨hlt, progress.imp id (Or.imp id (fun bound => bound.clock_mono hclk_le))⟩
+  · intro i r0 inc0 hact_i hlt
+    rcases hDue.unacked_retransmit_armed i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 hlt with
+      h1 | h2 | h3
+    · exact Or.inl h1
+    · exact Or.inr (Or.inl (h2.clock_mono hclk_le))
+    · exact Or.inr (Or.inr h3)
   · intro i r0 inc0 b0 hact_i hpw hbuf
     obtain ⟨equal, ahead⟩ := hDue.zwp_armed i r0 inc0 b0
       (close_active H hRows i r0 inc0 hact_i).2 hpw hbuf

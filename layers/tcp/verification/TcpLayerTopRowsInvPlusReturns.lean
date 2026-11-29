@@ -604,6 +604,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         { unheld_deferred := fun _ _ htw _ _ _ => absurd htw1 htw
           flight_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           non_live_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
+          fin_acked_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           syn_prefix_sync := by
             rw [hag, hent]
             exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet prev.agreed _ sfx hquiet
@@ -718,7 +719,7 @@ theorem rowRecords_restored_of_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   obtain rfl := Option.some.inj last0
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, by rw [hsr]; exact conn.State.noConfusion, hlastInc, rmi0⟩
-  obtain ⟨_, _, sv0, pre0, prev0, hsv0, hcs0, hbody0⟩ := hRows.reopen_saved_sync i row inc hact hftw
+  obtain ⟨_, _, sv0, pre0, prev0, hsv0, hcs0, hbody0, -⟩ := hRows.reopen_saved_sync i row inc hact hftw
   obtain rfl := Option.some.inj (hsv.symm.trans hsv0)
   obtain ⟨_, hcons⟩ := List.append_inj' (hL.symm.trans hcs0) rfl
   obtain rfl := (List.cons.inj hcons).1

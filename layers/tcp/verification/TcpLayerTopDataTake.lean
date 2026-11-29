@@ -2005,7 +2005,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
       apply Nat.pow_le_pow_right (by decide)
       rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
     omega
-  obtain ⟨ack, step, c', run, -, outside, inside, -, hpers0, hackt, htw, hwin, -, -, -, hpers_est⟩ :=
+  obtain ⟨ack, step, c', run, -, outside, inside, -, hpers0, hackt, htw, hwin, -, -, -, hpers_est, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec bR bM eR eM lwB lwE c seg
       sack sack_len hstate sound hwf.wf_tx hwf.sack_inv hwf.send_cycle (by omega_c) h1 (by omega_c)
       (Nat.le_of_lt h4) (by omega_c) hwf.recv_nxt_lim hwf.send_shift hwf.cong_wf hwf.rtt_cfg hwf.rtt_b

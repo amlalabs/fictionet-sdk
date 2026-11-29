@@ -1431,6 +1431,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         show _ ↔ y_syn.seg.hasSackPermitted = true
         rw [hy_seg, ← hsp]
         cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
+      repair_sack_sync := fun _ => hrf.repair_sack_sync
       live_sync := fun _ => by
         refine ⟨?_, ?_⟩
         · unfold connectionLive
@@ -2813,7 +2814,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
         have mtuKept : row2.incarnation.tx_max_len = row.incarnation.tx_max_len := htp02.tx_max_len
         have savedWf : TcpLayerTopTimersTickSlot.SavedRestoreWf row2.incarnation r'.now.val := by
           refine ⟨rttConfigKept.trans (hNb.rtt_min_floor j row hslot).2,
-            ?_, ?_, ?_, ?_, ?_, htp02.probe_clear (hrmi.tw_probe_clear htw)⟩
+            ?_, ?_, ?_, ?_, ?_, htp02.probe_clear (hrmi.tw_probe_clear htw), ?_⟩
           · rw [retransKept]
             exact hRows.retrans_limits_wf j row hslot
           · rw [endsKept, sumKept, mtuKept]
@@ -2824,8 +2825,10 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
             exact outstandingTime.trans oldClock
           · rw [retransKept, hrf.now_eq]
             exact probeTime.imp id (·.trans oldClock)
+          · rw [congestionKept, agreedKept]
+            exact hrmi.repair_sack_sync h4t
         have hOldAgreed : cOld'.agreed = inc.agreed := rfl
-        refine ⟨rfl, rfl, row2.incarnation, pre, cOld', rfl, by rw [hid_eq, hcs'_nm], rfl,
+        refine ⟨rfl, rfl, row2.incarnation, pre, cOld', rfl, by rw [hid_eq, hcs'_nm], ⟨rfl,
           by rw [hdl_proto]; exact oldFlags.1,
           by rw [hdl_proto]; exact hrmi.not_ended,
           by rw [hdl_proto]; exact hrmi.not_awaiting_rst,
@@ -2958,7 +2961,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).2.1,
           by rw [hdl_proto]; exact htp02.probes_le.trans (hrmi.alive_sync h4t).1,
-          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf⟩
+          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf⟩,
+          Or.inl ⟨hrf.isn, hrf.send_max.trans hrf.send_iss.symm⟩⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,
             peerFin, covered, remaining⟩
@@ -3077,6 +3081,12 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           rw [hs0] at heo; simp [SndState.init, le32] at heo
         · obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 hact0 heo
           exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => h3.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j r' c0 hact' hlt => by
+        rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
+        · rw [hrf.send_una, hrf.send_max] at hlt
+          exact absurd hlt (Nat.lt_irrefl _)
+        · exact (hDue.unacked_retransmit_armed j r' c0 hact0 hlt).imp id
+            (fun h2 => h2.imp (fun h3 => h3.clock_mono hclk_le) id)
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_buffer] at hbuf; simp at hbuf

@@ -358,6 +358,31 @@ fn limited_transmit_is_left_out_of_ssthresh_after_a_refused_third_duplicate() {
     assert!(c.cwnd <= c.ssthresh);
 }
 
+#[test]
+fn sack_loss_entry_marks_the_window_before_an_ecn_echo() {
+    let mut l = Link::open(Algorithm::Reno, true);
+    let mss = l.mss();
+    l.write(64);
+    l.grow(10);
+    assert!(l.drain() >= 5);
+    let una = l.una();
+    let max = l.a.rows[0].incarnation.send.max;
+
+    l.ack(una, &[(una + mss, una + 4 * mss)], false);
+    let row = &l.a.rows[0].incarnation;
+    assert_eq!(row.congestion.recovery, Recovery::Fast);
+    assert_eq!(row.ecn.reduced_until, max);
+    assert!(row.ecn.cwr_owed);
+
+    l.drain();
+    let before = l.a.rows[0].incarnation.congestion;
+    l.ack(una, &[(una + mss, una + 5 * mss)], true);
+    let row = &l.a.rows[0].incarnation;
+    assert_eq!(row.ecn.reduced_until, max);
+    assert_eq!(row.congestion.ssthresh, before.ssthresh);
+    assert_eq!(row.congestion.cwnd, before.cwnd);
+}
+
 /// CUBIC, an ACK with ECN-Echo and SACK that marks SND.UNA lost inside the
 /// window of an earlier loss, while ssthresh is below 2 * SMSS. The
 /// successive-loss cap raises the floor to 2 * SMSS and the ECN-Echo

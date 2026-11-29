@@ -988,7 +988,7 @@ theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRowsPlus.1 hslot hft hlast
   have hact : ActiveRowInc mem laws s cs l slot row inc :=
     ⟨hslot, by rw [hsr]; exact conn.State.noConfusion, hlast, hm⟩
-  obtain ⟨_, hreop, sv0, pre0, prev0, hsv0, hcs0, hbody⟩ :=
+  obtain ⟨_, hreop, sv0, pre0, prev0, hsv0, hcs0, hbody, -⟩ :=
     hRowsPlus.1.reopen_saved_sync slot row inc hact hftw
   obtain rfl := Option.some.inj (hsav.symm.trans hsv0)
   obtain ⟨_, hcons⟩ := List.append_inj' (hcs.symm.trans hcs0) rfl
@@ -1316,7 +1316,8 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
           · rfl
           · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
-        (congrArg (·.first_handoff) hretrans))
+        (congrArg (·.first_handoff) hretrans)
+        (fun _ _ _ h _ => by rw [hbr.2.2.2.2.2] at h; cases h))
       (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow
         (congrArg (·.prev_loss_end) hsendCold)
         (by
@@ -1527,7 +1528,7 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
                 TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRows hslot hft hlastInc
               have hact0 : ActiveRowInc mem laws s0 cs l slot row inc :=
                 ⟨hslot, by rw [hsr]; exact conn.State.noConfusion, hlastInc, hm0⟩
-              obtain ⟨_, _, sv0, pre0, prev0, hsv0, hcs0, hbody0⟩ :=
+              obtain ⟨_, _, sv0, pre0, prev0, hsv0, hcs0, hbody0, -⟩ :=
                 hRows.reopen_saved_sync slot row inc hact0 hsaved.1
               obtain rfl := Option.some.inj (hsv.symm.trans hsv0)
               obtain ⟨_, hcons⟩ := List.append_inj' (hL.symm.trans hcs0) rfl

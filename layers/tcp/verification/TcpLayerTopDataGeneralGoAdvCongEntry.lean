@@ -158,8 +158,12 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
     flight row.incarnation.send.una row.incarnation.send.max
   rw [budgetShape] at budgetRun
   have e4 := ok_inj budgetRun
+  replace run := (TcpLayerArrive.sack_entry_refresh iR iM eR eM self4 row.incarnation.send.max).symm.trans run
   obtain ⟨_, maskRun, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
-    { self4 with incarnation.resend := conn.Resend.First }
+    { self4 with
+      incarnation.resend := conn.Resend.First,
+      incarnation.ecn := TcpLayerArrive.sackEntryEcn self4.incarnation.agreed.ecn
+        self4.incarnation.ecn row.incarnation.send.max }
   rw [maskRun] at run
   obtain rfl := (ok_inj run).symm
   subst e4
@@ -305,7 +309,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         cases h2 : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
-    obtain ⟨_, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch⟩ :=
+    obtain ⟨_, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have shape : cg.mss = c.congestion.mss ∧ cg.recover = c.congestion.recover ∧
@@ -317,8 +321,8 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         rcases hround with ⟨h, -⟩ | ⟨h, -⟩
         · exact Or.inl (congrArg UScalar.val h)
         · exact Or.inr h
-      · exact ⟨by rw [hshape], by rw [hshape], by rw [hshape], by rw [hshape],
-          Or.inl (by rw [hshape])⟩
+      · exact ⟨by rw [hshape.1], by rw [hshape.1], by rw [hshape.1], by rw [hshape.1],
+          Or.inl (by rw [hshape.1])⟩
     obtain ⟨g1, g2, g3, g4, g5⟩ := shape
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10⟩ :=
       entry_core (by rw [xcong, g1]; exact hmss)
@@ -424,6 +428,34 @@ theorem rowPreviousLoss_in_episode {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 
 #print axioms rowPreviousLoss_in_episode
 
+/-- An ACK of new data that covers the native recovery point ends any
+loss episode in the log before the receive's reactions are appended. -/
+theorem lossEpisode_none_after_ack_cover
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {ack : Nat}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (establishedRow : established inc.agreed inc.proto = true)
+    (newAck : acksNew inc.agreed inc.proto x = true)
+    (una : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
+    (covered : c.congestion.recover.val + 1 ≤ ack) (withinFlight : ack ≤ c.send.max.val) :
+    (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none := by
+  cases current : (lossEpisode inc.agreed (entries inc.log)).1 with
+  | none => exact lossEpisode_fst_snoc_received_none _ _ _ _ current
+  | some ep =>
+    obtain ⟨_, _, _, _, _, _, _, bound, _⟩ := hm.cong_sync four establishedRow
+    obtain ⟨point, _, lower, _⟩ := bound ep current
+    have flight := env.flight_le
+    have repaired : repairs inc.agreed (entries inc.log) x = true := by
+      unfold repairs
+      rw [current]
+      dsimp only
+      rw [show proj (entries inc.log) = inc.proto from rfl, newAck, point, una,
+        le32_ofNat_of_le (c.congestion.recover.val + 1) ack covered (by omega)]
+      rfl
+    exact lossEpisode_after_repair inc.agreed _ x m repaired
+
 /-- `RowMatchesInc.cong_sync` of the processed row after an advancing ACK that
 takes the SACK entry (RFC 6675 section 5), for the record's new log
 `inc.log ++ .received x m :: headEs ++ entryReaction`. The log: the receive
@@ -525,24 +557,13 @@ theorem adv_cong_sync_entry
   have hsplit : tr ++ rx :: (hs ++ ld :: q) = (pre ++ [ld]) ++ q := by simp [hpred]
   have hpreSplit : pre = (tr ++ [rx]) ++ hs := by simp [hpred]
   -- the old row's field
-  obtain ⟨-, o2, o3, -, -, o6, o7, o8, o9, -, -, o12⟩ := hm.cong_sync hft hestL
+  obtain ⟨-, o2, o3, -, -, o6, o7, -, o9, -, -, o12⟩ := hm.cong_sync hft hestL
   have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
     rw [(hm.snd_sync hft (by have := env.una_le_max; have := env.iss_le_una; omega)).1]; rfl
   have hflt := env.flight_le
   -- the receive ends any loss episode: it covers `recover`
-  have hloss1 : (lossEpisode inc.agreed (tr ++ [rx])).1 = none := by
-    cases hep : (lossEpisode inc.agreed tr).1 with
-    | none => exact lossEpisode_fst_snoc_received_none _ _ _ _ hep
-    | some ep =>
-      obtain ⟨e1, -, e3, -⟩ := o8 ep hep
-      have hrep : repairs inc.agreed tr x = true := by
-        unfold repairs
-        rw [hep]
-        dsimp only
-        rw [hproj, hnew, e1, huna',
-          le32_ofNat_of_le (c.congestion.recover.val + 1) c'.send.una.val (by omega) (by omega)]
-        rfl
-      exact lossEpisode_after_repair inc.agreed _ x m hrep
+  have hloss1 : (lossEpisode inc.agreed (tr ++ [rx])).1 = none :=
+    lossEpisode_none_after_ack_cover env hm hft hestL hnew huna' hguard (Nat.le_of_lt hlt)
   have hlossPre : lossEpisode inc.agreed pre = lossEpisode inc.agreed (tr ++ [rx]) := by
     rw [hpreSplit, lossEpisode_append_neutral _ _ _ hneuH]
   have hnxtP : (sndState inc.agreed (proj pre)).nxt = UInt32.ofNat c.send.max.val := by

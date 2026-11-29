@@ -1283,8 +1283,8 @@ theorem retransmit_timeout_clears_sack_rfc
     (c.incarnation.send.max = c.incarnation.send.una ∧ c'.incarnation.state = c.incarnation.state ∧ c'.sacked = c.sacked ∧
       c'.incarnation.karn = c.incarnation.karn ∧
       c'.incarnation.ecn = { c.incarnation.ecn with reduced_until :=
-        if c.incarnation.send.max = c.incarnation.send.iss then c.incarnation.ecn.reduced_until
-        else c.incarnation.send.max } ∧ c'.incarnation.resend = c.incarnation.resend ∧
+        (TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss))) } ∧
+      c'.incarnation.resend = c.incarnation.resend ∧
       c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.congestion = c.incarnation.congestion) := by
   unfold output.Conn.retransmit_timeout at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
@@ -1373,16 +1373,9 @@ theorem retransmit_timeout_clears_sack_rfc
         exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · by_cases waiting : c.incarnation.send.max = c.incarnation.send.una
     · simp only [waiting, ↓reduceIte, output.Conn.backoff_waiting_first, uncurry_apply_pair] at h
-      obtain ⟨es, hes, h⟩ := bind_ok_inv h
-      have hes_eq : es = { c.incarnation.ecn with reduced_until :=
-          if c.incarnation.send.max = c.incarnation.send.iss then c.incarnation.ecn.reduced_until
-          else c.incarnation.send.max } := by
-        have heq : (c.incarnation.send.una = c.incarnation.send.iss) ↔
-            (c.incarnation.send.una.val = c.incarnation.send.iss.val) :=
-          ⟨congrArg UScalar.val, UScalar.eq_of_val_eq⟩
-        by_cases hmi : c.incarnation.send.una.val = c.incarnation.send.iss.val <;>
-          simp [waiting, heq, hmi] at hes ⊢ <;> exact hes.symm
-      subst hes_eq
+      have marker := TcpLayerTier1.waiting_first_ecn_read c.send (decide (c.send.una = c.send.iss))
+      rw [show c.send.max = c.send.una from waiting] at marker
+      rw [marker, bind_ok] at h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h

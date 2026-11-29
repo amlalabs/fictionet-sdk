@@ -115,7 +115,7 @@ and what `heard` refreshes. -/
 def crossingChanged : List Part :=
   [.state, .agreed, .crossing, .sendNext, .sendWindow, .sendWl, .sendMaxWindow,
     .recvNext, .recvEdge, .recvIrs, .recvUrgent, .recvColdUrgent, .recvColdTs,
-    .tsRecent, .lastAckSent, .ackOwed, .congestion, .karn, .lastHeard, .probesUnanswered,
+    .tsRecent, .lastAckSent, .ackOwed, .congestion, .repair, .karn, .lastHeard, .probesUnanswered,
     .keepAliveOwed, .keepAliveFrom]
 
 /-- The fields whose log reads a received `<SYN>` under the Agreed it fixes keeps. -/
@@ -128,12 +128,12 @@ def crossingKept : List Fld :=
 def crossingNeeds : List Fld :=
   Fld.all.filter (Fld.Needs crossingChanged [] crossingKept false .SynSent .SynReceived)
 
-/-- The 41 fields of 64 the case proves. -/
+/-- The fields the case proves. -/
 theorem crossingNeeds_eq :
     crossingNeeds =
       [.no_owed_rst, .no_pending_obl, .phase_eq, .syn_recv_passive, .syn_recv_reopened,
         .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
-        .live_sync,
+        .repair_sack_sync, .live_sync,
         .snd_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
         .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok,
         .syn_ack_peer_sync, .ecn_setup_syn_ack, .alive_sync, .ack_allowance_sync,

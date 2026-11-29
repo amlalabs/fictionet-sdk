@@ -295,8 +295,9 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
         (entries (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).log)).estimate := by
   have hft : HasFourTuple c.state := by
     rw [show c.state = .SynReceived from state]; trivial
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, r_rtt, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin

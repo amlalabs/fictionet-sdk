@@ -375,6 +375,13 @@ private theorem burstRowWf_mono {Bf Rn : Type}
      exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
    le_trans hwf.now_le hle, hwf.rto_cap⟩
 
+/-- The row's first SYN is not still to be seated (`user.Conn.syn_unsent` is
+false, user.rs): `plan_row` seats the ISS of a row whose ISN is due before it
+plans (`seat_syn_iss`, lib.rs). -/
+def SynSeated {Bf Rn : Type} (c : conn.Conn Bf Rn) : Prop :=
+  ¬ (c.incarnation.isn = conn.Isn.Due ∧ (c.state = .SynSent ∨ c.state = .SynReceived) ∧
+    c.send.max = c.send.iss)
+
 /-- Post-`plan_row` readiness predicate for a prepared row `c` and `built`. -/
 structure PreparedRowReady {Bf Rn : Type}
     (iR : core.convert.AsRef Bf (Slice U8)) (iM : core.convert.AsMut Bf (Slice U8))
@@ -401,6 +408,7 @@ structure PreparedRowReady {Bf Rn : Type}
   occupied_not_time_wait : (0 < built.plan.text.val ∨
     (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
     c.state ≠ .TimeWait
+  syn_seated : SynSeated c
 
 private theorem refresh_cold_mask_coldTx {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -760,8 +768,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
   let pending : conn.Conn B E :=
     { row with
       incarnation.rtt := rtt
-      incarnation.ecn.reduced_until := if row.send.max = row.send.iss then
-        row.ecn.reduced_until else row.send.max
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
       incarnation.timers.retransmit := core.num.U64.saturating_add now rto }
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
@@ -1586,6 +1593,32 @@ private theorem plan_row_ready_or_retry {B E : Type}
   unfold plan_row at hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row1, hrow1, hplan⟩ := bind_ok_inv hplan
+  have hseat1 : SynSeated row1 := by
+    cases bsyn with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hrow1
+      obtain rfl := ok_inj hrow1
+      intro hd
+      rw [TcpLayerTopTimersEmitRow.syn_unsent_spec] at hbsyn
+      have hno := ok_inj hbsyn
+      simp only [decide_eq_false_iff_not] at hno
+      exact hno hd
+    | true =>
+      simp only [↓reduceIte] at hrow1
+      unfold seat_syn_iss at hrow1
+      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+      unfold user.Conn.seat_iss at hrow1
+      simp only [lift, bind_ok] at hrow1
+      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+      have hseated : row1.incarnation.isn = conn.Isn.Seated := by
+        split at hrow1
+        · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+          obtain rfl := ok_inj hrow1; rfl
+        · obtain rfl := ok_inj hrow1; rfl
+      intro hd
+      rw [hseated] at hd
+      cases hd.1
   have hwf1 : BurstRowWf lwE clk row1 := by
     cases bsyn with
     | false =>
@@ -1695,10 +1728,11 @@ private theorem plan_row_ready_or_retry {B E : Type}
       HasFourTuple r_in.state →
       (r_in.state = .TimeWait → pl.text = 0#u64 ∧
         (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) →
+      SynSeated r_in →
       output.Conn.build iR iM eR eM { r_in with now := i_now } pl = ok (some b5) →
       ∀ len, output.Built.length b5 = ok len →
         PreparedRowReady iR iM eR eM { r_in with now := i_now } b5 len := by
-    intro r_in pl i_now hwf_in hpf origin hft_in twQuiet ho len hlen
+    intro r_in pl i_now hwf_in hpf origin hft_in twQuiet seat_in ho len hlen
     have hlen_eq : len.val = b5.header.val + (UScalar.cast UScalarTy.Usize b5.plan.text).val := by
       unfold output.Built.length at hlen
       simp only [lift, bind_ok] at hlen
@@ -1709,7 +1743,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
     have hpf' : PlanFacts { r_in with now := i_now } b5.plan := by
       rw [hpl_eq]; exact ⟨hpf.seq_ge_una_or_ka, hpf.seq_le_max, hpf.progress⟩
     refine ⟨hlen_eq, by rwa [hpl_eq], hpf', a1, a12, a2, a2', a4, a4', a5, a8,
-      hwf_in.ka_ms_ok hft_in, hwf_in.ut_ms_ok hft_in, a11, ?_, hft_in, ?_⟩
+      hwf_in.ka_ms_ok hft_in, hwf_in.ut_ms_ok hft_in, a11, ?_, hft_in, ?_, seat_in⟩
     · rw [hpl_eq]
       exact origin
     · rw [hpl_eq]
@@ -1839,6 +1873,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
         rw [plannedEq] at tw
         exact twQuiet tw
       have sendEq : row1.send = planned.send := by rw [plannedEq]
+      have seatPlanned : SynSeated planned := by rw [plannedEq]; exact hseat1
       split at hplan
       · simp only [lift, bind_ok] at hplan
         split at hplan
@@ -1884,12 +1919,14 @@ private theorem plan_row_ready_or_retry {B E : Type}
                       rw [listen] at hft2
                       exact False.elim hft2
                 obtain ⟨_, lower, lowerNext, _, upperNext, upper, _⟩ := hwf2.ft hft2
+                have seat2 : SynSeated { row2 with incarnation.timers := timers } := by
+                  rw [(denied rfl).2]; exact seatPlanned
                 have ackFacts := plan_ack_facts iR iM eR eM { row2 with incarnation.timers := timers } ack
                   lower upper lowerNext upperNext hAck
                 have quiet := plan_ack_quiet iR iM eR eM { row2 with incarnation.timers := timers } ack hAck
                 exact hbuild_ready { row2 with incarnation.timers := timers } ack i_now cleaned ackFacts.1
                   (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
-                  hft2 (fun _ => quiet) ho
+                  hft2 (fun _ => quiet) seat2 ho
           | true =>
             simp only [↓reduceIte] at hplan
             obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
@@ -1906,7 +1943,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
               obtain ⟨al', r2', hcr', _, hcr_t⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM planned now
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
               rw [(hcr_t rfl).1] at ho ⊢
-              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned ho
+              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned seatPlanned ho
         · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
           obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
           cases o with
@@ -1917,7 +1954,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
             simp only [lift, bind_ok] at hplan
             obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
             refine built_output one.symm ?_
-            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned ho
+            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned seatPlanned ho
       · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
         obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
         cases o with
@@ -1928,7 +1965,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
           simp only [lift, bind_ok] at hplan
           obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
           refine built_output one.symm ?_
-          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned ho
+          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned seatPlanned ho
 
 /-! ## 3. `offer_burst_le` and loop-level `choose_len_retryBurst_le` -/
 
@@ -2132,7 +2169,7 @@ private theorem offer_after_tick_burst_le
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row))
     (hwf : BurstRowWf lwE s0.clock row)
     (heff : s0.clock.val ≤ eff.val)
-    (hwake : row.timers.wake.val < seq.FAR.val)
+    (hwake : TcpLayerTier1.offerWakeActive row = true)
     (h : Tcp.offer_after_tick mem s0 at_ now eff = ok (o, s1)) :
     retryBurst mem s1 ≤ retryBurst mem s0 ∧
     s0.clock.val ≤ s1.clock.val ∧
@@ -2171,12 +2208,14 @@ private theorem offer_after_tick_burst_le
         rw [hce] at htk
         exact tick_if_not_deferred_burst_le _ _ _ _ s0.clock row row1 _ hka_le hidle hcfg hbnd hmin (hwf.rto_cap hft) htk
       · exfalso
-        have hwf_far : row.timers.wake = seq.FAR := by
-          cases hs : row.state <;> simp [HasFourTuple, hs] at hft
-          · exact hwf.closed_wake hs
-          · exact hwf.listen_wake hs
-        rw [hwf_far] at hwake
-        exact lt_irrefl _ hwake
+        rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
+        · have far : row.timers.wake = seq.FAR := by
+            cases hs : row.state <;> simp [HasFourTuple, hs] at hft
+            · exact hwf.closed_wake hs
+            · exact hwf.listen_wake hs
+          rw [far] at finite
+          exact lt_irrefl _ finite
+        · exact hft (by rw [show row.state = .TimeWait from state]; trivial)
     · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
       exact ⟨burstRowWf_mono hwf heff, (fun _ => rowBurstLe_refl _ _), le_refl _⟩
   obtain ⟨hcnt_t, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
@@ -2257,6 +2296,7 @@ private theorem offer_burst_le
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst c s1.built len)) := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
@@ -2268,7 +2308,7 @@ private theorem offer_burst_le
     exact ⟨le_refl _, le_refl _, hcnt, fun _ _ _ => rfl, fun _ hc => by cases hc⟩
   | some row =>
     have hwf := hwf_at row hrow0
-    by_cases hwfar : row.timers.wake < seq.FAR
+    by_cases hwfar : TcpLayerTier1.offerWakeActive row = true
     · simp only [hwfar, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heff_ge : s.clock.val ≤ eff.val := by

@@ -1498,6 +1498,23 @@ theorem rtoProbeSince_snoc_received_moved (a : Agreed) (tr : List (Entry M)) (x 
 
 end ProbeClock
 
+/-- CUBIC's congestion-avoidance state against the log (RFC 9438 sections 4.2-4.3).
+While a CUBIC avoidance epoch is active (`epoch_active`, set only by the
+avoidance arm of `congestion::cubic_new_ack`), the connection is synchronized,
+runs CUBIC outside fast recovery, has acknowledged data past its SYN, and its
+Reno-friendly estimate `W_est` is within the log's `cubicCaBounds` W_est bound
+(or the current cwnd), with the carried remainders `est_rem` and `cwnd_cnt`
+below one step (`17 * cwnd`, `cwnd`). The next avoidance ACK then grows cwnd
+within `cubicCaBounds` (`TcpLayerTopCubicSync`). -/
+def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.cc.cubic.epoch_active = true →
+    established inc.agreed inc.proto = true ∧ row.settings.algorithm = .Cubic ∧
+    row.congestion.recovery ≠ .Fast ∧ row.send.iss.val + 1 < row.send.una.val ∧
+    row.cc.cubic.w_est.val ≤
+      max (cubicCaBounds inc.agreed (entries inc.log)).2 row.congestion.cwnd.val ∧
+    row.cc.cubic.est_rem.val < 17 * row.congestion.cwnd.val ∧
+    row.cc.cubic.cwnd_cnt.val < row.congestion.cwnd.val
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -1585,6 +1602,9 @@ structure RowMatchesInc {Bf Rn : Type}
       (TcpProtoSpec.peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
     (row.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns inc.proto ≠ [] →
       (TcpProtoSpec.ourSyns inc.proto).any (·.hasSackPermitted) = true)
+  /-- SACK repair is selected only when the connection negotiated SACK. -/
+  repair_sack_sync : HasFourTuple row.state → row.congestion.repair = .Sack →
+    row.agreed.sack = .On
   live_sync         : HasFourTuple row.state →
     connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true ∧
     (row.state = .SynSent → listens inc.log = false)
@@ -1766,7 +1786,7 @@ structure RowMatchesInc {Bf Rn : Type}
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off)) ∧
-    row.ecn.reduced_until.val ≤ row.send.max.val
+    row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send
   owed_sync         : HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧
@@ -2088,6 +2108,26 @@ theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   rw [ours, offer]
   exact old hsr hcr initial
 
+/-- Established connections using SACK repair have SACK permission in both SYNs. -/
+theorem RowMatchesInc.sack_agreed_of_repair {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matching : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (sent : row.state ≠ .SynSent) (live : row.state ≠ .TimeWait)
+    (est : established inc.agreed inc.proto = true) (repair : row.congestion.repair = .Sack) :
+    sackAgreed inc.proto = true := by
+  have acknowledged : (sndState inc.agreed inc.proto).synAcked = true :=
+    ((Bool.and_eq_true _ _).mp est).2
+  have ours : ourSyns inc.proto ≠ [] := by
+    intro empty
+    rw [sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto empty] at acknowledged
+    cases acknowledged
+  have sack := matching.repair_sack_sync four repair
+  obtain ⟨peer, localPermitted⟩ := matching.agreed_sack_sync four sent live
+  exact (Bool.and_eq_true _ _).mpr ⟨localPermitted sack ours, peer.mp sack⟩
+
 /-- In the SYN-RECEIVED of a simultaneous open whose options are not settled, an
 offer that is on was carried by one of our SYNs: the case `crossing_syn_ack` turns
 Timestamps on in (RFC 7323 section 3.2). -/
@@ -2173,11 +2213,9 @@ theorem or_cold_rx_deferred (m : U8) :
   have h24 : (2 &&& 4 : Nat) = 0 := by decide
   rw [h24, Nat.or_zero]
 
-/-- The last two clauses of `RowMatchesInc.ecn_sync` (the reduction window's
-offsets and `reduced_until ≤ SND.MAX`, RFC 3168 section 6.1.2) carry to a row
-with the same SND.UNA, data end (`TcpLayerTier1.eceDataEnd`), SND.MAX and
-`reduced_until` and a log with the same last reduction offset, new data sent
-and data acknowledged. -/
+/-- The reduction-window offsets and marker bound carry to a row with the
+same SND.UNA, data end, reduction ceiling and marker, and a log with the
+same last reduction offset, new data sent and data acknowledged. -/
 theorem reductionWindow_keep {M : Type} {una de max ru una' de' max' ru' : Nat} {a a' : Agreed}
     {tr tr' : List (Entry M)} {p p' : List Event}
     (h : ((una < ru ∨ de ≤ ru) →
@@ -2361,6 +2399,7 @@ structure SavedRestoreWf (sv : conn.Incarnation) (nowv : Nat) : Prop where
   outstanding_since : sv.outstanding_since.val ≤ nowv
   probe_since : sv.retrans.probe_since = seq.FAR ∨ sv.retrans.probe_since.val ≤ nowv
   probe_clear : sv.keep_alive_owed = .No
+  repair_sack_sync : sv.congestion.repair = .Sack → sv.agreed.sack = .On
 
 /-- Facts of the saved TIME-WAIT incarnation against its prior trace. The
 current row supplies the settings, receive storage length and clock. -/
@@ -2508,7 +2547,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   (((TcpLayerTier1.eceDataEnd sv.send).val ≤ sv.ecn.reduced_until.val →
       reducedThisWindow prev.agreed pTr = true ∧
     ∃ off, lastReductionOffset prev.agreed pTr = some off ∧ sentNew prev.agreed pTr ≤ off) ∧
-    sv.ecn.reduced_until.val ≤ sv.send.max.val) ∧
+    sv.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling sv.send) ∧
   (match urgentEndOffset pTr with
    | none => sv.send_cold.urgent_active = false
    | some off =>
@@ -2585,6 +2624,47 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
 end TcpLayerTopTimersTickSlot
 
 namespace TcpLayerTopInv
+
+/-- The ISS of a reopened incarnation (RFC 6191 section 2, RFC 9293 section
+3.6.1 MAY-2 condition (1)): before its first SYN is planned the ISS is still
+due and nothing is sent (`start_sending`, user.rs); once `plan_row` seats it
+(`seat_syn_iss`, lib.rs) it lies above the saved SND.MAX - 1 in 32-bit serial
+order, and it is kept across a deferred send (user.rs:267/309). -/
+def ReopenSeatIss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  (row.incarnation.isn = conn.Isn.Due ∧ row.send.max = row.send.iss) ∨
+    TcpProtoSpec.lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
+      (UInt32.ofNat row.send.iss.val) = true
+
+/-- Frame: `ReopenSeatIss` reads the ISS, the saved SND.MAX, and (while the ISS
+is due) the ISN state and SND.MAX; a step keeping those keeps it. -/
+theorem ReopenSeatIss.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : ReopenSeatIss row)
+    (eiss : row'.send.iss = row.send.iss) (epm : row'.reopen.prev_max = row.reopen.prev_max)
+    (edue : row.incarnation.isn = conn.Isn.Due →
+      row'.incarnation.isn = conn.Isn.Due ∧ row'.send.max = row.send.max) :
+    ReopenSeatIss row' := by
+  unfold ReopenSeatIss at h ⊢
+  rcases h with ⟨hd, hm⟩ | hlt
+  · obtain ⟨hd', hm'⟩ := edue hd
+    exact Or.inl ⟨hd', hm'.trans (hm.trans eiss.symm)⟩
+  · exact Or.inr (by rw [eiss, epm]; exact hlt)
+
+/-- `ReopenSeatIss` across a step that keeps the sending record, the reopen
+record and the ISN state. -/
+theorem ReopenSeatIss.of_eqs {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : ReopenSeatIss row) (es : row'.send = row.send) (er : row'.reopen = row.reopen)
+    (ei : row'.isn = row.isn) : ReopenSeatIss row' :=
+  ReopenSeatIss.frame h (by rw [es]) (by rw [er]) (fun hd => ⟨ei.trans hd, by rw [es]⟩)
+
+/-- Carry `ReopenSeatIss` from the old row `h` to the goal's row: by
+definitional equality when the step leaves the ISS, the saved SND.MAX, the ISN
+state and SND.MAX as they were, otherwise through `ReopenSeatIss.frame` with the
+step's field equations from the context. -/
+macro "reopen_seat " h:term : tactic => `(tactic| first
+  | exact $h
+  | exact TcpLayerTopInv.ReopenSeatIss.frame $h (by first | rfl | simp_all)
+      (by first | rfl | simp_all)
+      (fun hd => ⟨by first | exact hd | simp_all, by first | rfl | simp_all⟩))
 
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
@@ -2764,7 +2844,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ sv pre prev, row.reopen.saved = some sv ∧
       cs (slotRecordId i row) = pre ++ [prev, inc] ∧
       TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
-        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
+        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
+      ReopenSeatIss row
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
@@ -2923,6 +3004,14 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row s.clock)
+  /-- While data is outstanding the retransmission timer runs (RFC 6298 5.1): a FAR
+  deadline is the saturated one (`RtoProgressClock`, ECN hold included), or a FIN is queued
+  on an owed row. A LISTEN row keeps the SND.UNA / SND.MAX of the connection it left
+  (`listen_again`, arrive.rs:874) with its timers stopped. -/
+  unacked_retransmit_armed : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.send.una.val < row.send.max.val →
+    row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s.clock ∨
+      (row.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row) ∨ row.state = .Listen
   zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →

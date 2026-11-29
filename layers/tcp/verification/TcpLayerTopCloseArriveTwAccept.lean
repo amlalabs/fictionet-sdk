@@ -679,6 +679,19 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     dueInv_after_listen_syn hdue hact_cases hslot2_cases hr'_owes hr'_rst
       matchedFinalRow.no_pending_obl hproto' (needsAck_listen_syn agreed' rx rfl rfl)
       finalClock hclk_le finalReports
+      (by
+        obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, -, una, -, maxEq, -⟩ :=
+          accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst
+            (bufLaw laws) { row with now := eff } decoded.options.mss
+            decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+        rw [hacc] at accepted
+        have same : row' = actual := ok_inj accepted
+        change row'.send.una = row'.send.max
+        rw [same]
+        exact una.trans maxEq.symm)
   have hRel2 : TcpTopRel mem laws config key s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
       hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)),
@@ -694,7 +707,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     decoded.options.sack_permitted sg ends eff hlis hacc).1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     challenge, _, ece, _⟩ := runFields
-  obtain ⟨probe, marker⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_seen_clear
+  obtain ⟨probe, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale

@@ -264,6 +264,34 @@ theorem congestionStepOk_of_open_ack {a : Agreed} {tr : List (Entry Message)}
       · omega
     · exact ⟨hcw.imp_right (fun h => h.2.2), hcubic hcub (by omega)⟩
 
+/-- The record after an ACK of new data in a loss recovery episode (RFC 5681
+section 3.2 step 6, RFC 6582 section 3.2 step 3, RFC 6675): at most ssthresh
+on the repairing ACK, else with SACK at most SMSS above the record before,
+and without SACK deflated by the octets acknowledged, SMSS added back when
+they are at least SMSS. -/
+theorem congestionStepOk_of_fast_ack {a : Agreed} {tr : List (Entry Message)}
+    {x : Rx} {m : RecvMore} {rs : List (Entry Message)} {pc c : CongestionVars}
+    (hreact : ∀ e ∈ rs, e.isReaction = true)
+    (hno_cong : rs.any Entry.isCongestion = false)
+    (han : acksNew a (proj tr) x = true)
+    (hep : (lossEpisode a tr).1.isSome = true)
+    (hss : c.ssthresh ≤ pc.ssthresh)
+    (hcw : if repairs a tr x = true then c.cwnd ≤ c.ssthresh
+      else if sackAgreed (proj tr) = true then c.cwnd ≤ pc.cwnd + c.smss
+      else c.cwnd ≤ pc.cwnd -
+          ((sndState a (proj tr ++ [.received x])).una - (sndState a (proj tr)).una).toNat +
+        (if c.smss ≤
+            ((sndState a (proj tr ++ [.received x])).una - (sndState a (proj tr)).una).toNat
+          then c.smss else 0)) :
+    CongestionStepOk a (tr ++ Entry.received x m :: rs) (some pc) c := by
+  unfold CongestionStepOk
+  rw [lastTrigger_append_head_react tr (.received x m) rs rfl hreact]
+  dsimp only
+  rw [drop_append_head_react, take_append_head_react]
+  refine ⟨Or.inl hss, ?_⟩
+  simp only [hno_cong, Bool.false_eq_true, ↓reduceIte, han, hep]
+  exact hcw
+
 theorem congestionStepOk_of_lossDetected {a : Agreed} {tr : List (Entry Message)}
     {t : Nat} {y : UInt32} {rs : List (Entry Message)} {pc c : CongestionVars}
     (hreact : ∀ e ∈ rs, e.isReaction = true)

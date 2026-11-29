@@ -92,8 +92,9 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 * `unheld_deferred`: with nothing outstanding and no ECN hold, an armed
   retransmission timer of a live row (not CLOSED, LISTEN or TIME-WAIT) belongs
   to a first segment still held by the layer below (`FirstHandoff.Deferred`).
-* `flight_no_handoff`, `non_live_no_handoff`: no hand-off is pending with data
-  outstanding, or in a CLOSED, LISTEN or TIME-WAIT row.
+* `flight_no_handoff`, `non_live_no_handoff`, `fin_acked_no_handoff`: no hand-off
+  is pending with data outstanding, in a CLOSED, LISTEN or TIME-WAIT row, or once
+  our FIN is acknowledged (FIN-WAIT-2).
 * `syn_prefix_sync`: the deferred origin after every prefix of the log is a
   SYN origin exactly while our SYN is unacknowledged after that prefix.
 * `idle_probe_sync`: while a hand-off waits, the deferred origin's probe clock
@@ -111,6 +112,8 @@ structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc
   non_live_no_handoff :
     (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait) →
     row.retrans.first_handoff = .None
+  fin_acked_no_handoff :
+    row.state = .FinWait2 → row.retrans.first_handoff = .None
   syn_prefix_sync :
     ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
       o.syn = !(sndState inc.agreed (proj pre)).synAcked
@@ -1124,6 +1127,8 @@ theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn B
     rw [send] at hfl; rw [handoff]; exact h.flight_no_handoff hfl
   non_live_no_handoff := fun hnl => by
     rw [state] at hnl; rw [handoff]; exact h.non_live_no_handoff hnl
+  fin_acked_no_handoff := fun hfw => by
+    rw [state] at hfw; rw [handoff]; exact h.fin_acked_no_handoff hfw
   syn_prefix_sync := by
     rw [agreed, log]
     exact syn_prefix_sync_append_quiet inc.agreed (entries inc.log) es quiet h.syn_prefix_sync
@@ -1144,6 +1149,7 @@ theorem DeferredOriginRowInv.of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {i
   unheld_deferred := fun _ _ _ idle _ _ => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
+  fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := sync
   idle_probe_sync := fun _ idle => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
 
@@ -1158,6 +1164,7 @@ theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn 
     (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
       o.syn = !(sndState inc.agreed (proj pre)).synAcked)
     (live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
+    (finUnacked : row.state ≠ .FinWait2)
     (state : row'.state = row.state) (send : row'.send = row.send)
     (idle : row.send.una = row.send.max)
     (handoff : row'.retrans.first_handoff = .Deferred)
@@ -1188,6 +1195,8 @@ theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn 
         · exact absurd h live.1
         · exact absurd h live.2.1
         · exact absurd h live.2.2
+      fin_acked_no_handoff := fun hfw => by
+        rw [state] at hfw; exact absurd hfw finUnacked
       syn_prefix_sync := ?_
       idle_probe_sync := ?_ }
   · rw [agreed, log]
@@ -1245,6 +1254,7 @@ theorem DeferredOriginRowInv.of_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc
   unheld_deferred := fun _ _ _ _ armed _ => absurd disarmed armed
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
+  fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := sync
   idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
 
@@ -1267,6 +1277,7 @@ theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     · exact absurd h h3
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
+  fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := fun pre hpre o ho => by rw [noOrigin pre hpre] at ho; cases ho
   idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
 
@@ -2946,6 +2957,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
     (nonLive : (row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait) →
       row.retrans.first_handoff = .None)
+    (finAcked : row'.state = .FinWait2 → row.retrans.first_handoff = .None)
     (k : TailKeep row row')
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
@@ -2964,8 +2976,8 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
   · intro hf; rw [agreed, karn, send]; exact h.karn_after (four hf)
   · intro hf
     have d := h.deferred_origin (four hf)
-    refine ⟨fun c l t idle armed hh => ?_, fun fl => ?_, fun nl => ?_, d.syn_prefix_sync,
-      fun hf' idle held o ho => ?_⟩
+    refine ⟨fun c l t idle armed hh => ?_, fun fl => ?_, fun nl => ?_, fun fw => ?_,
+      d.syn_prefix_sync, fun hf' idle held o ho => ?_⟩
     · obtain ⟨c0, l0, t0⟩ := live c l t
       rw [send] at idle
       rw [hold] at hh
@@ -2980,6 +2992,8 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       exact d.flight_no_handoff fl
     · rw [retrans]
       exact nonLive nl
+    · rw [retrans]
+      exact finAcked fw
     · rw [send] at idle
       rw [retrans] at held
       rcases d.idle_probe_sync (four hf') idle held o ho with typed | ⟨p, ps, far⟩
@@ -3015,6 +3029,7 @@ theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
   h.of_tail (fun _ => four) (fun hs => by rw [← state]; exact hs)
     (fun c l t => by rw [state] at c l t; exact ⟨c, l, t⟩)
     (fun nl => by rw [state] at nl; exact (h.deferred_origin four).non_live_no_handoff nl)
+    (fun fw => by rw [state] at fw; exact (h.deferred_origin four).fin_acked_no_handoff fw)
     k timer
 
 #print axioms lastSendLe_of

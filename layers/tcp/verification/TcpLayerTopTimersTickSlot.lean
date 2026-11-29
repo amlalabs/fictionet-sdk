@@ -156,7 +156,8 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ sv pre prev, row.reopen.saved = some sv ∧
       cs (slotRecordId i row) = pre ++ [prev, inc] ∧
       ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
-        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
+        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
+      TcpLayerTopInv.ReopenSeatIss row
   rto_floor : ∀ inc, ActiveAt laws cs l i row inc →
     row.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
@@ -231,6 +232,10 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row clk)
+  unacked_retransmit_armed : ∀ inc, ActiveAt laws cs l i row inc →
+    row.send.una.val < row.send.max.val →
+    row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row clk ∨
+      (row.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row) ∨ row.state = .Listen
   zwp_armed : ∀ inc b, ActiveAt laws cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →
@@ -315,6 +320,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   active_open_syn_due := fun inc ha => hdue.active_open_syn_due i row inc ⟨hs, ha⟩
   ack_deadline_armed := fun inc idx rx ha => hdue.ack_deadline_armed i row inc idx rx ⟨hs, ha⟩
   unacked_rto_armed := fun inc t0 ha => hdue.unacked_rto_armed i row inc t0 ⟨hs, ha⟩
+  unacked_retransmit_armed := fun inc ha => hdue.unacked_retransmit_armed i row inc ⟨hs, ha⟩
   zwp_armed := fun inc b ha => hdue.zwp_armed i row inc b ⟨hs, ha⟩
   fin_queued_progress := fun inc ha => hdue.fin_queued_progress i row inc ⟨hs, ha⟩
   fin_queued_ready := fun inc ha => hdue.fin_queued_ready i row inc ⟨hs, ha⟩
@@ -346,7 +352,7 @@ theorem reopenBody_now_mono {inc prev : Inc Msg} {sv : conn.Incarnation} {settin
       repeat (refine ⟨h.1, ?_⟩; replace h := h.2)
       exact ⟨h.rtt_config, h.r2_syn_ms, h.tx_checksum_mtu,
         h.una_since.trans hle, h.outstanding_since.trans hle,
-        h.probe_since.imp_right (fun ht => ht.trans hle), h.probe_clear⟩
+        h.probe_since.imp_right (fun ht => ht.trans hle), h.probe_clear, h.repair_sack_sync⟩
 
 end
 

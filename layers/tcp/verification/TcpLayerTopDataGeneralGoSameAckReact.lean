@@ -785,6 +785,21 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · rcases rto_deadline_armed c with h | h
       · exact Or.inr (Or.inl (by rw [hk]; exact h))
       · exact Or.inr (Or.inr (Or.inl (by rw [k_rtt]; omega)))
+  -- `unacked_retransmit_armed`: SND.UNA and SND.MAX as they were; the timer kept or rearmed
+  have h_unacked_retransmit_armed : c'.send.una.val < c'.send.max.val →
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen := by
+    intro hlt
+    rw [k_una, k_max] at hlt
+    rcases k_rt.1 with hk | hk
+    · rcases hDue.unacked_retransmit_armed at_ c inc hact hlt with h | h | ⟨hf, hr⟩ | hl
+      · exact Or.inl (by rw [hk]; exact h)
+      · exact Or.inr (Or.inl (h.of_frame (by rw [k_rtt]) keepHold hclk))
+      · exact Or.inr (Or.inr (Or.inl ⟨by rw [k_fin]; exact hf, hready hr⟩))
+      · rw [hest] at hl; cases hl
+    · rcases rto_deadline_armed c with h | h
+      · exact Or.inl (by rw [hk]; exact h)
+      · exact Or.inr (Or.inl (Or.inl (by rw [k_rtt]; omega)))
   -- the retransmission half of `zwp_armed`
   have h_zwp_rto : c'.send.una.val < c'.send.next.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
@@ -890,6 +905,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         · rw [List.mem_singleton] at h; subst h; exact Or.inr List.mem_cons_self)) a1
     ecn_hold_clock := h_hold_clock
     unacked_rto_armed := h_unacked_rto_armed
+    unacked_retransmit_armed := h_unacked_retransmit_armed
     zwp_armed := fun b hb hlen =>
       ⟨fun he => (h_zwp_persist b hb hlen he).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
         h_zwp_rto⟩
@@ -1046,7 +1062,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_abort_call →
       f ≠ .sent_le_now → f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes →
-      f ≠ .listening_eq → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync → f ≠ .fin_called_iff → f ≠ .fin_sent_iff →
+      f ≠ .listening_eq → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync → f ≠ .repair_sack_sync → f ≠ .fin_called_iff → f ≠ .fin_sent_iff →
       f ≠ .phase_eq → f ≠ .live_sync →
       f ≠ .early_above_next → f ≠ .state_sync →
       f ≠ .rx_ack_window_sync → f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor →

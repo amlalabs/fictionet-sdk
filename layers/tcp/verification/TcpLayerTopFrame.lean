@@ -443,7 +443,8 @@ def Fld.all : List Fld :=
   [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .no_owed_rst,
     .no_pending_obl, .sent_le_now, .pair_eq, .phase_eq, .listening_eq, .listen_sync,
     .syn_sent_syns, .syn_recv_passive, .syn_recv_reopened, .syn_recv_not_resumed,
-    .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync, .live_sync, .state_sync,
+    .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
+    .repair_sack_sync, .live_sync, .state_sync,
     .fin_called_iff,
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
@@ -488,7 +489,7 @@ def StateNeutral : conn.State → Bool
 and the LISTEN, TIME-WAIT, CLOSING, LAST-ACK and FIN-WAIT-2 tests. -/
 def Fld.stateBlind : Fld → Bool
   | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync
-  | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .ecn_sync | .owed_sync
+  | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .ecn_sync | .owed_sync | .repair_sack_sync
   | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
@@ -576,12 +577,14 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   case ecn_sync =>
     have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide) (by decide)
     have emax : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide) (by decide)
     have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
       TcpLayerTier1.eceDataEnd_congr efin emax
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
       not_false_eq_true, true_implies, true_and, and_true] at hs
-    simpa only [Fld.holds, ede, hs, hft, htw, ne_eq] using h
+    simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax,
+      hs, hft, htw, ne_eq] using h
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -614,12 +617,14 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   case ecn_sync =>
     have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide) (by decide)
     have emax : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide) (by decide)
     have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
       TcpLayerTier1.eceDataEnd_congr efin emax
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
       not_false_eq_true, true_implies, true_and, and_true] at hs
-    simpa only [Fld.holds, ede, hs, hft, htw, ne_eq] using h
+    simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax,
+      hs, hft, htw, ne_eq] using h
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,

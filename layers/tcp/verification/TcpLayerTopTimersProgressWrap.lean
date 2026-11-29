@@ -410,7 +410,7 @@ theorem offer_pending_reset_rel
     (ends : conn.Ends) (sequence : U32) (tos : U8) (hop : Option U8)
     (present : Bool) (value echo : U32)
     (rel : TcpTopRel mem laws config key s l h) (slot : SlotSome mem s i row)
-    (future : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (future : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake)
     (owes : row.owes = true) (reset : row.reset = .Owed ends sequence tos hop present value echo)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     ∃ len after es, Tcp.offer mem s i now = ok (some len, after) ∧
@@ -453,7 +453,7 @@ theorem offer_deferred_due_quiet
     (row : conn.Conn Bf Rn)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
     (sameClock : effNow s now = s.clock)
-    (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
+    (due : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true)
     (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (quiet : row.owes = false) :
     ∃ after, Tcp.offer mem s i now = ok (none, after) ∧ TcpObsEq mem after s := by
@@ -474,7 +474,7 @@ theorem offer_deferred_due_quiet
   obtain ⟨planBack, planWrite⟩ := borrow tickRead
   have planObs := same_row_writeback_obs mem laws tickRead planWrite
   refine ⟨_, ?_, obs_replace_rows_trans mem planObs (obs_replace_rows_trans mem tickObs firstObs)⟩
-  rw [TcpLayerTopTimersProgress.offer_of_due mem now firstWrite due,
+  rw [TcpLayerTopTimersProgress.offer_of_active_wake mem now firstWrite due.1 due.2,
     TcpLayerTopTimersProgress.offer_after_tick_of_deferred_row mem tickWrite deferred planWrite, sameClock]
   simp only [TcpLayerTopTimersProgress.offerTail, quiet, Bool.false_eq_true, ↓reduceIte]
 
@@ -559,9 +559,9 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (i : Usize) (now : U64)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      (¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
+      (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
-      (effNow s now = s.clock ∧ row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR ∧
+      (effNow s now = s.clock ∧ row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
     ∃ after, Tcp.offer mem s i now = ok (none, after) ∧ TcpObsEq mem after s := by
   obtain ⟨o, back, read, write⟩ := laws.rows.1 s.rows i
@@ -569,6 +569,7 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
   | none =>
     refine ⟨s, ?_, TcpObsEq.refl mem s⟩
     unfold Tcp.offer
+    simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
     rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 s.rows i back write]
   | some row =>
     rcases quiet row read with ⟨wake, owed⟩ | ⟨clock, due, finite, deferred, noOutput⟩
@@ -829,9 +830,9 @@ theorem choose_rows_cold_quiet_full_spec (laws : TcpStorageLaws mem)
     (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      (¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
+      (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
-      (effNow s now = s.clock ∧ row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR ∧
+      (effNow s now = s.clock ∧ row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
     ∃ after, Tcp.choose_rows_cold mem s now = ok (none, after) ∧ TcpObsEq mem after s := by
   obtain ⟨choice, after, run, obs, noChoice⟩ := choose_rows_cold_of_offer mem s now count counted
@@ -943,7 +944,7 @@ theorem prepare_first_fresh_offer
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (notDue : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1194,7 +1195,7 @@ theorem prepare_first_pending_reset_step
     (first : i = if s.turn < count then s.turn else 0#usize)
     (slot : SlotSome mem s i row)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
-    (future : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (future : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake)
     (owes : row.owes = true) (reset : row.reset = .Owed ends sequence tos hop present value echo) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
@@ -1246,7 +1247,7 @@ theorem prepare_mixed_quiet_reset_rows
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      (row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧
+      (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake) ∧
       (row.owes = true → row.reset ≠ .None)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
@@ -1289,6 +1290,7 @@ theorem prepare_mixed_quiet_reset_rows
     | none =>
       refine ⟨none, current, ?_, observed⟩
       unfold Tcp.offer
+      simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
       rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
     | some row =>
       obtain ⟨future, pending⟩ := rows i row ((observed.2.2 i).symm.trans read)
@@ -1297,7 +1299,7 @@ theorem prepare_mixed_quiet_reset_rows
       have time : effNow current now = effNow s now := by
         unfold effNow
         rw [clock]
-      have currentFuture : row.timers.wake < seq.FAR → effNow current now < row.timers.wake := by
+      have currentFuture : TcpLayerTier1.offerWakeActive row = true → effNow current now < row.timers.wake := by
         rw [time]
         exact future
       cases owes : row.owes with
@@ -1691,9 +1693,9 @@ private theorem cold_scan_of_full_queue_on_quiet_rows
     (rel : TcpTopRel mem laws config key s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      (¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
+      (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
-      (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR ∧
+      (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
     let clocked := TcpLayerTopTimersChosen.stepped s now
     ∃ after, Tcp.choose_rows_cold mem clocked (effNow s now) = ok (none, after) ∧
@@ -1725,9 +1727,9 @@ theorem prepare_full_deferred_owed_reset_step
     (mask : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
     (deferred : s.deferred_at = effNow s now)
     (quiet : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      (¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
+      (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
-      (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR ∧
+      (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
@@ -1810,9 +1812,9 @@ theorem owes_prepare_of_full_queue_on_quiet_rows
     (rel : TcpTopRel mem laws config key s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      (¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
+      (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
-      (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR ∧
+      (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
     OwesPrepare (tcpTakes mem) s now := by
   have positive : 0 < s.owed_len.val := by

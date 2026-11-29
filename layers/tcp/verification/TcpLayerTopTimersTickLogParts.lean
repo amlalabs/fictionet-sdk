@@ -167,9 +167,9 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
     { h0 with
       slot_wf := ?_
       reopen_saved_sync := fun inc ha htw => by
-        obtain ⟨hst, hstart, saved, pre, prev, hs, hc, hb⟩ :=
+        obtain ⟨hst, hstart, saved, pre, prev, hs, hc, hb, hbSeat⟩ :=
           h0.reopen_saved_sync inc (hback inc ha) htw
-        exact ⟨hst, hstart, saved, pre, prev, hs, hcs.trans hc, hb⟩
+        exact ⟨hst, hstart, saved, pre, prev, hs, hcs.trans hc, hb, hbSeat⟩
       rto_floor := fun inc ha => h0.rto_floor inc (hback inc ha)
       persist_floor := fun inc ha => h0.persist_floor inc (hback inc ha)
       persist_at_una := fun inc ha => h0.persist_at_una inc (hback inc ha)
@@ -186,6 +186,7 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
         · exact Or.inr (Or.inl ⟨hb1, hb2, Or.inr hc⟩)
         · exact Or.inr (Or.inr hc1)
       unacked_rto_armed := fun inc t0 ha => h0.unacked_rto_armed inc t0 (hback inc ha)
+      unacked_retransmit_armed := fun inc ha => h0.unacked_retransmit_armed inc (hback inc ha)
       zwp_armed := fun inc b ha => h0.zwp_armed inc b (hback inc ha)
       fin_queued_progress := fun inc ha => h0.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h0.fin_queued_ready inc (hback inc ha)

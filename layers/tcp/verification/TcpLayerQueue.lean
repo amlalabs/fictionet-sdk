@@ -1,4 +1,5 @@
 import TcpLayerArrive
+import TcpLayerTier1
 import Pool
 
 /-! # The reset queue stays in its arena
@@ -368,13 +369,15 @@ theorem offer_after_tick_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : 
 theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.offer mem s at' now = ok (o, s')) : HostOk lw s' := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o0, back0⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   cases o0 with
   | none => dsimp only at h; finp
   | some row =>
     dsimp only at h
-    split at h
+    by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
+      simp only [active, ↓reduceIte] at h
     · obtain ⟨eff, _, h⟩ := bind_ok_inv h
       split at h
       · exact offer_after_tick_queue lw _ _ _ _ _ _ h hq

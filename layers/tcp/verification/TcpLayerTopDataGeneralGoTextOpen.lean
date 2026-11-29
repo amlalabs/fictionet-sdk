@@ -862,7 +862,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
     rw [hr, hf]
     exact kept
   obtain ⟨beforeFin, _, actual, arrived, _, _, _, _, _, consumed, next, received, sameRing,
-    empty, finalEdge, finalIrs, closes⟩ :=
+    empty, finalEdge, finalIrs, closes, -⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
       input sg bytes position textPosition c.recv.next.val (Or.inl state)
       mask (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
@@ -873,7 +873,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
   obtain rfl := TcpLayerArrive.ok_inj arrived
   have outputState := (closes state).1
   have closed := finalState.trans outputState
-  have ack := (closes state).2
+  have ack := (closes state).2.1
   obtain ⟨clockAfterText, rttAfterText, _, timerAfterText⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE state mask
       (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)

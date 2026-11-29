@@ -230,6 +230,7 @@ theorem listenRow_match_of {Bf Rn : Type}
       syn_recv_listen_carried := fun h => by cases h
       agreed_scaling_sync := fun h => absurd h hnft
       agreed_sack_sync := fun h => absurd h hnft
+      repair_sack_sync := fun h => absurd h hnft
       live_sync := fun h => absurd h hnft
       state_sync := fun h => absurd h hnft
       fin_called_iff := fun h => absurd h hnft

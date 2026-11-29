@@ -334,6 +334,7 @@ private theorem hostLinkMtuZero_offer {M Bf Rn Rw Ow : Type} (mem : memory.Memor
     · obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h0)
       subst hs; exact hz0
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨ro, back⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   cases ro with
@@ -342,7 +343,8 @@ private theorem hostLinkMtuZero_offer {M Bf Rn Rw Ow : Type} (mem : memory.Memor
     subst hs; exact hz
   | some row =>
     dsimp only at h
-    split at h
+    by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
+      simp only [active, ↓reduceIte] at h
     · obtain ⟨eff, _, h⟩ := bind_ok_inv h
       split at h
       · exact hostLinkMtuZero_offer_after_tick mem (s := _) (by exact hz) h
@@ -4271,12 +4273,13 @@ private theorem offer_plan_source {M Bf Rn Rw Ow : Type}
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst source = ok (.Segment s1.built.plan)) := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
   | none => cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    by_cases hwf : row.timers.wake < seq.FAR
+    by_cases hwf : TcpLayerTier1.offerWakeActive row = true
     · simp only [hwf, ↓reduceIte] at h
       obtain ⟨eff, _, h⟩ := bind_ok_inv h
       by_cases hle : row.timers.wake <= eff
@@ -4995,12 +4998,13 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
       ¬ ((s1.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s1.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
     intro sx s1 ridx len eff0 ho hp1 c hc hcs
     unfold Tcp.offer at ho
+    simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at ho
     obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 sx.rows ridx
     rw [hmut0, bind_ok] at ho; simp only [uncurry_apply_pair] at ho
     cases o0 with
     | none => cases (Prod.mk.inj (ok_inj ho)).1
     | some r0 =>
-      by_cases hwf : r0.timers.wake < seq.FAR
+      by_cases hwf : TcpLayerTier1.offerWakeActive r0 = true
       · simp only [hwf, ↓reduceIte] at ho
         obtain ⟨eff, _, ho⟩ := bind_ok_inv ho
         by_cases hle : r0.timers.wake <= eff

@@ -699,6 +699,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
         { unheld_deferred := (old.deferred_origin four).unheld_deferred
           flight_no_handoff := (old.deferred_origin four).flight_no_handoff
           non_live_no_handoff := (old.deferred_origin four).non_live_no_handoff
+          fin_acked_no_handoff := (old.deferred_origin four).fin_acked_no_handoff
           syn_prefix_sync := by
             rw [hag, hlog]
             exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m
@@ -801,7 +802,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hack_mono rfl
-      seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
+      seat_reads := seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
       syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
       fw1_syn_cong := fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -1232,6 +1233,12 @@ theorem arrive_nonProcess_step_records
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl hrt)
         · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+      unacked_retransmit_armed := fun hlt => by
+        rcases hDue.unacked_retransmit_armed at_ row inc hact0 hlt with hrt | hsat | ⟨hq, hr⟩ | hl
+        · exact Or.inl hrt
+        · exact Or.inr (Or.inl (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+        · exact Or.inr (Or.inr (Or.inl ⟨hq, hrow_rd_mono hr⟩))
+        · exact absurd hl hne_st.2.2.1
       zwp_armed := fun b0 hpw hbuf => by
         have hpw0 : peerAckWindow inc.agreed inc.proto = some (b0, 0) := by
           unfold peerAckWindow at hpw ⊢
@@ -1416,6 +1423,16 @@ def OpenGoRowRecords : Prop :=
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c') →
+    -- the segment the ACK stage and the tail ran on is the processed arrival's, past the
+    -- first check (`Outcome.ackStage`): no RST or SYN, ACK on, neither PAWS-rejected nor
+    -- missing its TSopt, processed, its text inside the octets
+    SegRel sg arv.segment →
+    (arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
+      arv.segment.header.flags.ack = true) →
+    (rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs) →
+    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (openRx c c.now.val bts arv .process ceHon q samp)) →
+    sg.at.val + sg.text.val ≤ bytes.length →
     ProcOut mem laws config key s' cs l
       ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
       (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg →
@@ -1513,8 +1530,10 @@ theorem openData_classified_step_records
   have hpair_eq : endsToPair row0.ends = inc.pair := hmatch.pair_eq h4t0
   rw [hpair_eq] at hrem_a hloc_a hnet_pair
   obtain ⟨_, _, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
-  obtain ⟨sg', hseg', -, -, hseg_fl, -⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes h4do
+  obtain ⟨sg', hseg', -, -, hseg_fl, -, -, hseg_at, hseg_text, -⟩ :=
+    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes h4do
   rw [hseg] at hseg'; obtain rfl := ok_inj hseg'
+  have hbytes : sg.at.val + sg.text.val ≤ bytes.length := by omega
   have hign_seg : syn_ignored sg.flags sy net = ok false := by rw [hseg_fl]; exact hign
   obtain ⟨hrecv, hrep, hsr, hsrcp, hdstp⟩ := takeSeg_facts hdec hseg
   let segSpec : Segment := TcpLayerTopDataGeneralGoHost.takeSeg hdec
@@ -1721,7 +1740,8 @@ theorem openData_classified_step_records
       rw [hb]; exact below_of_dgArrival h proto dg ha hn hd rfl rfl hrem_a.symm hloc_a.symm
     have hrec_go : RowRecords (runsLaw laws) row0 inc → RowRecords (runsLaw laws) final inc' :=
       fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net)
-        (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec env hgo hrun hout
+        (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec env hgo hrun
+        hsr hflags hverd hact hbytes hout
     obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_process_step_records_of_out hrel hR hRows hNB hDue
       hslot h4t0 hcs_eq hmatch hb_read hout hrec_go hclk_s' rfl rfl rfl rfl rfl hrep_s'
       rfl rfl rfl ecount hother' hat'

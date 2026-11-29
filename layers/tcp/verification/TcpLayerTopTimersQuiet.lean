@@ -1830,7 +1830,7 @@ private theorem tick_quiet_timers {B E : Type}
                         (le_min markedCap doubledGrowth).trans_eq doubled.symm
                       have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
                         { marked with incarnation.ecn.reduced_until :=
-                            if marked.send.max = marked.send.iss then marked.ecn.reduced_until else marked.send.max }
+                            TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
                         after rtt deadline markedSender markedCached grows arm
                       have dueLater : ready.timers.idle.val ≤ after.timers.idle.val := by
                         rw [← idleDeadline]
@@ -2012,7 +2012,7 @@ private theorem tick_quiet_timers {B E : Type}
                       (le_min markedCap doubledGrowth).trans_eq doubled.symm
                     have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
                       { marked with incarnation.ecn.reduced_until :=
-                          if marked.send.max = marked.send.iss then marked.ecn.reduced_until else marked.send.max }
+                          TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
                       after rtt deadline markedSender markedCached grows arm
                     have dueLater : self1.timers.idle.val ≤ after.timers.idle.val := by
                       rw [← idleDeadline]
@@ -3062,10 +3062,11 @@ private theorem offer_none_quiet
     exact ⟨row', h1, h2, fun hlt => by rw [← heff_v]; exact h3 (heff_v ▸ hlt),
       fun hne => by rw [← heff_v]; exact h4 hne⟩
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
-  by_cases hwfar : row.incarnation.timers.wake < seq.FAR
+  by_cases hwfar : TcpLayerTier1.offerWakeActive row = true
   · simp only [hwfar, ↓reduceIte] at h
     obtain ⟨eff1, heff1, h⟩ := bind_ok_inv h
     have heff1_eq : eff1 = eff := by
@@ -3092,7 +3093,8 @@ private theorem offer_none_quiet
   · simp only [hwfar, ↓reduceIte] at h
     have hw_far : row.incarnation.timers.wake.val = seq.FAR.val := by
       have hle : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
-      have : ¬ row.incarnation.timers.wake.val < seq.FAR.val := hwfar
+      have : ¬ row.incarnation.timers.wake.val < seq.FAR.val :=
+        fun finite => hwfar (TcpLayerTier1.offerWakeActive_of_finite finite)
       omega
     have hweq := hwf.wake_eq
     have hack_far : row.incarnation.timers.ack = seq.FAR := by
@@ -3239,12 +3241,13 @@ private theorem offer_none_owed
     (h : Tcp.offer mem s at_ now = ok (none, s1)) :
     s1.owed = s.owed := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
   | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rfl
   | some row =>
-    by_cases hwfar : row.incarnation.timers.wake < seq.FAR
+    by_cases hwfar : TcpLayerTier1.offerWakeActive row = true
     · simp only [hwfar, ↓reduceIte] at h
       obtain ⟨eff, _, h⟩ := bind_ok_inv h
       by_cases hle : row.incarnation.timers.wake <= eff
@@ -3715,10 +3718,11 @@ private theorem offer_none_preserves_deferred
     (h : Tcp.offer mem s at_ now = ok (none, s1)) :
     (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
-  by_cases hwfar : row.incarnation.timers.wake < seq.FAR
+  by_cases hwfar : TcpLayerTier1.offerWakeActive row = true
   · simp only [hwfar, ↓reduceIte] at h
     obtain ⟨eff, _, h⟩ := bind_ok_inv h
     by_cases hle : row.incarnation.timers.wake <= eff
@@ -3851,6 +3855,7 @@ private theorem choose_len_loop0_none_quiet
           | none =>
             exfalso
             unfold Tcp.offer at hoff
+            simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
             rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
             obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hoff)
             rw [hRows.2.2.2 s.rows j _ hmut0, hrow0] at hrow1; cases ok_inj hrow1
@@ -4008,6 +4013,7 @@ private theorem choose_len_loop1_none_quiet
           | none =>
             exfalso
             unfold Tcp.offer at hoff
+            simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
             rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
             obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hoff)
             rw [hRows.2.2.2 s.rows j _ hmut0, hrow0] at hrow1; cases ok_inj hrow1

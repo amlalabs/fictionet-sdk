@@ -697,7 +697,8 @@ theorem agree_full_spec {B E : Type}
       -- SYN-SENT row whose SYN was resent (in timeout recovery)
       (c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val ∧
         (c.incarnation.state = .SynSent → c.incarnation.congestion.recovery = .Timeout →
-          c'.congestion.cwnd.val ≤ c'.congestion.mss.val)) := by
+          c'.congestion.cwnd.val ≤ c'.congestion.mss.val)) ∧
+      (c'.congestion.repair = .Sack → c'.agreed.sack = .On) := by
   unfold arrive.Conn.agree
   let v6 : Bool := match c.ends.network with | .V4 _ _ => false | .V6 _ _ => true
   let d : U64 := if v6 then conn.DEFAULT_MSS_V6 else conn.DEFAULT_MSS_V4
@@ -797,8 +798,11 @@ theorem agree_full_spec {B E : Type}
   simp only [uncurry_apply_pair]
   rw [bind_eq_ok (v := (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false))
     (by cases c.incarnation.congestion.recovery <;> rfl)]
-  obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, hcg_ry, -, -, hcg_cw⟩ :=
+  obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, hcg_ry, hcg_rep, -, hcg_cw⟩ :=
     congestion_opened_spec outgoingMss c.send.iss rep (by omega)
+  have hrepair : cg.repair = .Sack → sk = .On := by
+    rw [hcg_rep]
+    cases hbs : bs1 <;> simp [rep, sk, hbs]
   rw [hcg, bind_ok]
   have hiw_ge : outgoingMss.val ≤ TcpProtoSpec.initialWindow outgoingMss.val := by
     unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
@@ -811,7 +815,7 @@ theorem agree_full_spec {B E : Type}
     rw [hm]
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
-      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ?_, fun _ _ => ?_⟩
+      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun _ _ => ?_⟩, hrepair⟩
     · cases c.ends; rfl
     · show outgoingMss.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_mss]
@@ -823,13 +827,28 @@ theorem agree_full_spec {B E : Type}
     rw [hm]
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
-      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ?_, fun hss htm => ?_⟩
+      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun hss htm => ?_⟩, hrepair⟩
     · cases c.ends; rfl
     · show cg.cwnd.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_cw, hcg_mss]
     · exfalso
       rw [hss, htm] at hlost
       exact hlost rfl
+
+/-- The native negotiation selects SACK repair from the same option that
+enables SACK in the connection agreement. -/
+theorem agree_repair_sack_sync {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c c' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {stamps : Option (U32 × U32)} {sackPerm : fictionet_proto_tcp.segment.Permitted}
+    {offeredShift : U8} (shiftBound : offeredShift.val ≤ 14)
+    (run : arrive.Conn.agree bR bM eR eM c mss ws stamps sackPerm offeredShift = ok c') :
+    c'.congestion.repair = .Sack → c'.agreed.sack = .On := by
+  obtain ⟨row, facts, _, _, sync⟩ :=
+    agree_full_spec bR bM eR eM c mss ws stamps sackPerm offeredShift shiftBound
+  obtain rfl := TcpLayerArrive.ok_inj (run.symm.trans facts.1)
+  exact sync
 
 theorem agree_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -946,7 +965,7 @@ theorem open_active_ecn_spec {B E : Type}
         min c'.timers.retransmit.val (min c'.timers.persist.val
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-      c'.rtt.estimate = none ∧ c'.agreed.ecn = .Off := by
+      c'.rtt.estimate = none ∧ c'.agreed.ecn = .Off ∧ c'.congestion.repair = .Partial := by
   unfold user.Conn.open_active
   rw [href, bind_ok]
   obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
@@ -1066,7 +1085,7 @@ theorem open_active_ecn_spec {B E : Type}
     | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6], by simp [conn.DEFAULT_MSS_V6]⟩
   obtain ⟨r_mss, s_mss, hmss, hsm_pos, hsm_le⟩ := hmss
   rw [hmss, bind_ok, uncurry_apply_pair]
-  obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
+  obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, repair, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
   rw [hcg, bind_ok]
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm, bind_ok]
@@ -1080,7 +1099,20 @@ theorem open_active_ecn_spec {B E : Type}
     r2, r2Syn, unaSince, r1, negativeAdvice, tos, hop, reports, challenge, ecn, cc, timestamps,
     h1_shle, h1_sheq,
     by rw [hcg_mss]; exact hsm_pos, hcg_cwnd hsm_pos,
-    h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, (cold_mask_val_and_eq hcd).trans h1_cd⟩, h1empty, h1_aecn⟩
+    h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, (cold_mask_val_and_eq hcd).trans h1_cd⟩, h1empty, h1_aecn, repair⟩
+
+/-- An active open starts in partial ACK repair before negotiation. -/
+theorem open_active_repair_partial {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E} {ends : conn.Ends} {now : U64}
+    (href : user.Conn.open_active_refusal c ends = ok none)
+    (run : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
+    c'.congestion.repair = .Partial := by
+  obtain ⟨row, facts, _, _, repair⟩ := open_active_ecn_spec bR bM eR eM lw c ends now href
+  obtain same := (Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans facts.1))).2
+  rw [same]
+  exact repair
 
 theorem open_active_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

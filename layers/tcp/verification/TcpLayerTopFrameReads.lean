@@ -42,7 +42,7 @@ inductive Part where
   | rxAckWindow | tsRecent | lastAckSent | ackOwed
   | nagle | ccAlgorithm | retransLimits | retransState | userTimeoutMs | keepAliveMs
   | reportsEnabled | tos | hopLimit
-  | congestion | timersAck | timersRetransmit
+  | congestion | repair | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
   | rtt | karn | settingsRead | crossing
   deriving DecidableEq, Repr
@@ -112,6 +112,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .tos, r, r' => r'.tos = r.tos
   | .hopLimit, r, r' => r'.hop_limit = r.hop_limit
   | .congestion, r, r' => r'.congestion = r.congestion
+  | .repair, r, r' => r'.congestion.repair = r.congestion.repair
   | .timersAck, r, r' => r'.timers.ack = r.timers.ack
   | .timersRetransmit, r, r' => r'.timers.retransmit = r.timers.retransmit
   | .probesUnanswered, r, r' => r'.probes_unanswered = r.probes_unanswered
@@ -161,6 +162,7 @@ def Fld.rowReads : Fld → List Part
   | .syn_recv_listen_carried => [.state, .opened, .reopenFromTw, .bound, .ends]
   | .agreed_scaling_sync | .agreed_sack_sync | .receive_mss_ok | .crossing_offers =>
     [.state, .agreed]
+  | .repair_sack_sync => [.state, .agreed, .repair]
   | .fin_called_iff | .fin_in_closing | .fin_sent_iff => [.state, .sendFin]
   | .snd_sync =>
     [.state, .sendIss, .sendMax, .sendUna, .sendMaxWindow, .sendWl, .sendWindow]
@@ -178,7 +180,8 @@ def Fld.rowReads : Fld → List Part
       .tos, .hopLimit, .opened]
   | .cong_sync =>
     [.state, .congestion, .agreed, .ends, .sendUna, .sendMax, .sendColdLoss, .rxAckWindow]
-  | .ecn_sync => [.state, .agreed, .ecnState, .sendUna, .sendMax, .sendFin, .timersRetransmit]
+  | .ecn_sync =>
+    [.state, .agreed, .ecnState, .sendUna, .sendIss, .sendMax, .sendFin, .timersRetransmit]
   | .owed_sync => [.state, .ackOwed, .recvNext, .recvEdge, .sendNext, .sendIss]
   | .syn_unacked_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .syn_ack_peer_sync => [.state, .sendUna, .sendIss, .recvNext]
@@ -218,6 +221,13 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     (hs : RowAgree f.rowReads row row') (h : f.holds lwB lwE l nm row inc) :
     f.holds lwB lwE l nm row' inc := by
   cases f
+  case repair_sack_sync =>
+    have state : row'.state = row.state := hs .state (by decide)
+    have agreed : row'.agreed = row.agreed := hs .agreed (by decide)
+    have repair : row'.congestion.repair = row.congestion.repair := hs .repair (by decide)
+    dsimp only [Fld.holds] at h ⊢
+    rw [state, agreed, repair]
+    exact h
   case sent_le_now =>
     have enow : row.now.val ≤ row'.now.val := hs .now (by decide)
     dsimp only [Fld.holds] at h ⊢
@@ -252,13 +262,14 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     omega
   case ecn_sync =>
     have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
     have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
     have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
       TcpLayerTier1.eceDataEnd_congr efin emax
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
       implies_true] at hs
-    simpa only [Fld.holds, ede, hs] using h
+    simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
   all_goals
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
@@ -543,6 +554,7 @@ def Fld.logReads : Fld → List Obs
   | .no_pending_obl => [.obl]
   | .sent_le_now => [.bytesSent]
   | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok
+  | .repair_sack_sync
   | .syn_unacked_no_text | .early_above_next | .kept_fin_backed | .ack_timer_unacked | .syn_probe_unanswered
   | .tw_una_max | .tw_retransmit_clear => []
   | .settings_reads => [.settingsRead]

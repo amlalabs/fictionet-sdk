@@ -59,6 +59,9 @@ package layerTcp where
 -- RFC 9438 fixed-point CUBIC congestion control against rfc/tcp/TcpProtoSpec/Cubic.
 @[default_target] lean_lib TcpLayerCubic
 
+-- CUBIC avoidance state against the log (rowCubicSync): native bounds, cubicCaBounds steps.
+@[default_target] lean_lib TcpLayerTopCubicSync
+
 -- RFC 6582 NewReno and RFC 5681 equation (2) against rfc/tcp/TcpProtoSpec/NewReno.
 @[default_target] lean_lib TcpLayerNewReno
 
@@ -88,6 +91,15 @@ package layerTcp where
 
 -- The ACK-stage arms of RowRecovery for a processed open row (advancing ACK outside recovery).
 @[default_target] lean_lib TcpLayerTopRowRecoveryAck
+
+-- Whole-step facts of a processed open row past the ACK stage (Agreed kept, four-tuple, match, records).
+@[default_target] lean_lib TcpLayerTopOpenGoFacts
+
+-- The receive tail of a processed open row past the ACK stage (ESTABLISHED / FIN-WAIT, CLOSE-WAIT / CLOSING / LAST-ACK).
+@[default_target] lean_lib TcpLayerTopOpenGoTail
+
+-- Row reads of a processed open row past the ACK stage (what the step keeps; the fields that read only that).
+@[default_target] lean_lib TcpLayerTopOpenGoReads
 
 -- The deferred first-handoff record across received segments and closes.
 @[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
@@ -310,6 +322,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
 -- Phase 2 (data): other_go's CLOSE-WAIT arm, ProcOut of the processed row (closeWait_go_procOut).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
+-- Phase 2 (data): other_go's arm where the text reaches a retained FIN on an advancing ACK (otherGoKeptJoinAdv).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
+-- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -1249,6 +1265,9 @@ lean_lib TcpLayerTopTimersRowEmitActive
 
 @[default_target]
 lean_lib TcpLayerTopHandshakeSynRecvGoCong
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvGoReact
 
 @[default_target]
 lean_lib TcpLayerTopDataArriveDuePlus

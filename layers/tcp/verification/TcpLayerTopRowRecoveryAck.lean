@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecovery
+import TcpLayerTopDataGeneralGoReactInputs
 
 /-! # The ACK-stage arms of `RowRecovery` (`TcpLayerTopRowRecoveryAck`)
 
@@ -67,6 +68,32 @@ theorem lossEpisode_isSome_of_lossDetected (a : Agreed) (tr es : List (Entry Msg
       rw [hep] at h
       cases h
     · cases h
+
+/-- A processed row in fast recovery needs a loss detection in its receive
+reactions when the log had no episode immediately after the receive. -/
+theorem lossDetected_of_fast_after_receive {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (matched : RowMatchesInc lwB lwE l nm row inc') (four : HasFourTuple row.state)
+    (establishedRow : established inc'.agreed inc'.proto = true)
+    (fast : row.congestion.recovery = .Fast)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (noEpisode : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none) :
+    ∃ t y, Entry.lossDetected t y ∈ es := by
+  obtain ⟨_, _, _, _, _, fastSync, inRecoveryEpisode, _⟩ := matched.cong_sync four establishedRow
+  have finalOpen := (fastSync.mp fast).elim inRecoveryEpisode id
+  by_contra missing
+  have kept := lossEpisode_none_append inc.agreed (entries inc.log ++ [.received x m]) es
+    noEpisode (fun e member t y equal => missing ⟨t, y, equal ▸ member⟩)
+  have finalLog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  rw [agreed, finalLog, kept] at finalOpen
+  cases finalOpen
 
 /-- NewReno's recovery end over reaction entries while a loss episode is open:
 a loss detection inside an episode does not move it. -/
@@ -566,5 +593,241 @@ theorem enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc 
     | some rp =>
       have := (h.rto_sync (four' hf) hsyn0 rp hr0).2.1
       omega
+
+private theorem lt32_ofNat_ae {a b : Nat} (h : a < b) (hd : b - a < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+  rw [TcpLayerArrive.lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
+/-- **An ACK of new data that also starts SACK loss recovery** (arm (AE)):
+`accept_ack` (arrive.rs:1440-1480) runs `enter_sack_recovery` after
+`advance_una_inner` whenever SND.UNA <= SEG.ACK <= SND.MAX, so SND.UNA moves and
+native `recover` becomes SND.MAX - 1 (RFC 6675 section 5); the guard of
+`enter_sack_recovery` puts the old `recover` below the new SND.UNA. NewReno's end
+is at SND.MAX after the step (the loss detection opens the episode); the Limited
+Transmit clause holds vacuously (the episode is open); the RTO origin restarts at
+the arrival as in `adv_syncs`; a post-RTO RecoveryPoint standing before the
+arrival is `recover` + 1 <= the new SND.UNA, so the arrival's ACK of new data
+clears it (`rtoRecoveryPoint_snoc_received`) and none stands after the step. -/
+theorem adv_enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (hiss : (sndState inc.agreed (proj (entries inc.log))).iss.isSome = true)
+    (hu : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat row.send.una.val)
+    (hu' : (sndState inc.agreed ((proj (entries inc.log)) ++ [.received x])).una =
+      UInt32.ofNat row'.send.una.val)
+    (hnxt : (sndState inc.agreed (proj (entries inc.log))).nxt = UInt32.ofNat row.send.max.val)
+    (hiss' : (sndState inc.agreed ((proj (entries inc.log)) ++ [.received x])).iss.isSome = true)
+    (hnxt' : (sndState inc.agreed ((proj (entries inc.log)) ++ [.received x])).nxt =
+      UInt32.ofNat row.send.max.val)
+    (hack : acksNew inc.agreed (proj (entries inc.log)) x = true)
+    (adv : row.send.una.val < row'.send.una.val) (una_le : row'.send.una.val ≤ row.send.max.val)
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (iss : row'.send.iss = row.send.iss) (smax : row'.send.max = row.send.max)
+    (recover : row'.congestion.recover.val + 1 = row.send.max.val)
+    (since : row'.send.una.val < row'.send.max.val → row'.retrans.una_since.val = x.t)
+    (count : row'.send.una.val < row'.send.max.val → row'.retrans.retransmissions.val = 0)
+    (entry : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none ∧
+      (∃ t y, Entry.lossDetected t y ∈ es) ∧ row.congestion.recover.val < row'.send.una.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (react : ∀ e ∈ es, Reaction e) :
+    (HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
+      (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
+        e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
+        row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
+        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+      (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
+        row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
+    (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
+      (lossEpisode inc'.agreed (entries inc'.log)).1 = none →
+      dupAcks inc'.agreed (entries inc'.log) < 3 →
+      limitedSent inc'.agreed (entries inc'.log) ≤ row'.send_cold.limited_sent.val) ∧
+    (HasFourTuple row'.state → row'.send.una.val < row'.send.max.val →
+      earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
+      ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
+        some row'.retrans.una_since.val ∧
+      row'.retrans.retransmissions.val =
+        min (retransmissionTimeouts inc'.agreed (entries inc'.log)
+          (UInt32.ofNat row'.send.una.val)) U8.max) ∧
+    (HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
+      ∀ rp, rtoRecoveryPoint inc'.agreed (entries inc'.log) = some rp →
+        rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
+        row'.send.una.val ≤ row'.congestion.recover.val ∧
+        row'.congestion.recover.val + 1 ≤ row'.send.max.val) := by
+  obtain ⟨hnone, hl, hlt⟩ := entry
+  have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  have mono : row.send.una.val ≤ row'.send.una.val := Nat.le_of_lt adv
+  have hmidNxt : (sndState inc.agreed (proj (entries inc.log ++ [.received x m]))).nxt =
+      UInt32.ofNat row.send.max.val := by
+    rw [proj_snoc_received]; exact hnxt'
+  have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
+      some (UInt32.ofNat row.send.max.val) := by
+    rw [agreed, hlog, newRenoRecoveryEnd_append_reaction_loss _ _ es react hnone hl, hmidNxt]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · -- NewReno's recovery end moved to SND.MAX with `recover`
+    exact newreno_sync_received h four' hu hu' hnxt hnxt' mono una_le flight iss smax
+      (Or.inr ⟨recover, hend⟩) (fun _ _ _ _ => recover) (fun _ _ => recover) agreed log react
+  · -- Limited Transmit: the loss detection leaves the episode open
+    intro _ _ hep _
+    exfalso
+    have hs := lossEpisode_isSome_of_lossDetected inc.agreed
+      (entries inc.log ++ [.received x m]) es react hl
+    rw [← hlog, ← agreed, hep] at hs
+    cases hs
+  · -- the RTO origin restarts at the arrival
+    intro _ hlt'
+    rw [smax] at hlt'
+    have hold : row.send.una.val < row.send.max.val := Nat.lt_trans adv hlt'
+    have before : earliestOutstanding inc.agreed (proj (entries inc.log)) =
+        some (UInt32.ofNat row.send.una.val) :=
+      earliest_of_snd hiss hu hnxt hold (by omega)
+    have after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.received x]) =
+        some (UInt32.ofNat row'.send.una.val) :=
+      earliest_of_snd hiss' hu' hnxt' hlt' (by omega)
+    exact retrans_origin_sync_advance before after
+      (Ne.symm (ofNat_ne_of_lt adv (by omega))) (since (by rw [smax]; exact hlt'))
+      (count (by rw [smax]; exact hlt')) agreed log react
+  · -- the post-RTO RecoveryPoint: one standing before is cleared by the arrival
+    intro hf hsyn rp hrp
+    have hsyn0 : row.send.iss.val < row.send.max.val := by rw [← iss, ← smax]; exact hsyn
+    rw [agreed, hlog, append_reaction_of_snoc _ (rtoRecoveryPoint_snoc_reaction inc.agreed) _ _ react,
+      rtoRecoveryPoint_snoc_received, proj_snoc_received] at hrp
+    cases hr0 : rtoRecoveryPoint inc.agreed (entries inc.log) with
+    | none => rw [hr0] at hrp; cases hrp
+    | some r0 =>
+      rw [hr0] at hrp
+      dsimp only at hrp
+      obtain ⟨hE, h1, h2⟩ := h.rto_sync (four' hf) hsyn0 r0 hr0
+      have hc : (acksNew inc.agreed (proj (entries inc.log)) x &&
+          le32 r0 (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).una) = true := by
+        rw [hack, hE, hu', Bool.true_and]
+        unfold le32
+        by_cases heq : row.congestion.recover.val + 1 = row'.send.una.val
+        · rw [heq]; simp
+        · rw [lt32_ofNat_ae (by omega) (by omega), Bool.or_true]
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at hrp
+      cases hrp
+
+/-! ## The spec facts behind `loss`
+
+`loss_of_noEp` needs no loss episode open after the step; `loss_of_open` needs
+one open after the arrival. -/
+
+/-- The congestion records of a record's connection log, from the host reads
+(the log's endpoint trace). -/
+theorem congestionRecords_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hnm : nm ∈ names (toHostLog l)) (hinc : inc ∈ cs nm) :
+    ∃ net, CongestionRecordsOk (tcpLocalConfigOf rb key) tcpEndpointConfig.rto net inc.agreed
+      (entries inc.log) := by
+  obtain ⟨net, -, -, htr⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc
+  exact ⟨net, htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+
+/-- **No loss episode is open on a row outside fast recovery.** Once the
+connection is established, `cong_sync` reads fast recovery as an open episode
+(or NewReno recovery); before it, the log has no loss episode
+(`lossEpisode_none_before_establishment`: a FIN-WAIT-1 or CLOSING row whose SYN
+is not yet acknowledged). -/
+theorem noEp_of_cong {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {lcfg : LocalConfig} {p : RtoProfile} {net : Network}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hf : HasFourTuple row.state)
+    (records : CongestionRecordsOk lcfg p net inc.agreed (entries inc.log))
+    (notFast : established inc.agreed inc.proto = true → row.congestion.recovery ≠ .Fast) :
+    (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+  cases hest : established inc.agreed inc.proto with
+  | true =>
+    obtain ⟨-, -, -, -, -, o6, -⟩ := hm.cong_sync hf hest
+    cases hl : (lossEpisode inc.agreed (entries inc.log)).1 with
+    | none => rfl
+    | some ep =>
+      exact absurd (o6.mpr (Or.inr (by rw [hl]; rfl))) (notFast hest)
+  | false =>
+    exact TcpLayerTopDataGeneralGoReactInputs.lossEpisode_none_before_establishment records hest
+      hm.no_pending_obl
+
+/-- On a same or old ACK, a SACK entry starts from an empty episode and
+opens one through the receive's loss detection. -/
+theorem same_ack_sack_entry_log {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat}
+    {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {lcfg : LocalConfig} {p : RtoProfile} {net : Network}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (records : CongestionRecordsOk lcfg p net inc.agreed (entries inc.log))
+    (matchedAfter : RowMatchesInc lwB lwE l' nm' row' inc') (fourAfter : HasFourTuple row'.state)
+    (establishedAfter : established inc'.agreed inc'.proto = true)
+    (idle : row.congestion.recovery = .None) (fast : row'.congestion.recovery = .Fast)
+    (sameAck : acksNew inc.agreed inc.proto x = false)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es) :
+    (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none ∧
+    (∃ t y, Entry.lossDetected t y ∈ es) := by
+  have before : (lossEpisode inc.agreed (entries inc.log)).1 = none :=
+    noEp_of_cong matched four records (fun _ entered => by rw [idle] at entered; cases entered)
+  have received : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none := by
+    rw [lossEpisode_fst_snoc_received_old _ _ _ _ sameAck]
+    exact before
+  exact ⟨received, lossDetected_of_fast_after_receive matchedAfter fourAfter establishedAfter
+    fast agreed log received⟩
+
+#print axioms same_ack_sack_entry_log
+
+/-- An arrival whose SND.UNA stays below an open episode's recover point
+keeps the episode (RFC 6582 section 3.2 step 3, a partial ACK). -/
+theorem lossEpisode_open_of_partial (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    {ep : LossEpisode} (hep : (lossEpisode a tr).1 = some ep)
+    (hpart : le32 ep.recover (sndState a (proj tr ++ [.received x])).una = false) :
+    (lossEpisode a (tr ++ [.received x m])).1 = some ep := by
+  unfold lossEpisode at hep ⊢
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only
+  split
+  · rename_i e he
+    rw [hep] at he
+    obtain rfl := Option.some.inj he
+    rw [proj_snoc_received, hpart, Bool.false_and,
+      ite_eq_right_of_eq_false _ _ (eq_false Bool.false_ne_true)]
+    exact hep
+  · simp_all
+
+/-- **The episode stays open on a partial ACK** (`loss_of_open`'s `hopen`): an
+established row in an open episode, with the new SND.UNA at or below `recover`,
+the episode's recover point less one (`cong_sync`). -/
+theorem hopen_of_partial {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hf : HasFourTuple row.state)
+    (hest : established inc.agreed inc.proto = true)
+    (hep : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
+    (hu' : (sndState inc.agreed ((proj (entries inc.log)) ++ [.received x])).una =
+      UInt32.ofNat row'.send.una.val)
+    (mono : row.send.una.val ≤ row'.send.una.val)
+    (hpart : row'.send.una.val ≤ row.congestion.recover.val)
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1.isSome = true := by
+  obtain ⟨ep, hep'⟩ := Option.isSome_iff_exists.mp hep
+  obtain ⟨-, -, -, -, -, -, -, o8, -⟩ := hm.cong_sync hf hest
+  obtain ⟨hrec, -, -, h2, -⟩ := o8 ep hep'
+  rw [lossEpisode_open_of_partial inc.agreed (entries inc.log) x m hep' (by
+    rw [hu', hrec]
+    exact TcpLayerTopDataProcPos.le32_ofNat_false (by omega) (by omega))]
+  rfl
 
 end TcpLayerTopRowRecoveryAck

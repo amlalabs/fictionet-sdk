@@ -789,7 +789,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .settings_sync → f ≠ .path_room → f ≠ .our_syns_ws → f ≠ .rx_ack_window_sync →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_owed_rst →
       f ≠ .listening_eq → f ≠ .phase_eq →
-      f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync →
+      f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync → f ≠ .repair_sack_sync →
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
@@ -892,7 +892,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     · rw [h]
   -- The receive tail.
   obtain ⟨t_rt, -, -, t_wake, t_send, t_now, t_st, t_rtt, t_cfg, t_retrans, t_os, t_reopen,
-    t_idle, t_kam, t_utm, -, t_cold, -, -, -, -, t_off, t_on, -, -⟩ :=
+    t_idle, t_kam, t_utm, -, t_cold, -, -, -, storageFrame, t_off, t_on, -, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
       hrfin (Or.inl hnoKept) hfin hverd hbytes
@@ -1457,6 +1457,11 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
         ourSyns_cwnd _ _ hws, hpeer1, hours1]
       exact hmatch0.agreed_sack_sync hft hnss (by rw [hest]; intro hh; cases hh)
+    by_cases repairField : f = .repair_sack_sync
+    · subst f
+      intro _
+      rw [storageFrame.repair, t_agr]
+      exact hmatch0.repair_sack_sync hft
     by_cases h40 : f = .rx_urgent_sync
     · subst h40
       intro _ _ _
@@ -1574,7 +1579,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     · subst h53
       exact hlast_send_rto
     exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
-      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s h40 h41 h42 h43 h44 h45
+      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45
       h46 h47 h48 h49 h50 h51 h52 h53
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
@@ -1623,17 +1628,42 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩,
         by rw [e_kaf, k_now, a_now], by rw [e_lh, k_now, a_now]⟩
   -- `unacked_rto_armed` and the retransmission half of `zwp_armed`.
-  have h_unacked : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
+  have h_unacked_core : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
       c'.send.una.val < c'.send.max.val ∧
-      (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) := by
+      (c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) := by
     intro t0 ht0
     rw [hinc'] at ht0
     obtain ⟨sameNow, hlt, harm⟩ := go_slice_advancing_unacked_rto_armed (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hlift hadv hsa hshift hes harr_x hact_x t0 ht0
     have live : c.state ≠ .TimeWait := by rw [hest]; intro impossible; cases impossible
-    exact ⟨hlt, Or.inr (ack_rto_armed_at_host harm hHoldClock hft live o_rhi hclk hnow'
-      (by rw [sameNow]; exact hnow'))⟩
+    exact ⟨hlt, ack_rto_armed_at_host harm hHoldClock hft live o_rhi hclk hnow'
+      (by rw [sameNow]; exact hnow')⟩
+  have h_unacked : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
+      c'.send.una.val < c'.send.max.val ∧
+      (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) :=
+    fun t0 ht0 => ⟨(h_unacked_core t0 ht0).1, Or.inr (h_unacked_core t0 ht0).2⟩
+  -- `unacked_retransmit_armed`: `una < max` is the spec's outstanding data (`una ≠ nxt`).
+  have h_unacked_retransmit : c'.send.una.val < c'.send.max.val →
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen := by
+    intro hlt
+    have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
+    have hlt' : c'.send.iss.val < c'.send.max.val := by
+      rw [k_iss, k_max]; have := env.una_le_max; omega
+    obtain ⟨n_iss, n_una, n_nxt, -⟩ := hsnd hft' hlt'
+    have hne : (UInt32.ofNat c'.send.una.val != UInt32.ofNat c'.send.max.val) = true :=
+      ofNat32_bne hlt
+        (by rw [congrArg UScalar.val k_max, congrArg UScalar.val k_una]
+            exact flight_sub_lt hadv env.flight_le)
+    have heo : TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto =
+        some (UInt32.ofNat c'.send.una.val) := by
+      show (if (sndState inc'.agreed inc'.proto).iss.isSome &&
+          (sndState inc'.agreed inc'.proto).una != (sndState inc'.agreed inc'.proto).nxt
+        then some (sndState inc'.agreed inc'.proto).una else none) = _
+      rw [n_iss, n_una, n_nxt, hne]
+      rfl
+    exact (h_unacked_core _ heo).2.imp id Or.inl
   have h_zwp_rto : c'.send.una.val < c'.send.next.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
     intro hlt
@@ -1753,6 +1783,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           · rw [List.mem_singleton] at he; subst he; exact Or.inr List.mem_cons_self)
         h0.1
     unacked_rto_armed := h_unacked
+    unacked_retransmit_armed := h_unacked_retransmit
     zwp_armed := fun b hb hlen =>
       ⟨fun he => Or.inl (Or.inl (t_len (by rw [he]; omega))), h_zwp_rto⟩
     fin_queued_progress := fun hq => Or.inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))

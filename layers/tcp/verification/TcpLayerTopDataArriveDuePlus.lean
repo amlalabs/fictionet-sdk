@@ -107,24 +107,6 @@ private theorem rowSackCong_of_una_eq_max {Bf Rn : Type}
     exact TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns
   exact RowSackCong.of_empty (by rw [hlen, hlen0]) hist
 
-/-- Appending non-`.sent` protocol events preserves `effProbeAny`. -/
-private theorem effProbeAny_append_no_sent (a : Agreed) (p es : List Event)
-    (hno : ∀ e ∈ es, match e with | .sent _ => False | _ => True) :
-    effProbeAny a (p ++ es) = effProbeAny a p := by
-  induction es using List.reverseRecOn with
-  | nil => simp
-  | append_singleton rest e ih =>
-    have hrest : ∀ x ∈ rest, match x with | .sent _ => False | _ => True :=
-      fun x hx => hno x (List.mem_append_left _ hx)
-    have he : ∀ x, e ≠ .sent x := fun x hx => by
-      subst hx; exact hno (.sent x) (List.mem_append_right _ (List.mem_singleton_self _))
-    rw [← List.append_assoc, ← ih hrest]
-    unfold effProbeAny
-    rw [TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-    cases e with
-    | sent x => exact absurd rfl (he x)
-    | _ => simp
-
 /-- Appending `.timerExpired t` preserves `(rtoAfter p a tr).estimate`. -/
 private theorem rtoAfter_estimate_snoc_timer (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Msg)) (t : Nat) :
@@ -951,7 +933,7 @@ private structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   resend : row1.resend = row.resend
   ecn : row1.ecn = { row.ecn with
     timer_hold := false
-    reduced_until := if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max }
+    reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send (decide (row.send.una = row.send.iss)) }
   probes_unanswered : row1.probes_unanswered = row.probes_unanswered
   last_heard : row1.last_heard = row.last_heard
   outstanding_since : row1.outstanding_since = row.outstanding_since
@@ -1279,13 +1261,9 @@ private theorem waiting_rowMatchesInc
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru⟩ := hm.ecn_sync four
-    have markerBound :
-        (if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max).val ≤
-          row.send.max.val := by
-      split
-      · exact hru
-      · exact Nat.le_refl _
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _⟩ := hm.ecn_sync four
+    have markerBound := TcpLayerTier1.waitingFirstReducedUntil_le_ceiling
+      row.send (decide (row.send.una = row.send.iss))
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
     refine ⟨e1, e2, e3, e4, e5, e6,
@@ -1476,6 +1454,9 @@ private theorem rowRecords_open_deferred_backoff
           non_live_no_handoff := fun hnl => by
             rw [hst1] at hnl
             exact absurd ((old.1.deferred_origin hft).non_live_no_handoff hnl) (by rw [hdef]; nofun)
+          fin_acked_no_handoff := fun hfw => by
+            rw [hst1] at hfw
+            exact absurd ((old.1.deferred_origin hft).fin_acked_no_handoff hfw) (by rw [hdef]; nofun)
           syn_prefix_sync := by
             rw [hagreed, hlog_app]
             exact syn_prefix_sync_append_quiet inc.agreed _ _ hquiet
@@ -2171,8 +2152,7 @@ private theorem deferred_backoff_step_plus
       · have hissBacked : HasFourTuple marked.state → marked.send.iss.val ≤ marked.send.una.val := by
           intro _; rw [hsendMark]; exact hiss
         let backed : conn.Conn Bf Rn := { marked with
-          incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-            marked.ecn.reduced_until else marked.send.max
+          incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss))
           incarnation.timers.retransmit := deadline
           incarnation.rtt := rtt' }
         obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=
@@ -2191,6 +2171,15 @@ private theorem deferred_backoff_step_plus
           (by rw [hkaSame, hrow1Eq, heq]; exact hka')
           (by rw [hutSame, hrow1Eq, heq]; exact hut')
           (by rw [hrow1Eq, heq]; exact hidle')
+  have hisn1 : row1.isn = row.isn := by
+    have hreadyIsn : ready.incarnation.isn = row.incarnation.isn := by
+      rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
+    have hmarkedIsn : marked.incarnation.isn = row.incarnation.isn := by
+      by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
+      · dsimp only [marked]; rw [hiteL _ _ _ h1c]; exact hreadyIsn
+      · dsimp only [marked]; rw [hiteR _ _ _ h1c]; exact hreadyIsn
+    rcases hidleCases with ⟨_, hrtoB⟩ | ⟨_, _, _, _, _, _, hrtoB⟩ <;>
+      rw [hrow1Eq, hrtoB] <;> exact hmarkedIsn
   have hslot1 : SlotInv laws config key cs' (l ++ es) clk
       (row1.reports.pending || s.reports_owed)
       (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1 := by
@@ -2303,11 +2292,11 @@ private theorem deferred_backoff_step_plus
       reopen_saved_sync := fun inc1 ha htw' => by
         obtain rfl := hcur inc1 ha
         rw [hwf.reopen] at htw'
-        obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb⟩ := hS.reopen_saved_sync inc hact0 htw'
+        obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
         have hpre : pre = pre0 ++ [prev] := List.append_inj_left' (by rw [← hcs, hc]; simp) rfl
         refine ⟨hwf.state.trans b1, b2, sv, pre0, prev, by rw [hwf.reopen]; exact hs,
           by rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
-            TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_⟩
+            TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
         rw [hwf.settings, hwf.reopen, hwf.ends, hwf.recv_buffer, hwf.now]
         exact reopenBody_now_mono (reopenBody_backoff clk.val none false na rep hb) hle
       rto_floor := fun _ _ hne => hrtoFloor hne
@@ -2356,6 +2345,9 @@ private theorem deferred_backoff_step_plus
         change earliestOutstanding inc.agreed inc.proto = some t0 at heo
         have := TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm0 hft hiss huna
         rw [this] at heo; cases heo
+      unacked_retransmit_armed := fun _ _ hlt => by
+        rw [hwf.send, huna] at hlt
+        exact (Nat.lt_irrefl _ hlt).elim
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl howed, fun _ => Or.inl howed⟩
       fin_queued_progress := fun _ _ _ => Or.inl howed
       fin_queued_ready := fun _ _ _ _ _ => howed
@@ -2485,15 +2477,6 @@ private theorem deferred_backoff_step_plus
     by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
     · dsimp only [marked]; rw [hiteL _ _ _ h1c]; change ready.retrans.probe_since = _; rw [hreadyRet]
     · dsimp only [marked]; rw [hiteR _ _ _ h1c]; change ready.retrans.probe_since = _; rw [hreadyRet]
-  have hisn1 : row1.isn = row.isn := by
-    have hreadyIsn : ready.incarnation.isn = row.incarnation.isn := by
-      rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
-    have hmarkedIsn : marked.incarnation.isn = row.incarnation.isn := by
-      by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
-      · dsimp only [marked]; rw [hiteL _ _ _ h1c]; exact hreadyIsn
-      · dsimp only [marked]; rw [hiteR _ _ _ h1c]; exact hreadyIsn
-    rcases hidleCases with ⟨_, hrtoB⟩ | ⟨_, _, _, _, _, _, hrtoB⟩ <;>
-      rw [hrow1Eq, hrtoB] <;> exact hmarkedIsn
   have hlast_send1 : row1.incarnation.last_send = row.incarnation.last_send := by
     have hreadyLastSend : ready.incarnation.last_send = row.incarnation.last_send := by
       rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]

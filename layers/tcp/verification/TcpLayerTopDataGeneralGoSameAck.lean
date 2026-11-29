@@ -44,6 +44,62 @@ namespace TcpLayerTopDataGeneralGoSameAck
 open TcpLayerTopDataGeneralGoHost
 open TcpLayerSackInv (RunsInv)
 
+/-- The retransmission timer of the row `c'` a receive tail left after an ACK check that
+keeps SND.UNA on an ESTABLISHED row, the tail keeping the send state and the timer of
+the row `c2` the ACK check left (`tsend`, `ttimer`): the old row's timer or `now + RTO`
+as `handle_ece` arms it, and a running timer is only extended. -/
+theorem same_ack_retransmit_tail {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event}
+    {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hest : c.state = .Established)
+    (send : c'.send = c2.send) (sameTimer : c'.timers.retransmit = c2.timers.retransmit)
+    (hsame : c'.send.una = c.send.una) :
+    (c'.timers.retransmit = c.timers.retransmit ∨
+      c'.timers.retransmit =
+        core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+    (c.timers.retransmit ≠ seq.FAR →
+      c.timers.retransmit.val ≤ c'.timers.retransmit.val) := by
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  obtain ⟨ack, step, actual, selected, _, outside, inside, _, _, _, _, _, same, _⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight
+  rw [hgo] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra wrong
+    have impossible := (outside (by omega)).1
+    cases impossible
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, una, _⟩ := inside range
+  have notAdvancing : ¬ c.send.una.val < ack.val := by
+    intro advancing
+    have moved : c2.send.una = ack := by rw [una]; simp only [advancing, ↓reduceIte]
+    have kept : c2.send.una = c.send.una := by rw [← send]; exact hsame
+    rw [kept] at moved
+    rw [moved] at advancing
+    exact Nat.lt_irrefl _ advancing
+  have notFinWait : c.state ≠ .FinWait1 := by rw [hest]; intro h; cases h
+  have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
+  have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
+  obtain ⟨_, _, _, timer, _⟩ := same notFinWait notClosing notLast range notAdvancing
+  rw [sameTimer]
+  exact timer
+
+#print axioms same_ack_retransmit_tail
+
 /-- On the same-ACK slice (an ESTABLISHED row, a segment with ACK and
 without RST, SYN or FIN, accepted, on a row with no FIN received, whose
 processed row keeps SND.UNA) the retransmission timer of the processed row
@@ -87,38 +143,7 @@ theorem same_ack_retransmit {B E : Type}
       hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, send, _⟩ := view
-  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    rw [UScalarTy.Usize_numBits_eq]
-    have := env.flight_le
-    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-  obtain ⟨ack, step, actual, selected, _, outside, inside, _, _, _, _, _, same, _⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
-      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded flight
-  rw [hgo] at selected
-  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
-  subst sameStep sameRow
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have impossible := (outside (by omega)).1
-    cases impossible
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, una, _⟩ := inside range
-  have notAdvancing : ¬ c.send.una.val < ack.val := by
-    intro advancing
-    have moved : c2.send.una = ack := by rw [una]; simp only [advancing, ↓reduceIte]
-    have kept : c2.send.una = c.send.una := by rw [← send]; exact hsame
-    rw [kept] at moved
-    rw [moved] at advancing
-    exact Nat.lt_irrefl _ advancing
-  have notFinWait : c.state ≠ .FinWait1 := by rw [hest]; intro h; cases h
-  have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
-  have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
-  obtain ⟨_, _, _, timer, _⟩ := same notFinWait notClosing notLast range notAdvancing
-  rw [sameTimer]
-  exact timer
+  exact same_ack_retransmit_tail lwB lwE env hgo hest send sameTimer hsame
 
 #print axioms same_ack_retransmit
 
@@ -423,7 +448,7 @@ theorem go_slice_unack {B E : Type}
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
-  obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stageFin⟩ := hkeep
+  obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stageFin, _⟩ := hkeep
   have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
     change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
     rw [h5recv, stageFin]

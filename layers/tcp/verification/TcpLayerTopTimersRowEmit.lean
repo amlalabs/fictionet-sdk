@@ -439,12 +439,14 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           · rw [hpl1] at hpa; unfold PLAN_AGAIN at hpa; exact absurd hpa (by decide)
     · cases (Prod.mk.inj (ok_inj htail)).1
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o, back⟩, hmut, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   cases o with
   | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
     simp only at h
-    split at h
+    by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
+      simp only [active, ↓reduceIte] at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · unfold Tcp.offer_after_tick at h
@@ -1407,16 +1409,17 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
       (c.incarnation.state = .CloseWait ∧ c1.incarnation.state = .LastAck)
   send_cold_crossing_eq :
     c1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing
+  repair_eq : c1.congestion.repair = c.congestion.repair
 
 theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩
+   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩
 
 local macro "sent_core_rfl" : tactic =>
   `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩)
+     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩)
 
 theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
@@ -1467,6 +1470,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   deferred_bit_eq := h2.deferred_bit_eq.trans h1.deferred_bit_eq
   neg_advice_eq := h2.neg_advice_eq.trans h1.neg_advice_eq
   send_cold_crossing_eq := h2.send_cold_crossing_eq.trans h1.send_cold_crossing_eq
+  repair_eq := h2.repair_eq.trans h1.repair_eq
   state_step := by
     rcases h1.state_step with e1 | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩
     · rcases h2.state_step with e2 | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩
@@ -1526,6 +1530,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
     have h2 : c1.offer_timestamps = c.offer_timestamps := congrArg conn.Settings.offer_timestamps h.settings_eq
     rw [h1, h2]
   | ecnEnabled => exact h.ecn_enabled_eq
+  | repair => exact h.repair_eq
   | sendIss => exact h.send_iss_eq
   | sendUna => exact h.send_una_eq
   | sendWindow => exact h.send_window_eq
@@ -3106,7 +3111,7 @@ private theorem activeOpen_of_open_not_listens_local (l : List (Ev Msg))
       simp only [List.any_append, List.any_cons, List.any_nil, Entry.openCall, Bool.or_false] at hany
       exact ih hany hnl
 
-private theorem not_reopened_of_early_phase {Secret Message : Type}
+theorem not_reopened_of_early_phase {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {zs : List (Inc Message)} {k : Nat} {inc : Inc Message}
     (reads : RecReads cfgOf secret tolPpm cfg log zs) (atInc : zs[k]? = some inc)

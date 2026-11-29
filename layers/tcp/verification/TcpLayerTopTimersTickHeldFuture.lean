@@ -505,6 +505,8 @@ theorem rowRecords_of_held_future
         rw [hsend] at hfl; rw [hretrans]; exact old.flight_no_handoff hfl
       non_live_no_handoff := fun hnl => by
         rw [hstate] at hnl; rw [hretrans]; exact old.non_live_no_handoff hnl
+      fin_acked_no_handoff := fun hfw => by
+        rw [hstate] at hfw; rw [hretrans]; exact old.fin_acked_no_handoff hfw
       syn_prefix_sync := old.syn_prefix_sync
       idle_probe_sync := fun h4 huna hd o ho => by
         rw [hstate] at h4; rw [hsend] at huna ⊢; rw [hretrans] at hd ⊢
@@ -566,7 +568,11 @@ theorem rowRecords_of_held_future
         (fun h => by rw [protoEq] at h; exact h) (by rw [hsend]) (by rw [hsend])
         hackm (by rw [hsend]))
       (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
-        hred hisn (by rw [hretrans]))
+        hred hisn (by rw [hretrans]) (fun _ _ _ _ h => ⟨by rw [hrow1, hready], by
+          have h' := TcpLayerTopRowReads.lastReductionOffset_append_noRed inc.agreed _ [release] h
+            (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
+          rw [← logEq] at h'
+          exact h'⟩))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle (by rw [hsend]; exact Nat.le_of_not_lt hidle))
       (congrArg (·.early_fin) hrecvCold) (congrArg (·.fin) hrecv)
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
