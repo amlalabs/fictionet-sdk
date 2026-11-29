@@ -1557,8 +1557,10 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
   have h6at : c6.recv_cold.ts_recent_at = c5.recv_cold.ts_recent_at := by
     rcases TcpLayerTopDataGeneralGo.arrive_text_ts_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with h | h
+        mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with (h | h) | h
     · exact absurd h h6st
+    · rw [heq, h5st] at h
+      rcases h2 with state | state | state <;> rw [state] at h <;> cases h
     · exact h.1
   -- The fields of `c'`, against `c`.
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin

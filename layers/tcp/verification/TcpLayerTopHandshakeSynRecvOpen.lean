@@ -227,7 +227,9 @@ theorem arrive_open_syn_received_total (c : conn.Conn B E) (seg : arrive.Seg)
     | none => simp [saved] at restore
     | some prev =>
       obtain ⟨_, run, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec bR bM eR eM c prev saved
-      exact ⟨_, run⟩
+      obtain ⟨_, checked, _⟩ :=
+        TcpLayerTopTimersTickRto.restore_time_wait_at_spec bR bM eR eM c _ c.now prev saved run
+      exact ⟨_, checked⟩
   · simp only [restore, Bool.false_eq_true, ↓reduceIte]
     cases opened : c.incarnation.opened with
     | Active =>
@@ -260,7 +262,9 @@ private theorem reset_syn_received_total (c : conn.Conn B E)
     | none => simp [saved] at restore
     | some prev =>
       obtain ⟨_, run, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec bR bM eR eM c prev saved
-      exact ⟨_, run⟩
+      obtain ⟨_, checked, _⟩ :=
+        TcpLayerTopTimersTickRto.restore_time_wait_at_spec bR bM eR eM c _ c.now prev saved run
+      exact ⟨_, checked⟩
   · simp only [restore, ↓reduceIte, bind_ok]
     cases opened : c.incarnation.opened with
     | Passive =>

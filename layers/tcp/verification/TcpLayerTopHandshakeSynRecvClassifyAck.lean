@@ -109,7 +109,7 @@ the crossing mark (`crossing_syn_ack_arrived`). -/
 theorem arrive_open_syn_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
     (hst : c.state = .SynReceived) :
     (c.reopen.from_tw = true → c.reopen.saved.isSome = true →
-      ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' ∧
+      ∃ c', arrive.Conn.restore_time_wait_at iR iM eR eM c c.now = ok c' ∧
         arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok c') ∧
     (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) → c.opened = .Passive →
       ∃ rs : conn.ReopenState,
@@ -126,8 +126,10 @@ theorem arrive_open_syn_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
            else ok c1)) := by
   refine ⟨fun hft hact => ?_, fun hn hop => ?_, fun hn hop => ?_⟩
   · obtain ⟨saved, present⟩ := Option.isSome_iff_exists.mp hact
-    obtain ⟨_, hrtw, _⟩ :=
+    obtain ⟨_, restored, _⟩ :=
       TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c saved present
+    obtain ⟨_, hrtw, _⟩ :=
+      TcpLayerTopTimersTickRto.restore_time_wait_at_spec iR iM eR eM c _ c.now saved present restored
     refine ⟨_, hrtw, ?_⟩
     unfold arrive.Conn.arrive_open_syn
     simp only [hst, bind_ok, uncurry_apply_pair, ↓reduceIte, state_self c hst,
