@@ -671,6 +671,8 @@ theorem peerFin_est_kept_quiet_procRowOk
     hsnd (by rw [hs0] at hst_sync; exact hst_sync) hrecv'
     hts'
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
+    (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, TcpLayerTopCloseArrivePeerFinResidual.quietReaction_single _ _ _ _⟩))
+    (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
     rw [hrows']; exact w_rc
@@ -894,12 +896,7 @@ theorem kept_urg_adv_reaction_ok
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (hcls : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ (c.congestion.recovery ≠ .Fast →
-      (c.settings.algorithm = .Reno ∨
-        (c.settings.algorithm = .Cubic ∧
-          (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-            (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-              c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))))) :
+    (hcls : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -908,7 +905,7 @@ theorem kept_urg_adv_reaction_ok
         false := by
   obtain ⟨tailCong, tailSend, tailState⟩ :=
     kept_urg_tail_keep hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
-  obtain ⟨hadv, hno_ent, hcc⟩ := hcls
+  obtain ⟨hadv, hno_ent⟩ := hcls
   have hest : c.state = .Established := hslice.1
   by_cases hf : c.congestion.recovery = .Fast
   · exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
@@ -918,7 +915,7 @@ theorem kept_urg_adv_reaction_ok
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    hslice.2.2.1 hbytes hlift hadv htv hf hno_ent hslice.2.2.2.2.1 (hcc hf)
+    hslice.2.2.1 hbytes hlift hadv htv hf hno_ent hslice.2.2.2.2.1
 
 /-- **What the receive tail of a `KeptJoinUrgSlice` step keeps of the row the ACK
 check left** (`kept_join_ack_tail`, which reads no URG bit): `note_urgent` writes
@@ -1261,12 +1258,7 @@ theorem kept_urg_adv_procRowOk
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
     (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (hcls : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ (c.congestion.recovery ≠ .Fast →
-      (c.settings.algorithm = .Reno ∨
-        (c.settings.algorithm = .Cubic ∧
-          (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-            (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-              c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))))) :
+    (hcls : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)
     let cv : CongestionVars :=
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
@@ -1286,7 +1278,7 @@ theorem kept_urg_adv_procRowOk
     hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
     hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv
     (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice)
-    ⟨hcls.1, hcls.2.1, hslice.2.2.2.2.1⟩ hclk hurg_ok hurg_new (hreact [] u)).2
+    ⟨hcls.1, hcls.2, hslice.2.2.2.2.1⟩ hclk hurg_ok hurg_new (hreact [] u)).2
 
 /-- **`ProcRowOk` of the row a `KeptJoinUrgSlice` receive leaves on a quiet ACK**
 `peerFin_est_kept_quiet_procRowOk` with the urgent report
