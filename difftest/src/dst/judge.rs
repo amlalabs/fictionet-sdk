@@ -8,11 +8,11 @@
 //! spoiler, each named with the RFC text that allows it.
 
 use super::frames::Checksum;
-use super::plan::{Forge, Icmp, Net, Open, Scenario, Udp, UdpItem};
+use super::plan::{Act, Forge, Icmp, Net, Open, Scenario, Udp, UdpItem};
 use super::world::{Outcome, SubjectSide, stream_rule};
 use crate::app::Mode;
 use crate::link::Direction;
-use crate::stack::{TcpSetting, TcpState};
+use crate::stack::{AckDelay, TcpSetting, TcpState};
 use crate::wire::{self, Packet, Transport};
 
 /// Who a finding is about.
@@ -159,26 +159,31 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.10.7.1 (a SYN to CLOSED is reset)",
         ));
     }
-    let gives_up = c.tcp.timeout_ms.is_some()
-        || c.tcp.keep_alive_ms.is_some()
-        || c.actions.iter().any(|a| {
-            matches!(
-                a.act,
-                super::plan::Act::Set(
-                    TcpSetting::Timeout(Some(_)) | TcpSetting::KeepAlive(Some(_))
-                )
-            )
-        });
+    let user_timeout = c
+        .tcp
+        .timeout_ms
+        .into_iter()
+        .chain(c.actions.iter().filter_map(|a| match a.act {
+            Act::Set(TcpSetting::Timeout(timeout)) => timeout,
+            _ => None,
+        }))
+        .min();
+    let keep_alive = c.tcp.keep_alive_ms.is_some()
+        || c.actions
+            .iter()
+            .any(|a| matches!(a.act, Act::Set(TcpSetting::KeepAlive(Some(_)))));
     let lossy = s.chaos.loss_ppm > 0
         || s.chaos.hold_ppm > 0
         || s.chaos.jitter_us > 0
         || s.chaos.delay_us > 50_000
         || s.events.iter().any(|e| matches!(e.net, Net::Outage(..)))
         || matches!(c.peer.mode, Mode::Hold(_) | Mode::Idle(_))
-        || c.actions
-            .iter()
-            .any(|a| matches!(a.act, super::plan::Act::PauseRead(_)));
-    if gives_up && lossy {
+        || c.actions.iter().any(|a| matches!(a.act, Act::PauseRead(_)));
+    let delayed_ack_outlasts_timeout = side.synchronized()
+        && side.state() == Some(TcpState::Closed)
+        && matches!((user_timeout, c.peer.tcp.ack_delay),
+            (Some(timeout), AckDelay::Ms(delay)) if timeout < delay);
+    if ((user_timeout.is_some() || keep_alive) && lossy) || delayed_ack_outlasts_timeout {
         v.push((
             "give-up",
             "RFC 9293 3.8.3 (user timeout), RFC 1122 4.2.3.6 (keep-alive)",
@@ -236,7 +241,13 @@ fn classify(s: &Scenario, out: &Outcome, i: usize) -> Class {
     // (accept waits through a half-open handshake, reads time out): in a
     // real-time run the stack under test being done is the end.
     let done = side.done_at.is_some() && (out.peer_ended[i] || out.real_time);
-    if !done {
+    // A passive socket can return to listening when the peer's attempt ends.
+    let returned_to_listen = s.conns[i].open == Open::SubjectListens
+        && out.peer_ended[i]
+        && side.state() == Some(TcpState::Listen)
+        && side.entered(TcpState::SynReceived)
+        && !side.synchronized();
+    if !done && !returned_to_listen {
         return Class::Stuck;
     }
     if !side.synchronized() {
