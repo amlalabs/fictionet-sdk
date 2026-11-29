@@ -353,7 +353,9 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
     prepared.send.una = before.send.una ∧ prepared.send.max = before.send.max ∧
     (before.send.una.val < ack.val →
       arrive.Conn.advance_una_inner iR iM eR eM prepared ack seg.stamps ece = ok acked ∧
-      acked.congestion.recover = before.congestion.recover) ∧
+      acked.congestion.recover = before.congestion.recover ∧
+      (ack.val < before.send.max.val →
+        acked.retrans.una_since = before.now ∧ acked.retrans.retransmissions = 0#u8)) ∧
     (¬ before.send.una.val < ack.val →
       AckDuplicateOutcome prepared acked seg ack ece ∧
       (¬ DuplicateAckEntry prepared seg ack → acked.congestion.recover = prepared.congestion.recover)) ∧
@@ -382,7 +384,7 @@ theorem AckSackStage.advancing_recovery
         row.congestion.recovery = .Fast ∧
         row.congestion.recover.val + 1 = before.send.max.val) := by
   obtain ⟨prepared, acked, selected, _, _, _, advance, _, _, outcome, una, max, congestion, _⟩ := stage
-  have recover := (advance advancing).2
+  have recover := (advance advancing).2.1
   have ackedUna : acked.send.una = ack := by simpa only [advancing, ↓reduceIte] using una
   rcases outcome with same | ⟨_, _, _, _, guard, flight, fast, _, _, _, boundary⟩
   · exact Or.inl (by rw [congestion, same]; exact recover)
@@ -1699,7 +1701,9 @@ private theorem accept_ack_stage_core
     have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack_len := by
       have advance (strict : c.send.una.val < ack.val) :
           arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on = ok acked ∧
-          acked.congestion.recover = c.congestion.recover := by
+          acked.congestion.recover = c.congestion.recover ∧
+          (ack.val < c.send.max.val →
+            acked.retrans.una_since = c.now ∧ acked.retrans.retransmissions = 0#u8) := by
         have low : c.send.una < ack := strict
         have high : ack ≤ c.send.max := hir.2
         have run : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on = ok acked := by
@@ -1713,12 +1717,12 @@ private theorem accept_ack_stage_core
           exact (Nat.sub_le_sub_right upper _).trans_lt
             ((Nat.sub_le_sub_left lower _).trans_lt
               ((Nat.sub_le_sub_right hir.2 _).trans_lt hflight_usize))
-        obtain ⟨seen, seenRun, recover⟩ :=
+        obtain ⟨seen, seenRun, recover, stall⟩ :=
           advance_una_inner_keeps_recovery_point iR iM eR eM lwB lwE self2 ack seg.stamps ece_on
             hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge strict hir.2 hmax_lim hwf2
             hvalid hbound copied
         obtain rfl := TcpLayerArrive.ok_inj (seenRun.symm.trans run)
-        exact ⟨run, recover.trans h2_frame.2.1⟩
+        exact ⟨run, recover.trans h2_frame.2.1, stall⟩
       refine ⟨self2, acked, self3, h2_frame, rfl, rfl, advance, ackedDuplicate, recoveryRun,
         ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun,
