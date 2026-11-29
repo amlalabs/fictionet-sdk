@@ -2059,7 +2059,7 @@ theorem arrive_synSent_due_sent_plus_obl
     exact finish_synSent_due_closed_plus rel (prepare now H) haddr hnet hbytes hdec hsg
       hsy ceRead hign hign_sg hunicast
       (fun noRst => synSent_sent_controlOnly (proto := proto) rel hslot hss hsent
-        haddr hnet hbytes hdec hsg hfind noRst) hss
+        haddr hnet hbytes hdec hsg hfind noRst) hfour_s
       (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0RowsPlus.1
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hPlus_after hAt hOT hpublic
