@@ -5407,6 +5407,24 @@ theorem pin_facts {c c2 c' : conn.Conn Bf Rn} {ack : U64} {sg : arrive.Seg} {t :
     · unfold pinCong; exact ite_eq_right (fun h => hA h.1)
     · unfold pinCwndRed; exact ite_eq_right (fun h => hA h.1)
 
+/-- The SACK entry's reaction on a peer-`<FIN>` arrival at SEG.ACK = SND.UNA is the loss suffix
+`same_ack_sack_entry_step` reasons about: the FIN tail keeps the ACK check's send and congestion
+state (`FinTailKeep`), and SND.UNA does not move. -/
+theorem peerFin_entryReaction_eq_lossSuffix {c c2 c' : conn.Conn Bf Rn} {t : Nat} {red : Bool}
+    (huna : c'.send.una = c.send.una) (hcong : c'.congestion = c2.congestion) :
+    TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t red =
+      TcpLayerTopDataGeneralGoReact.lossSuffix c c2 t red := by
+  unfold TcpLayerTopDataGeneralGoAdvCongCc.entryReaction TcpLayerTopDataGeneralGoReact.lossSuffix
+  rw [huna, hcong, TcpLayerTopDataProcBurst.optEntry_some]
+  rfl
+
+/-- The burst of a same-ACK arrival that takes the SACK entry: no RTT sample, no congestion
+record, no `cwndReduced` (they travel in the entry's reaction): only the urgent report. -/
+theorem peerFin_burstEs_entry (t : Nat) (optUrg : Option Nat) :
+    burstEs t none optUrg none false =
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) t (.urgent n)) := by
+  cases optUrg <;> rfl
+
 /-- SND.UNA of the spec after a non-advancing peer arrival (SEG.ACK ≤ SND.UNA) is the one before
 (`peerFin_go_acks_new`: the ACK acknowledges nothing new; `una_snoc_process`). -/
 theorem peerFin_nonAdv_una_kept {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn Bf Rn}
