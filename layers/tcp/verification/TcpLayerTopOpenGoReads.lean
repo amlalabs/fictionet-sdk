@@ -377,7 +377,7 @@ theorem open_tail_ackOwed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   obtain ⟨h5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
       (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
-  have k5 : c5.ack_owed = c2.ack_owed := by rw [h5] <;> rfl
+  have k5 : c5.ack_owed = c2.ack_owed := by rw [h5]
   intro h2
   have h6 := own (k5.trans h2)
   rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩
@@ -462,7 +462,7 @@ theorem open_tail_synUnacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   obtain ⟨h5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
       (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
-  have s5 : c5.state = c2.state := by rw [h5] <;> rfl
+  have s5 : c5.state = c2.state := by rw [h5]
   have s' : c'.state = c6.state := by
     rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> subst e <;> rfl
   rw [s'] at hsu

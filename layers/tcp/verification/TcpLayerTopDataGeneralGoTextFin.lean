@@ -521,7 +521,7 @@ theorem text_fin_zero_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     omega
   have hqnil : x.d.queued = [] := by
     rcases hcases with ⟨_X, -, -, -, -, -, -, hfinT, hlen0, -⟩ | ⟨-, -, hc1B⟩ |
-      ⟨-, -, _ao, ⟨hc1A, -⟩ | ⟨hlo, hhi, -⟩⟩
+      ⟨-, -, _ao, -, ⟨hc1A, -⟩ | ⟨hlo, hhi, -⟩⟩
     · -- (A) the FIN taken: no run held, no FIN kept.
       have hk : keptPeerFin c1 = none :=
         (keptPeerFin_none_iff c1).2 (fun ⟨h, _, _⟩ => by rw [hfinT] at h; cases h)
