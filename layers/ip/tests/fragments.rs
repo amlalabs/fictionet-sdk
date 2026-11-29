@@ -937,3 +937,23 @@ fn a_datagram_shown_longer_than_the_reassembly_room_frees_what_it_holds() {
         "the datagrams past the room hold no pages"
     );
 }
+
+#[test]
+fn three_refused_datagrams_before_a_drain_are_each_answered() {
+    // DST round 4 (seed 397130): three UDP datagrams to closed ports come
+    // while the next hop is still being resolved; the third Port
+    // Unreachable is lost because the ICMP outbox holds two messages
+    // (layers/ip/src/icmp.rs QUEUE). Linux queues an error behind the
+    // neighbour's resolution (unres_qlen_bytes) and sends all three; the
+    // rate limit (burst 10 here) allows them.
+    let mut l = ip();
+    for id in 30..33 {
+        l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &counting(16))));
+        held(l.arrive(0, v4in(&frag4(17, id, 2, false, 0, &[7; 8]))));
+        let (_, d) = transport(l.held());
+        let kept = l.held_refused(PairRefusal::Refused(PortUnreachable { datagram: d }));
+        l.release(0, Some(kept));
+    }
+    let out = drain(&mut l, 0);
+    assert_eq!(out.len(), 3, "a Port Unreachable for each datagram");
+}
