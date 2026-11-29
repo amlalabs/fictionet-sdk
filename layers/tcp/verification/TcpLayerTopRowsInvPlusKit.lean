@@ -364,6 +364,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       exact TcpLayerTopRowReads.synRecvLost_of_log old state (by rw [congestion])
           (by rw [congestion]) (by rw [send]) (by rw [send]) (by rw [send])
           (by unfold ourSyns; rw [htx]) hrx
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_send reads.fin_past_iss (fun four => state ▸ four) send
     case fw1_syn_cong =>
       have old := reads.fw1_syn_cong
       exact TcpLayerTopRowReads.fw1SynCong_of_kept old state congestion (by rw [agreedRow])
