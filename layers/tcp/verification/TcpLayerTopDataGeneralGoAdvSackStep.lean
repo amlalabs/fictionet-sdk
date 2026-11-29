@@ -363,7 +363,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           row.sacked.dropped.val (boardOf (lwE.view row.sacked.rows) row.sacked.len)
           (sackedBlocksSinceRto inc.agreed (entries inc.log)) := by
         rw [hrs, hru, hrm]; exact hok0
-      obtain ⟨-, hinv', hok'⟩ := TcpLayerTopRowSackNative.ingest_sack_blocks_hist iR iM lwE row c1
+      obtain ⟨-, hinv', hok', -⟩ := TcpLayerTopRowSackNative.ingest_sack_blocks_hist iR iM lwE row c1
         sack sack_len inspect hrun hlen hinvR (by rw [hru]; exact hU) (by rw [hru]; exact hlim)
         (by rw [hru, hrm]; exact env.una_le_max) (by rw [hru, hrm]; exact hspan) hokR
       rw [hru, hrm] at hinv' hok'
