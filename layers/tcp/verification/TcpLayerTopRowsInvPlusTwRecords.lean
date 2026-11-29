@@ -1102,8 +1102,6 @@ theorem rowRecovery_tw_reopen
       (by rw [hent]; exact timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
 
-/-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window. It has not
-sent its SYN,ACK (SND.MAX = ISS), so `ecn_may_mark` does not apply yet. -/
 /-- The setting calls a reopen carries record no reduction. -/
 private theorem noRed_entries_settingsCarried :
     ∀ (l : List (Ev Msg)) (x : Entry Msg), x ∈ entries (settingsCarried l) →
@@ -1123,6 +1121,8 @@ private theorem noRed_entries_settingsCarried :
       | _ => simp [Ev.setting] at hs
     · exact noRed_entries_settingsCarried l x hx
 
+/-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window. It has not
+sent its SYN,ACK (SND.MAX = ISS), so `ecn_may_mark` does not apply yet. -/
 theorem rowReads_tw_reopen
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {lwB : PoolProofs.Lawful bR bM}
@@ -1190,7 +1190,7 @@ theorem rowReads_tw_reopen
             all_goals rfl
           rw [hent]
           refine TcpLayerTopRowReads.lastReductionOffset_append_noRed _ _ _ ?_
-            (by simp [TcpLayerTopRowReads.NoRedEntry])
+            (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
           have h0 := TcpLayerTopRowReads.lastReductionOffset_append_noRed cNew.agreed []
             (entries (settingsCarried old)) rfl (noRed_entries_settingsCarried old)
           rw [List.nil_append] at h0

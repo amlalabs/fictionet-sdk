@@ -5029,7 +5029,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (fun hold => TcpLayerTopRowReads.seatReads_of_append hold (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) hag' _ hent'
-        (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry]))
+        (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)))
       (fun hold => by
         -- the path-MTU write lowers the send MSS and the congestion MSS together, and
         -- `lowered_before_data` keeps the window within the new initial window

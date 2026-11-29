@@ -803,7 +803,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hack_mono rfl
-      seat_reads := seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry])
+      seat_reads := seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
       syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
       fw1_syn_cong := fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl

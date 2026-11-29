@@ -1682,7 +1682,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
       (fun old => TcpLayerTopRowReads.seatReads_of_append old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag _ hlog
-        (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry]))
+        (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)))
       (fun old st => by
         have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
         have h0 := old st0
