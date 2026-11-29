@@ -631,11 +631,8 @@ theorem peerFin_est_kept_quiet_procRowOk
         (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr hest
         hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k hc2est hquietc
         hrecKept hncut
-    have hq0 : TcpLayerTopDataRunsMem.boardSeqs
-        (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) = [] := by
-      simp [TcpLayerSackInv.boardOf, hearly0, TcpLayerTopDataRunsMem.boardSeqs]
-    simp only [hq0, decide_eq_false hncut] at hl
-    exact hl hne hfr
+    simp only [decide_eq_false hncut] at hl
+    exact hl _ hne hfr
   have hes_u : es = TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (Report.urgent n)) ++
       rs := by
     show ([] ++ TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (Report.urgent n)) ++
