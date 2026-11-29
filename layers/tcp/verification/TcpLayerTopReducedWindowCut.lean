@@ -148,7 +148,7 @@ theorem cut_not_reduced {c : conn.Conn Bf Rn} {sg : arrive.Seg}
     obtain ⟨hb, hng⟩ := hcut
     have hon : row.agreed.ecn = .On := by
       unfold eceBlock at hb
-      have h1 : ecnOn c = true := (Bool.and_eq_true _ _).1 hb |>.1
+      have h1 : ecnOn c = true := (Bool.and_eq_true_iff.mp hb).1
       unfold ecnOn at h1
       rw [hag] at h1
       cases h2 : row.agreed.ecn with
