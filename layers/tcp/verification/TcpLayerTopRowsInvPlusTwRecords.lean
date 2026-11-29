@@ -7,6 +7,7 @@ import TcpLayerTopHandshakeConnOps
 import TcpLayerTopCloseArriveTwClassify
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseArriveSpec
+import TcpLayerTopRowReadsFrame
 
 /-! # Row records across the TIME-WAIT stay, reset and reopen (`TcpLayerTopRowsInvPlusTwRecords`)
 
@@ -468,54 +469,40 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     · exact hz
     · rw [hsame]; exact old.tw_probes_zero htw
   have hst_eq : c'.state = row.state := stay.state.trans htw.symm
-  have notSynRecv : c'.state ≠ .SynReceived := by rw [stay.state]; exact conn.State.noConfusion
-  obtain ⟨wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
-  refine
-    { ka_off_probes := kaOffProbes_of_zero hprobes0
-      tw_probes_zero := twProbesZero_of_zero hprobes0
-      ecn_off_quiet := fun _ off => by
-        rw [stay.agreed] at off
-        rw [stay.ece_off off]
-        exact old.ecn_off_quiet (four_of_timeWait htw) off
-      ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark hst_eq
-        (by rw [stay.agreed])
-        (fun _ => ecnMayMarkReady_of_not_synRecv (by rw [htw]; exact conn.State.noConfusion))
-        (fun hm => by rw [hproto]; exact hmay hm)
-      tw_no_handoff := twNoHandoff_of_same old.tw_no_handoff hst_eq
-        (by rw [stay.retrans])
-      challenge_sync := by
-        rw [hag, hent]
-        rcases hchal with hsame | hexact
-        · exact challengeSync_of_append old.challenge_sync hst_eq (stay.now ▸ hnow_le) hsame
-        · intro _; exact hexact
-      syn_sent := synSent_of_not_synSent (by rw [stay.state]; exact conn.State.noConfusion)
-      probe_sync := probeSync_of_same old.probe_sync hst_eq
-        (by rw [stay.retrans]) stay.probe_answered
-        (by rw [hag, hproto, effProbeAny_snoc_received])
-      crossing_taken := crossingTaken_of_not_synRecv notSynRecv
-      crossing_awaited := crossingAwaited_of_not_synRecv notSynRecv
-      unsent_wnd := wnd
-      unsent_crossing := marker
-      awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
-      reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
-      fin_ack_owed := finAckOwed_of_tw stay.state
-      awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
-      awaited_open := awaitedOpen_of_not_synRecv notSynRecv
-      awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv
-      syn_unseen := synUnseen_of_tw (hst_eq.trans htw)
-      synack_head := synackHead_of_tw (hst_eq.trans htw)
-      shift_off := shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
-        (by rw [stay.agreed]) (by rw [stay.agreed])
-      recv_fin_state := recvFinState_of_state (by rw [stay.state]; exact conn.State.noConfusion)
-        (by rw [stay.state]; exact conn.State.noConfusion)
-      closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion)
-      fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [stay.state]; exact conn.State.noConfusion)
-      synack_ack := synAckAck_of_tw stay.state
-      seat_reads := seatReads_of_tw stay.state
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
-      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
-      rto_armed := rtoArmed_of_una_eq_max (by rw [stay.send_una, stay.send_max]; exact huna_max) }
+  -- A row staying in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
+  refine RowReads.of_states [.TimeWait] (state_mem_single (hst_eq.trans htw)) ?_
+  states_rest
+  case ka_off_probes =>
+    exact kaOffProbes_of_zero hprobes0
+  case tw_probes_zero =>
+    exact twProbesZero_of_zero hprobes0
+  case ecn_off_quiet =>
+    exact fun _ off => by
+      rw [stay.agreed] at off
+      rw [stay.ece_off off]
+      exact old.ecn_off_quiet (four_of_timeWait htw) off
+  case ecn_may_mark =>
+    exact ecnMayMark_of_mono old.ecn_may_mark hst_eq
+      (by rw [stay.agreed])
+      (fun _ => ecnMayMarkReady_of_not_synRecv (by rw [htw]; exact conn.State.noConfusion))
+      (fun hm => by rw [hproto]; exact hmay hm)
+  case tw_no_handoff =>
+    exact twNoHandoff_of_same old.tw_no_handoff hst_eq
+      (by rw [stay.retrans])
+  case challenge_sync =>
+      rw [hag, hent]
+      rcases hchal with hsame | hexact
+      · exact challengeSync_of_append old.challenge_sync hst_eq (stay.now ▸ hnow_le) hsame
+      · intro _; exact hexact
+  case probe_sync =>
+    exact probeSync_of_same old.probe_sync hst_eq
+      (by rw [stay.retrans]) stay.probe_answered
+      (by rw [hag, hproto, effProbeAny_snoc_received])
+  case shift_off =>
+    exact shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
+      (by rw [stay.agreed]) (by rw [stay.agreed])
+  case rto_armed =>
+    exact rtoArmed_of_una_eq_max (by rw [stay.send_una, stay.send_max]; exact huna_max)
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1138,70 +1125,89 @@ theorem rowReads_tw_reopen
     rw [facts.send_cold]
     simp [conn.SendCold.EMPTY]
   obtain ⟨wnd, marker⟩ := unsent_of_fields window notAwaited
-  refine
-    { ka_off_probes := kaOffProbes_of_zero facts.probes_unanswered
-      tw_probes_zero := twProbesZero_of_not_tw (by rw [facts.state]; exact conn.State.noConfusion)
-      ecn_off_quiet := ecnOffQuiet_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF])
-      ecn_may_mark := fun _ _ ready _ => absurd (ready facts.state)
-        (by rw [facts.send_iss, facts.send_max]; exact Nat.lt_irrefl _)
-      tw_no_handoff := twNoHandoff_of_not_tw (by rw [facts.state]; exact conn.State.noConfusion)
-      challenge_sync := challengeSync_of_zero
-        (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT])
-        (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT])
-      syn_sent := synSent_of_not_synSent (by rw [facts.state]; exact conn.State.noConfusion)
-      probe_sync := fun _ => by
-        rw [facts.probe_seen, facts.probe_answered, hproto]
-        exact ⟨by simp [withPrefix, withPrefixAux], fun h => by cases h⟩
-      crossing_taken := crossingTaken_of_no_initialSyn noInitial
-      crossing_awaited := crossingAwaited_of_not_awaited notAwaited
-      unsent_wnd := wnd
-      unsent_crossing := marker
-      awaited_syns := awaitedSyns_of_not_awaited notAwaited
-      reopened_settled := reopenedSettled_of_not_awaited notAwaited
-      fin_ack_owed := finAckOwed_of_far (by rw [facts.timers]; simp [conn.Timers.NONE])
-      awaited_fresh := awaitedFresh_of_not_awaited notAwaited
-      synrecv_max := synRecvMaxLe_of_le (by rw [facts.send_max, facts.send_iss]; omega)
-      awaited_open := awaitedOpen_of_not_awaited notAwaited
-      awaited_quiet := awaitedQuiet_of_not_awaited notAwaited
-      syn_unseen := synUnseen_of_probe_false facts.probe_seen
-      synack_head := synackHead_of_head (by
-        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
-        rw [hproto]
-        exact TcpLayerTopRowSynUnacked.head_single_received _ _)
-      shift_off := fun _ _ => by
-        rw [facts.agreed_send_shift, facts.agreed_scaling]
-        cases decoded.options.window_scale <;> simp
-      recv_fin_state := recvFinState_of_state (by rw [facts.state]; exact conn.State.noConfusion)
-        (by rw [facts.state]; exact conn.State.noConfusion)
-      closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion)
-      fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [facts.state]; exact conn.State.noConfusion)
-      synack_ack := synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
-      seat_reads := seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
-        (by rw [facts.ecn]; simp [conn.EcnState.OFF]) (by
-          -- the reopen carries setting calls and the SYN: no reduction (`reopenCarried`)
-          have hent : entries cNew.log = entries (settingsCarried old) ++ [.received y_syn m] := by
-            show entries (cNew.carried ++ cNew.own) = _
-            rw [hc, hown, List.append_nil, reopenCarried, HostCalls.Uniq.entries_append]
-            all_goals rfl
-          rw [hent]
-          refine TcpLayerTopRowReads.lastReductionOffset_append_noRed _ _ _ ?_
-            (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
-          have h0 := TcpLayerTopRowReads.lastReductionOffset_append_noRed cNew.agreed []
-            (entries (settingsCarried old)) rfl (noRed_entries_settingsCarried old)
-          rw [List.nil_append] at h0
-          exact h0)
-      syn_recv_fresh := synRecvFresh_of_cong
-        { mss_eq := facts.cong_mss
-          not_fast := by rw [facts.cong_recovery]; intro h; cases h
-          prev_loss_zero := by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]
-          iw_cap := by
-            rw [facts.cong_cwnd, facts.cong_mss]
-            unfold initialWindow initialWindowSegments
-            split_ifs <;> omega
-          early_far := by rw [facts.recv_cold]; simp [conn.RecvCold.EMPTY] }
-      rto_armed := rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])
-      syn_recv_lost := synRecvLost_of_fresh (by rw [hproto]; rfl)
-        (by rw [hproto]; exact synLost_single _) }
+  -- The reopened row is in SYN-RECEIVED.
+  refine RowReads.of_states [.SynReceived] (state_mem_single facts.state) ?_
+  states_rest
+  case ka_off_probes =>
+    exact kaOffProbes_of_zero facts.probes_unanswered
+  case ecn_off_quiet =>
+    exact ecnOffQuiet_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF])
+  case ecn_may_mark =>
+    exact fun _ _ ready _ => absurd (ready facts.state)
+      (by rw [facts.send_iss, facts.send_max]; exact Nat.lt_irrefl _)
+  case challenge_sync =>
+    exact challengeSync_of_zero
+      (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT])
+      (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT])
+  case probe_sync =>
+    exact fun _ => by
+      rw [facts.probe_seen, facts.probe_answered, hproto]
+      exact ⟨by simp [withPrefix, withPrefixAux], fun h => by cases h⟩
+  case crossing_taken =>
+    exact crossingTaken_of_no_initialSyn noInitial
+  case crossing_awaited =>
+    exact crossingAwaited_of_not_awaited notAwaited
+  case unsent_wnd =>
+    exact wnd
+  case unsent_crossing =>
+    exact marker
+  case awaited_syns =>
+    exact awaitedSyns_of_not_awaited notAwaited
+  case reopened_settled =>
+    exact reopenedSettled_of_not_awaited notAwaited
+  case fin_ack_owed =>
+    exact finAckOwed_of_far (by rw [facts.timers]; simp [conn.Timers.NONE])
+  case awaited_fresh =>
+    exact awaitedFresh_of_not_awaited notAwaited
+  case synrecv_max =>
+    exact synRecvMaxLe_of_le (by rw [facts.send_max, facts.send_iss]; omega)
+  case awaited_open =>
+    exact awaitedOpen_of_not_awaited notAwaited
+  case awaited_quiet =>
+    exact awaitedQuiet_of_not_awaited notAwaited
+  case syn_unseen =>
+    exact synUnseen_of_probe_false facts.probe_seen
+  case synack_head =>
+    exact synackHead_of_head (by
+      unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+      rw [hproto]
+      exact TcpLayerTopRowSynUnacked.head_single_received _ _)
+  case shift_off =>
+    exact fun _ _ => by
+      rw [facts.agreed_send_shift, facts.agreed_scaling]
+      cases decoded.options.window_scale <;> simp
+  case synack_ack =>
+    exact synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
+  case seat_reads =>
+    exact seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
+      (by rw [facts.ecn]; simp [conn.EcnState.OFF]) (by
+        -- the reopen carries setting calls and the SYN: no reduction (`reopenCarried`)
+        have hent : entries cNew.log = entries (settingsCarried old) ++ [.received y_syn m] := by
+          show entries (cNew.carried ++ cNew.own) = _
+          rw [hc, hown, List.append_nil, reopenCarried, HostCalls.Uniq.entries_append]
+          all_goals rfl
+        rw [hent]
+        refine TcpLayerTopRowReads.lastReductionOffset_append_noRed _ _ _ ?_
+          (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
+        have h0 := TcpLayerTopRowReads.lastReductionOffset_append_noRed cNew.agreed []
+          (entries (settingsCarried old)) rfl (noRed_entries_settingsCarried old)
+        rw [List.nil_append] at h0
+        exact h0)
+  case syn_recv_fresh =>
+    exact synRecvFresh_of_cong
+      { mss_eq := facts.cong_mss
+        not_fast := by rw [facts.cong_recovery]; intro h; cases h
+        prev_loss_zero := by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]
+        iw_cap := by
+          rw [facts.cong_cwnd, facts.cong_mss]
+          unfold initialWindow initialWindowSegments
+          split_ifs <;> omega
+        early_far := by rw [facts.recv_cold]; simp [conn.RecvCold.EMPTY] }
+  case rto_armed =>
+    exact rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])
+  case syn_recv_lost =>
+    exact synRecvLost_of_fresh (by rw [hproto]; rfl)
+      (by rw [hproto]; exact synLost_single _) 
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen

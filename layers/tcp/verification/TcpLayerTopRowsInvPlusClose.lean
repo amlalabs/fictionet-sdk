@@ -14,6 +14,7 @@ import TcpLayerTopCloseArriveClosingArms
 import TcpLayerTopCloseArriveClosingLastAck
 import TcpLayerTopHandshakeSynSentDue
 import TcpLayerTopRowDeferredOriginRx
+import TcpLayerTopRowReadsFrame
 
 /-! # Carried row records across Phase 3 close-arrival transitions
 
@@ -1148,63 +1149,49 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     rcases hprobes_on_or_off with hz | ⟨hka_far, hsame⟩
     · exact hz
     · rw [hsame]; exact old.ka_off_probes h4t hka_far
-  have notSynRecv : c'.state ≠ .SynReceived := by rw [htw]; exact conn.State.noConfusion
-  obtain ⟨wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
-  refine
-    { ka_off_probes := kaOffProbes_of_zero hprobes0
-      tw_probes_zero := twProbesZero_of_zero hprobes0
-      ecn_off_quiet := fun _ hoff => by
-        rw [hagreed_ecn] at hoff
-        rw [hece_off hoff]
-        exact old.ecn_off_quiet h4t hoff
-      ecn_may_mark := fun _ _ _ hon => by
-        rw [hagreed_ecn] at hon
-        exact hmay (old.ecn_may_mark h4t hnss
-          (ecnMayMarkReady_of_not_synRecv (by rw [hcl]; exact conn.State.noConfusion)) hon)
-      tw_no_handoff := twNoHandoff_of_none hhandoff
-      challenge_sync := by
-        rcases hchal with hsame | hexact
-        · intro _
-          have hbase := challengeSync_of_append (row := row)
-            (row' := { c' with incarnation.state := row.state })
-            (es := .received x m :: es)
-            old.challenge_sync rfl hnow_le hsame h4t
-          rw [hag, hlog]
-          exact hbase
-        · intro _; exact hexact
-      syn_sent := synSent_of_not_synSent (by rw [htw]; exact conn.State.noConfusion)
-      probe_sync := fun _ => by
-        obtain ⟨hiff, hans0⟩ := old.probe_sync h4t
-        refine ⟨?_, ?_⟩
-        · show (c'.retrans.probe_seen = true ↔ effProbeAny inc'.agreed inc'.proto = true)
-          rw [hprobe_seen, heff_probes]
-          exact hiff
-        · rcases hprobe_ans with hans_eq | hans_imp
-          · rw [hans_eq, hprobe_seen]; exact hans0
-          · exact hans_imp
-      crossing_taken := crossingTaken_of_not_synRecv notSynRecv
-      crossing_awaited := crossingAwaited_of_not_synRecv notSynRecv
-      unsent_wnd := wnd
-      unsent_crossing := marker
-      awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
-      reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
-      fin_ack_owed := finAckOwed_of_tw htw
-      awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
-      awaited_open := awaitedOpen_of_not_synRecv notSynRecv
-      awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv
-      syn_unseen := synUnseen_of_tw htw
-      synack_head := synackHead_of_tw htw
-      shift_off := hshift old.shift_off
-      recv_fin_state := recvFinState_of_state (by rw [htw]; exact conn.State.noConfusion)
-        (by rw [htw]; exact conn.State.noConfusion)
-      closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion)
-      fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [htw]; exact conn.State.noConfusion)
-      synack_ack := synAckAck_of_tw htw
-      seat_reads := seatReads_of_tw htw
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
-      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
-      rto_armed := rtoArmed_of_una_eq_max huna_max }
+  -- The row is in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
+  refine RowReads.of_states [.TimeWait] (state_mem_single htw) ?_
+  states_rest
+  case ka_off_probes =>
+    exact kaOffProbes_of_zero hprobes0
+  case tw_probes_zero =>
+    exact twProbesZero_of_zero hprobes0
+  case ecn_off_quiet =>
+    exact fun _ hoff => by
+      rw [hagreed_ecn] at hoff
+      rw [hece_off hoff]
+      exact old.ecn_off_quiet h4t hoff
+  case ecn_may_mark =>
+    exact fun _ _ _ hon => by
+      rw [hagreed_ecn] at hon
+      exact hmay (old.ecn_may_mark h4t hnss
+        (ecnMayMarkReady_of_not_synRecv (by rw [hcl]; exact conn.State.noConfusion)) hon)
+  case tw_no_handoff =>
+    exact twNoHandoff_of_none hhandoff
+  case challenge_sync =>
+      rcases hchal with hsame | hexact
+      · intro _
+        have hbase := challengeSync_of_append (row := row)
+          (row' := { c' with incarnation.state := row.state })
+          (es := .received x m :: es)
+          old.challenge_sync rfl hnow_le hsame h4t
+        rw [hag, hlog]
+        exact hbase
+      · intro _; exact hexact
+  case probe_sync =>
+    exact fun _ => by
+      obtain ⟨hiff, hans0⟩ := old.probe_sync h4t
+      refine ⟨?_, ?_⟩
+      · show (c'.retrans.probe_seen = true ↔ effProbeAny inc'.agreed inc'.proto = true)
+        rw [hprobe_seen, heff_probes]
+        exact hiff
+      · rcases hprobe_ans with hans_eq | hans_imp
+        · rw [hans_eq, hprobe_seen]; exact hans0
+        · exact hans_imp
+  case shift_off =>
+    exact hshift old.shift_off
+  case rto_armed =>
+    exact rtoArmed_of_una_eq_max huna_max
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside
