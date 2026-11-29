@@ -930,7 +930,7 @@ theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (c'.send_cold.ep_seg_sent = 0#u64 ∧
         (sackAgreed inc.proto = true ∨ c.send.una = c.send.max)) := by
     rw [vcold]
-    rcases quietRound hnf hnf2 with same | ⟨reset, on⟩
+    rcases quietRound hnf hkept with same | ⟨reset, on⟩
     · exact Or.inl same
     · exact Or.inr ⟨reset, Or.inl (hagreedOn on)⟩
   -- the log: SND.UNA kept
