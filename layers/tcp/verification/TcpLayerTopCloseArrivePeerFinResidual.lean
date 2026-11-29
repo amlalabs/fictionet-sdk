@@ -3380,11 +3380,6 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
   exact v5
 
 set_option warningAsError false in
-/-- **The ECN row facts of an advancing ACK past `SND.UNA = ISS`, read from the run**, for any
-open-data row whose receive tail keeps the ACK check's send state, agreement, RTT state and
-retransmission timer and takes the `<CWR>` and CE steps on `ece_owed` (`tailEcnCe`): the facts
-`adv_ecn_sync_row` and `adv_entry_ecn_sync_row` take, in or outside a SACK entry (the ACK check
-is read with `accept_ack_ecn_walk`, which covers fast recovery and its entry). -/
 /-- **SCAFFOLD (sorry):** on an open-data row (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT)
 the data end (`TcpLayerTier1.eceDataEnd`) is past ISS: the SYN has gone out (SND.MAX ≥ ISS + 1),
 and with a FIN sent SND.MAX ≥ ISS + 2 (SYN and FIN each take one sequence number,
@@ -3399,6 +3394,11 @@ theorem peerFin_iss_lt_dataEnd {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Con
     c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
   sorry
 
+/-- **The ECN row facts of an advancing ACK past `SND.UNA = ISS`, read from the run**, for any
+open-data row whose receive tail keeps the ACK check's send state, agreement, RTT state and
+retransmission timer and takes the `<CWR>` and CE steps on `ece_owed` (`tailEcnCe`): the facts
+`adv_ecn_sync_row` and `adv_entry_ecn_sync_row` take, in or outside a SACK entry (the ACK check
+is read with `accept_ack_ecn_walk`, which covers fast recovery and its entry). -/
 theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -3631,13 +3631,6 @@ def pinEntryRed (c c2 : conn.Conn Bf Rn) (sg : arrive.Seg) : Bool :=
     (ecnOn c && c2.ecn.cwr_owed && decide (c2.ecn.reduced_until = c.send.max))
 
 set_option warningAsError false in
-/-- **`RowMatchesInc.ecn_sync` of the processed row on an advancing ACK that enters SACK loss
-recovery** (RFC 6675 section 5) past `SND.UNA = ISS`, generic over the open-data states as
-`peerFin_adv_ecn_sync`: the record's new log is the receive, its RTT sample and urgent report, and
-the entry's reaction, the loss detection, the congestion record and `cwndReduced` when the
-window was reduced (`entryReaction` with `reduced := pinEntryRed c c2 sg`). `hrto'` is the
-processed row's `rto_sync` on that log; the RTO at the receive's reaction is read from it with
-`rto_append_quiet` (the loss detection, congestion record and `cwndReduced` keep the RTO). -/
 /-- **SCAFFOLD (sorry):** an advancing ACK that enters SACK loss recovery with ECN agreed leaves
 the ACK check's marker at SND.MAX: `enter_sack_recovery` writes `reduced_until := SND.MAX` under ECN
 (layers/tcp/src/arrive.rs ~866, CODEX 32c920bac7), after any `handle_ece` cut. The pieces are
@@ -3659,6 +3652,13 @@ theorem peerFin_entry_marker_max {l : List (CallsEv Msg)} {nm : Nat}
     c2.ecn.reduced_until = c.send.max := by
   sorry
 
+/-- **`RowMatchesInc.ecn_sync` of the processed row on an advancing ACK that enters SACK loss
+recovery** (RFC 6675 section 5) past `SND.UNA = ISS`, generic over the open-data states as
+`peerFin_adv_ecn_sync`: the record's new log is the receive, its RTT sample and urgent report, and
+the entry's reaction, the loss detection, the congestion record and `cwndReduced` when the
+window was reduced (`entryReaction` with `reduced := pinEntryRed c c2 sg`). `hrto'` is the
+processed row's `rto_sync` on that log; the RTO at the receive's reaction is read from it with
+`rto_append_quiet` (the loss detection, congestion record and `cwndReduced` keep the RTO). -/
 theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}

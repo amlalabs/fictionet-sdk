@@ -3225,7 +3225,7 @@ private theorem rmi_snoc_status_or_setting
           TcpLayerTopInv.reductionWindow_keep e10
             (by unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl)
             hsn rfl rfl rfl rfl rfl
-            id rfl⟩
+            (fun g => g.imp (fun h => h) (fun h => by rwa [hst] at h)) rfl⟩
       urgent_sync := fun hft => by rw [hent, hurg, hproto, hsc, hpres.send]; exact hrm.urgent_sync (hst ▸ hft)
       settings_sync := by
         rw [hent]
