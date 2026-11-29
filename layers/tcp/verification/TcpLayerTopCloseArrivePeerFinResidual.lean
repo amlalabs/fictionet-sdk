@@ -95,7 +95,8 @@ open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
 open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open gen_mono_proc una_lt_max_of_earliest)
-open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
+open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
+open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopCloseArrivePeerFin
   (PeerFinGoStep PeerFinGoInputs open_data_state_ne open_data_state6 open_data_has_four_tuple
    open_data_ack_go_fields)
