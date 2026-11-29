@@ -396,7 +396,7 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       by rw [hc2_nxt]; rintro (h0 | ⟨h1, _⟩); exact hnot_at_next h0; omega,
       ?_, ?_, fun k hk => by rw [hc2_nxt] at hk; omega, ?_⟩
     · intro q hq
-      rcases hboard2 q hq with h0 | ⟨hp1, hp2⟩
+      rcases hboard2 q hq with h0 | ⟨hp1, hp2, -⟩
       · exact Or.inl h0
       · right; omega
     · intro k hk

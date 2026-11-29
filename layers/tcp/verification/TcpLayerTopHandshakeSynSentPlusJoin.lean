@@ -85,7 +85,7 @@ private theorem unsent_synSent_log_facts {Bf Rn : Type}
       activeOpen inc.log = true ∧ activeOpening (entries inc.log) = true := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   have noSyns : ourSyns inc.proto = [] :=
-    matched.unsent_syn_no_syns four (congrArg UScalar.val maxIss)
+    (matched.unsent_syn_no_syns four (congrArg UScalar.val maxIss)).1
   have noPeer : peerSyn inc.proto = none :=
     TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched
   have phaseStart : phase inc.agreed inc.proto = .start := by
@@ -220,7 +220,7 @@ private theorem fin_not_sent_of_unsent_synSent {Bf Rn : Type}
     · exfalso
       cases hest : established inc.agreed inc.proto <;> simp [hps, hest, hof] at hph
   have hNoSyns : ourSyns inc.proto = [] :=
-    hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)
+    (hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)).1
   unfold ourFinSeq at hof
   obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
   have htxMem : tx ∈ txs inc.proto := List.mem_of_find?_eq_some hfind
@@ -1851,7 +1851,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
         2147483648 := by
     intro presentIss
     have absent := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-      (matchedSeat.unsent_syn_no_syns fourSeat (congrArg UScalar.val sb.max_iss))
+      (matchedSeat.unsent_syn_no_syns fourSeat (congrArg UScalar.val sb.max_iss)).1
     rw [absent] at presentIss; cases presentIss
   have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ t := by
     intro e member te recorded
@@ -2198,7 +2198,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
     (hKarn : TcpLayerTopFrame.Fld.karn_sync.holds lwB lwE l' nm row'
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
-    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
+    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (hmw : peerWindow x.seg 0 = row'.send.max_window.val) :
     ∀ f ∈ TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds,
       f.holds lwB lwE l' nm row'
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
@@ -2266,7 +2267,10 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     intro _ hlt; rw [hmaxEqIss'] at hlt; exact (Nat.lt_irrefl _ hlt).elim
   · simp only [TcpLayerTopFrame.Fld.holds,
       TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
-    intro _ _; exact hnoSyns'
+    intro _ _
+    refine ⟨hnoSyns', ?_⟩
+    rw [TcpLayerTopHandshakeSynSentCrossingFields.peerSyn_snoc_crossing hnp hsyn hact]
+    exact hmw.symm
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rcv_sync hnp hrcv hq hsa0 hirs
       hrnext hrfin hkf
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rx_ack_window_sync hm hst hackf hhas hlast
@@ -3128,6 +3132,10 @@ private theorem crossing_row_reads_unsent {B E : Type}
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
+  case cwnd_le_largest =>
+    exact TcpLayerTopRowReads.cwndLeLargest_of_iw opened.2.2.1
+      (Nat.le_trans opened.2.2.2.2.2.2 (by decide))
+      (by rw [opened.2.2.2.2.2.1]; decide)
   case ka_off_probes =>
     intro _ off
     cases hid : row.idle
@@ -3811,7 +3819,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowSeat with now := nativeClock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
-    roomSeat positive shiftBound after arrival).2.2.2.2
+    roomSeat positive shiftBound after arrival).2.2.2.2.1
   have hrest := crossing_hrest_unsent (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
     matchedSeat sb.state_eq unaSeat sb.max_iss stateAfter noProc noSyns hfin0 phaseStart openCall
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hstart hup0
@@ -3823,6 +3831,16 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     hrxAck.1 hrxAck.2 rtAfter (hrow .rtt (by decide)) rmssN (hopen.trans openedSeat)
     (htw.trans fromTwSeat) settledAfter hecn hscale hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn
     (hrow .offerTs (by decide))
+    (by
+      have hwinN : x.seg.header.window.toNat = sg.window.val := by
+        rw [xHeader, specWindow, UInt16.toNat_ofNat']
+        have := sg.window.hBounds
+        simp only [UScalarTy.U16_numBits_eq] at this
+        omega
+      unfold peerWindow
+      simp only [hsyn, ↓reduceIte]
+      rw [hwinN]
+      exact maxWindowAfter.symm)
   have hoff : ackedStreamOffset a' (inc.proto ++ [.received x]) =
       ackedStreamOffset inc.agreed inc.proto := by
     rw [TcpLayerTopTimersOfferRowInputs.ackedStreamOffset_eq_zero_of_ourSyns_nil a' _

@@ -2079,7 +2079,7 @@ theorem call_abort_records
           have his_le : r.send.iss.val ≤ r.send.max.val := by
             have h1 := hwf4.2.1; have h2 := hwf4.2.2.1; have h3 := hwf4.2.2.2.1; omega
           have heq_im : r.send.max.val = r.send.iss.val := by omega
-          have hnosyn := hm.unsent_syn_no_syns hft heq_im
+          have hnosyn := (hm.unsent_syn_no_syns hft heq_im).1
           rw [hwv, sndState_init_of_ourSyns_nil inc.agreed inc.proto hnosyn]
           rfl
       -- Construct `tx` (with RFC 7323 Timestamps when negotiated) and `more` for `CallsEv.abortOwe`

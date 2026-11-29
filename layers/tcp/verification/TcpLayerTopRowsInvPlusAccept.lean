@@ -50,7 +50,7 @@ theorem accept_syn_unsent {B E : Type}
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
     UnsentWnd c' ∧ UnsentCrossing c' := by
-  obtain ⟨actual, ⟨selected, -⟩, edge, cold⟩ :=
+  obtain ⟨actual, ⟨selected, -⟩, edge, cold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
   rw [run] at selected
   have same : c' = actual := Result.ok_injective selected
@@ -82,7 +82,7 @@ theorem reopen_unsent {B E : Type}
   unfold arrive.Conn.reopen_from_time_wait at run
   obtain ⟨fresh, -, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨row1, accepted, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨actual, ⟨selected, -⟩, edge, cold⟩ :=
+  obtain ⟨actual, ⟨selected, -⟩, edge, cold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec bR bM eR eM lw { c with incarnation := fresh }
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now
   rw [accepted] at selected

@@ -627,7 +627,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
         omega
       · have equal : row.send.max.val = row.send.iss.val := by omega
         have absent := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-          (matched.unsent_syn_no_syns fourTuple equal)
+          (matched.unsent_syn_no_syns fourTuple equal).1
         rw [absent] at present
         cases present
     have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ t := by
