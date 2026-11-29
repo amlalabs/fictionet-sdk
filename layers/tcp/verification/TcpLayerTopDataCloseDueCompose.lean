@@ -2409,7 +2409,8 @@ def OpenDataGoInputs : Prop :=
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → TcpLayerTopDataGeneralGo.UrgentSet c c' n) ∧
-      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc'
+      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc' ∧
+      TcpLayerTopRowRecovery.RtoEst c' inc'
 
 /-- Build `OpenDataGoStep` from `OpenDataGoInputs` through
 `go_slice_reads_open_compatible` and `procOut_of_adv`. -/
@@ -2420,7 +2421,7 @@ theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep :=
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hcompat,
-    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok⟩ :=
+    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok, est⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc
       hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -2464,7 +2465,7 @@ theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep :=
     TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (x := x) (m := m)
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
       (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
-      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok⟩
+      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est⟩
 
 /-- **Complete discharge of `dataStillDue`** on a tick-fixed open data row
 (`hclk : base.clock.val ≤ effective.val`, `hfixed : TickRun ... row effective row`,

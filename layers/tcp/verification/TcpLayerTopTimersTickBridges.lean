@@ -1706,7 +1706,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       { row with
         incarnation.cold_mask := mask,
         incarnation.timers := { row.timers with retransmit := seq.FAR },
-        incarnation.ecn := { row.ecn with timer_hold := false } }
+        incarnation.ecn := TcpLayerTier1.releasedEcn row }
       (extendLast inc (.entry (.timerExpired now.val))) := by
   set inc' := extendLast inc (.entry (.timerExpired now.val)) with hinc'_def
   have htr' : entries inc'.log = entries inc.log ++ [.timerExpired now.val] := by
@@ -1826,6 +1826,17 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           by simpa [diffservNow, hlc_call] using s9,
           by simpa [ttlNow, hlc_call] using s10,
           by simpa [openedPassively, hlc_call] using s11⟩
+      cubic_sync := fun four notTimeWait active => by
+        have bound : cubicCaBounds inc.agreed (entries inc'.log) =
+            cubicCaBounds inc.agreed (entries inc.log) := by
+          rw [htr']
+          unfold cubicCaBounds
+          rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          change (if (earliestOutstanding inc.agreed inc.proto).isSome && _ then _ else _) = _
+          rw [heo_none four]
+          rfl
+        rw [show inc'.agreed = inc.agreed from rfl, hproto', bound]
+        exact hrm.cubic_sync four notTimeWait active
       cong_sync := fun hft hest => by
         rw [hproto'] at hest
         obtain ⟨hdup0, hir0, hle0⟩ := hcong_clean hft hest
@@ -1864,11 +1875,12 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         rw [huna_eq] at hy1
         omega
       ecn_sync := fun hft => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, e11⟩ := hrm.ecn_sync hft
+        obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _⟩ := hrm.ecn_sync hft
         refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2, by rw [hproto']; exact e3,
           by rw [hproto']; exact e4, by rw [hproto']; exact e5, by rw [hproto']; exact e6,
           (fun _ => hred_true), ?_,
-          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm)) e11⟩
+          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm))
+            ((TcpLayerTier1.eceDataEnd_le_max row.send).trans (Nat.le_max_left _ _))⟩
         intro _ tr i x m hi _ _ _ _ _ _ _ hno_te
         dsimp only [tr] at hi hno_te
         have hilt : i < (entries inc.log).length := by

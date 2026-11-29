@@ -140,6 +140,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
         exact Nat.lt_of_lt_of_le (c4 hinv) (Nat.sub_le_sub_right hx _), c5, c6⟩⟩
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
+  cubic_sync := h.cubic_sync
   ecn_sync := h.ecn_sync
   owed_sync := h.owed_sync
   receive_mss_ok := h.receive_mss_ok

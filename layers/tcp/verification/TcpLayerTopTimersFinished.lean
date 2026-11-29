@@ -914,7 +914,25 @@ theorem prepare_none_finished_of_rel
               rw [hsnd.2.1, hsnd.2.2.1]; exact bne_iff_ne.mpr hne_u
             unfold earliestOutstanding at heo_none
             simp [hsnd.1, hne_b] at heo_none
-          · exact hne_pers hpers_far
+          · rcases hne_pers with hne_p | hheld
+            · exact hne_p hpers_far
+            · -- Under an ECN hold the stopped retransmission timer needs the clock near its limit.
+              have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by
+                by_cases htw : row.state = .TimeWait
+                · -- TIME-WAIT has our FIN acknowledged, so no FIN is queued.
+                  exfalso
+                  have hofa : ourFinAcked inc.agreed inc.proto = true := by
+                    have := (hmatch.state_sync hft).2.2.2; rw [htw] at this; exact this
+                  have hnone := (hmatch.fin_sent_iff hft).2 (Or.inr hf)
+                  unfold ourFinAcked at hofa; rw [hnone] at hofa; cases hofa
+                · have hc : TcpLayerTopInv.EcnHoldClock row s'.clock :=
+                    hRel'.clock_inv.row_ecn_hold_clock i row hslot
+                  have hft' : HasFourTuple row.state := hft
+                  have hrf : row.timers.retransmit = seq.FAR := hret_far
+                  exact hc hft' htw hheld hrf
+              have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
+                Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
+              exact hno_near hhalf hnw
           · have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
             have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
             have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
@@ -1006,7 +1024,7 @@ theorem prepare_none_finished
       ActiveRowInc mem laws s' cs' (l ++ es) i row inc →
       row.send.fin = conn.Fin.Queued →
       RowReadyOrDeferred row ∨ row.send.una.val < row.send.max.val ∨
-        row.incarnation.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val) :
+        TcpLayerTopInv.QueuedOutputTimer row s'.clock) :
     (tcpHostForm config.receive_bytes key).Finished (l ++ es) := by
   exact (fun _ _ => prepare_none_finished_of_rel mem now w hRel hprep hRel' hpull hwake hw_max hrec)
     hno_def hfin_prog

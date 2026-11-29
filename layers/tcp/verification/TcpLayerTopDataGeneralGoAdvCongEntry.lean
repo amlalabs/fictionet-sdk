@@ -42,9 +42,40 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- The episode budget `init_recovery_budget` sets on a row `x` (`init_recovery_budget_value_spec`),
+restated against a row `row` with the same send sequence variables and largest flight segment,
+when the flight it is given is `row`'s SND.MAX - SND.UNA. -/
+theorem init_budget_bound_row {x row : conn.Conn B E} {flight bud : U64}
+    (hval : 1 < bud.val → 0 < x.incarnation.send_cold.largest_flight_segment.val ∧
+      bud.val ≤ max (((flight.val -
+        (TcpLayerTopCloseArriveCcSpec.recoverySynLen x row.send.una row.send.max +
+          TcpLayerTopCloseArriveCcSpec.recoveryFinLen x row.send.una row.send.max) +
+        x.incarnation.send_cold.largest_flight_segment.val - 1) /
+          x.incarnation.send_cold.largest_flight_segment.val) / 2) 1)
+    (hs : x.incarnation.send = row.incarnation.send)
+    (hl : x.incarnation.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
+    (hf : flight.val = row.send.max.val - row.send.una.val) :
+    1 < bud.val → 0 < row.send_cold.largest_flight_segment.val ∧
+      bud.val ≤ max ((((row.send.max.val - row.send.una.val) -
+        (TcpLayerTopCloseArriveCcSpec.recoverySynLen row row.send.una row.send.max +
+          TcpLayerTopCloseArriveCcSpec.recoveryFinLen row row.send.una row.send.max) +
+        row.send_cold.largest_flight_segment.val - 1) /
+          row.send_cold.largest_flight_segment.val) / 2) 1 := by
+  intro hgt
+  obtain ⟨hpos, hb⟩ := hval hgt
+  rw [TcpLayerTopCloseArriveCcSpec.recoverySynLen_congr (congrArg (·.iss) hs),
+    TcpLayerTopCloseArriveCcSpec.recoveryFinLen_congr (congrArg (·.fin) hs), hl, hf] at hb
+  rw [hl] at hpos
+  exact ⟨hpos, hb⟩
+
+#print axioms init_budget_bound_row
+
 /-- `enter_sack_recovery` when it enters fast recovery (the row changed):
 the duplicate count and `round_end` kept, the loss flight SND.MAX - SND.UNA,
-no segment of the new round sent, and the previous loss window kept. Read
+no segment of the new round sent, the previous loss window kept, and the
+new episode's budget: above one segment at most half the row's data flight
+(SND.MAX - SND.UNA without the SYN and FIN octets) in `largest_flight_segment`
+units, rounded up (RFC 5681 section 4.3, as `duplicate_first_cold`'s). Read
 from the translated code. -/
 theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
@@ -55,7 +86,14 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
       next.send_cold.loss_flight.val = row.send.max.val - row.send.una.val ∧
       next.send_cold.ep_seg_sent.val = 0 ∧
       next.send_cold.prev_loss_start = row.send_cold.prev_loss_start ∧
-      next.send_cold.prev_loss_end = row.send_cold.prev_loss_end := by
+      next.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
+      (1 < next.send_cold.ep_seg_budget.val →
+        0 < row.send_cold.largest_flight_segment.val ∧
+        next.send_cold.ep_seg_budget.val ≤ max ((((row.send.max.val - row.send.una.val) -
+          (TcpLayerTopCloseArriveCcSpec.recoverySynLen row row.send.una row.send.max +
+            TcpLayerTopCloseArriveCcSpec.recoveryFinLen row row.send.una row.send.max) +
+          row.send_cold.largest_flight_segment.val - 1) /
+            row.send_cold.largest_flight_segment.val) / 2) 1) := by
   unfold arrive.Conn.enter_sack_recovery at run
   cases hr : row.incarnation.congestion.recovery with
   | Fast =>
@@ -124,31 +162,40 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
       obtain rfl := (ok_inj thresholdRun).symm
       exact ⟨rfl, rfl⟩
   have capFacts : self1.congestion.duplicate_acks = capped.duplicate_acks ∧
-      self1.congestion.round_end = capped.round_end ∧ self1.send_cold = row.send_cold := by
+      self1.congestion.round_end = capped.round_end ∧ self1.send_cold = row.send_cold ∧
+      self1.send = row.send := by
     unfold arrive.Conn.cap_successive_loss at capRun
     split at capRun
-    · rw [← ok_inj capRun]; exact ⟨rfl, rfl, rfl⟩
+    · rw [← ok_inj capRun]; exact ⟨rfl, rfl, rfl, rfl⟩
     · iterate 4 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
       iterate 2 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
-      rw [← ok_inj capRun]; exact ⟨rfl, rfl, rfl⟩
+      rw [← ok_inj capRun]; exact ⟨rfl, rfl, rfl, rfl⟩
   have eceFacts : self2.congestion.duplicate_acks = self1.congestion.duplicate_acks ∧
       self2.congestion.round_end = self1.congestion.round_end ∧
-      self2.send_cold = self1.send_cold := by
+      self2.send_cold = self1.send_cold ∧ self2.send = self1.send := by
     cases ece
     · simp only [Bool.false_eq_true, ↓reduceIte] at eceRun
       obtain rfl := (ok_inj eceRun).symm
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
     · simp only [↓reduceIte] at eceRun
       obtain ⟨_, -, eceRun⟩ := bind_ok_inv eceRun
       obtain rfl := (ok_inj eceRun).symm
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
   have clearFacts : self3.congestion = self2.congestion ∧
       self3.send_cold.prev_loss_start = self2.send_cold.prev_loss_start ∧
-      self3.send_cold.prev_loss_end = self2.send_cold.prev_loss_end := by
+      self3.send_cold.prev_loss_end = self2.send_cold.prev_loss_end ∧
+      self3.send = self2.send ∧
+      self3.send_cold.largest_flight_segment = self2.send_cold.largest_flight_segment := by
     unfold conn.Conn.clear_limited_transmit at clearRun
     simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨_, budgetShape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec
+    split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have send3 : self3.incarnation.send = row.incarnation.send :=
+    clearFacts.2.2.2.1.trans (eceFacts.2.2.2.trans capFacts.2.2.2)
+  have lfs3 : self3.incarnation.send_cold.largest_flight_segment =
+      row.send_cold.largest_flight_segment :=
+    clearFacts.2.2.2.2.trans
+      (congrArg (·.largest_flight_segment) (eceFacts.2.2.1.trans capFacts.2.2.1))
+  obtain ⟨bud, budgetShape, budgetVal⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_value_spec
     iR iM eR eM
     { self3 with
       incarnation.congestion := { self3.incarnation.congestion with
@@ -156,6 +203,7 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
       incarnation.send_cold := { self3.incarnation.send_cold with
         loss_flight := flight, sack_resent := 0#u64 } }
     flight row.incarnation.send.una row.incarnation.send.max
+  have budgetRow := init_budget_bound_row budgetVal send3 lfs3 flightVal
   rw [budgetShape] at budgetRun
   have e4 := ok_inj budgetRun
   replace run := (TcpLayerArrive.sack_entry_refresh iR iM eR eM self4 row.incarnation.send.max).symm.trans run
@@ -167,7 +215,7 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
   rw [maskRun] at run
   obtain rfl := (ok_inj run).symm
   subst e4
-  refine ⟨?_, ?_, ?_, rfl, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, rfl, ?_, ?_, budgetRow⟩
   · change self3.congestion.duplicate_acks = _
     rw [clearFacts.1, eceFacts.1, capFacts.1, threshold.1, start.1]
   · change self3.congestion.round_end = _
@@ -175,9 +223,9 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
   · change flight.val = _
     exact flightVal
   · change self3.send_cold.prev_loss_start = _
-    rw [clearFacts.2.1, eceFacts.2.2, capFacts.2.2]
+    rw [clearFacts.2.1, eceFacts.2.2.1, capFacts.2.2.1]
   · change self3.send_cold.prev_loss_end = _
-    rw [clearFacts.2.2, eceFacts.2.2, capFacts.2.2]
+    rw [clearFacts.2.2.1, eceFacts.2.2.1, capFacts.2.2.1]
 
 #print axioms enter_sack_recovery_entered
 
@@ -213,7 +261,7 @@ theorem entry_core {c x d c2 : conn.Conn B E} {ece : Bool} {ack : U64}
     have h1 := sec.2.2.2.2.1
     rw [same, hrecX] at h1
     cases h1
-  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := enter_sack_recovery_entered hmssX run hne
+  obtain ⟨k1, k2, k3, k4, k5, k6, -⟩ := enter_sack_recovery_entered hmssX run hne
   obtain ⟨-, s2, s3, -, -, s6, s7, -⟩ := sec
   rw [huna, hmax] at s3
   rw [hmax] at s7
@@ -224,6 +272,56 @@ theorem entry_core {c x d c2 : conn.Conn B E} {ece : Bool} {ack : U64}
   · rw [tcold, k3, huna, hmax]
 
 #print axioms entry_core
+
+/-- The SACK entry check on a same ACK (`same_ack_congestion`'s entry disjunct),
+from the row `r3` the duplicate stage left (`PreEntry` against the row `c` the
+ACK check started from) to the final row `c2`, whose congestion and cold send
+state are those `enter_sack_recovery` left: the duplicate count and
+`round_end` of the duplicate stage's values `c3`, the loss flight SND.MAX -
+SND.UNA of `c`, no segment of the new round sent, the previous loss window
+of `c` kept, and the new episode's budget against `c`'s data flight
+(`enter_sack_recovery_entered`; the duplicate stage keeps the send sequence
+variables and the largest flight segment, `PreEntry`). -/
+theorem same_ack_entry_facts {c r3 d c2 : conn.Conn B E} {c3 : congestion.Congestion} {ece : Bool}
+    (hmss : r3.congestion.mss.val ≤ 65535)
+    (pre : TcpLayerTopDataGeneralGoReactCong.PreEntry c r3 c3 c2.sacked)
+    (sec : TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+      r3 c2.sacked c2.congestion)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece = ok d)
+    (hcong : c2.congestion = d.congestion) (hcold : c2.send_cold = d.send_cold) :
+    c2.congestion.duplicate_acks = c3.duplicate_acks ∧
+      c2.congestion.round_end = c3.round_end ∧
+      c2.send_cold.loss_flight.val = c.send.max.val - c.send.una.val ∧
+      c2.send_cold.ep_seg_sent.val = 0 ∧
+      c2.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
+      c2.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
+      (1 < c2.send_cold.ep_seg_budget.val →
+        0 < c.send_cold.largest_flight_segment.val ∧
+        c2.send_cold.ep_seg_budget.val ≤ max ((((c.send.max.val - c.send.una.val) -
+          (TcpLayerTopCloseArriveCcSpec.recoverySynLen c c.send.una c.send.max +
+            TcpLayerTopCloseArriveCcSpec.recoveryFinLen c c.send.una c.send.max) +
+          c.send_cold.largest_flight_segment.val - 1) /
+            c.send_cold.largest_flight_segment.val) / 2) 1) := by
+  obtain ⟨pu, pm, -, pcong, ppls, pple, -, piss, pfin, plfs⟩ := pre
+  have hne : d ≠ r3 := by
+    intro same
+    have h0 := sec.1
+    have h1 := sec.2.2.2.2.1
+    rw [hcong, same, h0] at h1
+    cases h1
+  obtain ⟨k1, k2, k3, k4, k5, k6, k7⟩ := enter_sack_recovery_entered hmss run hne
+  refine ⟨by rw [hcong, k1, pcong], by rw [hcong, k2, pcong], ?_, by rw [hcold]; exact k4,
+    by rw [hcold, k5, ppls], by rw [hcold, k6, pple], ?_⟩
+  · rw [hcold, k3, pu, pm]
+  · intro hgt
+    rw [hcold] at hgt ⊢
+    obtain ⟨hpos, hb⟩ := k7 hgt
+    rw [pu, pm, TcpLayerTopCloseArriveCcSpec.recoverySynLen_congr piss,
+      TcpLayerTopCloseArriveCcSpec.recoveryFinLen_congr pfin, plfs] at hb
+    rw [plfs] at hpos
+    exact ⟨hpos, hb⟩
+
+#print axioms same_ack_entry_facts
 
 /-- Whether the advancing ACK to `ack` takes the SACK entry: the final row
 `c2` of the ACK check is in fast recovery and the row `c` was not in fast
@@ -279,7 +377,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
   · have hgt : c.congestion.recover.val < ack.val := by
       by_contra h
       exact hnp ⟨hf, by omega⟩
-    obtain ⟨ece, x, d, -, full, -, xuna, xmax, -, -, tail, branch⟩ :=
+    obtain ⟨ece, x, d, -, full, -, xuna, xmax, -, -, tail, branch, _⟩ :=
       adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
         hiu hgo hlift hadv hle hf hcms (hsum hf)
     obtain ⟨f1, f2, f3, f4, f5, -, -, f8, f9, -⟩ := full hgt
@@ -288,7 +386,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
     refine ⟨hentered, r1.trans f3, r2, Or.inr (by rw [r3, f5]), r4, by rw [← f2]; exact r5, r6, r7,
       r8, fun _ => ⟨r9.trans f8, by rw [r10]; exact f9⟩, fun h => absurd hf h⟩
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨ce, x, d, frame, round, xcong, xcold, xuna, xmax, -, -, tail, branch⟩ :=
+  · obtain ⟨ce, x, d, frame, round, xcong, xcold, xuna, xmax, -, -, tail, branch, _⟩ :=
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     obtain ⟨m1, m2, -⟩ := frame

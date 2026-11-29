@@ -1498,16 +1498,38 @@ theorem rtoProbeSince_snoc_received_moved (a : Agreed) (tr : List (Entry M)) (x 
 
 end ProbeClock
 
+/-- Entries that carry neither a receive, a congestion update nor a timeout
+leave the CUBIC bounds unchanged. -/
+theorem cubicCaBounds_snoc_quiet {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (noReceive : ∀ x m, e ≠ .received x m) (noCongestion : ∀ t c, e ≠ .congestion t c)
+    (noTimeout : ∀ t, e ≠ .timerExpired t) :
+    cubicCaBounds a (tr ++ [e]) = cubicCaBounds a tr := by
+  unfold cubicCaBounds
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+  cases e <;> first
+    | rfl
+    | exact absurd rfl (noReceive _ _)
+    | exact absurd rfl (noCongestion _ _)
+    | exact absurd rfl (noTimeout _)
+
+/-- A receive that acknowledges no new sequence space keeps the CUBIC bounds. -/
+theorem cubicCaBounds_snoc_no_new_ack {M : Type} (a : Agreed) (tr : List (Entry M))
+    (x : Rx) (m : RecvMore) (noAdvance : acksNew a (proj tr) x = false) :
+    cubicCaBounds a (tr ++ [.received x m]) = cubicCaBounds a tr := by
+  unfold cubicCaBounds
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases current : congestionNow tr <;> simp [current, noAdvance]
+
 /-- CUBIC's congestion-avoidance state against the log (RFC 9438 sections 4.2-4.3).
 While a CUBIC avoidance epoch is active (`epoch_active`, set only by the
-avoidance arm of `congestion::cubic_new_ack`), the connection is synchronized,
-runs CUBIC outside fast recovery, has acknowledged data past its SYN, and its
-Reno-friendly estimate `W_est` is within the log's `cubicCaBounds` W_est bound
-(or the current cwnd), with the carried remainders `est_rem` and `cwnd_cnt`
-below one step (`17 * cwnd`, `cwnd`). The next avoidance ACK then grows cwnd
-within `cubicCaBounds` (`TcpLayerTopCubicSync`). -/
+avoidance arm of `congestion::cubic_new_ack`) and the row is not in TIME-WAIT, the
+connection is synchronized, runs CUBIC outside fast recovery, has acknowledged data
+past its SYN, and its Reno-friendly estimate `W_est` is within the log's
+`cubicCaBounds` W_est bound (or the current cwnd), with the carried remainders
+`est_rem` and `cwnd_cnt` below one step (`17 * cwnd`, `cwnd`). The next avoidance
+ACK then grows cwnd within `cubicCaBounds` (`TcpLayerTopCubicSync`). -/
 def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.cc.cubic.epoch_active = true →
+  HasFourTuple row.state → row.state ≠ .TimeWait → row.cc.cubic.epoch_active = true →
     established inc.agreed inc.proto = true ∧ row.settings.algorithm = .Cubic ∧
     row.congestion.recovery ≠ .Fast ∧ row.send.iss.val + 1 < row.send.una.val ∧
     row.cc.cubic.w_est.val ≤
@@ -1755,6 +1777,7 @@ structure RowMatchesInc {Bf Rn : Type}
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
       row.last_rx_ack_window.val = r.seg.header.window.toNat) ∧
     rowCongestionHistory row inc
+  cubic_sync        : rowCubicSync row inc
   ecn_sync          : HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
@@ -2915,6 +2938,62 @@ theorem PersistWake.clock_mono {Bf Rn : Type} {before after : U64} {row : conn.C
   fun finite => (wake finite).imp_right fun ⟨stamps, bound⟩ =>
     ⟨stamps, bound.trans (Nat.add_le_add_right clock 1)⟩
 
+/-- The timer that serves queued output is armed: the persist timer, or,
+while an ECN hold keeps new data back until the retransmission timer expires
+(RFC 3168 section 6.1.2; `arm_persist` leaves an open-window persist timer
+stopped under the hold, output.rs), the hold itself. `EcnHoldClock` keeps the
+retransmission timer that ends the hold armed unless the clock is near its
+limit (`QueuedTimerArmed.held_retransmit`). -/
+abbrev QueuedTimerArmed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.timers.persist ≠ seq.FAR ∨ row.ecn.timer_hold = true
+
+/-- Frame: `QueuedTimerArmed` reads only the persist deadline and the ECN hold. -/
+theorem QueuedTimerArmed.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    (prior : QueuedTimerArmed before)
+    (persist : before.timers.persist ≠ seq.FAR → after.timers.persist ≠ seq.FAR)
+    (hold : before.ecn.timer_hold = true → after.ecn.timer_hold = true) :
+    QueuedTimerArmed after :=
+  Or.imp persist hold prior
+
+theorem QueuedTimerArmed.of_eqs {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    (prior : QueuedTimerArmed before)
+    (persist : after.timers.persist = before.timers.persist)
+    (hold : after.ecn.timer_hold = before.ecn.timer_hold) : QueuedTimerArmed after :=
+  prior.of_frame (fun h => by rw [persist]; exact h) (fun h => by rw [hold]; exact h)
+
+/-- Under the hold, the retransmission timer that ends it is armed or the
+clock is near its limit. -/
+theorem QueuedTimerArmed.held_retransmit {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (armed : QueuedTimerArmed row) (holdClock : EcnHoldClock row clock)
+    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
+    row.timers.persist ≠ seq.FAR ∨ row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ clock.val :=
+  Or.imp_right (fun held => by
+    by_cases far : row.timers.retransmit = seq.FAR
+    · exact Or.inr (holdClock four live held far)
+    · exact Or.inl far) armed
+
+/-- The deadline for queued output, including saturation at the host clock limit. -/
+abbrev QueuedOutputTimer {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
+  QueuedTimerArmed row ∨ seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val
+
+theorem QueuedOutputTimer.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (prior : QueuedOutputTimer before beforeClock)
+    (persist : QueuedTimerArmed before → QueuedTimerArmed after)
+    (rto : before.rtt.rto.val ≤ after.rtt.rto.val)
+    (clock : beforeClock.val ≤ afterClock.val) : QueuedOutputTimer after afterClock :=
+  prior.imp persist (fun saturated => by omega)
+
+/-- An armed persist timer, or the clock limit, serves queued output. -/
+theorem QueuedOutputTimer.of_persist {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (h : row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val) :
+    QueuedOutputTimer row clock :=
+  Or.imp Or.inl id h
+
+theorem QueuedOutputTimer.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (prior : QueuedOutputTimer row beforeClock)
+    (clock : beforeClock.val ≤ afterClock.val) : QueuedOutputTimer row afterClock :=
+  prior.of_frame id le_rfl clock
+
 /-- Group 2 (`notBefore`): Lower bounds on armed timers (RTO floor, persist floor,
 exact `TIME-WAIT = min (anchor + 2 * mslMs) FAR`, positive eligible idle timer,
 and exact `timers.wake = min` across all 5 deadlines). -/
@@ -3026,8 +3105,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
     row.send.una.val < row.send.max.val ∨
-    row.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val
+    QueuedOutputTimer row s.clock
   fin_queued_ready : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
@@ -3039,8 +3117,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     0 < row.send_buffer.len.val →
     row.send.una = row.send.max →
     RowReadyOrDeferred row ∨
-    row.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val
+    QueuedOutputTimer row s.clock
   pending_reset_tracked : ∀ i row, SlotSome mem s i row →
     row.reset ≠ conn.Reset.None → row.owes = true
   pending_report_pullable : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →

@@ -25,6 +25,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -122,6 +123,41 @@ def arrive.Conn.restore_time_wait
         coreconvertAsMutESliceRunInst self1
     ok { self2 with changed := true }
 
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::restore_time_wait_at]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.restore_time_wait_at
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (conn.Conn B E)
+  := do
+  let self1 ←
+    arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  let b ←
+    conn.Conn.time_wait_due coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self1 now
+  if b
+  then
+    arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self1
+          with
+          reports :=
+            {
+              self1.reports
+                with
+                close := conn.CloseReport.Normal, pending := true
+            }
+      }
+  else ok self1
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::reset]:
     Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
@@ -149,10 +185,11 @@ def arrive.Conn.reset
   let b1 ← conn.ReopenState.has_saved self.reopen
   if (b && self.reopen.from_tw) && b1
   then
-    arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
+    arrive.Conn.restore_time_wait_at coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
       { self with incarnation := { self.incarnation with state := s } }
+      self.now
   else
     let b2 ←
       match s with

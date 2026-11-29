@@ -16,6 +16,7 @@ import TcpLayerTopDataTakeFast
 import TcpLayerTopChallengeWire
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopCloseArriveDeferredControl
+import TcpLayerTopRowReadsFrame
 
 /-! # Carried open-data arrival leaf over `TcpTopInvPlus` (`TcpLayerTopRowsInvPlusArriveOpenData`)
 
@@ -742,74 +743,57 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
-  have notSynRecv : (owing row ak ow ch ece cm).state ≠ .SynReceived := hne_st.2.2.2.1
-  obtain ⟨wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
-  refine
-    { ka_off_probes := kaOffProbes_of_same old.ka_off_probes rfl rfl rfl
-      tw_probes_zero := twProbesZero_of_not_tw hne_st.2.1
-      ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl hece
-      ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
-        rw [hproto]
-        unfold TcpProtoSpec.ecnMayMark at hm ⊢
-        rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
-          TcpLayerTopHandshakeSynSentDropSpec.peerSyns_snoc_np hne hnc]
-        exact hm)
-      tw_no_handoff := twNoHandoff_of_not_tw hne_st.2.1
-      challenge_sync := by
-        rw [hag, hlog]
-        rcases hchal with hsame | ⟨after_ch, howe, hceq, hrec⟩
-        · exact challengeSync_of_append old.challenge_sync rfl (Nat.le_refl _) hsame
-        · intro _
-          have oldCh := old.challenge_sync hft
-          refine ⟨?_, fun rb' k' => ?_⟩
-          · obtain ⟨res, howe', _, ch', hfr, -, -, -, -, hstart, -⟩ :=
-              TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
-                mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                row
-            rw [howe] at howe'; obtain rfl := ok_inj howe'
-            change ch.window_ms.val ≤ row.now.val
-            rw [hceq, hfr]
-            change ch'.window_ms.val ≤ row.now.val
-            rw [hstart]
-            exact TcpLayerTopCloseArriveSyncSpec.challengeWindowStart_le_now row oldCh.1
-          · have h2 := (TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after
-              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              (lcfg := tcpLocalConfigOf rb' k') (a := inc.agreed) (tr := entries inc.log) (x := x) (m := m)
-              howe hxt oldCh.1 (oldCh.2 rb' k') (fun hav => hrec hav rb' k')).2
-            change ch.count.val ≤ _
-            rw [hceq]
-            exact h2
-      syn_sent := synSent_of_not_synSent hne_st.2.2.2.2
-      probe_sync := probeSync_of_same old.probe_sync rfl rfl rfl
-        (by rw [hag, hproto, TcpLayerTopRowsInvPlusClose.effProbeAny_snoc_received])
-      crossing_taken := crossingTaken_of_not_synRecv notSynRecv
-      crossing_awaited := crossingAwaited_of_not_synRecv notSynRecv
-      unsent_wnd := wnd
-      unsent_crossing := marker
-      awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
-      reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
-      fin_ack_owed := finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hack_mono
-      awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
-      awaited_open := awaitedOpen_of_not_synRecv notSynRecv
-      awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv
-      syn_unseen := synUnseen_of_same old.syn_unseen rfl rfl rfl rfl
-      synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
-      shift_off := shiftOff_of_agreed old.shift_off rfl rfl
-      recv_fin_state := recvFinState_of_same old.recv_fin_state rfl rfl
-      closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
-      synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
-        rfl rfl hack_mono rfl
-      seat_reads := seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
-      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
-      fw1_syn_cong := fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
-        (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
-          simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
-      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl (Nat.le_refl _) }
+  -- The row changes only in what it owes (`owing`); the log gains one arrival.
+  refine RowReads.frame old [.ackOwed, .ecnState] (by parts_same) [.challenge, .eceOwed]
+    (by xparts_same) [] RObs.kept_nil syncedStates
+    (mem_syncedStates hne_st.1 hne_st.2.1 hne_st.2.2.1 hne_st.2.2.2.1 hne_st.2.2.2.2) ?_
+  reads_rest
+  case ecn_off_quiet => exact ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl hece
+  case ecn_may_mark =>
+    exact ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
+      rw [hproto]
+      unfold TcpProtoSpec.ecnMayMark at hm ⊢
+      rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
+        TcpLayerTopHandshakeSynSentDropSpec.peerSyns_snoc_np hne hnc]
+      exact hm)
+  case challenge_sync =>
+    rw [hag, hlog]
+    rcases hchal with hsame | ⟨after_ch, howe, hceq, hrec⟩
+    · exact challengeSync_of_append old.challenge_sync rfl (Nat.le_refl _) hsame
+    · intro _
+      have oldCh := old.challenge_sync hft
+      refine ⟨?_, fun rb' k' => ?_⟩
+      · obtain ⟨res, howe', _, ch', hfr, -, -, -, -, hstart, -⟩ :=
+          TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            row
+        rw [howe] at howe'; obtain rfl := ok_inj howe'
+        change ch.window_ms.val ≤ row.now.val
+        rw [hceq, hfr]
+        change ch'.window_ms.val ≤ row.now.val
+        rw [hstart]
+        exact TcpLayerTopCloseArriveSyncSpec.challengeWindowStart_le_now row oldCh.1
+      · have h2 := (TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          (lcfg := tcpLocalConfigOf rb' k') (a := inc.agreed) (tr := entries inc.log) (x := x) (m := m)
+          howe hxt oldCh.1 (oldCh.2 rb' k') (fun hav => hrec hav rb' k')).2
+        change ch.count.val ≤ _
+        rw [hceq]
+        exact h2
+  case probe_sync =>
+    exact probeSync_of_same old.probe_sync rfl rfl rfl
+      (by rw [hag, hproto, TcpLayerTopRowsInvPlusClose.effProbeAny_snoc_received])
+  case fin_ack_owed => exact finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hack_mono
+  case synack_head => exact synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
+  case synack_ack =>
+    exact synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer rfl rfl hack_mono rfl
+  case fw1_syn_cong =>
+    exact fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+      (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
+        simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
@@ -1072,7 +1056,7 @@ theorem arrive_nonProcess_step_records
       hflt_row hft_wf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl (Nat.le_refl _) rfl rfl rfl hts_sync' hece_sync'
   -- 3. `ProcRowOk` on `row'` (`s'`, `l ++ [ev]`):
   have hact0 : ActiveRowInc mem laws s cs l at_ row inc :=

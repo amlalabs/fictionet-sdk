@@ -352,6 +352,7 @@ private theorem rowRecords_open_calm_tick
           closing_no_text := closingNoText_of_openData (stEq ▸ openRow)
           syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr
           syn_recv_lost := synRecvLost_of_not_synRecv hnotSr
+          fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le stEq cgEq hunaEq
           fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong stEq cgEq
             (congrArg (·.send_mss) agEq) (congrArg (·.prev_loss_end) scEq) hunaEq hissEq
             (congrArg (·.next) sendEq) rfl rfl
@@ -666,10 +667,11 @@ private theorem rowRecords_open_rto_backoff
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
       syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+      fast_una_le := fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
       -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
       fw1_syn_cong := fun hfw hu => by
         have hu0 : row.send.una = row.send.iss := by rw [← huna, ← hiss]; exact hu
-        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (hstate.symm.trans hfw) hu0
+        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (by rw [← hstate]; exact hfw) hu0
         have hle := TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hu0
         exact ⟨⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
           TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
@@ -725,11 +727,11 @@ private theorem rowRecords_open_ecn_release
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowI with
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } }
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
   have hr2eq : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } } :=
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
     ok_inj (hrel.symm.trans hmaskRun)
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hentries : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] :=
@@ -865,6 +867,7 @@ private theorem rowRecords_open_ecn_release
         closing_no_text := closingNoText_of_openData (hst1 ▸ openRow)
         syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
         syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+        fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le hst1 hcong1 (congrArg (·.una) hsend1)
         fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong hst1 hcong1
           (congrArg (·.send_mss) hag1) (congrArg (·.prev_loss_end) hsc1) (congrArg (·.una) hsend1)
           (congrArg (·.iss) hsend1) (congrArg (·.next) hsend1) (by rw [hproto]) (by rw [hproto])
@@ -1286,6 +1289,19 @@ private theorem waiting_rowMatchesInc
       (.timerExpired now.val)
       (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb_def, rtoBackoffEntries_eq]; rfl)
     simp [Entry.ecnHoldExpiry?] at hne
+  case cubic_sync =>
+    have noOutstanding : earliestOutstanding inc.agreed inc.proto = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
+    have bounds := TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff
+      inc.agreed (entries inc.log) now.val na rep (by
+        change ((earliestOutstanding inc.agreed inc.proto).isSome && _) = false
+        rw [noOutstanding]
+        rfl)
+    intro four live active
+    rw [hproto']
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, hwb_def, bounds,
+      hwf.settings, hwf.congestion, hwf.send, hwf.cc] at active ⊢
+    exact hm.cubic_sync (hwf.state ▸ four) (hwf.state ▸ live) active
   case owed_sync =>
     simp only [Fld.holds, hwf.state, hwf.send, hwf.recv]
     intro four r0 hr0
@@ -1518,6 +1534,7 @@ private theorem rowRecords_open_deferred_backoff
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
       syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+      fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le hst1 hwf.congestion huna1
       fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong hst1 hwf.congestion
         (congrArg (·.send_mss) hwf.agreed) (by rw [hwf.send_cold]) huna1 hiss1
         (congrArg (·.next) hwf.send) (by rw [hproto]) (by rw [hproto])
@@ -1561,7 +1578,8 @@ private theorem deferred_backoff_step_plus
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.clock row1)
     (hready : DeferredReady row rowI ready s.clock)
-    (hecnReady : ready.ecn = { row.ecn with timer_hold := false })
+    (hecnReady : ∀ reduced : U64, { ready.ecn with reduced_until := reduced } =
+      { row.ecn with timer_hold := false, reduced_until := reduced })
     (hrtoRun : output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst ready s.clock = ok rowRto)
@@ -1785,7 +1803,8 @@ private theorem deferred_backoff_step_plus
         marked.recv_cold = row.recv_cold ∧ marked.send_buffer = row.send_buffer ∧
         marked.recv_buffer = row.recv_buffer ∧ marked.early = row.early ∧ marked.sacked = row.sacked ∧
         marked.karn = row.karn ∧ marked.resend = row.resend ∧
-        marked.ecn = { row.ecn with timer_hold := false } ∧
+        (∀ reduced : U64, { marked.ecn with reduced_until := reduced } =
+          { row.ecn with timer_hold := false, reduced_until := reduced }) ∧
         marked.probes_unanswered = row.probes_unanswered ∧ marked.last_heard = row.last_heard ∧
         marked.outstanding_since = row.outstanding_since ∧ marked.tw_at_far = row.tw_at_far ∧
         marked.ack_delay_ms = row.ack_delay_ms ∧ marked.challenge = row.challenge ∧
@@ -3029,21 +3048,10 @@ theorem open_data_due_tick_plus
               · obtain ⟨_, _, _, rowI, ready, rowRto, ack, ackAt, persist, wake,
                   hready, hrtoRun, hack, hpers, hwake, hrow1Eq⟩ :=
                   tick_deferred_heldExpiry_shape inv rfl ⟨hheld, hdead⟩ hrun0
-                have hecnR : ready.ecn = { row.ecn with timer_hold := false } := by
-                  obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
-                  rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩
-                  · have hthF : ready.ecn.timer_hold = false := hready.timer_hold_false
-                    rw [hrI] at hthF ⊢
-                    cases hecn : row.ecn
-                    rw [hecn] at hthF
-                    dsimp only at hthF
-                    subst hthF
-                    rfl
-                  · rw [hrI]
                 obtain ⟨hclF, htickOut, curSlot, hstEq, events, cs', hatEv, _, hotEv,
                   hPlus1, _, _, _, _, _⟩ :=
                   deferred_backoff_step_plus steppedRel steppedReads steppedRowsPlus steppedNB steppedDue
-                    steppedSlot hmut openRow huna hfh hlast hr2 hdueClock hretDue.1 hdispatch hready hecnR
+                    steppedSlot hmut openRow huna hfh hlast hr2 hdueClock hretDue.1 hdispatch hready hready.ecn_with_reduction
                     hrtoRun hack hpers hwake hrow1Eq htick0 hretDue.2
                 obtain ⟨_, _, _, _, frame, _, _, _, _, _⟩ := htickOut
                 exact finishKept (cs' := cs') hclF frame curSlot hstEq hatEv hotEv hPlus1
@@ -3134,21 +3142,10 @@ theorem open_data_due_tick_plus
           · obtain ⟨_, _, _, rowI, ready, rowRto, ack, ackAt, persist, wake,
               hready, hrtoRun, hack, hpers, hwake, hrow1Eq⟩ :=
               tick_deferred_unheld_shape inv rfl hdefDue hrun0
-            have hecnR : ready.ecn = { row.ecn with timer_hold := false } := by
-              obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
-              rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩
-              · have hthF : row.ecn.timer_hold = false := Bool.eq_false_iff.mpr hecnHold
-                rw [hrI]
-                cases hecn : row.ecn
-                rw [hecn] at hthF
-                dsimp only at hthF
-                subst hthF
-                rfl
-              · rw [hrI]
             obtain ⟨hclF, htickOut, curSlot, hstEq, events, cs', hatEv, _, hotEv,
               hPlus1, _, _, _, _, _⟩ :=
               deferred_backoff_step_plus steppedRel steppedReads steppedRowsPlus steppedNB steppedDue
-                steppedSlot hmut openRow huna hfh hlast hr2 hdueClock hretDue.1 hdispatch hready hecnR
+                steppedSlot hmut openRow huna hfh hlast hr2 hdueClock hretDue.1 hdispatch hready hready.ecn_with_reduction
                 hrtoRun hack hpers hwake hrow1Eq htick0 hretDue.2
             obtain ⟨_, _, _, _, frame, _, _, _, _, _⟩ := htickOut
             exact finishKept (cs' := cs') hclF frame curSlot hstEq hatEv hotEv hPlus1
