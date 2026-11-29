@@ -1026,7 +1026,8 @@ def CloseGoInputs : Prop :=
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l → NotBeforeInv mem laws s cs l →
+    DueInv mem laws s cs l →
     SlotSome mem s at_ c →
     (c.state = .Closing ∨ c.state = .LastAck) →
     cs (slotRecordId at_ c) = init ++ [inc] →
@@ -1077,15 +1078,20 @@ def CloseGoInputs : Prop :=
     conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-    ∃ (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool),
+    ∃ (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
+      (rr : List (Entry Msg)),
       let samp := TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv
       let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
-      -- no reaction after the receive's own (`no_further_reactions`)
-      let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ []
+      let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rr
       let rest : List (CallsEv Msg) :=
-        advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed []
+        advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rr
       let inc' := procInc inc (Entry.received x m :: es)
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      -- the reactions after the receive's own (a fast retransmit's `lossSuffix`)
+      (∀ e ∈ rr, Reaction e ∧ e.time = c.now.val) ∧
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed)
+        rr ∧
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         x m optRtt none optCong emitCwndRed ∧
       ProcRowOk mem laws config key s' l' at_ c' inc'
@@ -1114,8 +1120,8 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  obtain ⟨optRtt, optCong, emitCwndRed, hreact, hok⟩ :=
-    inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
+  obtain ⟨optRtt, optCong, emitCwndRed, rs, hrs, hstep, hreact, hok⟩ :=
+    inputs hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
       hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat ack tv hlift htv
   -- The decision's RTT sample is the run's; its timestamp witness is `open_rtt_inputs`
@@ -1158,10 +1164,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv2 hrst hsyn hack hingress hact
     hgo hrun hverd (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)
     (hrtt.1 bts (arv.ce && rxInWin c arv.segment && ecnOn c) []) hfresh hoff
-    optRtt optCong emitCwndRed hreact [] (fun _ he => nomatch he)
-    -- no reaction after the receive's own (`no_further_reactions`)
-    (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
-      inc.start.isReopened _)
+    optRtt optCong emitCwndRed hreact rs hrs hstep
   exact ⟨_, _, _, _, _, _, hout hok⟩
 
 #print axioms closeGoStep_of_inputs
