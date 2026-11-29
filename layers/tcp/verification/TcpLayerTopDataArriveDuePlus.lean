@@ -669,7 +669,7 @@ private theorem rowRecords_open_rto_backoff
       -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
       fw1_syn_cong := fun hfw hu => by
         have hu0 : row.send.una = row.send.iss := by rw [← huna, ← hiss]; exact hu
-        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (hstate.symm.trans hfw) hu0
+        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (by rw [← hstate]; exact hfw) hu0
         have hle := TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hu0
         exact ⟨⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
           TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,

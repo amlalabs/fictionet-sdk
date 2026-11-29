@@ -6308,7 +6308,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           have e1 : row.send.una = r.send.una := kept .sendUna (by decide)
           have e2 : row.send.iss = r.send.iss := kept .sendIss (by decide)
           have hu0 : r.send.una = r.send.iss := by rw [← e1, ← e2]; exact hu
-          obtain ⟨h0, -⟩ := hold (state.symm.trans hfw) hu0
+          obtain ⟨h0, -⟩ := hold (by rw [← state]; exact hfw) hu0
           have hle := TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss congestion hu0
           exact ⟨⟨by rw [congestion.1, kept .agreed (by decide)]; exact h0.mss_eq,
             TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion,
@@ -7375,8 +7375,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           exact h0.2 (Or.inl hl')
         fw1_syn_cong := fun hfw => by
           rw [hSeatNowEq] at hfw
-          change row.state = .FinWait1 at hfw
-          rcases hState with h | h <;> rw [h] at hfw <;> cases hfw }
+          change row.state = .FinWait1 ∨ row.state = .Closing at hfw
+          rcases hState with h | h <;> rw [h] at hfw <;> rcases hfw with hfw | hfw <;> cases hfw }
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
     have ho : TcpLayerTopRowPath.rowOptions seatedNow = TcpLayerTopRowPath.rowOptions row := by
@@ -7713,7 +7713,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         exact Nat.le_trans hc (h0.2 hl))
       (fun hold st hu => by
         -- RFC 5681 section 4.1: the restart window is at most the window before it
-        have st0 : row.state = .FinWait1 := by rw [hrest_eq] at st; exact st
+        have st0 : row.state = .FinWait1 ∨ row.state = .Closing := by rw [hrest_eq] at st; exact st
         have hss : restarted.send = row.send := by rw [hrest_eq]
         have hu0 : row.send.una = row.send.iss := by rw [← hss]; exact hu
         obtain ⟨h0, hl0⟩ := hold st0 hu0
