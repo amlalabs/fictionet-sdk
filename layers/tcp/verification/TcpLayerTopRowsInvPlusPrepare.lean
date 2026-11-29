@@ -4723,9 +4723,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun hold => TcpLayerTopRowReads.synAckAck_of_same hold hmarked_state rfl hproto'
           (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send) m_ack_owed
           (congrArg (·.una) hmarked_send))
-        (fun hold => TcpLayerTopRowReads.seatReads_of_armed hold hmarked_state
+        (fun _ => TcpLayerTopRowReads.seatReads_of_armed hmarked_state
           (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send)
-          (congrArg (·.reduced_until) m_ecn) m_isn hseated)
+          m_isn hseated)
         (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hmarked_state m_cong m_ag
           (congrArg (·.prev_loss_end) m_sc) (congrArg (·.early_fin) m_rc))
         (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max
@@ -4795,9 +4795,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         recv_fin_state := hRd_pre.recv_fin_state
         closing_no_text := hRd_pre.closing_no_text
         synack_ack := hRd_pre.synack_ack
-        seat_reads := TcpLayerTopRowReads.seatReads_of_armed hRec0.2.1.seat_reads hmarked_state
+        seat_reads := TcpLayerTopRowReads.seatReads_of_armed hmarked_state
           (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send)
-          (congrArg (·.reduced_until) m_ecn) m_isn hseated
+          m_isn hseated
         syn_recv_fresh := by
           intro hsr
           have h0 := hRd_pre.syn_recv_fresh hsr
@@ -7305,9 +7305,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           change row.state = .Closing at hcl
           rcases hState with h | h <;> rw [h] at hcl <;> cases hcl
         synack_ack := TcpLayerTopRowReads.synAckAck_of_max (by rw [hSeatNowEq])
-        seat_reads := TcpLayerTopRowReads.seatReads_of_mono hrd0.seat_reads
-          (by rw [hSeatNowEq]) (fun _ => hMaxIss) (by rw [hSeatNowEq])
-          (fun _ _ => by rw [hSeatNowEq]; exact hNoHandoff)
+        seat_reads := fun _ _ due => by rw [hSeatNowEq] at due; cases due
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
           (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
           hsc_pl (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
@@ -7387,18 +7385,18 @@ theorem offerRowPlusInputs_of_residual
           rcases (rowsP.reads slot last).rto_armed four hold unaLtMax with f | sat
           · exact Or.inr (Or.inl f)
           · exact Or.inr (Or.inr (Nat.le_trans sat (Nat.add_le_add_right hnow _)))
-      seatClean := fun _ hSt hMax => by
+      seatClean := fun hDue hSt hMax => by
         have four : HasFourTuple row.state := by rcases hSt with st | st <;> rw [st] <;> trivial
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, _, inc, last, _⟩ := bounds four
-        exact ⟨((rowsP.reads slot last).seat_reads hSt hMax).1, fun _ => hBuf⟩
+        exact ⟨((rowsP.reads slot last).seat_reads hSt hMax hDue).1, fun _ => hBuf⟩
       seatNoHandoff := fun hDue hSt hMax => by
         have four : HasFourTuple row.state := by rcases hSt with st | st <;> rw [st] <;> trivial
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, _, inc, last, _⟩ := bounds four
-        exact ((rowsP.reads slot last).seat_reads hSt hMax).2 hDue }
+        exact ((rowsP.reads slot last).seat_reads hSt hMax hDue).2 }
 
 /-- **100% Unconditional** `RowRecords` preservation across `output.Conn.restart_after_idle`
 (including when quiet `.congestion` entries are appended to `inc.log`): `restart_after_idle`
