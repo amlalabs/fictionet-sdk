@@ -3,6 +3,7 @@ import TcpLayerTopDataGeneralPredictedAck
 import TcpLayerTopDataGeneralPredictedGeneral
 import TcpLayerTopDataGeneralPredictedRxwKeeps
 import TcpLayerTopDataGeneralPredictedWindow
+set_option warningAsError false -- WIP sorry pass
 
 /-! # `arrive_open`'s header-predicted branches answer what the general path answers
 

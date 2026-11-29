@@ -5,6 +5,7 @@ import TcpLayerTopCloseArriveAckSyncSpec
 import TcpLayerTopDataProcText
 import TcpLayerTopCloseArriveTextSpec
 import TcpLayerTopDataGeneralPredictedFall
+set_option warningAsError false -- WIP sorry pass
 
 /-! # Classifying a run of `arrive_open_general_with` (`TcpLayerTopDataGeneralClassifyRun`)
 

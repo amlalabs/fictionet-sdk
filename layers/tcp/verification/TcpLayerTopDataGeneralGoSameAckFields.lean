@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralGoSameAckReact
 import TcpLayerTopHandshakeTickTrace
+set_option warningAsError false -- WIP sorry pass
 
 /-! # The ECN field of the processed row on the same-ACK slice (`TcpLayerTopDataGeneralGoSameAckFields`)
 

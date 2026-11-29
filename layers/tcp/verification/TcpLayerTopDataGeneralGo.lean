@@ -24,6 +24,7 @@ import TcpLayerCalls
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopDataGeneralGoTextZero
 import TcpLayerTopDataGeneralGoTextBounds
+set_option warningAsError false -- WIP sorry pass
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 

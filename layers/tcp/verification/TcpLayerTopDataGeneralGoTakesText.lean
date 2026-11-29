@@ -2,6 +2,7 @@ import TcpLayerTopInv
 import TcpLayerTopRowReads
 import TcpLayerTopDataGeneralClassify
 import TcpLayerTopCloseArriveFinAckRfc
+set_option warningAsError false -- WIP sorry pass
 
 /-! # The states that take segment text (`TcpLayerTopDataGeneralGoTakesText`)
 

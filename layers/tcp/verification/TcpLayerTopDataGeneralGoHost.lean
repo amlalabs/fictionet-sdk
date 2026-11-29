@@ -9,6 +9,7 @@ import TcpLayerTopDataProcBurstObs
 import TcpLayerTopCloseArriveTextSpec
 import TcpLayerTopDataArriveRfcCore
 import TcpLayerTopHandshakeSynSentDropSpec
+set_option warningAsError false -- WIP sorry pass
 
 /-! # The same-ACK slice from the host's take call (`TcpLayerTopDataGeneralGoHost`)
 

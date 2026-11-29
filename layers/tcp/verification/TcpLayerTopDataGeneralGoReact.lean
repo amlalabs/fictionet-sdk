@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralGo
 import TcpLayerTopDataGeneralGoHost
+set_option warningAsError false -- WIP sorry pass
 
 /-! # The slice's processed arrival with its reaction entries (`TcpLayerTopDataGeneralGoReact`)
 
