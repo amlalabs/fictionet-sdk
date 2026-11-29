@@ -5,7 +5,9 @@ public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.congestion_covers
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,7 +52,9 @@ def congestion.duplicate_ack
   if b
   then
     let i1 ← lift (core.num.U64.saturating_add c.cwnd c.mss)
-    ok ({ c with cwnd := i1, duplicate_acks := i }, conn.Resend.No)
+    let i2 ← congestion.LARGEST_WINDOW
+    let i3 ← seq.min64 i1 i2
+    ok ({ c with cwnd := i3, duplicate_acks := i }, conn.Resend.No)
   else
     if i = 3#u64
     then

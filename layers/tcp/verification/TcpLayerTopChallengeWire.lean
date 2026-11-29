@@ -199,6 +199,7 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
     (fun o => TcpLayerTopRowReads.fw1SynCong_of_same o rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
     rfl (fun o => o)
     (fun o => TcpLayerTopRowReads.fastUnaLe_of_same o rfl rfl rfl)
+    (fun o => TcpLayerTopRowReads.cwndLeLargest_of_same o rfl rfl)
 
 /-- Extract `RowReads row inc` from `RecordsInv` for an occupied slot and its
 last incarnation. -/

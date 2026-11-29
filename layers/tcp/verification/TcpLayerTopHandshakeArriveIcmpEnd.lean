@@ -4748,7 +4748,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
     (hpath' : TcpLayerTopRowPath.RowPathCong after inc')
     (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
-    (hcmle : cmss.val ≤ row.congestion.mss.val) :
+    (hcmle : cmss.val ≤ row.congestion.mss.val)
+    (hcwle : cwnd.val ≤ row.congestion.cwnd.val) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
   set ev : Event := .pathMtuReduced t n
@@ -5091,6 +5092,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (by rw [ha_shape])
       (fun hold => by subst ha_shape; exact hold)
       (fun o => by rw [ha_shape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl)
+      (fun o => by rw [ha_shape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcwle rfl)
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
@@ -6485,6 +6487,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (row.state = .SynReceived ∨ row.send.una = row.send.iss →
                                   PathMtuWindow row congestionMss congestionWindow) ∧
                                 congestionMss.val ≤ row.congestion.mss.val ∧
+                                congestionWindow.val ≤ row.congestion.cwnd.val ∧
                                 row1 = { row with
                                   owes := owes,
                                   incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -6495,9 +6498,20 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               _, _, _, _, cmssLe, _, mssEq, _, window, shape⟩ := written
                             split at capped
                             · rename_i adjusted
-                              obtain ⟨congestionWindow, _, changed⟩ := capped
+                              obtain ⟨congestionWindow, scaledEq, changed⟩ := capped
+                              have scaledLe : congestionWindow.val ≤ row.congestion.cwnd.val := by
+                                rw [scaledEq]
+                                have hm : reduced.congestion.mss.val ≤ row.congestion.mss.val := by
+                                  rw [shape]; exact cmssLe
+                                have hw := window.cwnd_le
+                                refine Nat.le_trans ?_ hw
+                                rcases Nat.eq_zero_or_pos row.congestion.mss.val with h0 | hpos
+                                · rw [h0, Nat.div_zero]; exact Nat.zero_le _
+                                · exact Nat.div_le_of_le_mul (by
+                                    rw [Nat.mul_comm row.congestion.mss.val]
+                                    exact Nat.mul_le_mul_left _ hm)
                               refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq,
-                                fun hsr => ?_, cmssLe, ?_⟩
+                                fun hsr => ?_, cmssLe, scaledLe, ?_⟩
                               · -- the rescale needs our SYN acknowledged (SND.UNA = ISS + 1); a
                                 -- SYN-RECEIVED row has SND.UNA = ISS
                                 exfalso
@@ -6524,10 +6538,10 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 omega
                               · rw [changed, shape]
                             · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq,
-                                fun _ => window, cmssLe, ?_⟩
+                                fun _ => window, cmssLe, window.cwnd_le, ?_⟩
                               rw [capped, shape]
                           obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, cutWindow,
-                            cutMssLe, rowShape⟩ := finalRowShape
+                            cutMssLe, cutCwndLe, rowShape⟩ := finalRowShape
                           have unchangedParts (part : TcpLayerTopFrame.Part)
                               (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
                               part.Same row row1 := by
@@ -7428,7 +7442,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (by rw [incAfterReductionEntries, notedLog]; simp [reductionLog])
                                 (pathRowAfterReduction reported written (incAfterReduction reported) []
                                   (by rw [incAfterReductionEntries, List.append_nil]) (by simp))
-                                cutWindow cutMssLe
+                                cutWindow cutMssLe cutCwndLe
                             cases vars with
                             | none =>
                               have same : incAfterReductionTail reported none = incAfterReduction reported := by

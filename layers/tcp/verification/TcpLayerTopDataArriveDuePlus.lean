@@ -354,6 +354,7 @@ private theorem rowRecords_open_calm_tick
           syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr
           syn_recv_lost := synRecvLost_of_not_synRecv hnotSr
           fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le stEq cgEq hunaEq
+          cwnd_le_largest := cwndLeLargest_of_same old.2.1.cwnd_le_largest stEq cgEq
           fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong stEq cgEq
             (congrArg (·.send_mss) agEq) (congrArg (·.prev_loss_end) scEq) hunaEq hissEq
             (congrArg (·.next) sendEq) rfl rfl
@@ -468,7 +469,7 @@ private theorem rowRecords_open_rto_backoff
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
   have hft : HasFourTuple row.state := open_four openRow
   obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    _, _, _, _, _, congWf, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
     hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, _, _,
     hecn, hcong, hloss, fields, _, _, keptParts⟩ :=
@@ -670,6 +671,8 @@ private theorem rowRecords_open_rto_backoff
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
       syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
       fast_una_le := fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+      cwnd_le_largest := fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 congWf.1 flightLe
       -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
       fw1_syn_cong := fun hfw hu => by
         have hu0 : row.send.una = row.send.iss := by rw [← huna, ← hiss]; exact hu
@@ -871,6 +874,7 @@ private theorem rowRecords_open_ecn_release
         syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
         syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
         fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le hst1 hcong1 (congrArg (·.una) hsend1)
+        cwnd_le_largest := cwndLeLargest_of_same old.2.1.cwnd_le_largest hst1 hcong1
         fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong hst1 hcong1
           (congrArg (·.send_mss) hag1) (congrArg (·.prev_loss_end) hsc1) (congrArg (·.una) hsend1)
           (congrArg (·.iss) hsend1) (congrArg (·.next) hsend1) (by rw [hproto]) (by rw [hproto])
@@ -1541,6 +1545,7 @@ private theorem rowRecords_open_deferred_backoff
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
       syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
       fast_una_le := fastUnaLe_of_same old.2.1.fast_una_le hst1 hwf.congestion huna1
+      cwnd_le_largest := cwndLeLargest_of_same old.2.1.cwnd_le_largest hst1 hwf.congestion
       fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong hst1 hwf.congestion
         (congrArg (·.send_mss) hwf.agreed) (by rw [hwf.send_cold]) huna1 hiss1
         (congrArg (·.next) hwf.send) (by rw [hproto]) (by rw [hproto])

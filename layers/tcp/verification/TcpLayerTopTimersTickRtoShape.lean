@@ -100,6 +100,30 @@ theorem CongestionBackoff.not_fast {B E : Type} {row : conn.Conn B E}
   · exact nomatch hr
   · exact nomatch hr
 
+/-- A timeout keeps cwnd and ssthresh within the largest window, 65535 * 2^14
+octets: cwnd becomes one SMSS (or stays when probing a zero window) and
+ssthresh stays or becomes the loss threshold of a flight of at most
+1073741826 octets (RFC 5681 section 3.1 equation (4), RFC 9438 section 4.6). -/
+theorem CongestionBackoff.le_largest {B E : Type} {row : conn.Conn B E}
+    {after : congestion.Congestion} (h : CongestionBackoff row after)
+    (hcw : row.congestion.cwnd.val ≤ 1073725440) (hss : row.congestion.ssthresh.val ≤ 1073725440)
+    (hmss : row.congestion.mss.val ≤ 65535)
+    (hfl : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    after.cwnd.val ≤ 1073725440 ∧ after.ssthresh.val ≤ 1073725440 := by
+  dsimp only [CongestionBackoff] at h
+  obtain ⟨hm, -, -, -, -, hz, hnz⟩ := h
+  cases hzwp : (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64))
+  · obtain ⟨hc, hs⟩ := hnz hzwp
+    refine ⟨by rw [hc]; omega, ?_⟩
+    rw [hs]
+    split
+    · exact hss
+    · cases row.settings.algorithm <;>
+        simp only [lossThresholdFor, lossThreshold, ↓reduceIte, Bool.false_eq_true] <;> omega
+  · obtain ⟨hc, hs⟩ := hz hzwp
+    rw [hc, hs]
+    exact ⟨hcw, hss⟩
+
 /-- A timeout with our SYN unacknowledged (SND.UNA = ISS, so no zero-window
 probe) leaves a window of one SMSS (RFC 5681 section 3.1, RFC 6298 section
 5.7). -/

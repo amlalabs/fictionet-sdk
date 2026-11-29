@@ -717,6 +717,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
       rfl (fun o => o)
       (fun h => fastUnaLe_of_same h rfl rfl rfl)
+      (fun h => TcpLayerTopRowReads.cwndLeLargest_of_same h rfl rfl)
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
