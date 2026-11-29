@@ -1528,7 +1528,7 @@ theorem endNext_step_plus
         AckDeferredBelow
           (l ++ [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x m])
           (slotRecordId at_ row) r)
-    (hnew : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' d)
+    (hnew : LastRecords (runsLaw laws) row (init ++ [inc]) → RowRecords (runsLaw laws) row' d)
     (saved : SavedEst row' (init ++ [TcpLayerTopHandshakeSynRecvEndNextDefs.endInc inc x m, d])) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
