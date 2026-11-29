@@ -649,3 +649,56 @@ fn hard_error_after_close_in_passive_syn_received_closes() {
     assert!(b.rows[0].reports.icmp.active);
     assert_eq!(b.rows[0].reports.icmp.code, 3);
 }
+
+/// DST round 4 (seeds 2108301, 2100354, 1003087): a fast retransmission
+/// of SND.UNA's segment leaves the retransmission timer where it was, so
+/// the timer resends the same segment a fraction of a millisecond later.
+/// Linux rearms the timer when it retransmits the head
+/// (tcp_xmit_retransmit_queue: `if (skb == rtx_head ...)
+/// tcp_reset_xmit_timer(sk, ICSK_TIME_RETRANS, ...)`).
+/// (In this file for its two-host helpers.)
+#[test]
+fn a_fast_retransmission_of_the_first_segment_rearms_the_retransmission_timer() {
+    let (mut a, mut b) = pair(false, 65536);
+    a.rows[0].send(&[5; 12 * 1460]).unwrap();
+    let mut out = vec![0u8; 70_000];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let first = seq_of(&out[..n]);
+    let mut resent_at = None;
+    let mut queue: Vec<Vec<u8>> = Vec::new();
+    while let Some((n, _)) = a.pull(&mut out, 2) {
+        queue.push(out[..n].to_vec());
+    }
+    let mut now = 2;
+    for _ in 0..200 {
+        now += 1;
+        let mut acks = Vec::new();
+        for s in queue.drain(..) {
+            let _ = b.take(&net(false, true), &s, Syns::Taken, now);
+            while let Some((n, _)) = b.pull(&mut out, now) {
+                acks.push(out[..n].to_vec());
+            }
+        }
+        now += 1;
+        for k in acks {
+            let _ = a.take(&net(false, false), &k, Syns::Taken, now);
+            while let Some((n, _)) = a.pull(&mut out, now) {
+                if seq_of(&out[..n]) == first && resent_at.is_none() {
+                    resent_at = Some(now);
+                } else {
+                    queue.push(out[..n].to_vec());
+                }
+            }
+        }
+        if resent_at.is_some() || queue.is_empty() {
+            break;
+        }
+    }
+    let t = resent_at.expect("the first segment is resent on duplicate ACKs");
+    let rto = a.rows[0].rto_ms();
+    assert!(
+        a.rows[0].incarnation.timers.retransmit >= t + rto,
+        "retransmission timer at {} after the resend at {t} (RTO {rto})",
+        a.rows[0].incarnation.timers.retransmit
+    );
+}
