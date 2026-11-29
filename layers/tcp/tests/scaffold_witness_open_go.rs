@@ -1,0 +1,612 @@
+//! Witnesses for the sorried lemmas of `rebuild/scaffold-open-go-row-records`
+//! (`TcpLayerTopOpenGoRowRecords`: `OpenGoRowRecords`, the records of an open
+//! row after a processed arrival: the ACK stage `arrive_ack_with` to `c2`,
+//! then the receive tail to `c'`).
+//!
+//! Row A is the row under test, in each open state (ESTABLISHED, FIN-WAIT-1,
+//! FIN-WAIT-2, CLOSE-WAIT, CLOSING, LAST-ACK) with eight full segments (and
+//! its FIN where sent) outstanding, warm, and optionally after a
+//! retransmission timeout (RTO recovery). It takes one arrival of each kind:
+//! advancing (partial, all text, all), first and third duplicate, window
+//! update, old ACK, advancing ACK with a SACK loss entry (arm AE), duplicate
+//! with a SACK loss entry, ECN-Echo, text, FIN. The ACK stage's row `c2` is
+//! not visible natively; a twin run takes the arrival's header alone (same
+//! ACK, no text, no FIN), whose row is the ACK stage's for the text and FIN
+//! arrivals (the tail of a bare ACK keeps every field the lemmas read).
+//! 16 option sets (Timestamps, ECN, SACK, Reno/CUBIC on A).
+//!
+//! sorry -> check (all in `every_open_state_every_arrival`, one labelled
+//! assertion group each; the AE arm also in `ae_arm_after_rto_clears_the_old_point`):
+//! adv_enter_syncs, go_agreed, go_four, go_matched, go_cong_records,
+//! ack_snd_before, ack_snd_after, ack_cases, tail_keep, tail_four,
+//! tail_synSent, tail_live, tail_no_handoff, tail_timer, tail_sacked,
+//! ack_handoff, ack_synResent, ack_karnBefore, ack_rtoEst, ack_lastSend,
+//! ack_karnAfter, ack_origin, ack_sinceFar, ack_flightCover, ack_resent,
+//! ack_sack, go_rowReads, go_path_keep, burst_no_path.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+mod witness_common;
+
+use fictionet_layer_tcp::{FAR, Fin, FirstHandoff, Recovery, Stamps, State, Syns, wire};
+use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
+use witness_common::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum St {
+    Established,
+    FinWait1,
+    FinWait2,
+    CloseWait,
+    Closing,
+    LastAck,
+}
+
+const STATES: [St; 6] = [
+    St::Established,
+    St::FinWait1,
+    St::FinWait2,
+    St::CloseWait,
+    St::Closing,
+    St::LastAck,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    AdvPartial,
+    AdvAllText,
+    AdvAll,
+    Dup1,
+    Dup3,
+    WinUpdate,
+    Old,
+    AdvSackEntry,
+    DupSackEntry,
+    Ece,
+    Text,
+    Fin,
+}
+
+const KINDS: [Kind; 12] = [
+    Kind::AdvPartial,
+    Kind::AdvAllText,
+    Kind::AdvAll,
+    Kind::Dup1,
+    Kind::Dup3,
+    Kind::WinUpdate,
+    Kind::Old,
+    Kind::AdvSackEntry,
+    Kind::DupSackEntry,
+    Kind::Ece,
+    Kind::Text,
+    Kind::Fin,
+];
+
+fn row_opts() -> Vec<Opts> {
+    Opts::all()
+        .into_iter()
+        .map(|o| Opts {
+            cubic_a: o.cubic_b,
+            cubic_b: false,
+            ..o
+        })
+        .collect()
+}
+
+fn warm(o: Opts) -> (Host, Host, u64) {
+    let (mut a, mut b) = pair(o, 3000);
+    let data = vec![1u8; 40000];
+    let mut at = 0;
+    let mut t = 2;
+    while at < data.len() {
+        at += a.rows[0].send(&data[at..]).unwrap();
+        settle(&mut a, &mut b, t);
+        let n = b.rows[0].receive_queue();
+        b.rows[0].consume(n);
+        settle(&mut a, &mut b, t);
+        t += 1;
+    }
+    (a, b, t)
+}
+
+/// A in `st`, eight segments (and its FIN where sent) unseen by B, after a
+/// retransmission timeout when `rto`. FIN-WAIT-2 has nothing outstanding.
+fn at_state(o: Opts, st: St, rto: bool) -> (Host, Host, u64) {
+    let (mut a, mut b, mut t) = warm(o);
+    let mss = a.rows[0].incarnation.congestion.mss as usize;
+    let data = vec![5u8; 8 * mss];
+    match st {
+        St::Established => {
+            a.rows[0].send(&data).unwrap();
+            let _ = drain(&mut a, t);
+        }
+        St::FinWait1 => {
+            a.rows[0].send(&data).unwrap();
+            a.rows[0].close().unwrap();
+            let _ = drain(&mut a, t);
+        }
+        St::FinWait2 => {
+            a.rows[0].close().unwrap();
+            settle(&mut a, &mut b, t);
+        }
+        St::CloseWait | St::LastAck => {
+            b.rows[0].close().unwrap();
+            settle(&mut a, &mut b, t);
+            a.rows[0].send(&data).unwrap();
+            if st == St::LastAck {
+                a.rows[0].close().unwrap();
+            }
+            let _ = drain(&mut a, t);
+        }
+        St::Closing => {
+            a.rows[0].send(&data).unwrap();
+            a.rows[0].close().unwrap();
+            let _ = drain(&mut a, t);
+            b.rows[0].close().unwrap();
+            for s in drain(&mut b, t) {
+                let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
+            }
+        }
+    }
+    let want = match st {
+        St::Established => State::Established,
+        St::FinWait1 => State::FinWait1,
+        St::FinWait2 => State::FinWait2,
+        St::CloseWait => State::CloseWait,
+        St::Closing => State::Closing,
+        St::LastAck => State::LastAck,
+    };
+    assert_eq!(a.rows[0].incarnation.state, want);
+    if rto && st != St::FinWait2 {
+        t = a.rows[0].incarnation.timers.retransmit;
+        let _ = drain(&mut a, t);
+        assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Timeout);
+    }
+    (a, b, t)
+}
+
+/// B's segment to A at A's RCV.NXT.
+fn to_a(a: &Host, ack: u64, flags: u8, sack: &[(u64, u64)], window: u16, text: &[u8]) -> Vec<u8> {
+    let r = &a.rows[0].incarnation;
+    let mut options = Summary::absent();
+    if matches!(r.agreed.stamps, Stamps::On) {
+        options.timestamps = Some(Timestamps {
+            value: r.ts_recent,
+            echo: a.rows[0].tx_tsval(),
+        });
+    }
+    options.sack_permitted = Permitted::No;
+    for (i, &(l, rr)) in sack.iter().enumerate() {
+        options.sack[i] = SackBlock {
+            left: wire(l),
+            right: wire(rr),
+        };
+    }
+    options.sack_len = sack.len() as u8;
+    let out = Outgoing {
+        source_port: r.ends.remote_port,
+        destination_port: r.ends.local_port,
+        sequence: wire(r.recv.next),
+        acknowledgment: wire(ack),
+        flags,
+        window,
+        urgent: 0,
+        options,
+    };
+    let header = segment::encode(&B_TO_A, &out, text).expect("fits");
+    let mut s = header.bytes[..header.len as usize].to_vec();
+    s.extend_from_slice(text);
+    s
+}
+
+fn data_end(a: &Host) -> u64 {
+    let s = &a.rows[0].incarnation.send;
+    if matches!(s.fin, Fin::Sent(_)) {
+        s.max - 1
+    } else {
+        s.max
+    }
+}
+
+/// The arrival of `kind` for A now, or `None` when it does not apply. The
+/// second value is the twin's arrival (the header alone).
+fn arrival(o: &Opts, st: St, kind: Kind, a: &mut Host, t: u64) -> Option<(Vec<u8>, Vec<u8>)> {
+    let r = a.rows[0].incarnation;
+    let mss = r.congestion.mss;
+    let w = r.last_rx_ack_window;
+    let una = r.send.una;
+    let flight = r.send.max - una;
+    let end = data_end(a);
+    let pure = |a: &Host, ack: u64, flags: u8, sack: &[(u64, u64)], w: u16| {
+        let s = to_a(a, ack, flags, sack, w, &[]);
+        Some((s.clone(), s))
+    };
+    match kind {
+        Kind::AdvPartial if flight > mss => pure(a, una + mss, F_ACK, &[], w),
+        Kind::AdvAllText if end > una => pure(a, end, F_ACK, &[], w),
+        Kind::AdvAll if flight > 0 && st != St::LastAck => pure(a, r.send.max, F_ACK, &[], w),
+        Kind::Dup1 => pure(a, una, F_ACK, &[], w),
+        Kind::Dup3 if flight > 0 => {
+            for _ in 0..2 {
+                let s = to_a(a, una, F_ACK, &[], w, &[]);
+                let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
+            }
+            pure(a, una, F_ACK, &[], w)
+        }
+        Kind::WinUpdate => pure(a, una, F_ACK, &[], w - 1),
+        Kind::Old => pure(a, una - 100, F_ACK, &[], w),
+        Kind::AdvSackEntry if o.sack && end > una + 5 * mss => {
+            pure(a, una + mss, F_ACK, &[(una + 2 * mss, end)], w)
+        }
+        Kind::DupSackEntry if o.sack && end > una + 5 * mss => {
+            pure(a, una, F_ACK, &[(una + mss, end)], w)
+        }
+        Kind::Ece if o.ecn && flight > mss => pure(a, una + mss, F_ACK | F_ECE, &[], w),
+        Kind::Text if matches!(st, St::Established | St::FinWait1 | St::FinWait2) => {
+            let ack = if flight > mss { una + mss } else { una };
+            let s = to_a(a, ack, F_ACK, &[], w, &[4u8; 100]);
+            Some((s, to_a(a, ack, F_ACK, &[], w, &[])))
+        }
+        Kind::Fin if matches!(st, St::Established | St::FinWait1 | St::FinWait2) => {
+            // An advancing ACK where there is a flight: a header with the same
+            // ACK and no FIN is a duplicate, which the FIN segment is not.
+            let ack = if st == St::FinWait1 {
+                r.send.max
+            } else if flight > mss {
+                una + mss
+            } else {
+                una
+            };
+            let s = to_a(a, ack, F_ACK | F_FIN, &[], w, &[]);
+            Some((s, to_a(a, ack, F_ACK, &[], w, &[])))
+        }
+        _ => None,
+    }
+}
+
+fn four(s: State) -> bool {
+    !matches!(s, State::Closed | State::Listen)
+}
+
+fn live(s: State) -> bool {
+    !matches!(s, State::Closed | State::Listen | State::TimeWait)
+}
+
+/// The SACK scoreboard of A's row.
+fn sacked(a: &Host) -> Vec<(u64, u64)> {
+    let s = &a.rows[0].sacked;
+    s.rows[..s.len].iter().map(|r| (r.start, r.end)).collect()
+}
+
+struct Seen {
+    cases: usize,
+    arms: [usize; 4],
+}
+
+fn one(o: Opts, st: St, rto: bool, kind: Kind, seen: &mut Seen) {
+    let (mut a, _b, t) = at_state(o, st, rto);
+    let (mut ta, _tb, _) = at_state(o, st, rto);
+    let now = t + 1;
+    let Some((seg, _)) = arrival(&o, st, kind, &mut a, now) else {
+        return;
+    };
+    let (_, twin_seg) = arrival(&o, st, kind, &mut ta, now).unwrap();
+    let before = snap(&a);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
+    let _ = ta.take(&B_TO_A, &twin_seg, Syns::Taken, now);
+    let after = snap(&a);
+    let twin = snap(&ta);
+    if after.inc.state == State::Closed {
+        // LAST-ACK's FIN ACK or a reset: not a go step.
+        return;
+    }
+    seen.cases += 1;
+    let l = format!("{o:?} {st:?} rto {rto} {kind:?}");
+    let (r0, r, c2) = (&before.inc, &after.inc, &twin.inc);
+
+    // go_agreed
+    let (g0, g) = (r0.agreed, r.agreed);
+    assert_eq!(
+        (g.send_mss, g.receive_mss, g.send_shift, g.receive_shift),
+        (g0.send_mss, g0.receive_mss, g0.send_shift, g0.receive_shift),
+        "{l}: go_agreed"
+    );
+    assert!(
+        g.stamps == g0.stamps && g.scaling == g0.scaling && g.sack == g0.sack && g.ecn == g0.ecn,
+        "{l}: go_agreed"
+    );
+    // go_four, ack_synResent, tail_synSent
+    assert!(four(r.state), "{l}: go_four");
+    assert_ne!(r.state, State::SynSent, "{l}: tail_synSent");
+    assert_ne!(c2.state, State::SynSent, "{l}: ack_synResent");
+    // go_matched: the row's own orders
+    assert!(
+        r.send.una <= r.send.next && r.send.next <= r.send.max,
+        "{l}: go_matched"
+    );
+    assert!(r.recv.next <= r.recv.edge + 1, "{l}: go_matched");
+    // go_cong_records
+    let cg = r.congestion;
+    assert!(
+        cg.cwnd >= cg.mss && cg.ssthresh >= 2 * cg.mss,
+        "{l}: go_cong_records"
+    );
+    // ack_snd_before
+    assert!(
+        r0.send.una <= r0.send.max
+            && r0.send.max - r0.send.una <= 1_073_741_826
+            && r0.send.iss < r0.send.max,
+        "{l}: ack_snd_before"
+    );
+    // ack_snd_after (the ACK stage = the twin)
+    assert!(
+        c2.send.iss == r0.send.iss && c2.send.max == r0.send.max,
+        "{l}: ack_snd_after"
+    );
+    // ack_cases: exactly one arm, with its native facts
+    let adv = c2.send.una > r0.send.una;
+    let entered = c2.congestion.recover != r0.congestion.recover
+        || (c2.congestion.recovery == Recovery::Fast && r0.congestion.recovery != Recovery::Fast);
+    let arm = match (adv, entered) {
+        (true, false) => 0,
+        (false, false) => 1,
+        (true, true) => 2,
+        (false, true) => 3,
+    };
+    seen.arms[arm] += 1;
+    match arm {
+        0 => {
+            assert!(c2.send.una <= r0.send.max, "{l}: ack_cases (A)");
+            assert_eq!(
+                c2.congestion.recover, r0.congestion.recover,
+                "{l}: ack_cases (A)"
+            );
+            if c2.send.una < c2.send.max {
+                assert_eq!(
+                    c2.retrans.una_since, now,
+                    "{l}: ack_cases (A) stall restarts"
+                );
+                assert_eq!(c2.retrans.retransmissions, 0, "{l}: ack_cases (A)");
+            }
+        }
+        1 => {
+            assert_eq!(c2.send.una, r0.send.una, "{l}: ack_cases (D)");
+            assert_eq!(
+                c2.congestion.recover, r0.congestion.recover,
+                "{l}: ack_cases (D)"
+            );
+            assert_eq!(
+                c2.retrans.una_since, r0.retrans.una_since,
+                "{l}: ack_cases (D) no zw"
+            );
+            assert_eq!(
+                c2.retrans.retransmissions, r0.retrans.retransmissions,
+                "{l}: ack_cases (D)"
+            );
+            assert!(
+                c2.send_cold.limited_sent >= r0.send_cold.limited_sent
+                    || c2.congestion.duplicate_acks >= 3,
+                "{l}: ack_cases (D) limited"
+            );
+        }
+        2 => {
+            // adv_enter_syncs premises and conclusion (native parts)
+            assert!(c2.send.una <= r0.send.max, "{l}: ack_cases (AE)");
+            assert_eq!(
+                c2.congestion.recover + 1,
+                r0.send.max,
+                "{l}: ack_cases (AE) recover"
+            );
+            assert!(
+                r0.congestion.recover < c2.send.una,
+                "{l}: ack_cases (AE) guard"
+            );
+            if c2.send.una < c2.send.max {
+                assert_eq!(c2.retrans.una_since, now, "{l}: ack_cases (AE)");
+                assert_eq!(c2.retrans.retransmissions, 0, "{l}: ack_cases (AE)");
+            }
+            assert!(
+                c2.send.una <= c2.congestion.recover + 1 && c2.congestion.recover < c2.send.max,
+                "{l}: adv_enter_syncs"
+            );
+            assert!(
+                c2.send.una <= c2.congestion.recover,
+                "{l}: adv_enter_syncs rto clause"
+            );
+        }
+        _ => {
+            assert_eq!(c2.send.una, r0.send.una, "{l}: ack_cases (E)");
+            assert_eq!(
+                c2.congestion.recover + 1,
+                r0.send.max,
+                "{l}: ack_cases (E) recover"
+            );
+        }
+    }
+    // tail_keep (c2 = twin)
+    assert!(
+        r.send.una == c2.send.una
+            && r.send.next == c2.send.next
+            && r.send.max == c2.send.max
+            && r.send.window == c2.send.window
+            && r.send.wl1 == c2.send.wl1
+            && r.send.wl2 == c2.send.wl2,
+        "{l}: tail_keep send"
+    );
+    assert_eq!(r.congestion, c2.congestion, "{l}: tail_keep cong");
+    assert_eq!(r.send_cold, c2.send_cold, "{l}: tail_keep cold");
+    assert_eq!(r.retrans, c2.retrans, "{l}: tail_keep retrans");
+    assert!(
+        r.karn.active == c2.karn.active
+            && r.karn.seq == c2.karn.seq
+            && r.karn.sent_at == c2.karn.sent_at,
+        "{l}: tail_keep karn"
+    );
+    assert_eq!(
+        (after.rto, after.srtt),
+        (twin.rto, twin.srtt),
+        "{l}: tail_keep rtt"
+    );
+    assert_eq!(r.last_send, c2.last_send, "{l}: tail_keep lastSend");
+    assert_eq!(r.ecn.timer_hold, c2.ecn.timer_hold, "{l}: tail_keep hold");
+    // tail_four, tail_live, tail_no_handoff, tail_timer, tail_sacked
+    if four(r.state) {
+        assert!(four(c2.state), "{l}: tail_four");
+    }
+    if live(r.state) {
+        assert!(live(c2.state), "{l}: tail_live");
+    } else {
+        assert_eq!(
+            c2.retrans.first_handoff,
+            FirstHandoff::None,
+            "{l}: tail_no_handoff"
+        );
+    }
+    assert!(
+        r.timers.retransmit == c2.timers.retransmit
+            || (r.state == State::TimeWait && r.timers.retransmit == FAR),
+        "{l}: tail_timer"
+    );
+    assert_eq!(after.sacked_len, twin.sacked_len, "{l}: tail_sacked");
+    assert_eq!(sacked(&a), sacked(&ta), "{l}: tail_sacked");
+    // ack_handoff, ack_origin: no hand-off is pending (nothing here is put
+    // off by the layer below), so the deferred origin is none.
+    assert_eq!(
+        c2.retrans.first_handoff,
+        FirstHandoff::None,
+        "{l}: ack_handoff/origin"
+    );
+    // ack_karnBefore / ack_karnAfter: an active marker is outstanding
+    if c2.agreed.stamps == Stamps::Off && c2.karn.active {
+        assert!(
+            c2.send.una < c2.karn.seq && c2.karn.seq <= c2.send.max,
+            "{l}: ack_karnBefore/After marker outstanding"
+        );
+    }
+    // ack_rtoEst
+    assert!(twin.rto > 0, "{l}: ack_rtoEst");
+    // ack_lastSend: the ACK stage sends nothing
+    assert_eq!(c2.last_send, r0.last_send, "{l}: ack_lastSend");
+    // ack_sinceFar
+    if (c2.send.una < c2.send.max || c2.retrans.first_handoff == FirstHandoff::Deferred)
+        && c2.retrans.una_since == FAR
+    {
+        assert_eq!(c2.timers.retransmit, FAR, "{l}: ack_sinceFar");
+    }
+    // ack_flightCover: text in flight has a recorded largest segment
+    if data_end(&ta) > c2.send.una {
+        assert!(
+            c2.send_cold.largest_flight_segment > 0
+                && c2.send_cold.largest_flight_segment <= c2.congestion.mss.max(1460),
+            "{l}: ack_flightCover"
+        );
+    }
+    // ack_resent
+    assert!(
+        c2.send_cold.timer_resent_end <= c2.send.max,
+        "{l}: ack_resent"
+    );
+    if c2.congestion.recovery == Recovery::Timeout {
+        assert!(
+            c2.send.una < c2.send.max,
+            "{l}: ack_resent Timeout -> flight"
+        );
+    }
+    // ack_sack: the scoreboard lies inside the flight
+    for (s, e) in sacked(&ta) {
+        assert!(
+            c2.send.una <= s && s < e && e <= c2.send.max,
+            "{l}: ack_sack run ({s},{e})"
+        );
+    }
+    // go_rowReads
+    assert_eq!(r.recv.irs, r0.recv.irs, "{l}: go_rowReads");
+    // go_path_keep, burst_no_path
+    assert_eq!(
+        r.send_cold.path_mss, r0.send_cold.path_mss,
+        "{l}: go_path_keep/burst_no_path"
+    );
+    assert_eq!(r.congestion.mss, r0.congestion.mss, "{l}: go_path_keep");
+    assert_eq!(r.agreed.stamps, r0.agreed.stamps, "{l}: go_path_keep");
+}
+
+#[test]
+fn every_open_state_every_arrival() {
+    let mut seen = Seen {
+        cases: 0,
+        arms: [0; 4],
+    };
+    for o in row_opts() {
+        for st in STATES {
+            for rto in [false, true] {
+                for kind in KINDS {
+                    one(o, st, rto, kind, &mut seen);
+                }
+            }
+        }
+    }
+    eprintln!("cases {} arms (A, D, AE, E) {:?}", seen.cases, seen.arms);
+    assert!(seen.cases > 1000, "cases {}", seen.cases);
+    assert!(
+        seen.arms.iter().all(|&n| n > 0),
+        "every arm reached: {:?}",
+        seen.arms
+    );
+}
+
+/// `adv_enter_syncs`'s flagged case: an RTO recovery point standing before
+/// the arrival (SND.UNA <= recover) that an ACK of new data passes while a
+/// SACK loss entry starts: the entry sets recover = SND.MAX - 1 with
+/// SND.UNA <= recover (the RecoveryPoint clause), from a row whose old
+/// recover is below the new SND.UNA.
+#[test]
+fn ae_arm_after_rto_clears_the_old_point() {
+    let mut n = 0;
+    for o in row_opts().into_iter().filter(|o| o.sack) {
+        let (mut a, _b, t) = at_state(o, St::Established, true);
+        let mut now = t + 1;
+        // Acknowledge the resent segments one by one until new text is out
+        // beyond the old recovery point.
+        let old_recover = a.rows[0].incarnation.congestion.recover;
+        a.rows[0].send(&vec![9u8; 16 * 1460]).unwrap();
+        for _ in 0..40 {
+            if a.rows[0].incarnation.send.max > old_recover + 1 + 6 * 1460 {
+                break;
+            }
+            let _ = drain(&mut a, now);
+            let una = a.rows[0].incarnation.send.una;
+            let nxt = a.rows[0].incarnation.send.next;
+            let ack = (una + 1460).min(nxt).min(old_recover);
+            if ack <= una {
+                let _ = drain(&mut a, now);
+                now += 1;
+                continue;
+            }
+            let w = a.rows[0].incarnation.last_rx_ack_window;
+            let s = to_a(&a, ack, F_ACK, &[], w, &[]);
+            let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
+            now += 1;
+        }
+        let _ = drain(&mut a, now);
+        let r0 = a.rows[0].incarnation;
+        if !(r0.send.una <= r0.congestion.recover && r0.send.max > old_recover + 1 + 4 * 1460) {
+            continue;
+        }
+        let mss = r0.congestion.mss;
+        let ack = old_recover + 1 + mss;
+        let w = r0.last_rx_ack_window;
+        let s = to_a(&a, ack, F_ACK, &[(ack + mss, r0.send.max)], w, &[]);
+        let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
+        let r = a.rows[0].incarnation;
+        let l = format!("{o:?}");
+        assert_eq!(r.send.una, ack, "{l}");
+        assert_eq!(r.congestion.recovery, Recovery::Fast, "{l}: SACK entry");
+        assert_eq!(r.congestion.recover + 1, r0.send.max, "{l}");
+        assert!(
+            r.send.una <= r.congestion.recover,
+            "{l}: RecoveryPoint clause"
+        );
+        n += 1;
+    }
+    eprintln!("AE after RTO: {n} option sets");
+    assert!(n > 0, "the case is reached");
+}
