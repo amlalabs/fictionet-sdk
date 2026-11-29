@@ -971,14 +971,14 @@ pub struct Incarnation {
     pub tw_at_far: bool,
 }
 
-/// Congestion state after a recovery exit and before a new loss entry.
+/// Congestion values after ACK processing, just before entering SACK recovery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecoveryExit {
-    /// The congestion window after deflation.
+    /// The congestion window before entering recovery.
     pub cwnd: u64,
-    /// The slow-start threshold of the recovery that ended.
+    /// The slow-start threshold before entering recovery.
     pub ssthresh: u64,
-    /// The sender maximum segment size at the exit.
+    /// The sender maximum segment size before entering recovery.
     pub mss: u64,
 }
 
@@ -987,7 +987,9 @@ pub struct RecoveryExit {
 pub struct Conn<B, E> {
     /// Protocol state of the current incarnation.
     pub incarnation: Incarnation,
-    /// The recovery exit recorded before re-entry on the last accepted ACK.
+    /// Congestion before entering SACK recovery on the last accepted ACK,
+    /// when that ACK advanced SND.UNA. Includes any growth or deflation
+    /// already applied by the ACK.
     pub recovery_exit: Option<RecoveryExit>,
     /// Settings for this application connection.
     pub settings: Settings,
