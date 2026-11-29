@@ -173,8 +173,8 @@ fn link_layer(
 }
 
 /// Builds the stack's IP layer on fixed-size arrays with zero heap allocation.
-fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
-    let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+fn ip_layer(mtu: usize, data_max: usize) -> Option<Ip<IpArena>> {
+    let limits = IpLimits::new(MESSAGE_MAX, data_max);
     let arenas = IpArenas {
         addresses4: [NO_CIDR4; IP_ADDRESSES],
         addresses6: [NO_CIDR6; IP_ADDRESSES],
@@ -209,7 +209,7 @@ const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, addr
 /// The Aeneas-translatable core of a Fictionet network interface: link, IP,
 /// address/route configuration, fused RX/TX operations, and the single
 /// monotonic millisecond clock watermark.
-pub struct Stack {
+pub struct Stack<A: IpMemory = IpArena> {
     /// Single monotonic millisecond clock watermark: every time entry clamps
     /// incoming timestamps to `max(raw_now_ms, last_now)`.
     last_now: u64,
@@ -231,7 +231,7 @@ pub struct Stack {
     addrs6_len: usize,
     gateway6: u128,
     link: Link<LinkArrays>,
-    ip: Ip<IpArena>,
+    ip: Ip<A>,
     /// Count of RFC 9293 §3.8.3 (b) / RFC 1122 §3.4 `ADVISE_DELIVPROB` negative
     /// delivery-problem notices consumed from TCP.
     negative_advice_count: u64,
@@ -245,8 +245,8 @@ const fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
 /// directly (`Arrival::Done`).
-fn deliver_link_up_notice(
-    ip: &mut Ip<IpArena>,
+fn deliver_link_up_notice<A: IpMemory>(
+    ip: &mut Ip<A>,
     now: u64,
     record: fictionet_interface_packets::ToIp<&[u8]>,
 ) -> bool {
@@ -271,8 +271,46 @@ impl Stack {
         nd: fictionet_core::NdSource,
         initial_now_ms: u64,
     ) -> Option<Self> {
-        let ip = ip_layer(mtu)?;
-        let link = link_layer(medium, address, u32::try_from(mtu).ok()?, nd)?;
+        Self::new_with_reassembly_limit(medium, address, mtu, nd, initial_now_ms, REASSEMBLY_DATA)
+    }
+
+    /// Creates a stack using its inline arena and the requested reassembly
+    /// limit. Returns `None` if the requested limit exceeds the arena.
+    #[must_use]
+    pub fn new_with_reassembly_limit(
+        medium: LinkMedium,
+        address: [u8; 6],
+        mtu: usize,
+        nd: fictionet_core::NdSource,
+        initial_now_ms: u64,
+        data_max: usize,
+    ) -> Option<Self> {
+        if data_max > REASSEMBLY_DATA {
+            return None;
+        }
+        Self::with_ip(
+            medium,
+            address,
+            nd,
+            initial_now_ms,
+            ip_layer(mtu, data_max)?,
+        )
+    }
+}
+
+impl<A: IpMemory> Stack<A> {
+    /// Creates a stack with an already configured IP layer and its arenas.
+    /// The link uses the IP layer's device MTU.
+    #[must_use]
+    pub fn with_ip(
+        medium: LinkMedium,
+        address: [u8; 6],
+        nd: fictionet_core::NdSource,
+        initial_now_ms: u64,
+        ip: Ip<A>,
+    ) -> Option<Self> {
+        let mtu = u32::try_from(ip.host.config.mtu).ok()?;
+        let link = link_layer(medium, address, mtu, nd)?;
         let mut stack = Self {
             last_now: initial_now_ms,
             link_due: u64::MAX,
@@ -721,15 +759,15 @@ impl Stack {
     }
 
     /// The first assigned IPv4 and IPv6 addresses.
-    const fn first_addresses(&self) -> (u32, u128) {
+    fn first_addresses(&self) -> (u32, u128) {
         let host = &self.ip.host;
         let v4 = if host.v4_len > 0 {
-            host.v4[0].address
+            host.v4.as_ref()[0].address
         } else {
             0
         };
         let v6 = if host.v6_len > 0 {
-            host.v6[0].address
+            host.v6.as_ref()[0].address
         } else {
             0
         };
@@ -737,17 +775,17 @@ impl Stack {
     }
 
     /// Every assigned IPv4 and IPv6 address, as many as UDP holds.
-    const fn all_addresses(&self) -> UdpAddresses {
+    fn all_addresses(&self) -> UdpAddresses {
         let host = &self.ip.host;
         let mut v4 = [0; UDP_ADDRESSES];
         let mut v6 = [0; UDP_ADDRESSES];
         let mut at = 0;
         while at < UDP_ADDRESSES {
             if at < host.v4_len {
-                v4[at] = host.v4[at].address;
+                v4[at] = host.v4.as_ref()[at].address;
             }
             if at < host.v6_len {
-                v6[at] = host.v6[at].address;
+                v6[at] = host.v6.as_ref()[at].address;
             }
             at += 1;
         }
@@ -902,7 +940,7 @@ pub trait Upper {
 /// Delivers a held IP reassembly datagram to `upper` and releases the slot.
 #[cold]
 #[inline(never)]
-fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
+fn deliver_ip_held<U: Upper, A: IpMemory>(ip: &mut Ip<A>, upper: &mut U, now: u64) {
     let refused = match ip.held() {
         Some(record) => match upper.arrive(now, record) {
             Some(why) => Some(ip.held_refused(why)),
@@ -919,8 +957,8 @@ fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
     reason = "keeps IP and transport arrival fused into one pass per frame"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
-fn deliver_ip_packet<U: Upper>(
-    ip: &mut Ip<IpArena>,
+fn deliver_ip_packet<U: Upper, A: IpMemory>(
+    ip: &mut Ip<A>,
     upper: &mut U,
     now: u64,
     packet: fictionet_interface_packets::ToIp<&[u8]>,
@@ -943,9 +981,9 @@ fn deliver_ip_packet<U: Upper>(
 
 /// Reads any packet held by `link`, delivers it through `ip` and `upper`,
 /// and records any refusal before the shared borrow of `link` ends.
-fn take_link_held<U: Upper>(
+fn take_link_held<U: Upper, A: IpMemory>(
     link: &Link<LinkArrays>,
-    ip: &mut Ip<IpArena>,
+    ip: &mut Ip<A>,
     upper: &mut U,
     now: u64,
 ) -> Option<()> {
@@ -1006,14 +1044,14 @@ const fn is_complete_short_eth(frame: &[u8]) -> bool {
     }
 }
 
-impl Stack {
+impl<A: IpMemory> Stack<A> {
     /// Delivers a held link-layer frame out-of-line so the common direct RX
     /// path stays small and inlined.
     #[cold]
     #[inline(never)]
     fn deliver_held<U: Upper>(
         link: &mut Link<LinkArrays>,
-        ip: &mut Ip<IpArena>,
+        ip: &mut Ip<A>,
         upper: &mut U,
         now: u64,
     ) {

@@ -12,8 +12,8 @@
 //!   router when no IPv6 route is set.
 //! - Frames shorter than Ethernet's minimum are padded to 60 octets (RFC
 //!   894).
-//! - IPv4 and IPv6 fragment reassembly is supported up to
-//!   [`REASSEMBLY_DATA`] octets per datagram, with configurable timeout
+//! - IPv4 and IPv6 fragment reassembly has configurable capacity
+//!   ([`Config::reassembly_limit`]) and timeout
 //!   ([`Interface::reassembly_timeout`],
 //!   [`Interface::set_reassembly_timeout`]).
 //! - The layers count whole milliseconds, clamped monotonically inside
@@ -39,7 +39,7 @@ use fictionet_stack::facade::{
     micros_to_ms, ms_to_micros, needs_config_sync, poll_at_micros, poll_delay_micros,
     select_transport_wake,
 };
-use fictionet_stack::{IpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper};
+use fictionet_stack::{IpStep, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
 #[cfg(feature = "socket-dns")]
@@ -55,8 +55,80 @@ pub use types::{
     RouteTableFull, Routes, SocketHandle, SocketStorage,
 };
 
-/// The most data octets of a datagram the interface reassembles.
+/// The default inline reassembly capacity, in data octets per datagram.
 pub const REASSEMBLY_DATA: usize = fictionet_stack::REASSEMBLY_DATA;
+
+#[cfg(feature = "alloc")]
+type Stack = fictionet_stack::Stack<InterfaceIpArena>;
+#[cfg(not(feature = "alloc"))]
+type Stack = fictionet_stack::Stack;
+
+#[cfg(feature = "alloc")]
+struct InterfaceIpArena;
+
+#[cfg(feature = "alloc")]
+impl fictionet_layer_ip::Memory for InterfaceIpArena {
+    type Addresses4 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Addresses4;
+    type Addresses6 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Addresses6;
+    type Routes4 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Routes4;
+    type Routes6 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Routes6;
+    type Slots = alloc::boxed::Box<[fictionet_layer_ip::Slot]>;
+    type Reassembly = alloc::boxed::Box<[u8]>;
+    type Messages = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Messages;
+    type MessageBytes = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::MessageBytes;
+}
+
+#[cfg(feature = "alloc")]
+fn interface_stack(
+    medium: LinkMedium,
+    address: [u8; 6],
+    mtu: usize,
+    nd: fictionet_core::NdSource,
+    now: u64,
+    reassembly_limit: Option<usize>,
+) -> Option<Stack> {
+    use fictionet_layer_ip::{
+        ADDRESSES, Arenas, DATA_MAX, FREE, HEADER4, Ip, Limits, MESSAGE_MAX, NO_CIDR4, NO_CIDR6,
+        NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES, layout,
+    };
+
+    let data_max = reassembly_limit
+        .unwrap_or_else(|| REASSEMBLY_DATA.max(mtu.saturating_sub(HEADER4)))
+        .min(DATA_MAX);
+    let limits = Limits::new(MESSAGE_MAX, data_max);
+    let need = layout(&limits);
+    let arenas = Arenas {
+        addresses4: [NO_CIDR4; ADDRESSES],
+        addresses6: [NO_CIDR6; ADDRESSES],
+        routes4: [NO_ROUTE4; ROUTES],
+        routes6: [NO_ROUTE6; ROUTES],
+        slots: alloc::vec![FREE; need.slots].into_boxed_slice(),
+        reassembly: alloc::vec![0; need.reassembly_bytes].into_boxed_slice(),
+        messages: [NO_MESSAGE; QUEUE],
+        message_bytes: [0; fictionet_stack::MESSAGE_BYTES],
+    };
+    let ip = Ip::new(fictionet_layer_ip::Config::new(mtu), &limits, arenas)?;
+    Stack::with_ip(medium, address, nd, now, ip)
+}
+
+#[cfg(not(feature = "alloc"))]
+fn interface_stack(
+    medium: LinkMedium,
+    address: [u8; 6],
+    mtu: usize,
+    nd: fictionet_core::NdSource,
+    now: u64,
+    reassembly_limit: Option<usize>,
+) -> Option<Stack> {
+    Stack::new_with_reassembly_limit(
+        medium,
+        address,
+        mtu,
+        nd,
+        now,
+        reassembly_limit.unwrap_or(REASSEMBLY_DATA),
+    )
+}
 
 /// Converts an `Instant` to whole non-negative milliseconds via
 /// [`fictionet_stack::facade::micros_to_ms`].
@@ -105,7 +177,7 @@ impl Interface {
     ///
     /// # Panics
     ///
-    /// Panics if the default static stack arenas fail validation.
+    /// Panics if the requested settings do not fit the stack arenas.
     pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {
         let caps = device.capabilities();
         let (medium, address, mtu) = match (caps.medium, config.hardware_addr) {
@@ -117,8 +189,15 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let mut stack = Stack::new(medium, address, mtu, config.nd, instant_to_ms(now))
-            .expect("default stack arenas fit");
+        let mut stack = interface_stack(
+            medium,
+            address,
+            mtu,
+            config.nd,
+            instant_to_ms(now),
+            config.reassembly_limit,
+        )
+        .expect("interface configuration fits the stack arenas");
         stack.set_loopback(caps.loopback);
         stack.set_receive_limit(config.receive_limit);
         Self {

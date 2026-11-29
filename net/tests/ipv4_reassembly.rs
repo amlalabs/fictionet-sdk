@@ -91,6 +91,10 @@ fn fragment(offset: usize, more: bool, data: &[u8]) -> Vec<u8> {
 /// 5001 of a host on a bare-IP device of MTU `mtu`, in 64-octet fragments
 /// delivered in reverse order.
 fn reassembled_on(mtu: usize, payload: usize) -> bool {
+    reassembled_with_limit(mtu, payload, None)
+}
+
+fn reassembled_with_limit(mtu: usize, payload: usize, limit: Option<usize>) -> bool {
     let rx: Shared = Rc::new(RefCell::new(VecDeque::new()));
     let tx: Shared = Rc::new(RefCell::new(VecDeque::new()));
     let mut device = Bare {
@@ -99,6 +103,7 @@ fn reassembled_on(mtu: usize, payload: usize) -> bool {
         mtu,
     };
     let mut config = Config::new(HardwareAddress::Ip);
+    config.reassembly_limit = limit;
     support::seed_sources(&mut config, 3);
     let mut iface = Interface::new(config, &mut device, Instant::from_millis(0));
     iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)).unwrap());
@@ -151,4 +156,15 @@ fn a_reassembled_datagram_of_1524_octets_is_delivered_on_a_1500_octet_device() {
         reassembled_on(1500, 1496),
         "the 1524-octet datagram is delivered"
     );
+}
+
+#[test]
+fn a_jumbo_device_reassembles_datagrams_larger_than_the_standard_mtu() {
+    assert!(reassembled_on(9000, 3000));
+}
+
+#[test]
+fn the_reassembly_limit_is_independent_of_the_device_mtu() {
+    assert!(reassembled_with_limit(1500, 3000, Some(4096)));
+    assert!(!reassembled_with_limit(9000, 3000, Some(2048)));
 }

@@ -11,7 +11,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Header, Layer, Rows, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
-use fictionet_layer_ip::{FRAGMENT6_LEN, HEADER4, HEADER6, SourceFragment};
+use fictionet_layer_ip::{FRAGMENT6_LEN, HEADER4, HEADER6, Memory as IpMemory, SourceFragment};
 use fictionet_layer_tcp::{Memory as TcpMemory, Prepared, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, SendProgress, Udp};
 
@@ -160,7 +160,7 @@ fn drain_udp_pulls<M: UdpMemory>(udp: &mut Udp<M>, now: u64) {
     }
 }
 
-impl Stack {
+impl<A: IpMemory> Stack<A> {
     /// Whether the link layer currently owes one or more ready frames.
     #[must_use]
     #[cold]

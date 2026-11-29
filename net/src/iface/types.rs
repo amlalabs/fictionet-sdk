@@ -29,6 +29,11 @@ pub struct Config {
     /// present and excluding the Ethernet FCS. Defaults to accepting any
     /// length the protocol supports.
     pub receive_limit: usize,
+    /// Maximum IP fragment data octets assembled into one datagram.
+    /// With allocation, the default is at least the device IP MTU less its
+    /// IPv4 header. Without allocation, the inline arena provides up to
+    /// [`super::REASSEMBLY_DATA`] octets.
+    pub reassembly_limit: Option<usize>,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
     /// The key of TCP's SYN cookies (RFC 4987 section 3.6).
@@ -79,6 +84,7 @@ impl Config {
         Self {
             hardware_addr,
             receive_limit: usize::MAX,
+            reassembly_limit: None,
             isn_key,
             cookie_key,
             ports,
