@@ -878,6 +878,13 @@ fn text_step(row: &mut Row, kind: &str, w: &mut Words<'_>) -> Result<String, Str
             let r = row.open_active(e, now);
             format!("open_active {} {now} = {}", ends(&e), unit(&r))
         }
+        "open_active_mtu" => {
+            let e = w.ends()?;
+            let now: u64 = w.num()?;
+            let mtu: u32 = w.num()?;
+            let r = row.open_active_with_mtu(e, now, mtu);
+            format!("open_active_mtu {} {now} {mtu} = {}", ends(&e), unit(&r))
+        }
         "seat_iss" => {
             let iss: u32 = w.num()?;
             row.seat_iss(iss);

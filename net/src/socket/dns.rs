@@ -2013,6 +2013,7 @@ mod tests {
         key[..8].copy_from_slice(&seed.to_le_bytes());
         Context {
             now: Instant::from_millis(0),
+            device_ip_mtu: 0,
             addrs: IpAddrs::new(),
             routes: Routes::default(),
             tcp_key: [0; 32],

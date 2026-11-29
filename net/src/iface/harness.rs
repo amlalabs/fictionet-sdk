@@ -350,6 +350,7 @@ pub fn context() -> Context {
         .expect("room");
     Context {
         now: Instant::from_millis(0),
+        device_ip_mtu: 0,
         addrs,
         routes: Routes::default(),
         tcp_key: [0; 32],

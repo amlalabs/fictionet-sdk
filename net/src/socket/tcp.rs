@@ -49,7 +49,7 @@
 //!   A socket listening on an overlapping other address of the port is
 //!   closed when it is added to the set, or when a segment first reaches
 //!   it (MUST-42).
-//! - The MSS offered is 1460 on IPv4 and 1220 on IPv6; window scaling is
+//! - The MSS offered comes from the device IP MTU; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
 //!   timestamps when enabled via `set_tsval_generator` (off by default,
 //!   matching smoltcp).
@@ -847,7 +847,10 @@ impl<'a> Socket<'a> {
         }
         self.leave_time_wait();
         let settings = self.conn.settings;
-        match self.conn.open_active(ends, cx.now_ms()) {
+        match self
+            .conn
+            .open_active_with_mtu(ends, cx.now_ms(), cx.device_ip_mtu)
+        {
             Ok(()) => {
                 self.apply_open_settings(settings);
                 self.port_drawn = local.port == 0;

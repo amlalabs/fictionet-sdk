@@ -302,6 +302,7 @@ impl Routes {
 #[derive(Debug)]
 pub struct Context {
     pub(crate) now: Instant,
+    pub(crate) device_ip_mtu: u32,
     pub(crate) addrs: IpAddrs,
     pub(crate) routes: Routes,
     /// The secret key of TCP's ISNs (RFC 6528 section 3), from

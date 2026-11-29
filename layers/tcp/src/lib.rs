@@ -361,8 +361,8 @@ pub struct Tcp<M: Memory> {
     /// matching `Rfc.clock l now = max (latest l) now`.
     pub clock: u64,
     /// The link MTU of each family, IPv4 then IPv6, as the host last set
-    /// it, or zero where it set none: a segment IP refuses as too large
-    /// recomputes its row's send MSS from it (`refused_chosen`).
+    /// it, or zero where it set none. It sets the MSS offered in a SYN and
+    /// provides a fallback when a segment is refused without a path MTU.
     pub link_mtu: (u32, u32),
     /// The flow index: for each chain, the first row of the rows whose
     /// connection's ports fall in it (`flow_of`), linked by place through
@@ -1465,8 +1465,9 @@ impl<M: Memory> Tcp<M> {
                 match listener.and_then(|l| self.rows.row(l).map(|r| (l, r))) {
                     Some((l, lr)) => {
                         let offers = lr.settings.offer_timestamps;
-                        let takes = !self.listen_syn_would_owe_reset(l, &seg, decoded.options.mss)
-                            & row.may_hand_off_time_wait(&seg, offers);
+                        let takes =
+                            !self.listen_syn_would_owe_reset(l, &seg, decoded.options.mss, network)
+                                & row.may_hand_off_time_wait(&seg, offers);
                         (offers, if takes { Some(l) } else { None })
                     }
                     None => (row.settings.offer_timestamps, None),
@@ -1490,7 +1491,7 @@ impl<M: Memory> Tcp<M> {
         }
         if self.owed_len == self.owed.as_ref().len()
             && (self.row_would_owe_reset(at, &seg)
-                || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss))
+                || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss, network))
         {
             return Arrived::Untaken;
         }
@@ -1503,6 +1504,7 @@ impl<M: Memory> Tcp<M> {
             }
             _ => None,
         };
+        let mtu = self.link_mtu_for(network);
         let (reply, reported, rst_tos, rst_hop, rst_ts_val, relisten, opened) =
             match self.rows.row_mut(at) {
                 Some(row) => {
@@ -1520,6 +1522,7 @@ impl<M: Memory> Tcp<M> {
                         ce,
                         tw_offers,
                         now,
+                        mtu,
                     );
                     if let Some(prev_max) = prev_max
                         && matches!(row.incarnation.state, State::SynReceived)
@@ -1654,16 +1657,16 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// A SYN opening a listener owes a reset when its MSS option of 0
-    /// leaves no send room; any other option is taken as at least
-    /// `MIN_SEND_MSS`, more than the Timestamps option, and a fresh
-    /// connection starts with a path allowance and default MSS larger than
-    /// that option too. In SYN-SENT a SYN
-    /// or SYN,ACK owes one when it leaves an effective send MSS of 0, the
-    /// decision `arrive_syn_sent` makes (RFC 9293 section 3.7.1).
+    /// Whether a SYN leaves room for no text and must be reset.
     #[cold]
     #[inline(never)]
-    fn listen_syn_would_owe_reset(&self, at: usize, seg: &Seg, mss: Option<u16>) -> bool {
+    fn listen_syn_would_owe_reset(
+        &self,
+        at: usize,
+        seg: &Seg,
+        mss: Option<u16>,
+        network: &Network,
+    ) -> bool {
         if !has(seg.flags, SYN) || has(seg.flags, RST) {
             return false;
         }
@@ -1673,10 +1676,15 @@ impl<M: Memory> Tcp<M> {
         if matches!(row.incarnation.state, State::SynSent) {
             return row.send_mss_for(mss, seg.stamps.is_some()) == 0;
         }
-        let Some(mss) = mss else {
+        if has(seg.flags, FIN) || !matches!(row.incarnation.state, State::Listen) {
             return false;
+        }
+        let overhead = if row.syn_timestamp_offer() && seg.stamps.is_some() {
+            arrive::TIMESTAMPS_LEN
+        } else {
+            0
         };
-        (mss == 0) && !has(seg.flags, FIN) && matches!(row.incarnation.state, State::Listen)
+        matches!(mss, Some(0)) || conn::device_mss(network, self.link_mtu_for(network)) <= overhead
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
@@ -2035,6 +2043,13 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
+    const fn link_mtu_for(&self, network: &Network) -> u32 {
+        match network {
+            Network::V4 { .. } => self.link_mtu.0,
+            Network::V6 { .. } => self.link_mtu.1,
+        }
+    }
+
     /// IP refused the segment `choose` chose. `MMS_S` follows the link MTU
     /// (RFC 9293 section 3.7.1: `Eff.snd.MSS = min(SendMSS + 20, MMS_S) -
     /// TCPhdrsize - IPoptionsize`), so the row's send MSS is recomputed from
@@ -2058,10 +2073,7 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     fn link_mtu_of(&self, row: usize) -> u32 {
         match self.rows.row(row) {
-            Some(conn) => match conn.incarnation.ends.network {
-                Network::V4 { .. } => self.link_mtu.0,
-                Network::V6 { .. } => self.link_mtu.1,
-            },
+            Some(conn) => self.link_mtu_for(&conn.incarnation.ends.network),
             None => 0,
         }
     }
@@ -2436,10 +2448,11 @@ impl<M: Memory> Tcp<M> {
         }
         let now = self.step_clock(now);
         let ts_off = ts_offset(&self.key, &ends);
+        let mtu = self.link_mtu_for(&ends.network);
         let Some(row) = self.rows.row_mut(at) else {
             return Err(CallError::InsufficientResources);
         };
-        match row.open_active(ends, now) {
+        match row.open_active_with_mtu(ends, now, mtu) {
             Ok(()) => {
                 row.incarnation.send_cold.ts_offset = ts_off;
                 let name = Name {
@@ -2572,10 +2585,11 @@ impl<M: Memory> Tcp<M> {
         }
         self.flush_row_reset(row);
         let ts_off = ts_offset(&self.key, &ends);
+        let mtu = self.link_mtu_for(&ends.network);
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
-        match c.open_active(ends, now) {
+        match c.open_active_with_mtu(ends, now, mtu) {
             Ok(()) => {
                 c.incarnation.send_cold.ts_offset = ts_off;
                 let name = TcpName {
@@ -3292,6 +3306,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     ce: bool,
     tw_offers: bool,
     now: u64,
+    mtu: u32,
 ) -> Reply {
     // The row's clock steps to `now`; its timers run only when one is due
     // (`Conn::tick` does both).
@@ -3313,6 +3328,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
                 seg,
                 ends,
                 now,
+                mtu,
             )
         }
         State::SynSent => {
@@ -3369,6 +3385,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     seg: Seg,
     ends: Ends,
     now: u64,
+    mtu: u32,
 ) -> Reply {
     if has(seg.flags, RST) {
         return Reply::None;
@@ -3378,7 +3395,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     }
     if has(seg.flags, SYN) & !has(seg.flags, FIN) {
         let ts_off = ts_offset(key, &ends);
-        row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
+        row.accept_syn_with_mtu(mss, window_scale, sack_permitted, seg, ends, now, mtu);
         row.incarnation.send_cold.ts_offset = ts_off;
         if row.incarnation.agreed.send_mss == 0 {
             // An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no

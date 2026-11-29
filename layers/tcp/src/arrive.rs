@@ -9,8 +9,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, INVALID_RATELIMIT_MS, MIN_SEND_MSS, MSS_V4, MSS_V6, Opened, PartialAck, Sack,
-    Scaling, Stamps, State,
+    Ecn, Fin, INVALID_RATELIMIT_MS, MIN_SEND_MSS, Opened, PartialAck, Sack, Scaling, Stamps, State,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
@@ -141,17 +140,10 @@ pub const fn reset_for(seg: Seg) -> Reply {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
-    /// This end's MSS (`MMS_S` less twenty) for its network.
+    /// The local MSS for the current handshake.
     #[must_use]
     pub const fn receive_mss(&self) -> u64 {
-        if matches!(
-            self.incarnation.ends.network,
-            fictionet_proto_tcp::segment::Network::V6 { .. }
-        ) {
-            MSS_V6
-        } else {
-            MSS_V4
-        }
+        self.incarnation.agreed.receive_mss
     }
 
     /// Eff.snd.MSS a SYN or SYN,ACK with the MSS option `mss` (the default
@@ -190,11 +182,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             // refused, not raised to the floor.
             return 0;
         }
+        // Keep the conservative initial IPv6 send size when no larger
+        // path MTU has been established. The device MSS describes receive
+        // capacity and may be larger than the initial send size.
+        let path = if v6 && self.incarnation.send_cold.path_mss == FAR {
+            DEFAULT_MSS_V6
+        } else {
+            self.incarnation.send_cold.path_mss
+        };
         sub0(
-            min64(
-                min64(max64(peer, MIN_SEND_MSS), self.receive_mss()),
-                self.incarnation.send_cold.path_mss,
-            ),
+            min64(min64(max64(peer, MIN_SEND_MSS), self.receive_mss()), path),
             options,
         )
     }
@@ -214,8 +211,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         sack_permitted: Permitted,
         offered_shift: u8,
     ) {
-        let ours = self.receive_mss();
-        self.incarnation.agreed.receive_mss = ours;
         if let Some(shift) = window_scale {
             self.incarnation.agreed.send_shift = if shift > 14 { 14 } else { shift };
             self.incarnation.agreed.receive_shift = offered_shift;

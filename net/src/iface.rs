@@ -123,6 +123,7 @@ impl Interface {
         Self {
             inner: Context {
                 now,
+                device_ip_mtu: mtu as u32,
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
                 tcp_key: config.isn_key.into_key(),
@@ -367,7 +368,8 @@ impl Interface {
         sockets.udp.source6 = v6;
         sockets.udp_addresses = self.stack.addresses();
         sockets.set_udp_sizes(s4, s6, self.stack.last_now());
-        sockets.tcp.link_mtu = self.stack.link_mtu();
+        let mtu = self.inner.device_ip_mtu;
+        sockets.tcp.link_mtu = (mtu, mtu);
         sockets.sync_udp_sockets();
         if !sockets.seeded {
             sockets.tcp.key = self.inner.tcp_key;

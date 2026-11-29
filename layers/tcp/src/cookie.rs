@@ -303,7 +303,8 @@ impl<M: Memory> Tcp<M> {
             return false;
         };
         let ends = ends_of(network, source_port, destination_port);
-        let owed = cookie_syn_ack(row, &key, ends, seg, options, now);
+        let mtu = self.link_mtu_for(network);
+        let owed = cookie_syn_ack(row, &key, ends, seg, options, now, mtu);
         let places = self.owed.as_mut();
         let size = places.len();
         if self.owed_len >= size {
@@ -405,6 +406,7 @@ impl<M: Memory> Tcp<M> {
         let Cookies::On { key, .. } = self.cookies else {
             return false;
         };
+        let mtu = self.link_mtu_for(network);
         let Some(row) = self.rows.row_mut(at) else {
             return false;
         };
@@ -438,7 +440,15 @@ impl<M: Memory> Tcp<M> {
         } else {
             Permitted::No
         };
-        row.accept_syn(Some(cookie.mss), options.window_scale, sack, syn, ends, now);
+        row.accept_syn_with_mtu(
+            Some(cookie.mss),
+            options.window_scale,
+            sack,
+            syn,
+            ends,
+            now,
+            mtu,
+        );
         if options.window_scale.is_some() {
             row.incarnation.agreed.receive_shift = cookie.shift;
         }
@@ -454,6 +464,7 @@ impl<M: Memory> Tcp<M> {
 
 /// The SYN cookie's SYN,ACK for the SYN `seg` with `options` to the
 /// listener whose row `row` is, for `ends`, at `now`.
+#[allow(clippy::too_many_arguments)]
 fn cookie_syn_ack<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[crate::Run]> + AsMut<[crate::Run]>>(
     row: &crate::Conn<B, E>,
     key: &[u8; 32],
@@ -461,16 +472,14 @@ fn cookie_syn_ack<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[crate::Run]> + AsMut<[
     seg: &Seg,
     options: &segment::Summary,
     now: u64,
+    mtu: u32,
 ) -> Owed {
     let stamps = match seg.stamps {
         Some((value, _)) if row.settings.offer_timestamps => Some(value),
         _ => None,
     };
     let capacity = row.recv_buffer.capacity();
-    let ours = match ends.network {
-        Network::V6 { .. } => crate::conn::MSS_V6,
-        Network::V4 { .. } => crate::conn::MSS_V4,
-    };
+    let ours = crate::conn::device_mss(&ends.network, mtu);
     let offer_shift = crate::output::shift_for(capacity);
     let ecn_enabled = matches!(row.incarnation.ecn.enabled, Ecn::On);
     // Without Timestamps a cookie keeps no options but the MSS (Linux

@@ -5,7 +5,7 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_interface_datagrams::IcmpMessage;
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
-use fictionet_proto_tcp::segment::Network;
+use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::assemble::{Run, Runs};
 #[cfg(feature = "cubic")]
@@ -1101,11 +1101,25 @@ pub const TCP_KEEPALIVE_INTVL_MS: u64 = 75_000;
 /// `include/net/tcp.h`).
 pub const TCP_KEEPALIVE_PROBES: u8 = 9;
 
-/// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
+/// The advertised MSS on a standalone IPv4 row without a configured MTU.
 pub const MSS_V4: u64 = 1460;
-/// The MSS this end offers on IPv6: 1220 octets of the 1280-octet RFC 8201
-/// section 1 minimum MTU (while `discover6 = false`).
+/// The advertised MSS on a standalone IPv6 row without a configured MTU.
 pub const MSS_V6: u64 = 1220;
+
+/// The advertised MSS from an IP packet's device MTU, less the fixed IP
+/// and TCP headers, capped at the protocol's maximum segment length.
+pub const fn device_mss(network: &Network, mtu: u32) -> u64 {
+    let (ip_header, default) = match network {
+        Network::V4 { .. } => (20, MSS_V4),
+        Network::V6 { .. } => (40, MSS_V6),
+    };
+    if mtu == 0 {
+        return default;
+    }
+    let segment = (mtu as u64).saturating_sub(ip_header);
+    let cap = min64(segment, segment::max_segment_len(network) as u64);
+    cap.saturating_sub(segment::FIXED_LEN as u64)
+}
 /// The default send MSS without an MSS option (RFC 9293 section 3.7.1).
 pub const DEFAULT_MSS_V4: u64 = 536;
 /// The same on IPv6 (RFC 8200 section 8.3).

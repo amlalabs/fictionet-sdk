@@ -771,8 +771,18 @@ pub mod conn {
     // The calls that are not `const`: written out at once.
 
     /// Recorder hook.
-    pub fn open_active_before<B, E>(c: &mut Conn<B, E>, e: &Ends, now: &u64) -> (ConnMark, String) {
-        (conn_enter(c), format!("open_active {} {now}", ends(e)))
+    pub fn open_active_before<B, E>(
+        c: &mut Conn<B, E>,
+        e: &Ends,
+        now: &u64,
+        mtu: &u32,
+    ) -> (ConnMark, String) {
+        let call = if *mtu == 0 {
+            format!("open_active {} {now}", ends(e))
+        } else {
+            format!("open_active_mtu {} {now} {mtu}", ends(e))
+        };
+        (conn_enter(c), call)
     }
     /// Recorder hook.
     pub fn open_active_after<B, E>(
