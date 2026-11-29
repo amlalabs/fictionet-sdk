@@ -447,6 +447,17 @@ theorem smssCap_snoc_congestion {M : Type} (lcfg : LocalConfig) (net : Network)
     simp [returnRoutes, List.filterMap_append]
   simp only [smssCap, hproj, routeOptionFloor, userRoute, hlast, hroutes]
 
+/-- Reaction entries keep the fast-retransmit reading of a loss notification. -/
+theorem fastRetransmitLoss_append_reactions {M : Type} (a : Agreed) (tr es : List (Entry M))
+    (t : Nat) (y : UInt32) (h : ∀ e ∈ es, e.isReaction = true) :
+    fastRetransmitLoss a (tr ++ es) t y = fastRetransmitLoss a tr t y := by
+  induction es using List.reverseRecOn with
+  | nil => simp
+  | append_singleton es e ih =>
+    rw [← List.append_assoc, fastRetransmitLoss_snoc_reaction _ _ _ _ _
+      (h e (List.mem_append_right _ (List.mem_singleton_self e)))]
+    exact ih (fun e' he' => h e' (List.mem_append_left _ he'))
+
 /-- The loss threshold does not grow when octets are taken off the flight. -/
 theorem lossThresholdFor_sub_le (b : Bool) (f d mm : Nat) :
     lossThresholdFor b (f - d) mm ≤ lossThresholdFor b f mm := by
@@ -472,7 +483,7 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     {rs0 : ReceiveState} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ds : fictionet_proto_tcp.segment.Summary} {ack : U64} {step : arrive.Step}
-    {t : Nat} {optRtt : Option Nat} {reduced : Bool}
+    {t : Nat} {optRtt optUrg : Option Nat} {reduced : Bool}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hiu : c.send.iss.val < c.send.una.val)
@@ -493,7 +504,7 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hsmssCap : c.congestion.mss.val ≤
       smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
     ReactionStep rb key net inc.agreed inc.start.isReopened
-      (entries inc.log ++ Entry.received x m :: burstEs t optRtt none
+      (entries inc.log ++ Entry.received x m :: burstEs t optRtt optUrg
         (c2.recovery_exit.map fun r => (⟨r.cwnd.val, r.ssthresh.val, r.mss.val⟩ : CongestionVars))
         false)
       (TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t reduced) := by
@@ -549,9 +560,9 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
   have hexit : (c2.recovery_exit.map fun r =>
       (⟨r.cwnd.val, r.ssthresh.val, r.mss.val⟩ : CongestionVars)) = some pcX := by
     rw [xexit]; rfl
-  have hburst : burstEs t optRtt none (some pcX) false =
-      headEs t optRtt none ++ [Entry.congestion t pcX] := by
-    cases optRtt <;> rfl
+  have hburst : burstEs t optRtt optUrg (some pcX) false =
+      headEs t optRtt optUrg ++ [Entry.congestion t pcX] := by
+    cases optRtt <;> cases optUrg <;> rfl
   have hsplitRs : TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t reduced =
       Entry.lossDetected t (UInt32.ofNat ack.val) ::
         (optEntry (some (⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val,
@@ -561,29 +572,31 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
   rw [hexit, hburst, hsplitRs]
   intro htr hnp
   -- the log after the receive and its burst
-  have hTneu : ∀ e ∈ (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)), Neutral e := by
+  have hTneu : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)), Neutral e := by
     intro e he
     rcases List.mem_append.mp he with he | he
     · exact (headEs_quiet3 t optRtt none e he).1.neutral
     · rw [List.mem_singleton] at he
       exact (show Quiet3 e from Or.inr (Or.inr ⟨t, pcX, he⟩)).neutral
-  have hT1 : (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) = (entries inc.log ++ [Entry.received x m]) ++ (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)) := by simp
-  have hT2 : (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) = (entries inc.log ++ Entry.received x m :: headEs t optRtt none) ++
+  have hT1 : (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) = (entries inc.log ++ [Entry.received x m]) ++ (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)) := by simp
+  have hT2 : (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) = (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
       [Entry.congestion t pcX] := by simp
-  have hprojT : proj (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)) = [] := by cases optRtt <;> rfl
+  have hprojT : proj (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)) = [] := by
+    cases optRtt <;> cases optUrg <;> rfl
   have hrxProj : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] :=
     TcpLayerTopDataRfcRx.proj_snoc_received _ _ _
-  have hproj : proj (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) = inc.proto ++ [.received x] := by
+  have hproj : proj (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) = inc.proto ++ [.received x] := by
     rw [hT1, TcpLayerTopDataRfc.proj_append, hprojT, List.append_nil, hrxProj]
-  have htime' : ∀ y ∈ (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))), y.time ≤ t := by
+  have htime' : ∀ y ∈ (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))), y.time ≤ t := by
     intro y hy
     rcases List.mem_append.mp hy with hy | hy
     · exact htime y hy
     rcases List.mem_cons.mp hy with rfl | hy
     · exact hxt
     rcases List.mem_append.mp hy with hy | hy
-    · cases optRtt <;> simp [headEs, optEntry] at hy
-      subst hy; simp [Entry.time]
+    · have hH : ∀ e ∈ (headEs t optRtt optUrg : List (Entry Msg)), e.time = t := by
+        cases optRtt <;> cases optUrg <;> simp [headEs, optEntry, Entry.time]
+      exact (hH y hy).le
     · rw [List.mem_singleton] at hy
       subst hy; simp [Entry.time]
   have hended : ended (inc.proto ++ [.received x]) = false := by
@@ -617,13 +630,13 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
   have hol : outstanding (sndState inc.agreed (inc.proto ++ [.received x]))
       (UInt32.ofNat ack.val) = true :=
     TcpLayerTopDataUserHelpers.outstanding_una_true _ _ _ hs1 huna' hs2 hackmax (by omega)
-  have hcongTr : congestionNow (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) = some pcX := by
+  have hcongTr : congestionNow (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) = some pcX := by
     rw [hT2]; simp [congestionNow]
-  have hsT : ∀ e ∈ (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)), ∀ t', e ≠ .timerExpired t' := by
+  have hsT : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)), ∀ t', e ≠ .timerExpired t' := by
     intro e he t' h
     subst h
     rcases hTneu _ he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ <;> cases h
-  have hsR : ∀ e ∈ (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)), ∀ x' m', e = .received x' m' → x'.d.action ≠ .process := by
+  have hsR : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)), ∀ x' m', e = .received x' m' → x'.d.action ≠ .process := by
     intro e he x' m' h
     subst h
     rcases hTneu _ he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ <;> cases h
@@ -643,10 +656,10 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     hft hestL hnew huna' hcov hle
   have hrtoRx := TcpLayerTopDataGeneralGoAdvCongCc.rtoRecoveryPoint_none_after_ack_cover (m := m)
     env hm hft hestL hnew huna' hcov hle
-  have hepTr : lossEpisode inc.agreed (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) =
+  have hepTr : lossEpisode inc.agreed (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) =
       lossEpisode inc.agreed (entries inc.log ++ [Entry.received x m]) := by
     rw [hT1, lossEpisode_append_neutral _ _ _ hTneu]
-  have hrtoTr : rtoRecoveryPoint inc.agreed (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) = none := by
+  have hrtoTr : rtoRecoveryPoint inc.agreed (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) = none := by
     rw [hT1, rtoRecoveryPoint_append_neutral _ _ _ hTneu]; exact hrtoRx
   -- an advancing ACK is no fast retransmit
   have hne : (UInt32.ofNat ack.val == UInt32.ofNat c.send.una.val) = false := by
@@ -667,22 +680,16 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     dsimp only
     rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length,
       show proj (entries inc.log) = inc.proto from rfl, env.snd_una, hne, Bool.and_false]
-  have hfrTr : fastRetransmitLoss inc.agreed (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) t (UInt32.ofNat ack.val) = false := by
-    rw [hT2, fastRetransmitLoss_snoc_reaction _ _ _ _ _ rfl]
-    cases optRtt with
-    | none => simpa [headEs, optEntry] using hfrRx
-    | some r =>
-      rw [show entries inc.log ++ Entry.received x m :: headEs t (some r) none =
-          (entries inc.log ++ [Entry.received x m]) ++ [Entry.rtt t r] by
-          simp [headEs, optEntry],
-        fastRetransmitLoss_snoc_reaction _ _ _ _ _ rfl]
-      exact hfrRx
+  have hfrTr : fastRetransmitLoss inc.agreed (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) t (UInt32.ofNat ack.val) = false := by
+    rw [hT1, fastRetransmitLoss_append_reactions _ _ _ _ _ (fun e he => by
+      rcases hTneu e he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ <;> rw [h] <;> rfl)]
+    exact hfrRx
   -- the controller and the flight the threshold reads
-  have hcub : cubicOn (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) = TcpLayerTopCloseArriveUnaSpec.isCubic c.settings.algorithm := by
+  have hcub : cubicOn (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) = TcpLayerTopCloseArriveUnaSpec.isCubic c.settings.algorithm := by
     rw [hT2]
-    have h1 : cubicOn ((entries inc.log ++ Entry.received x m :: headEs t optRtt none) ++
+    have h1 : cubicOn ((entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
         [Entry.congestion t pcX]) =
-        cubicOn (entries inc.log ++ Entry.received x m :: headEs t optRtt none) := by
+        cubicOn (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) := by
       dsimp only [cubicOn, Settings.read]
       rw [lastCall_append_noUser]
       intro e he t' c0 h
@@ -697,14 +704,14 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     simp only [hs1, ite_true, hs2, huna']
     exact TcpLayerTopDataProcPos.ofNat32_sub_toNat hle (by omega)
   have hthr : c2.congestion.ssthresh.val ≤
-      lossThresholdFor (cubicOn (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)))) (flightSize inc.agreed (proj (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)))))
+      lossThresholdFor (cubicOn (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)))) (flightSize inc.agreed (proj (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)))))
         c2.congestion.mss.val := by
     have h := Nat.le_trans s8 (lossThresholdFor_sub_le _ _ _ _)
     rw [xalg, xmax, xuna] at h
     rw [hcub, hproj, hflightLog, s6]
     exact h
   -- the previous loss window, read at the row the entry ran on
-  have hprevX : rowPreviousLoss xr (procInc inc (Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)))) := by
+  have hprevX : rowPreviousLoss xr (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)))) := by
     obtain ⟨-, -, -, -, -, o6, o7, o8, -, -, -, o12⟩ := hm.cong_sync hft hestL
     by_cases hF : c.congestion.recovery = .Fast
     · have hepS : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true := by
@@ -743,12 +750,12 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
       omega
     · show c2.congestion.mss.val ≤ _
       rw [TcpLayerTopDataGeneralGo.smssCap_snoc_lossDetected, hT2, smssCap_snoc_congestion,
-        show entries inc.log ++ Entry.received x m :: headEs t optRtt none =
-          (entries inc.log ++ [Entry.received x m]) ++ headEs t optRtt none by simp,
+        show entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg =
+          (entries inc.log ++ [Entry.received x m]) ++ headEs t optRtt optUrg by simp,
         TcpLayerTopDataGeneralGoReactInputs.smssCap_append_headEs, hmss2]
       exact hsmssCap
-    · have hcnLoss : congestionNow ((entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) ++ [Entry.lossDetected t (UInt32.ofNat ack.val)]) =
-          congestionNow (entries inc.log ++ Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg))) := by
+    · have hcnLoss : congestionNow ((entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) ++ [Entry.lossDetected t (UInt32.ofNat ack.val)]) =
+          congestionNow (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg))) := by
         unfold congestionNow; simp
       rw [hcnLoss, hcongTr] at hpc'
       obtain rfl := Option.some.inj hpc'
@@ -762,7 +769,7 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
       have hp := hprevX
       unfold rowPreviousLoss at hp
       simp only [procInc_entries,
-        show (procInc inc (Entry.received x m :: (headEs t optRtt none ++ [Entry.congestion t pcX] : List (Entry Msg)))).agreed = inc.agreed from rfl] at hp
+        show (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)))).agreed = inc.agreed from rfl] at hp
       rw [hw] at hp
       obtain ⟨hnonzero, hstartEq, _, _, hlt0, _, hspan, -⟩ := hp
       have hlt := hlt0 (by rw [hepTr]; exact hepRx)
