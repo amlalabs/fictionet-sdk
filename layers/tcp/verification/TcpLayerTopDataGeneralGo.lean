@@ -4342,7 +4342,36 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
       TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes
         textPosition ∧
       c6.recv_buffer = beforeFin.recv_buffer := by
-  sorry
+  have keptC5 : TcpLayerArrive.KeptFin c5 := by
+    change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+      c5.recv_cold.early_fin.val < c5.recv.edge.val
+    rw [h5recv, stageFin]
+    exact kept
+  obtain ⟨beforeFin, _, final, arrived, _, _, _, _, _, consumed, next, received, sameRing,
+    empty, finalEdge, finalIrs, closes⟩ :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
+      c5 sg bytes position textPosition c.recv.next.val (Or.inl h5st) mask
+      (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv, stageRing]; exact hruns)
+      keptC5 (by rw [h5recv]; exact hedge) (by rw [h5recv]; exact hrfin)
+      (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
+      (by rw [h5recv]; exact newText) hfin0 hbytes
+      (by rw [stageRuns, h5recv, stageRing, stageFin]; exact reaches)
+  rw [hc6] at arrived
+  obtain rfl := TcpLayerArrive.ok_inj arrived
+  obtain ⟨closed, owed⟩ := closes h5st
+  obtain ⟨clock, rtt, _, timer⟩ :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE
+      h5st mask (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv, stageRing]; exact hruns)
+      (by rw [h5recv]; exact kept.1.trans kept.2.le) (by rw [h5recv]; exact hedge) hbytes hc6
+  have survives : c6.timers.retransmit = c5.timers.retransmit := by
+    rcases timer with same | ⟨reset, _⟩
+    · exact same
+    · rw [closed] at reset
+      cases reset
+  refine ⟨closed, consumed, by rw [next, stageFin], empty, by rw [finalEdge, h5recv],
+    by rw [finalIrs, h5recv], owed, survives, clock, rtt, beforeFin, ?_, sameRing⟩
+  simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, h5recv, stageRing, stageRuns,
+    stageFin] using received
 
 #print axioms go_stage_mask
 

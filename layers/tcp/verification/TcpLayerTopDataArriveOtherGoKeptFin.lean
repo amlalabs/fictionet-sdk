@@ -51,6 +51,38 @@ namespace TcpLayerTopDataArriveOtherGoKeptFin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- **The receive tail of a `KeptJoinSlice` step** (`heard`, the Timestamps
+and ECN steps, `arrive_text` taking the retained FIN, the final `owes`):
+it keeps the congestion state and the send side the ACK check left, and the
+row ends in CLOSE-WAIT (`TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin`
+for the text stage). -/
+theorem kept_join_tail_keep
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
+    {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce : Bool} {ack : U64}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false)
+    (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hfin : arv.segment.header.flags.fin = false)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hslice : KeptJoinSlice laws c c2 c' arv sg ack) :
+    c'.congestion = c2.congestion ∧ c'.send = c2.send ∧ c'.state = .CloseWait := by
+  sorry
+
 /-- **`AdvReactionOk` of a `KeptJoinSlice` receive**: the ACK stage's
 congestion reaction (Reno, or CUBIC without growth past slow start, outside
 fast recovery, no SACK entry, no ECN-Echo cut), as
@@ -101,7 +133,13 @@ theorem est_adv_kept_join_reaction_ok
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false := by
-  sorry
+  obtain ⟨tailCong, tailSend, tailState⟩ :=
+    kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+  obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, hnf, hcc, -⟩ := hslice
+  exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
+    hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
+    (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
+    hverd hbytes hlift hadv htv hnf hno_ent hncut hcc
 
 /-- **`ProcRowOk` of the CLOSE-WAIT row after a `KeptJoinSlice` receive**: the
 processed decision with no queued position, its burst the RTT sample (if
