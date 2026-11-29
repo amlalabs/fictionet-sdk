@@ -7474,7 +7474,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       · rfl
       · exfalso
         unfold phase at hph
-        split_ifs at hph <;> simp_all
+        split_ifs at hph
   case state_sync => exact htr_res.state_sync
   case snd_sync => exact htr_res.snd_sync
   case sent_before => exact htr_res.sent_before
