@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -211,7 +212,11 @@ def Tcp.offer
   | none => let t := row_mut_back none
             ok (none, { self with rows := t })
   | some row =>
-    if row.incarnation.timers.wake < seq.FAR
+    let b ←
+      conn.State.Insts.CoreCmpPartialEqState.eq row.incarnation.state
+        conn.State.TimeWait
+    if (row.incarnation.timers.wake < seq.FAR) || (row.incarnation.tw_at_far &&
+      b)
     then
       let eff ← if now < self.clock
                   then ok self.clock
@@ -224,41 +229,41 @@ def Tcp.offer
       else
         if row.owes
         then
-          let (r, b) ←
+          let (r, b1) ←
             match row.reset with
             | conn.Reset.None => ok (conn.Reset.None, true)
             | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, false)
-          if b
+          if b1
           then
             let (i, eff1) ←
               if now > self.clock
               then ok (now, now)
               else ok (self.clock, self.clock)
-            let (planned, row1, b1) ←
+            let (planned, row1, b2) ←
               plan_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                 { row with reset := r } self.key self.built eff1
-            let (b2, row2, planned1) ←
+            let (b3, row2, planned1) ←
               if planned = PLAN_AGAIN
               then
                 do
-                let (planned2, row3, b3) ←
+                let (planned2, row3, b4) ←
                   plan_row
                     memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                     memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                    self.key b1 eff1
-                ok (b3, row3, planned2)
-              else ok (b1, row1, planned)
+                    self.key b2 eff1
+                ok (b4, row3, planned2)
+              else ok (b2, row1, planned)
             if planned1 != 1#u8
             then
               let t := row_mut_back (some row2)
-              ok (none, { self with rows := t, built := b2, clock := i })
+              ok (none, { self with rows := t, built := b3, clock := i })
             else
-              let i1 ← output.Built.length b2
+              let i1 ← output.Built.length b3
               let t := row_mut_back (some row2)
               ok (some i1,
                 {
@@ -266,7 +271,7 @@ def Tcp.offer
                     with
                     rows := t,
                     prepared := (Prepared.Row «at»),
-                    built := b2,
+                    built := b3,
                     clock := i
                 })
           else
@@ -277,41 +282,41 @@ def Tcp.offer
     else
       if row.owes
       then
-        let (r, b) ←
+        let (r, b1) ←
           match row.reset with
           | conn.Reset.None => ok (conn.Reset.None, true)
           | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, false)
-        if b
+        if b1
         then
           let (i, eff) ←
             if now > self.clock
             then ok (now, now)
             else ok (self.clock, self.clock)
-          let (planned, row1, b1) ←
+          let (planned, row1, b2) ←
             plan_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               { row with reset := r } self.key self.built eff
-          let (b2, row2, planned1) ←
+          let (b3, row2, planned1) ←
             if planned = PLAN_AGAIN
             then
               do
-              let (planned2, row3, b3) ←
+              let (planned2, row3, b4) ←
                 plan_row
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                  self.key b1 eff
-              ok (b3, row3, planned2)
-            else ok (b1, row1, planned)
+                  self.key b2 eff
+              ok (b4, row3, planned2)
+            else ok (b2, row1, planned)
           if planned1 != 1#u8
           then
             let t := row_mut_back (some row2)
-            ok (none, { self with rows := t, built := b2, clock := i })
+            ok (none, { self with rows := t, built := b3, clock := i })
           else
-            let i1 ← output.Built.length b2
+            let i1 ← output.Built.length b3
             let t := row_mut_back (some row2)
             ok (some i1,
               {
@@ -319,7 +324,7 @@ def Tcp.offer
                   with
                   rows := t,
                   prepared := (Prepared.Row «at»),
-                  built := b2,
+                  built := b3,
                   clock := i
               })
         else

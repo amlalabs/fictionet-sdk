@@ -951,7 +951,7 @@ private structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   resend : row1.resend = row.resend
   ecn : row1.ecn = { row.ecn with
     timer_hold := false
-    reduced_until := if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max }
+    reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send (decide (row.send.una = row.send.iss)) }
   probes_unanswered : row1.probes_unanswered = row.probes_unanswered
   last_heard : row1.last_heard = row.last_heard
   outstanding_since : row1.outstanding_since = row.outstanding_since
@@ -1156,6 +1156,7 @@ private theorem waiting_rowMatchesInc
     (hft : HasFourTuple row.state) (hopen : IsOpenDataState row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (huna : row.send.una = row.send.max)
+    (hlim : row.send.max.val < seq.LIMIT.val)
     (hdef : row.retrans.first_handoff = .Deferred)
     (hle : row.now.val ≤ now.val) (hpair : p = inc.pair)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
@@ -1279,13 +1280,9 @@ private theorem waiting_rowMatchesInc
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru, _⟩ := hm.ecn_sync four
-    have markerBound :
-        (if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max).val ≤
-          row.send.max.val := by
-      split
-      · exact hru
-      · exact Nat.le_refl _
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _, _⟩ := hm.ecn_sync four
+    have markerBound := TcpLayerTier1.waitingFirstReducedUntil_le_ceiling
+      row.send (decide (row.send.una = row.send.iss))
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
     refine ⟨e1, e2, e3, e4, e5, e6,
@@ -1295,7 +1292,7 @@ private theorem waiting_rowMatchesInc
         exact reductionWindow_at_sent
           ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
             (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound
-          (TcpLayerTopTimersTickDeferredReceipt.waitingBackoff_marker_covers row (by rw [← huna]; exact hiss))⟩
+          (TcpLayerTopTimersTickDeferredReceipt.waitingBackoff_marker_covers row hiss (by rw [huna]) hlim)⟩
     intro _ i x m hi _ _ _ _ _ _ _ hnoTe
     have hilt : i < (entries inc.log).length := by
       by_contra hge
@@ -1936,7 +1933,7 @@ private theorem deferred_backoff_step_plus
       simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;>
       exact hreadySend
   have hrm1 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row1 inc' :=
-    waiting_rowMatchesInc hm0 hbounds hcongClean hft hopen hiss huna hdef hle hpair
+    waiting_rowMatchesInc hm0 hbounds hcongClean hft hopen hiss huna h5 hdef hle hpair
       hrec horig htr0 hno' hproto' hwf (hrtoVal.trans (by rw [hrttMark]))
       (hssVal.trans (by rw [hrttMark, hsendMark])) hkeepFromLe
   have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut
@@ -2175,8 +2172,7 @@ private theorem deferred_backoff_step_plus
       · have hissBacked : HasFourTuple marked.state → marked.send.iss.val ≤ marked.send.una.val := by
           intro _; rw [hsendMark]; exact hiss
         let backed : conn.Conn Bf Rn := { marked with
-          incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-            marked.ecn.reduced_until else marked.send.max
+          incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss))
           incarnation.timers.retransmit := deadline
           incarnation.rtt := rtt' }
         obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=

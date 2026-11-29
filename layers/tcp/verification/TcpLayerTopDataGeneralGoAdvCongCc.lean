@@ -46,14 +46,19 @@ open TcpLayerTopDataGeneralGoAdvCong
 
 /-- The congestion state `nw` CUBIC's new ACK outside fast recovery leaves of
 `od`: the duplicate count and the recovery flag cleared, ssthresh, SMSS,
-`round_end`, `recover` and the repair mode kept; cwnd as `nw` has it. -/
+`round_end`, `recover` and the repair mode kept; cwnd as `nw` has it, at most one SMSS above
+`od`'s in slow start (`cwnd ≤ ssthresh`, `TcpLayerCubic.cubic_new_ack_slow_start_le`). -/
 def CubicShape (od nw : congestion.Congestion) : Prop :=
-  nw = { od with cwnd := nw.cwnd, duplicate_acks := 0#u64, recovery := .None }
+  nw = { od with cwnd := nw.cwnd, duplicate_acks := 0#u64, recovery := .None } ∧
+    (od.cwnd.val ≤ od.ssthresh.val → nw.cwnd.val ≤ od.cwnd.val + od.mss.val)
 
 theorem cubic_shape_of {c c' : congestion.Congestion} (hm : c'.mss = c.mss)
     (hr : c'.recover = c.recover) (hp : c'.repair = c.repair) (hs : c'.ssthresh = c.ssthresh)
     (hre : c'.round_end = c.round_end) (hd : c'.duplicate_acks = 0#u64)
-    (hv : c'.recovery = .None) : CubicShape c c' := by
+    (hv : c'.recovery = .None)
+    (hslow : c.cwnd.val ≤ c.ssthresh.val → c'.cwnd.val ≤ c.cwnd.val + c.mss.val) :
+    CubicShape c c' := by
+  refine ⟨?_, hslow⟩
   obtain ⟨cw, ss, ms, da, rc, re, rv, rp⟩ := c
   obtain ⟨cw', ss', ms', da', rc', re', rv', rp'⟩ := c'
   dsimp only at hm hr hp hs hre hd hv
@@ -62,7 +67,7 @@ theorem cubic_shape_of {c c' : congestion.Congestion} (hm : c'.mss = c.mss)
 
 theorem CubicShape.mss {od nw : congestion.Congestion} (h : CubicShape od nw) :
     nw.mss = od.mss := by
-  rw [h]
+  rw [h.1]
 
 /-- CUBIC's new ACK outside fast recovery clears the recovery flag: every
 branch of `congestion.cubic_new_ack` there sets `Recovery::None`. -/
@@ -104,9 +109,11 @@ theorem cubic_new_ack_shape {c : congestion.Congestion} {cb : congestion.Cubic}
   have hv := cubic_new_ack_recovery hnf h
   obtain ⟨c2, cb2, h2, hm, hr, hp, hs, hre, hd⟩ :=
     TcpLayerTopCloseArriveCcSpec.cubic_new_ack_total_spec c cb acked ack rtt now app hmss
+  have hslow := fun hle => TcpLayerCubic.cubic_new_ack_slow_start_le c c' cb cb' acked ack rtt now
+    app h hnf hle
   rw [h2] at h
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-  exact cubic_shape_of hm hr hp hs hre hd hv
+  exact cubic_shape_of hm hr hp hs hre hd hv hslow
 
 #print axioms cubic_new_ack_shape
 
@@ -2339,8 +2346,8 @@ theorem adv_cong_sync_open_cc
     rw [halg] at h
     exact h
   exact adv_cong_sync_quiet hm hft hestL hact hack hnew hnf hshape.mss
-    (by rw [hshape]) (by rw [hshape]) hq (by rw [hshape]) (Or.inl hcub)
-    (Or.inl (by rw [hshape])) huna huna' hle' hmax hagreed hends hprevL hwin hlast hflight hnotw
+    (by rw [hshape.1]) (by rw [hshape.1]) hq (by rw [hshape.1]) (Or.inl hcub)
+    (Or.inl (by rw [hshape.1])) huna huna' hle' hmax hagreed hends hprevL hwin hlast hflight hnotw
 
 #print axioms adv_cong_sync_open_cc
 
@@ -2375,7 +2382,8 @@ theorem adv_cong_sync_of_ack_view_cc (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hft : HasFourTuple c.state)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (view : ackView c' = ackView c2) (cold : ColdKeep c2 c')
+    (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion) (vends : c'.ends = c2.ends)
+    (cold : ColdKeep c2 c')
     (vagr : c'.agreed = c2.agreed)
     (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
     (vlast : c'.last_rx_ack_window = c2.last_rx_ack_window)
@@ -2396,8 +2404,6 @@ theorem adv_cong_sync_of_ack_view_cc (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   -- the ACK check's row
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -2467,7 +2473,8 @@ theorem adv_cong_sync_of_ack_view_ece (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hft : HasFourTuple c.state)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (view : ackView c' = ackView c2) (cold : ColdKeep c2 c')
+    (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion) (vends : c'.ends = c2.ends)
+    (cold : ColdKeep c2 c')
     (vagr : c'.agreed = c2.agreed)
     (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
     (vlast : c'.last_rx_ack_window = c2.last_rx_ack_window)
@@ -2488,8 +2495,6 @@ theorem adv_cong_sync_of_ack_view_ece (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   -- the ACK check's row
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -2603,12 +2608,14 @@ theorem adv_cong_sync_slice_cc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_cc lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
-    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) view (ColdKeep.of_eq cold)
-    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hnoece quiet
+    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends
+    (ColdKeep.of_eq cold) agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hnoece quiet
 
 #print axioms adv_cong_sync_slice_cc
 
@@ -2653,12 +2660,14 @@ theorem adv_cong_sync_slice_ece (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_ece lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
-    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) view (ColdKeep.of_eq cold)
-    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hon hece quiet
+    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends
+    (ColdKeep.of_eq cold) agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hon hece quiet
 
 #print axioms adv_cong_sync_slice_ece
 

@@ -603,7 +603,8 @@ theorem rowMatchesInc_noRoom
     obtain ⟨se1, se2, se3⟩ := hecs
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
-      e_agreed, se1, se2, se3, e_una, TcpLayerTier1.eceDataEnd_congr e_fin e_max, e_max,
+      e_agreed, se1, se2, se3, e_una, TcpLayerTier1.eceDataEnd_congr e_fin e_max,
+      TcpLayerTier1.ecnReductionCeiling_congr e_iss e_max,
       TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
       TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
     exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h,

@@ -361,6 +361,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hsettings : row'.settings = row.settings) (hecn : row'.ecn = row.ecn)
     (hkarn : row'.karn = row.karn) (htim : row'.timers = row.timers)
     (huna : row'.send.una = row.send.una) (hmax : row'.send.max = row.send.max)
+    (hiss : row'.send.iss = row.send.iss)
     (hfin : row'.send.fin = row.send.fin)
     (hnag : row'.nagle = row.nagle) (_hret : row'.retrans = row.retrans)
     (hut : row'.user_timeout_ms = row.user_timeout_ms) (hka : row'.keep_alive_ms = row.keep_alive_ms)
@@ -476,7 +477,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
               (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
           ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val →
             sentNew last'.agreed tr' ≤ off)) ∧
-      row'.ecn.reduced_until.val ≤ row'.send.max.val ∧
+      row'.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row'.send ∧
       MarkerCovers (row'.agreed.ecn = .On ∨ row'.state = .SynSent) last'.agreed tr'
         (TcpLayerTier1.eceDataEnd row'.send).val row'.send.iss.val row'.ecn.reduced_until.val) ∧
     (HasFourTuple row'.state →
@@ -649,7 +650,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     have hft0 : HasFourTuple row.state := hst ▸ hft
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync hft0
     rw [hproto', htr', show last'.agreed = last.agreed from rfl, hst, hag, hecn,
-      TcpLayerTier1.eceDataEnd_congr hfin hmax, huna, hmax, htim]
+      TcpLayerTier1.eceDataEnd_congr hfin hmax, huna,
+      TcpLayerTier1.ecnReductionCeiling_congr hiss hmax, htim]
     refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, ?_,
       TcpLayerTopInv.reductionWindow_keep e10 (lastReductionOffset_snoc_dataUser _ tr he)
         (sentNew_snoc_dataUser _ tr he) rfl rfl rfl rfl rfl id (by rw [hiss])⟩

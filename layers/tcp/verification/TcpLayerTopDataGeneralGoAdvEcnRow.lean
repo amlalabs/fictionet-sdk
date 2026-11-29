@@ -536,6 +536,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     (huna : c.send.una.val ≤ c'.send.una.val)
     (hspan : c'.send.una.val - c.send.una.val < 2147483648)
     (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin)
+    (sent : c.send.iss.val < c.send.max.val)
     (hece : c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
@@ -587,7 +588,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
   have dataEnd := TcpLayerTier1.eceDataEnd_congr hfin hmax
   rw [hent, hproto, hagrI, dataEnd] at hRW
   rw [hent, hagrI, hagr, dataEnd] at hMark
-  rw [hent, hproto, hagrI, hagr, hmax, dataEnd]
+  rw [hent, hproto, hagrI, hagr, dataEnd]
   have hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly (proj (es0 ++ optCwnd red t0)) :=
     TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hrsR
   -- the protocol observers
@@ -728,10 +729,14 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
         simp [Entry.isReaction] at hr
   · -- the reduction window's offsets (RFC 3168 section 6.1.2)
     exact hRW
-  · -- `reduced_until` stays at most SND.MAX
+  · -- The old flight and the new marker fit inside the reduction ceiling.
+    have fromMax : c.send.max.val ≤ TcpLayerTier1.ecnReductionCeiling c'.send := by
+      rw [← hmax]
+      exact Nat.le_max_left _ _
+    rw [TcpLayerTier1.ecnReductionCeiling_eq_max sent] at hru
     rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2, -⟩
-    · rw [hc2]; exact hru
-    · rw [hc2]; exact TcpLayerTier1.eceDataEnd_le_max c.send
+    · rw [hc2]; exact hru.trans fromMax
+    · rw [hc2]; exact (TcpLayerTier1.eceDataEnd_le_max c.send).trans fromMax
 
 #print axioms adv_ecn_sync_row
 
@@ -843,7 +848,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     (hxt : x.t = c.now.val)
     (hes0 : ∀ e ∈ es0, AdvQuiet e)
     (hagr : c'.agreed = c.agreed)
-    (hmax : c'.send.max = c.send.max)
+    (hmax : c'.send.max = c.send.max) (sent : c.send.iss.val < c.send.max.val)
     (hece : c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
@@ -929,7 +934,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
       some (sentNew inc.agreed (entries inc.log)) := by
     rw [hlogN, hlE, hs0]
   obtain ⟨o1, o2, o3, o4, o5, o6, o7, o9, -, hru, -⟩ := hm.ecn_sync hft
-  rw [hent, hproto, hagrI, hagr, hmax]
+  rw [hent, hproto, hagrI, hagr]
   have hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly (proj (es0 ++
       (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) :=
     TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hrsR
@@ -1062,11 +1067,15 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   · -- the reduction window's offsets: the loss detection's, with nothing sent since
     intro _
     exact ⟨_, hlN, fun _ => Or.inl (le_of_eq hsN), fun _ => le_of_eq hsN⟩
-  · -- `reduced_until` stays at most SND.MAX
+  · -- The old flight and the new marker fit inside the reduction ceiling.
+    have fromMax : c.send.max.val ≤ TcpLayerTier1.ecnReductionCeiling c'.send := by
+      rw [← hmax]
+      exact Nat.le_max_left _ _
+    rw [TcpLayerTier1.ecnReductionCeiling_eq_max sent] at hru
     rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2 | hc2⟩
-    · rw [hc2]; exact hru
-    · rw [hc2]; exact TcpLayerTier1.eceDataEnd_le_max c.send
-    · rw [hc2]
+    · rw [hc2]; exact hru.trans fromMax
+    · rw [hc2]; exact (TcpLayerTier1.eceDataEnd_le_max c.send).trans fromMax
+    · rw [hc2]; exact fromMax
   · -- the marker covers the loss detection's offset (RFC 3168 section 6.1.2)
     unfold MarkerCovers
     intro g off hoff

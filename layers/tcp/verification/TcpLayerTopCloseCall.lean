@@ -918,11 +918,11 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       rcases st with e | e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
-  · intro st hmax
-    rw [ecn, retrans, isnEq]
+  · intro st hmax due
+    rw [ecn, retrans]
     rw [smax, iss] at hmax
     rcases sync with h | h | h
-    · exact old.seat_reads (Or.inr h) hmax
+    · exact old.seat_reads (Or.inr h) hmax (by rwa [isnEq] at due)
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e

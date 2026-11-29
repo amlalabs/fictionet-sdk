@@ -1336,7 +1336,7 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       inc.agreed := rfl
   have hproj : proj tr = inc.proto := rfl
   rw [hent, hproto, hagrI, hagr, hecnK]
-  obtain ⟨o1, o2, o3, o4, o5, o6, -, o9, -, o11⟩ := hm.ecn_sync hft
+  obtain ⟨o1, o2, o3, o4, o5, o6, -, o9, -, -⟩ := hm.ecn_sync hft
   have hece0 : eceOn inc.proto = false := by
     cases h : eceOn inc.proto
     · rfl
@@ -1383,12 +1383,16 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         obtain ⟨j, rfl⟩ : ∃ j, i = tr.length + 1 + j := ⟨i - tr.length - 1, by omega⟩
         rw [TcpLayerTopDataGeneralGoSameAckCong.get_after_arrival] at hi
         rcases hq3 _ (List.mem_of_getElem? hi) with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
-  · refine ⟨fun hg => ?_, by rw [hmax]; exact o11.1, ?_⟩
+  · have marker : c.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd c.send).val :=
+      Nat.lt_of_not_ge (fun bound => hru (Or.inr bound))
+    refine ⟨fun hg => ?_, marker.le.trans ((TcpLayerTier1.eceDataEnd_le_max c.send).trans ?_), ?_⟩
     · exfalso; apply hru
       rw [TcpLayerTier1.eceDataEnd_congr hfin hmax] at hg
       rcases hg with h | h
       · left; omega
       · right; exact h
+    · rw [← hmax]
+      exact Nat.le_max_left _ _
     · -- the reduction marker: ECN off and not SYN-SENT, so its guard fails
       unfold MarkerCovers
       intro g

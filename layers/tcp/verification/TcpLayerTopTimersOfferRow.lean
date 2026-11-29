@@ -1607,8 +1607,8 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
           row.ecn.reduced_until.val at hbad
       rw [hde] at hbad
       omega
-    · change row.ecn.reduced_until.val ≤ start.val
-      omega
+    · change row.ecn.reduced_until.val ≤ max start.val (start.val + 1)
+      exact (show row.ecn.reduced_until.val ≤ start.val by omega).trans (Nat.le_max_left _ _)
     · -- No reduction is logged before the first SYN goes out.
       intro _ off hoff
       rw [rmi_seat_syn_iss_markerCovers hm hState hUnaIss hMaxIss hRed] at hoff
