@@ -2936,7 +2936,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
             rw [hdl_ent, sendKept, reducedKept]
             exact ⟨fun reduced => ⟨oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
               (oldEcn.2.2.2.2.2.2.2.2.1 (Or.inr reduced)).imp fun _ h => ⟨h.1, h.2.2 reduced⟩⟩,
-              oldEcn.2.2.2.2.2.2.2.2.2.1⟩,
+              oldEcn.2.2.2.2.2.2.2.2.2.1,
+              fun g => oldEcn.2.2.2.2.2.2.2.2.2.2 (Or.inl (by rw [agreedKept] at g; exact g))⟩,
           by rw [hdl_ent, hdl_proto, sendKept, sendColdKept]; exact hrmi.urgent_sync h4t,
           by rw [rttKept]; exact (by
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, bounded, _⟩ := connected h4t

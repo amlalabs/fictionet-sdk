@@ -564,19 +564,39 @@ theorem synRecv_go_ecn_hold_clock
 
 #print axioms synRecv_go_ecn_hold_clock
 
-set_option warningAsError false in
-/-- **SCAFFOLD (sorry):** a SYN-RECEIVED row whose SYN,ACK has gone out (ISS < SND.MAX ≤ ISS + 1)
-has sent no FIN (a FIN takes the sequence number after the SYN, so SND.MAX would be ISS + 2), so
-its data end (`TcpLayerTier1.eceDataEnd`) is SND.MAX = ISS + 1. -/
+/-- A SYN-RECEIVED row whose SYN,ACK has gone out (ISS < SND.MAX) has sent no
+FIN (RFC 9293 section 3.10.4: CLOSE in SYN-RECEIVED moves to FIN-WAIT-1): the
+log is in SYN-RECEIVED (`phase_eq`), which holds no FIN of ours
+(`ourFinSeq = none`), so the row's FIN is not sent (`fin_sent_iff`) and its
+data end (`TcpLayerTier1.eceDataEnd`) is SND.MAX, past ISS. -/
 theorem synRecv_go_iss_lt_dataEnd {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {c : conn.Conn B E}
+    {nm : Nat} {l : List (CallsEv Msg)} {c : conn.Conn B E} {inc : Inc Msg}
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hlt : c.send.iss.val < c.send.max.val)
-    (hmax1 : c.send.max.val ≤ c.send.iss.val + 1) :
+    (hlt : c.send.iss.val < c.send.max.val) :
     c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
-  sorry
+  have hst : c.state = .SynReceived := state
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  have hph : phase inc.agreed inc.proto = .synReceived := by
+    have h := hm.phase_eq
+    unfold rowPhase at h
+    rw [hst] at h
+    exact h
+  have hnone : ourFinSeq inc.proto = none := by
+    have hps := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph
+    cases h : ourFinSeq inc.proto with
+    | none => rfl
+    | some f =>
+      unfold phase at hph
+      rw [hps, h] at hph
+      simp at hph
+  have hns : ∀ x, c.send.fin ≠ conn.Fin.Sent x := by
+    intro x hx
+    have h := (hm.fin_sent_iff hft).1 x hx
+    rw [hnone] at h
+    cases h
+  rw [TcpLayerTier1.eceDataEnd_of_not_sent hns]
+  omega
 
 open TcpLayerTopDataGeneralGoAdvEcnRow (adv_ecn_sync_row headEs_advQuiet) in
 /-- **`ecn_sync` of the processed SYN-RECEIVED row**, for the record's new log
@@ -698,7 +718,7 @@ theorem synRecv_go_ecn_sync
       exact k.una_gt.trans_le k.una_le)
     ?_ hoff ?_ ?_ ?_ hrto' ?_ k.iss
     (by rcases k.state with h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1)
-    (fun _ => synRecv_go_iss_lt_dataEnd state wf hiss_max hmax1)
+    (fun _ => synRecv_go_iss_lt_dataEnd hm state hiss_max)
     (fun hr hece hon => by
       by_contra hng
       exact absurd (hcut_of hece hon hng) (of_decide_eq_false hr))

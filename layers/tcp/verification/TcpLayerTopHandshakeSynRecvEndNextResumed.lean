@@ -110,20 +110,20 @@ theorem peerSyn_isSome_of_synchronized (a : Agreed) (p : List Event)
   | true => rfl
   | false => simp [hps, established] at h; split at h <;> cases h
 
-set_option warningAsError false in
 /-- The saved TIME-WAIT state's reduction marker covers the TIME-WAIT log's
-last reduction (`MarkerCovers`, RFC 3168 section 6.1.2): the TIME-WAIT row
-matched its log, clause 11 of `RowMatchesInc.ecn_sync` included, when the row
+last reduction (`MarkerCovers`, RFC 3168 section 6.1.2): `ReopenBody` carries
+clause 11 of the TIME-WAIT row's `RowMatchesInc.ecn_sync`, taken when the row
 saved its incarnation, and `restore_time_wait` puts the saved send state and
-`reduced_until` back unchanged. `ReopenBody` does not carry this clause yet,
-so it does not follow from `SavedTw` as stated. -/
+`reduced_until` back unchanged. -/
 theorem restoredRow_match_markerCovers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn Bf Rn} {inc prev : Inc Msg} (sv : conn.Incarnation)
     (hsv : SavedTw laws config key row inc prev sv) :
     TcpLayerTopInv.MarkerCovers (sv.agreed.ecn = .On) prev.agreed (entries prev.log.dropLast)
       (TcpLayerTier1.eceDataEnd sv.send).val sv.send.iss.val sv.ecn.reduced_until.val := by
-  sorry
+  unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv
+  dsimp only at hsv
+  exact hsv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2.2
 
 set_option maxHeartbeats 4000000 in
 /-- The TIME-WAIT row matches the resumed log. -/

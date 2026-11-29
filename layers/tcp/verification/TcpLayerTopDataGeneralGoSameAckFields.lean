@@ -2076,19 +2076,16 @@ theorem ece_bit (f : U8) : ((f &&& arrive.ECE) != 0#u8) = (TcpProtoSpec.Flags.of
   rw [TcpLayerArrive.has_bit f arrive.ECE 6 (by simp [arrive.ECE])] at h1
   exact (TcpLayerArrive.ok_inj h1).symm
 
-set_option warningAsError false in
 /-- **On an ESTABLISHED row the data end passes ISS** (RFC 3168 section
 6.1.2, for the reduction marker at a new reduction): ESTABLISHED has sent no
 FIN (sending one moves to FIN-WAIT-1; `RowsInv.est_fin_none`), so the data
-end is SND.MAX, at least SND.UNA, which passes ISS. A bare composition: the
-FIN fact is a field of `RowsInv`, which the same-ACK slice does not take, not
-of `RowMatchesInc`. -/
-theorem same_ack_iss_lt_data_end {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hest : c.state = .Established)
+end is SND.MAX, at least SND.UNA, which passes ISS. -/
+theorem same_ack_iss_lt_data_end {c : conn.Conn B E}
+    (hsfin : c.send.fin = .None)
     (hiu : c.send.iss.val < c.send.una.val) (hum : c.send.una.val ≤ c.send.max.val) :
     c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
-  sorry
+  rw [TcpLayerTier1.eceDataEnd_of_fin_none hsfin]
+  omega
 
 /-- `RowMatchesInc.ecn_sync` of the processed row on the same-ACK slice, for
 the record's new log `inc.log ++ .received x m :: rs` with a quiet reaction
@@ -2117,6 +2114,7 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hsfin : c.send.fin = .None)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -2162,7 +2160,7 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     same_ack_iss_kept lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hnoadv
   have hdeI : c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val :=
-    same_ack_iss_lt_data_end hm hest hiu env.una_le_max
+    same_ack_iss_lt_data_end hsfin hiu env.una_le_max
   have hcovS : ∀ rs0 t, es = rs0 ++ [.wire (.cwndReduced t)] →
       c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val ∧
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c'.ecn.reduced_until.val := by
@@ -2253,6 +2251,7 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hsfin : c.send.fin = .None)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -2272,7 +2271,7 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   obtain ⟨-, -, -, -, -, -, r3, -⟩ :=
     same_ack_ecn_row lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hnoadv
-  refine same_ack_ecn_sync_slice lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo
+  refine same_ack_ecn_sync_slice (hsfin := hsfin) lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo
     hrun hest hrfin hnoKept hfin hverd hbytes hnoadv hiu hact hceh hxt hestL1
     (TcpLayerTopDataGeneralGoSameAckReact.urgent_quiet_entries x.t u _
       (TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet c c' x.t _)) ?_ hoff (fun _ => hrec)
@@ -2344,6 +2343,7 @@ theorem same_ack_ecn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hsfin : c.send.fin = .None)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -2358,7 +2358,7 @@ theorem same_ack_ecn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t (ecnOn c)))) := by
-  refine same_ack_ecn_sync_slice lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo
+  refine same_ack_ecn_sync_slice (hsfin := hsfin) lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo
     hrun hest hrfin hnoKept hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hiu hact hceh hxt hestL1
     (TcpLayerTopDataGeneralGoSameAckReact.urgent_quiet_entries x.t u _
       (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c' x.t _)) ?_ hoff
@@ -2819,7 +2819,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
   have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
-    exact same_ack_ecn_sync_quiet (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+    exact same_ack_ecn_sync_quiet (hsfin := hRows.est_fin_none at_ c hslot hest) (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes hnoadv oldSynAcked rfl rfl rfl hestL1 hoff
       (fun ack hf => hquietc ack ⟨hf.1, hf.2.1, hf.2.2.1⟩) hmay hrecKept
@@ -3117,7 +3117,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
-    exact same_ack_ecn_sync_third (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+    exact same_ack_ecn_sync_third (hsfin := hRows.est_fin_none at_ c hslot hest) (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff ⟨hthird.1, hthird.2.1, hthird.2.2, oldSynAcked⟩
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by

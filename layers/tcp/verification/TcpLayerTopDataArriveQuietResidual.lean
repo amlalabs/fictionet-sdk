@@ -2532,7 +2532,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [← hesdef]
-        exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_quiet (u := u) (bufLaw laws)
+        exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_quiet (hsfin := hRows.est_fin_none at_ c hslot hest) (u := u) (bufLaw laws)
           (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hnoadv oldSynAcked rfl rfl rfl hestL1
           hrb.ecn_off_quiet (fun ack h => hquietc ack ⟨h.1, h.2.1, h.2.2.1⟩) (fun cut => (hncut cut).elim)
@@ -3880,7 +3880,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [← hesdef]
-        exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_third (u := u) (bufLaw laws)
+        exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_third (hsfin := hRows.est_fin_none at_ c hslot hest) (u := u) (bufLaw laws)
           (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl t_est
           hrb.ecn_off_quiet ⟨hthird.1, hthird.2.1, hthird.2.2, oldSynAcked⟩

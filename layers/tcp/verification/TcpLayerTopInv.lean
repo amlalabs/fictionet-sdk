@@ -2618,7 +2618,9 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   (((TcpLayerTier1.eceDataEnd sv.send).val ≤ sv.ecn.reduced_until.val →
       reducedThisWindow prev.agreed pTr = true ∧
     ∃ off, lastReductionOffset prev.agreed pTr = some off ∧ sentNew prev.agreed pTr ≤ off) ∧
-    sv.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling sv.send) ∧
+    sv.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling sv.send ∧
+    MarkerCovers (sv.agreed.ecn = .On) prev.agreed pTr (TcpLayerTier1.eceDataEnd sv.send).val
+      sv.send.iss.val sv.ecn.reduced_until.val) ∧
   (match urgentEndOffset pTr with
    | none => sv.send_cold.urgent_active = false
    | some off =>
