@@ -16,7 +16,8 @@ cargo xtask difftest --part tcp --only duplex --verbose
 - **Linux, in a QEMU guest.** The guest boots the host's own kernel
   (`/boot/vmlinuz-linux`, or `--kernel`) with an initramfs the harness writes:
   the guest program (`guest/`, built for `x86_64-unknown-linux-musl`) as
-  `/init`, and the virtio network driver from `/lib/modules/<release>`. The
+  `/init`, and the virtio network driver from `/lib/modules/<release>` (none
+  for a kernel with no modules there, built with virtio_net =y). The
   guest's network card is joined to the harness by Unix datagram sockets, one
   Ethernet frame per datagram (QEMU's `-netdev dgram`): the guest's kernel
   talks only to the stack under test, nothing touches the host's network, and
