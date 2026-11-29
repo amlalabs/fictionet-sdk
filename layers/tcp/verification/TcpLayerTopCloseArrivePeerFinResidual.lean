@@ -13,6 +13,7 @@ import TcpLayerTopDataGeneralGoAdvTailFields
 import TcpLayerTopDataArriveQuietResidual
 import TcpLayerTopDataGeneralGoProcAnswer
 import TcpLayerTopHandshakeSynRecvGoCong
+import TcpLayerTopOpenGoTail
 
 /-! # Discharging `PeerFinGoInputsResidual` for open-data peer-`<FIN>` arrivals
 
@@ -9885,7 +9886,6 @@ structure PeerFinGoLeafResidual : Prop where
         ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
           (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt optUrg optCong emitCwndRed)
           rs ∧
-        HasFourTuple c'.state ∧
         ProcRowOk mem laws config key s' l' at_ c' inc'
 
 /-- **Drop-in discharge of `PeerFinGoInputsResidual`** from the minimal `PeerFinGoLeafResidual`. -/
@@ -10022,7 +10022,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
       hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey hturn
       hrepo hadvo hdm hda hcnt hother hat
-    obtain ⟨hrq, hreact, hstep, hfour', hok⟩ :=
+    obtain ⟨hrq, hreact, hstep, hok⟩ :=
       leaf.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
         hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
         hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
@@ -10042,6 +10042,43 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     have hr' : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
     have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
     have hack' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
+    -- The processed row keeps a four-tuple: past the ACK check (`ack_go_facts`: the row stays
+    -- ESTABLISHED / FIN-WAIT-1 / FIN-WAIT-2) the receive tail (`openTailOut`, with or without a
+    -- FIN held beyond RCV.NXT) leaves the text stage's row in a state of `OpenTailState`, and
+    -- the final row keeps that state.
+    have hfour' : HasFourTuple c'.state := by
+      have hft0 := open_data_has_four_tuple hst
+      have hwf := hRows.slot_wf at_ c hslot
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
+        -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
+      have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
+      have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft0)
+      have hbytes := (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg
+        (by rw [← hbts]; exact hrecv) hrep).2.1
+      obtain ⟨-, h2recv, -, -, -, -, -, -, h2st⟩ := TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws)
+        (runsLaw laws) env hgo
+      have h2st' : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
+        rcases h2st with e | ⟨-, e⟩ | ⟨e, -⟩
+        · rw [e]; exact hpre.2
+        · exact Or.inr (Or.inr e)
+        · rcases hpre.2 with e' | e' | e' <;> rw [e'] at e <;> cases e
+      have hverdG := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key env hrst hsyn hack
+        ⟨hv1, hv2⟩ hact
+      obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, -, h56, -, -, -, hfinal⟩ :=
+        TcpLayerTopOpenGoTail.openTailOut (bufLaw laws) (runsLaw laws) env hwf.1
+          hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg hrst hsyn hack hverdG hpre.1 hbytes hgo
+          hrun h2st'
+      have h5st : c5.state = c2.state := by
+        obtain ⟨h5eq, -⟩ := TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := _)
+          (iM := _) (eR := _) (eM := _) (c2 := c2) (isAcc := rxInWin c arv.segment)
+          (by rw [h2recv]; exact env.next_lim) a1 a2 a3 a4 a5
+        rw [h5eq]; rfl
+      have h6 : HasFourTuple c6.state := by
+        rcases h56 with e | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e, -⟩ | ⟨-, e⟩
+        · rw [e, h5st]
+          rcases h2st' with e2 | e2 | e2 <;> rw [e2] <;> trivial
+        all_goals rw [e]; trivial
+      rcases hfinal with ⟨-, u, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h6
     -- RCV.NXT of the processed row is below `seq.LIMIT` (`ProcRowOk.slot_wf`).
     have hbound : c'.recv.next.val < seq.LIMIT.val := by
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hne', -, -, hedge', -⟩ :=
