@@ -495,7 +495,7 @@ impl Peer for LinuxPeer<'_> {
             .conns
             .first()
             .is_some_and(|c| c.peer.tcp.timestamps);
-        let sysctls: [(&str, String); 14] = [
+        let sysctls: [(&str, String); 12] = [
             ("net/ipv4/tcp_timestamps", u8::from(timestamps).to_string()),
             ("net/ipv4/tcp_sack", "1".into()),
             ("net/ipv4/tcp_window_scaling", "1".into()),
@@ -504,9 +504,7 @@ impl Peer for LinuxPeer<'_> {
             ("net/ipv4/tcp_retries2", "15".into()),
             ("net/ipv4/tcp_ecn", "2".into()),
             ("net/ipv4/tcp_no_metrics_save", "1".into()),
-            ("net/ipv4/route/mtu_expires", "1".into()),
             ("net/ipv4/route/flush", "1".into()),
-            ("net/ipv6/route/mtu_expires", "1".into()),
             ("net/ipv6/route/flush", "1".into()),
             ("net/ipv4/icmp_ratelimit", "0".into()),
             ("net/ipv6/icmp/ratelimit", "0".into()),
