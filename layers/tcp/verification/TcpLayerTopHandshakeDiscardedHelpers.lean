@@ -790,10 +790,10 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.fin_queued_progress at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.fin_queued_progress j r inc ⟨hsb, hne, hlast, hrm⟩
-        fin_queued_ready := fun j r inc ⟨hs, hne, hlast, hrm⟩ hfree => by
+        fin_queued_ready := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.fin_queued_ready at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hdue.fin_queued_ready j r inc ⟨hsb, hne, hlast, hrm⟩ hfree
+          · exact hdue.fin_queued_ready j r inc ⟨hsb, hne, hlast, hrm⟩
         unsent_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
