@@ -1670,7 +1670,7 @@ private theorem sent_tail_total {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst self6
       let (i27, timer_changed2) ←
-        if (unsent = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+        if (unsent = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
           if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
           else ok (self6.incarnation.timers.persist, tc2)
         else
@@ -1788,7 +1788,7 @@ private theorem sent_tail_total {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst self6 = ok unsent_v at huns_eq
   rw [huns_eq, bind_ok]
-  have hpers_ex : ∃ p_t tc3, (if (unsent_v = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+  have hpers_ex : ∃ p_t tc3, (if (unsent_v = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
         if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
         else ok (self6.incarnation.timers.persist, tc2)
       else
@@ -1799,7 +1799,7 @@ private theorem sent_tail_total {M Bf Rn Rw Ow : Type}
             mem.coreconvertAsMutSelf_RunsSliceRunInst self6
           ok (core.num.U64.saturating_add now i28, true)
         else ok (self6.incarnation.timers.persist, tc2)) = ok (p_t, tc3) := by
-    by_cases hu : ((unsent_v = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una)) = true
+    by_cases hu : ((unsent_v = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una)) = true
     · simp only [hu, ↓reduceIte]; split <;> exact ⟨_, _, rfl⟩
     · simp only [hu, Bool.false_eq_true, ↓reduceIte]
       by_cases hpf : self6.incarnation.timers.persist = seq.FAR
@@ -1950,9 +1950,8 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                 r1_advised := b15 }, es4, b16)
           else do
             let (i50, b16) ←
-              if (((((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
-                (b.plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
-                (¬ self5.incarnation.ecn.timer_hold)) && b2
+              if ((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
+                (b.plan.seq < row.incarnation.send.max)
               then
                 if core.num.U64.saturating_add now rto > self5a.incarnation.timers.retransmit
                 then ok (core.num.U64.saturating_add now rto, true)
@@ -2101,7 +2100,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst self6
       let (i27, timer_changed2) ←
-        if (unsent = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+        if (unsent = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
           if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
           else ok (self6.incarnation.timers.persist, timer_changed1)
         else
@@ -2374,9 +2373,8 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
     exact htail self5b b16 h5b_ft h5b_iss h5b_una h5b_id h5b_ag h5b_cm
   · simp only [hrearm, Bool.false_eq_true, ↓reduceIte]
     -- no first rearm: the fast-retransmit rearm (N14) may move only the retransmit deadline
-    have hm4_ex : ∃ i50 b16, (if (((((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
-          (b.plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
-          (¬ self5.incarnation.ecn.timer_hold)) && b2
+    have hm4_ex : ∃ i50 b16, (if ((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
+          (b.plan.seq < row.incarnation.send.max)
         then
           if core.num.U64.saturating_add now rto > self5a.incarnation.timers.retransmit
           then ok (core.num.U64.saturating_add now rto, true)
@@ -3325,9 +3323,8 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   by_cases hcond6 : (((b.plan.text > 0#u64) || ((end1 != b.plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
       (row.incarnation.send.max = self5.incarnation.send.una)))) ||
-      ((((((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
-      (b.plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window
-      > 0#u64)) && (¬ self5.incarnation.ecn.timer_hold)) && b2)) = true
+      (((end1 != b.plan.seq) && (b.plan.seq = self5.incarnation.send.una)) &&
+      (b.plan.seq < row.incarnation.send.max))) = true
   · rw [ite_eq_left hcond6]
     obtain ⟨rto, hrto, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM self5
     dsimp only [bR, bM, eR, eM] at hrto
@@ -5581,9 +5578,8 @@ private theorem sent_static_tup {B E : Type}
     (htup : (if ((plan.text > 0#u64) || ((end1 != plan.seq) &&
         ((self5.incarnation.timers.retransmit = seq.FAR) ||
           (row.incarnation.send.max = self5.incarnation.send.una)))) ||
-        ((((((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
-        (plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window
-        > 0#u64)) && (¬ self5.incarnation.ecn.timer_hold)) && b2) then do
+        (((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
+        (plan.seq < row.incarnation.send.max)) then do
       let rto ← conn.Conn.rto_ms iR iM eR eM self5
       let (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
         «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41,
@@ -5682,9 +5678,8 @@ private theorem sent_static_tup {B E : Type}
             es4, b16)
         else do
           let (i50, b15) ←
-            if (((((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
-              (plan.seq < row.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
-              (¬ self5.incarnation.ecn.timer_hold)) && b2
+            if ((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
+              (plan.seq < row.incarnation.send.max)
             then
               if core.num.U64.saturating_add now rto > «at»
               then ok (core.num.U64.saturating_add now rto, true)

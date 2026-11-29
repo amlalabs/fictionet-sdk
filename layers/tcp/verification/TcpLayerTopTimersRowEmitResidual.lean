@@ -2515,7 +2515,7 @@ private def sentTailExec {B E : Type}
     (self6 : conn.Conn B E) (tc1 : Bool) (now : U64) (idle : Bool) : Result (conn.Conn B E) := do
   let unsent ← conn.Conn.unsent bR bM eR eM self6
   let (i27, timer_changed2) ←
-    if (unsent = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+    if (unsent = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
       if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
       else ok (self6.incarnation.timers.persist, tc1)
     else
@@ -2785,7 +2785,7 @@ private theorem sent_tail_preserves {B E : Type}
         i27.val = min (now.val + TcpLayerTopTimersEmitRow.persistDelay self6) seq.FAR.val) ∧
       (tc2 = false → i27 = self6.incarnation.timers.persist ∧ tc1 = false) := by
     by_cases hclr : u6.val = 0 ∨ self6.incarnation.send.next ≠ self6.incarnation.send.una
-    · have hb : ((decide (u6 = 0#u64)) || (self6.incarnation.send.next != self6.incarnation.send.una)) = true := by
+    · have hb : ((decide (u6 = 0#u64)) || (self6.incarnation.send.max != self6.incarnation.send.una)) = true := by
         rcases hclr with h0 | hne
         · have : u6 = 0#u64 := UScalar.eq_of_val_eq h0; simp [this]
         · simp [hne]
@@ -2803,7 +2803,7 @@ private theorem sent_tail_preserves {B E : Type}
         constructor
         · by_contra hc; exact hclr (Or.inl (by omega))
         · by_contra hc; exact hclr (Or.inr hc)
-      have hb : ¬ (((decide (u6 = 0#u64)) || (self6.incarnation.send.next != self6.incarnation.send.una)) = true) := by
+      have hb : ¬ (((decide (u6 = 0#u64)) || (self6.incarnation.send.max != self6.incarnation.send.una)) = true) := by
         intro ht
         rcases Bool.or_eq_true_iff.mp ht with h1 | h2
         · have h0 : u6 = 0#u64 := of_decide_eq_true h1; rw [h0] at hpos; exact Nat.lt_irrefl 0 hpos.1
@@ -3079,9 +3079,8 @@ private def sentTupStep {B E : Type}
   if ((plan.text > 0#u64) || ((end1 != plan.seq) &&
     ((self5.incarnation.timers.retransmit = seq.FAR) ||
     (prev_max = self5.incarnation.send.una)))) ||
-    ((((((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
-    (plan.seq < prev_max)) && (self5.incarnation.send.window
-    > 0#u64)) && (¬ self5.incarnation.ecn.timer_hold)) && b2)
+    (((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
+    (plan.seq < prev_max))
   then do
     let rto ← conn.Conn.rto_ms iR iM eR eM self5
     let (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
@@ -3180,9 +3179,8 @@ private def sentTupStep {B E : Type}
         ok (i52, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 }, es4, b16)
       else do
         let (i50, b15) ←
-          if (((((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
-            (plan.seq < prev_max)) && (self5.incarnation.send.window > 0#u64)) &&
-            (¬ self5.incarnation.ecn.timer_hold)) && b2
+          if ((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
+            (plan.seq < prev_max)
           then
             if core.num.U64.saturating_add now rto > «at»
             then ok (core.num.U64.saturating_add now rto, true)

@@ -457,7 +457,7 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
       fun h => (p10.2.2 h).2
     have p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X :=
       fun h => (p10.2.2 h).1
-    rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', persist',
+    rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
         retrans', -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
@@ -465,8 +465,8 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
           rfl rfl rfl rfl rfl p1 p9 p10' p10ka
     · rcases ite_cases (fun R : conn.Conn B E => row2 = ({ R with
             incarnation.cold_mask := mask,
-            incarnation.resend := conn.Resend.No,
-            incarnation.timers := { R.timers with persist := persist', retransmit := retrans' },
+            incarnation.resend := resend',
+            incarnation.timers := { R.timers with persist := seq.FAR, retransmit := retrans' },
             incarnation.send := { R.send with next := next' },
             incarnation.congestion := c',
             incarnation.rtt := rtt',
