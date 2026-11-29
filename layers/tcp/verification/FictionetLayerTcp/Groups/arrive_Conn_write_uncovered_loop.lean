@@ -224,7 +224,8 @@ def arrive.Conn.hold_early
       let (o, r) ←
         assemble.Runs.add_at coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self1.early position i5
-      let (i6, s1, b, b1, i7, b2, r1, i8, r2, rs, r3, r4, r5, r6, added) ←
+      let (i6, o1, s1, b, b1, i7, b2, r1, i8, r2, rs, r3, r4, r5, r6, added)
+        ←
         match o with
         | none =>
           do
@@ -235,20 +236,21 @@ def arrive.Conn.hold_early
           let (added1, r7) ←
             assemble.Runs.add_at coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self2.early position i5
-          ok (self2.incarnation, self2.settings, self2.owes, self2.changed,
-            self2.now, self2.bound, self2.reset, self2.generation,
-            self2.reports, self2.reopen, self2.sacked, self2.send_buffer,
-            self2.recv_buffer, r7, added1)
+          ok (self2.incarnation, self2.recovery_exit, self2.settings,
+            self2.owes, self2.changed, self2.now, self2.bound, self2.reset,
+            self2.generation, self2.reports, self2.reopen, self2.sacked,
+            self2.send_buffer, self2.recv_buffer, r7, added1)
         | some _ =>
-          ok (self1.incarnation, self1.settings, self1.owes, self1.changed,
-            self1.now, self1.bound, self1.reset, self1.generation,
-            self1.reports, self1.reopen, self1.sacked, self1.send_buffer,
-            self1.recv_buffer, r, o)
+          ok (self1.incarnation, self1.recovery_exit, self1.settings,
+            self1.owes, self1.changed, self1.now, self1.bound, self1.reset,
+            self1.generation, self1.reports, self1.reopen, self1.sacked,
+            self1.send_buffer, self1.recv_buffer, r, o)
       match added with
       | none =>
         ok
           {
             incarnation := i6,
+            recovery_exit := o1,
             settings := s1,
             owes := b,
             changed := b1,
@@ -274,6 +276,7 @@ def arrive.Conn.hold_early
               incarnation :=
                 { i6 with recv_cold := { i6.recv_cold with early_last := idx }
                 },
+              recovery_exit := o1,
               settings := s1,
               owes := b,
               changed := b1,

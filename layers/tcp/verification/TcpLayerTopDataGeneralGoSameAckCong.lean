@@ -2439,7 +2439,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
               incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-              incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+              incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
       rw [hrun] at hing
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
@@ -2449,8 +2449,8 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       have hrow0 : ({ c with
           incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-          incarnation.send := { c.send with max_window := mw } } : conn.Conn B E) =
-          { c with incarnation.send := { c.send with max_window := mw } } := rfl
+          incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E) =
+          { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } := rfl
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked,
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
       rw [hrow0]; exact hcms
@@ -2519,7 +2519,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
               incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-              incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+              incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
       rw [hrun] at hing
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
