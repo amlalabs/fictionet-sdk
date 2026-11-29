@@ -1717,7 +1717,7 @@ theorem slotInv_denied_ack_selected
           (fun armed => armed.imp (fun progress => progress.of_frame le_rfl id clock) id)
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
       fin_queued_progress := fun _ _ _ => Or.inl rd
-      fin_queued_ready := fun _ _ _ _ _ => rd
+      fin_queued_ready := fun _ _ _ _ _ _ => rd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => ready
       pending_report_pullable := fun inc active => h.pending_report_pullable inc (hback inc active) }

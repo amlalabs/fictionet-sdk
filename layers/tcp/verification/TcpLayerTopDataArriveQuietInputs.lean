@@ -2340,7 +2340,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) keepHold hready
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
-      (fun hq _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
+      (fun hq _ _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))
