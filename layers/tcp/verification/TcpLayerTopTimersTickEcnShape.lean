@@ -417,7 +417,7 @@ theorem tick_ecn_deferred_due
     rw [exactAt]
     exact due
   rw [ite_eq_left reached, released] at observed
-  simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, reached, ↓reduceIte] at observed
+  simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, reached] at observed
   exact ⟨rowI, rowRto, mask, deadline, ack, ackAt, persist, wake,
     kept, exactAt, send, retrans, observed.symm, tail⟩
 
@@ -504,7 +504,7 @@ theorem tick_ecn_pacing_only_fields
   obtain ⟨_, _, _, sendCold, _, karn, resend, _⟩ := TcpLayerTopTimersTickRtoShape.idleKept_more kept
   rw [tail]
   exact ⟨state, send, retrans, rtt, karn, resend, sendCold, reports,
-    (by rw [ecn]), exactAt⟩
+    congrArg (fun state : conn.EcnState => { state with timer_hold := false }) ecn, exactAt⟩
 
 
 end
