@@ -959,7 +959,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
   have cms2 : ColdMaskSound c2 := by rw [sameNext]; exact afterAck.1
   -- The receive tail, with or without <FIN>, keeps the congestion and cold send state
   -- (`open_tail_frame`: it changes only `TailFrame`'s fields).
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, frame, -, -, hfinal⟩ :=
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, frame, -, -, -, -, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 k2recv (fun _ => cms2)
