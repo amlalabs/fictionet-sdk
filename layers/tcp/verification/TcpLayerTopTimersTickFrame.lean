@@ -101,9 +101,11 @@ theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         exact ⟨fun eq => (idle eq).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right (fun progress => progress.clock_mono hclk))),
           fun lt => (backlog lt).imp_right (fun rest => rest.imp_right (fun progress => progress.clock_mono hclk))⟩
       fin_queued_progress := fun inc active fin =>
-        (h.fin_queued_progress inc active fin).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right floor))
+        (h.fin_queued_progress inc active fin).imp_right (fun rest =>
+          rest.imp_right (fun progress => progress.clock_mono hclk))
       unsent_progress := fun inc active tuple ss payload idle =>
-        (h.unsent_progress inc active tuple ss payload idle).imp_right (fun rest => rest.imp_right floor)
+        (h.unsent_progress inc active tuple ss payload idle).imp_right (fun progress =>
+          progress.clock_mono hclk)
       reports_owed_sound := fun h0 => h.reports_owed_sound (hro' h0)
       advice_owed_sound := fun h0 => h.advice_owed_sound (hao' h0)
       pending_report_pullable := fun inc ha hnp => by

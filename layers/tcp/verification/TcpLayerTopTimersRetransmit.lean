@@ -394,7 +394,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
   by_cases hrtw : row.incarnation.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true
   · have hrtw_b : ((isSynRx && row.reopen.from_tw) &&
         row.reopen.saved.isSome) = true := by simp [hisSynRx_iff.mpr hrtw.1, hrtw.2.1, hrtw.2.2]
-    simp only [hrtw_b, ↓reduceIte, hrowR1_eq]
+    simp only [hrtw_b, ↓reduceIte, hrowR1_eq, arrive.Conn.restore_time_wait_at]
     obtain ⟨saved, existsSaved⟩ := Option.isSome_iff_exists.mp hrtw.2.2
     have present : rowR1.reopen.saved = some saved := by
       dsimp only [rowR1]
