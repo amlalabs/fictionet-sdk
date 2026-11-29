@@ -2417,7 +2417,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
               hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
           simp only [ackView, Prod.mk.injEq] at epochView
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_quiet (u := none)
-            env hmatch0 hest oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo epochView.2.2.2.2.1
+            env hmatch0 (Or.inl hest) oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo epochView.2.2.2.2.1
             epochView.2.2.2.2.2.1 sameSettings sameIss sameUna t_est
       exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic)
   obtain rfl := hu hurg
@@ -2673,7 +2673,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
             hverd hbytes hak oldSynAcked hthird).1
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
-            env hmatch0 hest oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.2.1 fast
+            env hmatch0 (Or.inl hest) oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.2.1 fast
       exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic)
   obtain rfl := hu hurg
   exact ⟨hout, hcont hrb.w_rtt_contained⟩

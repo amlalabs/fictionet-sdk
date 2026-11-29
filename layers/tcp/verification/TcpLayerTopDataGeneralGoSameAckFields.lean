@@ -2348,7 +2348,9 @@ theorem same_ack_cubic_sync_quiet
     {u : Option Nat} {t : Nat} {reduced : Bool}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
-    (state : c.state = .Established) (issued : c.send.iss.val < c.send.una.val)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (issued : c.send.iss.val < c.send.una.val)
     (seg : SegRel sg x.seg)
     (noAdvance : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -2359,15 +2361,17 @@ theorem same_ack_cubic_sync_quiet
     Fld.cubic_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t reduced)) := by
-  have four : HasFourTuple c.state := by rw [state]; trivial
-  have notTimeWait : c.state ≠ .TimeWait := by rw [state]; intro impossible; cases impossible
+  have four : HasFourTuple c.state := by
+    rcases state with h | h | h | h | h | h <;> rw [h] <;> trivial
+  have notTimeWait : c.state ≠ .TimeWait := by
+    rcases state with h | h | h | h | h | h <;> rw [h] <;> exact nofun
   obtain ⟨_, lifted, old, _⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env seg noAdvance
   have kept (active : c'.cc.cubic.epoch_active = true) :
       c'.cc.cubic = c.cc.cubic ∧ c'.congestion.cwnd = c.congestion.cwnd ∧
       c'.congestion.recovery = c.congestion.recovery := by
     rw [cc] at active
     rw [cc, congestion]
-    exact TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched (Or.inl state) issued run
+    exact TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched state issued run
       lifted old active
   have noNew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew
@@ -2407,7 +2411,9 @@ theorem same_ack_cubic_sync_loss
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
-    (state : c.state = .Established) (issued : c.send.iss.val < c.send.una.val)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (issued : c.send.iss.val < c.send.una.val)
     (seg : SegRel sg x.seg)
     (noAdvance : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -2417,10 +2423,11 @@ theorem same_ack_cubic_sync_loss
   rw [cc] at active
   obtain ⟨_, lifted, old, _⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env seg noAdvance
   obtain ⟨epoch, _, recovery⟩ := TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch
-    env matched (Or.inl state) issued run lifted old active
+    env matched state issued run lifted old active
   rw [epoch] at active
-  have prior := (matched.cubic_sync (by rw [state]; trivial)
-    (by rw [state]; intro impossible; cases impossible) active).2.2.1
+  have prior := (matched.cubic_sync
+    (by rcases state with h | h | h | h | h | h <;> rw [h] <;> trivial)
+    (by rcases state with h | h | h | h | h | h <;> rw [h] <;> exact nofun) active).2.2.1
   rw [fast] at recovery
   exact (prior recovery.symm).elim
 
@@ -2710,7 +2717,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
         timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
         hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
     simp only [ackView, Prod.mk.injEq] at view
-    exact same_ack_cubic_sync_quiet (u := none) env hmatch0 hest oldSynAcked
+    exact same_ack_cubic_sync_quiet (u := none) env hmatch0 (Or.inl hest) oldSynAcked
       (by rw [hx]; exact hseg) (by rw [hx]; exact hnoadv) hgo view.2.2.2.2.1 view.2.2.2.2.2.1
       sameSettings sameIss sameUna (by rw [hx]; exact t_est)
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
@@ -3020,7 +3027,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
         (by rw [hx]; exact hsyn) (by rw [hx]; exact hack) hgo hrun hest hrfin hnoKept
         (by rw [hx]; exact hfin) (by rw [hx]; exact hverd) hbytes (by rw [hx]; exact hak)
         oldSynAcked hthird).1
-    exact same_ack_cubic_sync_loss (x := x) env hmatch0 hest oldSynAcked
+    exact same_ack_cubic_sync_loss (x := x) env hmatch0 (Or.inl hest) oldSynAcked
       (by rw [hx]; exact hseg) (by rw [hx]; exact TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
       hgo view.2.2.2.2.2.1 fast
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
