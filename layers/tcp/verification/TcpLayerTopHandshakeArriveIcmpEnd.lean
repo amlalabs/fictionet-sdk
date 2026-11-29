@@ -7157,7 +7157,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 rcases state with syn | una
                                 · exact notSynRecv old.1 syn
                                 · rw [una] at issued
-                                  omega)
+                                  exact (Nat.not_lt_of_ge (Nat.le_succ _)) issued)
                               split at capped
                               · rename_i adjusted
                                 have sameSend : reduced.send = row.send := by rw [reducedShape]
@@ -7166,7 +7166,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 have bound := Nat.min_le_left (row.send.iss.val + (1#u64).val) seq.FAR.val
                                 have one : (1#u64 : U64).val = 1 := rfl
                                 rw [one] at una bound
-                                omega
+                                exact ((Nat.not_lt_of_ge (una.le.trans bound)) issued).elim
                               · rw [capped, reducedKept]
                             obtain ⟨⟨previous, prevRecord, prevCwnd, _, _⟩, _⟩ :=
                               matchedPath.cong_sync hft old.1
@@ -7177,36 +7177,37 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 cases present
                               · exact ⟨_, rfl⟩
                             have recordCwnd : record.cwnd = previous.cwnd := by
-                              rw [(nativeRecord record selectedRecord).1, cwndKept, prevCwnd]
+                              exact ((nativeRecord record selectedRecord).1.trans
+                                (congrArg UScalar.val cwndKept)).trans prevCwnd.symm
                             let icmpEntry : Entry Msg := .icmp t (tcpErroredOf e)
                             let pathEntry : Entry Msg := .wire pathEvent
-                            let prefix := (entries incPath.log ++ [icmpEntry]) ++ [pathEntry]
-                            have appended : entries next.log = prefix ++ [.congestion t record] := by
+                            let priorEntries := (entries incPath.log ++ [icmpEntry]) ++ [pathEntry]
+                            have appended : entries next.log = priorEntries ++ [.congestion t record] := by
                               rw [entriesRead]
                               change entries incPath.log ++ ([icmpEntry, pathEntry] ++ congestionTail current) = _
                               rw [selectedRecord]
-                              simp [prefix, congestionTail, List.append_assoc]
+                              simp [priorEntries, congestionTail, List.append_assoc]
                             have noCongIcmp (t : Nat) (c : CongestionVars) : icmpEntry ≠ .congestion t c := by
                               intro impossible
                               cases impossible
                             have noCongPath (t : Nat) (c : CongestionVars) : pathEntry ≠ .congestion t c := by
                               intro impossible
                               cases impossible
-                            have prior : congestionNow prefix = some previous := by
-                              unfold prefix
+                            have prior : congestionNow priorEntries = some previous := by
+                              unfold priorEntries
                               rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ noCongPath,
                                 TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ noCongIcmp]
                               exact prevRecord
                             have recorded :
-                                cubicCaBounds incPath.agreed (prefix ++ [.congestion t record]) =
-                                  cubicCaBounds incPath.agreed prefix := by
+                                cubicCaBounds incPath.agreed (priorEntries ++ [.congestion t record]) =
+                                  cubicCaBounds incPath.agreed priorEntries := by
                               unfold cubicCaBounds
                               rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
                               simp [prior, recordCwnd]
                             have bounds : cubicCaBounds next.agreed (entries next.log) =
                                 cubicCaBounds incPath.agreed (entries incPath.log) := by
                               rw [agreementRead, appended, recorded]
-                              unfold prefix
+                              unfold priorEntries
                               rw [cubicCaBounds_snoc_quiet _ _ _ (fun _ _ h => by cases h) noCongPath
                                   (fun _ h => by cases h),
                                 cubicCaBounds_snoc_quiet _ _ _ (fun _ _ h => by cases h) noCongIcmp
