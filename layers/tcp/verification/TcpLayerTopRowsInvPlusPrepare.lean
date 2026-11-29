@@ -6049,6 +6049,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             (kept .sendMax (by decide)) (kept .sendIss (by decide)) keptAck (kept .sendUna (by decide))
       case seat_reads =>
         exact TcpLayerTopRowReads.seatReads_of_sent hmax_ne_iss_row
+      case isn_due_passive =>
+        exact TcpLayerTopRowReads.isnDuePassive_of_sent hmax_ne_iss_row
       case syn_recv_fresh =>
         have hold := hrd0.syn_recv_fresh
         -- RFC 6298 section 5.5: the backoff keeps SMSS, leaves timeout recovery or none,
@@ -7102,6 +7104,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       exact TcpLayerTopRowReads.synAckAck_of_max (by rw [hSeatNowEq])
     case seat_reads =>
       exact fun _ _ due => by rw [hSeatNowEq] at due; cases due
+    case isn_due_passive =>
+      exact fun _ _ due => by rw [hSeatNowEq] at due; cases due
     case syn_recv_fresh =>
       exact TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
         (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
@@ -7157,6 +7161,7 @@ structure OfferRowPlusInputs (row : conn.Conn Bf Rn) (clk : U64) : Prop
     extends TcpLayerTopTimersOfferRow.OfferRowInputs row clk where
   seatNoHandoff : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
     row.send.max = row.send.iss → row.retrans.first_handoff = .None
+  seatPassive : TcpLayerTopRowReads.IsnDuePassive row
 
 /-- Assemble `OfferRowPlusInputs` from `TcpTopInvPlus` and `SlotSome`: `rto` from
 `DueInv.unacked_rto_armed` when the row owes nothing and from `RowReads.rto_armed`
@@ -7197,7 +7202,13 @@ theorem offerRowPlusInputs_of_residual
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, _, inc, last, _⟩ := bounds four
-        exact ((rowsP.reads slot last).seat_reads hSt hMax hDue).2.1 }
+        exact ((rowsP.reads slot last).seat_reads hSt hMax hDue).2.1
+      seatPassive := fun hSt hMax hDue => by
+        have four : HasFourTuple row.state := by rw [hSt]; trivial
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+          _, _, _, inc, last, _⟩ := bounds four
+        exact (rowsP.reads slot last).isn_due_passive hSt hMax hDue }
 
 /-- **100% Unconditional** `RowRecords` preservation across `output.Conn.restart_after_idle`
 (including when quiet `.congestion` entries are appended to `inc.log`): `restart_after_idle`
@@ -8278,6 +8289,9 @@ private theorem offer_tail_single_pass_plus
       dsimp only [seatedNow]; rw [hSeatEq]
     obtain ⟨hRed, hUrgBase⟩ := inputs.seatClean hSeats.1 hSeats.2.1 hSeats.2.2
     have hNoHandoff := inputs.seatNoHandoff hSeats.1 hSeats.2.1 hSeats.2.2
+    have hPassive : row.state = .SynReceived →
+        row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true :=
+      fun hs => inputs.seatPassive hs hSeats.2.2 hSeats.1
     have four0 : HasFourTuple row.state := by
       rcases hSeats.2.1 with hs | hs <;> rw [hs] <;> trivial
     have hUnaIss : row.send.una = row.send.iss :=
@@ -8285,7 +8299,7 @@ private theorem offer_tail_single_pass_plus
     have invSeated : TcpLayerTopTimersTickSlot.SlotInv laws config key cs (l ++ es) (effNow s now)
         (stepped s now).reports_owed (stepped s now).advice_owed i seatedNow :=
       TcpLayerTopTimersOfferRow.slotInv_seat_syn_iss nextReads inv owes hSeats.2.1 hSeats.2.2
-        hStartLo hStartHi (by rw [nextClock]) hRed hUrgBase hSeatLt hSeatNowEq
+        hStartLo hStartHi (by rw [nextClock]) hRed hUrgBase hSeatLt hPassive hSeatNowEq
     have four : HasFourTuple seatedNow.state := by
       rw [hSeatNowEq]; exact four0
     obtain ⟨hRing, hEarly, hShift, hWnd, _, hCold, hTx⟩ := build_inputs_of_slotInv_local invSeated four
@@ -8354,7 +8368,7 @@ private theorem offer_tail_single_pass_plus
           obtain ⟨_, _, _, trace⟩ := (nextReads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
           exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss matched trace.1
             trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hSeats.2.1 hUnaIss hSeats.2.2
-            hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hSeatNowEq)
+            hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hPassive hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
         (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq)
@@ -8400,7 +8414,7 @@ private theorem offer_tail_single_pass_plus
           obtain ⟨_, _, _, trace⟩ := (nextReads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
           exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss matched trace.1
             trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hSeats.2.1 hUnaIss hSeats.2.2
-            hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hSeatNowEq)
+            hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hPassive hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
         (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq)
@@ -9874,7 +9888,7 @@ private theorem sent_finish_syn_fin_cold_plus {B E : Type}
   exact sent_finish_after_cold_plus bR bM eR eM c self6 c1 now idle tc1 hs6_p.1 hs6_p.2.1 hs6_p.2.2 ht
 
 private theorem sent_close_arm_cms {B E : Type}
-    (c self5 s7 : conn.Conn B E) (pl : output.Plan) (end1 now rto pers0 : U64) (tc2 : Bool)
+    (c self5 s7 : conn.Conn B E) (pl : output.Plan) (end1 now rto pers0 : U64) (tc2 b2 : Bool)
     (hcms7 : pl.text = 0#u64 → ColdMaskSound s7) :
     ∃ (i49 : U64) (rl2 : conn.RetransLimits) (es2 : conn.EcnState) (b14 : Bool),
       (if (end1 != pl.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
@@ -9913,7 +9927,17 @@ private theorem sent_close_arm_cms {B E : Type}
             first_handoff := fh1,
             r1_advised := b15 },
           es4, b16)
-      else ok (s7.incarnation.timers.retransmit, s7.incarnation.retrans, s7.incarnation.ecn, tc2)) =
+      else do
+        let (i50, b16) ←
+          if (((((end1 != pl.seq) && (pl.seq = self5.incarnation.send.una)) &&
+            (pl.seq < c.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
+            (¬ self5.incarnation.ecn.timer_hold)) && b2
+          then
+            if core.num.U64.saturating_add now rto > s7.incarnation.timers.retransmit then
+              ok (core.num.U64.saturating_add now rto, true)
+            else ok (s7.incarnation.timers.retransmit, tc2)
+          else ok (s7.incarnation.timers.retransmit, tc2)
+        ok (i50, s7.incarnation.retrans, s7.incarnation.ecn, b16)) =
         ok (i49, rl2, es2, b14) ∧
       (pl.text = 0#u64 →
         ColdMaskSound { s7 with
@@ -9965,7 +9989,12 @@ private theorem sent_close_arm_cms {B E : Type}
       rw [hat1, bind_ok, bind_ok]; simp only [uncurry_apply_pair]
       rw [hi52, bind_ok]; simp only [uncurry_apply_pair]
       exact ⟨i52, _, s7.incarnation.ecn, b16, rfl, fun ht0 => hcms7 ht0⟩
-  · exact ⟨s7.incarnation.timers.retransmit, s7.incarnation.retrans, s7.incarnation.ecn, tc2, rfl, fun ht0 => hcms7 ht0⟩
+  · -- the fast-retransmit rearm (N14) moves only the retransmit deadline
+    split
+    · split <;> simp only [bind_ok, uncurry_apply_pair] <;>
+        exact ⟨_, _, _, _, rfl, fun ht0 => hcms7 ht0⟩
+    · simp only [bind_ok, uncurry_apply_pair]
+      exact ⟨_, _, _, _, rfl, fun ht0 => hcms7 ht0⟩
 
 /-- **100% Unconditional** preservation of `send_cold.path_mss`, `congestion.mss`, and
 reopen state (`reopen = c.reopen ∨ reopen.from_tw = false`) across `output.Conn.sent`
@@ -10129,6 +10158,12 @@ theorem sent_preserves_path_and_cmss {B E : Type}
         exact hs4_p
     · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs5)
       exact hs4_p
+  -- the recovery read (N14's fast-retransmit guard) returns the same recovery
+  obtain ⟨⟨r1p, b2p⟩, hrbp, hsent⟩ := bind_ok_inv hsent; simp only [uncurry_apply_pair] at hsent
+  have hr1p : r1p = self5.incarnation.congestion.recovery := by
+    cases hr : self5.incarnation.congestion.recovery <;> rw [hr] at hrbp <;>
+      exact (Prod.mk.inj (ok_inj hrbp)).1.symm
+  subst hr1p
   -- Step 6: step through the 57-field tuple block with `step_bind*_ok` (zero `simp` on 57-tuples!).
   split at hsent
   · obtain ⟨rto, hrto, _⟩ := TcpLayerTopHandshakeConnSpecs.rto_ms_spec bR bM eR eM self5
@@ -10171,7 +10206,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
       have hsent := step_bind2_ok rfl rfl hsent
       let s6_ls : conn.Conn B E := { self6 with incarnation := { self6.incarnation with last_send := now } }
       obtain ⟨i49', rl2, es2, b14', harm_eq, hcms_arm⟩ :=
-        sent_close_arm_cms c self5 s6_ls b.plan end1 now rto pers0 b14 (fun h0 => (hnot_zero h0).elim)
+        sent_close_arm_cms c self5 s6_ls b.plan end1 now rto pers0 b14 b2p (fun h0 => (hnot_zero h0).elim)
       have hsent := step_bind2_ok harm_eq rfl hsent
       have hsent := step_bind_ok rfl rfl hsent
       exact sent_finish_syn_fin_cold_plus bR bM eR eM c
@@ -10184,7 +10219,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
         hs6_p.1 hs6_p.2.1 hs6_p.2.2 hcms_arm hsent
     · have hsent := step_bind2_ok rfl rfl hsent
       obtain ⟨i49', rl2, es2, b14', harm_eq, hcms_arm⟩ :=
-        sent_close_arm_cms c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0
+        sent_close_arm_cms c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0 b2p
           (fun _ => hs5_p.2.2.2)
       have hsent := step_bind2_ok harm_eq rfl hsent
       have hsent := step_bind_ok rfl rfl hsent

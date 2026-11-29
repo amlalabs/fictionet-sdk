@@ -265,7 +265,7 @@ private theorem start_sending_with_initial_count_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 ∧
-      c'.send_cold = conn.SendCold.EMPTY := by
+      c'.send_cold = conn.SendCold.EMPTY ∧ c'.send.wl2 = seq.CYCLE := by
   unfold user.Conn.start_sending
   obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -313,7 +313,7 @@ private theorem start_sending_with_initial_count_spec {B E : Type}
     by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
     by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
     by simpa [conn.Timers.NONE] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY],
-    rfl⟩
+    rfl, hstart_eq⟩
 
 
 theorem start_sending_full_spec {B E : Type}
@@ -371,7 +371,7 @@ theorem start_sending_full_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none := by
-  obtain ⟨row, facts, empty, _, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain ⟨row, facts, empty, _, _, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
   exact ⟨row, facts, empty⟩
 
 /-- The actual shared sender initializer resets its initial segment counter. -/
@@ -381,7 +381,7 @@ theorem start_sending_initial_count {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
     (run : user.Conn.start_sending bR bM eR eM c = ok row) :
     row.send_cold.iw_sent = 0#u64 := by
-  obtain ⟨actual, ⟨selected, _⟩, _, count, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain ⟨actual, ⟨selected, _⟩, _, count, _, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
   rw [run] at selected
   obtain rfl := Result.ok_injective selected
   exact count
@@ -396,12 +396,26 @@ theorem start_sending_send_cold {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
     (run : user.Conn.start_sending bR bM eR eM c = ok row) :
     row.send_cold = conn.SendCold.EMPTY := by
-  obtain ⟨actual, ⟨selected, _⟩, _, _, cold⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain ⟨actual, ⟨selected, _⟩, _, _, cold, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
   rw [run] at selected
   obtain rfl := Result.ok_injective selected
   exact cold
 
 #print axioms start_sending_send_cold
+
+/-- `start_sending` seats SND.WL2 at the ISS (`seat_iss`, user.rs). -/
+theorem start_sending_send_wl2 {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
+    (run : user.Conn.start_sending bR bM eR eM c = ok row) :
+    row.send.wl2 = seq.CYCLE := by
+  obtain ⟨actual, ⟨selected, _⟩, _, _, _, wl2⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact wl2
+
+#print axioms start_sending_send_wl2
 
 theorem start_sending_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1377,7 +1391,9 @@ theorem accept_syn_full_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.recv.edge.val ≤ c'.recv.next.val + 65535 ∧
-      c'.send_cold = conn.SendCold.EMPTY := by
+      c'.send_cold = conn.SendCold.EMPTY ∧
+      c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
+      c'.send.wl2 = c'.send.iss ∧ c'.opened = c.opened := by
   unfold user.Conn.accept_syn
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
@@ -1392,7 +1408,7 @@ theorem accept_syn_full_spec {B E : Type}
   rw [hi4, bind_ok]
   obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
   rw [hml, bind_ok]
-  obtain ⟨s1, hs1, -, h1_gen, h1_ends, h1_bnd, -, -, h1_now, h1_owes, h1_txb, h1_txm,
+  obtain ⟨s1, hs1, -, h1_gen, h1_ends, h1_bnd, h1_op, -, h1_now, h1_owes, h1_txb, h1_txm,
       h1_ack, h1_isn, h1_rst, h1_rep, h1_iss, h1_una, h1_nxt, h1_max, -, -,
       h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
       h1_sr, h1_sl, h1_shle, -, -, -, -, -, -, h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ :=
@@ -1412,7 +1428,7 @@ theorem accept_syn_full_spec {B E : Type}
   rw [hi7, bind_ok]
   obtain ⟨i8, hi8, hi8v⟩ := ok_of_spec (UScalar.add_spec (x := i7) (y := 1#u64) (by scalar_tac))
   rw [hi8, bind_ok]
-  obtain ⟨s2, ⟨hs2, -, h2_gen, h2_ends, h2_bnd, -, -, h2_now, h2_owes, h2_txb, h2_txm,
+  obtain ⟨s2, ⟨hs2, -, h2_gen, h2_ends, h2_bnd, h2_op, -, h2_now, h2_owes, h2_txb, h2_txm,
       h2_ack, h2_isn, h2_rst, h2_snd, h2_rcv, h2_sck, h2_tm, h2_rep, -, h2_smss, -,
       h2_ss, h2_rs, -, -, -, h2_cd, h2_send_buffer, h2_recv_buffer, h2_early⟩, h2_cold, -⟩ :=
     agree_full_spec bR bM eR eM
@@ -1443,7 +1459,7 @@ theorem accept_syn_full_spec {B E : Type}
   obtain ⟨m, hm, hcd3⟩ := refresh_cold_mask_spec bR bM eR eM
     { s2 with
       incarnation.state := .SynReceived, incarnation.agreed := a,
-      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9 } }
   rw [hm, bind_ok]
   have hbuf0 : s2.recv_buffer.len.val ≤ (lw.view s2.recv_buffer.storage).length := by
     rw [h2_recv_buffer]; dsimp only; rw [h1_rbl]; exact Nat.zero_le _
@@ -1461,7 +1477,7 @@ theorem accept_syn_full_spec {B E : Type}
     offer_syn_window_spec bR bM eR eM lw
       { s2 with
         incarnation.agreed := a, incarnation.cold_mask := m, incarnation.state := .SynReceived,
-        incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+        incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9 } }
       hbuf0 (by
         show s2.recv.next.val + 65535 ≤ U64.max
         have h14 : (65535 : Nat) ≤ 65535 * 2 ^ 14 := by decide
@@ -1488,7 +1504,11 @@ theorem accept_syn_full_spec {B E : Type}
     by rw [h2_tm]; exact h1_tr, by rw [h2_tm]; exact h1_tp,
     by rw [h2_tm]; exact h1_ttw, by rw [h2_tm]; exact h1_ta,
     by rw [h2_tm]; exact h1_tw,
-    (cold_mask_val_and_eq hcd3).trans (h2_cd.trans h1_cd)⟩, hed_le, h2_cold.trans h1_cold⟩
+    (cold_mask_val_and_eq hcd3).trans (h2_cd.trans h1_cd)⟩, hed_le, h2_cold.trans h1_cold,
+    hi9, rfl, by
+      show s2.send.wl2 = s2.send.iss
+      rw [h2_snd, h1_iss]; exact start_sending_send_wl2 bR bM eR eM lw _ s1 hs1,
+    h2_op.trans h1_op⟩
 
 theorem accept_syn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1544,7 +1564,42 @@ theorem accept_syn_spec {B E : Type}
   obtain ⟨c', facts, _⟩ := accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
   exact ⟨c', facts⟩
 
+/-- `accept_syn` takes SND.WND and the largest window from the SYN, and seats SND.WL1 at IRS
+and SND.WL2 at ISS (user.rs `accept_syn`, `start_sending`). -/
+theorem accept_syn_send_sync {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
+    c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
+      c'.send.wl2 = c'.send.iss := by
+  obtain ⟨actual, ⟨selected, -⟩, -, -, f1, f2, f3, -⟩ :=
+    accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact ⟨f1, f2, f3⟩
+
+/-- `accept_syn` keeps how the row was opened (the LISTEN row's passive OPEN). -/
+theorem accept_syn_opened {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
+    c'.opened = c.opened := by
+  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, hop⟩ :=
+    accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact hop
+
 #print axioms accept_syn_full_spec
+#print axioms accept_syn_opened
 #print axioms agree_full_spec
 
 end TcpLayerTopHandshakeConnOps

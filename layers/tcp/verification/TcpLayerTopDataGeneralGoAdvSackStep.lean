@@ -323,7 +323,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     have := env.flight_le
     rcases System.Platform.numBits_eq with hn | hn <;>
       simp only [UScalarTy.numBits, hn] <;> omega
-  obtain ⟨-, -, -, -, -, row, sk1, hrs, hru, hrm, hing, -, hpr⟩ :=
+  obtain ⟨-, -, -, -, -, -, row, sk1, hrs, hru, hrm, hing, -, hpr⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_hold_sack iR iM eR eM lwB lwE c seg sack
       sack_len ack hlift ⟨by omega, hle⟩ env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; omega) env.iss_le_una env.una_le_max
@@ -363,7 +363,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           row.sacked.dropped.val (boardOf (lwE.view row.sacked.rows) row.sacked.len)
           (sackedBlocksSinceRto inc.agreed (entries inc.log)) := by
         rw [hrs, hru, hrm]; exact hok0
-      obtain ⟨-, hinv', hok'⟩ := TcpLayerTopRowSackNative.ingest_sack_blocks_hist iR iM lwE row c1
+      obtain ⟨-, hinv', hok', -⟩ := TcpLayerTopRowSackNative.ingest_sack_blocks_hist iR iM lwE row c1
         sack sack_len inspect hrun hlen hinvR (by rw [hru]; exact hU) (by rw [hru]; exact hlim)
         (by rw [hru, hrm]; exact env.una_le_max) (by rw [hru, hrm]; exact hspan) hokR
       rw [hru, hrm] at hinv' hok'

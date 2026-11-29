@@ -2142,14 +2142,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     exact backed
   have countValue : final.recv.unacknowledged.val = min (c.recv.unacknowledged.val + 1) U8.max := by
     rw [counted]
-    unfold core.num.U8.saturating_add UScalar.saturating_add
-    simp only [UScalar.val, BitVec.toNat_ofNat]
-    have maxValue : UScalar.max UScalarTy.U8 = U8.max := by scalar_tac
-    rw [maxValue]
-    change min U8.max (c.recv.unacknowledged.val + 1) % 2 ^ UScalarTy.U8.numBits = _
-    have bounded : min U8.max (c.recv.unacknowledged.val + 1) < 2 ^ UScalarTy.U8.numBits := by scalar_tac
-    rw [Nat.mod_eq_of_lt bounded, Nat.min_comm]
-    rfl
+    exact TcpLayerTopDataGeneralGo.sat_add_u8_val _ _
   have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro impossible; cases impossible
   have allowance := TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react
     (l' := l') (nm' := slotRecordId at_ final) (c' := final) (inc' := inc') rowMatch connected notSynSent
@@ -2171,7 +2164,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       noSyn hasAck rfl rfl selectedAck finalSend linked sends
     dsimp only [Fld.holds]
     rw [show sndState inc'.agreed inc'.proto = _ from
-      TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reacts]
+      TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reacts,
+      show peerSyn inc'.proto = _ from
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es reacts]
     exact same
   obtain ⟨written, sendBuffer⟩ := TcpLayerTopDataGeneralGoHost.advancing_ack_send_fields
     (l' := l') (nm' := slotRecordId at_ final) (x := x) (m := m)

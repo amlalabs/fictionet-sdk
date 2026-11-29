@@ -1065,7 +1065,7 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
         | false => rfl
         | true => change (!(sndState inc.agreed inc.proto).synAcked) = true at h2; rw [hb] at h2; cases h2)
     have hmax : row.send.max.val = row.send.iss.val := by rw [← huna, hsyn]
-    have hnosyn := hrm.unsent_syn_no_syns hft hmax
+    have hnosyn := (hrm.unsent_syn_no_syns hft hmax).1
     have hiss_n := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil
       inc.agreed inc.proto hnosyn
     unfold awaitingSynAck at hawait

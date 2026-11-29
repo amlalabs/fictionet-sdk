@@ -693,7 +693,7 @@ theorem synSent_drop_step_records
     · have heq_im : row.send.max.val = row.send.iss.val := by
         have := hwf0.2.1; have := hwf0.2.2.1; have := hwf0.2.2.2.1; omega
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-        (hmatch0.unsent_syn_no_syns hft heq_im)
+        (hmatch0.unsent_syn_no_syns hft heq_im).1
       rw [hnone] at hiss_some; cases hiss_some
   have htime_tr : ∀ y ∈ entries inc.log, y.time ≤ x.t := by
     intro y hy
@@ -1387,7 +1387,7 @@ theorem connRst_step_records_rstTx
       simp only [TcpLayerArrive.ofNat32, Nat.reducePow]; omega
     · have heq_im : row.send.max.val = row.send.iss.val := by omega
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-        (hmatch0.unsent_syn_no_syns hft heq_im)
+        (hmatch0.unsent_syn_no_syns hft heq_im).1
       rw [hnone] at hiss_some; cases hiss_some
   have htime_L : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t :=
     fun e he te hte => Nat.le_trans (hrel.clock_inv.host_time_le e he te hte) hnow_le_t
@@ -2240,7 +2240,7 @@ theorem arrive_synSent_quiet_taken_plus
         omega
       · have equal : row.send.max.val = row.send.iss.val := by omega
         have absent := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-          (matched.unsent_syn_no_syns fourTuple equal)
+          (matched.unsent_syn_no_syns fourTuple equal).1
         rw [absent] at present
         cases present
     have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ t := by

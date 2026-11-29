@@ -444,7 +444,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.agreed.ecn = Ecn::On;
         }
         self.incarnation.send.window = u64::from(seg.window);
-        self.incarnation.send.max_window = 0;
+        self.incarnation.send.max_window = self.incarnation.send.window;
         self.incarnation.send.wl1 = self.incarnation.recv.irs;
         self.incarnation.state = State::SynReceived;
         self.refresh_cold_mask();

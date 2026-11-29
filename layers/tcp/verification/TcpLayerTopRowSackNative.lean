@@ -75,23 +75,37 @@ theorem boardCovered_add_at_append (lw : PoolProofs.Lawful eR eM) {r r' : assemb
     BoardCovered (boardOf (lw.view r'.rows) r'.len) a' tr' :=
   boardCovered_add_at lw hinv hlo hhi hadd (old.mono sub) block
 
-/-- **Prune, slice level.** Every octet of the runs `prune_below` leaves is in
-a run it was given: whole runs are dropped, the first kept run only loses
-octets below `ack`. -/
-theorem assemble_prune_below_sub {rows rows' : Slice assemble.Run} {len left : Usize}
+/-- A member of a board is one of its first `len` runs. -/
+theorem mem_boardOf_iff {rows : Slice assemble.Run} {len : Usize}
+    (hlen : len.val ≤ rows.val.length) (q : Nat × Nat) :
+    q ∈ boardOf rows len ↔ ∃ (i : Nat) (hi : i < len.val),
+      q = ((rows.val[i]'(Nat.lt_of_lt_of_le hi hlen)).start.val,
+        (rows.val[i]'(Nat.lt_of_lt_of_le hi hlen)).«end».val) := by
+  unfold boardOf
+  rw [List.mem_iff_getElem]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    simp only [List.length_map, List.length_take, Nat.min_eq_left hlen] at hi
+    exact ⟨i, hi, by simp⟩
+  · rintro ⟨i, hi, rfl⟩
+    exact ⟨i, by simp [Nat.min_eq_left hlen, hi], by simp⟩
+
+/-- **Prune, slice level.** Each run `prune_below` leaves is a run it was
+given, or the first kept run trimmed from below to start at `ack`; every octet
+at or above `ack` of a run it was given stays (the dropped runs end at or below
+`ack`). -/
+theorem assemble_prune_below_board {rows rows' : Slice assemble.Run} {len left : Usize}
     {ack : U64} {lo hi : Nat}
     (hok : TcpLayerSackInv.SliceRunsOk rows.val len.val lo hi)
-    (h : assemble.prune_below rows len ack = ok (left, rows')) (p : Nat) :
-    inBoard (boardOf rows' left) p → inBoard (boardOf rows len) p := by
+    (h : assemble.prune_below rows len ack = ok (left, rows')) :
+    (∀ q ∈ boardOf rows' left, q ∈ boardOf rows len ∨
+      (q.1 = ack.val ∧ ∃ q0 ∈ boardOf rows len, q0.1 < ack.val ∧ q0.2 = q.2)) ∧
+    (∀ p, ack.val ≤ p → inBoard (boardOf rows len) p → inBoard (boardOf rows' left) p) := by
   have hlen' := (TcpLayerSackInv.assemble_prune_below_inv hok h).2.le_len
   have hle := hok.le_len
-  intro hin
-  rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hlen'] at hin
-  rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hle]
-  obtain ⟨j, hj, h1, h2⟩ := hin
   unfold assemble.prune_below at h
   obtain ⟨drop, hloop, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨-, hdrop_le, -, -⟩ :=
+  obtain ⟨-, hdrop_le, hgone, -⟩ :=
     TcpLayerSackInv.prune_below_loop_ok len.val (by simp) (Nat.zero_le _)
       (fun _ hm _ => by simp at hm) hloop
   obtain ⟨⟨left1, rows1⟩, hrem, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -100,53 +114,111 @@ theorem assemble_prune_below_sub {rows rows' : Slice assemble.Run} {len left : U
   have shifted : ∀ k (hk : k < left1.val) (hl1 : k < rows1.val.length),
       rows1.val[k]'hl1 = rows.val[k + drop.val]'(by omega) := fun k hk hl1 =>
     hs1 k (Nat.zero_le _) (by omega) hl1 (by omega)
-  change (if left1 > 0#usize then _ else _) = _ at h
-  split at h
-  · rename_i hpos
-    have hposv : 0 < left1.val := hpos
-    obtain ⟨r, hr, h⟩ := TcpLayerArrive.bind_ok_inv h
-    obtain ⟨h0_lt, hr_eq⟩ := TcpLayerScoreboard.slice_index_ok rows1 0#usize r hr
+  have hfin : left = left1 ∧ ∀ j (hj : j < left1.val) (hl' : j < rows'.val.length),
+      (rows'.val[j]'hl').«end» = (rows.val[j + drop.val]'(by omega)).«end» ∧
+      ((rows'.val[j]'hl').start = (rows.val[j + drop.val]'(by omega)).start ∨
+        ((rows'.val[j]'hl').start = ack ∧
+          (rows.val[j + drop.val]'(by omega)).start.val < ack.val)) := by
+    change (if left1 > 0#usize then _ else _) = _ at h
     split at h
-    · rename_i hlt0
-      have hlt0v : r.start.val < ack.val := hlt0
-      obtain ⟨⟨r1, back⟩, hmut, h⟩ := TcpLayerArrive.bind_ok_inv h
-      unfold Slice.index_mut_usize at hmut
-      obtain ⟨x, hx, hmut⟩ := TcpLayerArrive.bind_ok_inv hmut
-      rw [hr] at hx
-      obtain rfl := TcpLayerArrive.ok_inj hx
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hmut)
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
-      have hval : (Slice.set rows1 0#usize { r with start := ack }).val =
-          rows1.val.set 0 { r with start := ack } := Slice.set_val_eq _ _ _
-      have hj' : j < rows1.val.length := by omega
-      refine ⟨j + drop.val, by omega, ?_⟩
-      by_cases hj0 : j = 0
-      · subst hj0
-        have e0 := shifted 0 hposv h0_lt
-        simp only [hval, List.getElem_set_self] at h1 h2
+    · rename_i hpos
+      have hposv : 0 < left1.val := hpos
+      obtain ⟨r, hr, h⟩ := TcpLayerArrive.bind_ok_inv h
+      obtain ⟨h0_lt, hr_eq⟩ := TcpLayerScoreboard.slice_index_ok rows1 0#usize r hr
+      split at h
+      · rename_i hlt0
+        have hlt0v : r.start.val < ack.val := hlt0
+        obtain ⟨⟨r1, back⟩, hmut, h⟩ := TcpLayerArrive.bind_ok_inv h
+        unfold Slice.index_mut_usize at hmut
+        obtain ⟨x, hx, hmut⟩ := TcpLayerArrive.bind_ok_inv hmut
+        rw [hr] at hx
+        obtain rfl := TcpLayerArrive.ok_inj hx
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hmut)
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
+        refine ⟨rfl, fun j hj hl' => ?_⟩
+        have hval : (Slice.set rows1 0#usize { r with start := ack }).val =
+            rows1.val.set 0 { r with start := ack } := Slice.set_val_eq _ _ _
+        have hj' : j < rows1.val.length := by omega
         have hr0 : r = rows1.val[0]'h0_lt := hr_eq
-        rw [hr0, e0] at hlt0v h2
-        exact ⟨by omega, h2⟩
-      · simp only [hval, List.getElem_set_ne (by omega : 0 ≠ j)] at h1 h2
-        rw [shifted j hj hj'] at h1 h2
-        exact ⟨h1, h2⟩
+        by_cases hj0 : j = 0
+        · subst hj0
+          have e0 := shifted 0 hposv h0_lt
+          have hel : (Slice.set rows1 0#usize { r with start := ack }).val[0]'hl' =
+              { r with start := ack } := by
+            simp only [hval, List.getElem_set_self]
+          rw [hel]
+          refine ⟨?_, Or.inr ⟨rfl, ?_⟩⟩
+          · show r.«end» = _
+            rw [hr0, e0]
+          · rw [← e0, ← hr0]; exact hlt0v
+        · have hel : (Slice.set rows1 0#usize { r with start := ack }).val[j]'hl' =
+              rows1.val[j]'hj' := by
+            simp only [hval, List.getElem_set_ne (by omega : 0 ≠ j)]
+          rw [hel, shifted j hj hj']
+          exact ⟨rfl, Or.inl rfl⟩
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
+        refine ⟨rfl, fun j hj hl' => ?_⟩
+        rw [shifted j hj hl']
+        exact ⟨rfl, Or.inl rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
-      refine ⟨j + drop.val, by omega, ?_⟩
-      rw [shifted j hj (by omega)] at h1 h2
+      refine ⟨rfl, fun j hj hl' => ?_⟩
+      rw [shifted j hj hl']
+      exact ⟨rfl, Or.inl rfl⟩
+  obtain ⟨rfl, E⟩ := hfin
+  refine ⟨fun q hq => ?_, fun p hp hin => ?_⟩
+  · obtain ⟨j, hj, rfl⟩ := (mem_boardOf_iff hlen' q).mp hq
+    obtain ⟨e, s | ⟨s, lt⟩⟩ := E j hj (by omega)
+    · left
+      refine (mem_boardOf_iff hle _).mpr ⟨j + drop.val, by omega, ?_⟩
+      rw [e, s]
+    · right
+      refine ⟨by rw [s], _, (mem_boardOf_iff hle _).mpr ⟨j + drop.val, by omega, rfl⟩, lt,
+        by rw [e]⟩
+  · rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hle] at hin
+    rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hlen']
+    obtain ⟨k, hk, h1, h2⟩ := hin
+    have hkd : drop.val ≤ k := by
+      refine Nat.le_of_not_lt fun hlt => ?_
+      have := hgone k hlt (Nat.lt_of_lt_of_le hk hle)
+      omega
+    obtain ⟨j, rfl⟩ : ∃ j, k = j + drop.val := ⟨k - drop.val, by omega⟩
+    obtain ⟨e, s | ⟨s, lt⟩⟩ := E j (by omega) (by omega)
+    · refine ⟨j, by omega, ?_⟩
+      dsimp only
+      rw [s, e]
       exact ⟨h1, h2⟩
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
-    refine ⟨j + drop.val, by omega, ?_⟩
-    rw [shifted j hj (by omega)] at h1 h2
-    exact ⟨h1, h2⟩
+    · refine ⟨j, by omega, ?_⟩
+      dsimp only
+      rw [s, e]
+      exact ⟨hp, h2⟩
 
-/-- **Prune.** The board `prune_below` leaves is within the old one, so it
-stays within the SACK history. -/
-theorem boardCovered_prune_below (lw : PoolProofs.Lawful eR eM) {r r' : assemble.Runs E}
-    {ack : U64} {lo hi : Nat} {a : Agreed} {tr : List (Entry Msg)}
+/-- **Prune, slice level.** Every octet of the runs `prune_below` leaves is in
+a run it was given (`assemble_prune_below_board`: a trimmed run only loses
+octets below `ack`). -/
+theorem assemble_prune_below_sub {rows rows' : Slice assemble.Run} {len left : Usize}
+    {ack : U64} {lo hi : Nat}
+    (hok : TcpLayerSackInv.SliceRunsOk rows.val len.val lo hi)
+    (h : assemble.prune_below rows len ack = ok (left, rows')) (p : Nat) :
+    inBoard (boardOf rows' left) p → inBoard (boardOf rows len) p := by
+  rintro ⟨q, hq, h1, h2⟩
+  rcases (assemble_prune_below_board hok h).1 q hq with hq0 | ⟨s, q0, hq0, lt, e⟩
+  · exact ⟨q, hq0, h1, h2⟩
+  · exact ⟨q0, hq0, by omega, by omega⟩
+
+/-- **Prune.** `prune_below` keeps the dropped marker; the board it leaves is
+within the old one; it keeps every octet at or above `ack`; and a run of it
+starting above `ack` is a run of the old board. -/
+theorem runs_prune_below_board (lw : PoolProofs.Lawful eR eM) {r r' : assemble.Runs E}
+    {ack : U64} {lo hi : Nat}
     (hinv : RunsInv lw r lo hi)
-    (hpr : assemble.Runs.prune_below eR eM r ack = ok r')
-    (old : BoardCovered (boardOf (lw.view r.rows) r.len) a tr) :
-    BoardCovered (boardOf (lw.view r'.rows) r'.len) a tr := by
+    (hpr : assemble.Runs.prune_below eR eM r ack = ok r') :
+    r'.dropped = r.dropped ∧
+      (∀ p, inBoard (boardOf (lw.view r'.rows) r'.len) p →
+        inBoard (boardOf (lw.view r.rows) r.len) p) ∧
+      (∀ p, ack.val ≤ p → inBoard (boardOf (lw.view r.rows) r.len) p →
+        inBoard (boardOf (lw.view r'.rows) r'.len) p) ∧
+      (∀ q ∈ boardOf (lw.view r'.rows) r'.len, ack.val < q.1 →
+        q ∈ boardOf (lw.view r.rows) r.len) := by
   unfold assemble.Runs.prune_below at hpr
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
   rw [hmut, bind_ok] at hpr
@@ -157,11 +229,30 @@ theorem boardCovered_prune_below (lw : PoolProofs.Lawful eR eM) {r r' : assemble
   have hlen_eq' : s1.length = (lw.view r.rows).length := by
     simpa [Slice.length] using hlen_eq
   have hv : lw.view (back s1) = s1 := hback s1 hlen_eq'
-  refine BoardCovered.of_sub old ?_
-  intro q hq p l0 h0
-  have hin : inBoard (boardOf (lw.view (back s1)) left) p := ⟨q, hq, l0, h0⟩
-  rw [hv] at hin
-  exact assemble_prune_below_sub hok hp p hin
+  obtain ⟨keep, ge⟩ := assemble_prune_below_board hok hp
+  refine ⟨rfl, fun p hin => ?_, fun p hle hin => ?_, fun q hq hlt => ?_⟩
+  · change inBoard (boardOf (lw.view (back s1)) left) p at hin
+    rw [hv] at hin
+    exact assemble_prune_below_sub hok hp p hin
+  · change inBoard (boardOf (lw.view (back s1)) left) p
+    rw [hv]
+    exact ge p hle hin
+  · change q ∈ boardOf (lw.view (back s1)) left at hq
+    rw [hv] at hq
+    rcases keep q hq with h0 | ⟨e, -⟩
+    · exact h0
+    · omega
+
+/-- **Prune.** The board `prune_below` leaves is within the old one, so it
+stays within the SACK history. -/
+theorem boardCovered_prune_below (lw : PoolProofs.Lawful eR eM) {r r' : assemble.Runs E}
+    {ack : U64} {lo hi : Nat} {a : Agreed} {tr : List (Entry Msg)}
+    (hinv : RunsInv lw r lo hi)
+    (hpr : assemble.Runs.prune_below eR eM r ack = ok r')
+    (old : BoardCovered (boardOf (lw.view r.rows) r.len) a tr) :
+    BoardCovered (boardOf (lw.view r'.rows) r'.len) a tr :=
+  BoardCovered.of_sub old fun q hq p l0 h0 =>
+    (runs_prune_below_board lw hinv hpr).2.1 p ⟨q, hq, l0, h0⟩
 
 /-! ## The SACK history across the ingest loop
 
@@ -341,7 +432,8 @@ theorem runs_add_board (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
 
 /-- **The ingest loop.** From block `j` on, the loop records exactly the
 blocks the spec finds valid, and the SACK history clause holds of the board it
-leaves against the history with those blocks appended. -/
+leaves against the history with those blocks appended; every octet of that
+board is on the board it was given or in one of those blocks. -/
 theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect : Bool)
     (limit : Usize) (last : U64) (hlimit : limit.val ≤ 4)
@@ -360,7 +452,13 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
         HistOk sending.una.val sending.max.val runs'.dropped.val
           (boardOf (lwE.view runs'.rows) runs'.len)
           (H ++ (((sack.val.take limit.val).drop j.val).map TcpSegmentRfc.blk).filter
-            (specValid sending.una.val sending.max.val)) := by
+            (specValid sending.una.val sending.max.val)) ∧
+        (∀ p, inBoard (boardOf (lwE.view runs'.rows) runs'.len) p →
+          inBoard (boardOf (lwE.view runs.rows) runs.len) p ∨
+            ∃ blk ∈ (((sack.val.take limit.val).drop j.val).map TcpSegmentRfc.blk).filter
+                (specValid sending.una.val sending.max.val),
+              sending.una.val + seqOff sending.una.val blk.left ≤ p ∧
+                p < sending.una.val + seqOff sending.una.val blk.right) := by
   intro k
   induction k with
   | zero =>
@@ -371,7 +469,8 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
       simp only [List.length_take]
       omega
     rw [arrive.Conn.ingest_sack_blocks_loop]
-    refine ⟨runs, covered, learned, by simp only [hnot, ↓reduceIte], hruns, ?_⟩
+    refine ⟨runs, covered, learned, by simp only [hnot, ↓reduceIte], hruns, ?_,
+      fun p hp => Or.inl hp⟩
     rw [hnil]
     simpa using hok
   | succ k ih =>
@@ -454,29 +553,45 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
         exact ⟨decide (lo < hi), by simp only [↓reduceIte, Bool.false_eq_true,
           hhole, bind_ok, uncurry_apply_pair]⟩
       obtain ⟨isNew, hisNew⟩ := hnew
-      obtain ⟨runs', covered', learned', hrec, hruns', hok''⟩ :=
+      obtain ⟨runs', covered', learned', hrec, hruns', hok'', hcov''⟩ :=
         ih j' next (covered || ((left <= last) && (last < right)))
           (learned || (added && isNew)) _ (by omega) (by omega) hnextinv hok'
-      refine ⟨runs', covered', learned', ?_, hruns', ?_⟩
+      have hspec := hvalid_iff.mp valid
+      refine ⟨runs', covered', learned', ?_, hruns', ?_, ?_⟩
       · simp only [valid, ↓reduceIte, hisNew, bind_ok, hadd, uncurry_apply_pair, hnext, hrec]
-      · have hspec := hvalid_iff.mp valid
-        rw [hdrop, List.map_cons, List.filter_cons_of_pos hspec]
+      · rw [hdrop, List.map_cons, List.filter_cons_of_pos hspec]
         simpa only [List.append_assoc, List.singleton_append] using hok''
-    · obtain ⟨runs', covered', learned', hrec, hruns', hok''⟩ :=
+      · rw [hdrop, List.map_cons, List.filter_cons_of_pos hspec]
+        intro p hp
+        rcases hcov'' p hp with hn | ⟨blk, hb, b1, b2⟩
+        · rcases hcov p hn with ho | ⟨l1, l2⟩
+          · exact Or.inl ho
+          · refine Or.inr ⟨TcpSegmentRfc.blk sack.val[j.val], List.mem_cons_self, ?_, ?_⟩
+            · show sending.una.val +
+                  seqOff sending.una.val (UInt32.ofNat sack.val[j.val].left.val) ≤ p
+              rw [← hends.1, ← hleftv]; exact l1
+            · show p < sending.una.val +
+                  seqOff sending.una.val (UInt32.ofNat sack.val[j.val].right.val)
+              rw [← hends.2, ← hrightv]; exact l2
+        · exact Or.inr ⟨blk, List.mem_cons_of_mem _ hb, b1, b2⟩
+    · obtain ⟨runs', covered', learned', hrec, hruns', hok'', hcov''⟩ :=
         ih j' runs covered learned H (by omega) (by omega) hruns hok
       refine ⟨runs', covered', learned', by simp only [valid, Bool.false_eq_true,
-          ↓reduceIte, bind_ok, uncurry_apply_pair, hnext, hrec], hruns', ?_⟩
-      have hspec : ¬ specValid sending.una.val sending.max.val
-          (TcpSegmentRfc.blk sack.val[j.val]) = true := fun h => valid (hvalid_iff.mpr h)
-      rw [hdrop, List.map_cons, List.filter_cons_of_neg hspec]
-      exact hok''
+          ↓reduceIte, bind_ok, uncurry_apply_pair, hnext, hrec], hruns', ?_, ?_⟩
+      all_goals
+        have hspec : ¬ specValid sending.una.val sending.max.val
+            (TcpSegmentRfc.blk sack.val[j.val]) = true := fun h => valid (hvalid_iff.mpr h)
+        rw [hdrop, List.map_cons, List.filter_cons_of_neg hspec]
+      · exact hok''
+      · exact hcov''
 
 variable {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
 
 /-- **The native ingest step.** `ingest_sack_blocks` on a row whose scoreboard
 meets the SACK history clause against `H` leaves the send state, a scoreboard
 in order, and the clause against `H` followed by the spec-valid blocks of the
-first `sack_len` (at most 4) blocks of the option. -/
+first `sack_len` (at most 4) blocks of the option; every octet of the new
+scoreboard is on the old one or in one of those blocks. -/
 theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (inspect : Bool) {learned : Bool}
@@ -493,7 +608,13 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
       HistOk c.send.una.val c.send.max.val c'.sacked.dropped.val
         (boardOf (lwE.view c'.sacked.rows) c'.sacked.len)
         (H ++ ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
-          (specValid c.send.una.val c.send.max.val)) := by
+          (specValid c.send.una.val c.send.max.val)) ∧
+      (∀ p, inBoard (boardOf (lwE.view c'.sacked.rows) c'.sacked.len) p →
+        inBoard (boardOf (lwE.view c.sacked.rows) c.sacked.len) p ∨
+          ∃ blk ∈ ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
+              (specValid c.send.una.val c.send.max.val),
+            c.send.una.val + seqOff c.send.una.val blk.left ≤ p ∧
+              p < c.send.una.val + seqOff c.send.una.val blk.right) := by
   have hfour : (4#usize).val = 4 := rfl
   have hcv : (UScalar.cast UScalarTy.Usize sack_len).val = sack_len.val := by
     rw [UScalar.cast_val_eq]
@@ -514,7 +635,7 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
       rw [hcv, hfour]
       exact hlen
   have h0 : (0#usize).val = 0 := rfl
-  obtain ⟨runs', covered', learned', hloop', hruns', hok'⟩ :=
+  obtain ⟨runs', covered', learned', hloop', hruns', hok', hcov'⟩ :=
     ingest_loop_hist lwE c.incarnation.send sack inspect limit
       c.incarnation.send_cold.ep_last_seq (by omega) hU hulim hUM hspan
       limit.val 0#usize c.sacked false false H (by rw [h0]; simp) (Nat.zero_le _) hinv hok
@@ -535,12 +656,15 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
   rw [hmask, bind_ok] at h
   obtain ⟨-, hc'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
   subst hc'
-  refine ⟨hs1.2, ?_, ?_⟩
+  refine ⟨hs1.2, ?_, ?_, ?_⟩
   · show RunsInv lwE self1.sacked _ _
     rw [hs1.1]; exact hruns'
   · show HistOk _ _ self1.sacked.dropped.val (boardOf (lwE.view self1.sacked.rows) self1.sacked.len) _
     rw [hs1.1, ← hlimv]
     simpa only [h0, List.drop_zero] using hok'
+  · show ∀ p, inBoard (boardOf (lwE.view self1.sacked.rows) self1.sacked.len) p → _
+    rw [hs1.1, ← hlimv]
+    simpa only [h0, List.drop_zero] using hcov'
 
 /-- **The spec's history across a processed ACK at SND.UNA.** With SND.UNA
 unchanged, every block of the history ends in `(SND.UNA, SND.MAX]`, so the
@@ -574,6 +698,60 @@ theorem sackedBlocks_snoc_same_ack (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
         exact hv.1.2
       · cases hb
 
+/-- **The spec's history across a processed ACK.** The history gains the blocks
+of the arrival's SACK options valid against the send state before it, when SACK
+is agreed, and keeps the blocks ending past the new SND.UNA `U'`
+(`sackHistStep`, RFC 6675 section 4). -/
+theorem sackedBlocks_snoc_ack (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    {U M U' : Nat} (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (huna : (sndState a (proj tr)).una = UInt32.ofNat U)
+    (hnxt : (sndState a (proj tr)).nxt = UInt32.ofNat M)
+    (huna' : (sndState a (proj tr ++ [.received x])).una = UInt32.ofNat U') :
+    sackedBlocksSinceRto a (tr ++ [.received x m]) =
+      (sackedBlocksSinceRto a tr ++
+        (if sackAgreed (proj tr) then x.seg.sackValues.flatten.filter (specValid U M) else [])).filter
+        (fun b => lt32 (UInt32.ofNat U') b.right) := by
+  rw [sackedBlocksSinceRto_snoc]
+  simp only [sackHistStep, hact, hack, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+  rw [huna', huna, hnxt]
+  rfl
+
+/-- The final filter of `sackHistStep` at a new SND.UNA `U'` in `[U, M]`, on a
+block ending in `(U, M]`: the block ends past `U'`. -/
+theorem lt32_right_iff {U U' M : Nat} (hUU : U ≤ U') (hU'M : U' ≤ M)
+    (hspan : M - U < 2147483648) (v : UInt32)
+    (hr : 0 < seqOff U v ∧ seqOff U v ≤ M - U) :
+    lt32 (UInt32.ofNat U') v = true ↔ U' < U + seqOff U v := by
+  rw [TcpLayerTopRowSackMerge.lt32_base_iff]
+  have hv : v.toNat < 4294967296 := v.toBitVec.isLt
+  rw [seqOff_eq U' v]
+  rw [seqOff_eq U v] at hr ⊢
+  omega
+
+/-- An octet inside a block ending in `(U, M]`, read from the offsets, is inside
+it read with `le32` / `lt32` (`BoardCovered`). -/
+theorem covered_of_off {U M p : Nat} (blk : SackBlock)
+    (h1 : U + seqOff U blk.left ≤ p) (h2 : p < U + seqOff U blk.right)
+    (hspan : M - U < 2147483648) (hr : seqOff U blk.right ≤ M - U) :
+    le32 blk.left (UInt32.ofNat p) = true ∧ lt32 (UInt32.ofNat p) blk.right = true := by
+  have hp : seqOff U (UInt32.ofNat p) = p - U :=
+    TcpLayerTopRowSackMerge.seqOff_ofNat (by omega) (by omega)
+  exact ⟨(TcpLayerTopRowSackMerge.le32_seqOff_iff U blk.left (UInt32.ofNat p)
+      (by omega) (by omega)).mpr (by omega),
+    (TcpLayerTopRowSackMerge.lt32_seqOff_iff U (UInt32.ofNat p) blk.right
+      (by omega) (by omega)).mpr (by omega)⟩
+
+/-- An octet `p` in `[U, M)` before the right edge (`lt32`) of a block ending in
+`(U, M]` lies below `U` plus that edge's offset. -/
+theorem lt_off_of_lt32 {U M p : Nat} (v : UInt32) (hUp : U ≤ p) (hpM : p < M)
+    (hspan : M - U < 2147483648) (hr : seqOff U v ≤ M - U)
+    (h : lt32 (UInt32.ofNat p) v = true) : p < U + seqOff U v := by
+  have hp : seqOff U (UInt32.ofNat p) = p - U :=
+    TcpLayerTopRowSackMerge.seqOff_ofNat hUp (by omega)
+  have := (TcpLayerTopRowSackMerge.lt32_seqOff_iff U (UInt32.ofNat p) v
+    (by omega) (by omega)).mp h
+  omega
+
 /-- The SACK history clause across the ACK check's SACK step: the scoreboard
 it leaves (`same_ack_congestion`: kept when no block is read, or the row of
 `ingest_sack_blocks`) holds the clause against the history with `added`
@@ -603,7 +781,7 @@ theorem sack_step_hist (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (r : 
   rcases hr with ⟨why, rfl⟩ | ⟨on, inspect, learned, c1, hing, rfl⟩
   · rw [hnone why, List.append_nil]
     exact ⟨hinv, hok⟩
-  · obtain ⟨-, hinv', hok'⟩ :=
+  · obtain ⟨-, hinv', hok', -⟩ :=
       ingest_sack_blocks_hist iR iM lwE _ c1 sack sack_len inspect hing hlen hinv hU hulim hUM hspan hok
     rw [← hadd on]
     exact ⟨hinv', hok'⟩
@@ -612,7 +790,10 @@ end TcpLayerTopRowSackNative
 
 #print axioms TcpLayerTopRowSackNative.boardCovered_add_at
 #print axioms TcpLayerTopRowSackNative.boardCovered_add_at_append
+#print axioms TcpLayerTopRowSackNative.mem_boardOf_iff
+#print axioms TcpLayerTopRowSackNative.assemble_prune_below_board
 #print axioms TcpLayerTopRowSackNative.assemble_prune_below_sub
+#print axioms TcpLayerTopRowSackNative.runs_prune_below_board
 #print axioms TcpLayerTopRowSackNative.boardCovered_prune_below
 #print axioms TcpLayerTopRowSackNative.block_valid
 #print axioms TcpLayerTopRowSackNative.block_ends
@@ -622,3 +803,7 @@ end TcpLayerTopRowSackNative
 #print axioms TcpLayerTopRowSackNative.ingest_sack_blocks_hist
 #print axioms TcpLayerTopRowSackNative.sackedBlocks_snoc_same_ack
 #print axioms TcpLayerTopRowSackNative.sack_step_hist
+#print axioms TcpLayerTopRowSackNative.sackedBlocks_snoc_ack
+#print axioms TcpLayerTopRowSackNative.lt32_right_iff
+#print axioms TcpLayerTopRowSackNative.covered_of_off
+#print axioms TcpLayerTopRowSackNative.lt_off_of_lt32

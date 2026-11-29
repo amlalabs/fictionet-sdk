@@ -110,7 +110,7 @@ theorem fin_unacked_position {Bf Rn : Type}
     by_contra hnot
     have heq : c.send.max.val = c.send.iss.val := by omega
     have noIss := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) inc.proto
-      (hm.unsent_syn_no_syns h4t heq)
+      (hm.unsent_syn_no_syns h4t heq).1
     change (sndState inc.agreed inc.proto).iss = some s at hs
     rw [noIss] at hs
     cases hs

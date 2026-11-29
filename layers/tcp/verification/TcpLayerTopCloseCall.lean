@@ -797,14 +797,15 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (sendCold : row'.send_cold = row.send_cold)
     (sendNext : row'.send.next = row.send.next)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
-    (estFin : row.state = .Established → row.recv.fin = false) :
+    (estFin : row.state = .Established → row.recv.fin = false)
+    (openedEq : row'.opened = row.opened) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -982,6 +983,12 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     intro _
     rw [congestion]
     exact old.cwnd_le_largest four0
+  · -- CLOSE keeps ISS, SND.MAX, the ISS choice and how the row was opened
+    intro st hmax due
+    rw [smax, iss] at hmax
+    rw [isnEq] at due
+    rw [openedEq, fromTw]
+    exact old.isn_due_passive (sr' st) hmax due
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -1024,7 +1031,8 @@ private theorem rowRecords_snoc_close
     (finNone : row.send.fin = conn.Fin.None)
     (sendNext : row'.send.next = row.send.next)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
-    (estFin : row.state = .Established → row.recv.fin = false) :
+    (estFin : row.state = .Established → row.recv.fin = false)
+    (openedEq : row'.opened = row.opened) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
@@ -1035,7 +1043,7 @@ private theorem rowRecords_snoc_close
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
-      estFin
+      estFin openedEq
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -1482,12 +1490,16 @@ private theorem call_close_sync
         refine ⟨(fun at' h0 => by rw [hr1_eq'] at h0; cases h0),
           fun _ => (hm.fin_sent_iff hft_r).2 (Or.inl hfin_none)⟩
       snd_sync := fun _ hlt0 => by
-        rw [hinc1_proto, sndState_snoc_closeRequested]; rw [hr1_eq'] at hlt0 ⊢
+        rw [hinc1_proto, sndState_snoc_closeRequested,
+          TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]; rw [hr1_eq'] at hlt0 ⊢
         have h0 := hm.snd_sync hft_r hlt0
-        refine ⟨h0.1, h0.2.1, h0.2.2.1, h0.2.2.2.1, h0.2.2.2.2.1,
-          fun _ => h0.2.2.2.2.2 (by rcases hsync_st with hst | hst | hst <;> simp [hst])⟩
+        have hntw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
+        exact ⟨h0.1, h0.2.1, h0.2.2.1, h0.2.2.2.1, h0.2.2.2.2.1,
+          fun _ => h0.2.2.2.2.2.1 hntw, fun _ => h0.2.2.2.2.2.2 hntw⟩
       unsent_syn_no_syns := fun _ heq0 => by
-        rw [hinc1_proto, ourSyns_snoc_closeRequested]; rw [hr1_eq'] at heq0; exact hm.unsent_syn_no_syns hft_r heq0
+        rw [hinc1_proto, ourSyns_snoc_closeRequested,
+          TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]; rw [hr1_eq'] at heq0 ⊢
+        exact hm.unsent_syn_no_syns hft_r heq0
       rcv_sync := fun _ _ => by
         rw [hinc1_proto, receiveState_snoc_closeRequested, peerFinSeq_snoc_closeRequested,
           sentAcks_snoc_closeRequested, hr1_eq']
@@ -2470,7 +2482,7 @@ private theorem call_close_sync
     refine old.of_snoc
       (fun st ftw => ⟨hsr1 st, by rw [hr1_eq'] at ftw; exact ftw, by rw [hr1_eq'],
         by rw [hr1_eq']; exact hX.1⟩)
-      (fun rr => rowRecords_snoc_close rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
+      (fun rr => rowRecords_snoc_close (openedEq := by rw [hr1_eq']) rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact hX.1) (by rw [hr1_eq']) (by rw [hr1_eq'])

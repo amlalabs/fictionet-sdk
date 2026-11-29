@@ -841,6 +841,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
     case seat_reads =>
       exact TcpLayerTopRowReads.seatReads_of_sent
         (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)
+    case isn_due_passive =>
+      exact TcpLayerTopRowReads.isnDuePassive_of_sent
+        (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)
     case syn_recv_fresh =>
       exact fun _ => by
         have h0 := old.2.1.syn_recv_fresh hsr
@@ -1325,6 +1328,19 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       have clear := (seat st unseated due).2.2.1
       rw [hbr.2.2.2.2.2] at clear
       cases clear
+    case isn_due_passive =>
+      have hisn1 : row1.isn = row.isn := by
+        rw [hrow1, hr2]
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      have hop1 : row1.opened = row.opened := by
+        rw [hrow1, hr2]
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      exact TcpLayerTopRowReads.isnDuePassive_of_same old.2.1.isn_due_passive hstate
+        (by rw [hsend]) (by rw [hsend]) hisn1 hop1 (by rw [hreopen])
     case syn_recv_fresh =>
       have hold := old.2.1.syn_recv_fresh
       exact TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow

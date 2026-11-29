@@ -334,7 +334,7 @@ theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
   · rw [hlp] at hiss hi hU
     have hlt_im : row.send.iss.val < row.send.max.val := by
       by_contra hge
-      have hnil := hm.unsent_syn_no_syns hft (by omega)
+      have hnil := (hm.unsent_syn_no_syns hft (by omega)).1
       have hno : (sndState last.agreed last.proto).iss = none := by
         have hgo : ∀ p0, ourSyns p0 = [] → (sndState last.agreed p0).iss = none := by
           intro p0
@@ -947,7 +947,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
                   (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -1133,10 +1133,15 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq],
                     show row0'.send.wl1 = row.send.wl1 from by rw [hrow'_eq],
                     show row0'.send.wl2 = row.send.wl2 from by rw [hrow'_eq],
-                    show row0'.send.window = row.send.window from by rw [hrow'_eq]]
+                    show row0'.send.window = row.send.window from by rw [hrow'_eq],
+                    show row0'.recv.irs = row.recv.irs from by rw [hrow'_eq]]
                 exact hmatch0.snd_sync hft (by rw [hr_iss, hr_max] at hlt; exact hlt)
               unsent_syn_no_syns := fun _ heq => by
-                rw [hproto_eq]; exact hmatch0.unsent_syn_no_syns hft (by rw [hr_iss, hr_max] at heq; exact heq)
+                rw [hproto_eq, show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq],
+                    show row0'.send.wl1 = row.send.wl1 from by rw [hrow'_eq],
+                    show row0'.send.wl2 = row.send.wl2 from by rw [hrow'_eq],
+                    show row0'.recv.irs = row.recv.irs from by rw [hrow'_eq], hr_iss]
+                exact hmatch0.unsent_syn_no_syns hft (by rw [hr_iss, hr_max] at heq; exact heq)
               rcv_sync := fun _ hne => by
                 rw [hproto_eq]
                 simpa only [keptPeerFin, hr_recv, hr_early, hr_rcold] using
@@ -1341,7 +1346,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     · left
                       have heq_im : row.send.max.val = row.send.iss.val := by
                         have := hfw.2.1; have := hfw.2.2.1; have := hfw.2.2.2.1; omega
-                      have hos_nil := hmatch0.unsent_syn_no_syns hft heq_im
+                      have hos_nil := (hmatch0.unsent_syn_no_syns hft heq_im).1
                       have hiss_none : ∀ p0, ourSyns p0 = [] → (sndState last.agreed p0).iss = none := by
                         intro p0
                         induction p0 using List.reverseRecOn with
@@ -1569,7 +1574,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
                    by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩
