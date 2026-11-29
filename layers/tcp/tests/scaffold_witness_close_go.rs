@@ -25,7 +25,8 @@
 //! * `classS_out`: `class_s_ack_of_our_syn_in_closing`
 //! * `classB_out`: `class_b_ack_in_fast_recovery`
 //! * `classC_out`: `class_c_advancing_ack_with_sack_entry`
-//! * `classE3_out`: `class_e3_third_duplicate_loss_reaction`
+//! * `classE3_out` (third duplicate): `class_e3_third_duplicate_loss_reaction`
+//! * `classE3_sack_out`: `class_e3_sack_entry_on_a_same_ack`
 //! * `classD_out`: `class_d_ece_cut`, `class_d_ece_cut_at_one_smss_holds_the_timer`
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
@@ -515,6 +516,42 @@ fn class_e3_third_duplicate_loss_reaction() {
                 g.cwnd <= g.ssthresh + 3 * g0.mss,
                 "{l}: RFC 5681 / 6675 window"
             );
+            let out = drain(&mut a, t);
+            assert!(
+                out.iter()
+                    .any(|s| seq_of(s) == wire(before.inc.send.una) && text_len(s) > 0),
+                "{l}: the segment at SND.UNA goes again"
+            );
+        }
+    }
+}
+
+/// `classE3_sack_out`: SACK on, a first duplicate ACK at SND.UNA (no third
+/// duplicate: the count before it is 0) whose SACK block covers every segment
+/// but the first. The scoreboard marks SND.UNA lost (RFC 6675 section 5), so
+/// the row enters fast recovery in CLOSING or LAST-ACK: SND.UNA kept, the
+/// duplicate count below three, ssthresh cut below the old cwnd, cwnd at most
+/// ssthresh, and the segment at SND.UNA goes again.
+#[test]
+fn class_e3_sack_entry_on_a_same_ack() {
+    for o in row_opts().into_iter().filter(|o| o.sack) {
+        for which in CLOSES {
+            let (mut a, _, _, t) = closed(o, which, 8);
+            let before = snap(&a);
+            let r = &before.inc;
+            assert_eq!(r.congestion.duplicate_acks, 0);
+            let mss = r.congestion.mss;
+            let blocks = [(r.send.una + mss, r.send.max - 1)];
+            ack_a(&mut a, r.send.una, F_ACK, &blocks, t);
+            let after = snap(&a);
+            let l = format!("{o:?} {which:?}");
+            let (g0, g) = (before.inc.congestion, after.inc.congestion);
+            state_ok(which, &before, &after, &l);
+            assert_eq!(after.inc.send.una, before.inc.send.una, "{l}");
+            assert_eq!(g.recovery, Recovery::Fast, "{l}: SACK entry");
+            assert!(g.duplicate_acks < 3, "{l}: not the third duplicate");
+            assert!(g.ssthresh < g0.cwnd, "{l}: ssthresh cut");
+            assert!(g.cwnd <= g.ssthresh, "{l}: cwnd at most ssthresh");
             let out = drain(&mut a, t);
             assert!(
                 out.iter()
