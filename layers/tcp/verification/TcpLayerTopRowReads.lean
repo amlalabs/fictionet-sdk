@@ -376,12 +376,17 @@ def SynAckAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
 
 /-- The values read when choosing the ISS for an unsent SYN. The first handoff
 can be armed only after the ISS is seated. A timeout on the deferred SYN can
-then record an ECN reduction at the SYN's sequence position. -/
-def SeatReads {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+then record an ECN reduction at the SYN's sequence position. While the ISS is
+still to be seated no segment has gone out, so no retransmission timer has run,
+no loss was detected and no ECN-Echo was processed: no ECN timer hold is set
+(`handle_ece` sets it, src/arrive.rs) and the log `inc` holds no reduction
+(RFC 3168 section 6.1.2; `lastReductionOffset = none`). -/
+def SeatReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   (row.state = .SynSent ∨ row.state = .SynReceived) →
     row.send.max = row.send.iss →
     row.isn = .Due →
-    row.ecn.reduced_until.val < seq.CYCLE.val ∧ row.retrans.first_handoff = .None
+    row.ecn.reduced_until.val < seq.CYCLE.val ∧ row.retrans.first_handoff = .None ∧
+      row.ecn.timer_hold = false ∧ lastReductionOffset inc.agreed (entries inc.log) = none
 
 /-- Outside an ECN timer hold, a four-tuple row with data outstanding has its
 retransmission timer armed, or a clock at which arming the timer saturates at
@@ -441,7 +446,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   shift_off : ShiftOff row
   closing_no_text : ClosingNoText row
   synack_ack : SynAckAckOwed row inc
-  seat_reads : SeatReads row
+  seat_reads : SeatReads row inc
   syn_recv_fresh : SynRecvFresh row
   rto_armed : RtoArmed row
   syn_recv_lost : SynRecvLost row inc
@@ -709,61 +714,117 @@ theorem tickAck_mono {row row1 : conn.Conn Bf Rn} {now at' origAck : U64} {a' or
   · rw [hack_s.1, horigOwed]
     exact h
 
-theorem seatReads_of_lt {row : conn.Conn Bf Rn}
+theorem seatReads_of_lt {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.ecn.reduced_until.val < seq.CYCLE.val)
-    (handoff : row.retrans.first_handoff = .None) : SeatReads row :=
-  fun _ _ _ => ⟨h, handoff⟩
+    (handoff : row.retrans.first_handoff = .None) (hold : row.ecn.timer_hold = false)
+    (log : lastReductionOffset inc.agreed (entries inc.log) = none) : SeatReads row inc :=
+  fun _ _ _ => ⟨h, handoff, hold, log⟩
 
 /-- A row with no ECN reduction recorded (`EcnState::OFF`) and no first-segment
-handoff pending (`start_sending`). -/
-theorem seatReads_of_zero {row : conn.Conn Bf Rn} (h : row.ecn.reduced_until = 0#u64)
-    (handoff : row.retrans.first_handoff = .None) : SeatReads row := by
+handoff pending (`start_sending`), on a log with no reduction. -/
+theorem seatReads_of_zero {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.ecn.reduced_until = 0#u64)
+    (handoff : row.retrans.first_handoff = .None) (hold : row.ecn.timer_hold = false)
+    (log : lastReductionOffset inc.agreed (entries inc.log) = none) : SeatReads row inc := by
   have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  refine seatReads_of_lt ?_ handoff
+  refine seatReads_of_lt ?_ handoff hold log
   rw [h, hc]
   simp
 
-theorem seatReads_of_tw {row : conn.Conn Bf Rn} (h : row.state = .TimeWait) :
-    SeatReads row := fun st => by rcases st with st | st <;> rw [st] at h <;> cases h
+theorem seatReads_of_tw {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.state = .TimeWait) :
+    SeatReads row inc := fun st => by rcases st with st | st <;> rw [st] at h <;> cases h
 
-theorem seatReads_of_sent {row : conn.Conn Bf Rn} (h : row.send.max ≠ row.send.iss) :
-    SeatReads row := fun _ hm => absurd hm h
+theorem seatReads_of_sent {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.send.max ≠ row.send.iss) :
+    SeatReads row inc := fun _ hm => absurd hm h
 
-theorem seatReads_of_state {row : conn.Conn Bf Rn}
-    (h : row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) : SeatReads row := by
+theorem seatReads_of_state {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) : SeatReads row inc := by
   intro st _
   rcases st with st | st
   · exact absurd st h.1
   · exact absurd st h.2
 
-theorem seatReads_of_not_four {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.state) :
-    SeatReads row :=
+theorem seatReads_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : ¬ HasFourTuple row.state) :
+    SeatReads row inc :=
   seatReads_of_state ⟨fun st => h (by rw [st]; trivial), fun st => h (by rw [st]; trivial)⟩
 
+/-- Entries that record no reduction for `lastReductionOffset` (RFC 3168
+section 6.1.2): no `cwndReduced`, timeout, loss or congestion record. -/
+def NoRedEntry {M : Type} : Entry M → Prop
+  | .wire (.cwndReduced _) => False
+  | .timerExpired _ => False
+  | .lossDetected _ _ => False
+  | .congestion _ _ => False
+  | _ => True
+
+/-- Appending entries that record no reduction keeps a log with no reduction. -/
+theorem lastReductionOffset_append_noRed {M : Type} (a : Agreed) (tr : List (Entry M)) :
+    ∀ (es : List (Entry M)), lastReductionOffset a tr = none → (∀ e ∈ es, NoRedEntry e) →
+      lastReductionOffset a (tr ++ es) = none := by
+  intro es
+  induction es using List.reverseRecOn with
+  | nil => intro h _; rw [List.append_nil]; exact h
+  | append_singleton es e ih =>
+    intro h hq
+    have h0 := ih h (fun x hx => hq x (List.mem_append_left _ hx))
+    have he : NoRedEntry e := hq e (List.mem_append_right _ (List.mem_singleton_self e))
+    rw [← List.append_assoc]
+    unfold lastReductionOffset at h0 ⊢
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, h0]
+    simp only [List.foldl_cons, List.foldl_nil]
+    cases e with
+    | wire w => cases w <;> first | exact False.elim he | rfl
+    | timerExpired t => exact False.elim he
+    | lossDetected t y => exact False.elim he
+    | congestion t c => exact False.elim he
+    | _ => rfl
+
 /-- A step that keeps the state, the send sequence, the ECN reduction, the ISS
-choice and the first-segment handoff. -/
-theorem seatReads_of_same {row row' : conn.Conn Bf Rn} (old : SeatReads row)
+choice and the first-segment handoff, and that sets no ECN timer hold and
+records no reduction where the old row had none (`rest`). -/
+theorem seatReads_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} (old : SeatReads row inc)
     (state : row'.state = row.state)
     (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
     (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
     (isn : row'.isn = row.isn)
-    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff) : SeatReads row' := by
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (rest : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
+      row.isn = .Due → row.ecn.timer_hold = false →
+      lastReductionOffset inc.agreed (entries inc.log) = none →
+      row'.ecn.timer_hold = false ∧ lastReductionOffset inc'.agreed (entries inc'.log) = none) :
+    SeatReads row' inc' := by
   intro st hm due
   rw [state] at st
   rw [max, iss] at hm
   rw [isn] at due
   rw [reduced, handoff]
-  exact old st hm due
+  obtain ⟨h1, h2, h3, h4⟩ := old st hm due
+  exact ⟨h1, h2, rest st hm due h3 h4⟩
+
+/-- `seatReads_of_same` for a step that appends to the log entries that record
+no reduction. -/
+theorem seatReads_of_append {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} (old : SeatReads row inc)
+    (state : row'.state = row.state)
+    (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
+    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
+    (isn : row'.isn = row.isn)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (agreed : inc'.agreed = inc.agreed)
+    (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
+      row.isn = .Due → ∀ e ∈ es, NoRedEntry e) : SeatReads row' inc' :=
+  seatReads_of_same old state max iss reduced isn handoff (fun st hm due h0 h => ⟨by rw [hold]; exact h0, by
+    rw [agreed, log]; exact lastReductionOffset_append_noRed _ _ es h (quiet st hm due)⟩)
 
 /-- The handoff armed on the segment `prepare` just built: the row's ISS is
 seated or its SYN has gone (`plan_row` seats an unsent ISS before planning), so
 the new handoff is on no row still to seat its ISS. -/
-theorem seatReads_of_armed {row row' : conn.Conn Bf Rn}
+theorem seatReads_of_armed {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (state : row'.state = row.state)
     (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
     (isn : row'.isn = row.isn)
     (seated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
-      row.send.max ≠ row.send.iss) : SeatReads row' := by
+      row.send.max ≠ row.send.iss) : SeatReads row' inc := by
   intro st hm due
   rw [state] at st
   rw [max, iss] at hm
@@ -2077,7 +2138,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (shiftOff : ShiftOff row → ShiftOff row')
     (closingNoText : ClosingNoText row → ClosingNoText row')
     (synAckAck : SynAckAckOwed row inc → SynAckAckOwed row' inc')
-    (seatReads : SeatReads row → SeatReads row')
+    (seatReads : SeatReads row inc → SeatReads row' inc')
     (synRecvFresh : SynRecvFresh row → SynRecvFresh row')
     (rtoArmed : RtoArmed row → RtoArmed row')
     (synRecvLost : SynRecvLost row inc → SynRecvLost row' inc')

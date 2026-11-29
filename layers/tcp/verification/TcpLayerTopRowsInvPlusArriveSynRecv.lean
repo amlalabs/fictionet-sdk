@@ -345,7 +345,7 @@ theorem rowReads_synRecv_nonProc
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hak_mono rfl
-      seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
+      seat_reads := seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry])
       syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl
       rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle
       syn_recv_lost := synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
@@ -708,7 +708,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         (fun hm => by
           rw [hag2, hproto2] at hm
           exact TcpLayerTopRowSynUnacked.mem_snoc_sent hm) rfl rfl id rfl)
-      (fun h => seatReads_of_same h rfl rfl rfl rfl rfl rfl)
+      (fun h => seatReads_of_append h rfl rfl rfl rfl rfl rfl rfl hag2 _ hent2 (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry]))
       id
       (fun o => rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _))
       (fun h => synRecvLost_of_log h rfl rfl rfl rfl rfl rfl hours2

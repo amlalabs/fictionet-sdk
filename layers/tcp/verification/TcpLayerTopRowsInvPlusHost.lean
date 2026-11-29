@@ -2447,9 +2447,10 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hpres.state hagreed
           hproto (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.ack_owed])
           (by rw [hpres.send])
-        seat_reads := TcpLayerTopRowReads.seatReads_of_same reads0.seat_reads hpres.state
+        seat_reads := TcpLayerTopRowReads.seatReads_of_append reads0.seat_reads hpres.state
           (by rw [hpres.send]) (by rw [hpres.send]) hstep.ecn_red (by rw [hpres.isn])
-          hkept.first_handoff
+          hkept.first_handoff hstep.ecn_th hagreed _ hlog
+          (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry])
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same reads0.syn_recv_fresh
           hpres.state (by rw [hpres.congestion]) (by rw [hpres.agreed]) (by rw [hpres.congestion])
           (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.recv_cold])
@@ -5438,6 +5439,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       seat_reads := TcpLayerTopRowReads.seatReads_of_zero (by
         change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF])
         (by change row'.retrans.first_handoff = .None; exact hr'_fh)
+        (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF])
+        (by rw [hent]; rfl)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hrts_st]; simp)
       syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by rw [hrts_st]; simp)
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max

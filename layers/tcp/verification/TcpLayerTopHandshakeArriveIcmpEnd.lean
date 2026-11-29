@@ -5026,9 +5026,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           exact TcpLayerTopRowSynUnacked.mem_snoc_noRx rfl h)
         (by rw [ha_shape]) (by rw [ha_shape]) (fun h => by rw [ha_shape]; exact h)
         (by rw [ha_shape]))
-      (fun hold => TcpLayerTopRowReads.seatReads_of_same hold (by rw [ha_shape])
+      (fun hold => TcpLayerTopRowReads.seatReads_of_append hold (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]))
+        (by rw [ha_shape]) (by rw [ha_shape]) hag' _ hent'
+        (fun _ _ _ => by simp [TcpLayerTopRowReads.NoRedEntry]))
       (fun hold => by
         -- the path-MTU write lowers the send MSS and the congestion MSS together, and
         -- `lowered_before_data` keeps the window within the new initial window
@@ -7322,6 +7323,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                   (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
                                   incPath.pair current).2
                           have tailRecords (vars : Option CongestionVars)
+                              (hvars : vars.isSome = true → established incPath.agreed incPath.proto = true)
                               (oldRecords : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row incPath) :
                               TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row1
                                 (incAfterReductionTail reported vars) := by
@@ -7335,7 +7337,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 [Ev.entry (.icmp t (tcpErroredOf e))]
                             have notedRecords : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row noted :=
                               rowRecords_of_icmp_note row.changed row.soft_error row.reports oldRecords rfl
-                                (Or.inl ⟨t, tcpErroredOf e, rfl⟩) rfl notedLog
+                                (Or.inl ⟨t, tcpErroredOf e, rfl⟩) rfl notedLog (fun _ _ h => nomatch h)
                             have cutRecords : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row1
                                 (incAfterReduction reported) :=
                               rowRecords_of_path_cut (t := t)
@@ -7357,12 +7359,23 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               exact rowRecords_of_icmp_note row1.changed row1.soft_error row1.reports cutRecords
                                 rfl (Or.inr (Or.inr ⟨t, vars, rfl⟩)) rfl
                                 (by rw [reductionTailEntries, incAfterReductionEntries]; rfl)
+                                (fun _ _ _ => by
+                                  -- an established log is in no SYN state (`phase_eq`)
+                                  have hph := matchedPath.phase_eq
+                                  have hsync : phase incPath.agreed incPath.proto = .synchronized := by
+                                    unfold phase; simp [hvars rfl]
+                                  rw [hsync] at hph
+                                  have hst : row1.state = row.state := by rw [rowShape]
+                                  rw [hst]
+                                  constructor
+                                  · intro hs; simp only [rowPhase, hs] at hph; split at hph <;> cases hph
+                                  · intro hs; simp only [rowPhase, hs] at hph; cases hph)
                           have cutStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final
                               (l ++ reductionTailCalls reported current) :=
                             ⟨csNext, nextReads, postRows, postBefore, postDue, fun hold =>
                               TcpLayerTopRowsInvPlus.recordsInv_after step
                                 (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold clockRows)
-                                (tailRecords current ((hold at_ row hslot).last incPath lastPath))
+                                (tailRecords current establishedTail.mpr ((hold at_ row hslot).last incPath lastPath))
                                 (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [rowShape])
                                   (by rw [rowShape]) (by rw [rowShape]))⟩
                           refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
