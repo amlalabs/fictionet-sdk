@@ -585,6 +585,10 @@ theorem closing_due_kept_plus
           hloc_port hrem_port (by simp [arv, dgArrival])
           hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd hact
           hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
+          (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
+            have h1 := TcpLayerArrive.has_ack sg.flags
+            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+            exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2)))
       have hb : tcpReading.below (downs h) (.record b) =
           .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
             ((TcpLayerTopDataGeneralRx.openRx cT0 cT0.now.val (tcpOcts bytes.val) arv .process
