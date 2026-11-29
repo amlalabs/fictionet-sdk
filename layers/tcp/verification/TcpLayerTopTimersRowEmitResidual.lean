@@ -7968,6 +7968,21 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       (fun hack => ⟨(hpost.ack_set (hack_iff.mp hack)).1,
         (hpost.ack_set (hack_iff.mp hack)).2.2.2.1⟩)
   case cong_sync => exact htr_res.cong_sync
+  case cubic_sync =>
+    intro _ notTimeWait active
+    rw [hcore.cubic_eq] at active
+    have old := hrm0.cubic_sync hft (fun tw => notTimeWait (htw_iff.mpr tw)) active
+    have congestion : row'.congestion = row.congestion := hpost.congestion_eq
+    have iss : row'.send.iss = row.send.iss := hcore.send_iss_eq
+    have una : row'.send.una = row.send.una := hcore.send_una_eq
+    rw [show inc2.agreed = inc.agreed from rfl, hproto', hentries',
+      TcpLayerTopTimersSendRfc.established_snoc_sent, hcore.settings_eq,
+      congestion, iss, una, hcore.cubic_eq,
+      cubicCaBounds_snoc_quiet _ _ (.sent tx more)
+        (fun _ _ impossible => by cases impossible)
+        (fun _ _ impossible => by cases impossible)
+        (fun _ impossible => by cases impossible)]
+    exact old
   case ecn_sync => exact hecn
   case ts_sync => exact htr_res.ts_sync
   case alive_sync => exact htr_res.alive_sync

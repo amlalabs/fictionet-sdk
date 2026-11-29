@@ -1586,6 +1586,13 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       exact ⟨q1, q2, q3, fun hv => Nat.lt_of_lt_of_le (q4 hv) (Nat.sub_le_sub_right hNow _), q5, q6⟩
   case cong_sync =>
     intro _ hest; rw [hNotEst] at hest; cases hest
+  case cubic_sync =>
+    intro _ _ active
+    have notTimeWait : row.state ≠ .TimeWait := by
+      rcases hState with state | state <;> simp [state]
+    have established := (hm.cubic_sync four notTimeWait active).1
+    rw [hNotEst] at established
+    cases established
   case ecn_sync =>
     intro hft
     obtain ⟨e1, e2, e3, e4, e5, e6, _, e9, _⟩ := hm.ecn_sync hft

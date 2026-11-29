@@ -1353,7 +1353,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (congrArg (·.max) hsend) (by rw [hproto])
         (by rw [hproto]))
       (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1
-        (by rw [hstSr]; exact conn.State.noConfusion))
+        (by rw [hstSr]; exact conn.State.noConfusion) (by rw [hstSr]; exact conn.State.noConfusion))
       (congrArg (·.fin) hrecv)
       (fun o => TcpLayerTopRowReads.finPastIss_of_send o (fun f => hstate ▸ f) hsend)
       (fun o => TcpLayerTopRowReads.fastUnaLe_of_kept o hstate (by rw [hcong]) (by rw [hcong]) (congrArg (·.una) hsend))

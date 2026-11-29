@@ -630,7 +630,7 @@ def Clause.offIn : Clause → conn.State → Bool
   | .closing_no_text, s => match s with | .Closing => false | _ => true
   | .synack_ack, s => match s with | .SynReceived | .FinWait1 | .Closing => false | _ => true
   | .seat_reads, s => match s with | .SynSent | .SynReceived => false | _ => true
-  | .fw1_syn_cong, s => match s with | .FinWait1 => false | _ => true
+  | .fw1_syn_cong, s => match s with | .FinWait1 | .Closing => false | _ => true
   | .recv_fin_state, s => match s with | .CloseWait | .FinWait1 => false | _ => true
 
 /-- A clause that says nothing in the row's state holds. -/
