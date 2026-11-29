@@ -316,7 +316,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       · rw [h]; exact Or.inr (Or.inr rfl)
       · rw [h]; exact Or.inr (Or.inr rfl)
     -- The receive tail, with or without <FIN>.
-    obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, -, -, keep, -, hst6, hfinal⟩ :=
+    obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, -, -, keep, -, hst6, -, -, hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot hseg
         hrst hsyn hack ownFin hverd hrfin hnoKept hbytes (by rw [hacc]; exact hgo) hrun
     have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
