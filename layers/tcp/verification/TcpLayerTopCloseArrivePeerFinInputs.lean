@@ -1902,7 +1902,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
         (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) hiu hgo hlift hadv
         hrange.2 hF env.cold hsum hquiet
       by_cases hp : ack.val ≤ c.congestion.recover.val
-      · have pa : PartialAck c c' := PartialAck.view_right (part hp) htk.congestion htk.send_cold
+      · have pa := PartialAck.view_right (part hp) htk.congestion htk.send_cold
         have k := pa.2.2.2.2.2.2.1
         refine adv_cong_sync_partial hmatch0 hft hestL rfl hack hnew hF pa
           (by rw [htk.send_cold]; exact round hp) (by rw [hua]; exact hadv)
