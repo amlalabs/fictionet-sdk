@@ -1181,7 +1181,7 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
   have hfin_io : FinInOrder inc.agreed inc.proto x rs0 0 :=
     bare_fin_in_order env.rcv hfn0 (hfd1.trans hfresh) htaken hfin hsyn hdata_nil
       hready env.peer_syn hseq_eq hrn1.symm hwpos
-  obtain ⟨rs', hrs', hrn', -, hdone'⟩ := TcpLayerTopCloseArriveFinLog.receiveState_fin hfin_io
+  obtain ⟨rs', hrs', hrn', -, hdone', -⟩ := TcpLayerTopCloseArriveFinLog.receiveState_fin hfin_io
   have hpf' := (TcpLayerTopCloseArriveFinLog.peerFinSeq_fin hfin_io).2
   have hrcv_at : RcvFinAt inc.agreed (inc.proto ++ [.received x]) c' := by
     refine ⟨rs', hrs', ?_, by rw [hdone', hfin_done'], by rw [hpf', hfin_done']; rfl⟩

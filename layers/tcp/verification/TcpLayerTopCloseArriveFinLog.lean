@@ -23,7 +23,7 @@ is recorded at `f`, and it is done.
   has no FIN, and every position from its RCV.NXT up to the FIN is held).
 * `receiveArrival_fin`: RCV.NXT moves to `f + 1`, the FIN is at `f` and done.
 * `receiveState_fin`, `peerFinSeq_fin`: the same on the log with the arrival
-  appended; the peer's FIN is at `f`.
+  appended (its queue the decision's); the peer's FIN is at `f`.
 * `needsAck_fin`: the arrival owes an ACK (`needsAck`).
 * `bare_fin_in_order`: a FIN with no text and no SYN at RCV.NXT, with an open
   receive window, meets `FinInOrder` with `d = 0`.
@@ -228,7 +228,7 @@ theorem receiveState_fin {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveSt
     ∃ rs, receiveState a (p ++ [.received x]) = some rs ∧
       rs.next = old.next + UInt32.ofNat (d + 1) ∧
       rs.fin = some (old.next + UInt32.ofNat d) ∧
-      rs.finDone = true := by
+      rs.finDone = true ∧ rs.queued = x.d.queued := by
   obtain ⟨q, hq, hnext, hfin, hdone⟩ := receiveArrival_fin h
   have hstep : receiveState a (p ++ [.received x]) =
       receiveStep a (receiveState a p) (p, .received x) := by
@@ -238,7 +238,7 @@ theorem receiveState_fin {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveSt
   rw [hstep, h.state]
   unfold receiveStep
   simp only [hq, Option.map_some]
-  refine ⟨_, rfl, hnext, ?_, hdone⟩
+  refine ⟨_, rfl, hnext, ?_, hdone, rfl⟩
   simp [hfin, hdone]
 
 /-- The peer's FIN of the log with the in-order FIN appended is at `f`. -/
@@ -246,7 +246,7 @@ theorem peerFinSeq_fin {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveStat
     (h : FinInOrder a p x old d) :
     peerFinSeq a p = none ∧
       peerFinSeq a (p ++ [.received x]) = some (old.next + UInt32.ofNat d) := by
-  obtain ⟨rs, hrs, -, hfin, hdone⟩ := receiveState_fin h
+  obtain ⟨rs, hrs, -, hfin, hdone, -⟩ := receiveState_fin h
   refine ⟨?_, ?_⟩
   · unfold peerFinSeq; rw [h.state]; simp [h.not_done]
   · unfold peerFinSeq; rw [hrs]; simp [hdone, hfin]
