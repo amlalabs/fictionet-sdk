@@ -2067,6 +2067,10 @@ theorem synRecv_nonProcess_step_plus
           obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed at_ row inc t0 hact0 heo
           exact ⟨hlt, hdisj.imp hrdy_mono (fun h2 => h2.imp id
             (fun hsat => hsat.of_frame le_rfl id H.clk_le))⟩
+        unacked_retransmit_armed := fun _ hlt =>
+          (hDue.unacked_retransmit_armed at_ row inc hact0 hlt).imp id
+            (fun h2 => h2.imp (fun hsat => hsat.of_frame le_rfl id H.clk_le)
+              (fun h3 => h3.imp (fun h => ⟨h.1, hrdy_mono h.2⟩) id))
         zwp_armed := fun b0 _ hpw hbuf => by
           rw [hpw_eq] at hpw
           obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0 hpw hbuf

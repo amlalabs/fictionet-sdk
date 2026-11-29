@@ -1377,7 +1377,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
   have hDue' : DueInv mem laws s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       exact hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne
     · intro i r0 inc0 hact_i hss_i hnx
@@ -1400,6 +1400,9 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       · exact Or.inl hrd
       · exact Or.inr (Or.inl hrt)
       · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
+    · intro i r0 inc0 hact_i hlt
+      exact (hDue.unacked_retransmit_armed i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hlt).imp_right
+        (fun h => h.imp_left (fun hsat => hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 b0 hact_i hpw hbuf
       obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 (hact_to_old i r0 inc0 hact_i).2 hpw hbuf
       refine ⟨fun heq => ?_, fun hlt => ?_⟩

@@ -824,6 +824,7 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         (c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∨
           (((c5.state = .Established ∧ c6.state = .CloseWait) ∨
             (c5.state = .FinWait1 ∧ c6.state = .Closing)) ∧ c6.recv.fin = true)) ∧
+      (c5.ack_owed = true → c6.ack_owed = true) ∧
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
        (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
@@ -847,30 +848,33 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       open_tail_shape_any lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
         hverd hrfin hnoKept hbytes hgo hrun h2st h2recv hcms2
     have post := a12 hf
+    have aown := TcpLayerTopCloseArriveFinTake.post_ack_owed iR iM eR eM lwB lwE post
     dsimp only [ArriveTextOpenPost] at post
     have hstate := congrArg (fun row : conn.Conn B E => row.state) post.1
     have hrecvFin := congrArg (fun row : conn.Conn B E => row.recv.fin) post.1
     exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
       TcpLayerTopCloseArriveFinTake.textFrame_tail post.1,
       Or.inl (TcpLayerTopCloseArriveFinTake.textFrame_state post.1).1, sendKept a1 a2 a3 a4 a5,
-      fun _ => ⟨hstate, hrecvFin⟩, fun _ _ => Or.inl ⟨hstate, hrecvFin⟩, a13⟩
+      fun _ => ⟨hstate, hrecvFin⟩, fun _ _ => Or.inl ⟨hstate, hrecvFin⟩, aown, a13⟩
   · obtain ⟨hreply, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, -, a11, -, post0,
       -, hcase, a13⟩ :=
       open_tail_shape_fin lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
         hf hverd hrfin hnoKept hbytes hgo hrun h2st h2recv (hcms2 hf)
+    have own0 := TcpLayerTopCloseArriveFinTake.post_ack_owed iR iM eR eM lwB lwE post0
     dsimp only [ArriveTextOpenPost] at post0
     have t0 : TailFrame c5 c0 := TcpLayerTopCloseArriveFinTake.textFrame_tail post0.1
     have s0 : c0.state = c5.state := (TcpLayerTopCloseArriveFinTake.textFrame_state post0.1).1
     have hstate := congrArg (fun row : conn.Conn B E => row.state) post0.1
     have hrecvFin := congrArg (fun row : conn.Conn B E => row.recv.fin) post0.1
     have key : TailFrame c5 c6 ∧ TcpLayerTopCloseArriveFinTake.OpenTailState c5 c6 ∧
+        (c5.ack_owed = true → c6.ack_owed = true) ∧
         ((c5.state = .Established ∨ c5.state = .FinWait1) →
           (c6.send.fin = .None ∨ c6.send.fin = .Queued) →
           (c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∨
             (((c5.state = .Established ∧ c6.state = .CloseWait) ∨
               (c5.state = .FinWait1 ∧ c6.state = .Closing)) ∧ c6.recv.fin = true)) := by
       rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, hfin, -, hxT, -⟩ | ⟨-, -, rfl⟩ |
-        ⟨-, -, ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩
+        ⟨-, -, ao, hao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩
       · have hxst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2 := by
           rw [hxs, a6]; exact h2st
         have hxl : x.recv.next.val < seq.LIMIT.val := by
@@ -881,7 +885,8 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
           (TcpLayerTopCloseArriveFinTake.arrive_fin_tailFrame iR iM eR eM hxst hxl hx),
           TcpLayerTopCloseArriveFinTake.openTailState_of_same
             (TcpLayerTopCloseArriveFinTake.arrive_fin_open_state iR iM eR eM hxst hxl hx) hxs
-            (TcpLayerTopCloseArriveFinTake.textFrame_state hxT).2, ?_⟩
+            (TcpLayerTopCloseArriveFinTake.textFrame_state hxT).2,
+          fun _ => TcpLayerArrive.arrive_fin_ack_owed iR iM eR eM _ _ hx, ?_⟩
         intro hst5 hunsent
         have hxstate := hst5
         rw [← hxs] at hxstate
@@ -890,16 +895,16 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         rcases hst5 with h | h
         · exact Or.inl ⟨h, est (hxs.trans h)⟩
         · exact Or.inr ⟨h, wait (hxs.trans h)⟩
-      · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 true, Or.inl s0,
+      · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 true, Or.inl s0, fun _ => rfl,
           fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
       · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 ao, Or.inl s0,
-          fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
+          fun h => hao (own0 h), fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
       · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl, Or.inl s0,
-          fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
+          fun h => hao (own0 h), fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
       · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl, Or.inl s0,
-          fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
+          fun h => hao (own0 h), fun _ _ => Or.inl ⟨hstate, hrecvFin⟩⟩
     exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, key.1, key.2.1,
-      sendKept a1 a2 a3 a4 a5, (fun h => by cases h), key.2.2, a13⟩
+      sendKept a1 a2 a3 a4 a5, (fun h => by cases h), key.2.2.2, key.2.2.1, a13⟩
 
 #print axioms open_tail_frame
 
@@ -973,7 +978,7 @@ theorem fin_tail_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   · exact ⟨hlen0, Or.inl ⟨hs0, hf0⟩⟩
   · obtain ⟨-, -, -, -, hs, -, hf, -, -⟩ := TcpLayerTopCloseArriveFinTake.finHeldBoard_frame iR iM eR eM lwE held
     refine ⟨?_, Or.inl ⟨hs.trans hs0, hf.trans hf0⟩⟩
-    obtain ⟨ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ := held <;>
+    obtain ⟨ao, -, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ := held <;>
       exact hlen0
 
 #print axioms fin_tail_row
@@ -1071,7 +1076,7 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     · rw [er, et]; exact ⟨u0, a0⟩
     · exact ⟨p1, fun _ _ => p0⟩
   · exact ⟨hn0, room0, u0, a0⟩
-  · obtain ⟨ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ :=
+  · obtain ⟨ao, -, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ :=
       held <;> exact ⟨hn0, room0, u0, a0⟩
 
 #print axioms fin_tail_ack

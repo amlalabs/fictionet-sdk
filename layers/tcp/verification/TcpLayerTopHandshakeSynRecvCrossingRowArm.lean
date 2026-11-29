@@ -230,6 +230,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hRel : TcpTopRel mem laws config key s l h)
     (hRows : RowsInv mem laws config key s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -271,7 +272,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head? := hrep.ws
   have hact : (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       rs.queued).d.action = .replyAck := rfl
-  exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run F hRel hRows hNB
+  exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run F hRel hRows hNB hDue
     hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
     (awaitedFresh_fresh hfresh hsr hpass haw)
     (ecnMayMark_snoc_crossing _ _ (by rw [hact]; decide) hcross hsa)

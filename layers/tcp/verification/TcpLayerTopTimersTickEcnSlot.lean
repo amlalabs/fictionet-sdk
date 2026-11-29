@@ -234,6 +234,7 @@ theorem slotInv_ecn_release
         obtain rfl := hinc inc0 ha
         rw [hag, hpr] at ht0
         exact absurd (h.unacked_rto_armed inc t0 hact0 ht0).1 hnlt
+      unacked_retransmit_armed := fun _ _ hlt => absurd hlt hnlt
       zwp_armed := fun _ _ _ _ _ =>
         ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
       fin_queued_progress := fun _ _ hq => (h.fin_queued_progress inc hact0 hq).imp_left hrd
