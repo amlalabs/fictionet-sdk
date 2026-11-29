@@ -1646,7 +1646,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   -- `unacked_retransmit_armed`: `una < max` is the spec's outstanding data (`una ≠ nxt`).
   have h_unacked_retransmit : c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
-        c'.send.fin = conn.Fin.Queued := by
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen := by
     intro hlt
     have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
     have hlt' : c'.send.iss.val < c'.send.max.val := by

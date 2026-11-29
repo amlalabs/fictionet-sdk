@@ -1115,7 +1115,7 @@ private theorem rowsWitnessAt_of_pull_up
           · exact Or.inr (Or.inr (d3.clock_mono hnow))
         unacked_retransmit_armed := fun j r' inc ha hlt => by
           have h0 : r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s.clock ∨
-              r'.send.fin = conn.Fin.Queued := by
+              (r'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred r') ∨ r'.state = .Listen := by
             rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨_, ha0⟩
             · subst hji; subst hr'; exact hDue.unacked_retransmit_armed j r inc ha0 hlt
             · exact hDue.unacked_retransmit_armed j r' inc ha0 hlt
@@ -3983,10 +3983,13 @@ theorem step_status_or_setting_conn_plus
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · rcases hDue.unacked_retransmit_armed i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-              (hpres.send ▸ hlt) with hr | hfar | hq
+              (hpres.send ▸ hlt) with hr | hfar | ⟨hq, ho | hcd⟩ | hl
           · exact Or.inl (by rw [hpres.timer_retx]; exact hr)
           · exact Or.inr (Or.inl (hfar.of_frame (by rw [hpres.rtt]) (fun h => by rw [hstep.ecn_th]; exact h) hclk_le))
-          · exact Or.inr (Or.inr (by rw [hpres.send]; exact hq))
+          · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq, Or.inl (hpres.owes_mono ho)⟩))
+          · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq,
+              Or.inr (by rw [hpres.cold_deferred]; exact hcd)⟩))
+          · exact Or.inr (Or.inr (Or.inr (by rw [hpres.state]; exact hl)))
         · rcases hDue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
           · exact Or.inl d1
           · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
