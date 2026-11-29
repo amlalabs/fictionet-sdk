@@ -44,6 +44,7 @@ open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopFrame (Fld)
+open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
 
 set_option autoImplicit false
 
@@ -340,7 +341,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hrfin := ctx_recv_fin H
   have hverd := ctx_verd H
   -- the old row's facts
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle_rcv, -, -, -, -, -, o_rhi, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle_rcv, -, -, -, -, -, -, o_rhi, -⟩ :=
     (hRows.slot_wf at_ c H.slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows H.reads H.slot hst6
     hlast H.match0
@@ -374,20 +375,20 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
       (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) o_rhi t_rhi hs_le hnow'
   -- the reaction's entries and the call log after `l`
-  have hes0 : ∀ e ∈ burstEs X.t (rttOf c sg.stamps ack tv) none optCong emit ++ [], ReactEntry e :=
-    TcpLayerTopCloseArrivePeerFinResidual.burstEs_react (fun _ h => nomatch h)
-  have hes2 : ∀ e ∈ es2Of X.t optCong emit, ReactEntry e := by
-    rw [es2Of_eq]; exact TcpLayerTopCloseArrivePeerFinResidual.burstEs_react (fun _ h => nomatch h)
-  have hes1 : ∀ e ∈ TcpLayerTopDataProcBurst.optEntry (rttOf c sg.stamps ack tv) (Entry.rtt X.t) ++
-      es2Of X.t optCong emit, ReactEntry e := by
+  have hes0 : ∀ e ∈ burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ [], ReactEntry e :=
+    TcpLayerTopCloseArrivePeerFinResidual.burstEs_react (fun _ h => by cases h)
+  have hes2 : ∀ e ∈ es2Of (X).t optCong emit, ReactEntry e := by
+    rw [es2Of_eq]; exact TcpLayerTopCloseArrivePeerFinResidual.burstEs_react (fun _ h => by cases h)
+  have hes1 : ∀ e ∈ TcpLayerTopDataProcBurst.optEntry (rttOf c sg.stamps ack tv) (Entry.rtt (X).t) ++
+      es2Of (X).t optCong emit, ReactEntry e := by
     rw [← burstEs_split]; exact hes0
-  have hrest_log : toHostLog (advRest NM X.t (rttOf c sg.stamps ack tv) none optCong emit []) =
-      (burstEs X.t (rttOf c sg.stamps ack tv) none optCong emit ++ []).map
+  have hrest_log : toHostLog (advRest NM (X).t (rttOf c sg.stamps ack tv) none optCong emit []) =
+      (burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ []).map
         fun e => HostEv.conn NM (TcpLayerTopDataGeneralGoReads.reactTag e) :=
-    TcpLayerTopDataGeneralGoAdvReact.toHostLog_advRest NM X.t (rttOf c sg.stamps ack tv) none
+    TcpLayerTopDataGeneralGoAdvReact.toHostLog_advRest NM (X).t (rttOf c sg.stamps ack tv) none
       optCong emit []
   have hr_names : ∀ n ∈ names (toHostLog (procEv NM inc.pair X m ::
-      advRest NM X.t (rttOf c sg.stamps ack tv) none optCong emit [])), n = NM := by
+      advRest NM (X).t (rttOf c sg.stamps ack tv) none optCong emit [])), n = NM := by
     intro n hn
     simp only [toHostLog, procEv, names, List.mem_cons] at hn
     rcases hn with hn | hn
@@ -459,15 +460,15 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         c.send.una.val < c.send.max.val ∧
         TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) →
       ∃ (optUrg : Option Nat) (reduced : Bool),
-        es2Of X.t optCong emit = TcpLayerTopDataProcBurst.optEntry optUrg
+        es2Of (X).t optCong emit = TcpLayerTopDataProcBurst.optEntry optUrg
           (fun n => Entry.report c.now.val (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c2 c.now.val reduced :=
     fun _ hl0 _ h3 => absurd (close_go_third_fast H hiu hl0 h3) hnf2
   obtain ⟨t_ts, t_rto, t_ls, t_rt, t_rs, t_karn, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_timing_fields (bufLaw laws) (runsLaw laws)
       (l' := logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit []) (nm' := NM) (m := m)
-      (x := X) (t := X.t) (es2 := es2Of X.t optCong emit) H.env H.match0 hst3 hrfin hle_rcv hseg
-      H.rst H.syn H.ackf hverd rfl H.go H.run hiss_max htr.1 hes2 (es2Of_nortt X.t optCong emit)
+      (x := X) (t := (X).t) (es2 := es2Of (X).t optCong emit) H.env H.match0 hst3 hrfin hle_rcv hseg
+      H.rst H.syn H.ackf hverd rfl H.go H.run hiss_max htr.1 hes2 (es2Of_nortt (X).t optCong emit)
       hfin_flight htime w_rtt_native w_rtt_stay (close_go_karn_covered H hiu) hcfg
       (hrec.rto_est_sync hft) hsnd hthird
   rw [← burstEs_split] at t_ts t_rto t_ls t_rt t_rs t_karn
