@@ -2355,9 +2355,7 @@ theorem burstEs_filter_congestion (t : Nat) (optRtt optUrg : Option Nat)
     (optCong : Option CongestionVars) (emit : Bool) :
     (burstEs t optRtt optUrg optCong emit).filter Entry.isCongestion =
       TcpLayerTopDataProcBurst.optEntry optCong (Entry.congestion t) := by
-  cases optRtt <;> cases optUrg <;> cases optCong <;> cases emit <;>
-    simp [burstEs, TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd,
-      Entry.isCongestion]
+  cases optRtt <;> cases optUrg <;> cases optCong <;> cases emit <;> rfl
 
 /-- A burst followed by reactions records at most one congestion state when either
 carries none and the other at most one. -/
@@ -2375,7 +2373,7 @@ theorem burst_single {t : Nat} {optRtt optUrg : Option Nat} {optCong : Option Co
 /-- The ECN window cut's entry records no congestion state. -/
 theorem optCwnd_filter_congestion (b : Bool) (t : Nat) :
     (TcpLayerTopDataProcBurst.optCwnd (Message := Msg) b t).filter Entry.isCongestion = [] := by
-  cases b <;> simp [TcpLayerTopDataProcBurst.optCwnd, Entry.isCongestion]
+  cases b <;> rfl
 
 /-- The quiet reaction records at most one congestion state. -/
 theorem quietReaction_single (c c' : conn.Conn Bf Rn) (t : Nat) (r : Bool) :
@@ -2384,7 +2382,7 @@ theorem quietReaction_single (c c' : conn.Conn Bf Rn) (t : Nat) (r : Bool) :
   unfold TcpLayerTopDataGeneralGoSameAckCong.quietReaction
   split
   · simp
-  · simp [List.filter_cons, Entry.isCongestion, optCwnd_filter_congestion]
+  · cases r <;> exact Nat.le_of_eq rfl
 
 /-- **`RowMatchesInc.cubic_sync` after a peer-`<FIN>` arrival** (`peerFin_rowMatchesInc`): the
 ACK check (`arrive_ack_with`, `.Go`) leaves the CUBIC state of the row `c2`, which the FIN tail
@@ -2582,7 +2580,7 @@ def peerFinChanged : List TcpLayerTopFrame.Part :=
     .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs,
     .recvFin, .recvBuffer, .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs,
     .recvColdFin, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent,
-    .lastAckSent, .ackOwed, .retransState, .congestion, .repair, .timersAck,
+    .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .repair, .timersAck,
     .timersRetransmit, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed,
     .probeAnswered, .outstandingSince, .rtt, .karn, .crossing]
 
@@ -5710,8 +5708,8 @@ theorem pinReaction_single {c c2 c' : conn.Conn Bf Rn} {ack : U64} {sg : arrive.
     ((pinReaction c c2 c' ack sg t).filter Entry.isCongestion).length ≤ 1 := by
   unfold pinReaction
   split_ifs
-  · simp [TcpLayerTopDataGeneralGoAdvCongCc.entryReaction, List.filter_cons, Entry.isCongestion,
-      optCwnd_filter_congestion]
+  · unfold TcpLayerTopDataGeneralGoAdvCongCc.entryReaction
+    cases pinEntryRed c c2 sg <;> exact Nat.le_of_eq rfl
   · simp
   · exact quietReaction_single _ _ _ _
 
@@ -5725,10 +5723,10 @@ theorem pin_single {c c2 c' : conn.Conn Bf Rn} {ack : U64} {sg : arrive.Seg} {t 
   by_cases hA : c.send.una.val < ack.val ∧ ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
   · right
     unfold pinReaction
-    rw [if_neg hA.2, if_pos hA.1]
+    simp only [hA.2, hA.1, ↓reduceIte]
     rfl
   · left
-    refine ⟨by unfold pinCong; exact if_neg hA, pinReaction_single⟩
+    refine ⟨by unfold pinCong; simp only [hA, ↓reduceIte], pinReaction_single⟩
 
 /-- SND.UNA of the spec after a non-advancing peer arrival (SEG.ACK ≤ SND.UNA) is the one before
 (`peerFin_go_acks_new`: the ACK acknowledges nothing new; `una_snoc_process`). -/
@@ -6132,9 +6130,13 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   have hrs_nortt : ∀ e ∈ pinReaction c c2 c' ack sg c.now.val, e.isRtt = false :=
     fun e he => (hrs_all e he).2
   clear hrs_all
-  generalize pinReaction c c2 c' ack sg c.now.val = rs at hstep hcong' hrs hrs_nortt hpin hpinE
-  generalize pinCwndRed c c2 ack sg = emitCwndRed at hreact hstep hcong' hpin hpinE
-  generalize pinCong c c2 c' ack = optCong at hreact hstep hcong' hpin hpinE
+  have hsingle0 : ∀ (t : Nat) (o u : Option Nat),
+      ((burstEs t o u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++
+        pinReaction c c2 c' ack sg c.now.val).filter Entry.isCongestion).length ≤ 1 :=
+    fun _ _ _ => pin_single
+  generalize pinReaction c c2 c' ack sg c.now.val = rs at hstep hcong' hrs hrs_nortt hpin hpinE hsingle0
+  generalize pinCwndRed c c2 ack sg = emitCwndRed at hreact hstep hcong' hpin hpinE hsingle0
+  generalize pinCong c c2 c' ack = optCong at hreact hstep hcong' hpin hpinE hsingle0
   refine ⟨optCong, emitCwndRed, rs, hreact, hrs, hstep, ?_⟩
   let samp := sampOf c sg.stamps ack tv
   let optRtt := rttOf c sg.stamps ack tv
@@ -6502,7 +6504,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
-    pin_single
+    (hsingle0 _ _ _)
     (fun hui _ => by
       rcases (hRows.syn_una_iss_sync at_ c hslot (by rw [hest]; trivial)).2 hui with s | s | s | s <;>
         rw [hest] at s <;> cases s)
@@ -7826,7 +7828,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv_f hts'
     ⟨hcong', hecn', howed', hrlku.2.2.2, halive', hretrans', hrlku.1, hrt_ge', hrlku.2.1, hrlku.2.2.1⟩
-    pin_single
+    (by intro _; rw [← hrsDef, ← hocDef]; exact pin_single)
     (fun hui _ => by
       rcases (hRows.syn_una_iss_sync at_ c hslot (by rw [hcw]; trivial)).2 hui with s | s | s | s <;>
         rw [hcw] at s <;> cases s)
@@ -9544,7 +9546,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
     ⟨hcong', hecn', howed', hrlku.2.2.2, halive', hretrans', hrlku.1, hrt_ge', hrlku.2.1, hrlku.2.2.1⟩
-    pin_single
+    (by intro _; rw [← hrsDef, ← hocDef]; exact pin_single)
     hsynEpoch
   obtain ⟨hearly_rows, _⟩ := peerFin_bare_early_and_outstanding hRows hslot env (Or.inr (Or.inl hfw1))
     hfresh hroom hseg hrst hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun
