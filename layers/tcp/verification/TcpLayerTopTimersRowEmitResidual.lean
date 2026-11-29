@@ -4660,13 +4660,21 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
             change row'.incarnation.state = .SynReceived at hsr'; rw [this] at hsr'; cases hsr'
         have hre_eq : row'.reopen = row.reopen := by rw [hpost.reopen_eq, hfin_f]; rfl
         have hftw0 : row.reopen.from_tw = true := hre_eq ▸ hftw'
-        obtain ⟨_, hst_reop, saved, pre, prev, hsaved, hcs_split, hbody⟩ :=
+        obtain ⟨_, hst_reop, saved, pre, prev, hsaved, hcs_split, hbody, hbodySeat⟩ :=
           hRows.reopen_saved_sync at_ row inc hact0 hftw0
         have hinit_eq : init = pre ++ [prev] := by
           have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
             simpa [List.append_assoc] using hcs_nm.symm.trans hcs_split
           exact List.append_inj_left' h1 rfl
-        refine ⟨hsr', hst_reop, saved, pre, prev, hre_eq.symm ▸ hsaved, ?_, ?_⟩
+        have hseat' : TcpLayerTopInv.ReopenSeatIss row' := by
+          unfold TcpLayerTopInv.ReopenSeatIss at hbodySeat ⊢
+          rcases hbodySeat with ⟨hdue, hmx⟩ | hlt
+          · exact (ready.syn_seated ⟨hdue, Or.inr hsr0, hmx⟩).elim
+          · refine Or.inr ?_
+            rw [show row'.send.iss = row.send.iss from hcore.send_iss_eq,
+              show row'.reopen.prev_max = row.reopen.prev_max by rw [hre_eq]]
+            exact hlt
+        refine ⟨hsr', hst_reop, saved, pre, prev, hre_eq.symm ▸ hsaved, ?_, ?_, hseat'⟩
         · rw [hid]
           simp [cs', TcpLayerTopTimersTickReads.csAppend, TcpLayerTopTimersTickReads.extendMany,
             Inc.appendOwn, inc2, hinit_eq, List.append_assoc]
@@ -5076,10 +5084,9 @@ private theorem owedReplies_ne_nil_of_snoc_sent (a : Agreed) (p : List Event) (t
   `unsent_progress`, `pending_reset_tracked`, all `ACK`-clear `ack_deadline_armed`,
   all occupying-send `unacked_rto_armed` / `zwp_armed`, and all `una = next` `zwp_armed`
   are **100% unconditional**;
-* only two crisp side conditions remain: `h_unacked_rx_le` (unacked `rx` stays within
-  `le32` of `row.recv.next` when `ACK` is set) and `h_pure_ack_rto` (a non-occupying
-  pure ACK / keep-alive cannot clear `owes` while leaving an unacked row with
-  `timers.retransmit = seq.FAR` below saturation). -/
+* one side condition remains: `h_unacked_rx_le` (unacked `rx` stays within
+  `le32` of `row.recv.next` when `ACK` is set); a non-occupying segment keeps the
+  pre-emit `DueInv.unacked_retransmit_armed` clause. -/
 theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -5121,14 +5128,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
           (TcpProtoSpec.receiveState inc.agreed (inc.proto.take idx)) rx = some q →
         (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
-        le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
-    (h_pure_ack_rto :
-      s'.built.plan.text = 0#u64 →
-      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
-      row.send.una.val < row.send.max.val →
-      row.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val ∨
-      RowReadyOrDeferred row') :
+        le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -5183,11 +5183,53 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
     · exact .inr (.inl allocated)
     · exact .inr (.inr ⟨hpost.ecn_hold_kept.trans held,
         holdClock hft (ready.occupied_not_time_wait hocc) held oldFar⟩)
+  have hprog' : RtoProgressClock row s'.clock → RtoProgressClock row' s''.clock := fun hp =>
+    hp.of_frame (by dsimp only [conn.Conn.rtt]; rw [hcore.rtt_eq])
+      (fun h => hpost.ecn_hold_kept.trans h) (le_of_eq (by rw [hclk]))
+  have hfin_kept : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
+      row'.incarnation.send.fin = row.incarnation.send.fin := by
+    intro hsf0
+    have hfin_cond : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) =
+        false := by
+      rw [hsf0]; unfold arrive.FIN; decide
+    have hf := hpost.fin_eq
+    rw [hfin_cond] at hf
+    simpa using hf
+  -- A non-occupying segment: the pre-emit timer clause carries over (`DueInv.unacked_retransmit_armed`).
+  have h_pure_retransmit :
+      s'.built.plan.text = 0#u64 →
+      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
+      row.send.una.val < row.send.max.val →
+      row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock ∨
+        (row'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row') := by
+    intro _ hsf0 hlt0
+    rcases hDue.unacked_retransmit_armed at_ row inc hact0 hlt0 with hret0 | hsat0 | ⟨hfq, hrd⟩ | hL
+    · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built
+        ready.rto_ge (fun _ => hret0) (Or.inr (Or.inl hret0)) hsent
+      rw [hclk]
+      rcases harm with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (Or.inl (Or.inl h2))
+    · exact Or.inr (Or.inl (hprog' hsat0))
+    · have hfq' : row'.send.fin = conn.Fin.Queued := by
+        dsimp only [conn.Conn.send] at hfq ⊢; rw [hfin_kept hsf0]; exact hfq
+      have hne : row'.incarnation.send.fin ≠ conn.Fin.None := by
+        dsimp only [conn.Conn.send] at hfq'; rw [hfq']; intro h; cases h
+      exact Or.inr (Or.inr ⟨hfq', hready_of_owes (hpost.owes_kept (Or.inr (Or.inl hne))) hrd⟩)
+    · exfalso; rw [hL] at hft; cases hft
+  have h_pure_ack_rto :
+      s'.built.plan.text = 0#u64 →
+      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
+      row.send.una.val < row.send.max.val →
+      row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock ∨
+        RowReadyOrDeferred row' := fun h1 h2 h3 =>
+    (h_pure_retransmit h1 h2 h3).imp_right (fun h => h.imp_right (fun h' => h'.2))
   refine
     { owed_conn_replies := fun _ hne => ?_
       active_open_syn_due := fun _ hss' hni' => ?_
       ack_deadline_armed := fun idx rx _ hidx hneeds hno_ack => ?_
       unacked_rto_armed := fun t0 _ heo => ?_
+      unacked_retransmit_armed := fun _ hlt' => ?_
       zwp_armed := fun b _ hpw hbuf => ?_
       fin_queued_progress := fun _ hfq' => ?_
       fin_queued_ready := fun _ hfq' hum' hbuf0' => ?_
@@ -5345,16 +5387,26 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
           rw [hcur.end_val, htxt0, hsf0]; simp
         have hsq := ready.plan_facts.seq_le_max
         omega
-      rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret0 | hsat0 | hready'
-      · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
-          (fun _ => hret0) (Or.inr (Or.inl hret0)) hsent
-        rw [hclk]
-        rcases harm with h1 | h2
-        · exact Or.inr (Or.inl h1)
-        · exact Or.inr (Or.inr (Or.inl h2))
-      · exact Or.inr (Or.inr (Or.inl (by
-          dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat0)))
+      rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret' | hsat' | hready'
+      · exact Or.inr (Or.inl hret')
+      · exact Or.inr (Or.inr hsat')
       · exact Or.inl hready'
+  · -- `unacked_retransmit_armed`
+    by_cases hocc : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8
+    · exact (hrto_armed_of_occ hocc).imp_right Or.inl
+    · have htxt0 : s'.built.plan.text = 0#u64 := UScalar.eq_of_val_eq (by
+        have : ¬ 0 < s'.built.plan.text.val := fun h => hocc (Or.inl h)
+        change s'.built.plan.text.val = 0; omega)
+      have hsf0 : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 :=
+        Classical.not_not.mp (fun h => hocc (Or.inr h))
+      have hlt0 : row.send.una.val < row.send.max.val := by
+        dsimp only [conn.Conn.send] at hlt' ⊢
+        rw [hcore.send_una_eq, hcur.max_val] at hlt'
+        have heq_end : end1.val = s'.built.plan.seq.val := by
+          rw [hcur.end_val, htxt0, hsf0]; simp
+        have hsq := ready.plan_facts.seq_le_max
+        omega
+      exact (h_pure_retransmit htxt0 hsf0 hlt0).imp_right (fun h => h.imp_right Or.inl)
   · -- `zwp_armed`
     refine ⟨fun hun => ?_, fun hlt_un => ?_⟩
     · rcases hpersist_or_sat hbuf hun with h1 | h2
@@ -5381,15 +5433,9 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
             rw [hcur.end_val, htxt0, hsf0]; simp
           have hsq : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
           omega
-        rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret0 | hsat0 | hready'
-        · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
-            (fun _ => hret0) (Or.inr (Or.inl hret0)) hsent
-          rw [hclk]
-          rcases harm with h1 | h2
-          · exact Or.inr (Or.inl h1)
-          · exact Or.inr (Or.inr (Or.inl h2))
-        · exact Or.inr (Or.inr (Or.inl (by
-          dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat0)))
+        rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret' | hsat' | hready'
+        · exact Or.inr (Or.inl hret')
+        · exact Or.inr (Or.inr hsat')
         · exact Or.inl hready'
   · -- `fin_queued_progress`
     have how : row'.owes = row.owes :=
@@ -5528,14 +5574,7 @@ theorem post_slot_after_emit {M Bf Rn Rw Ow : Type}
           (TcpProtoSpec.receiveState inc.agreed (inc.proto.take idx)) rx = some q →
         (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
-        le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
-    (h_pure_ack_rto :
-      s'.built.plan.text = 0#u64 →
-      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
-      row.send.una.val < row.send.max.val →
-      row.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val ∨
-      RowReadyOrDeferred row') :
+        le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -5548,7 +5587,7 @@ theorem post_slot_after_emit {M Bf Rn Rw Ow : Type}
       hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued,
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',
    changedDue_after_emit hRows hDue hslot hclk holdClock ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
-      hno_rst hack_bit hack_val h_unacked_rx_le h_pure_ack_rto⟩
+      hno_rst hack_bit hack_val h_unacked_rx_le⟩
 
 end PostSlot
 
@@ -8276,6 +8315,19 @@ theorem syn_ack_ts_after_emit {B E : Type}
   | some first => exact (hprev_ts first hfind).symm
   | none => exact hfirst_ts hfind hsa noInitial syn hsyn_peer
 
+/-- `IncReopens` of a record ending in `prev, inc`: the reopening of `inc` from `prev`. -/
+theorem incReopens_last_pair {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} : ∀ (xs : List (Inc Msg)) (prev inc : Inc Msg),
+    IncReopens cfgOf secret tolPpm (xs ++ [prev, inc]) → inc.start = .reopened →
+    ∀ net, network prev.pair = some net →
+      ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto inc.agreed inc.proto
+        (proj (entries (resumedOwn (([] : List (Inc Msg)).map Inc.toConn))))
+  | [], _, _, h, hreop, net, hnet => h.1 hreop net hnet
+  | [_], prev, inc, h, hreop, net, hnet =>
+    incReopens_last_pair [] prev inc h.2 hreop net hnet
+  | _ :: y :: ys, prev, inc, h, hreop, net, hnet =>
+    incReopens_last_pair (y :: ys) prev inc h.2 hreop net hnet
+
 /-- **`RowEmitStepResidual.reopens_ok` discharge**: preserves `IncReopens` across
 `[.entry (.sent tx more)]` unconditionally whenever `inc.start ≠ .reopened ∧ inc.start.isResumed = false`
 OR `tx.seg.isSyn = false ∨ (sndState inc.agreed inc.proto).iss.isSome = true`, isolating ONLY
@@ -8880,13 +8932,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
       (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
         TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
       le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true
-  pure_ack_rto :
-    s'.built.plan.text = 0#u64 →
-    (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
-    row.send.una.val < row.send.max.val →
-    row.timers.retransmit ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val ∨
-    RowReadyOrDeferred row'
   -- 3. Pre-step trace facts (`HostReads` / `ClockInv` / `RouteFree` witnesses):
   hfin_cursor : seg.header.flags.fin = true →
     row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
@@ -8899,10 +8944,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, peerInitialSyn inc.proto = some syn →
       inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)
-  hreop_first_syn : inc.start = .reopened → seg.isSyn = true →
-    (sndState inc.agreed inc.proto).iss = none →
-    ∀ prev, init.getLast? = some prev →
-      ReopenIsnOk prev.agreed prev.proto seg.header.seq
   -- 5. Irreducible `ValidTraceUntimed` core:
   hts_clock :
     let tx : Tx :=
@@ -9262,10 +9303,109 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       hmin.hprev_syn_ack_ts hmin.hfirst_syn_ack_ts
   have hrec := hR.1 nm hrm0.in_names
   rw [hcs_nm] at hrec
+  have hreop_first : inc.start = .reopened → seg.isSyn = true →
+      (sndState inc.agreed inc.proto).iss = none →
+      ∀ prev, init.getLast? = some prev →
+        ReopenIsnOk prev.agreed prev.proto seg.header.seq := by
+    intro hreop hsynSeg hissNone prev hprev
+    -- Our SYN is unsent in the log: SND.MAX = ISS on the row, no SYN of ours, SYN not acknowledged.
+    have hmaxiss : row.send.max.val = row.send.iss.val := by
+      by_cases hlt : row.send.iss.val < row.send.max.val
+      · have h := (hrm0.snd_sync hft hlt).1
+        rw [hissNone] at h; cases h
+      · have h1 := ready.iss_una
+        have h2 := ready.una_max
+        omega
+    have hnoSyns : ourSyns inc.proto = [] := hrm0.unsent_syn_no_syns hft hmaxiss
+    have hnotAcked := sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto hnoSyns
+    have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+        (rowNet row.ends.network) 0 inc.agreed inc.proto := htr0.2.2.2.2.1
+    have hnoFin : ourFinSeq inc.proto = none := by
+      cases hf : ourFinSeq inc.proto with
+      | none => rfl
+      | some f =>
+        have h := TcpProtoSpec.SendStream.iss_isSome_of_ourFinSeq hvalid0.2.2.2.2.2.2.2.2.2.2 hf
+        rw [hissNone] at h; cases h
+    have hnotSync : phase inc.agreed inc.proto ≠ .synchronized := by
+      intro h
+      unfold phase at h
+      rw [ite_eq_right (by simp [established, hnotAcked, hnoFin])] at h
+      split at h
+      · cases h
+      · split at h <;> cases h
+    -- So the row is in SYN-RECEIVED: SYN-SENT with nothing sent is phase `start`, which a
+    -- reopened log never is.
+    have hst : row.state = .SynReceived := by
+      have hph := hrm0.phase_eq
+      cases hs : row.state
+      case SynReceived => rfl
+      case SynSent =>
+        have hstart : phase inc.agreed inc.proto = .start := by
+          rw [hph]; simp [rowPhase, hs, hmaxiss]
+        have hnr := TcpLayerTopTimersRowEmit.not_reopened_of_early_phase hrec
+          (show (init ++ [inc])[init.length]? = some inc by simp) (Or.inl hstart)
+        rw [hreop] at hnr; cases hnr
+      all_goals first
+        | exact absurd hft (by rw [hs]; exact id)
+        | exact absurd (show phase inc.agreed inc.proto = .synchronized by
+            rw [hph]; simp [rowPhase, hs]) hnotSync
+    have hftw : row.reopen.from_tw = true := hrm0.syn_recv_reopened hst hreop
+    have hne_cl : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
+    have hlast0 : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
+    have hact0 : ActiveRowInc mem laws s' cs l at_ row inc := ⟨hslot, hne_cl, hlast0, hrm0⟩
+    obtain ⟨-, -, sv, pre, prev', -, hcs_split, hbody, hseat⟩ :=
+      hRows.reopen_saved_sync at_ row inc hact0 hftw
+    have hsplit : init ++ [inc] = pre ++ [prev', inc] := hcs_nm.symm.trans hcs_split
+    have hinit : init = pre ++ [prev'] := by
+      have h1 : init ++ [inc] = (pre ++ [prev']) ++ [inc] := by
+        rw [hsplit]; simp [List.append_assoc]
+      exact List.append_inj_left' h1 rfl
+    have hprev_eq : prev = prev' := by
+      have h := hprev
+      rw [hinit] at h
+      simp at h
+      exact h.symm
+    subst hprev_eq
+    -- The saved TIME-WAIT log: SND.NXT = the saved SND.MAX before the reopening SYN.
+    unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
+    dsimp only at hbody
+    obtain ⟨hpair, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hpm, -, hisslt, -, -, -, -, -,
+      hnxt, -⟩ := hbody
+    -- The last event of that log is the reopening SYN, which leaves the send state alone.
+    have hre : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [prev, inc]) := by
+      have h := hrec.2.2.2.1
+      rw [hsplit] at h
+      exact h
+    have hlastPair := incReopens_last_pair pre prev inc hre hreop (rowNet row.ends.network)
+      (by rw [hpair]; exact hnet_eq)
+    obtain ⟨x, _, _, hlast, hxreop, _⟩ := hlastPair.2.2.1
+    have hproto : prev.proto = prev.proto.dropLast ++ [.received x] := by
+      obtain ⟨ys, hys⟩ := List.getLast?_eq_some_iff.mp hlast
+      rw [hys]; simp
+    have hnxt' : (sndState prev.agreed prev.proto).nxt = UInt32.ofNat row.reopen.prev_max.val := by
+      have hsnoc : sndState prev.agreed (prev.proto.dropLast ++ [.received x]) =
+          sndState prev.agreed prev.proto.dropLast := by
+        rw [TcpProtoSpec.ZeroWindow.sndState_append]
+        unfold sndStep
+        simp [hxreop]
+      rw [hproto, hsnoc, hpm]; exact hnxt
+    -- The ISS was seated above the saved SND.MAX - 1 (`ReopenSeatIss`; the prepared row's SYN
+    -- is not still to be seated).
+    have hlt : lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
+        (UInt32.ofNat row.send.iss.val) = true := by
+      unfold TcpLayerTopInv.ReopenSeatIss at hseat
+      rcases hseat with ⟨hdue, hmx⟩ | hlt
+      · exact (ready.syn_seated ⟨hdue, Or.inr hst, hmx⟩).elim
+      · exact hlt
+    have hbit : s'.built.plan.flags.val.testBit 1 = true := by
+      rw [← hsyn]; exact hsynSeg
+    rw [hseq, (hff.syn_at_iss hbit).1]
+    exact TcpLayerTopTimersRowEmitActive.reopenIsnOk_of_reopen_seat
+      (by rw [hpm]; omega) hnxt' hlt
   have hreopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc2]) :=
     reopens_ok_after_emit hrec.2.2.2.1 hrec.2.1 hrec.2.2.1 hpt_init hno_rst
       (fun net hnet => by rw [hnet_eq] at hnet; obtain rfl := Option.some.inj hnet; exact hvu')
-      hmin.hreop_first_syn
+      hreop_first
   have hecn : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .ecn_sync := by
     obtain ⟨s0, now0, prep⟩ := hprep
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
@@ -9291,7 +9431,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         post_slot_after_emit hRows hNB hDue hslot hslot'' hclk
           (hclkInv.row_ecn_hold_clock at_ row hslot) ready hfinOk hspan hnow hsent
           hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hack_iff.mpr hack
-          hmin.send_ceiling hmin.closing_no_queued hmin.unacked_rx_le hmin.pure_ack_rto }
+          hmin.send_ceiling hmin.closing_no_queued hmin.unacked_rx_le }
 
 /-- **Build `RowEmitResidual` directly from `RowEmitMinimalResidual`** (automatically
 producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`!). -/

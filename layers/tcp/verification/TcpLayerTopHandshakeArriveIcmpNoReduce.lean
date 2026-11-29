@@ -3018,13 +3018,13 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           · exact hrows.unique_listen i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hja, ha0⟩
-        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body⟩ :=
+        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body, bodySeat⟩ :=
             hrows.reopen_saved_sync at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hftw
           have hinit_eq : init = pre ++ [prev] := by
             have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
               rw [← hcs_nm, hcs_eq]; simp [List.append_assoc]
             exact List.append_cancel_right h1
-          refine ⟨state, reopened, sv, pre, prev, saved, ?_, ?_⟩
+          refine ⟨state, reopened, sv, pre, prev, saved, ?_, ?_, by reopen_seat bodySeat⟩
           · simp [cs', show slotRecordId at_ row' = nm from rfl, hinit_eq, List.append_assoc]
           · change TcpLayerTopTimersTickSlot.ReopenBody config key inc' prev sv row.settings
               row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length
@@ -3059,10 +3059,10 @@ theorem arrive_icmp_path_mtu_no_reduce_records
             obtain ⟨nagle, cubic, r2, ut, ka, reports, diffserv, ttl⟩ := observers
             rw [nagle, cubic, r2, ut, ka, reports, diffserv, ttl]
             exact body
-        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body⟩ :=
+        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body, bodySeat⟩ :=
             hrows.reopen_saved_sync j rj c0 ha0 hftw
           exact ⟨state, reopened, sv, pre, prev, saved,
-            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body⟩ }
+            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body, bodySeat⟩ }
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3146,6 +3146,15 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
           exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rw [hf_clk]
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · have h0 := hdue.unacked_retransmit_armed at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hlt
+          dsimp only [row']
+          exact h0.imp id (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le)
+            (fun hq => hq.imp (fun c => ⟨c.1, c.2.imp how id⟩) id))
+        · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
+            (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

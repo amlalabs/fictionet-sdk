@@ -17,7 +17,7 @@ leaves `c'`. What the row records of `c'` read from that tail:
 * `close_tail_facts`: on CLOSE-WAIT, CLOSING and LAST-ACK rows (the peer's FIN
   taken) the tail keeps the state and what the recovery record reads
   (`close_tail_any`).
-* `OpenTailOut`, `openTailOut_of_noKept`, `open_tail_facts`: on ESTABLISHED and
+* `OpenTailOut`, `openTailOut`, `open_tail_facts`: on ESTABLISHED and
   FIN-WAIT-1/2 rows, the pre-text steps, the text stage as `TailFrame` with the
   states `OpenTailState` allows and the retransmission timer kept or off in
   TIME-WAIT, and the final ACK owed / `owes`; from it, the recovery record
@@ -33,7 +33,7 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralClassify (OpenEnv)
 open TcpLayerTopDataGeneralGo (tailOwes)
 open TcpLayerTopRowRecovery (RowRecovery TailKeep)
-open TcpLayerTopCloseArriveFinTake (TailFrame OpenTailState)
+open TcpLayerTopCloseArriveTextSpec (TailFrame OpenTailState)
 open TcpLayerTopHandshakeSynRecvGoTail (GoVerdict)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
@@ -47,7 +47,8 @@ ACK check**: the pre-text steps (`heard`, the Timestamps step, the ECN echo)
 from `c2` to `c5`, the text stage `c5` to `c6` changing only `TailFrame`'s
 fields into one of `OpenTailState`'s states with the retransmission timer kept
 or off in TIME-WAIT, keeping the state and `recv.fin` or taking the peer's FIN
-(`recv.fin`, the ACK owed, the state left: `arrive_fin`), and the final row `c'`
+(`recv.fin`, the ACK owed, the state left: `arrive_fin`), an ACK owed before
+the text stage still owed after it, and the final row `c'`
 (`owes`, and for a segment the zero-window allowance let through, the ACK
 owed). -/
 def OpenTailOut {B E : Type}
@@ -72,6 +73,7 @@ def OpenTailOut {B E : Type}
       (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR)) ∧
     ((c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∨
       (c6.recv.fin = true ∧ c6.ack_owed = true ∧ c6.state ≠ c5.state)) ∧
+    (c5.ack_owed = true → c6.ack_owed = true) ∧
     ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
      (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true }))
@@ -186,7 +188,9 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       ok (arrive.Reply.None, c')) :
     TailKeep c2 c' ∧ c'.sacked = c2.sacked ∧ HasFourTuple c2.state ∧
       (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) ∧
-      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
+      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived ∧
+      (c'.state ≠ .TimeWait →
+        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
   obtain ⟨-, h2st, hst', -, -, -, -, -, -, -, -, -, -, -, -, htm, -, hshape, -, hecn, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
       hack hverd hgo hrun
@@ -203,66 +207,22 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
     rw [hst']
     rcases h2st with e | e | e | e <;> rw [e] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
-  exact ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer, st'⟩
+  refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer, st'.1,
+    st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩⟩
+  rcases timer with e | ⟨tw, -⟩
+  · exact e
+  · exact absurd tw ntw
 
 #print axioms close_tail_facts
 
-/-- **`arrive_fin` on a row that has not taken the peer's FIN** (ESTABLISHED,
-FIN-WAIT-1, FIN-WAIT-2; RFC 9293 section 3.10.7.4, eighth check): it takes the
-FIN (`recv.fin`), owes its ACK, and leaves the state for CLOSE-WAIT, CLOSING or
-TIME-WAIT (`arrive_fin_spec`). -/
-theorem arrive_fin_fresh {x c6 : conn.Conn B E}
-    (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2)
-    (hfresh : x.recv.fin = false) (hlim : x.recv.next.val < seq.LIMIT.val)
-    (run : arrive.Conn.arrive_fin iR iM eR eM x = ok c6) :
-    c6.recv.fin = true ∧ c6.ack_owed = true ∧ c6.state ≠ x.state := by
-  obtain ⟨c', run', -, first⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM x hlim
-  rw [run] at run'
-  have hc : c6 = c' := TcpLayerArrive.ok_inj run'
-  rw [hc]
-  obtain ⟨_, _, _, _, _, est, wait1, wait2, -⟩ := first hfresh
-  rcases hst with hE | hW | h2
-  · rw [hE]
-    cases idle : x.idle
-    · rw [(est hE).1 idle]
-      exact ⟨rfl, rfl, by show conn.State.CloseWait ≠ conn.State.Established; intro h; cases h⟩
-    · obtain ⟨_, _, e, -⟩ := (est hE).2 idle
-      rw [e]
-      exact ⟨rfl, rfl, by show conn.State.CloseWait ≠ conn.State.Established; intro h; cases h⟩
-  · rw [hW]
-    have closing : ∀ (h : x.send.fin = .None ∨ x.send.fin = .Queued),
-        c'.recv.fin = true ∧ c'.ack_owed = true ∧ c'.state ≠ .FinWait1 := by
-      intro h
-      cases idle : x.idle
-      · rw [((wait1 hW).1 h).1 idle]
-        exact ⟨rfl, rfl, by show conn.State.Closing ≠ conn.State.FinWait1; intro h; cases h⟩
-      · obtain ⟨_, _, e, -⟩ := ((wait1 hW).1 h).2 idle
-        rw [e]
-        exact ⟨rfl, rfl, by show conn.State.Closing ≠ conn.State.FinWait1; intro h; cases h⟩
-    cases hf : x.send.fin with
-    | None => exact closing (Or.inl hf)
-    | Queued => exact closing (Or.inr hf)
-    | Sent at' =>
-      by_cases hu : x.send.una.val > at'.val
-      · obtain ⟨tm, e, -⟩ := ((wait1 hW).2 at' hf).1 hu
-        rw [e]
-        exact ⟨rfl, rfl, by show conn.State.TimeWait ≠ conn.State.FinWait1; intro h; cases h⟩
-      · cases idle : x.idle
-        · rw [(((wait1 hW).2 at' hf).2 hu).1 idle]
-          exact ⟨rfl, rfl, by show conn.State.Closing ≠ conn.State.FinWait1; intro h; cases h⟩
-        · obtain ⟨_, _, e, -⟩ := (((wait1 hW).2 at' hf).2 hu).2 idle
-          rw [e]
-          exact ⟨rfl, rfl, by show conn.State.Closing ≠ conn.State.FinWait1; intro h; cases h⟩
-  · obtain ⟨tm, e, -⟩ := wait2 h2
-    rw [h2, e]
-    exact ⟨rfl, rfl, by show conn.State.TimeWait ≠ conn.State.FinWait2; intro h; cases h⟩
-
-#print axioms arrive_fin_fresh
-
-/-- **`OpenTailOut` for a row without a held FIN** (`open_tail_frame`): the text
-stage's retransmission timer from `arrive_text_open_total_timer_spec` (kept, or
-off in TIME-WAIT; the text stage does not close the row, `OpenTailState`). -/
-theorem openTailOut_of_noKept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+/-- **`OpenTailOut` for an ESTABLISHED / FIN-WAIT-1 / FIN-WAIT-2 row past the
+ACK check**, holding the peer's FIN beyond RCV.NXT (`KeptFin`) or not: the
+pre-text steps and the final row from `open_tail_shape_any`, the text stage
+one `OpenTextStep` (`TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame`:
+text held out of order below a held FIN, taken in order short of it or up to
+it with `arrive_fin` taking it, a bare FIN taken at RCV.NXT or offered to
+`hold_fin` beyond it). -/
+theorem openTailOut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
     (hwf : RingWf lwB c.recv_buffer)
@@ -279,7 +239,7 @@ theorem openTailOut_of_noKept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
     (hack : s.header.flags.ack = true)
     (hverd : GoVerdict c s)
-    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hrfin : c.recv.fin = false)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
@@ -287,91 +247,23 @@ theorem openTailOut_of_noKept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) :
     OpenTailOut iR iM eR eM c c2 c' sg bytes ce s := by
   obtain ⟨hcms2, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
-  obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, afin, -,
-    a15⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame lwB lwE env.next_lo env.next_lim env.wnd_le
-      hwf hruns hroom hle hedge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2st
-      h2recv (fun _ => hcms2)
+  obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, -, a11, -, a13⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any lwB lwE env.next_lo env.next_lim
+      env.wnd_le hwf hruns hroom hle hedge hnot hseg hrst hsyn hack hverd hrfin hbytes hgo hrun
+      h2st h2recv (fun _ => hcms2)
   have hst5 : c5.state = .Established ∨ c5.state = .FinWait1 ∨ c5.state = .FinWait2 := by
     rw [a6]; exact h2st
   obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM) (eR := eR)
       (eM := eM) (c2 := c2) (isAcc := rxInWin c s) (by rw [h2recv]; exact env.next_lim)
       a1 a2 a3 a4 a5
-  have hcms5 : ColdMaskSound c5 := h5sound hcms2
-  have keptIff : TcpLayerArrive.KeptFin c5 ↔ TcpLayerArrive.KeptFin c := by
-    change (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
-      c5.recv_cold.early_fin.val < c5.recv.edge.val) ↔
-      (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧ c.recv_cold.early_fin.val < c.recv.edge.val)
-    rw [a7, a10]
-  have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
-    exact this
-  have hskip : ∀ pos : U64, seq.lift_seq c5.recv.next sg.seq = ok pos →
-      c5.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
-    intro pos liftRun
-    have hb : c5.recv.next.val < 2 ^ 62 := by rw [a7]; exact hB2
-    obtain ⟨actual, liftedRun, value⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpLayerAcceptable.lift_seq_spec c5.recv.next sg.seq hb)
-    rw [liftRun] at liftedRun
-    obtain rfl := TcpLayerArrive.ok_inj liftedRun
-    have size : 2147483648 < 2 ^ UScalarTy.Usize.numBits := by
-      rw [UScalarTy.Usize_numBits_eq]
-      rcases System.Platform.numBits_eq with bits | bits <;> rw [bits] <;> decide
-    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at value
-    split at value <;> omega
-  obtain ⟨c6x, textRun, -, -, -, -, -, -, -, -, -, -, -, -, timer⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_timer_spec iR iM eR eM lwB lwE
-      c5 sg bytes hst5 (by rw [a7]; exact hrfin) hcms5 (by rw [a8]; exact hwf)
-      (by rw [a9, a7, a8]; exact hruns) (by rw [a7]; exact hle)
-      (by rw [a7]; exact env.next_lim) (by rw [a7]; exact hedge) hbytes hskip
-      (fun h => hnoKept (keptIff.mp h)) (by have := hseg.text_le; omega)
-  rw [TcpLayerArrive.ok_inj (textRun.symm.trans a11)] at timer
-  have timer6 : c6.timers.retransmit = c5.timers.retransmit ∨
-      (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR) := by
-    rcases timer with e | e | ⟨cl, -⟩
-    · exact Or.inl e
-    · exact Or.inr e
-    · exfalso
-      rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e
-      · rw [cl] at e
-        rcases hst5 with h | h | h <;> rw [h] at e <;> cases e
-      all_goals (rw [cl] at e; cases e)
-  -- The peer's FIN: kept out (no FIN, or the FIN held or at the edge) or taken by `arrive_fin`
-  -- (`arrive_text_fin_board`).
-  have textFin : (c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∨
-      (c6.recv.fin = true ∧ c6.ack_owed = true ∧ c6.state ≠ c5.state) := by
-    cases hf : s.header.flags.fin
-    · exact Or.inl (afin hf)
-    · have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-      have hmin : min c.recv.edge.val
-          (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
-          c.recv.edge.val := by omega
-      have hruns' := hruns
-      rw [hmin] at hruns'
-      obtain ⟨c0, c6', -, hpost0, -, h6run, hcase⟩ :=
-        TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c5 sg bytes
-          hst5 (by rw [a7]; exact hrfin) (by rw [← hfl]; exact hf)
-          (by rw [← hfl]; exact hsyn) hcms5 (by rw [a8]; exact hwf) (by rw [a9, a7]; exact hruns')
-          (by rw [a7, a8]; exact hroom) (by rw [a7]; exact hle) (by rw [a7]; exact hedge)
-          (by rw [a9, a7]; exact hnot) hbytes (by have := hseg.text_le; omega)
-          (fun h => hnoKept (keptIff.mp h))
-      obtain rfl := TcpLayerArrive.ok_inj (h6run.symm.trans a11)
-      dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost0
-      have s0 : c0.state = c5.state := by rw [hpost0.1]
-      have f0 : c0.recv.fin = c5.recv.fin := by rw [hpost0.1]
-      rcases hcase with ⟨x, runx, -, xlt, -, xfin, xst, -⟩ | ⟨-, -, e⟩ | ⟨-, -, held⟩
-      · obtain ⟨r6, o6, s6⟩ := arrive_fin_fresh (by rw [xst]; exact hst5) xfin
-          (Nat.lt_trans xlt (by rw [a7]; exact hedge)) runx
-        exact Or.inr ⟨r6, o6, by rw [← xst]; exact s6⟩
-      · rw [e]; exact Or.inl ⟨s0, f0⟩
-      · obtain ⟨ao, hh⟩ := held
-        rcases hh with ⟨e, -⟩ | ⟨-, -, idx, run, -, -, -, -, ⟨-, fin, tbl, n, -, -, -, e⟩ | ⟨-, mask, -, e⟩⟩ <;>
-          rw [e] <;> exact Or.inl ⟨s0, f0⟩
-  exact ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a11, a12, a13, timer6, textFin, a15⟩
+  have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame iR iM eR eM lwB lwE hst5
+    (h5sound hcms2) (by rw [a8]; exact hwf) (by rw [a9, a7, a8]; exact hruns)
+    (by rw [a7]; exact hle) (by rw [a7]; exact hedge) hbytes a11
+  exact ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a11, step.frame, step.state, step.timer, step.fin,
+    step.owed, a13⟩
 
-#print axioms openTailOut_of_noKept
+#print axioms openTailOut
 
 /-- **The recovery record across the receive tail of an ESTABLISHED /
 FIN-WAIT-1 / FIN-WAIT-2 row** (`OpenTailOut`): the pre-text steps keep what
@@ -391,9 +283,11 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (out : OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
     TailKeep c2 c' ∧ c'.sacked = c2.sacked ∧ HasFourTuple c2.state ∧
       (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) ∧
-      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
+      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived ∧
+      (c'.state ≠ .TimeWait →
+        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
   obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, timer6, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, timer6, -, -, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   have g : TcpLayerTopCloseArriveClosingGoStep.GoKeep c2 c5 :=
     TcpLayerTopCloseArriveClosingGoStep.pre_text_keep iR iM eR eM hlim2 a1 a2 a3 a4 a5
@@ -417,7 +311,18 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     · rw [g.state]
       rcases h2st with e2 | e2 | e2 <;> rw [e2] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
     all_goals exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
-  refine ⟨g.keep.trans (k6.trans last.1), last.2.1.trans (sack6.trans sack5), four2, ?_, st'⟩
+  refine ⟨g.keep.trans (k6.trans last.1), last.2.1.trans (sack6.trans sack5), four2, ?_, st'.1,
+    st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => by rcases h2st with e | e | e <;> rw [e] at h2 <;> cases h2⟩⟩
+  rotate_left
+  · have t5 : c5.timers.retransmit = c2.timers.retransmit := by
+      rcases g.timer with e | ⟨tw, -⟩
+      · exact e
+      · rw [g.state] at tw
+        rcases h2st with e | e | e <;> rw [e] at tw <;> cases tw
+    rw [last.2.2.2, ← t5]
+    rcases timer6 with e | ⟨tw, -⟩
+    · exact e
+    · exact absurd (last.2.2.1.trans tw) ntw
   intro inc h2
   have four5 : HasFourTuple c5.state := by rw [g.state]; exact four2
   have r5 : RowRecovery c5 inc := h2.of_tail_state four2 g.state g.keep g.timer

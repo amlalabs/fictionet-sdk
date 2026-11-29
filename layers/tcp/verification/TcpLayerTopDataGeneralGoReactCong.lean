@@ -893,7 +893,7 @@ def SackEntryCong (row : conn.Conn B E) (sacked : assemble.Runs E) (next : conge
   next.ssthresh.val ≤ lossThresholdFor (isCubic row.settings.algorithm)
     (row.send.max.val - row.send.una.val - row.send_cold.limited_sent.val)
     row.congestion.mss.val ∧
-  (next.cwnd.val ≤ next.ssthresh.val ∨ next.cwnd.val ≤ row.congestion.cwnd.val) ∧
+  next.cwnd.val ≤ next.ssthresh.val ∧
   (PrevLossCap row = true →
     next.ssthresh.val ≤ max (row.congestion.ssthresh.val - 1) (2 * row.congestion.mss.val) ∧
     next.cwnd.val ≤ (match row.settings.algorithm with
@@ -1115,26 +1115,26 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
         { capped with cwnd := self2.congestion.cwnd, ssthresh := self2.congestion.ssthresh } ∧
       self2.congestion.ssthresh.val ≤ self1.congestion.ssthresh.val ∧
       self2.congestion.cwnd.val ≤ self1.congestion.cwnd.val ∧
-      (self2.congestion.cwnd.val ≤ self2.congestion.ssthresh.val ∨
-        self2.congestion.cwnd.val ≤ row.congestion.cwnd.val) := by
+      self2.congestion.cwnd.val ≤ self2.congestion.ssthresh.val := by
     cases ece
     · simp only [Bool.false_eq_true, ↓reduceIte] at eceRun
       obtain rfl := (ok_inj eceRun).symm
-      exact ⟨c1sacked, c1send, c1settings, c1state, c1shape, le_rfl, le_rfl, Or.inl c1cw⟩
+      exact ⟨c1sacked, c1send, c1settings, c1state, c1shape, le_rfl, le_rfl, c1cw⟩
     · simp only [↓reduceIte] at eceRun
       obtain ⟨cwnd, minRun, eceRun⟩ := bind_ok_inv eceRun
       obtain rfl := (ok_inj eceRun).symm
       have cwndVal := TcpLayerCongestion.min64_val minRun
-      refine ⟨c1sacked, c1send, c1settings, c1state, ?_, le_rfl, ?_, Or.inr ?_⟩
+      -- the clamp lowers cwnd only: cwnd <= self1's cwnd <= self1's ssthresh, kept
+      refine ⟨c1sacked, c1send, c1settings, c1state, ?_, le_rfl, ?_, ?_⟩
       · have c1shape' : self1.incarnation.congestion = _ := c1shape
         change { self1.incarnation.congestion with cwnd := cwnd } = _
         rw [c1shape']
       · change cwnd.val ≤ _
         rw [cwndVal]
         exact Nat.min_le_left _ _
-      · change cwnd.val ≤ _
+      · change cwnd.val ≤ self1.incarnation.congestion.ssthresh.val
         rw [cwndVal]
-        exact Nat.min_le_right _ _
+        exact (Nat.min_le_left _ _).trans c1cw
   obtain ⟨c2sacked, c2send, c2settings, c2state, c2shape, c2ss, c2cw, c2win⟩ := eceFacts
   -- clearing Limited Transmit keeps the congestion state
   have clearFacts : self3.sacked = self2.sacked ∧ self3.send = self2.send ∧
@@ -1182,8 +1182,7 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
     rw [cong3]
     refine c2ss.trans (c1ss.trans (thresholdFacts.2.trans ?_))
     rw [start.2, dataVal, flightVal]
-  · change self3.congestion.cwnd.val ≤ self3.congestion.ssthresh.val ∨
-      self3.congestion.cwnd.val ≤ _
+  · change self3.congestion.cwnd.val ≤ self3.congestion.ssthresh.val
     rw [cong3]; exact c2win
   · obtain ⟨capSs, capCw⟩ := c1cap cap
     change self3.congestion.ssthresh.val ≤ _ ∧ self3.congestion.cwnd.val ≤ _
@@ -2230,7 +2229,7 @@ def SameAckSackEntry (c : conn.Conn B E) (sacked : assemble.Runs E) (next : cong
   next.recovery = .Fast ∧ next.recover.val = c.send.max.val - 1 ∧
   next.ssthresh.val ≤ lossThresholdFor (TcpLayerTopCloseArriveUnaSpec.isCubic c.settings.algorithm)
     (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
-  (next.cwnd.val ≤ next.ssthresh.val ∨ next.cwnd.val ≤ pc.cwnd) ∧
+  next.cwnd.val ≤ next.ssthresh.val ∧
   (TcpLayerTopCloseArriveUnaSpec.PrevLossCap c = true →
     next.ssthresh.val ≤ max (pc.ssthresh - 1) (2 * c.congestion.mss.val) ∧
     next.cwnd.val ≤ (match c.settings.algorithm with
@@ -2256,9 +2255,9 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hseg : SegRel seg x.seg)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
-    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hsyn : x.seg.header.flags.syn = false)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
-    (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val →
+    (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val → x.seg.header.flags.fin = false →
       ¬ (seg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
         DuplicateFirstGuard c seg.window)) :
     ∃ pc, congestionNow (entries inc.log) = some pc ∧
@@ -2299,9 +2298,14 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
         c.last_rx_ack_window = seg.window
     · obtain ⟨positionEq, hA⟩ := hA
+      -- `duplicate` handles no `<FIN>`
+      have hfin : x.seg.header.flags.fin = false := by
+        have readFin := TcpLayerArrive.has_fin seg.flags
+        rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, ← hseg.flags] at readFin
+        exact (TcpLayerArrive.ok_inj readFin).symm.trans hA.2.1
       have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una := by
         rintro ⟨g1, g2, g3⟩
-        apply hquiet (same.mpr positionEq)
+        apply hquiet (same.mpr positionEq) hfin
         refine ⟨hA.1, hA.2.2.1, hA.2.2.2.1, hA.2.2.2.2, ?_, ?_, ?_⟩
         · rw [← frecov]; exact g1
         · rw [← fdup]; exact g2
@@ -2347,7 +2351,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         rw [same, hpcw]; exact hg3
   · -- the SACK entry: a loss reaction
     obtain ⟨enone, ecover, eflight, eedge, efast, emss, erecover, ess, ecw, ecap⟩ := entered
-    rw [pcong] at enone ecover eedge emss ess ecw ecap
+    rw [pcong] at enone ecover eedge emss ess ecap
     rw [pu] at ecover eflight eedge ess
     rw [pm] at eflight erecover ess
     rw [pset] at ess ecap
@@ -2361,9 +2365,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       by rw [← hm3]; exact eedge, efast, erecover, ?_, ?_, fun capOn => ?_⟩⟩
     · rw [← hm3]
       exact ess.trans (TcpLayerTopDataProcBurst.loss_threshold_flight_mono _ _ (Nat.sub_le _ _))
-    · rcases ecw with h | h
-      · exact Or.inl h
-      · right; rw [hpcw]; exact h.trans (hnf3 (by rw [enone]; intro h; cases h))
+    · exact ecw
     · obtain ⟨cs, cw⟩ := ecap (hcap.trans capOn)
       have hcw3' : c3.cwnd.val ≤ c.congestion.cwnd.val := hnf3 (by rw [enone]; intro h; cases h)
       refine ⟨?_, ?_⟩
@@ -2402,7 +2404,7 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hseg : SegRel seg x.seg)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
-    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hsyn : x.seg.header.flags.syn = false)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val →
       ¬ (seg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
@@ -2445,7 +2447,8 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩ ::
         TcpLayerTopDataProcBurst.optCwnd reduced x.t) := by
   obtain ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, hcase⟩ :=
-    same_ack_record_bounds lwB lwE env hm hiu hgo hseg hact hack hsyn hfin hnoadv hquiet
+    same_ack_record_bounds lwB lwE env hm hiu hgo hseg hact hack hsyn hnoadv
+      (fun h _ => hquiet h)
   obtain ⟨-, hss, hgrow, hcw⟩ := hcase.resolve_right (fun entry => by
     obtain ⟨hnone, -, -, -, hfast, -⟩ := entry
     rw [hkept, hnone] at hfast; cases hfast)
@@ -2628,7 +2631,8 @@ open TcpLayerTopCloseArriveUnaSpec in
 open TcpLayerTopDataGeneralGoReact (ReactionStep lossSuffix) in
 /-- The loss reaction of a same-ACK arrival whose SACK check enters fast
 recovery (RFC 6675 section 5: `IsLost(SND.UNA + 1)` on the scoreboard; the
-recovery state changes, `hentered`): the loss of the octet at SND.UNA, the
+recovery state changes, `hentered`), with or without a `<FIN>` (the SACK check reads no
+FIN; a `<FIN>` is no duplicate ACK, so `hquiet` is read only without one): the loss of the octet at SND.UNA, the
 congestion record of the values the ACK check left, and `cwndReduced` when
 `reduced`, keep the endpoint rules after the receive and its optional urgent
 report. The congestion step is the loss detection's (RFC 5681 equation (4)),
@@ -2646,8 +2650,9 @@ options `hrep` and the SACK arguments the dispatch passes (`hsackArg`: the
 decoded blocks, or none when SACK is off or the segment carries no block,
 `arrive_open_with`). Named: `hsmssCap`; and, pending the board question of this lane, `hrtoStrict` (a
 post-RTO recovery point lies above SND.UNA), `hnewrenoNone` (no NewReno
-recovery end only once SND.UNA is past `recover + 1`) and `hcubicCap` (CUBIC's
-cwnd at most ssthresh after the successive-loss cap). -/
+recovery end only once SND.UNA is past `recover + 1`). CUBIC's cwnd is at most ssthresh
+after the entry (`SameAckSackEntry`: `enter_sack_recovery` sets cwnd to ssthresh, and the
+successive-loss cap and the ECN-Echo clamp only lower it). -/
 theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
@@ -2661,10 +2666,10 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     (hseg : SegRel seg x.seg)
     (hact : x.d.action = .process) (hverd : x.d.verdict = .accept)
     (hack : x.seg.header.flags.ack = true) (hsyn : x.seg.header.flags.syn = false)
-    (hfin : x.seg.header.flags.fin = false)
     (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
-    (hquiet : ¬ (seg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-      DuplicateFirstGuard c seg.window))
+    (hquiet : x.seg.header.flags.fin = false →
+      ¬ (seg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
+        DuplicateFirstGuard c seg.window))
     (hentered : c2.congestion.recovery ≠ c.congestion.recovery)
     (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
     (reduced : Bool) (optUrg : Option Nat)
@@ -2677,9 +2682,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     (hrtoStrict : rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
       c.send.una.val ≤ c.congestion.recover.val)
     (hnewrenoNone : newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
-      c.congestion.recover.val + 1 < c.send.una.val)
-    (hcubicCap : isCubic c.settings.algorithm = true → PrevLossCap c = true →
-      c2.congestion.cwnd.val ≤ c2.congestion.ssthresh.val) :
+      c.congestion.recover.val + 1 < c.send.una.val) :
     ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
@@ -2693,8 +2696,8 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     unfold established; rw [env.peer_syn, hsynA]; rfl
   -- the loss reaction's congestion values
   obtain ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, hcase⟩ :=
-    same_ack_record_bounds lwB lwE env hm hiu hgo hseg hact hack hsyn hfin
-      (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) (fun _ => hquiet)
+    same_ack_record_bounds lwB lwE env hm hiu hgo hseg hact hack hsyn
+      (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) (fun _ hf => hquiet hf)
   obtain ⟨enone, ecover, eflight, ⟨edge, hedge, hlost⟩, -, -, ess, ecw, ecap⟩ :=
     hcase.resolve_left (fun q => hentered q.1)
   -- the log after the receive and the optional report
@@ -2924,15 +2927,22 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at henter
     obtain ⟨⟨⟨hdup, hcount⟩, -⟩, hnr⟩ := henter
     have hcovered := hnewrenoNone hnr
+    -- a duplicate ACK carries no `<FIN>`
+    have hnoFin : x.seg.header.flags.fin = false := by
+      have source := hdup
+      unfold isDuplicateAck at source
+      simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at source
+      obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, noFin⟩, _⟩, _⟩ := source
+      exact noFin
     obtain ⟨ht, -, hfl, hhas, hlast⟩ :=
-      (same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hfin hak).mp hdup
+      (same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hnoFin hak).mp hdup
     obtain ⟨_, _, _, _, hcnt, _⟩ := hm.cong_sync hft hestL
     have hnative : c.congestion.duplicate_acks.val = 2 := by
       by_cases hlt : c.congestion.duplicate_acks.val < 3
       · rw [hcnt hlt]; exact hcount
       · have h3 := (hm.cong_sync hft hestL).2.2.2.1.mp (by omega)
         omega
-    apply hquiet
+    apply hquiet hnoFin
     refine ⟨ht, hfl, hhas, hlast, ?_, hnative, ?_⟩
     · rw [enone]; intro h; cases h
     · show c.congestion.recover.val < c.send.una.val - 1
@@ -2966,9 +2976,8 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     refine ⟨⟨pc, hcongLog, ?_⟩, ?_⟩
     · simp only [hfr', Bool.false_eq_true, ↓reduceIte]
       refine ⟨hthreshold, ?_⟩
-      rcases ecw with h | h
-      · exact Or.inr (by show c2.congestion.cwnd.val ≤ _; omega)
-      · exact Or.inl h
+      have h := ecw
+      exact Or.inr (by show c2.congestion.cwnd.val ≤ _; omega)
     · have hcapEq : smssCap (tcpLocalConfigOf rb key) net inc.agreed
           ((entries inc.log ++ Entry.received x m :: (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)))) ++
             [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)]) =
@@ -3028,7 +3037,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       rw [hctxAlg, hmss2]
       cases halg : c.settings.algorithm
       · rw [halg] at cw; simpa [isCubic] using cw
-      · simpa [isCubic] using hcubicCap (by rw [halg]; rfl) hcap
+      · simpa [isCubic] using ecw
 
 #print axioms same_ack_sack_entry_step
 #print axioms same_ack_cut_step

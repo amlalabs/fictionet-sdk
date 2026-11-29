@@ -671,9 +671,9 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
           rw [← hcs_eq]; exact hact_i.2.2.1
         have hm0 := activeRowInc_old hRows hs hact_i.2.1 hgl
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
-        obtain ⟨h1, h2, sv, pre, prev, saved, hcs_pre, hrest0⟩ :=
+        obtain ⟨h1, h2, sv, pre, prev, saved, hcs_pre, hrest0, hrest0Seat⟩ :=
           hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-        exact ⟨h1, h2, sv, pre, prev, saved, by rw [hcs_eq]; exact hcs_pre, hrest0⟩
+        exact ⟨h1, h2, sv, pre, prev, saved, by rw [hcs_eq]; exact hcs_pre, hrest0, hrest0Seat⟩
   -- An active row of the new state is the processed one or an old one.
   have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs' (l ++ es) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
@@ -733,7 +733,7 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
       · exact hNB.timers_wake_eq i r0 hs
   -- 6. `DueInv`.
   have hDue' : DueInv mem laws s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.owed_conn_replies how_ne
@@ -763,6 +763,11 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
         · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
+    · intro i r0 inc0 hact_i hlt
+      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+      · subst i; subst r0; subst inc0; exact hok.unacked_retransmit_armed hlt
+      · exact (hDue.unacked_retransmit_armed i r0 inc0 hact0 hlt).imp_right
+          (fun h => h.imp_left (fun hsat => hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 b0 hact_i hpw hbuf
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.zwp_armed b0 hpw hbuf

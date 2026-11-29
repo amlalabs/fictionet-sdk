@@ -182,7 +182,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
   -- The receive tail.
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5state, h5recv, -, -, -, -,
-    frame, -, -, h6state, h6fin, hfinal⟩ :=
+    frame, -, -, h6state, h6fin, -, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes
@@ -196,7 +196,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       (by rw [k2.2.2.2.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
   have k' : c'.send = c2.send ∧ c'.generation = c2.generation ∧
       c'.send_buffer = c2.send_buffer := by
-    unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
+    unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame
     rw [hc', frame, hc5s]; exact ⟨rfl, rfl, rfl⟩
   have afterOwes := congrArg (fun row : conn.Conn B E => row.state) hc'
   change c'.state = c6.state at afterOwes

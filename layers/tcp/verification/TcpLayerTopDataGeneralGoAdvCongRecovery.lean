@@ -536,7 +536,7 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
       have hz : y.cold_mask.val &&& 18 = 0 := by
         simpa [m18] using hcond
       rw [hy1.2.2.2] at hz
-      exact absurd hf (quiet_of_mask_clear hrx' hz).2
+      exact absurd hf (quiet_of_mask_clear hrx' hz).2.1
   obtain ⟨hp1, hq1, hr1⟩ := h1
   have retime {before after : conn.Conn B E} {at_ : U64}
       (run : conn.Conn.set_retransmit iR iM eR eM before at_ = ok after)
@@ -1515,7 +1515,8 @@ theorem adv_cong_sync_of_ack_view_fast (lwB : PoolProofs.Lawful iR iM)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hft : HasFourTuple c.state)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (view : ackView c' = ackView c2) (cold : c'.send_cold = c2.send_cold)
+    (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion) (vends : c'.ends = c2.ends)
+    (cold : c'.send_cold = c2.send_cold)
     (vagr : c'.agreed = c2.agreed)
     (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
     (vlast : c'.last_rx_ack_window = c2.last_rx_ack_window)
@@ -1536,8 +1537,6 @@ theorem adv_cong_sync_of_ack_view_fast (lwB : PoolProofs.Lawful iR iM)
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   -- the ACK check's row
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -1664,8 +1663,10 @@ theorem adv_cong_sync_slice_fast (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   exact adv_cong_sync_of_ack_view_fast lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
-    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) view cold
+    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends cold
     agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hf quiet hsaved
 
 #print axioms adv_cong_sync_slice_fast
