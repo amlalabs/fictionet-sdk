@@ -335,7 +335,7 @@ theorem synRecv_arm_nonProc_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
         ok (.None, c'))
     (hsegrel : SegRel sg seg)
-    (hnotCross : ¬ TcpLayerTopHandshakeSynRecvClassifyEnv.CrossingTimestampOutcome
+    (hnotCross : ¬ TcpLayerTopHandshakeSynRecvClassify.CrossingTimestampOutcome
       { row with now := eff } c' sg (arrOf srcA dstA segIn seg).arrival .None)
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
