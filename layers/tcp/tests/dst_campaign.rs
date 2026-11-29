@@ -167,3 +167,63 @@ fn the_new_text_of_a_segment_spanning_the_window_is_kept() {
         "the octets RCV.NXT .. RCV.NXT + RCV.WND of the segment were not taken"
     );
 }
+
+/// DST round 6, seed 6100030 (`DST_PROFILE=stress`, ours>smol, conn 0):
+/// the peer has filled our receive window (its SND.NXT is our
+/// RCV.NXT + RCV.WND) and its first segment was lost, so every pure ACK it
+/// sends carries SEG.SEQ = RCV.NXT + RCV.WND. Ours takes each as
+/// unacceptable (zero length, window open: RCV.NXT =< SEG.SEQ <
+/// RCV.NXT + RCV.WND), answers with an ACK and drops it, so the
+/// acknowledgments of our own data in them are lost and we resend data the
+/// peer already acknowledged (at 267 s and 299 s in the seed). Linux
+/// (`tcp_sequence`: `!after(seq, rcv_nxt + tcp_receive_window(tp))`)
+/// accepts a segment that starts at the right edge.
+#[test]
+fn an_ack_at_the_right_edge_of_the_window_is_acceptable() {
+    let next = 1_000_000;
+    let window = 2444;
+    assert!(
+        acceptable(next, window, (next + window) as u32, 0),
+        "a zero-length segment at RCV.NXT + RCV.WND is judged unacceptable"
+    );
+}
+
+/// b sends 50 octets that a takes without its ACK reaching b, then a's
+/// pure ACK of them arrives at sequence number `at(RCV.NXT, RCV.WND)`;
+/// returns whether b's SND.UNA reached SND.NXT.
+fn ack_at(at: fn(u64, u64) -> u64) -> bool {
+    let (mut a, mut b) = pair(1024);
+    let _ = b.rows[0].send(&[2; 50]);
+    let mut out = vec![0u8; 70000];
+    while let Some(w) = b.pull(&mut out, 10) {
+        let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 10);
+    }
+    while a.pull(&mut out, 10).is_some() {}
+    let r = &b.rows[0];
+    assert!(
+        r.incarnation.send.una < r.incarnation.send.next,
+        "in flight"
+    );
+    let seq = at(r.incarnation.recv.next, r.receive_window());
+    let seg = outgoing(wire(seq), wire(r.incarnation.send.next), ACK, 65535);
+    let bytes = seg_bytes(&A_TO_B, &seg, &[]);
+    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 20);
+    let r = &b.rows[0];
+    r.incarnation.send.una == r.incarnation.send.next
+}
+
+/// The same, end to end: the peer's ACK at our right edge (it sent a whole
+/// window whose first segment was lost) acknowledges the data we sent.
+#[test]
+fn an_ack_at_the_right_edge_of_the_window_acknowledges_our_data() {
+    assert!(
+        ack_at(|next, window| next + window),
+        "the ACK at RCV.NXT + RCV.WND was dropped"
+    );
+}
+
+/// Control: the same ACK at RCV.NXT is taken.
+#[test]
+fn an_ack_at_rcv_nxt_acknowledges_our_data() {
+    assert!(ack_at(|next, _| next));
+}
