@@ -137,7 +137,7 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   obtain ⟨_, _, _, _, _, post⟩ := textFacts
   have stateText : text.state = .Established := by
     rw [post.1]
-    exact stage.2.2.2.1
+    exact stage.2.2.2.1.trans hest
   obtain ⟨unsent, _, rowEq⟩ := tail (by rw [stateText]; intro impossible; cases impossible)
   obtain ⟨recv, _, _, state, _, _, _, _, _, _, _, _, _, _, _, _, _, ring, runs, marker, _⟩ := stage
   have wf := hRows.slot_wf at_ c hslot
@@ -155,7 +155,7 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have cap : min c.recv.edge.val
       (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
-  exact text_kept_fin_backed_open (bufLaw laws) (runsLaw laws) (Or.inl state)
+  exact text_kept_fin_backed_open (bufLaw laws) (runsLaw laws) (Or.inl (state.trans hest))
     (by rw [recv]; exact hrfin) noSyn noFin (by rw [ring]; exact wf.1)
     (by rw [runs, recv, ← cap]; exact wf.2.2.2.2.2.2.2.1)
     (by rw [recv, ring]; exact room) (by rw [recv]; exact le) (by rw [recv]; omega)
