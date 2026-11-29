@@ -4348,13 +4348,13 @@ private theorem deferred_backoff_rowRecords
         (fun h => by rw [hag, hproto] at h; exact h)
         (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) hwf.ack_owed_mono
         (congrArg (·.una) hwf.send))
-      (fun old opening unsent => by
+      (fun old opening unsent due => by
         rw [hwf.state] at opening
         have empty : row.send.max = row.send.iss := by simpa only [hwf.send] using unsent
-        obtain ⟨marker, handoff⟩ := old opening empty
-        refine ⟨?_, ?_⟩
-        · simpa only [hwf.ecn, empty, ↓reduceIte] using marker
-        · simpa only [hwf.isn, hwf.first_handoff] using handoff)
+        rw [hwf.isn] at due
+        have none := (old opening empty due).2
+        rw [hdef] at none
+        cases none)
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
         hwf.agreed g_ple (congrArg (·.early_fin) hwf.recv_cold))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna))

@@ -63,7 +63,7 @@ variable {M B E Rw Ow : Type}
 /-- **`owed_sync` of the processed SYN-RECEIVED row.** The arrival
 enters ESTABLISHED (`synRecv_go_established`), so the replies owed after it are
 the old ones settled, and for a segment outside the window the ACK it demands,
-which the run owes (`synRecv_go_outside_owes`) (`settleOwed`, RFC 9293 section 3.10.7.3: a <SYN,ACK>
+which the run owes (`synRecv_go_send`) (`settleOwed`, RFC 9293 section 3.10.7.3: a <SYN,ACK>
 still owed becomes the ACK of the peer's SYN at RCV.NXT), and the reaction
 entries owe nothing (`owedReplies_cwnd`). An owed ACK stays owed through the
 run (`hkeep`, `synRecv_go_ack_armed`) and RCV.NXT moves up to at most the
@@ -114,23 +114,26 @@ theorem synRecv_go_owed_sync
     Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hmono, hcap, hedge', -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
   have hcap' : c'.recv.next.val ≤ c.recv.edge.val := by rw [← hedge']; exact hcap
   have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have hsnd' := synRecv_go_snd_sync (l' := l') (nm' := nm') (m := m) (es := es) state wf hm hui
-    hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+    hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
     hxseg hact hes
   have hest := synRecv_go_established k hph hui hsynx hes hsnd'
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   -- the arrival settles what is owed
   -- A segment outside the window (the zero-window allowance) also demands an ACK at RCV.NXT
-  -- (RFC 9293 section 3.8.6.1), which the run owes (`synRecv_go_outside_owes`).
-  have hz := fun hout => (synRecv_go_outside_owes state wf hlo hwnd hruns hroom hnot hseg hrst hsyn
-    hack hfin hverd hrfin hnoKept hbytes hgo hrun hout).1
+  -- (RFC 9293 section 3.8.6.1), which the run owes (`synRecv_go_send`).
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, outsideOwes, -⟩ :=
+    TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hz := fun hout => (outsideOwes hout).1
   have howed1 : owedReplies inc.agreed (inc.proto ++ [.received x]) =
         settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) ∨
       (owedReplies inc.agreed (inc.proto ++ [.received x]) =
@@ -354,9 +357,11 @@ theorem synRecv_go_ecn_native
   obtain ⟨-, sameH⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans runH))
   subst sameH
   -- `c2`: its state, receive side and agreement
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -, -, -, h2agr, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
@@ -551,8 +556,9 @@ theorem synRecv_go_ecn_hold_clock
   have hst : c.state = .SynReceived := state
   have src := (synRecv_go_ecn_native state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin
     hverd hrfin hnoKept hbytes hgo hrun).2.2.2.2.2.2
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host src prior (by rw [hst]; trivial)
     (by rw [hst]; intro h; cases h) hrto hrto' hclk hnow (by rw [k.now]; exact hnow)
 
@@ -623,8 +629,9 @@ theorem synRecv_go_ecn_sync
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hntw : c.state ≠ .TimeWait := by rw [hst]; intro h; cases h
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨n1, n2, n3, n4, n5, n6, -⟩ :=
     synRecv_go_ecn_native state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
@@ -809,9 +816,10 @@ theorem synRecv_go_open_fields
   have hph := env.phase
   have hmax1 := reads.synrecv_max hst
   have fresh := reads.syn_recv_fresh hst
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
-  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  rw [hfin] at k
+  have hft' : HasFourTuple c'.state := by rcases k.open_state with h | h | h <;> rw [h] <;> trivial
   have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   set ws : List (Entry Msg) := optCwnd (decide (eceCut c sg)) x.t with hws
   have hwsR : ∀ e ∈ ws, ReactEntry e := by
@@ -859,7 +867,7 @@ theorem synRecv_go_open_fields
   have hsnd' := synRecv_go_snd_sync (l' := l') (nm' := nm') (m := m)
     (es := optEntry optRtt (Entry.rtt x.t) ++
       (optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++ [Entry.congestion x.t cv] ++ ws))
-    state wf hm hui hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept
+    state wf hm hui hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept
     hbytes hgo hrun hxseg hact (by rw [← hsplit]; exact hes)
   obtain ⟨hrto, -⟩ := TcpLayerTopHandshakeSynRecvGoRtt.synRecv_go_rto_sync (l' := l') (nm' := nm')
     (m := m) (t := x.t) (optRtt := optRtt) state wf hm hph hui hlo hwnd hruns hroom hnot hseg hrst
@@ -888,10 +896,20 @@ theorem synRecv_go_open_fields
     have h2 : (2 : Nat) ^ 16 = 65536 := by decide
     rw [h2]
     exact Nat.mod_eq_of_lt hw_lt
+  have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
+    TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+      htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest
+  -- the ACK covers everything sent (SND.MAX <= ISS + 1)
+  have hum' : c'.send.una.val = c'.send.max.val := by
+    have := k.una_gt; have := k.una_le; have := congrArg UScalar.val k.max
+    have := congrArg UScalar.val hui
+    omega
   have hcong := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync (l' := l') (nm' := nm')
     (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg) (b := decide (eceCut c sg)) hm hrec
-    hst fresh noLoss hui hmax1
-    hact (by rw [hxseg]; exact hack) hnew huna' k.una_gt k.una_le k.max k.agreed k.ends nat
+    hft (by rw [hst]; intro h; cases h) fresh.mss_eq fresh.prev_loss_zero noLoss noCong hui
+    (by have := congrArg UScalar.val hui; omega)
+    hact (by rw [hxseg]; exact hack) hnew huna' k.una_gt k.una_le k.max k.agreed k.ends
+    nat.mss nat.dup_zero nat.not_fast nat.prev_loss (fun h => absurd hum' (Nat.ne_of_lt h))
     k.has_rx_ack_window (by rw [k.last_rx_ack_window, hxwin])
   -- `ecn_sync`: a cut answers an ECN-Echo on a connection that may mark (our SYN,ACK has gone)
   have hmay : eceCut c sg → ecnMayMark inc.proto = true := by

@@ -1744,6 +1744,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   · -- The SYN acknowledgment preserves the reduction ceiling.
     have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
     have hiss : row.send.iss = c.send.iss := by simp [h.send]
+    change row.incarnation.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send
     rw [TcpLayerTier1.ecnReductionCeiling_congr hiss hmx, hecn]
     exact o11
 

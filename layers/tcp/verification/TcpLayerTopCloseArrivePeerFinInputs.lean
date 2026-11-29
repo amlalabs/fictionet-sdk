@@ -441,7 +441,6 @@ structure FinTailKeep (c2 c' : conn.Conn B E) : Prop where
   settings : c'.settings = c2.settings
   sacked : c'.sacked = c2.sacked
   send_buffer : c'.send_buffer = c2.send_buffer
-  recv_buffer : c'.recv_buffer = c2.recv_buffer
   reopen : c'.reopen = c2.reopen
 
 /-- **Duplicate `<FIN>` on a `CloseWait` row (`c.recv.fin = true`) past the ACK check**:
@@ -539,7 +538,7 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
   have hearly' : c'.early = c.early := by rw [hc'shape]; exact hearly5
   have htk2 : FinTailKeep c2 c' := by
     rw [hc'shape]; rw [hc5shape]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
     peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hopen hr' hm hpass hsyn' hack' hgo hrun
       (by rw [hrecv']; exact env.next_lim)
@@ -977,7 +976,8 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
       RcvFinAt inc.agreed (inc.proto ++ [.received x]) c' ∧
       needsAck inc.agreed inc.proto x = true ∧
       ((none : Option Nat) = none →
-        c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) := by
+        c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
+      c'.recv_buffer = c2.recv_buffer := by
   have hopen : IsOpenDataState c.state := by
     rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
@@ -1052,20 +1052,20 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
   obtain ⟨next1, hnv, _, -, -, hestF, hfw1F, hfw2F, -⟩ :=
     hfreshSpec (by change c5.recv.fin = false; rw [hrecv5]; exact hfresh)
   have h6info : FinTaken c5 c6 ∧ FinTailKeep c5 c6 ∧ c6.state ≠ .Closed ∧
-      c6.early.len = 0#usize ∧ c6.reports = c5.reports := by
+      c6.early.len = 0#usize ∧ c6.reports = c5.reports ∧ c6.recv_buffer = c5.recv_buffer := by
     rcases hst5_open with h5 | h5 | h5
     · obtain ⟨hoff, hon⟩ := hestF h5
       cases hid : c5.idle with
       | Off =>
         have e := hoff hid
         exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-          by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-          (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+          by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+          (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
       | On =>
         obtain ⟨_, _, e, -⟩ := hon hid
         exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-          by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-          (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+          by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+          (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
     · obtain ⟨huns, hsent⟩ := hfw1F h5
       cases hf : c5.incarnation.send.fin with
       | None =>
@@ -1074,50 +1074,50 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
         | Off =>
           have e := hoff hid
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
         | On =>
           obtain ⟨_, _, e, -⟩ := hon hid
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
       | Queued =>
         obtain ⟨hoff, hon⟩ := huns (Or.inr hf)
         cases hid : c5.idle with
         | Off =>
           have e := hoff hid
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
         | On =>
           obtain ⟨_, _, e, -⟩ := hon hid
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
       | Sent at0 =>
         obtain ⟨hacked, hpend⟩ := hsent at0 hf
         by_cases hgt : c5.send.una.val > at0.val
         · obtain ⟨_, e, -⟩ := hacked hgt
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
         · obtain ⟨hoff, hon⟩ := hpend hgt
           cases hid : c5.idle with
           | Off =>
             have e := hoff hid
             exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-              by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-              (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+              by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+              (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
           | On =>
             obtain ⟨_, _, e, -⟩ := hon hid
             exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-              by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-              (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
+              by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+              (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
     · obtain ⟨_, e, -⟩ := hfw2F h5
       exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-        by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-        (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e])⟩
-  obtain ⟨htk, hkeep56, hncl6, hearly6, hrep6⟩ := h6info
+        by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+        (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e])⟩
+  obtain ⟨htk, hkeep56, hncl6, hearly6, hrep6, hbuf56⟩ := h6info
   obtain ⟨_, _, htail_ncl⟩ := htail hA
   obtain ⟨u, _, hc'eq⟩ := htail_ncl hncl6
   have hc'shape : c' = { c6 with owes := c'.owes } := by rw [hc'eq]
@@ -1128,7 +1128,7 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
   have hst' : c'.state = c6.state := by rw [hc'eq]
   have hkeep25 : FinTailKeep c2 c5 := by
     rw [hc5shape]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hkeep2' : FinTailKeep c2 c' := by
     rw [hc'eq]
     exact ⟨hkeep56.send.trans hkeep25.send, hkeep56.congestion.trans hkeep25.congestion,
@@ -1139,8 +1139,7 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
       hkeep56.cc.trans hkeep25.cc, hkeep56.retrans.trans hkeep25.retrans,
       hkeep56.karn.trans hkeep25.karn, hkeep56.reset.trans hkeep25.reset,
       hkeep56.settings.trans hkeep25.settings, hkeep56.sacked.trans hkeep25.sacked,
-      hkeep56.send_buffer.trans hkeep25.send_buffer, hkeep56.recv_buffer.trans hkeep25.recv_buffer,
-      hkeep56.reopen.trans hkeep25.reopen⟩
+      hkeep56.send_buffer.trans hkeep25.send_buffer, hkeep56.reopen.trans hkeep25.reopen⟩
   have hnext' : c'.recv.next.val = c.recv.next.val + 1 := by
     rw [hc'eq]; change c6.recv.next.val = _; rw [htk.next, hrecv5]
   have hfin_done' : c'.recv.fin = true := by rw [hc'eq]; exact htk.fin
@@ -1194,7 +1193,8 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
   exact ⟨c5, c6, hst5, hrecv5, hsend5, hnow5, hrep5, hfinRun, hc'shape, htk, hkeep2',
     hst', hack_owed', howes', hnext', hfin_done', hearly', hrep', hgen, hends, hncl', hnl',
     hnow', hdef', hadv', receiveQueueOk_nil _ _ _ rfl, hfin_io, hrcv_at,
-    TcpLayerTopCloseArriveFinLog.needsAck_fin hfin_io, peerFin_reports_clause_of_eq hrep'⟩
+    TcpLayerTopCloseArriveFinLog.needsAck_fin hfin_io, peerFin_reports_clause_of_eq hrep',
+    by rw [hc'eq]; exact hbuf56.trans (by rw [hc5shape])⟩
 
 /-- Unconditional `Fld.snd_sync` on a bare in-order `<FIN>` whenever `c.send.iss.val < c.send.una.val`
 (automatic on `Established` and `FinWait2`) via `go_snd_sync_open`. -/
@@ -1659,7 +1659,8 @@ theorem peerFin_est_bare_row_clauses {M Bf Rn Rw Ow : Type}
   obtain ⟨hcw', hack', howes', htk⟩ :=
     est_bare_closeWait hRows hslot hmatch0 env hest hfresh hnoKept hroom hseg hrst hsyn
       hack hfin hurg htext0 hpos hverd hm hpass hgo hrun samp hready
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hrep', -, hends', -⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hrep', -, hends', -, -, -, -, -, -,
+      -, -, -, -, hbuf_k⟩ :=
     peerFin_bare_in_order_step hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hroom hseg hrst
       hsyn hack hfin hurg htext0 hpos hverd hm hpass hgo hrun samp hready
   have hreadyR : RowReadyOrDeferred c' := Or.inl howes'
@@ -1718,7 +1719,7 @@ theorem peerFin_est_bare_row_clauses {M Bf Rn Rw Ow : Type}
     fun _ => by rw [htk.reset, hreset2]; exact hRows.live_no_reset at_ c hslot hncl,
     fun _ => by rw [hrep']; exact hRows.live_no_close_report at_ c hslot hncl,
     (fun h => by rw [hcw'] at h; cases h),
-    by rw [htk.recv_buffer, hstorage.1]; exact hRows.rx_shift_eq at_ c hslot,
+    by rw [hbuf_k, hstorage.1]; exact hRows.rx_shift_eq at_ c hslot,
     by rw [htk.retrans, hr2s2]; exact hRows.retrans_limits_wf at_ c hslot,
     fun _ => ⟨(fun h => by rw [hcw'] at h; rcases h with h | h <;> cases h), fun h => by
       exfalso
@@ -3036,7 +3037,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
             (sampOf c sg.stamps ack tv))]) = true
     · obtain ⟨hst3, hfresh, hnoKept, hroom, hverd, hurg, htext0, hpos, hready⟩ := hbare
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hgen, hends, hncl', hnl',
-          hnow', hdef', hadv', hrq, -, -, -, hrep_none⟩ :=
+          hnow', hdef', hadv', hrq, -, -, -, hrep_none, -⟩ :=
         peerFin_bare_in_order_step hRows hslot hmatch0 env hst3 hfresh hnoKept hroom hseg hrst
           hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun
           (sampOf c sg.stamps ack tv) hready

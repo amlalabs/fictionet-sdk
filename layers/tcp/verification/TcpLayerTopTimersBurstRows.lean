@@ -1321,7 +1321,7 @@ private theorem retransmit_timeout_burst {B E : Type}
         incarnation.retrans.retransmissions := count
         incarnation.retrans.r1_advised := advised
         incarnation.retrans.negative_advice_owed := advOwed
-        incarnation.ecn := ecn
+        incarnation.ecn.reduced_until := ecn
         reports := reportsNow }
       let deadline := core.num.U64.saturating_add now rto
       let backed : conn.Conn B E :=
