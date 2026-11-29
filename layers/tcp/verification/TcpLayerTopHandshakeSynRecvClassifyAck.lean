@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvOpen
 import TcpLayerTopHandshakeSynRecvEndNextListen
 import TcpLayerTopCloseArriveSyncSpec
+import TcpLayerTopTimersTickCloseRow
 
 /-! # The callees of a SYN-RECEIVED arrival (`TcpLayerTopHandshakeSynRecvClassifyAck`)
 
@@ -194,7 +195,7 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
     (h : arrive.Conn.reset iR iM eR eM c = ok next) :
     TcpLayerTopInv.ColdMaskSound next ∧
     (c.reopen.from_tw = true → c.reopen.saved.isSome = true →
-      arrive.Conn.restore_time_wait iR iM eR eM c = ok next) ∧
+      arrive.Conn.restore_time_wait_at iR iM eR eM c c.now = ok next) ∧
     (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) → c.incarnation.opened = .Passive →
       ∃ (m : U8) (rs : conn.ReopenState),
         next = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow c m rs ∧
@@ -207,15 +208,48 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
   simp only [state, bind_ok, uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, Bool.true_and] at h
   by_cases restore : (c.reopen.from_tw && c.reopen.saved.isSome) = true
   · have selected := (Bool.and_eq_true _ _).mp restore
-    have restored : arrive.Conn.restore_time_wait iR iM eR eM c = ok next := by
+    have checked : arrive.Conn.restore_time_wait_at iR iM eR eM c c.now = ok next := by
       simpa only [restore, ↓reduceIte, state_self c state] using h
     obtain ⟨saved, present⟩ := Option.isSome_iff_exists.mp selected.2
-    obtain ⟨mask, run, _, refresh⟩ :=
+    obtain ⟨mask, restoreRun, _, refresh⟩ :=
       TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec iR iM eR eM c saved present
-    rw [restored] at run
-    obtain rfl := ok_inj run
-    exact ⟨(TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ refresh).2,
-      fun _ _ => restored, fun impossible _ => absurd selected impossible, fun impossible _ => absurd selected impossible⟩
+    let restored : conn.Conn B E :=
+      { TcpLayerTopTimersTickRto.timeWaitRestoreRow c saved with incarnation.cold_mask := mask,
+        changed := true }
+    have sound : ColdMaskSound restored :=
+      (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ refresh).2
+    refine ⟨?_, fun _ _ => checked, fun impossible _ => absurd selected impossible,
+      fun impossible _ => absurd selected impossible⟩
+    have continuation := checked
+    unfold arrive.Conn.restore_time_wait_at at continuation
+    rw [restoreRun, bind_ok] at continuation
+    obtain ⟨due, _, continuation⟩ := bind_ok_inv continuation
+    cases due
+    · rw [← ok_inj continuation]
+      exact sound
+    · let reported : conn.Conn B E :=
+        { restored with reports := { restored.reports with close := .Normal, pending := true } }
+      obtain ⟨_, after, _, closeRun, shape, _, _, notReopened, _⟩ :=
+        TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM reported
+      have result : next = after := ok_inj (continuation.symm.trans closeRun)
+      subst next
+      apply TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed (row0 := restored)
+      · exact congrArg (·.cold_mask) shape
+      · intro cold
+        apply sound.1
+        exact TcpLayerTopTimersTickCloseRow.coldTx_close_row cold
+          (congrArg (·.state) shape) (congrArg (·.tos) shape) (congrArg (·.hop_limit) shape)
+          (congrArg (·.ecn) shape) (congrArg (·.agreed) shape) (congrArg (·.send_cold) shape)
+          (congrArg (·.congestion) shape) (Nat.le_of_eq (congrArg (·.early.len.val) shape))
+          (congrArg (·.settings.algorithm) shape)
+      · intro cold
+        apply sound.2
+        exact TcpLayerTopTimersTickCloseRow.coldRx_close_row cold
+          (congrArg (·.send_cold) shape) (congrArg (·.congestion) shape)
+          (Nat.le_of_eq (congrArg (·.sacked.len.val) shape))
+          ((congrArg (·.reopen.from_tw) shape).trans notReopened)
+          (congrArg (·.retrans.r1_advised) shape) (congrArg (·.ecn) shape) (congrArg (·.agreed) shape)
+          (congrArg (·.settings.algorithm) shape) (congrArg (·.recv_cold) shape)
   · have selected : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) :=
       fun p => restore ((Bool.and_eq_true _ _).mpr p)
     simp only [restore, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
