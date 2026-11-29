@@ -1312,6 +1312,10 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvArms
 
+-- The carried unsent SYN-RECEIVED arrival (routes 5 and 7 of the Join module).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
+
 -- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
