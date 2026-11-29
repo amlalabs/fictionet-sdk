@@ -1644,7 +1644,6 @@ theorem witnessOptCong_ok {B E : Type}
     split_ifs <;>
       first
       | exact Nat.zero_le _
-      | exact ⟨Nat.zero_le _, Nat.zero_le _⟩
       | exact ⟨Or.inl (Nat.zero_le _), Nat.zero_le _⟩
   · intro i j s n x0 m0 hij hj hgi hgj hre hss hy
     have hjL : j = (entries inc.log).length := by
