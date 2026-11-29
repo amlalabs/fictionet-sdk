@@ -543,7 +543,7 @@ theorem short_board_no_loss {b : List (Nat × Nat)} {lo dropped mss k : Nat}
         simp only [List.drop_zero, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
         omega
       | succ k => simp
-    rcases h with h | ⟨-, h⟩ <;> omega
+    rcases h with h | ⟨hm, h⟩ <;> omega
   · exfalso
     have h1 := hpos x (by simp)
     have h2 := hpos y (by simp)
