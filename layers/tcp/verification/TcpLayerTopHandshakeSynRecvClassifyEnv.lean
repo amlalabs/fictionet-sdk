@@ -159,7 +159,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hnone : reply = .None)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .toListen false rs.queued none))
       (hreopen : c.reopen.from_tw = true)
-      (hrow : arrive.Conn.restore_time_wait iR iM eR eM c = ok c')
+      (hrow : arrive.Conn.restore_time_wait_at iR iM eR eM c c.now = ok c')
       (hcross : crossingSynAck p (openRx c t bts arv .toListen false rs.queued none) = false)
   /-- An acceptable <ACK> at or below SND.UNA: dropped, the reset
   <SEQ=SEG.ACK><CTL=RST> answered. -/

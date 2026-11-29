@@ -2781,7 +2781,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         rcases hDue.fin_queued_progress at_ row inc hact0_at (by rw [← hsend]; exact hfin) with hrd | hbuf | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl (by rw [hsend]; exact hbuf))
-        · exact Or.inr (Or.inr (Or.inl (by rw [htimers]; exact hp)))
+        · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp (by rw [htimers]) hecn_hold)))
         · exact Or.inr (Or.inr (Or.inr (by rw [hrtt, hs'_clk]; omega)))
       · rcases hDue.fin_queued_progress i r0 inc0 hact0 hfin with a | b | c | d
         · exact Or.inl a
@@ -2799,7 +2799,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       · subst i; subst r0; subst inc0
         rcases hDue.unsent_progress at_ row inc hact0_at hft (hstate ▸ hne_ss) (hsendBuf ▸ hpos) (hsend ▸ heq) with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
-        · exact Or.inr (Or.inl (by rw [htimers]; exact hp))
+        · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp (by rw [htimers]) hecn_hold))
         · exact Or.inr (Or.inr (by rw [hrtt, hs'_clk]; omega))
       · rcases hDue.unsent_progress i r0 inc0 hact0 hft_i hne_ss hpos heq with a | b | c
         · exact Or.inl a

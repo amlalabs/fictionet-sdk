@@ -158,7 +158,8 @@ def Out {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSt
     (xOf c bts arv sg ack tv) m optRtt none optCong emit ∧
   ProcRowOk mem laws config key s'
     (logOf l (slotRecordId at_ c) inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) at_ c'
-    (incOf inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr)
+    (incOf inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) ∧
+  TcpLayerTopRowRecovery.RtoEst c' (incOf inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr)
 
 /-! The ACK classes (old row `c`, the ACK check's row `c2`, the segment, the lifted ACK). -/
 
@@ -631,7 +632,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
           (fun n => Entry.report c.now.val (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c2 c.now.val reduced :=
     hthird
-  obtain ⟨t_ts, t_rto, t_ls, t_rt, t_rs, t_karn, -⟩ :=
+  obtain ⟨t_ts, t_rto, t_ls, t_rt, t_rs, t_karn, t_est⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_timing_fields (bufLaw laws) (runsLaw laws)
       (l' := logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) (nm' := NM) (m := m)
       (x := X) (t := (X).t) (es2 := es2Of (X).t optCong emit rr) H.env H.match0 hst3 hrfin hle_rcv
@@ -639,9 +640,9 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (es2Of_nortt (X).t optCong emit hrs_rtt)
       hfin_flight htime w_rtt_native w_rtt_stay (close_go_karn_covered H hiu) hcfg
       (hrec.rto_est_sync hft) hsnd hthird
-  rw [← burstEs_split] at t_ts t_rto t_ls t_rt t_rs t_karn
+  rw [← burstEs_split] at t_ts t_rto t_ls t_rt t_rs t_karn t_est
   unfold Out
-  refine ⟨hrs, hstep, hreact, ?_⟩
+  refine ⟨hrs, hstep, hreact, ?_, fun _ => t_est⟩
   exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads (x := X) H.reads hRows H.nb
     H.due H.slot
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
@@ -2316,12 +2317,12 @@ theorem procOut_of_out (H : CTX) {optRtt : Option Nat} {optCong : Option Congest
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
-  obtain ⟨hrs, hstep, hreact, hok⟩ := hout
+  obtain ⟨hrs, hstep, hreact, hok, est⟩ := hout
   exact TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts H.rel H.reads H.rows
     H.recs.2.1.shift_off H.slot H.st (fun _ => ctx_recv_fin H) H.cs_nm H.match0 H.env H.now_eq
     H.recv H.dec H.seg_of H.bts_eq H.rep H.disc H.net_eq H.loc H.dst H.src H.ret H.v1 H.v2 H.rst
     H.syn H.ackf H.ingress H.act H.go H.run H.lift H.tsval optRtt optCong emit rr hrs hstep hreact
-    hok
+    hok est
 
 end Classes
 

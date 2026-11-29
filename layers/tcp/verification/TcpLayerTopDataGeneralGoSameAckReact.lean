@@ -532,8 +532,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (h_fin_queued_progress : c'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred c' ∨
     c'.send.una.val < c'.send.max.val ∨
-    c'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
+    TcpLayerTopInv.QueuedOutputTimer c' s'.clock)
     (h_fin_queued_ready : c'.send.fin = conn.Fin.Queued →
     c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
     RowReadyOrDeferred c')
@@ -542,8 +541,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     0 < c'.send_buffer.len.val →
     c'.send.una = c'.send.max →
     RowReadyOrDeferred c' ∨
-    c'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
+    TcpLayerTopInv.QueuedOutputTimer c' s'.clock)
     (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened →
@@ -1017,7 +1015,8 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
+      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
@@ -1310,7 +1309,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
     rw [t_rtt, rtoEq]; exact id
   subst hx6 hinc' hl'
-  have hout := himp hok
+  have hout := himp hok (fun _ => hrtt (contained hft))
   -- The row produced no new negative advice.
   have hadv : s'.advice_owed = s.advice_owed := by
     show (s.advice_owed || c.retrans.negative_advice_owed) = s.advice_owed

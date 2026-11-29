@@ -97,10 +97,7 @@ fn from_b(
     a.take(&BA, &out[..n + text.len()], Syns::Taken, now);
 }
 
-/// The run of the CLAUDE-row-emit 16:20 question: a full window of new
-
-/// Clause 12 of ecn_sync: while `timer_hold` is set, the reduction marker
-/// covers the data end and ISS + 1.
+/// A held sender keeps its data end at or below the reduction marker.
 fn check_hold(a: &Host, at: &str) {
     let row = &a.rows[0].incarnation;
     if row.ecn.timer_hold {
@@ -119,14 +116,7 @@ fn check_hold(a: &Host, at: &str) {
 /// packet only when the retransmit timer expires"). While the hold lasts, the
 /// data end stays at or below the marker; the hold clears at the RTO with
 /// nothing outstanding.
-///
-/// FAILS on 8d0764c4ad: with a nonzero window and RTO > 1 s, the persist
-/// (SWS override) timer fires under the hold and `plan_ecn_hold`
-/// (src/output.rs:722) sends 100 octets of new data at SND.MAX, past
-/// `reduced_until`; once they are acknowledged the hold release
-/// (src/output.rs:1611) leaves `reduced_until` below the data end.
 #[test]
-#[ignore = "QUESTION CLAUDE-reverse-ecn 2026-11-29: persist send under the ECN hold"]
 fn ece_hold_keeps_data_end_under_marker_until_expiry() {
     let mut a = host(1 << 16, 22);
     let mut out = vec![0u8; 70000];
@@ -198,18 +188,29 @@ fn ece_hold_keeps_data_end_under_marker_until_expiry() {
 
     // New text waits under the hold. Step through every millisecond up to
     // the RTO; the clause holds at every step.
-    a.rows[0].send(&vec![b'e'; 100]).unwrap();
-    let mut t = held_at;
-    while a.rows[0].incarnation.ecn.timer_hold {
-        assert!(t <= rto_due + 10_000, "the hold clears");
+    a.rows[0].send(&[b'e'; 100]).unwrap();
+    for t in held_at..rto_due {
+        assert!(
+            a.rows[0].incarnation.ecn.timer_hold,
+            "hold persists until RTO"
+        );
         while a.pull(&mut out, t).is_some() {
             check_hold(&a, "held pull");
         }
         check_hold(&a, "held tick");
-        t += 1;
     }
+    a.tick(rto_due);
+    let row = &a.rows[0].incarnation;
+    assert!(!row.ecn.timer_hold, "the hold clears at the RTO");
+    let data_end = row.send.max;
+    assert_eq!(row.ecn.reduced_until, data_end);
+
+    from_b(&mut a, &mut out, q, data_end, ACK | ECE, w, &[], rto_due);
     assert!(
         !a.rows[0].incarnation.ecn.timer_hold,
-        "the hold clears at the RTO with nothing outstanding"
+        "same-window ECE keeps the hold clear"
     );
+    a.pull(&mut out, rto_due)
+        .expect("queued data is eligible after RTO");
+    assert_eq!(a.rows[0].incarnation.send.max, data_end + 100);
 }

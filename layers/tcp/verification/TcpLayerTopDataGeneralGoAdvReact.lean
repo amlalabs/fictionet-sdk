@@ -1049,11 +1049,11 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-    ProcRowOk mem laws config key s' l' at_ c' inc' →
+    ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now)
         at_ c c' init inc x m rest inc' optUrg := by
-  intro es rest inc' l' hok
+  intro es rest inc' l' hok est
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   let rr := optEntry optRtt (Entry.rtt x.t) ++ tailEs x.t optCong emitCwndRed rs
@@ -1123,7 +1123,8 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       ok := hok
       agreed := fun _ => rfl
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
-        (burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1) }
+        (burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1)
+      rto_est := est }
   · intro e he
     rcases hrestMem e he with ⟨en, hen, ht, rfl⟩ | ⟨n, -, rfl⟩
     · exact reactCall_internal hen ht
@@ -1260,7 +1261,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened ∧
-      (ProcRowOk mem laws config key s' l' at_ c' inc' →
+      (ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
@@ -1286,11 +1287,11 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     have postmask := takepost.2.2.2.2.2.2.2.2.2.1
     rw [hfinal]
     exact postmask.trans hk.2.2.2.2.2.2.2.2.2.1
-  refine ⟨hrecvx, hnp, fun hok => ?_⟩
+  refine ⟨hrecvx, hnp, fun hok est => ?_⟩
   exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends (by rw [state]; intro h; cases h) (by rw [state]; intro h; cases h) clk defbit
-    adv (fun hn => (hnone hn).2) hsome hok
+    adv (fun hn => (hnone hn).2) hsome hok est
 
 #print axioms goStep_adv_react
 
@@ -1345,7 +1346,7 @@ theorem go_adv_no_urgent_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
-    (ProcRowOk mem laws config key s' l' at_ final inc' →
+    (ProcRowOk mem laws config key s' l' at_ final inc' → TcpLayerTopRowRecovery.RtoEst final inc' →
       ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
         at_ c final init inc x m rest inc' none) := by
   intro es rest inc' l'
@@ -1386,7 +1387,7 @@ theorem go_adv_no_urgent_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rfl
   have acks := go_slice_acks_react (x := x) (m := m) (optUrg := none) (rs := es) rest reacts
     relation hostReads rows record rowMatch xClock fresh
-  refine ⟨?_, fun ok => ?_⟩
+  refine ⟨?_, fun ok est => ?_⟩
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
     exact clear
@@ -1411,7 +1412,8 @@ theorem go_adv_no_urgent_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     ok := ok
     agreed := fun _ => rfl
     burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
-      fun e he => reaction_ackObs (reacts e he).1 }
+      fun e he => reaction_ackObs (reacts e he).1
+    rto_est := est }
   · intro e member
     rw [restEntries] at member
     obtain ⟨entry, seen, rfl⟩ := List.mem_map.mp member
@@ -1677,7 +1679,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     w_rto_hold w_karn_covered optRtt _ hes_split
     (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
     ?_ (fun hn => absurd hnp hn) hclk hnow').elim
-    fun hrow hcont => ⟨himp hrow, hcont⟩
+    fun hrow hcont => ⟨himp hrow (fun _ => hcont), hcont⟩
   · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45 h46
       h47 h48 h49 h50 h51 h52 h53
@@ -2051,11 +2053,11 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       karnClearEvidence →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc') ∧
     (s.clock.val ≤ s'.clock.val → final.now.val ≤ s'.clock.val →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' → TcpLayerTopRowRecovery.RtoEst final inc' →
       ProcRowOk mem laws config key s' l' at_ final inc' ∧
       ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
         at_ c final init inc x m rest inc' none) ∧
-    (ProcRowOk mem laws config key s' l' at_ final inc' →
+    (ProcRowOk mem laws config key s' l' at_ final inc' → TcpLayerTopRowRecovery.RtoEst final inc' →
       ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
         at_ c final init inc x m rest inc' none) := by
   intro queue x es rest inc' l' sampleMatchesNative karnClearEvidence receiveReactions trace
@@ -2996,9 +2998,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     listening, finCalled, finSent, sentNow, receiveMss, synWindows, scalingSync, agreedSync, pathRoom,
     earlyAbove, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent, (fun _ _ _ => urgentFloor),
-    clear, rttSync, karnSync, matchRow, fun progress nowLe matched =>
+    clear, rttSync, karnSync, matchRow, fun progress nowLe matched est =>
       let row := processedRow progress nowLe matched
-      ⟨row, out row⟩, out⟩
+      ⟨row, out row est⟩, out⟩
 
 #print axioms goStep_adv_pending_fin
 

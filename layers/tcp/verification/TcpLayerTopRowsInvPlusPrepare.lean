@@ -5330,11 +5330,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowI with
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } }
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
   have hr2eq : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } } := ok_inj (hr2.symm.trans hm)
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI } := ok_inj (hr2.symm.trans hm)
   have hI_fields :
       rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
       rowI.send = row.send ∧ rowI.congestion = row.congestion ∧
@@ -5382,9 +5382,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have g_ends : row1.ends = row.ends := by rw [hrow1, hr2eq]; exact i_ends
   have g_ka : row1.keep_alive_ms = row.keep_alive_ms := by rw [hrow1, hr2eq]; exact i_ka
   have g_pu : row1.probes_unanswered = row.probes_unanswered := by rw [hrow1, hr2eq]; exact i_pu
-  have g_ecn_en : row1.ecn.enabled = row.ecn.enabled := by rw [hrow1, hr2eq]; exact congrArg (·.enabled) i_ecn
   have g_ecn_ece : row1.ecn.ece_owed = row.ecn.ece_owed := by rw [hrow1, hr2eq]; exact congrArg (·.ece_owed) i_ecn
-  have g_ecn_hold : row1.ecn.timer_hold = false := by rw [hrow1, hr2eq]
+  have g_ecn_hold : row1.ecn.timer_hold = false := by
+    rw [hrow1, hr2eq]
+    change (TcpLayerTier1.releasedEcn rowI).timer_hold = false
+    rfl
   have g_tret : row1.timers.retransmit = seq.FAR := by rw [hrow1, hr2eq]
   have g_chal : row1.challenge = row.challenge := by rw [hrow1, hr2eq]; exact i_chal
   have g_pa : row1.probe_answered = row.probe_answered := by rw [hrow1, hr2eq]; exact i_pa
@@ -5394,8 +5396,6 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have g_open : row1.opened = row.opened := by rw [hrow1, hr2eq]; exact i_open
   have g_la : row1.last_ack_sent = row.last_ack_sent := by rw [hrow1, hr2eq]; exact i_la
   have g_buf : row1.send_buffer = row.send_buffer := by rw [hrow1, hr2eq]; exact i_buf
-  have g_red : row1.ecn.reduced_until = row.ecn.reduced_until := by
-    rw [hrow1, hr2eq]; exact congrArg (·.reduced_until) i_ecn
   have g_ackm : row.ack_owed = true → row1.ack_owed = true :=
     TcpLayerTopRowReads.tickAck_mono (by rw [hr2eq]; exact i_ack) hack_s (by rw [hrow1])
   have g_offer : TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row := by
@@ -5430,20 +5430,16 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     have hlast_some : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [lastOld]; simp
     have hr0 : RowRecords (runsLaw laws) row inc := old.last inc hlast_some
     rw [lastOld] at old
-    rcases cases with ⟨_, lastNew⟩ | ⟨_, lastNew⟩
-    · rw [lastNew]
-      exact old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ =>
-        rowRecords_of_same_fields (hhold := fun _ => g_ecn_hold) hr0 g_st (by rw [g_now]; exact hnow_le)
-          g_send g_cong g_sc g_ret g_karn g_rtt g_ls g_ag g_ends g_ka g_pu
-          g_ecn_en g_ecn_ece g_chal g_pa g_recv g_rc g_sack
-          (g_ack_ss inc hr0) (fun _ => g_ecn_hold)
-          g_open (congrArg (·.from_tw) g_reop) g_fao g_la g_offer g_buf
-          (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
-            (by rw [g_ret]; exact noHandoff) g_tret o.syn_prefix_sync)
-          (fun _ => TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret)
-          g_ackm g_red g_isn
-          (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
-            (by rw [g_send]; exact Nat.le_of_not_lt release.2.2.2.2.1)))
+    rcases cases with ⟨htw, _⟩ | ⟨_, lastNew⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft_wf⟩ :=
+        hRows.1.slot_wf at_ row slot
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft_wf hft
+      rw [hlast_some] at last0
+      obtain rfl := Option.some.inj last0
+      have hfinite := release.2.2.2.1.2
+      rw [rmi0.tw_retransmit_clear htw] at hfinite
+      exact (Nat.lt_irrefl _ hfinite).elim
     · rw [lastNew]
       refine old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ => ?_)
       set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))
@@ -5603,10 +5599,13 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           (fun hold => TcpLayerTopRowReads.synAckAck_of_step hold g_st
             (fun h => by rw [hinc'_ag, hinc'_proto] at h; exact h)
             (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_ackm (congrArg (·.una) g_send))
-          (fun hold => TcpLayerTopRowReads.seatReads_of_same hold g_st
-            (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_red g_isn
-            (congrArg (·.first_handoff) g_ret)
-            (fun _ _ _ h _ => by rw [release.2.2.2.2.2] at h; cases h))
+          (fun seat state unseated due => by
+            rw [g_st] at state
+            rw [g_send] at unseated
+            rw [g_isn] at due
+            have clear := (seat state unseated due).2.2.1
+            rw [release.2.2.2.2.2] at clear
+            cases clear)
           (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold g_st g_cong g_ag
             (congrArg (·.prev_loss_end) g_sc) (congrArg (·.early_fin) g_rc))
           (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
@@ -8303,17 +8302,6 @@ private theorem build_inputs_of_slotInv_local
   cases hnet : row.ends.network <;> cases hst : row.agreed.stamps <;>
     simp only [hnet, hst] at ha <;> omega
 
-private theorem plan_held_four_tuple_local (row : conn.Conn Bf Rn)
-    (hp : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
-    HasFourTuple row.state := by
-  unfold TcpLayerTopTimersWake.planOf output.Conn.plan at hp
-  cases hst : row.incarnation.state <;> simp only [hst] at hp
-  · obtain ⟨o, _, hp⟩ := bind_ok_inv hp
-    cases o <;> simp [output.segment_or_nothing] at hp
-  · obtain ⟨o, _, hp⟩ := bind_ok_inv hp
-    cases o <;> simp [output.segment_or_nothing] at hp
-  all_goals (unfold HasFourTuple conn.Conn.state; rw [hst]; trivial)
-
 private theorem rel_of_slot_update_in_cs_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
@@ -8869,7 +8857,7 @@ private theorem offer_tail_single_pass_plus
         offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
     | Held =>
       left
-      have four := plan_held_four_tuple_local row hp
+      obtain ⟨_, _, _, _, four⟩ := TcpLayerTopTimersOfferRow.plan_held_four_tuple mem row hp
       have hPrevFloor : row.timers.persist ≠ seq.FAR →
           ∃ armedAt, armedAt ≤ (effNow (stepped s now) now).val ∧
             min (armedAt + 1) seq.FAR.val ≤ row.timers.persist.val := by

@@ -6,9 +6,6 @@ The retransmission timer is reached on a row with nothing outstanding and an ECN
 timer hold (`ecn.timer_hold = true`): `Conn::tick` (`layers/tcp/src/output.rs`) sets
 `timers.retransmit := FAR` and `ecn.timer_hold := false` and refreshes the cold mask.
 
-* `rmi_ecn_release_tw`: in TIME-WAIT the hold is tied to nothing in the log
-  (`RowMatchesInc.ecn_sync` speaks of the hold outside TIME-WAIT only), so the released
-  row matches the same incarnation.
 * `slotInv_ecn_release`: the slot facts of the released row (with `timers.wake`
   settled again) against a reading `cs'` of the log `l ++ es` that replaces the last
   log `inc` of the row's record by `inc'`, given that the released row matches `inc'`
@@ -30,36 +27,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickEcnSlot
 
-/-- In TIME-WAIT, releasing the ECN timer hold keeps `RowMatchesInc` with the same
-incarnation. -/
-theorem rmi_ecn_release_tw {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    {mask : U8}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (htw : row.state = .TimeWait) :
-    RowMatchesInc lwB lwE l nm
-      { row with
-        incarnation.cold_mask := mask,
-        incarnation.timers := { row.timers with retransmit := seq.FAR },
-        incarnation.ecn := { row.ecn with timer_hold := false } } inc := by
-  refine TcpLayerTopFrame.rowMatchesInc_row_step hrm [.ecnState, .timersRetransmit] ?_ ?_
-  · intro part unchanged
-    cases part <;> simp [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer] <;>
-      exact False.elim (unchanged (by decide))
-  frame_rest
-  case ecn_sync =>
-    intro hft
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7, _, e10⟩ := hrm.ecn_sync hft
-    exact ⟨e1, e2, e3, e4, e5, e6, e7, fun hntw => absurd htw hntw,
-      e10⟩
-  case retrans_timer_ge_lastSend =>
-    exact fun _ hne => absurd rfl hne
-  case tw_retransmit_clear =>
-    exact fun _ => rfl
-
 section
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -80,7 +47,7 @@ theorem slotInv_ecn_release
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w : U64}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w reducedUntil : U64}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hmax : row.send.una = row.send.max) (owes : row.owes = true)
@@ -89,7 +56,7 @@ theorem slotInv_ecn_release
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
       { row with
         incarnation.timers := { row.timers with retransmit := deadline },
-        incarnation.ecn := { row.ecn with timer_hold := false } } = ok r)
+        incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } = ok r)
     (hw : w.val = min r.timers.retransmit.val
       (min r.timers.ack.val (min r.timers.time_wait.val
         (min r.timers.persist.val r.timers.idle.val))))
@@ -105,19 +72,19 @@ theorem slotInv_ecn_release
       r = { row with
         incarnation.cold_mask := mask,
         incarnation.timers := { row.timers with retransmit := deadline },
-        incarnation.ecn := { row.ecn with timer_hold := false } } →
+        incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row)
         { r with incarnation.timers := { r.timers with wake := w } } inc') :
     SlotInv laws config key cs' (l ++ es) clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
     r = { row with
       incarnation.cold_mask := r.cold_mask,
       incarnation.timers := { row.timers with retransmit := deadline },
-      incarnation.ecn := { row.ecn with timer_hold := false } } ∧
+      incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } ∧
     (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { row with
       incarnation.timers := { row.timers with retransmit := deadline },
-      incarnation.ecn := { row.ecn with timer_hold := false } }
+      incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } }
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hm).2
   rw [hm] at hr
   obtain rfl := ok_inj hr
@@ -127,7 +94,7 @@ theorem slotInv_ecn_release
     { row with
       incarnation.cold_mask := mask,
       incarnation.timers := { row.timers with retransmit := deadline, wake := w },
-      incarnation.ecn := { row.ecn with timer_hold := false } } with hrow'
+      incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } with hrow'
   have hbit' : (mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := hbit
   have hsound' : ColdMaskSound row' := hsound
@@ -237,10 +204,9 @@ theorem slotInv_ecn_release
       unacked_retransmit_armed := fun _ _ hlt => absurd hlt hnlt
       zwp_armed := fun _ _ _ _ _ =>
         ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
-      fin_queued_progress := fun _ _ hq => (h.fin_queued_progress inc hact0 hq).imp_left hrd
+      fin_queued_progress := fun _ _ _ => Or.inl (Or.inl owes)
       fin_queued_ready := fun _ _ hq hm hl => hrd (h.fin_queued_ready inc hact0 hq hm hl)
-      unsent_progress := fun _ _ hf hs hp he =>
-        (h.unsent_progress inc hact0 hf hs hp he).imp_left hrd
+      unsent_progress := fun _ _ _ _ _ _ => Or.inl (Or.inl owes)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc0 ha hnp => by
         obtain rfl := hinc inc0 ha
@@ -248,7 +214,6 @@ theorem slotInv_ecn_release
 
 end
 
-#print axioms rmi_ecn_release_tw
 #print axioms slotInv_ecn_release
 
 end TcpLayerTopTimersTickEcnSlot

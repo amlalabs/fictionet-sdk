@@ -3028,6 +3028,62 @@ theorem PersistWake.clock_mono {Bf Rn : Type} {before after : U64} {row : conn.C
   fun finite => (wake finite).imp_right fun ⟨stamps, bound⟩ =>
     ⟨stamps, bound.trans (Nat.add_le_add_right clock 1)⟩
 
+/-- The timer that serves queued output is armed: the persist timer, or,
+while an ECN hold keeps new data back until the retransmission timer expires
+(RFC 3168 section 6.1.2; `arm_persist` leaves an open-window persist timer
+stopped under the hold, output.rs), the hold itself. `EcnHoldClock` keeps the
+retransmission timer that ends the hold armed unless the clock is near its
+limit (`QueuedTimerArmed.held_retransmit`). -/
+abbrev QueuedTimerArmed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.timers.persist ≠ seq.FAR ∨ row.ecn.timer_hold = true
+
+/-- Frame: `QueuedTimerArmed` reads only the persist deadline and the ECN hold. -/
+theorem QueuedTimerArmed.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    (prior : QueuedTimerArmed before)
+    (persist : before.timers.persist ≠ seq.FAR → after.timers.persist ≠ seq.FAR)
+    (hold : before.ecn.timer_hold = true → after.ecn.timer_hold = true) :
+    QueuedTimerArmed after :=
+  Or.imp persist hold prior
+
+theorem QueuedTimerArmed.of_eqs {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    (prior : QueuedTimerArmed before)
+    (persist : after.timers.persist = before.timers.persist)
+    (hold : after.ecn.timer_hold = before.ecn.timer_hold) : QueuedTimerArmed after :=
+  prior.of_frame (fun h => by rw [persist]; exact h) (fun h => by rw [hold]; exact h)
+
+/-- Under the hold, the retransmission timer that ends it is armed or the
+clock is near its limit. -/
+theorem QueuedTimerArmed.held_retransmit {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (armed : QueuedTimerArmed row) (holdClock : EcnHoldClock row clock)
+    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
+    row.timers.persist ≠ seq.FAR ∨ row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ clock.val :=
+  Or.imp_right (fun held => by
+    by_cases far : row.timers.retransmit = seq.FAR
+    · exact Or.inr (holdClock four live held far)
+    · exact Or.inl far) armed
+
+/-- The deadline for queued output, including saturation at the host clock limit. -/
+abbrev QueuedOutputTimer {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
+  QueuedTimerArmed row ∨ seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val
+
+theorem QueuedOutputTimer.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (prior : QueuedOutputTimer before beforeClock)
+    (persist : QueuedTimerArmed before → QueuedTimerArmed after)
+    (rto : before.rtt.rto.val ≤ after.rtt.rto.val)
+    (clock : beforeClock.val ≤ afterClock.val) : QueuedOutputTimer after afterClock :=
+  prior.imp persist (fun saturated => by omega)
+
+/-- An armed persist timer, or the clock limit, serves queued output. -/
+theorem QueuedOutputTimer.of_persist {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (h : row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val) :
+    QueuedOutputTimer row clock :=
+  Or.imp Or.inl id h
+
+theorem QueuedOutputTimer.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (prior : QueuedOutputTimer row beforeClock)
+    (clock : beforeClock.val ≤ afterClock.val) : QueuedOutputTimer row afterClock :=
+  prior.of_frame id le_rfl clock
+
 /-- Group 2 (`notBefore`): Lower bounds on armed timers (RTO floor, persist floor,
 exact `TIME-WAIT = min (anchor + 2 * mslMs) FAR`, positive eligible idle timer,
 and exact `timers.wake = min` across all 5 deadlines). -/
@@ -3139,8 +3195,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
     row.send.una.val < row.send.max.val ∨
-    row.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val
+    QueuedOutputTimer row s.clock
   fin_queued_ready : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
@@ -3152,8 +3207,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     0 < row.send_buffer.len.val →
     row.send.una = row.send.max →
     RowReadyOrDeferred row ∨
-    row.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val
+    QueuedOutputTimer row s.clock
   pending_reset_tracked : ∀ i row, SlotSome mem s i row →
     row.reset ≠ conn.Reset.None → row.owes = true
   pending_report_pullable : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
