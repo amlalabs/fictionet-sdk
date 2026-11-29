@@ -2633,7 +2633,8 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
         obtain ⟨hq, -, -, -, hdrop⟩ :=
           TcpLayerTopDataGeneralGoReactCong.duplicate_quiet_same_window hmss2 hw.1 hw.2 hng run
         rw [hs2] at hq hdrop
-        exact ⟨congrArg congestion.Congestion.recovery hq.1, fun hl =>
+        have erec := congrArg congestion.Congestion.recovery hq.1
+        exact ⟨erec, fun hl =>
           ⟨dup.2.2.2.2, hdrop (by rw [Nat.min_eq_left hcwL]; exact hl)⟩⟩
       · have moved : s2.incarnation.has_rx_ack_window = false ∨
             s2.incarnation.last_rx_ack_window ≠ sg.window := by
@@ -2641,8 +2642,8 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
           · exact Or.inl rfl
           · exact Or.inr (fun hl => hw ⟨hh, hl⟩)
         have fr := TcpLayerTopDataGeneralGoReactCong.duplicate_window_changed_frame moved run
-        refine ⟨(congrArg congestion.Congestion.recovery fr.2.1).trans
-          (congrArg congestion.Congestion.recovery hs2), fun hl => ?_⟩
+        have erec := congrArg congestion.Congestion.recovery fr.2.1
+        refine ⟨by rw [← hs2]; exact erec, fun hl => ?_⟩
         have hl2 : s3.congestion.cwnd.val < s2.congestion.cwnd.val := by rw [hs2]; exact hl
         have hrep := fr.2.2.1.2 hl2
         rw [hs2] at hrep

@@ -2404,9 +2404,6 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         exact True.intro))
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
-    case fin_past_iss =>
-      exact TcpLayerTopRowReads.finPastIss_of_same reads0.fin_past_iss (fun f => hpres.state ▸ f)
-        (by rw [hpres.send]) (by rw [hpres.send])
     case ka_off_probes =>
       exact fun hft hka => by
         rcases hkept.ka_off_probes hka with hka0 | h0

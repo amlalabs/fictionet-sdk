@@ -814,7 +814,7 @@ theorem mem_syncedStates_of_four {s : conn.State} (four : HasFourTuple s) (h2 : 
 /-- The row parts no clause reads. A step may list them in `changed` without
 proving anything about them: no clause is touched by them. -/
 def unreadParts : List Part :=
-  [.ends, .bound, .ecnEnabled, .ecnState, .sendWindow, .sendWl, .sendMaxWindow, .sendFin,
+  [.ends, .bound, .ecnEnabled, .ecnState, .sendWindow, .sendWl, .sendMaxWindow,
     .recvBuffer, .recvEarly, .recvUrgent, .recvColdTs, .sendColdUrgent, .rxAckWindow, .tsRecent,
     .nagle, .ccAlgorithm, .retransLimits, .userTimeoutMs, .reportsEnabled, .tos, .hopLimit, .cubic,
     .repair, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed, .outstandingSince, .karn,
