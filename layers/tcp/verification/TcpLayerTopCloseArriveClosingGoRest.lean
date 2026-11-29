@@ -760,7 +760,8 @@ private theorem cubic_bounds_close_reaction (a : Agreed) (base es : List (Entry 
     rw [show base ++ e :: es = (base ++ [e]) ++ es by simp] at after ⊢
     by_cases record : e.isCongestion = true
     · obtain ⟨t, cv, rfl⟩ : ∃ t cv, e = .congestion t cv := by
-        cases e <;> simp [Entry.isCongestion] at record <;> exact ⟨_, _, rfl⟩
+        cases e <;> simp [Entry.isCongestion] at record
+        exact ⟨_, _, rfl⟩
       have noFurther : es.filter Entry.isCongestion = [] := by
         simp only [List.filter_cons, Entry.isCongestion, ↓reduceIte, List.length_cons] at single
         exact List.length_eq_zero_iff.mp (by omega)
@@ -777,6 +778,61 @@ private theorem cubic_bounds_close_reaction (a : Agreed) (base es : List (Entry 
         simpa only [List.filter_cons, record, Bool.false_eq_true, ↓reduceIte] using single
       rw [ih (base ++ [e]) previous after tailKind limit]
       exact TcpLayerTopCubicSync.cubicCaBounds_snoc_quiet _ _ e (quiet kind).1 noRecord (quiet kind).2
+
+private theorem close_go_received_sender (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (state : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (fin : c.recv.fin = true) (issued : c.send.iss.val < c.send.una.val)
+    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (seg : SegRel sg arv.segment)
+    (rst : arv.segment.header.flags.rst = false) (syn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true)
+    (verdict : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
+    (arrival : x.arrival = arv) (process : x.d.action = .process)
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (reactions : ∀ e ∈ es, ReactEntry e)
+    (four' : HasFourTuple c'.state) (newIssMax : c'.send.iss.val < c'.send.max.val)
+    (keepIss : c'.send.iss = c.send.iss) (unaGe : c.send.una.val ≤ c'.send.una.val) :
+    (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat c'.send.una.val ∧
+    established inc.agreed (inc.proto ++ [.received x]) = true := by
+  have newIssued : c'.send.iss.val < c'.send.una.val := by
+    rw [keepIss]
+    exact issued.trans_le unaGe
+  have snd := TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync
+    (l' := l') (nm' := nm') (m := m) lwB lwE env matched state fin (Or.inl issued) shift
+      seg rst syn ackFlag verdict arrival process go run reactions four' newIssMax
+  have sameSnd := TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reactions
+  have unaRx : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat c'.send.una.val := by
+    have read := snd.2.1
+    rw [sameSnd, TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
+      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil] at read
+    exact read
+  have synAcked : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
+    have read := snd.2.2.2.1
+    rw [sameSnd, TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
+      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil, decide_eq_true newIssued] at read
+    exact read
+  have synRx : x.seg.header.flags.syn = false := by
+    change x.arrival.segment.header.flags.syn = false
+    rw [arrival]
+    exact syn
+  have establishedRx : established inc.agreed (inc.proto ++ [.received x]) = true := by
+    obtain ⟨peer, _⟩ := TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x synRx
+    unfold established
+    rw [peer, env.peer_syn, synAcked]
+    rfl
+  exact ⟨unaRx, establishedRx⟩
 
 /-- CUBIC synchronization after a close-side ACK that follows our SYN's
 acknowledgment. With an active epoch the ACK records at most one window. -/
@@ -831,30 +887,9 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [env.peer_syn, (matched.snd_sync four oldIssMax).2.2.2.1, decide_eq_true issued]
     rfl
   have newIssMax : c'.send.iss.val < c'.send.max.val := by rw [keep.iss, keep.max]; exact oldIssMax
-  have newIssued : c'.send.iss.val < c'.send.una.val := by rw [keep.iss]; exact issued.trans_le keep.una_ge
-  have snd := TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync
-    (l' := l') (nm' := nm') (m := m) lwB lwE env matched state fin (Or.inl issued) shift
-      seg rst syn ackFlag verdict arrival process go run reactions four' newIssMax
-  have sameSnd := TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reactions
-  have unaRx : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat c'.send.una.val := by
-    have read := snd.2.1
-    rw [sameSnd, TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
-      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil] at read
-    exact read
-  have synAcked : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
-    have read := snd.2.2.2.1
-    rw [sameSnd, TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
-      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil, decide_eq_true newIssued] at read
-    exact read
-  have synRx : x.seg.header.flags.syn = false := by
-    change x.arrival.segment.header.flags.syn = false
-    rw [arrival]
-    exact syn
-  have establishedRx : established inc.agreed (inc.proto ++ [.received x]) = true := by
-    obtain ⟨peer, _⟩ := TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x synRx
-    unfold established
-    rw [peer, env.peer_syn, synAcked]
-    rfl
+  obtain ⟨unaRx, establishedRx⟩ := close_go_received_sender
+    (l' := l') (nm' := nm') lwB lwE env matched state fin issued shift seg rst syn ackFlag verdict
+    arrival process go run reactions four' newIssMax keep.iss keep.una_ge
   let inc' := procInc inc (Entry.received x m :: es)
   have log : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
     dsimp only [inc']
@@ -932,13 +967,14 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           ok (c'.congestion, c'.cc.cubic) := by rw [congestionEq, cc]; exact call
       have grows := TcpLayerCubic.cubic_new_ack_active_window_mono _ _ _ _ _ _ _ _ _
         native nonFast active
-      exact TcpLayerTopCubicSync.rowCubicSync_ca_ack (es := []) matched.cubic_sync four live
-        nonFast priorRecord priorCwnd priorThreshold priorMss enabled cubic newAck noRecovery noEpisode
-        (by simp) native (by
-          change count.val ≤ ((sndState inc.agreed (inc.proto ++ [.received x])).una -
-            (sndState inc.agreed inc.proto).una).toNat
-          rwa [acknowledged]) rfl (tail grows) established' algorithm keep.iss
-        (by rw [una]; omega) four' live' active
+      have countLog : count.val ≤ ((sndState inc.agreed (inc.proto ++ [.received x])).una -
+          (sndState inc.agreed inc.proto).una).toNat := acknowledged.symm ▸ bounded
+      have afterIss : c.send.iss.val + 1 < c'.send.una.val := by rw [una]; omega
+      have sync := TcpLayerTopCubicSync.rowCubicSync_ca_ack (inc' := inc') (es := [])
+        (m := m) matched.cubic_sync four live nonFast priorRecord priorCwnd priorThreshold priorMss
+        enabled cubic newAck noRecovery noEpisode (by simp) native countLog rfl (tail grows)
+        established' algorithm keep.iss afterIss
+      exact sync four' live' active
   · obtain ⟨epoch, window, recovery⟩ :=
       TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched stateOpen issued
         go lifted (Nat.le_of_not_gt advances) c2Active
@@ -1087,8 +1123,13 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       | exact k.repair
       | exact k.idle
       | rw [k.recv]
-      | rw [k.recv_cold] <;> first | rfl | exact ⟨rfl, rfl⟩
-      | rw [k.settings] <;> first | rfl | exact ⟨rfl, rfl, rfl⟩
+      | exact congrArg (·.early_fin) k.recv_cold
+      | exact ⟨congrArg (·.urgent_signaled) k.recv_cold, congrArg (·.consumed) k.recv_cold⟩
+      | exact congrArg (·.algorithm) k.settings
+      | exact congrArg (·.r2_ms) k.settings
+      | exact congrArg (·.reports) k.settings
+      | exact ⟨congrArg (·.offer_timestamps) k.settings, congrArg (·.challenge_limit) k.settings,
+          congrArg (·.challenge_interval_ms) k.settings⟩
   have logsKept : Obs.Kept .settingsRead nm l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     dsimp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf]
