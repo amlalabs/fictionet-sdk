@@ -582,9 +582,11 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
     have hle0 := env.iss_le_una
     by_contra hge
-    have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-    rcases hest with e | e | e <;> rcases hne heq with h | h | h | h <;> rw [e] at h <;> cases h
-  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (Or.inl hest)
+    by_cases hE : c.state = .Established
+    · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
+      rcases hne heq with h | h | h | h <;> rw [hE] at h <;> cases h
+    · exact hge (hkf1.iss_lt_una hE)
+  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest)
     (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   -- The clock clauses of `slot_wf`: SND.UNA's, the outstanding, keep-alive, last-heard and
   -- probe times are at most now; the RTO is in range.
@@ -721,7 +723,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     ack_hold_source_at_host
       (TcpLayerTopDataGeneralGoHost.go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
         hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes)
-      priorHold hft (by rw [hest]; exact conn.State.noConfusion)
+      priorHold hft (by rcases hest with e | e | e <;> rw [e] <;> exact conn.State.noConfusion)
       o_rhi h_rto_range.2 hclk hnow' (by rw [k_now]; exact hnow')
   have h_unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto =
         some t0 →
@@ -751,7 +753,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (h.of_frame (by rw [k_rtt]) keepHold hclk))
       · exact Or.inr (Or.inr (Or.inl ⟨by rw [k_fin]; exact hf, hready hr⟩))
-      · rw [hest] at hl; cases hl
+      · rcases hest with e | e | e <;> rw [e] at hl <;> cases hl
     · rcases rto_deadline_armed c with h | h
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (Or.inl (by rw [k_rtt]; omega)))
@@ -813,10 +815,12 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rx_shift_eq := h_rx_shift_eq
     retrans_limits_wf := h_retrans_limits_wf
     syn_una_iss_sync := fun _ => by
-      refine ⟨(fun h => by rw [h'st] at h; rcases h with h | h <;> cases h), fun h => ?_⟩
+      refine ⟨(fun h => by
+        rw [h'st] at h
+        rcases h with h | h <;> rcases hest with e | e | e <;> rw [e] at h <;> cases h), fun h => ?_⟩
       rw [k_una, k_iss] at h
-      rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 h with h1 | h1 | h1 | h1 <;>
-        rw [hest] at h1 <;> cases h1
+      rw [h] at hsa
+      exact absurd hsa (Nat.lt_irrefl _)
     ts_offset_sync := h_ts_offset_sync
     receive_shift_sync := h_receive_shift_sync
     pre_sync_clean := h_pre_sync_clean
@@ -855,7 +859,8 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       · exact h
       · rw [h]; exact hNB.timers_wake_eq at_ c hslot
     owed_conn_replies := h_owed_conn_replies
-    active_open_syn_due := fun hss => by rw [h'st] at hss; cases hss
+    active_open_syn_due := fun hss => by
+      rw [h'st] at hss; rcases hest with e | e | e <;> rw [e] at hss <;> cases hss
     ack_deadline_armed := TcpLayerTopDataGeneralGoAdvRow.ack_armed_react hreact
       (fun e he => List.mem_append.mpr (by
         rcases List.mem_append.mp he with h | h
@@ -877,7 +882,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       cases hf : c.reopen.from_tw
       · rfl
       · have := (hRows.reopen_saved_sync at_ c inc hact hf).1
-        rw [hest] at this; cases this }
+        rcases hest with e | e | e <;> rw [e] at this <;> cases this }
 
 #print axioms same_ack_procRowOk_react
 
@@ -1200,12 +1205,12 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     · subst f
       intro state
       rw [t_st] at state
-      cases state
+      rcases hest with e | e | e <;> rw [e] at state <;> cases state
     by_cases hlc : f = .syn_recv_listen_carried
     · subst f
       intro state
       rw [t_st] at state
-      cases state
+      rcases hest with e | e | e <;> rw [e] at state <;> cases state
     simp only [not_or] at hopen
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hopen
     by_cases hcubic : f = .cubic_sync
@@ -1245,7 +1250,9 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
         c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
         c'.early.len = 0#usize) := by
     rw [t_st]
-    exact ⟨(fun hh => by cases hh), (fun hh => by cases hh), (fun hh => by cases hh)⟩
+    exact ⟨(fun hh => by rcases hest with e | e | e <;> rw [e] at hh <;> cases hh),
+      (fun hh => by rcases hest with e | e | e <;> rw [e] at hh <;> cases hh),
+      (fun hh => by rcases hest with e | e | e <;> rw [e] at hh <;> cases hh)⟩
   have h_receive_shift_sync : HasFourTuple c'.state →
       c'.agreed.receive_shift.val =
         (match c'.state, c'.agreed.scaling with
@@ -1255,7 +1262,6 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     intro _
     have h0 := hRows.receive_shift_sync at_ c hslot hft
     rw [t_st, t_agr]
-    rw [hest] at h0
     exact h0
   have hncl0 : c.state ≠ .Closed := by rw [hest]; intro hh; cases hh
   have hreset0 := hRows.live_no_reset at_ c hslot hncl0
@@ -1312,7 +1318,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       h_live_no_reset
       h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
-      rtoRange ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; cases tw),
+      rtoRange ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; rcases hest with e | e | e <;> rw [e] at tw <;> cases tw),
         (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
       sendSpace h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
       (by show c.now.val ≤ c.now.val; exact Nat.le_refl _)
