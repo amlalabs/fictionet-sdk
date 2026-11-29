@@ -1101,7 +1101,7 @@ theorem same_ack_round_cold (lwE : PoolProofs.Lawful eR eM)
           · rw [(hnodup (fun _ _ => hd)).1]
         · rw [(hnodup (fun _ acknowledged => (issued acknowledged).elim)).1]
       · rw [(hnodup (fun ack _ => absurd ack ha)).1]
-    · obtain ⟨k1, k2, k3, k4, k5, k6⟩ := hcold (fun ⟨ack, empty, fin, flight, window, recent, guard⟩ =>
+    · obtain ⟨k1, k2, k3, k4, k5, k6, -⟩ := hcold (fun ⟨ack, empty, fin, flight, window, recent, guard⟩ =>
       hA (hdA ack ⟨empty, fin, flight, window, recent⟩) guard)
       exact ⟨k3, k4, k5, k6, k1, k2⟩
   refine ⟨cg, hframe, hround, fun hB hg => ?_, fun hB => ?_⟩
@@ -2445,14 +2445,14 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hboard,
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       have hrow0 : ({ c with
           incarnation.agreed := { c.agreed with sack := c.agreed.sack },
           incarnation.send := { c.send with max_window := mw } } : conn.Conn B E) =
           { c with incarnation.send := { c.send with max_window := mw } } := rfl
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked,
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
       rw [hrow0]; exact hcms
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee : e = self1.agreed.ecn := by

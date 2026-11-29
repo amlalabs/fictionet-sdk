@@ -673,15 +673,15 @@ theorem adv_reaction_initial_ecn_cut {M : Type} {lcfg : LocalConfig} {net : Netw
     (canReduce :
       let p := proj tr ++ [Event.received x]
       ended p = false ∧ awaitingRstClose p = false ∧ pendingAbort a p = false ∧
-        lastAck a p = false ∧ timeWait a p = false)
+        lastAck a p = false)
     (ece : x.seg.header.flags.ece = true)
     (mayMark : ecnMayMark (proj tr) = true)
     (firstCut : reducedThisWindow a tr = false) :
     AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) true := by
   obtain ⟨avoidance, repairs, rtt, congestion, _, repairRecord, sample⟩ := initial
   refine ⟨avoidance, repairs, rtt, congestion, fun _ => ?_, repairRecord, sample⟩
-  obtain ⟨live, noReset, noAbort, noLastAck, noTimeWait⟩ := canReduce
-  exact ⟨live, noReset, noAbort, noLastAck, noTimeWait, Or.inr ⟨ece, mayMark, firstCut⟩⟩
+  obtain ⟨live, noReset, noAbort, noLastAck⟩ := canReduce
+  exact ⟨live, noReset, noAbort, noLastAck, Or.inr ⟨ece, mayMark, firstCut⟩⟩
 
 /-- **`AdvReactionOk` for every queue and urgent report** (the shape of
 `goStep_adv`'s `hreact`), for an ACK that advances SND.UNA outside fast
