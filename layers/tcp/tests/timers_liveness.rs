@@ -2235,3 +2235,194 @@ fn deferred_time_wait_ack_then_fin_again_at_the_same_clock() {
     assert_eq!(r.incarnation.state, State::TimeWait);
     assert!(t < r.incarnation.timers.time_wait);
 }
+
+/// Witness for `emitStep_pure_ack_rto` (row-emit scaffold) and the proposed
+/// DueInv retransmit-armed clause: under the ECN hold (RFC 3168 section
+/// 6.1.2) a FAR retransmission deadline is the saturated one and is kept
+/// when a later RTT sample lowers the RTO. With SND.UNA < SND.MAX still, a
+/// pure ACK then goes and clears `owes`, while
+/// `now + max 1000 RTO < FAR`: the deadline is FAR, not within the current
+/// RTO of the clock, no resend and no FIN are pending, and the row neither
+/// owes nor is deferred.
+#[test]
+fn ece_hold_saturated_deadline_pure_ack_with_data_outstanding() {
+    use fictionet_layer_tcp::{Algorithm, COLD_DEFERRED, Ecn, Fin};
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, Timestamps, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    let start = FAR - 60_000;
+    w.now = start;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    w.a.rows[0].set_timestamps(true);
+    w.b.rows[0].set_timestamps(true);
+    w.a.rows[0].set_congestion_control(Algorithm::Cubic);
+    w.b.rows[0].settings.ack_delay_ms = 1;
+    w.run(start + 100, &mut never);
+    assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
+    assert_eq!(w.a.rows[0].incarnation.agreed.stamps, Stamps::On);
+
+    // Three slow round trips raise the RTO.
+    w.delay = 400;
+    for _ in 0..3 {
+        w.a.rows[0].send(&[2; 10]).unwrap();
+        w.run(w.now + 3000, &mut never);
+    }
+    // A loss and its RTO on a short path: cwnd falls to one SMSS.
+    w.delay = 5;
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    let mut lost = false;
+    w.run(w.now + 8000, &mut |segment, _| {
+        if segment.dir == Dir::AtoB && segment.len > 0 && !lost {
+            lost = true;
+            true
+        } else {
+            false
+        }
+    });
+    assert!(lost);
+    let row = &w.a.rows[0];
+    assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
+    assert!(row.incarnation.congestion.cwnd <= row.incarnation.congestion.mss);
+    let held_rto = row.rto_ms();
+    assert!(held_rto >= 1200, "the RTO grew: {held_rto}");
+
+    // Near the far edge, one segment of 100 octets goes out; the wire loses it.
+    let echo_at = FAR - held_rto + 30;
+    w.now = echo_at - 1;
+    w.a.rows[0].send(&[3; 100]).unwrap();
+    w.run(echo_at - 1, &mut never);
+    let data = w
+        .flight
+        .iter()
+        .position(|f| f.1 == Dir::AtoB && Seen::of(f.0, f.1, &f.2).len == 100)
+        .expect("the segment is in flight");
+    let (_, _, bytes) = w.flight.remove(data);
+    // Its TSval (kind 8, length 10), for the echo of the partial ACK.
+    let off = (bytes[12] >> 4) as usize * 4;
+    let mut i = 20;
+    let mut tsval = None;
+    while i < off {
+        match bytes[i] {
+            0 => break,
+            1 => i += 1,
+            8 => {
+                tsval = Some(u32::from_be_bytes([
+                    bytes[i + 2],
+                    bytes[i + 3],
+                    bytes[i + 4],
+                    bytes[i + 5],
+                ]));
+                break;
+            }
+            _ => i += bytes[i + 1] as usize,
+        }
+    }
+    let tsval = tsval.expect("the segment carries timestamps");
+    let row = &w.a.rows[0];
+    let una = row.incarnation.send.una;
+    assert_eq!(row.incarnation.send.max, una + 100, "the segment went");
+    assert_eq!(row.rto_ms(), held_rto);
+
+    let segment = |row: &Conn<Vec<u8>, Vec<Run>>, ack: u64, echo: u32, payload: &[u8]| {
+        let mut options = Summary::absent();
+        options.timestamps = Some(Timestamps {
+            value: row.incarnation.ts_recent.wrapping_add(1),
+            echo,
+        });
+        let outgoing = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: row.incarnation.recv.next as u32,
+            acknowledgment: ack as u32,
+            flags: 0x50,
+            window: 4096,
+            urgent: 0,
+            options,
+        };
+        let header = encode(&BA, &outgoing, payload).unwrap();
+        let mut b = header.bytes[..usize::from(header.len)].to_vec();
+        b.extend_from_slice(payload);
+        b
+    };
+
+    // An ECN-Echo on a duplicate ACK: the hold's deadline saturates.
+    let echo = segment(&w.a.rows[0], una, 0, &[]);
+    w.a.take(&BA, &echo, Syns::Taken, echo_at);
+    let row = &w.a.rows[0];
+    assert!(row.incarnation.ecn.timer_hold, "the ECE hold is set");
+    assert_eq!(row.rto_ms(), held_rto, "no sample on a duplicate ACK");
+    assert_eq!(
+        row.incarnation.timers.retransmit, FAR,
+        "the held deadline saturates"
+    );
+
+    // The peer acknowledges half the segment, echoing its TSval, and sends
+    // ten octets: the short sample lowers the RTO and an ACK is owed.
+    let at = echo_at + 10;
+    let partial = {
+        let row = &w.a.rows[0];
+        let mut o = Summary::absent();
+        o.timestamps = Some(Timestamps {
+            value: row.incarnation.ts_recent.wrapping_add(1),
+            echo: tsval,
+        });
+        let c = encode(
+            &BA,
+            &Outgoing {
+                source_port: 80,
+                destination_port: 10000,
+                sequence: row.incarnation.recv.next as u32,
+                acknowledgment: (una + 50) as u32,
+                flags: 0x18,
+                window: 4096,
+                urgent: 0,
+                options: o,
+            },
+            &[9; 10],
+        )
+        .unwrap();
+        let mut v = c.bytes[..usize::from(c.len)].to_vec();
+        v.extend_from_slice(&[9; 10]);
+        v
+    };
+    w.a.take(&BA, &partial, Syns::Taken, at);
+    let row = &w.a.rows[0];
+    assert_eq!(row.incarnation.send.una, una + 50, "half was acknowledged");
+    assert!(row.incarnation.send.una < row.incarnation.send.max);
+    let lowered = row.rto_ms();
+    assert!(lowered < held_rto, "the RTO fell: {lowered} < {held_rto}");
+    assert!(row.incarnation.ecn.timer_hold, "the hold is still on");
+    assert_eq!(
+        row.incarnation.timers.retransmit, FAR,
+        "the held deadline is kept"
+    );
+
+    // The owed ACK goes, a pure ACK: no text, no SYN, no FIN.
+    let mut out = vec![0u8; 70000];
+    let mut t = at;
+    let sent = loop {
+        if let Some((n, _)) = w.a.pull(&mut out, t) {
+            break (t, Seen::of(t, Dir::AtoB, &out[..n]));
+        }
+        let wake = w.a.earliest();
+        assert!(wake > t && wake < at + 1000, "the ACK is due soon: {wake}");
+        t = wake;
+    };
+    let (now, seen) = sent;
+    assert_eq!(seen.len, 0, "a pure ACK");
+    assert_eq!(seen.flags & 0x13, 0x10, "ACK, no SYN, no FIN");
+    let row = &w.a.rows[0];
+    assert!(row.incarnation.send.una < row.incarnation.send.max);
+    assert_eq!(row.incarnation.timers.retransmit, FAR);
+    assert!(
+        u128::from(now) + u128::from(row.rto_ms().max(1000)) < u128::from(FAR),
+        "FAR is past now + max 1000 RTO: now {now} rto {}",
+        row.rto_ms()
+    );
+    assert!(!row.owes, "the row owes nothing after the ACK");
+    assert_eq!(row.incarnation.cold_mask & COLD_DEFERRED, 0, "not deferred");
+    assert_eq!(format!("{:?}", row.incarnation.resend), "No");
+    assert_eq!(row.incarnation.send.fin, Fin::None);
+}
