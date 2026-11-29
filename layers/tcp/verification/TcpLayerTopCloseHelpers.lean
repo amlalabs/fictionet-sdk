@@ -587,6 +587,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   ts_sync := h.ts_sync
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
+  cubic_sync := h.cubic_sync
   ecn_sync := h.ecn_sync
   owed_sync := h.owed_sync
   receive_mss_ok := h.receive_mss_ok
@@ -681,6 +682,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   ts_sync := h.ts_sync
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
+  cubic_sync := h.cubic_sync
   ecn_sync := h.ecn_sync
   owed_sync := h.owed_sync
   receive_mss_ok := h.receive_mss_ok

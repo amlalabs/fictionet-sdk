@@ -120,6 +120,9 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         (entries inc.log ++ Entry.received x m ::
           burstEs c.now.val (rttOf c sg.stamps ack tv) none optCong emitCwndRed)
         rs)
+    (single : c'.cc.cubic.epoch_active = true →
+      ((burstEs c.now.val (rttOf c sg.stamps ack tv) none optCong emitCwndRed ++ rs).filter
+        Entry.isCongestion).length ≤ 1)
     (hfields :
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) rs0.queued
         (sampOf c sg.stamps ack tv)
@@ -237,12 +240,25 @@ theorem closeWait_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (by rw [hrr]; intro h0; cases h0) hsyn hingress (ce && ecnOn c) rs0.queued samp hrecvx
     hrec.2.1.shift_off optRtt optCong emitCwndRed hreact rs hrs hstep
     (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c) c'
+  have issued : c.send.iss.val < c.send.una.val := by
+    apply Nat.lt_of_le_of_ne env.iss_le_una
+    intro same
+    have eq : c.send.una = c.send.iss := UScalar.eq_of_val_eq same.symm
+    rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 eq with state | state | state | state <;>
+      rw [hcw] at state <;> cases state
+  have establishedOld : established inc.agreed inc.proto = true := by
+    unfold established
+    rw [env.peer_syn, (hmatch0.snd_sync hft (issued.trans_le env.una_le_max)).2.2.2.1,
+      decide_eq_true issued]
+    rfl
+  have saved := TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft
+    establishedOld
   -- `ProcRowOk` of the processed row
   have hok : ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) :=
     TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads hR hRows hNB hDue hslot hcs_nm
       hmatch0 env hst3 hrfin hseg hrst hsyn hack hverd rfl rfl rfl rfl rfl rfl hgo hrun hes hs_le
-      hr_names hcw_rto hretx hrec.2.1 hnpo hfields hecn_hold_clock
+      hr_names hcw_rto hretx hrec.2.1 hnpo hfields hecn_hold_clock issued single saved
   have hpeer : (peerFinSeq inc.agreed inc.proto).isSome = true := hpf.trans hrfin
   exact TcpLayerTopDataArriveQuietResidual.other_go_procOut_of_procRowOk rs0.queued none optCong
     emitCwndRed rs hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
