@@ -2963,10 +2963,10 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       reopen_saved_sync := fun j rj c0 ha hftw => by
         obtain ⟨hja, ha0⟩ := hact_other j rj c0 ha
         have hne_id := hslot_ne_nm j rj hja ha0.1
-        obtain ⟨s1, s2, s3, pre, prev, hcs_eq, history, saved⟩ :=
+        obtain ⟨s1, s2, s3, pre, prev, hcs_eq, history, saved, savedSeat⟩ :=
           hrows.reopen_saved_sync j rj c0 ha0 hftw
         exact ⟨s1, s2, s3, pre, prev, by simp [cs', hne_id, hcs_eq],
-          by simpa [cs', hne_id] using history, saved⟩ }
+          by simpa [cs', hne_id] using history, saved, savedSeat⟩ }
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => hnb.rto_floor j rj c0 (hact_other j rj c0 ha).2 hne
       persist_at_una := fun j rj c0 ha =>
@@ -3019,6 +3019,10 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rw [hf_clk]
         obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 (hact_other j rj c0 ha).2 heo
         exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rw [hf_clk]
+        exact (hdue.unacked_retransmit_armed j rj c0 (hact_other j rj c0 ha).2 hlt).imp id
+          (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_other j rj c0 ha).2 hpw hlen
@@ -4450,6 +4454,7 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
       active_open_syn_due := fun _ state unsent => ?_
       ack_deadline_armed := fun idx rx _ seen needs unanswered => ?_
       unacked_rto_armed := fun time _ onFlight => ?_
+      unacked_retransmit_armed := fun _ outstanding => ?_
       zwp_armed := fun window _ read hasData => ?_
       fin_queued_progress := fun _ queued => ?_
       fin_queued_ready := fun _ queued matched hasData => ?_
@@ -4486,6 +4491,13 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     · exact Or.inl (readyAfter ready)
     · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
     · exact Or.inr (Or.inr (clockProgress far))
+  · rw [sendRead] at outstanding
+    rcases pathDue.unacked_retransmit_armed at_ row incPath oldActive outstanding with
+      armed | far | ⟨queued, ready⟩ | listen
+    · exact Or.inl (by rw [timerRead]; exact armed)
+    · exact Or.inr (Or.inl (clockProgress far))
+    · exact Or.inr (Or.inr (Or.inl ⟨by rw [sendRead]; exact queued, readyAfter ready⟩))
+    · exact Or.inr (Or.inr (Or.inr (by rw [rowShape]; exact listen)))
   · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr sndRead] at read
     rw [rowShape] at hasData
     obtain ⟨persist, retransmit⟩ :=
@@ -4617,7 +4629,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
     have wasReopened : row.reopen.from_tw = true := by
       rw [rowShape] at reopened
       exact reopened
-    obtain ⟨state, start, saved, pre, previous, savedRead, history, body⟩ :=
+    obtain ⟨state, start, saved, pre, previous, savedRead, history, body, bodySeat⟩ :=
       pathRows.reopen_saved_sync at_ row incPath
         (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
     have earlierRecords : init = pre ++ [previous] := by
@@ -4628,7 +4640,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
     have recordId := TcpLayerTopFrameHost.recordId_eq step
     refine ⟨by rw [rowShape]; exact state,
       by rw [step.start_eq]; exact start,
-      saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_⟩
+      saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_, by rw [rowShape]; exact bodySeat⟩
     · rw [recordId, step.cs'_nm, earlierRecords, List.append_assoc]
       rfl
     · obtain ⟨nag, cubic, r2, user, alive, interval, reports, tos, ttl, _⟩ :=

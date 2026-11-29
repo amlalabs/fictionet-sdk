@@ -363,7 +363,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
         · rw [hs, f] at h2; cases h2
   -- The receive tail.
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -,
-    frame, -, -, -, -, hfinal⟩ :=
+    frame, -, -, -, -, -, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 hrecv2
@@ -375,7 +375,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-  unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
+  unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame
   have k : c'.now = c2.now ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧ c'.nagle = c2.nagle ∧
       c'.idle = c2.idle ∧ c'.opened = c2.opened ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
       c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.tos = c2.tos ∧ c'.hop_limit = c2.hop_limit ∧
@@ -3925,12 +3925,13 @@ theorem synRecv_go_procRowOk
     r_syn_due, r_reset_owes⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset
       old_close old_shift old_r2 old_ts old_rs old_cfg hlo hwnd hruns hroom hnot hseg hrst hsyn hack
-      hfin hverd hrfin hnoKept hbytes hgo hrun
+      (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨t_rto, t_persist, t_wake_p, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
     t_kam, t_utm, t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk' := s'.clock) state wf
       old_persist_floor old_persist_wake old_tw_only old_idle old_wake old_kam old_utm old_iff
-      old_kaf old_us old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd
+      old_kaf old_us old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst hsyn hack
+      (fun hf => by rw [hfin] at hf; cases hf) hverd
       hrfin hnoKept hbytes hgo hrun old_cfg.2 hclk
   have hntw : c'.state ≠ .TimeWait := by
     rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
@@ -4020,6 +4021,7 @@ theorem synRecv_go_procRowOk
       unacked_rto_armed := fun t0 h => by
         rw [TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hrm hft' (by omega) heq] at h
         cases h
+      unacked_retransmit_armed := fun hlt => absurd hlt (by have := congrArg UScalar.val heq; omega)
       zwp_armed := fun _ _ buffered =>
         ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))

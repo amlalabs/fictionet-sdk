@@ -162,6 +162,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hRel : TcpTopRel mem laws config key s l h)
     (hRows : RowsInv mem laws config key s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -237,7 +238,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hecn := crossing_run_ecn { row with now := eff } c1 sg bytes sack sack_len ce' reply
     env.state hsent env.send_max_lim env.recv_nxt_lim F.text_limit hft hop hrst' hsyn' crossing.awaited
     harr hgen
-  exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk F hRel hRows hNB hslot hsr
+  exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk F hRel hRows hNB hDue hslot hsr
     hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
     (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hfresh hmay hquiet
 

@@ -1981,13 +1981,13 @@ theorem synRecv_nonProcess_step_plus
           f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp hle),
           inc', TcpLayerTopFrameHost.getLast_at H, hmatch', hg⟩⟩
     · intro _ hftw
-      obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody⟩ :=
+      obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody, oldBodySeat⟩ :=
         hRows.reopen_saved_sync at_ row inc (TcpLayerTopFrameHost.active_before H hne_cl) hftw
       have hinit : init = pre ++ [prev] :=
         List.append_cancel_right (by rw [← hcs_nm, hcs_pre]; simp)
       have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono oldBody hle
       refine ⟨state, start, saved, pre, prev, found,
-        by rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm, hinit]; simp, ?_⟩
+        by rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm, hinit]; simp, ?_, by reopen_seat oldBodySeat⟩
       obtain ⟨nag, cub, r2, user, alive, interval, reports, tos, ttl, _⟩ := hmatch'.settings_sync
       obtain ⟨nag0, cub0, r20, user0, alive0, interval0, reports0, tos0, ttl0, _⟩ := hmatch0.settings_sync
       unfold TcpLayerTopTimersTickSlot.ReopenBody at retimed ⊢
@@ -2067,6 +2067,10 @@ theorem synRecv_nonProcess_step_plus
           obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed at_ row inc t0 hact0 heo
           exact ⟨hlt, hdisj.imp hrdy_mono (fun h2 => h2.imp id
             (fun hsat => hsat.of_frame le_rfl id H.clk_le))⟩
+        unacked_retransmit_armed := fun _ hlt =>
+          (hDue.unacked_retransmit_armed at_ row inc hact0 hlt).imp id
+            (fun h2 => h2.imp (fun hsat => hsat.of_frame le_rfl id H.clk_le)
+              (fun h3 => h3.imp (fun h => ⟨h.1, hrdy_mono h.2⟩) id))
         zwp_armed := fun b0 _ hpw hbuf => by
           rw [hpw_eq] at hpw
           obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0 hpw hbuf

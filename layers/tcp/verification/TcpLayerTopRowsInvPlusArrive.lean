@@ -380,6 +380,7 @@ theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
           rw [hclk]; exact hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
         ack_deadline_armed := fun i r inc idx rx ha => by rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
         unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
+        unacked_retransmit_armed := fun i r inc ha => by rw [hclk]; exact hdue.unacked_retransmit_armed i r inc ((hact_iff i r inc).mp ha)
         zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
         fin_queued_progress := fun i r inc ha => by rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
         fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
@@ -636,6 +637,9 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           · exact Or.inl h1
           · exact Or.inr (Or.inl h2)
           · exact Or.inr (Or.inr (h3.clock_mono (by dsimp only [s1]; omega)))
+        unacked_retransmit_armed := fun i row inc ha hlt =>
+          (hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt).imp id
+            (fun h => h.imp (fun h3 => h3.clock_mono (by dsimp only [s1]; omega)) id)
         zwp_armed := fun i row inc b ha hpw hlen => by
           obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
           refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -912,6 +916,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
       active_open_syn_due := fun inc ha => hinv.active_open_syn_due inc ((hact_iff inc).mp ha)
       ack_deadline_armed := fun inc idx rx ha => hinv.ack_deadline_armed inc idx rx ((hact_iff inc).mp ha)
       unacked_rto_armed := fun inc t0 ha => hinv.unacked_rto_armed inc t0 ((hact_iff inc).mp ha)
+      unacked_retransmit_armed := fun inc ha => hinv.unacked_retransmit_armed inc ((hact_iff inc).mp ha)
       zwp_armed := fun inc b ha => hinv.zwp_armed inc b ((hact_iff inc).mp ha)
       fin_queued_progress := fun inc ha => hinv.fin_queued_progress inc ((hact_iff inc).mp ha)
       fin_queued_ready := fun inc ha => hinv.fin_queued_ready inc ((hact_iff inc).mp ha)
@@ -1914,6 +1919,9 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
         rwa [h_cb] at h
       unacked_rto_armed := fun inc t0 ha => by
         have h := hinv.unacked_rto_armed inc t0 ((hact_iff inc).mp ha)
+        rwa [h_cb] at h
+      unacked_retransmit_armed := fun inc ha => by
+        have h := hinv.unacked_retransmit_armed inc ((hact_iff inc).mp ha)
         rwa [h_cb] at h
       zwp_armed := fun inc b ha => by
         have h := hinv.zwp_armed inc b ((hact_iff inc).mp ha)

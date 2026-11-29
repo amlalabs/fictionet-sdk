@@ -148,11 +148,11 @@ theorem slotInv_ecn_release
       reopen_saved_sync := fun inc0 ha htw => by
         have equal := hinc inc0 ha
         subst inc0
-        obtain ⟨b1, b2, saved, pre0, prev, hs, hc, hb⟩ := h.reopen_saved_sync inc hact0 htw
+        obtain ⟨b1, b2, saved, pre0, prev, hs, hc, hb, hbSeat⟩ := h.reopen_saved_sync inc hact0 htw
         have hpre : pre = pre0 ++ [prev] := by
           have e : pre ++ [inc] = (pre0 ++ [prev]) ++ [inc] := by rw [← hcs, hc]; simp
           exact List.append_inj_left' e rfl
-        refine ⟨b1, hstart.trans b2, saved, pre0, prev, hs, by rw [hid, hcs', hpre]; simp, ?_⟩
+        refine ⟨b1, hstart.trans b2, saved, pre0, prev, hs, by rw [hid, hcs', hpre]; simp, ?_, by reopen_seat hbSeat⟩
         change ReopenBody config key inc' prev saved row.settings row.reopen.prev_max row.ends
           ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
         simpa only [ReopenBody, hpair, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
@@ -201,6 +201,7 @@ theorem slotInv_ecn_release
         obtain rfl := hinc inc0 ha
         rw [hag, hpr] at ht0
         exact absurd (h.unacked_rto_armed inc t0 hact0 ht0).1 hnlt
+      unacked_retransmit_armed := fun _ _ hlt => absurd hlt hnlt
       zwp_armed := fun _ _ _ _ _ =>
         ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
       fin_queued_progress := fun _ _ hq => (h.fin_queued_progress inc hact0 hq).imp_left hrd

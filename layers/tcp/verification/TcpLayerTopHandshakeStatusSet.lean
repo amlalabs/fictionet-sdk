@@ -2919,14 +2919,14 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             · exact hrows.unique_listen j1 j2 r1 r2 hne hs1 hs2 hl1 hl2 hp
         reopen_saved_sync := fun j rj c0 ha hftw => by
           rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hji, ha0⟩
-          · obtain ⟨h1, h2, h3, pre, prev, hSaved, hcs_eq, hrest⟩ :=
+          · obtain ⟨h1, h2, h3, pre, prev, hSaved, hcs_eq, hrest, hrestSeat⟩ :=
               hrows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.reopen ▸ hftw)
             have hinit_eq : init = pre ++ [prev] := by
               have h1' : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
                 rw [← hcs_nm, hcs_eq, List.append_assoc]; rfl
               exact List.append_inj_left' h1' rfl
             refine ⟨by simpa only [hpres.state] using h1, h2, h3, pre, prev,
-              by simpa only [hpres.reopen] using hSaved, ?_, ?_⟩
+              by simpa only [hpres.reopen] using hSaved, ?_, ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hrestSeat hpres.send hpres.reopen hpres.isn⟩
             · rw [hslot_id_eq]; simp only [cs', ↓reduceIte, hinit_eq, List.append_assoc]; rfl
             · have oldBody : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev
                   h3 row.settings row.reopen.prev_max row.ends
@@ -3150,6 +3150,20 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               · exact Or.inl h
               · exact Or.inr (Or.inl h)
               · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
+          unacked_retransmit_armed := fun j rj c0 ha hlt => by
+            rw [hf_clk]
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · rcases hdue.unacked_retransmit_armed i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.send ▸ hlt) with hr | hfar | ⟨hq, ho | hcd⟩ | hl
+              · exact Or.inl (by rw [hpres.timer_retx]; exact hr)
+              · exact Or.inr (Or.inl (hfar.of_frame
+                  (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
+                  (fun h => hpres.ecn_hold.trans h) hclk_le))
+              · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq, Or.inl (hpres.owes_mono ho)⟩))
+              · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq,
+                  Or.inr (by rw [hpres.cold_deferred]; exact hcd)⟩))
+              · exact Or.inr (Or.inr (Or.inr (by rw [hpres.state]; exact hl)))
+            · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
+                (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
           zwp_armed := fun j rj c0 b ha hpw hpos => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3802,11 +3816,11 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               · exact hrows.unique_listen j1 j2 r1 r2 hne hs1 hs2 hl1 hl2 hp
           reopen_saved_sync := fun j rj c0 ha hftw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · obtain ⟨h1, h2, h3, pre, prev, hSaved, hcs_eq, hrest⟩ :=
+            · obtain ⟨h1, h2, h3, pre, prev, hSaved, hcs_eq, hrest, hrestSeat⟩ :=
                 hrows.reopen_saved_sync nm.row row c0 ha0 (hpres.reopen ▸ hftw)
               refine ⟨by simpa only [hpres.state] using h1, h2, h3, pre, prev,
                 by simpa only [hpres.reopen] using hSaved,
-                by rw [hslot_id_eq]; exact hcs_eq, ?_⟩
+                by rw [hslot_id_eq]; exact hcs_eq, ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hrestSeat hpres.send hpres.reopen hpres.isn⟩
               have oldBody : TcpLayerTopTimersTickSlot.ReopenBody config key c0 prev
                   h3 row.settings row.reopen.prev_max row.ends
                   ((bufLaw laws).view row.recv_buffer.storage).length row.now.val := hrest
@@ -3935,6 +3949,20 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               · exact Or.inl h
               · exact Or.inr (Or.inl h)
               · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
+          unacked_retransmit_armed := fun j rj c0 ha hlt => by
+            rw [hf_clk]
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
+            · rcases hdue.unacked_retransmit_armed nm.row row c0 ha0 (hpres.send ▸ hlt) with hr | hfar | ⟨hq, ho | hcd⟩ | hl
+              · exact Or.inl (by rw [hpres.timer_retx]; exact hr)
+              · exact Or.inr (Or.inl (hfar.of_frame
+                  (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
+                  (fun h => hpres.ecn_hold.trans h) hclk_le))
+              · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq, Or.inl (hpres.owes_mono ho)⟩))
+              · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq,
+                  Or.inr (by rw [hpres.cold_deferred]; exact hcd)⟩))
+              · exact Or.inr (Or.inr (Or.inr (by rw [hpres.state]; exact hl)))
+            · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
+                (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
           zwp_armed := fun j rj c0 b ha hpw hpos => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩

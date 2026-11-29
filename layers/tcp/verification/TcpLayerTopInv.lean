@@ -1498,6 +1498,23 @@ theorem rtoProbeSince_snoc_received_moved (a : Agreed) (tr : List (Entry M)) (x 
 
 end ProbeClock
 
+/-- CUBIC's congestion-avoidance state against the log (RFC 9438 sections 4.2-4.3).
+While a CUBIC avoidance epoch is active (`epoch_active`, set only by the
+avoidance arm of `congestion::cubic_new_ack`), the connection is synchronized,
+runs CUBIC outside fast recovery, has acknowledged data past its SYN, and its
+Reno-friendly estimate `W_est` is within the log's `cubicCaBounds` W_est bound
+(or the current cwnd), with the carried remainders `est_rem` and `cwnd_cnt`
+below one step (`17 * cwnd`, `cwnd`). The next avoidance ACK then grows cwnd
+within `cubicCaBounds` (`TcpLayerTopCubicSync`). -/
+def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.cc.cubic.epoch_active = true →
+    established inc.agreed inc.proto = true ∧ row.settings.algorithm = .Cubic ∧
+    row.congestion.recovery ≠ .Fast ∧ row.send.iss.val + 1 < row.send.una.val ∧
+    row.cc.cubic.w_est.val ≤
+      max (cubicCaBounds inc.agreed (entries inc.log)).2 row.congestion.cwnd.val ∧
+    row.cc.cubic.est_rem.val < 17 * row.congestion.cwnd.val ∧
+    row.cc.cubic.cwnd_cnt.val < row.congestion.cwnd.val
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2608,6 +2625,47 @@ end TcpLayerTopTimersTickSlot
 
 namespace TcpLayerTopInv
 
+/-- The ISS of a reopened incarnation (RFC 6191 section 2, RFC 9293 section
+3.6.1 MAY-2 condition (1)): before its first SYN is planned the ISS is still
+due and nothing is sent (`start_sending`, user.rs); once `plan_row` seats it
+(`seat_syn_iss`, lib.rs) it lies above the saved SND.MAX - 1 in 32-bit serial
+order, and it is kept across a deferred send (user.rs:267/309). -/
+def ReopenSeatIss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  (row.incarnation.isn = conn.Isn.Due ∧ row.send.max = row.send.iss) ∨
+    TcpProtoSpec.lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
+      (UInt32.ofNat row.send.iss.val) = true
+
+/-- Frame: `ReopenSeatIss` reads the ISS, the saved SND.MAX, and (while the ISS
+is due) the ISN state and SND.MAX; a step keeping those keeps it. -/
+theorem ReopenSeatIss.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : ReopenSeatIss row)
+    (eiss : row'.send.iss = row.send.iss) (epm : row'.reopen.prev_max = row.reopen.prev_max)
+    (edue : row.incarnation.isn = conn.Isn.Due →
+      row'.incarnation.isn = conn.Isn.Due ∧ row'.send.max = row.send.max) :
+    ReopenSeatIss row' := by
+  unfold ReopenSeatIss at h ⊢
+  rcases h with ⟨hd, hm⟩ | hlt
+  · obtain ⟨hd', hm'⟩ := edue hd
+    exact Or.inl ⟨hd', hm'.trans (hm.trans eiss.symm)⟩
+  · exact Or.inr (by rw [eiss, epm]; exact hlt)
+
+/-- `ReopenSeatIss` across a step that keeps the sending record, the reopen
+record and the ISN state. -/
+theorem ReopenSeatIss.of_eqs {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : ReopenSeatIss row) (es : row'.send = row.send) (er : row'.reopen = row.reopen)
+    (ei : row'.isn = row.isn) : ReopenSeatIss row' :=
+  ReopenSeatIss.frame h (by rw [es]) (by rw [er]) (fun hd => ⟨ei.trans hd, by rw [es]⟩)
+
+/-- Carry `ReopenSeatIss` from the old row `h` to the goal's row: by
+definitional equality when the step leaves the ISS, the saved SND.MAX, the ISN
+state and SND.MAX as they were, otherwise through `ReopenSeatIss.frame` with the
+step's field equations from the context. -/
+macro "reopen_seat " h:term : tactic => `(tactic| first
+  | exact $h
+  | exact TcpLayerTopInv.ReopenSeatIss.frame $h (by first | rfl | simp_all)
+      (by first | rfl | simp_all)
+      (fun hd => ⟨by first | exact hd | simp_all, by first | rfl | simp_all⟩))
+
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
@@ -2786,7 +2844,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ sv pre prev, row.reopen.saved = some sv ∧
       cs (slotRecordId i row) = pre ++ [prev, inc] ∧
       TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
-        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
+        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
+      ReopenSeatIss row
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
@@ -2961,6 +3020,14 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row s.clock)
+  /-- While data is outstanding the retransmission timer runs (RFC 6298 5.1): a FAR
+  deadline is the saturated one (`RtoProgressClock`, ECN hold included), or a FIN is queued
+  on an owed row. A LISTEN row keeps the SND.UNA / SND.MAX of the connection it left
+  (`listen_again`, arrive.rs:874) with its timers stopped. -/
+  unacked_retransmit_armed : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.send.una.val < row.send.max.val →
+    row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s.clock ∨
+      (row.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row) ∨ row.state = .Listen
   zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →

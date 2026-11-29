@@ -57,7 +57,7 @@ theorem saved_restore_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv M
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, fourTuple⟩ := slot.slot_wf
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, inc, last, matchInc, _⟩ := fourTuple hft
-  obtain ⟨_, _, actual, _, _, actualRead, _, body⟩ := slot.reopen_saved_sync inc
+  obtain ⟨_, _, actual, _, _, actualRead, _, body, -⟩ := slot.reopen_saved_sync inc
     ⟨(by rw [hst]; exact fun h0 => by cases h0), last, matchInc⟩ hftw
   have same := Option.some.inj (actualRead.symm.trans present)
   subst actual
