@@ -3229,11 +3229,10 @@ private theorem crossing_row_reads_unsent {B E : Type}
     rw [owed]
     exact ⟨(TcpLayerTopHandshakeSynSentDropSpec.ourFinSeq_snoc_rx x inc.proto).trans noFin,
       rfl, by simp⟩
-  · obtain ⟨hr, hh⟩ := old.seat_reads (Or.inl state) maxIss
-    refine ⟨?_, fun hd => ?_⟩
-    · have red : after.ecn.reduced_until = row.ecn.reduced_until := ece.2.2.1
-      rw [red]; exact hr
-    · rw [handoffEq]; exact hh (by rw [← isnEq]; exact hd)
+  · intro _ _ due
+    have red : after.ecn.reduced_until = row.ecn.reduced_until := ece.2.2.1
+    rw [red, handoffEq]
+    exact old.seat_reads (Or.inl state) maxIss (by rwa [isnEq] at due)
 
 private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
