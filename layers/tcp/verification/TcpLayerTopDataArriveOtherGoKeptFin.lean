@@ -103,7 +103,7 @@ theorem kept_join_tail_keep
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
-    {sack_len : U8} {ce : Bool} {ack : U64}
+    {sack_len : U8} {ce : Bool}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ c)
     (_hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -226,7 +226,7 @@ theorem kept_join_step
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
-    {sack_len : U8} {ce : Bool} {ack : U64}
+    {sack_len : U8} {ce : Bool}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
