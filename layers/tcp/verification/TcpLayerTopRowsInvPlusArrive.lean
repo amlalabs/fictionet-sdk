@@ -4048,7 +4048,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by
       change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion))
     (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
-      change row.state ≠ .FinWait1; rw [hss]; exact conn.State.noConfusion))
+      change row.state ≠ .FinWait1; rw [hss]; exact conn.State.noConfusion) (by change row.state ≠ .Closing; rw [hss]; exact conn.State.noConfusion))
     rfl
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
