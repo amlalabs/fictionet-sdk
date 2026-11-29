@@ -1173,6 +1173,81 @@ def quietReaction (c c' : conn.Conn B E) (t : Nat) (reduced : Bool) : List (Entr
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ::
     TcpLayerTopDataProcBurst.optCwnd reduced t
 
+/-- A same or older ACK whose native step leaves the epoch active keeps the
+bounds across the receive and its quiet congestion reaction. -/
+theorem rowCubicSync_quiet_ack
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {t : Nat} {reduced : Bool}
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (four : HasFourTuple c.state) (notTimeWait : c.state ≠ .TimeWait)
+    (noAdvance : acksNew inc.agreed inc.proto x = false)
+    (establishedAfter :
+      established (procInc inc (.received x m :: quietReaction c c' t reduced)).agreed
+        (procInc inc (.received x m :: quietReaction c c' t reduced)).proto = true)
+    (algorithm : c'.settings.algorithm = c.settings.algorithm)
+    (iss : c'.send.iss = c.send.iss) (una : c'.send.una = c.send.una)
+    (kept : c'.cc.cubic.epoch_active = true →
+      c'.cc.cubic = c.cc.cubic ∧ c'.congestion.cwnd = c.congestion.cwnd ∧
+      c'.congestion.recovery = c.congestion.recovery) :
+    rowCubicSync c' (procInc inc (.received x m :: quietReaction c c' t reduced)) := by
+  intro _ _ active
+  obtain ⟨epoch, cwnd, recovery⟩ := kept active
+  have activeBefore : c.cc.cubic.epoch_active = true := epoch ▸ active
+  obtain ⟨establishedBefore, cubic, notFast, pastSyn, west, estRem, count⟩ :=
+    matched.cubic_sync four notTimeWait activeBefore
+  obtain ⟨current, currentRead, currentWindow, _, _⟩ :=
+    (matched.cong_sync four establishedBefore).1
+  let tr := entries inc.log
+  let received : List (Entry Msg) := tr ++ [Entry.received x m]
+  let cv : CongestionVars :=
+    ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
+  have afterRead : congestionNow received = some current := by
+    change congestionNow (entries inc.log ++ [.received x m]) = some current
+    simpa [congestionNow] using currentRead
+  have unchanged : cubicCaBounds inc.agreed received = cubicCaBounds inc.agreed tr :=
+    cubicCaBounds_snoc_no_new_ack _ _ _ _ noAdvance
+  have record : cubicCaBounds inc.agreed (received ++ [.congestion t cv]) =
+      cubicCaBounds inc.agreed received := by
+    unfold cubicCaBounds
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, afterRead]
+    have sameWindow : cv.cwnd = current.cwnd := by
+      change c'.congestion.cwnd.val = current.cwnd
+      rw [cwnd, currentWindow]
+    simp [sameWindow]
+  have reaction : cubicCaBounds inc.agreed
+      (received ++ quietReaction c c' t reduced) = cubicCaBounds inc.agreed received := by
+    unfold quietReaction
+    split
+    · rw [List.append_nil]
+    · change cubicCaBounds inc.agreed
+        (received ++ ([.congestion t cv] ++ TcpLayerTopDataProcBurst.optCwnd reduced t)) = _
+      rw [← List.append_assoc]
+      cases reduced
+      · simpa [TcpLayerTopDataProcBurst.optCwnd] using record
+      · rw [TcpLayerTopDataProcBurst.optCwnd_true]
+        rw [cubicCaBounds_snoc_quiet _ _ _
+          (fun _ _ impossible => by cases impossible)
+          (fun _ _ impossible => by cases impossible)
+          (fun _ impossible => by cases impossible), record]
+  have bounds : cubicCaBounds inc.agreed
+      (entries (procInc inc (.received x m :: quietReaction c c' t reduced)).log) =
+        cubicCaBounds inc.agreed (entries inc.log) := by
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    change cubicCaBounds inc.agreed
+      (tr ++ ([.received x m] ++ quietReaction c c' t reduced)) = _
+    rw [← List.append_assoc]
+    exact reaction.trans unchanged
+  refine ⟨establishedAfter, algorithm.trans cubic, ?_, ?_, ?_, ?_, ?_⟩
+  · rwa [recovery]
+  · rwa [iss, una]
+  · change c'.cc.cubic.w_est.val ≤ max
+      (cubicCaBounds inc.agreed (entries (procInc inc (.received x m :: quietReaction c c' t reduced)).log)).2
+      c'.congestion.cwnd.val
+    rwa [epoch, cwnd, bounds]
+  · rwa [epoch, cwnd]
+  · rwa [epoch, cwnd]
+
 /-- `RowMatchesInc.cong_sync` of the processed row on the same-ACK slice when
 the arrival starts no fast retransmit (`hquiet`), for the record's new log with
 `quietReaction` after the receive. The row facts come from the translated ACK

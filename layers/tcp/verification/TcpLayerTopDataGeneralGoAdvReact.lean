@@ -1763,6 +1763,7 @@ structure PendingFinObservers {B E : Type}
   ecn : Fld.ecn_sync.holds lwB lwE l nm row inc
   owed : Fld.owed_sync.holds lwB lwE l nm row inc
   alive : Fld.alive_sync.holds lwB lwE l nm row inc
+  cubic : Fld.cubic_sync.holds lwB lwE l nm row inc
 
 private theorem karn_cleared_by_loss_reaction {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -2867,6 +2868,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     | ts_sync => exact other.timestamps
     | settings_sync => exact settingsSync
     | cong_sync => exact other.congestion
+    | cubic_sync => exact other.cubic
     | ecn_sync => exact other.ecn
     | owed_sync => exact other.owed
     | receive_mss_ok => exact receiveMss
