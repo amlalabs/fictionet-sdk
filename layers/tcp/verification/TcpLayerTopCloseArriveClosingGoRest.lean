@@ -1083,6 +1083,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     hseg hrst hsyn hack hverd hact hgo hrun hes
   have co := close_go_crossing_offers (l' := l ++ r) (nm' := nm) (m := m) lwB lwE k hm hst
     hno_syn hes
+  have sr := close_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) lwB lwE k hm hes
   have sb := close_go_sent_before lwB lwE htr env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
     hes hiss_max hsmb hfinpos hsnd
   have hb : HasFourTuple c.state → TcpLayerTopFrame.RowBounds c :=

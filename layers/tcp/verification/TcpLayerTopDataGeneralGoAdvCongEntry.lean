@@ -225,6 +225,40 @@ theorem entry_core {c x d c2 : conn.Conn B E} {ece : Bool} {ack : U64}
 
 #print axioms entry_core
 
+/-- The SACK entry check on a same ACK (`same_ack_congestion`'s entry disjunct),
+from the row `r3` the duplicate stage left (`PreEntry` against the row `c` the
+ACK check started from) to the final row `c2`, whose congestion and cold send
+state are those `enter_sack_recovery` left: the duplicate count and
+`round_end` of the duplicate stage's values `c3`, the loss flight SND.MAX -
+SND.UNA of `c`, no segment of the new round sent, and the previous loss window
+of `c` kept. -/
+theorem same_ack_entry_facts {c r3 d c2 : conn.Conn B E} {c3 : congestion.Congestion} {ece : Bool}
+    (hmss : r3.congestion.mss.val ≤ 65535)
+    (pre : TcpLayerTopDataGeneralGoReactCong.PreEntry c r3 c3 c2.sacked)
+    (sec : TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+      r3 c2.sacked c2.congestion)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece = ok d)
+    (hcong : c2.congestion = d.congestion) (hcold : c2.send_cold = d.send_cold) :
+    c2.congestion.duplicate_acks = c3.duplicate_acks ∧
+      c2.congestion.round_end = c3.round_end ∧
+      c2.send_cold.loss_flight.val = c.send.max.val - c.send.una.val ∧
+      c2.send_cold.ep_seg_sent.val = 0 ∧
+      c2.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
+      c2.send_cold.prev_loss_end = c.send_cold.prev_loss_end := by
+  obtain ⟨pu, pm, -, pcong, ppls, pple, -⟩ := pre
+  have hne : d ≠ r3 := by
+    intro same
+    have h0 := sec.1
+    have h1 := sec.2.2.2.2.1
+    rw [hcong, same, h0] at h1
+    cases h1
+  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := enter_sack_recovery_entered hmss run hne
+  refine ⟨by rw [hcong, k1, pcong], by rw [hcong, k2, pcong], ?_, by rw [hcold]; exact k4,
+    by rw [hcold, k5, ppls], by rw [hcold, k6, pple]⟩
+  rw [hcold, k3, pu, pm]
+
+#print axioms same_ack_entry_facts
+
 /-- Whether the advancing ACK to `ack` takes the SACK entry: the final row
 `c2` of the ACK check is in fast recovery and the row `c` was not in fast
 recovery on a partial ACK (which keeps fast recovery, RFC 6582 section 3.2
