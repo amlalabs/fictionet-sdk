@@ -34,6 +34,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.conn_COLD_RX
+public import FictionetLayerTcp.Groups.conn_Sending_data_end
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.congestion_timeout
 public import FictionetLayerTcp.Groups.congestion_cubic_timeout
@@ -615,16 +616,17 @@ def output.Conn.tick
               self1.incarnation.ecn.timer_hold
             then
               do
+              let i1 ← conn.Sending.data_end self1.incarnation.send
               let (fh, b3) ←
                 match self1.incarnation.retrans.first_handoff with
                 | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
                 | conn.FirstHandoff.Deferred =>
                   ok (conn.FirstHandoff.Deferred, true)
-              let i1 ←
+              let i2 ←
                 if b3
                 then
                   do
-                  let i2 ←
+                  let i3 ←
                     conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst
                       coreconvertAsRefESliceRunInst
@@ -646,12 +648,12 @@ def output.Conn.tick
                                   {
                                     self1.incarnation.ecn
                                       with
-                                      timer_hold := false
+                                      reduced_until := i1, timer_hold := false
                                   }
                             }
                       }
                   ok (core.num.U64.saturating_add
-                    self1.incarnation.retrans.una_since i2)
+                    self1.incarnation.retrans.una_since i3)
                 else ok seq.FAR
               let self3 ←
                 conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -665,7 +667,7 @@ def output.Conn.tick
                           self1.incarnation
                             with
                             timers :=
-                              { self1.incarnation.timers with retransmit := i1
+                              { self1.incarnation.timers with retransmit := i2
                               },
                             retrans :=
                               {
@@ -674,7 +676,10 @@ def output.Conn.tick
                                   first_handoff := fh
                               },
                             ecn :=
-                              { self1.incarnation.ecn with timer_hold := false
+                              {
+                                self1.incarnation.ecn
+                                  with
+                                  reduced_until := i1, timer_hold := false
                               }
                         }
                   }
@@ -780,17 +785,18 @@ def output.Conn.tick
                 self1.incarnation.ecn.timer_hold
               then
                 do
+                let i1 ← conn.Sending.data_end self1.incarnation.send
                 let (fh, b3) ←
                   match self1.incarnation.retrans.first_handoff with
                   | conn.FirstHandoff.None =>
                     ok (conn.FirstHandoff.None, false)
                   | conn.FirstHandoff.Deferred =>
                     ok (conn.FirstHandoff.Deferred, true)
-                let i1 ←
+                let i2 ←
                   if b3
                   then
                     do
-                    let i2 ←
+                    let i3 ←
                       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
                         coreconvertAsMutBSliceU8Inst
                         coreconvertAsRefESliceRunInst
@@ -812,12 +818,13 @@ def output.Conn.tick
                                     {
                                       self1.incarnation.ecn
                                         with
+                                        reduced_until := i1,
                                         timer_hold := false
                                     }
                               }
                         }
                     ok (core.num.U64.saturating_add
-                      self1.incarnation.retrans.una_since i2)
+                      self1.incarnation.retrans.una_since i3)
                   else ok seq.FAR
                 let self3 ←
                   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -834,7 +841,7 @@ def output.Conn.tick
                                 {
                                   self1.incarnation.timers
                                     with
-                                    retransmit := i1
+                                    retransmit := i2
                                 },
                               retrans :=
                                 {
@@ -846,7 +853,7 @@ def output.Conn.tick
                                 {
                                   self1.incarnation.ecn
                                     with
-                                    timer_hold := false
+                                    reduced_until := i1, timer_hold := false
                                 }
                           }
                     }
