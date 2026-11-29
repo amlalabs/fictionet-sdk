@@ -203,41 +203,26 @@ impl Rig {
     }
 }
 
-/// Case A. The retransmission timer ran out with the window closed: the
-/// octet at SND.UNA went again as a zero-window probe, and the persist timer
-/// was set one RTO after it. An ACK that moves SND.UNA up but leaves the
-/// window at zero rearms the retransmission timer at its arrival, one RTO
-/// out. The persist timer then runs out first and sends the octet at
-/// SND.UNA again while that deadline is still armed, with the deadline less
-/// than a full RTO from the probe.
-///
-/// Linux never sends a probe under a retransmission deadline: one
-/// `icsk_retransmit_timer` serves both, and `tcp_ack_probe` arms
-/// `ICSK_TIME_PROBE0` only with the head segment past the window and
-/// nothing in flight, while `tcp_probe_timer` does nothing when
-/// `packets_out` is not 0. What it sends from SND.UNA with a deadline armed
-/// is a retransmission (`tcp_retransmit_timer`, `tcp_xmit_retransmit_queue`),
-/// and each rearms `ICSK_TIME_RETRANS` at `icsk_rto` from the send.
+/// A zero-window retransmission is paced by the retransmit timer while
+/// data remains outstanding. A delayed send rearms from the wire send time.
 #[test]
-fn a_zero_window_probe_of_snd_una_keeps_the_retransmission_deadline_a_full_rto_out() {
+fn a_zero_window_retransmission_uses_the_retransmit_timer_with_data_in_flight() {
     let mut r = Rig::new(false, 8 * 536);
     r.a.rows[0].send(&vec![7u8; 4 * 536]).unwrap();
     r.drain(3);
     let una = r.una();
     assert!(r.max() - una >= 3 * MSS, "a flight of segments");
-    // Partial ACK that closes the window.
     r.ack(una + MSS, 0, 0, 4);
     r.drain(4);
     assert_eq!(r.row().incarnation.send.window, 0);
-    // The retransmission timer runs out with the window closed.
+
     let due = r.deadline();
     r.drain(due);
     let probe = r.last();
-    assert_eq!(probe.len, 1, "the timeout resends one octet as a probe");
+    assert_eq!(probe.at, due);
+    assert_eq!(probe.len, 1, "the timeout resends one octet");
     assert!(probe.holds(), "RTO probe: {probe:?}");
-    // An ACK that advances SND.UNA past the probe, window still zero: the
-    // persist timer starts one RTO from now. A second one, later, moves the
-    // retransmission deadline past it.
+
     let una = r.una();
     r.ack(una + MSS, 0, 0, due + 1);
     r.drain(due + 1);
@@ -245,23 +230,23 @@ fn a_zero_window_probe_of_snd_una_keeps_the_retransmission_deadline_a_full_rto_o
     r.ack(una + MSS, 0, 0, due + 200);
     r.drain(due + 200);
     assert_eq!(r.row().incarnation.send.window, 0);
-    // The persist timer sends the octet at SND.UNA while the deadline,
-    // set at the ACK, is armed.
-    let persist = r.row().incarnation.timers.persist;
-    assert!(persist < u64::MAX, "the persist timer runs");
-    assert!(r.deadline() < u64::MAX, "the retransmission timer is armed");
+    assert_eq!(r.row().incarnation.timers.persist, u64::MAX);
     assert!(r.una() < r.max());
-    r.drain(persist);
-    let probe = r.last();
-    assert_eq!(probe.at, persist);
-    assert_eq!(probe.len, 1, "a window probe");
+
+    let due = r.deadline();
+    assert!(due < u64::MAX, "the retransmission timer is armed");
     assert!(
-        probe.holds(),
-        "zero-window probe of SND.UNA at {} with the retransmission deadline at {} (RTO {})",
-        probe.at,
-        probe.deadline,
-        probe.rto
+        r.drain(due - 1).is_empty(),
+        "no probe before retransmit is due"
     );
+    r.a.rows[0].tick(due);
+    assert_eq!(r.row().incarnation.timers.persist, u64::MAX);
+    r.drain(due + 10);
+    let probe = r.last();
+    assert_eq!(probe.at, due + 10);
+    assert_eq!(probe.len, 1, "a zero-window retransmission");
+    assert!(probe.holds(), "delayed RTO probe: {probe:?}");
+    assert_eq!(r.row().incarnation.timers.persist, u64::MAX);
 }
 
 /// Case B. ECN timer hold (RFC 3168 section 6.1.2): an ECN-Echo arrives

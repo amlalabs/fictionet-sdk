@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Resend
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
@@ -9,6 +10,9 @@ public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.arrive_PSH
+public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.assemble_lost_edge_loop
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
 public import FictionetLayerTcp.Groups.conn_COLD_TX
@@ -108,46 +112,110 @@ def output.Conn.plan_first
   assemble.Run)) (self : conn.Conn B E) :
   Result (Option output.Plan)
   := do
-  let i ← seq.min64 self.incarnation.send_cold.rxt self.incarnation.send.max
-  let «from» ← seq.max64 self.incarnation.send.una i
-  let (h_start, h_end) ←
-    assemble.Runs.first_hole coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.sacked «from»
-      self.incarnation.send.max
-  let (start, avail) ←
-    if (self.sacked.len > 0#usize) && (h_start < h_end)
-    then
-      do
-      let i1 ← lift (UScalar.cast .U64 self.send_buffer.len)
-      let i2 ← seq.sub0 h_start self.incarnation.send.una
-      let held ← seq.sub0 i1 i2
-      let i3 ← h_end - h_start
-      let i4 ← seq.min64 i3 held
-      ok (h_start, i4)
-    else
-      do
-      let i1 ← seq.sub0 self.incarnation.send.max self.incarnation.send.una
-      let i2 ← lift (UScalar.cast .U64 self.send_buffer.len)
-      let i3 ← seq.min64 i1 i2
-      ok (self.incarnation.send.una, i3)
+  let (r, b) ←
+    match self.incarnation.congestion.recovery with
+    | congestion.Recovery.None => ok (congestion.Recovery.None, true)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+  let i ←
+    conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                congestion :=
+                  { self.incarnation.congestion with recovery := r }
+            }
+      }
   let i1 ←
-    lift (core.num.U64.saturating_add self.incarnation.send.una
-      self.incarnation.send.window)
-  let room ← seq.sub0 i1 start
-  let i2 ←
     output.Conn.data_mss coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  let i3 ← seq.min64 avail i2
-  let i4 ← seq.min64 i3 room
-  let p ←
-    output.Conn.plan_again coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self start i4
-  let i5 ← lift (p.flags &&& arrive.FIN)
-  if (p.text = 0#u64) && (i5 = 0#u8)
-  then ok none
-  else ok (some p)
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                congestion :=
+                  { self.incarnation.congestion with recovery := r }
+            }
+      }
+  if (((((self.incarnation.send.window = 0#u64) && (self.incarnation.send.next
+    = self.incarnation.send.una)) && (self.incarnation.send.una <
+    self.incarnation.send.max)) && b) && (i > 0#u64)) && (i1 > 0#u64)
+  then
+    let i2 ← lift (arrive.ACK ||| arrive.PSH)
+    ok (some { seq := self.incarnation.send.una, text := 1#u64, flags := i2 })
+  else
+    let i2 ←
+      seq.min64 self.incarnation.send_cold.rxt self.incarnation.send.max
+    let «from» ← seq.max64 self.incarnation.send.una i2
+    let (h_start, h_end) ←
+      assemble.Runs.first_hole coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self.sacked «from»
+        self.incarnation.send.max
+    let (start, avail) ←
+      if (self.sacked.len > 0#usize) && (h_start < h_end)
+      then
+        do
+        let i3 ← lift (UScalar.cast .U64 self.send_buffer.len)
+        let i4 ← seq.sub0 h_start self.incarnation.send.una
+        let held ← seq.sub0 i3 i4
+        let i5 ← h_end - h_start
+        let i6 ← seq.min64 i5 held
+        ok (h_start, i6)
+      else
+        do
+        let i3 ← seq.sub0 self.incarnation.send.max self.incarnation.send.una
+        let i4 ← lift (UScalar.cast .U64 self.send_buffer.len)
+        let i5 ← seq.min64 i3 i4
+        ok (self.incarnation.send.una, i5)
+    let i3 ←
+      lift (core.num.U64.saturating_add self.incarnation.send.una
+        self.incarnation.send.window)
+    let room ← seq.sub0 i3 start
+    let i4 ←
+      output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  congestion :=
+                    { self.incarnation.congestion with recovery := r }
+              }
+        }
+    let i5 ← seq.min64 avail i4
+    let i6 ← seq.min64 i5 room
+    let p ←
+      output.Conn.plan_again coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  congestion :=
+                    { self.incarnation.congestion with recovery := r }
+              }
+        } start i6
+    let i7 ← lift (p.flags &&& arrive.FIN)
+    if (p.text = 0#u64) && (i7 = 0#u8)
+    then ok none
+    else ok (some p)
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_resend]:
     Source: 'layers/tcp/src/output.rs' -/

@@ -432,6 +432,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             });
         }
         if reached(self.incarnation.timers.persist, self.now)
+            & (self.incarnation.send.max == self.incarnation.send.una)
             & (unsent > 0)
             & (self.incarnation.agreed.send_mss > 0)
         {
@@ -650,6 +651,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if !ep_capped
             & reached(self.incarnation.timers.persist, self.now)
+            & (self.incarnation.send.max == self.incarnation.send.una)
             & (unsent > 0)
             & (mss > 0)
             & (ts_room > 0)
@@ -720,6 +722,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             });
         }
         if reached(self.incarnation.timers.persist, self.now)
+            & (self.incarnation.send.max == self.incarnation.send.una)
             & (unsent > 0)
             & (mss > 0)
             & (ts_room > 0)
@@ -775,6 +778,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// what [`plan_new`](Self::plan_new) plans.
     fn plan_first(&self) -> Option<Plan> {
         let s = &self.incarnation.send;
+        if (s.window == 0)
+            & (s.next == s.una)
+            & (s.una < s.max)
+            & matches!(
+                self.incarnation.congestion.recovery,
+                congestion::Recovery::None
+            )
+            & (self.unsent() > 0)
+            & (self.data_mss() > 0)
+        {
+            return Some(Plan {
+                flags: ACK | PSH,
+                seq: s.una,
+                text: 1,
+            });
+        }
         let from = max64(s.una, min64(self.incarnation.send_cold.rxt, s.max));
         let (h_start, h_end) = self.sacked.first_hole(from, s.max);
         let (start, avail) = if (self.sacked.len > 0) & (h_start < h_end) {
@@ -1399,16 +1418,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let rearm = occupies
             & ((self.incarnation.timers.retransmit == FAR)
                 | (prev_max == self.incarnation.send.una));
-        let fast_retransmit = occupies
-            & (plan.seq == self.incarnation.send.una)
-            & (plan.seq < prev_max)
-            & (self.incarnation.send.window > 0)
-            & !self.incarnation.ecn.timer_hold
-            & matches!(
-                self.incarnation.congestion.recovery,
-                congestion::Recovery::Fast
-            );
-        if (plan.text > 0) | rearm | fast_retransmit {
+        let head_retransmit =
+            occupies & (plan.seq == self.incarnation.send.una) & (plan.seq < prev_max);
+        if (plan.text > 0) | rearm | head_retransmit {
             let rto = self.rto_ms();
             if plan.text > 0 {
                 self.incarnation.send_cold.largest_flight_segment =
@@ -1451,8 +1463,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.incarnation.timers.retransmit = at;
                     timer_changed = true;
                 }
-            } else if fast_retransmit {
-                // A fast retransmission of the oldest octet starts a new RTO interval.
+            } else if head_retransmit {
+                // A retransmission of the oldest octet starts a new RTO interval.
                 let at = now.saturating_add(rto);
                 if at > self.incarnation.timers.retransmit {
                     self.incarnation.timers.retransmit = at;
@@ -1464,7 +1476,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.sent_cold(plan, prev_max, end, now);
         }
         let unsent = self.unsent();
-        if (unsent == 0) | (self.incarnation.send.next != self.incarnation.send.una) {
+        if (unsent == 0) | (self.incarnation.send.max != self.incarnation.send.una) {
             if self.incarnation.timers.persist != FAR {
                 self.incarnation.timers.persist = FAR;
                 timer_changed = true;
@@ -1521,12 +1533,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The persist timer runs while text waits with nothing unacknowledged
-    /// (SND.NXT = SND.UNA): on a zero window (section 3.8.6.1), or held
+    /// (SND.MAX = SND.UNA): on a zero window (section 3.8.6.1), or held
     /// back by the sender's SWS avoidance (section 3.8.6.2.1, the override
     /// timeout).
     #[inline]
     const fn arm_persist(&mut self, now: u64) {
-        if self.incarnation.send.next != self.incarnation.send.una {
+        if self.incarnation.send.max != self.incarnation.send.una {
             self.incarnation.timers.persist = FAR;
             return;
         }
@@ -1556,8 +1568,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// A pull found text held at `now` and nothing to send: the persist
-    /// timer starts. If held by the RFC 7323 §5.4 per-millisecond timestamp
-    /// byte cap, wakes at `now + 1` so sending resumes on the next ms.
+    /// timer starts. The per-millisecond timestamp byte cap can schedule a
+    /// retry at `now + 1` in the same deadline slot. While data is outstanding
+    /// that retry cannot send a persist probe.
     pub const fn hold(&mut self, now: u64) {
         self.arm_persist(now);
         if matches!(self.incarnation.agreed.stamps, Stamps::On)
@@ -1654,7 +1667,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if reached(self.incarnation.timers.persist, now)
             & ((self.unsent() == 0)
-                | (self.incarnation.send.next != self.incarnation.send.una)
+                | (self.incarnation.send.max != self.incarnation.send.una)
                 | matches!(self.incarnation.state, State::SynSent | State::SynReceived))
         {
             self.incarnation.timers.persist = FAR;
@@ -1808,12 +1821,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.incarnation.send.una
         };
-        self.incarnation.resend = Resend::No;
-        if (self.incarnation.send.window == 0) & (self.unsent() > 0) & !syn {
-            // Nothing fits a zero window: the octet at SND.UNA goes again as
-            // a zero-window probe (section 3.8.6.1), at the backed-off RTO.
-            self.incarnation.timers.persist = now;
-        }
+        self.incarnation.resend = if zwp & (self.unsent() > 0) {
+            // The oldest octet goes again from the retransmission timer.
+            Resend::First
+        } else {
+            Resend::No
+        };
+        self.incarnation.timers.persist = FAR;
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
     }
     /// Backs off the RTO for a first segment still waiting for the link.
