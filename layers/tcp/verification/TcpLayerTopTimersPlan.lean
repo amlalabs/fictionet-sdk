@@ -538,56 +538,36 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
   rw [hmss, bind_ok, htsr, bind_ok, hrr, bind_ok]
   have htail : ∃ p, (do
       let b ← output.Conn.fin_goes iR iM eR eM row 0#u64 unsent
-      if b then
+      if finSent row && b then
         let i ← lift (arrive.ACK ||| arrive.FIN)
         ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
       else
-        let b1 ← seq.reached row.incarnation.timers.persist row.now
-        if (((((row.incarnation.send.window = 0#u64) && b1) && (row.incarnation.send.max = row.incarnation.send.una)) && (unsent > 0#u64)) &&
-            (mss > 0#u64)) && (tsr > 0#u64) then
-          let i ← output.Conn.fits iR iM eR eM row unsent mss
-          let fits ← seq.min64 i tsr
-          let i1 ← lift (arrive.ACK ||| arrive.PSH)
-          if fits > 0#u64 then
-            ok (output.Planned.Segment { seq := row.incarnation.send.next, text := fits, flags := i1 })
-          else
-            ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 1#u64, flags := i1 })
+        let b2 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+        if (b2 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
+          let i ← row.incarnation.send.next - 1#u64
+          ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
         else
-          let b2 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-          if (b2 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
-            let i ← row.incarnation.send.next - 1#u64
-            ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-          else
-            let o ← output.Conn.plan_ack iR iM eR eM row
-            match o with
-            | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-            | some p => ok (output.Planned.Segment p)) = ok p := by
+          let o ← output.Conn.plan_ack iR iM eR eM row
+          match o with
+          | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+          | some p => ok (output.Planned.Segment p)) = ok p := by
     obtain ⟨bf, hbf⟩ := fin_goes_total iR iM eR eM row 0#u64 unsent
     rw [hbf, bind_ok]
-    cases bf with
-    | true => simp only [↓reduceIte, lift, bind_ok]; exact ⟨_, rfl⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨b1, hb1, _⟩ := reached_exists row.incarnation.timers.persist row.now
-      rw [hb1, bind_ok]
-      split
-      · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM row unsent mss hwin
-        obtain ⟨mft, hmft, _⟩ := min64_exists ft tsr
-        rw [hft, bind_ok, hmft, bind_ok]; simp only [lift, bind_ok]
-        split <;> exact ⟨_, rfl⟩
-      · cases row.incarnation.keep_alive_owed <;> (
-          simp only [bind_ok]
-          split
-          · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.incarnation.send.next) (y := 1#u64) (by scalar_tac))
-            exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
-          · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
-            rw [ho, bind_ok]
-            cases o with
-            | some p => exact ⟨output.Planned.Segment p, rfl⟩
-            | none =>
-              by_cases hu : unsent > 0#u64
-              · exact ⟨output.Planned.Held, by simp [hu]⟩
-              · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
+    split
+    · simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+    · cases row.incarnation.keep_alive_owed <;> (
+        simp only [bind_ok]
+        split
+        · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.incarnation.send.next) (y := 1#u64) (by scalar_tac))
+          exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
+        · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
+          rw [ho, bind_ok]
+          cases o with
+          | some p => exact ⟨output.Planned.Segment p, rfl⟩
+          | none =>
+            by_cases hu : unsent > 0#u64
+            · exact ⟨output.Planned.Held, by simp [hu]⟩
+            · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
   split
   · obtain ⟨su, hsu⟩ := sendable_unsent_total iR iM eR eM row unsent mss hwin hu2
     obtain ⟨m1, hm1, _⟩ := min64_exists su rr
@@ -596,7 +576,7 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
     split
     · obtain ⟨bf, hbf⟩ := fin_goes_total iR iM eR eM row txt unsent
       rw [hbf, bind_ok]; simp only [lift, bind_ok]
-      cases bf <;> exact ⟨_, rfl⟩
+      split <;> exact ⟨_, rfl⟩
     · exact htail
   · exact htail
 
@@ -1365,14 +1345,10 @@ private theorem plan_ecn_hold_zero_not_held (row : conn.Conn B E)
   simp only [falseZero, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true,
     ↓reduceIte] at run
   obtain ⟨fin, _, run⟩ := bind_ok_inv run
-  cases fin with
-  | true =>
-    simp only [↓reduceIte, lift, bind_ok] at run
+  split at run
+  · simp only [lift, bind_ok] at run
     cases ok_inj run
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨reached, _, run⟩ := bind_ok_inv run
-    exact zero_output_tail_not_held iR iM eR eM row run
+  · exact zero_output_tail_not_held iR iM eR eM row run
 
 private theorem plan_new_tx_zero_not_held (row : conn.Conn B E) (counted : Bool)
     (run : output.Conn.plan_new_tx iR iM eR eM row 0#u64 counted = ok output.Planned.Held) : False := by
@@ -1712,30 +1688,19 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
   obtain ⟨rr, _, h⟩ := bind_ok_inv h
   have htail : (do
       let b ← output.Conn.fin_goes iR iM eR eM row 0#u64 u
-      if b then
+      if finSent row && b then
         let i ← lift (arrive.ACK ||| arrive.FIN)
         ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
       else
-        let b1 ← seq.reached row.incarnation.timers.persist row.now
-        if (((((row.incarnation.send.window = 0#u64) && b1) && (row.incarnation.send.max = row.incarnation.send.una)) && (u > 0#u64)) &&
-            (mss > 0#u64)) && (tsr > 0#u64) then
-          let i ← output.Conn.fits iR iM eR eM row u mss
-          let fits ← seq.min64 i tsr
-          let i1 ← lift (arrive.ACK ||| arrive.PSH)
-          if fits > 0#u64 then
-            ok (output.Planned.Segment { seq := row.incarnation.send.next, text := fits, flags := i1 })
-          else
-            ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 1#u64, flags := i1 })
+        let b2 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+        if (b2 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
+          let i ← row.incarnation.send.next - 1#u64
+          ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
         else
-          let b2 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-          if (b2 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
-            let i ← row.incarnation.send.next - 1#u64
-            ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-          else
-            let o ← output.Conn.plan_ack iR iM eR eM row
-            match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-            | some p => ok (output.Planned.Segment p)) = ok p →
+          let o ← output.Conn.plan_ack iR iM eR eM row
+          match o with
+          | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+          | some p => ok (output.Planned.Segment p)) = ok p →
       ∃ pl, p = output.Planned.Segment pl := by
     intro ht
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
@@ -1744,19 +1709,13 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
       split at ht
       · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        simp only [lift, bind_ok] at ht
-        split at ht <;> (obtain rfl := ok_inj ht; exact ⟨_, rfl⟩)
-      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        split at ht
-        · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
-        · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
-          obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
-          rw [ho] at ho'; obtain rfl := ok_inj ho'
-          obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
-          rw [hp'] at ht
-          obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
+        obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
+      · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
+        obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
+        rw [ho] at ho'; obtain rfl := ok_inj ho'
+        obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
+        rw [hp'] at ht
+        obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -2313,25 +2272,17 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
             · simp only [lift, bind_ok] at h; cases ok_inj h
             · obtain ⟨_, _, h⟩ := bind_ok_inv h
               split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-                simp only [lift, bind_ok] at h; split at h <;> cases ok_inj h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h
-                split at h
-                · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-                · obtain ⟨o, _, h⟩ := bind_ok_inv h
-                  cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
+              · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
+              · obtain ⟨o, _, h⟩ := bind_ok_inv h
+                cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
           · simp only [lift, bind_ok] at h; cases ok_inj h
           · obtain ⟨_, _, h⟩ := bind_ok_inv h
             split at h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-              simp only [lift, bind_ok] at h; split at h <;> cases ok_inj h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h
-              split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-              · obtain ⟨o, _, h⟩ := bind_ok_inv h
-                cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
+            · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
+            · obtain ⟨o, _, h⟩ := bind_ok_inv h
+              cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
       · obtain ⟨m, _, h⟩ := bind_ok_inv h
         obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
         obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h

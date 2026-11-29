@@ -443,70 +443,6 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
         rw [← ok_inj h] at hpl
         cases hpl
         exact (zero_text_absurd rfl hpos).elim
-      · obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-        split at h
-        · rename_i hc
-          have hbt : b1 = true := by
-            simp only [Bool.and_eq_true] at hc
-            exact hc.1.1.1.1.2
-          obtain ⟨i, hi, h⟩ := bind_ok_inv h
-          have f0 := fits_zero hi hw hun
-          obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
-          have e3 := min64_val hfits
-          have hf0 : fits.val = 0 := by omega
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          split at h
-          · rename_i hgt
-            exact (zero_val_absurd hf0 hgt).elim
-          · rw [← ok_inj h] at hpl
-            cases hpl
-            exact ⟨rfl, rfl, Or.inl (by rw [hb1, hbt])⟩
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, -, h⟩ := bind_ok_inv h
-            rw [← ok_inj h] at hpl
-            cases hpl
-            exact (zero_text_absurd rfl hpos).elim
-          · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-            have hack := plan_ack_text ho
-            cases o with
-            | none =>
-              have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-                  ok p := h
-              split at h'
-              · rw [← ok_inj h'] at hpl
-                cases hpl
-              · rw [← ok_inj h'] at hpl
-                cases hpl
-            | some q =>
-              have h' : ok (output.Planned.Segment q) = ok p := h
-              rw [← ok_inj h'] at hpl
-              cases hpl
-              exact (zero_text_absurd (hack _ rfl) hpos).elim
-  · obtain ⟨b, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      rw [← ok_inj h] at hpl
-      cases hpl
-      exact (zero_text_absurd rfl hpos).elim
-    · obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      split at h
-      · rename_i hc
-        have hbt : b1 = true := by
-          simp only [Bool.and_eq_true] at hc
-          exact hc.1.1.1.1.2
-        obtain ⟨i, hi, h⟩ := bind_ok_inv h
-        have f0 := fits_zero hi hw hun
-        obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
-        have e3 := min64_val hfits
-        have hf0 : fits.val = 0 := by omega
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h
-        · rename_i hgt
-          exact (zero_val_absurd hf0 hgt).elim
-        · rw [← ok_inj h] at hpl
-          cases hpl
-          exact ⟨rfl, rfl, Or.inl (by rw [hb1, hbt])⟩
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         split at h
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -529,6 +465,34 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
             rw [← ok_inj h'] at hpl
             cases hpl
             exact (zero_text_absurd (hack _ rfl) hpos).elim
+  · obtain ⟨b, -, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      rw [← ok_inj h] at hpl
+      cases hpl
+      exact (zero_text_absurd rfl hpos).elim
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨_, -, h⟩ := bind_ok_inv h
+        rw [← ok_inj h] at hpl
+        cases hpl
+        exact (zero_text_absurd rfl hpos).elim
+      · obtain ⟨o, ho, h⟩ := bind_ok_inv h
+        have hack := plan_ack_text ho
+        cases o with
+        | none =>
+          have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
+              ok p := h
+          split at h'
+          · rw [← ok_inj h'] at hpl
+            cases hpl
+          · rw [← ok_inj h'] at hpl
+            cases hpl
+        | some q =>
+          have h' : ok (output.Planned.Segment q) = ok p := h
+          rw [← ok_inj h'] at hpl
+          cases hpl
+          exact (zero_text_absurd (hack _ rfl) hpos).elim
 
 theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : output.Planned}
     (h : output.Conn.plan_new_tx iR iM eR eM row u counted = ok p)

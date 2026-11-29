@@ -880,13 +880,13 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
         · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room _ plan hle hocc h
+        · exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room false plan hle hocc
+            (by rw [if_neg Bool.false_ne_true]; exact h)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room _ plan hle hocc h
+      · exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room false plan hle hocc
+          (by rw [if_neg Bool.false_ne_true]; exact h)
   · obtain ⟨m, _, h⟩ := bind_ok_inv h
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨rec_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
