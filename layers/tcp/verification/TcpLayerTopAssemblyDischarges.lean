@@ -28,6 +28,7 @@ import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
 import TcpLayerTopTimersRowEmitResidual
 import TcpLayerTopTimersRowUnsentCond
+import TcpLayerTopRowsInvPlusArriveClosing
 
 /-! # Canonical `TcpTopInvPlus` Assembly & Discharged Top Theorem (`TcpLayerTopAssemblyDischarges`)
 
@@ -108,8 +109,8 @@ open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopHandshakeArriveListenSyn (ListenSynMssUsable)
 open TcpLayerTopAssembly
 open TcpLayerTopPhases
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt closing_due_arrive_plus
-  lastAck_due_arrive_plus peerFin_arrival_plus_of_residuals)
+open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_arrival_plus_of_residuals)
+open TcpLayerTopRowsInvPlusArriveClosing (closing_due_arrive_plus lastAck_due_arrive_plus)
 open TcpLayerTopCloseArrivePeerFinResidual (PeerFinGoLeafResidual peerFinGoInputsResidual_of_leaf)
 open TcpLayerTopDataArriveQuietResidual
   (DataQuietGoLeafResidual dataArrive_plus_of_due_and_leaf dataQuietGoPlusStep_of_leaf)
