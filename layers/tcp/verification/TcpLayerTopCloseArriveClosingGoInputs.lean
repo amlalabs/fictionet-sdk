@@ -292,7 +292,7 @@ theorem close_go_third_fast (H : CTX) (hiu : c.send.iss.val < c.send.una.val) {a
   obtain ⟨before, bu, bm, bi, -, hg, hout, hc2⟩ := hdup (by rw [atUna]; exact Nat.lt_irrefl _)
   rw [hc2]
   refine (hout.2.2.2.1 ?_ (hg.mpr guard)).2.2.2.2.1
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  simp only [TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq]
   refine ⟨⟨⟨⟨by rw [bu]; exact atUna, empty⟩, by simp [noFin]⟩, ?_⟩, ?_⟩
   · rw [bm, bu]; exact flight
   · rw [bu, bi]; exact hiu
@@ -836,7 +836,7 @@ theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt62)
   rw [H.lift] at lifted'
   obtain rfl := TcpLayerArrive.ok_inj lifted'
-  have hb32 : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; scalar_tac
+  have hb32 : sg.ack.val < 4294967296 := sg.ack.hBounds
   have hwire : arv.segment.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una := by
     have wire : arv.segment.header.ack = UInt32.ofNat c.send.una.val ↔
         sg.ack.val = c.send.una.val % 4294967296 := by
