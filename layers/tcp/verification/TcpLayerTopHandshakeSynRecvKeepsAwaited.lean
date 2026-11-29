@@ -136,7 +136,7 @@ theorem recovery_acked_kc (x d : conn.Conn B E)
     cases hp : x.incarnation.congestion.repair with
     | Partial => rw [h2 hr hp]
     | Sack =>
-      obtain ⟨_, _, _, e⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d (h3 hr hp)
+      obtain ⟨_, _, _, e, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d (h3 hr hp)
       rw [e]
   | None | Timeout =>
     rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]
@@ -350,7 +350,7 @@ theorem duplicate_kc (x d : conn.Conn B E) (window : U16) (ece_block new_sack : 
   · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨_, _, _, hd⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
+    · obtain ⟨_, _, _, hd, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
       rw [hd]
       exact firstFrame
     · rw [← ok_inj h]
@@ -419,7 +419,7 @@ theorem duplicate_kc (x d : conn.Conn B E) (window : U16) (ece_block new_sack : 
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨_, _, _, hd⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
+    · obtain ⟨_, _, _, hd, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
       rw [hd]
       exact thirdFrame
     · rw [← ok_inj h]

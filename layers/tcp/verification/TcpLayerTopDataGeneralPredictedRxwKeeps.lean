@@ -107,7 +107,7 @@ theorem recovery_acked_keeps (x d : conn.Conn B E)
     cases hp : x.congestion.repair with
     | Partial => rw [h2 hr hp]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | Sack =>
-      obtain ⟨_, _, _, e⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d (h3 hr hp)
+      obtain ⟨_, _, _, e, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d (h3 hr hp)
       rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | None | Timeout =>
     rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
