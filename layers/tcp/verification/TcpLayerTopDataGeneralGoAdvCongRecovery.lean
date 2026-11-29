@@ -245,7 +245,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
     {stamps : Option (U32 × U32)} {ece : Bool}
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps ece = ok d)
     (hf : x.congestion.recovery = .Fast)
-    (hsum : ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
+    (hsum : x.congestion.recover.val < ack.val → ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
     (ack.val ≤ x.congestion.recover.val → PartialAck x d) ∧
       (x.congestion.recover.val < ack.val → FullAck x d ack) ∧
       (ack.val ≤ x.congestion.recover.val → RoundKeep x d) := by
@@ -398,7 +398,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
       rw [hrec2]; exact hgt
     simp only [hgt', decide_eq_true_eq, Bool.and_self, Bool.true_and, true_and, ↓reduceIte] at hx6
     obtain ⟨f1, f2, f3, -, -, f6, f7, -⟩ := finish_fast_recovery_window hx6
-      (by rw [hlf4]; exact hsum)
+      (by rw [hlf4]; exact hsum hgt)
     obtain ⟨a1, a2, a3, a4, a6, a7⟩ := stepFull hgt
     refine FullAck.cc_right ?_ hd
     unfold FullAck
@@ -413,13 +413,14 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
 /-- `advance_una_inner` in fast recovery, ECN-Echo taken or not, for either
 controller: with a sound `COLD_RX` bit fast recovery takes the cold path,
 whose `advance_una_cold_fast` it reads; the timer steps after it keep the
-congestion and cold send state. -/
+congestion and cold send state. `hsum` (the loss window past `ack` fits) is
+needed only on a full ACK. -/
 theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)} {ece : Bool}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d)
     (hf : x.congestion.recovery = .Fast)
     (hrx : ece = true ∨ (coldRx x = true → (x.cold_mask.val &&& conn.COLD_RX.val) ≠ 0))
-    (hsum : ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
+    (hsum : x.congestion.recover.val < ack.val → ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
     (ack.val ≤ x.congestion.recover.val → PartialAck x d) ∧
       (x.congestion.recover.val < ack.val → FullAck x d ack) ∧
       (ack.val ≤ x.congestion.recover.val → RoundKeep x d) := by
@@ -445,8 +446,11 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
       (ack.val ≤ x.congestion.recover.val → RoundKeep x x1) := by
     split at hx1
     · have hfy : y.congestion.recovery = .Fast := by rw [hy1.1.1]; exact hf
-      have hsy : ack.val + max y.send_cold.loss_flight.val 1 < 2 ^ 64 := by
-        rw [hy1.1.2.1]; exact hsum
+      have hsy : y.congestion.recover.val < ack.val →
+          ack.val + max y.send_cold.loss_flight.val 1 < 2 ^ 64 := by
+        intro hg
+        rw [hy1.1.2.1]
+        exact hsum (by rw [hy1.1.1] at hg; exact hg)
       obtain ⟨hp, hq, hr⟩ := advance_una_cold_fast hx1 hfy hsy
       have hry : y.congestion.recover = x.congestion.recover := by rw [hy1.1.1]
       refine ⟨fun hle => PartialAck.cc_left hy1.1 hy1.2.2.1 (hp (by rw [hry]; exact hle)),
@@ -652,7 +656,7 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
   have k2 : ColdKeep c self2 := ColdKeep.trans s1Cold (ColdKeep.of_eq p2cold)
   have hmax2 : self2.send.max = c.send.max := (congrArg conn.Sending.max p2send).trans s1Max
   obtain ⟨hp3, hq3, hr3⟩ := advance_una_inner_fast (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
-    p2rec p2rx (by rw [k2.1]; exact hsum)
+    p2rec p2rx (fun _ => by rw [k2.1]; exact hsum)
   have round3 : ack.val ≤ c.congestion.recover.val → RoundKeep c self3 := fun hle' =>
     RoundKeep.trans (RoundKeep.trans s1Round (RoundKeep.of_eq (congrArg (·.ep_seg_sent) p2cold)))
       (hr3 (by rw [p2recover]; exact hle'))
