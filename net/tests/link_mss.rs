@@ -185,3 +185,66 @@ fn tcp_segments_fit_a_link_below_1500() {
     }
     assert_eq!(got, data);
 }
+
+/// The MSS option of the client's SYN on a bare IP link of MTU `mtu`.
+fn syn_mss(mtu: usize) -> Option<u16> {
+    let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let mut da = Pipe {
+        rx: x,
+        tx: y.clone(),
+        medium: Medium::Ip,
+        mtu,
+        sent: Rc::new(RefCell::new(0)),
+    };
+    let mut a = iface(&mut da, 1);
+    let mut sa = SocketSet::new(vec![]);
+    let mut c = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 65535]),
+        tcp::SocketBuffer::new(vec![0; 65535]),
+    );
+    c.connect(a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+        .unwrap();
+    sa.add(c);
+    a.poll(Instant::from_millis(0), &mut da, &mut sa);
+    let syn = y.borrow_mut().pop_front().expect("a SYN left");
+    let ihl = usize::from(syn[0] & 0x0f) * 4;
+    let tcp = &syn[ihl..];
+    assert_eq!(tcp[13] & 0x12, 0x02, "the first packet is a SYN");
+    let options = &tcp[20..usize::from(tcp[12] >> 4) * 4];
+    let mut i = 0;
+    while i < options.len() {
+        match options[i] {
+            0 => break,
+            1 => i += 1,
+            2 => return Some(u16::from_be_bytes([options[i + 2], options[i + 3]])),
+            _ => i += usize::from(options[i + 1]).max(2),
+        }
+    }
+    None
+}
+
+/// DST round 7, from round 6 stress seed 6104473: on a 1280-octet device
+/// ours's IPv4 SYNs advertise MSS 1460 (the TCP layer's fixed `MSS_V4`),
+/// though the device takes no IPv4 packet over 1280 octets, so a peer on a
+/// wider link sends segments the host cannot receive. RFC 9293 section
+/// 3.7.1 derives the MSS option from the largest datagram the host can
+/// receive (MMS_R less twenty); Linux advertises the route's MTU less 40
+/// (`tcp_advertise_mss` -> `ipv4_default_advmss`: 960 on a 1000-octet
+/// link, 8960 on a 9000-octet one).
+#[test]
+fn the_syn_advertises_the_mss_of_a_link_below_1500() {
+    assert_eq!(syn_mss(1000), Some(960));
+}
+
+/// The same on a 9000-octet link: Linux advertises 8960, ours 1460.
+#[test]
+fn the_syn_advertises_the_mss_of_a_jumbo_link() {
+    assert_eq!(syn_mss(9000), Some(8960));
+}
+
+/// Control: on a 1500-octet link the SYN advertises 1460.
+#[test]
+fn the_syn_advertises_1460_on_a_1500_link() {
+    assert_eq!(syn_mss(1500), Some(1460));
+}
