@@ -182,6 +182,44 @@ theorem synRecv_selected_unheld {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     _, _, _, inc, last, _⟩ := bounds four
   exact (rowsP.reads selected last).syn_recv_unheld state
 
+/-- The wake of a selected SYN-RECEIVED row is its retransmission or user-timeout deadline:
+no delayed ACK, persist or 2 MSL timer runs (`RowReads.syn_timers_quiet`,
+`NotBeforeInv.time_wait_only`) and the keep-alive deadline is FAR outside ESTABLISHED,
+CLOSE-WAIT and FIN-WAIT-2 (`NotBeforeInv.idle_deadlines_exact`). Before the SYN,ACK goes
+(SND.MAX <= ISS) the user timeout is FAR too: nothing is outstanding and no probe is
+unanswered. -/
+theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key s l h) {slot : Usize}
+    {row : conn.Conn Bf Rn} (selected : SlotSome mem s slot row)
+    (state : row.state = .SynReceived) :
+    row.timers.wake.val = min row.timers.retransmit.val (min seq.FAR.val row.user_timeout_at.val) ∧
+      (row.send.max.val ≤ row.send.iss.val → row.user_timeout_at.val = seq.FAR.val) := by
+  obtain ⟨_, _, rowsP, hNB, _⟩ := H.witness
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf slot row selected
+  have hwf := bounds four
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, inc, last, _⟩ := hwf
+  obtain ⟨ack, per, prb⟩ := (rowsP.reads selected last).syn_timers_quiet (Or.inr state)
+  have tw := (hNB.time_wait_only slot row selected (by rw [state]; decide)).1
+  have wk := hNB.timers_wake_eq slot row selected
+  have d := hNB.idle_deadlines_exact slot row selected
+  have kaFar : row.keep_alive_at.val = seq.FAR.val := by
+    cases hI : row.idle
+    · rw [(d.2.2.1 hI).1]
+    · rw [(d.2.2.2 hI).1]; unfold keepAliveDeadline; simp [state]
+  rw [ack, per, tw, d.1, kaFar] at wk
+  refine ⟨by omega, fun unsent => ?_⟩
+  cases hI : row.idle
+  · rw [(d.2.2.1 hI).2.1]
+  · rw [(d.2.2.2 hI).2]
+    have h1 := hwf.2.1; have h2 := hwf.2.2.1; have h3 := hwf.2.2.2.1
+    have hu : ¬ row.send.una.val < row.send.max.val := by omega
+    have hp : ¬ (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val) := by
+      rw [prb]; simp
+    unfold userTimeoutDeadline
+    simp [state, hu, hp]
+
 /-- Route 2 (unsent, paced): never reached, a SYN-RECEIVED row holds no pacing timer. -/
 theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
@@ -264,7 +302,12 @@ theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         ¬ (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val)) := by
-  sorry
+  intro _ _ _ _ _ _ _ _ slot row _ _ _ _ _ _ _ _ selected state cond
+  obtain ⟨unsent, ⟨due, finite⟩, calm⟩ := cond
+  obtain ⟨wake, ut⟩ := synRecv_selected_wake H selected state
+  have ut' := ut unsent
+  have fin : row.timers.wake.val < seq.FAR.val := finite
+  exact absurd ⟨by omega, by omega⟩ calm
 
 /-- SORRY 7 (unsent, wake not due): no tick (`synRecv_unsent_quiet_route_plus`). -/
 theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -357,7 +400,18 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         ¬ RetransmitDue row (effNow s now)) := by
-  sorry
+  intro _ _ _ _ _ _ _ _ slot row _ _ _ _ _ _ _ _ selected state cond
+  obtain ⟨⟨_, due, finite⟩, idle, calm⟩ := cond
+  obtain ⟨wake, -⟩ := synRecv_selected_wake H selected state
+  have fin : row.timers.wake.val < seq.FAR.val := finite
+  have eff := TcpLayerTopTimersChosen.effNow_val s now
+  unfold IdleCloseDue at idle
+  unfold RetransmitDue at calm
+  rw [eff] at idle calm
+  by_cases hr : row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+      row.timers.retransmit.val < seq.FAR.val
+  · exact absurd hr calm
+  · exact absurd (Or.inl ⟨by omega, by omega⟩) idle
 
 /-! ## SYN,ACK sent, wake not due (`synRecv_dispatch_crossing`) -/
 

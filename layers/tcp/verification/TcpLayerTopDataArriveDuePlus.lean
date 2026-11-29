@@ -328,12 +328,14 @@ private theorem rowRecords_open_calm_tick
           .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent, .sendBuffer] ++
           TcpLayerTopRowReads.unreadParts)
         (by parts_by [stEq, kaEq, prEq, agEq, sendEq, hnow1, scEq, retEq, cgEq, paEq, rfinEq, rtEq, rttEq])
-        [.isn] (by xparts_by [retEq, chEq, scEq, ecnEq])
+        [.isn, .persist] (by xparts_by [retEq, chEq, scEq, ecnEq])
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
       case syn_sent =>
         exact fun h => absurd h hnotSs
+      case syn_timers_quiet =>
+        exact synTimersQuiet_of_state ⟨hnotSs, hnotSr⟩
       case unsent_wnd =>
         exact (unsent_of_not (Or.inl hnotSr)).1
       case awaited_syns =>
@@ -609,7 +611,7 @@ private theorem rowRecords_open_rto_backoff
         (hrecv_fin ▸ fin1) (hsame ▸ neFar1))
   have hReads1 : RowReads row1 afterInc := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 backoffChangedParts keptParts
-      [.isn, .activeTsOffer, .ecnHold, .reducedUntil]
+      [.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist]
       (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
@@ -641,6 +643,8 @@ private theorem rowRecords_open_rto_backoff
       exact isnDuePassive_of_state hnotSr1
     case syn_recv_unheld =>
       exact synRecvUnheld_of_state hnotSr1
+    case syn_timers_quiet =>
+      exact synTimersQuiet_of_state ⟨hnotSs1, hnotSr1⟩
     case syn_recv_fresh =>
       exact synRecvFresh_of_not_synRecv hnotSr1
     case rto_armed =>
@@ -826,7 +830,7 @@ private theorem rowRecords_open_ecn_release
           .recvColdUrgent, .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent,
           .sendBuffer] ++ TcpLayerTopRowReads.unreadParts)
         (by parts_by [hnow_le, hst1, hsend1, hcong1, hsc1, hret1, hrtt1, hag1, hka1, hpr1, hpa1, hrfin1])
-        [.isn, .ecnHold, .reducedUntil] (by xparts_by [hece1, hret1, hchal1, hsc1])
+        [.isn, .ecnHold, .reducedUntil, .persist] (by xparts_by [hece1, hret1, hchal1, hsc1])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
           rcases List.mem_cons.mp ho with rfl | ho
@@ -861,6 +865,8 @@ private theorem rowRecords_open_ecn_release
         exact isnDuePassive_of_state hnotSr1
       case syn_recv_unheld =>
         exact synRecvUnheld_of_state hnotSr1
+      case syn_timers_quiet =>
+        exact synTimersQuiet_of_state ⟨hnotSs1, hnotSr1⟩
       case syn_recv_fresh =>
         exact synRecvFresh_of_not_synRecv hnotSr1
       case rto_armed =>
@@ -1489,7 +1495,7 @@ private theorem rowRecords_open_deferred_backoff
           hwf.now, hle, hwf.congestion, hwf.agreed, hwf.send_cold, hwf.recv, hwf.recv_cold,
           hwf.send_buffer, hwf.probes_unanswered, hwf.last_ack_sent, hwf.settings,
           TcpLayerUser.connSynTimestampOffer])
-      [.ecnHold, .reducedUntil]
+      [.ecnHold, .reducedUntil, .persist]
       (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
@@ -1513,6 +1519,8 @@ private theorem rowRecords_open_deferred_backoff
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna)
     case syn_recv_unheld =>
       exact synRecvUnheld_of_state hnotSr1
+    case syn_timers_quiet =>
+      exact synTimersQuiet_of_state ⟨hnotSs1, hnotSr1⟩
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)
       (congrArg (·.network) hwf.ends)

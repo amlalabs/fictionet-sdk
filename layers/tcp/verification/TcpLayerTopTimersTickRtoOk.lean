@@ -2286,7 +2286,7 @@ theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Ms
   · rw [Nat.max_eq_right fields.rto_lower, deadline]
   · intro finite
     obtain ⟨due, beforeFar⟩ := branch.2.2.2.1
-    rcases fields.persist_eq with far | current | old
+    rcases fields.persist_eq with far | ⟨current, -⟩ | old
     · exact (finite far).elim
     · have oldFinite : r.timers.retransmit ≠ seq.FAR := by
         intro far

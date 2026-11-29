@@ -650,7 +650,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
-    hkarn_false, hdeadline, _, _, huna_since, _, _, _, hack_mono, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, _, _, hackOr, hack_mono, _, _, _,
     hecn, hcong, hlossWin, fields, _, hack_or_owed, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -846,6 +846,17 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)
     case syn_recv_unheld =>
       exact TcpLayerTopRowReads.synRecvUnheld_of_clear hecn.2.1
+    case syn_timers_quiet =>
+      -- the SYN,ACK expiry stops or keeps the delayed ACK, keeps the probes, and arms persist
+      -- only once the SYN is acknowledged
+      intro _
+      obtain ⟨ack0, per0, prb0⟩ := old.2.1.syn_timers_quiet (Or.inr hsr)
+      refine ⟨hackOr.elim id (fun e => e.trans ack0), ?_,
+        (keptParts .probesUnanswered (by decide)).trans prb0⟩
+      rcases fields.persist_eq with far | ⟨_, ne⟩ | same
+      · exact far
+      · exact absurd hunaEqIss ne
+      · exact same.trans per0
     case syn_recv_fresh =>
       exact fun _ => by
         have h0 := old.2.1.syn_recv_fresh hsr
@@ -1288,7 +1299,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
   have hReads1 : RowReads row1 inc' := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 ([.timersAck, .timersRetransmit, .ackOwed, .opened, .sendBuffer, .recvColdUrgent, .recvColdFin, .offerTs] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [hstate, hsend, hretrans, hcong, hrtt, hsendCold, hagRow, hka_ms, hprobes, hpans, hrecv, hreopen, hlas])
-      ([.isn, .ecnHold, .reducedUntil])
+      ([.isn, .ecnHold, .reducedUntil, .persist])
       (by xparts_by [hretrans, hchal, hsendCold, hece])
       ([.owed, .bytes, .syns, .ts, .ecnMark, .challenge, .probes, .ourSyn, .peerIrs, .crossingAck, .awaitedLog, .ect, .synHead, .lost])
       (fun o ho => by
@@ -1345,6 +1356,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (by rw [hsend]) (by rw [hsend]) hisn1 hop1 (by rw [hreopen])
     case syn_recv_unheld =>
       -- a SYN-RECEIVED row holds nothing: no release reaches it
+      have c := old.2.1.syn_recv_unheld hsr
+      rw [hbr.2.2.2.2.2] at c
+      cases c
+    case syn_timers_quiet =>
+      -- as above: no release reaches a SYN-RECEIVED row
       have c := old.2.1.syn_recv_unheld hsr
       rw [hbr.2.2.2.2.2] at c
       cases c

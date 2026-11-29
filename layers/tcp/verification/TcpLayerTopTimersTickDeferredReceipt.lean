@@ -4301,7 +4301,7 @@ private theorem deferred_backoff_rowRecords
   · -- `RowReads row1 inc'`: the receipt changes the timers, the RTT, what the row owes and the
     -- ECN hold and reduction, and appends timer entries.
     refine TcpLayerTopRowReads.RowReads.frame hrd0 waitingChangedParts (waiting_parts_same hwf hle)
-      [.ecnHold, .reducedUntil]
+      [.ecnHold, .reducedUntil, .persist]
       (by
         intro p hp
         cases p
@@ -4372,6 +4372,17 @@ private theorem deferred_backoff_rowRecords
       cases none
     case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna)
     case syn_recv_unheld => exact TcpLayerTopRowReads.synRecvUnheld_of_clear g_hold
+    case syn_timers_quiet =>
+      -- the receipt stops or keeps the delayed-ACK and persist deadlines and keeps the probes
+      intro st
+      obtain ⟨a0, p0, q0⟩ := hrd0.syn_timers_quiet (hwf.state ▸ st)
+      refine ⟨?_, ?_, (waiting_parts_same hwf hle .probesUnanswered (by decide)).trans q0⟩
+      · rcases hwf.timers_ack_cases with h | h
+        · exact h
+        · exact h.trans a0
+      · rcases hwf.timers_persist_cases with h | h
+        · exact h
+        · exact h.trans p0
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]
