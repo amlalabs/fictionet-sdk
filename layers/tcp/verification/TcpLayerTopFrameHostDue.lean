@@ -421,9 +421,13 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     · exact Or.inl (ready_mono how hrd)
     · exact Or.inr (Or.inl hrt)
     · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
-  unacked_retransmit_armed := fun hact hlt =>
-    (hDue.unacked_retransmit_armed at_ row inc (active_before H hact.2.1) hlt).imp_right
-      (fun h => h.imp_left (fun hsat => hsat.clock_mono H.clk_le))
+  unacked_retransmit_armed := fun hact hlt => by
+    rcases hDue.unacked_retransmit_armed at_ row inc (active_before H hact.2.1) hlt with
+      h1 | h2 | ⟨hf, hr⟩ | h4
+    · exact Or.inl h1
+    · exact Or.inr (Or.inl (h2.clock_mono H.clk_le))
+    · exact Or.inr (Or.inr (Or.inl ⟨hf, ready_mono how hr⟩))
+    · exact Or.inr (Or.inr (Or.inr h4))
   zwp_armed := fun b0 hact hpw hbuf => by
     rw [peerAckWindow_congr hsnd] at hpw
     obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 (active_before H hact.2.1) hpw hbuf

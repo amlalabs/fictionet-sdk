@@ -2367,7 +2367,7 @@ private theorem call_close_sync
             · exact Or.inr (Or.inr (h.clock_mono hle))
         unacked_retransmit_armed := fun j r' c hact hlt => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
-          · exact Or.inr (Or.inr (by rw [hr1_eq']))
+          · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr1_eq'], Or.inl (by rw [hr1_eq'])⟩))
           · rcases hdue.unacked_retransmit_armed j r' c ha0 hlt with h | h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl (h.clock_mono hle))
