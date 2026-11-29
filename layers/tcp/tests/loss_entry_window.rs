@@ -594,3 +594,131 @@ fn an_ack_of_a_rounds_first_segment_does_not_reopen_the_round() {
         round - 1 + more
     );
 }
+
+/// Fast recovery holds SND.UNA at or below `recover`.
+fn assert_fast_una_le_recover(l: &Link, what: &str) {
+    let row = &l.a.rows[0].incarnation;
+    if row.congestion.recovery == Recovery::Fast {
+        assert!(
+            row.send.una <= row.congestion.recover,
+            "{what}: SND.UNA {} above recover {} in fast recovery",
+            row.send.una,
+            row.congestion.recover
+        );
+    }
+}
+
+/// Witness for the `RowReads` clause `fast_una_le` (TcpLayerTopRowReads,
+/// ruling 2026-11-29 04:32): in fast recovery SND.UNA <= recover. Both
+/// entries (the SACK loss entry, RFC 6675 section 5, and the third
+/// duplicate ACK, RFC 5681 section 3.2 / RFC 6582 section 3.2) set
+/// `recover` = SND.MAX - 1 with SND.MAX > SND.UNA; a partial ACK (at most
+/// `recover`, including exactly `recover`) stays in fast recovery and a
+/// full ACK (`recover` + 1) leaves it (RFC 6582 section 3.2 steps 3 and 5).
+/// Also duplicate SACK ACKs inside the recovery, ECN-Echo on the partial
+/// ACKs, the retransmission timeout inside the recovery, Reno and CUBIC,
+/// ECN on and off.
+#[test]
+fn fast_recovery_keeps_snd_una_at_or_below_recover() {
+    let mut algorithms = vec![Algorithm::Reno];
+    #[cfg(feature = "cubic")]
+    algorithms.push(Algorithm::Cubic);
+    for &algorithm in &algorithms {
+        for ecn in [false, true] {
+            for sack_entry in [true, false] {
+                let what = format!("{algorithm:?} ecn {ecn} sack entry {sack_entry}");
+                let mut l = Link::open(algorithm, ecn);
+                let mss = l.mss();
+                l.write(64);
+                l.grow(10);
+                assert!(l.drain() >= 6, "{what}");
+                let una = l.una();
+                let max = l.a.rows[0].incarnation.send.max;
+                if sack_entry {
+                    l.ack(una, &[(una + mss, una + 5 * mss)], false);
+                } else {
+                    for _ in 0..3 {
+                        l.ack(una, &[], false);
+                        assert_fast_una_le_recover(&l, &what);
+                    }
+                }
+                let row = &l.a.rows[0].incarnation;
+                assert_eq!(row.congestion.recovery, Recovery::Fast, "{what}");
+                assert_eq!(row.congestion.recover, max - 1, "{what}");
+                assert!(row.send.una < max, "{what}");
+                assert_fast_una_le_recover(&l, &what);
+                // Duplicate SACK ACKs inside the recovery: the SACK entry
+                // refuses a second entry, `recover` stays.
+                l.drain();
+                l.ack(una, &[(una + mss, una + 6 * mss)], false);
+                assert_eq!(
+                    l.a.rows[0].incarnation.congestion.recover,
+                    max - 1,
+                    "{what}"
+                );
+                assert_fast_una_le_recover(&l, &what);
+                // Partial ACKs up to exactly `recover`, ECN-Echo on every
+                // other one.
+                let recover = max - 1;
+                let mut ack = una + mss;
+                let mut ece = false;
+                while ack < recover {
+                    l.drain();
+                    l.ack(ack, &[], ece);
+                    assert_eq!(
+                        l.a.rows[0].incarnation.congestion.recovery,
+                        Recovery::Fast,
+                        "{what} partial ack {ack}"
+                    );
+                    assert_fast_una_le_recover(&l, &what);
+                    ack += mss;
+                    ece = !ece && ecn;
+                }
+                l.drain();
+                l.ack(recover, &[], false);
+                let row = &l.a.rows[0].incarnation;
+                assert_eq!(
+                    row.congestion.recovery,
+                    Recovery::Fast,
+                    "{what} ack = recover"
+                );
+                assert_eq!(row.send.una, recover, "{what} ack = recover");
+                assert_fast_una_le_recover(&l, &what);
+                // The full ACK, `recover` + 1, leaves fast recovery.
+                l.drain();
+                l.ack(recover + 1, &[], false);
+                let row = &l.a.rows[0].incarnation;
+                assert_ne!(row.congestion.recovery, Recovery::Fast, "{what} full ack");
+                assert_fast_una_le_recover(&l, &what);
+            }
+            // The retransmission timeout inside a fast recovery.
+            let what = format!("{algorithm:?} ecn {ecn} timeout");
+            let mut l = Link::open(algorithm, ecn);
+            let mss = l.mss();
+            l.write(64);
+            l.grow(10);
+            assert!(l.drain() >= 6, "{what}");
+            let una = l.una();
+            l.ack(una, &[(una + mss, una + 5 * mss)], false);
+            assert_eq!(
+                l.a.rows[0].incarnation.congestion.recovery,
+                Recovery::Fast,
+                "{what}"
+            );
+            for _ in 0..4000 {
+                l.now += 1;
+                l.a.tick(l.now);
+                l.drain();
+                assert_fast_una_le_recover(&l, &what);
+                if l.a.rows[0].incarnation.congestion.recovery != Recovery::Fast {
+                    break;
+                }
+            }
+            assert_ne!(
+                l.a.rows[0].incarnation.congestion.recovery,
+                Recovery::Fast,
+                "{what}"
+            );
+        }
+    }
+}
