@@ -2869,7 +2869,8 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   refine ⟨by rw [e_buffer]; exact b_wf, ring,
     by rw [e_buffer, b_slen]; exact w_rb, capacity,
     by rw [e_early, b_elen]; exact w_er, r_sk, r_sb, by rw [e_recv, e_early, e_buffer]; exact b_runs, r_ad, r_ch,
-    (fun hh => by rw [finalState] at hh; cases hh), (fun hh => by rw [finalState] at hh; cases hh),
+    (fun hh => absurd (finalState.symm.trans hh) (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest)),
+    (fun hh => absurd (finalState.symm.trans hh) (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_listen hest)),
     fun _ => ?_⟩
   refine ⟨issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, r_wn, r_mw,
     by rw [e_agr]; exact w_ss, by rw [e_agr]; exact w_rs,
