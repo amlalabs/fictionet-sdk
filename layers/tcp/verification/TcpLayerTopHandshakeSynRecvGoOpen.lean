@@ -866,11 +866,11 @@ theorem synRecv_go_open_fields
       (optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++ [Entry.congestion x.t cv] ++ ws))
     state wf hm hui hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept
     hbytes hgo hrun hxseg hact (by rw [← hsplit]; exact hes)
-  obtain ⟨hrto, -⟩ := TcpLayerTopHandshakeSynRecvGoRtt.synRecv_go_rto_sync (l' := l') (nm' := nm')
+  obtain ⟨hrto, hrtoEst⟩ := TcpLayerTopHandshakeSynRecvGoRtt.synRecv_go_rto_sync (l' := l') (nm' := nm')
     (m := m) (t := x.t) (optRtt := optRtt) state wf env.fin hm hph hui hlo hwnd hruns hroom hnot hseg hrst
     hsyn hack hverd hrfin hnoKept hbytes hgo hrun hsynx hes2 hes2_rtt w_rtt_native rttConfig
     contained hsnd'
-  rw [← hsplit] at hrto
+  rw [← hsplit] at hrto hrtoEst
   -- `cong_sync`
   have nat := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native state wf hlo hwnd hruns
     hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun fresh.not_fast
@@ -933,7 +933,13 @@ theorem synRecv_go_open_fields
         hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hacc hnxt hes hkeep
       rto_sync := hrto
       cong_sync := hcong
-      ecn_sync := hecn }
+      cubic_sync := by
+        intro _ _ active
+        have opened := (hm.cubic_sync hft (by rw [hst]; exact nofun) (nat.epoch active)).1
+        rw [hnest] at opened
+        cases opened
+      ecn_sync := hecn
+      rto_est := fun _ => hrtoEst }
 
 #print axioms synRecv_go_open_fields
 

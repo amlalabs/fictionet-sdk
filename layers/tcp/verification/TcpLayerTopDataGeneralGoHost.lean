@@ -3099,7 +3099,7 @@ private theorem fld_exhaust (f : Fld)
     (h52 : f ≠ .our_syns_ws) (h53 : f ≠ .agreed_sync) (h54 : f ≠ .rto_sync)
     (h55 : f ≠ .settings_sync) (h56 : f ≠ .urgent_sync) (h57 : f ≠ .last_send_rto)
     (h58 : f ≠ .kept_fin_backed) (h59 : f ≠ .tw_retransmit_clear) (h60 : f ≠ .settings_reads)
-    (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) : False := by
+    (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) (hcubic : f ≠ .cubic_sync) : False := by
   cases f <;> contradiction
 
 open TcpLayerTopDataGeneralGo in
@@ -3114,7 +3114,8 @@ arrival appended: every field except `ts_sync`, `ack_timer_unacked` and
 `snd_sync` (the processed row's `ProcRowOk` proves them), `no_pending_obl`
 (the step's endpoint rules give it) and the eight proved field by field
 (`cong_sync`, `ecn_sync`, `owed_sync`, `alive_sync`, `ack_allowance_sync`,
-`retrans_sync`, `karn_sync`, `retrans_timer_ge_lastSend`). The premises are
+`retrans_sync`, `karn_sync`, `retrans_timer_ge_lastSend`) and `cubic_sync`, which
+reads the reaction log. The premises are
 the same-ACK take path's. -/
 theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -3167,7 +3168,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
-      f ≠ .retrans_timer_ge_lastSend →
+      f ≠ .retrans_timer_ge_lastSend → f ≠ .cubic_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
@@ -3315,7 +3316,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     t_iss t_una t_max t_send_buf t_fin_eq
   have hagreed_rto := same_ack_agreed_rto_fields (l' := l') (nm' := slotRecordId at_ c')
     (m := m) hmatch0 hft (by rw [hest]; intro h; cases h) hest_old hno_syn t_agr t_ends t_rtt
-  intro f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f hretrans_f hkarn_f hrtimer_f
+  intro f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f hretrans_f hkarn_f hrtimer_f hcubic
   by_cases hn : f = .in_names
   · subst f
     change slotRecordId at_ c' ∈ names (toHostLog l')
@@ -3662,7 +3663,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     hretrans_f hkarn_f hrtimer_f hn hp hr he hw ha hc ht hs hb hy hl hg hgs repairField hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hfin_closing hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic).elim
 
 #print axioms go_slice_match_fields
 
@@ -3778,7 +3779,7 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed };
       let r := tcpHostForm config.receive_bytes key;
       let t := r.clock l now;
-      ProcRowOk mem laws config key s' l' at_ c' inc' →
+      ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' at_ = ok (some c') ∧
       TcpTopRel mem laws config key s' l' (h ++ [.below b]) ∧
@@ -3820,8 +3821,8 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
   unfold tcpOcts at hx6
   rw [← hx6] at hout
   refine ⟨rows', c5, c6, h6, hk, hearly, ?_⟩
-  intro optUrg es rest inc' l' st r t hok
-  have actual := hout.2.2 hok
+  intro optUrg es rest inc' l' st r t hok est
+  have actual := hout.2.2 hok est
   have hadv : s'.advice_owed = s.advice_owed := by
     show (s.advice_owed || c.retrans.negative_advice_owed) = s.advice_owed
     cases hs : s.advice_owed

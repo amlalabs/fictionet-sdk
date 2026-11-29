@@ -1703,7 +1703,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old st hu => by
         -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
         -- window together (`icmp.rs` `path_mtu`)
-        have st0 : row.state = .FinWait1 := by rw [hshape] at st; exact st
+        have st0 : row.state = .FinWait1 ∨ row.state = .Closing := by rw [hshape] at st; exact st
         have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
         obtain ⟨h0, hl0⟩ := old st0 hu0
         have cap := hwin.synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
@@ -2572,6 +2572,12 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           fun p => lastCall_snoc_icmp (entries inc.log) t ie p
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
+      cubic_sync := fun four notTimeWait active => by
+        have prior := hrm.cubic_sync four notTimeWait active
+        have cwnd : row'.congestion.cwnd = row.congestion.cwnd := (hcm_est prior.1).2
+        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent, cwnd, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
+        exact prior
       cong_sync := fun hft0 hest => by
         rw [hinc'_proto] at hest
         obtain ⟨hcm_eq, hcwnd_eq⟩ := hcm_est hest

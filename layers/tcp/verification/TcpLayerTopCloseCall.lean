@@ -1541,6 +1541,16 @@ private theorem call_close_sync
           userTimeoutNow_snoc_close, keepAliveNow_snoc_close, reportsOn_snoc_close,
           diffservNow_snoc_close, ttlNow_snoc_close, openedPassively_snoc_close, hr1_eq']
         exact hm.settings_sync
+      cubic_sync := by
+        unfold rowCubicSync
+        intro _ _ active
+        rw [hr1_eq'] at active ⊢
+        rw [hinc1_proto, established_snoc_closeRequested, hinc1_ent,
+          cubicCaBounds_snoc_quiet _ _ (.user t .close)
+            (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)]
+        have notTimeWait : r.state ≠ .TimeWait := by
+          rcases hsync_st with state | state | state <;> simp [state]
+        exact hm.cubic_sync hft_r notTimeWait active
       cong_sync := fun _ hest => by
         rw [hinc1_proto, established_snoc_closeRequested] at hest
         have previous := hm.cong_sync hft_r hest
