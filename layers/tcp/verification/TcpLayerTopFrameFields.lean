@@ -64,6 +64,7 @@ inductive Fld where
   | ts_sync
   | settings_sync
   | cong_sync
+  | cubic_sync
   | ecn_sync
   | owed_sync
   | receive_mss_ok
@@ -341,6 +342,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
       row.last_rx_ack_window.val = r.seg.header.window.toNat) ∧
     rowCongestionHistory row inc
+  | .cubic_sync => rowCubicSync row inc
   | .ecn_sync => HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
@@ -558,7 +560,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.repair_sack_sync, h.live_sync,
       h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync,
       h.unsent_syn_no_syns, h.rcv_sync, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
-      h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.ecn_sync, h.owed_sync,
+      h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.cubic_sync, h.ecn_sync, h.owed_sync,
       h.receive_mss_ok, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
       h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync,
       h.ack_timer_unacked, h.syn_probe_unanswered, (fun stayed => ⟨h.tw_una_max stayed, h.tw_probe_clear stayed⟩),
@@ -578,7 +580,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.state_sync, h Fld.fin_called_iff, h Fld.fin_in_closing, h Fld.fin_sent_iff,
       h Fld.snd_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.rx_ack_window_sync,
       h Fld.rx_urgent_sync, h Fld.agreed_sync, h Fld.our_syns_ws, h Fld.ts_sync,
-      h Fld.settings_sync, h Fld.cong_sync, h Fld.ecn_sync, h Fld.owed_sync,
+      h Fld.settings_sync, h Fld.cong_sync, h Fld.cubic_sync, h Fld.ecn_sync, h Fld.owed_sync,
       h Fld.receive_mss_ok, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync,
       h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, (fun stayed => (h Fld.tw_una_max stayed).1), (fun stayed => (h Fld.tw_una_max stayed).2),

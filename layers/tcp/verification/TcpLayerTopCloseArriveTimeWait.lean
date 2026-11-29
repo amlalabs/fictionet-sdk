@@ -595,6 +595,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
           hstay.opened, hstay.settings]
         exact hrmi.settings_sync
       cong_sync := ?cong
+      cubic_sync := fun _ notTimeWait => (notTimeWait hstay.state).elim
       ecn_sync := ?ecn
       owed_sync := ?owed
       receive_mss_ok := fun _ => by rw [hstay.agreed]; exact hrmi.receive_mss_ok h4t

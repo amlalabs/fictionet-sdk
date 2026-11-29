@@ -665,6 +665,8 @@ theorem rowMatchesInc_noRoom
       intro _ _ _ _ _ _ _ y low high _
       rw [hunamax] at low
       exact (Nat.not_lt.mpr low high).elim
+  case cubic_sync =>
+    exact fun _ notTimeWait => (notTimeWait cst).elim
 
 /-- What an eligible TIME-WAIT row has (`timeWaitSynScope`): no ACK owed or
 timed, and all four buffers empty. -/
@@ -781,6 +783,7 @@ theorem restore_same {B E : Type}
   case tos => exact congrArg conn.Settings.tos eSettings
   case hopLimit => exact congrArg conn.Settings.hop_limit eSettings
   case congestion => exact pres.congestion
+  case cubic => exact congrArg conn.Cc.cubic pres.cc
   case repair => exact congrArg congestion.Congestion.repair pres.congestion
   case timersAck =>
     show conn.Timers.NONE.ack = row.timers.ack
@@ -1872,6 +1875,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
   -- The row stays in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
   refine RowReads.of_states [.TimeWait] (state_mem_single (hst_eq.trans htw)) ?_
   states_rest
+  case fast_una_le =>
+    exact fastUnaLe_of_same old.fast_una_le hst_eq R.congestion (by rw [R.send])
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>

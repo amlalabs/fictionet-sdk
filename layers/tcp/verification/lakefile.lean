@@ -1081,6 +1081,7 @@ package layerTcp where
 -- The frame of the TCP invariant across a host step that changes one row slot.
 @[default_target] lean_lib TcpLayerTopFrameHost
 @[default_target] lean_lib TcpLayerTopFrameHostDue
+@[default_target] lean_lib TcpLayerTopFrameHostDueClauses
 
 -- Phase 2 Data: Conn::arrive_open's header-predicted branches (in-order data at SND.UNA,
 -- and a pure ACK that advances SND.UNA) answer the reply and row of the general path.
@@ -1254,6 +1255,9 @@ lean_lib TcpLayerTopCloseArriveDuePlus
 
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuietResidual
+
+-- The SACK entry on a same ACK: `cong_sync` of the processed row.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckEntry
 
 
 

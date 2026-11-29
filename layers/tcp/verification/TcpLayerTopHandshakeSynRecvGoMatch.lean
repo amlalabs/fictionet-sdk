@@ -1895,12 +1895,19 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
       rcases h2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
     · rw [e]; intro h'; cases h'
     · rw [e]; intro h'; cases h'
+  have h6cl : c6.state ≠ .Closed := by
+    rcases hst6 with ⟨e, -⟩ | ⟨-, (⟨-, e⟩ | ⟨-, e⟩), -⟩
+    · rw [e, h5st]
+      rcases h2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    · rw [e]; intro h'; cases h'
+    · rw [e]; intro h'; cases h'
   have h6ts : c6.recv_cold.ts_recent_at = c5.recv_cold.ts_recent_at ∧
       c6.ts_recent = c5.ts_recent ∧ c6.last_ack_sent = c5.last_ack_sent := by
     rcases TcpLayerTopDataGeneralGo.arrive_text_ts_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with h | h
+        mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with (h | h) | h
     · exact absurd h h6st
+    · exact absurd h h6cl
     · exact h
   have h6at := h6ts.1
   -- The fields of `c'`, against `c`.
@@ -3816,7 +3823,10 @@ structure SynRecvGoOpenFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.
   owed_sync : Fld.owed_sync.holds lwB lwE l nm row inc
   rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
   cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
+  cubic_sync : Fld.cubic_sync.holds lwB lwE l nm row inc
   ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
+  /-- the RTO estimate of the processed row (`ProcOut.rto_est`) -/
+  rto_est : TcpLayerTopRowRecovery.RtoEst row inc
 
 end Named
 
@@ -3835,7 +3845,7 @@ def synRecvGoChanged : List Part :=
     .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs, .sendColdLoss,
     .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .nagle, .ccAlgorithm,
     .retransLimits, .retransState, .userTimeoutMs, .keepAliveMs, .reportsEnabled, .tos, .hopLimit,
-    .congestion, .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard,
+    .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard,
     .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .settingsRead,
     .crossing]
 
@@ -4019,6 +4029,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | ts_sync => exact hts
   | settings_sync => exact logf.settings_sync
   | cong_sync => exact named.cong_sync
+  | cubic_sync => exact named.cubic_sync
   | ecn_sync => exact named.ecn_sync
   | owed_sync => exact named.owed_sync
   | receive_mss_ok => exact logf.receive_mss_ok

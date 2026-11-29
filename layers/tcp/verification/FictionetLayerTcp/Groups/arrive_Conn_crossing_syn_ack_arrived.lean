@@ -175,10 +175,11 @@ def arrive.Conn.arrive_open_syn
     let b1 ← conn.ReopenState.has_saved self.reopen
     if self.reopen.from_tw && b1
     then
-      arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
+      arrive.Conn.restore_time_wait_at coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         { self with incarnation := { self.incarnation with state := s } }
+        self.now
     else
       let (o, b2) ←
         match self.incarnation.opened with

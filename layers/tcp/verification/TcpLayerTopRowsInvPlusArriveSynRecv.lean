@@ -716,6 +716,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       (fun h => fw1SynCong_of_kept h rfl rfl rfl rfl rfl rfl rfl hours2
         (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
       rfl
+      (fun h => fastUnaLe_of_same h rfl rfl rfl)
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
@@ -938,11 +939,13 @@ theorem nonProcExtra_of_sr_run {M : Type}
       cases hftw : c.reopen.from_tw with
       | true =>
         obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-        obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-        have htw_st : c'.state = .TimeWait := by
-          rw [ok_inj ((htw_c hftw (env.reopen_saved hftw)).symm.trans restore)]
-          rfl
-        rw [htw_st] at hst'; cases hst'
+        -- The restored row is TIME-WAIT, or closed when its saved deadline has passed.
+        have htw_st : c'.state = TcpLayerTier1.restoredTimeWaitState sv c.now :=
+          TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv
+            (htw_c hftw (env.reopen_saved hftw))
+        rw [htw_st] at hst'
+        unfold TcpLayerTier1.restoredTimeWaitState at hst'
+        split at hst' <;> cases hst'
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
         cases hop : c.opened with
@@ -1025,11 +1028,11 @@ theorem nonProcExtra_of_sr_run {M : Type}
               obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw (env.reopen_saved hftw)
               obtain rfl := ok_inj (hsy1.symm.trans hsy2)
               obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-              obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-              have htw_st : c'.state = .TimeWait := by
-                rw [ok_inj (hrtw.symm.trans restore)]
-                rfl
-              rw [htw_st] at hst'; cases hst'
+              have restored := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv hrtw
+              change c'.incarnation.state = .SynReceived at hst'
+              rw [restored] at hst'
+              unfold TcpLayerTier1.restoredTimeWaitState at hst'
+              split at hst' <;> cases hst'
             | false =>
               have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
               cases hop : c.opened with
@@ -1279,11 +1282,13 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       cases hftw : c.reopen.from_tw with
       | true =>
         obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-        obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-        have htw_st : c'.state = .TimeWait := by
-          rw [ok_inj ((htw_c hftw (env.reopen_saved hftw)).symm.trans restore)]
-          rfl
-        rw [htw_st] at hst'; cases hst'
+        -- The restored row is TIME-WAIT, or closed when its saved deadline has passed.
+        have htw_st : c'.state = TcpLayerTier1.restoredTimeWaitState sv c.now :=
+          TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv
+            (htw_c hftw (env.reopen_saved hftw))
+        rw [htw_st] at hst'
+        unfold TcpLayerTier1.restoredTimeWaitState at hst'
+        split at hst' <;> cases hst'
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
         cases hop : c.opened with
@@ -1352,11 +1357,11 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw (env.reopen_saved hftw)
       obtain rfl := ok_inj (hrow_run.symm.trans hsy2)
       obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-      obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-      have htw_st : c'.state = .TimeWait := by
-        rw [ok_inj (hrtw.symm.trans restore)]
-        rfl
-      rw [htw_st] at hst'; cases hst'
+      have restored := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv hrtw
+      change c'.incarnation.state = .SynReceived at hst'
+      rw [restored] at hst'
+      unfold TcpLayerTier1.restoredTimeWaitState at hst'
+      split at hst' <;> cases hst'
     | false =>
       have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
       cases hop : c.opened with
@@ -1926,7 +1931,7 @@ theorem synRecv_nonProcess_step_plus
       hfw0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl hle rfl rfl rfl hts_sync' hece_sync'
   have H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,

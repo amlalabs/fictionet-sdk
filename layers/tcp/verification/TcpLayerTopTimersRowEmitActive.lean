@@ -5203,16 +5203,17 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
     (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
     (hrecv_fin_state : TcpLayerTopRowReads.RecvFinState row')
+    (hfast_una_le : TcpLayerTopRowReads.FastUnaLe row')
     (hrst : tx.seg.header.flags.rst = false)
     (hseat : TcpLayerTopRowReads.SeatReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         row'.congestion.cwnd = row.congestion.cwnd)
-    -- a FIN-WAIT-1 row whose SYN is unacknowledged sends with its congestion state kept, a
+    -- a FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged sends with its congestion state kept, a
     -- SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by sending no SYN
-    (hfw1_keep : row'.state = .FinWait1 → row'.send.una = row'.send.iss →
-      row.state = .FinWait1 ∧ row.send.una = row.send.iss ∧
+    (hfw1_keep : (row'.state = .FinWait1 ∨ row'.state = .Closing) → row'.send.una = row'.send.iss →
+      (row.state = .FinWait1 ∨ row.state = .Closing) ∧ row.send.una = row.send.iss ∧
         row'.congestion = row.congestion ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         tx.seg.isInitialSyn = false ∧
@@ -5403,6 +5404,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       shift_off := hshift_off
       closing_no_text := hclosing_no_text
       recv_fin_state := hrecv_fin_state
+      fast_una_le := hfast_una_le
       synack_ack := fun st _ hm => by
         have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
         have ntw' : row'.state ≠ .TimeWait := by

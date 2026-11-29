@@ -131,7 +131,8 @@ private theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : outpu
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i })
         else
           let b1 ← seq.reached c.timers.persist c.now
-          if (((b1 && decide (u > 0#u64)) && decide (mss > 0#u64)) && decide (ts_room > 0#u64)) = true then
+          if ((((decide (c.incarnation.send.window = 0#u64) && b1) && decide (u > 0#u64)) &&
+              decide (mss > 0#u64)) && decide (ts_room > 0#u64)) = true then
             let i ← output.Conn.fits iR iM eR eM c u mss
             let fits ← seq.min64 i ts_room
             let i1 ← lift (arrive.ACK ||| arrive.PSH)

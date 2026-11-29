@@ -283,8 +283,7 @@ theorem restoredRow_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       (RowReadyOrDeferred R ∨ R.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ s'.clock.val + max 1000 R.rtt.rto.val)) ∧
     (R.send.fin = conn.Fin.Queued →
-      RowReadyOrDeferred R ∨ R.send.una.val < R.send.max.val ∨ R.timers.persist ≠ seq.FAR ∨
-      seq.FAR.val ≤ s'.clock.val + max 1000 R.rtt.rto.val) := by
+      RowReadyOrDeferred R ∨ R.send.una.val < R.send.max.val ∨ TcpLayerTopInv.QueuedOutputTimer R s'.clock) := by
   intro R d
   unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv
   dsimp only at hsv

@@ -1,3 +1,5 @@
+import TcpLayerTopDataGeneralGoAdvCongRecovery
+import TcpLayerTopCubicSync
 import TcpLayerTopCloseArriveClosingGoMatch
 import TcpLayerTopCloseArriveClosingGoTimers
 import TcpLayerTopCloseArriveClosingGoRow
@@ -33,8 +35,6 @@ for the processed row `c'` against the new last log
 * `close_go_crossing_offers`: `crossing_offers` of `c'`: a received segment
   without SYN keeps our and the peer's SYNs and the crossing, keeps the
   acknowledgment of our SYN, and only settles the crossing options.
-* `close_go_settings_reads`: `settings_reads` of `c'`: the settings are the
-  old row's, and neither the arrival nor its reaction is a SET call.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -45,7 +45,7 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoLog
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry cwndOnly_proj proto_procInc CwndOnly)
-open TcpLayerTopFrame (Fld)
+open TcpLayerTopFrame (Fld Part Obs RowBounds)
 open TcpLayerTopCloseArriveClosingGoMatch (CloseGoKeep AckArmed)
 
 set_option autoImplicit false
@@ -127,7 +127,7 @@ theorem close_go_ack_armed_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
 
 end Cover
 
-/-! ## `crossing_offers` and `settings_reads` -/
+/-! ## `crossing_offers` -/
 
 section Fields
 
@@ -205,22 +205,6 @@ theorem close_go_crossing_offers (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   exact hm.crossing_offers hft hest0 hcross0 hset0
 
 #print axioms close_go_crossing_offers
-
-/-- **`settings_reads` of the processed CLOSING or LAST-ACK row.** -/
-theorem close_go_settings_reads (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {sg : arrive.Seg}
-    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (k : CloseGoKeep c c' sg) (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  dsimp only [Fld.holds]
-  rw [procInc_entries]
-  refine settingsReads_of_append (fun e he => ?_) k.settings hm.settings_reads
-  rcases List.mem_cons.mp he with rfl | he
-  · rfl
-  · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-
-#print axioms close_go_settings_reads
 
 end Fields
 
@@ -565,7 +549,7 @@ theorem close_go_send_after (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           c.send_buffer.len.val -
             min (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c)
               c.send_buffer.len.val
-        else c.send_buffer.len.val) := by
+        else c.send_buffer.len.val) ∧ seq.lift_seq c.send.una sg.ack = ok ack := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
@@ -575,7 +559,7 @@ theorem close_go_send_after (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', -, hout, hin2, -, -, -, -, hwinp, -, -⟩ :=
+  obtain ⟨ack, step', c2', hstep', lifted, hout, hin2, -, -, -, -, hwinp, -, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
       c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -592,7 +576,7 @@ theorem close_go_send_after (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -⟩ := hin2 hrange
   obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
   refine ⟨ack, hrange.2, by rw [hsend]; exact h2iss, by rw [hsend]; exact h2max,
-    by rw [hsend, h2una]; split <;> rfl, ?_⟩
+    by rw [hsend, h2una]; split <;> rfl, ?_, lifted⟩
   rw [hbuf]
   by_cases hadv : c.send.una.val < ack.val
   · have h := (hadvbuf hadv).1
@@ -650,7 +634,7 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
     Fld.sent_before.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  obtain ⟨ack, hak, hiss', hmax', huna', hlen'⟩ := close_go_send_after lwB lwE env hst hrfin hseg
+  obtain ⟨ack, hak, hiss', hmax', huna', hlen', _⟩ := close_go_send_after lwB lwE env hst hrfin hseg
     hrst hsyn hack hverd hgo hrun
   have hmax_far : c.send.max.val < seq.FAR.val :=
     Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
@@ -719,6 +703,267 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 open TcpLayerTopCloseArriveClosingGoMatch in
+/-- A receive records at most one congestion state while it keeps a CUBIC
+epoch. A record of a nondecreasing window preserves the preceding bound. -/
+theorem cubic_bounds_close_reaction (a : Agreed) (base es : List (Entry Msg))
+    (old new : CongestionVars) (before : congestionNow base = some old)
+    (after : congestionNow (base ++ es) = some new) (window : old.cwnd ≤ new.cwnd)
+    (reactions : ∀ e ∈ es, ReactEntry e)
+    (single : (es.filter Entry.isCongestion).length ≤ 1) :
+    cubicCaBounds a (base ++ es) = cubicCaBounds a base := by
+  have noRestart {e : Entry Msg} (react : ReactEntry e) :
+      ∀ t c, e ≠ .idleRestart t c := by
+    rcases react with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+      exact fun _ _ => nofun
+  have quiet {e : Entry Msg} (react : ReactEntry e) :
+      (∀ x m, e ≠ .received x m) ∧ (∀ t, e ≠ .timerExpired t) := by
+    rcases react with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+      exact ⟨fun _ _ => nofun, fun _ => nofun⟩
+  have keepLog (prior tail : List (Entry Msg))
+      (kind : ∀ e ∈ tail, ReactEntry e) (absent : tail.filter Entry.isCongestion = []) :
+      congestionNow (prior ++ tail) = congestionNow prior ∧
+        cubicCaBounds a (prior ++ tail) = cubicCaBounds a prior := by
+    have noRecord (e : Entry Msg) (member : e ∈ tail) : ∀ t c, e ≠ .congestion t c := by
+      intro t c equal
+      subst e
+      have found : (Entry.congestion t c : Entry Msg) ∈ tail.filter Entry.isCongestion :=
+        List.mem_filter.mpr ⟨member, rfl⟩
+      rw [absent] at found
+      cases found
+    exact ⟨TcpLayerTopDataGeneralGoAdvCong.congestionNow_append_noCong prior tail noRecord
+      (fun e member => noRestart (kind e member)),
+      TcpLayerTopCubicSync.cubicCaBounds_append_quiet a prior tail (fun e member =>
+        ⟨(quiet (kind e member)).1, noRecord e member, (quiet (kind e member)).2⟩)⟩
+  induction es generalizing base with
+  | nil => rw [List.append_nil]
+  | cons e es ih =>
+    have tailKind : ∀ e ∈ es, ReactEntry e :=
+      fun entry member => reactions entry (List.mem_cons_of_mem _ member)
+    have kind := reactions e List.mem_cons_self
+    rw [show base ++ e :: es = (base ++ [e]) ++ es by simp] at after ⊢
+    by_cases record : e.isCongestion = true
+    · obtain ⟨t, cv, rfl⟩ : ∃ t cv, e = .congestion t cv := by
+        cases e <;> simp [Entry.isCongestion] at record
+        exact ⟨_, _, rfl⟩
+      have noFurther : es.filter Entry.isCongestion = [] := by
+        simp only [List.filter_cons, Entry.isCongestion, ↓reduceIte, List.length_cons] at single
+        exact List.length_eq_zero_iff.mp (by omega)
+      obtain ⟨congestionRead, bounds⟩ := keepLog (base ++ [.congestion t cv]) es tailKind noFurther
+      rw [congestionRead, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion] at after
+      obtain rfl := Option.some.inj after
+      rw [bounds]
+      exact TcpLayerTopCubicSync.cubicCaBounds_snoc_congestion_ge _ _ _ _ _ before window
+    · have noRecord : ∀ t c, e ≠ .congestion t c := fun t c eq => record (by rw [eq]; rfl)
+      have previous : congestionNow (base ++ [e]) = some old := by
+        rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ noRecord (noRestart kind)]
+        exact before
+      have limit : (es.filter Entry.isCongestion).length ≤ 1 := by
+        simpa only [List.filter_cons, record, Bool.false_eq_true, ↓reduceIte] using single
+      rw [ih (base ++ [e]) previous after tailKind limit]
+      exact TcpLayerTopInv.cubicCaBounds_snoc_quiet _ _ e (quiet kind).1 noRecord (quiet kind).2
+
+private theorem close_go_received_sender (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (state : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (fin : c.recv.fin = true) (issued : c.send.iss.val < c.send.una.val)
+    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (seg : SegRel sg arv.segment)
+    (rst : arv.segment.header.flags.rst = false) (syn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true)
+    (verdict : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
+    (arrival : x.arrival = arv) (process : x.d.action = .process)
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (reactions : ∀ e ∈ es, ReactEntry e)
+    (four' : HasFourTuple c'.state) (newIssMax : c'.send.iss.val < c'.send.max.val)
+    (keepIss : c'.send.iss = c.send.iss) (unaGe : c.send.una.val ≤ c'.send.una.val) :
+    (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat c'.send.una.val ∧
+    established inc.agreed (inc.proto ++ [.received x]) = true := by
+  have newIssued : c'.send.iss.val < c'.send.una.val := by
+    rw [keepIss]
+    exact issued.trans_le unaGe
+  have snd := TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync
+    (l' := l') (nm' := nm') (m := m) lwB lwE env matched state fin (Or.inl issued) shift
+      seg rst syn ackFlag verdict arrival process go run reactions four' newIssMax
+  have sameSnd := TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reactions
+  have unaRx : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat c'.send.una.val := by
+    have read := snd.2.1
+    rw [sameSnd, TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
+      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil] at read
+    exact read
+  have synAcked : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
+    have read := snd.2.2.2.1
+    rw [sameSnd, TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
+      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil, decide_eq_true newIssued] at read
+    exact read
+  have synRx : x.seg.header.flags.syn = false := by
+    change x.arrival.segment.header.flags.syn = false
+    rw [arrival]
+    exact syn
+  have establishedRx : established inc.agreed (inc.proto ++ [.received x]) = true := by
+    obtain ⟨peer, _⟩ := TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x synRx
+    unfold established
+    rw [peer, env.peer_syn, synAcked]
+    rfl
+  exact ⟨unaRx, establishedRx⟩
+
+/-- CUBIC synchronization after a close-side ACK that follows our SYN's
+acknowledgment. With an active epoch the ACK records at most one window. -/
+theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (state : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (fin : c.recv.fin = true) (issued : c.send.iss.val < c.send.una.val)
+    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (seg : SegRel sg arv.segment)
+    (rst : arv.segment.header.flags.rst = false) (syn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true)
+    (verdict : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
+    (arrival : x.arrival = arv) (process : x.d.action = .process)
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (reactions : ∀ e ∈ es, ReactEntry e)
+    (single : c'.cc.cubic.epoch_active = true → (es.filter Entry.isCongestion).length ≤ 1)
+    (saved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
+    (recorded : Fld.cong_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
+    Fld.cubic_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+  intro four' live' active
+  have four : HasFourTuple c.state := by rcases state with h | h | h <;> rw [h] <;> trivial
+  have live : c.state ≠ .TimeWait := by rcases state with h | h | h <;> rw [h] <;> exact nofun
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases state with h | h | h <;> rw [h] <;> exact nofun
+  have stateOpen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck :=
+    Or.inr (Or.inr (Or.inr state))
+  have oldIssMax := issued.trans_le env.una_le_max
+  have keep := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env state fin
+    (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match matched fin)
+    seg rst syn ackFlag verdict go run
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, shape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env state fin
+      seg rst syn ackFlag verdict go run
+  have cc : c'.cc = c2.cc := by rw [shape]
+  have congestionEq : c'.congestion = c2.congestion := by rw [shape]
+  have c2Active : c2.cc.cubic.epoch_active = true := by rwa [cc] at active
+  have algorithm := congrArg (·.algorithm) keep.settings
+  have oldEstablished : established inc.agreed inc.proto = true := by
+    unfold established
+    rw [env.peer_syn, (matched.snd_sync four oldIssMax).2.2.2.1, decide_eq_true issued]
+    rfl
+  have newIssMax : c'.send.iss.val < c'.send.max.val := by rw [keep.iss, keep.max]; exact oldIssMax
+  obtain ⟨unaRx, establishedRx⟩ := close_go_received_sender
+    (l' := l') (nm' := nm') (m := m) lwB lwE env matched state fin issued shift seg rst syn ackFlag verdict
+    arrival process go run reactions four' newIssMax keep.iss keep.una_ge
+  let inc' := procInc inc (Entry.received x m :: es)
+  have log : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
+    dsimp only [inc']
+    rw [procInc_entries]
+    simp
+  have established' : established inc'.agreed inc'.proto = true := by
+    change established inc.agreed (proj (entries inc'.log)) = true
+    rw [log]
+    apply TcpLayerTopDataGeneralGoAdvRtt.established_append_react _ _ _ reactions
+    rw [TcpProtoSpec.SendStream.proj_append]
+    exact establishedRx
+  obtain ⟨⟨prior, priorRecord, priorCwnd, priorThreshold, priorMss⟩, _, _, _, _, fastIff, _⟩ :=
+    matched.cong_sync four oldEstablished
+  obtain ⟨⟨final, finalRecord, finalCwnd, _, _⟩, _⟩ := recorded four' established'
+  have baseRecord : congestionNow (entries inc.log ++ [Entry.received x m]) = some prior := by
+    rw [TcpLayerTopDataProcSnd.congestionNow_snoc_rx]
+    exact priorRecord
+  have tail (cw : c.congestion.cwnd.val ≤ c'.congestion.cwnd.val) :
+      (cubicCaBounds inc.agreed (entries inc.log ++ [Entry.received x m])).2 ≤
+        (cubicCaBounds inc.agreed (entries inc'.log)).2 := by
+    have noDrop : prior.cwnd ≤ final.cwnd := by rwa [priorCwnd, finalCwnd]
+    rw [log] at finalRecord ⊢
+    rw [cubic_bounds_close_reaction _ _ _ _ _ baseRecord finalRecord noDrop reactions (single active)]
+  have old (epoch : c.cc.cubic.epoch_active = true) :
+      c.settings.algorithm = .Cubic ∧ c.congestion.recovery ≠ .Fast :=
+    ⟨(matched.cubic_sync four live epoch).2.1, (matched.cubic_sync four live epoch).2.2.1⟩
+  have keepEpoch (epoch : c2.cc.cubic = c.cc.cubic)
+      (window : c2.congestion.cwnd = c.congestion.cwnd) (notFast : c2.congestion.recovery ≠ .Fast) :
+      rowCubicSync c' inc' := by
+    have cc' := (congrArg (·.cubic) cc).trans epoch
+    have cw' := (congrArg (·.cwnd) congestionEq).trans window
+    apply TcpLayerTopCubicSync.rowCubicSync_keep matched.cubic_sync cc' (fun _ => four) (fun _ => live)
+    intro _ _
+    refine ⟨established', algorithm, by rwa [congestionEq], keep.iss, keep.una_ge,
+      by rw [cw'], ?_⟩
+    exact (TcpLayerTopCubicSync.cubicCaBounds_snoc_received_mono _ _ x m).trans (tail (by rw [cw']))
+  obtain ⟨ack, within, _, _, una, _, lifted⟩ := close_go_send_after lwB lwE env state fin
+    seg rst syn ackFlag verdict go run
+  by_cases advances : c.send.una.val < ack.val
+  · rw [ite_eq_left advances] at una
+    have sum (fast : c.congestion.recovery = .Fast) :
+        ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
+      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have maximum := env.max_lim
+      rw [limit] at maximum
+      have bounded := saved fast
+      omega
+    obtain ⟨nonFast, quiet, kept | ⟨count, cubic, bounded, ack', rtt, now, app, call⟩⟩ :=
+      TcpLayerTopDataGeneralGoAdvCongCc.adv_active_epoch lwE env.sacked
+        (env.una_le_max.trans_lt env.max_lim) env.cong notSynReceived live env.next_lim env.send_shift
+        issued go lifted advances within env.cold old sum c2Active
+    · exact keepEpoch kept.1 kept.2 quiet four' live' active
+    · have noLoss := fun h => nonFast (fastIff.mpr h)
+      have noRecovery : inRecovery inc.agreed (entries inc.log) = false := by
+        cases h : inRecovery inc.agreed (entries inc.log)
+        · rfl
+        · exact (noLoss (Or.inl h)).elim
+      have noEpisode : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+        cases h : (lossEpisode inc.agreed (entries inc.log)).1
+        · rfl
+        · exact (noLoss (Or.inr (by rw [h]; rfl))).elim
+      have enabled := matched.settings_sync.2.1
+      rw [cubic] at enabled
+      have acknowledged : ((sndState inc.agreed (inc.proto ++ [.received x])).una -
+          (sndState inc.agreed inc.proto).una).toNat = ack.val - c.send.una.val := by
+        rw [unaRx, env.snd_una, una]
+        exact TcpLayerTopDataProcPos.ofNat32_sub_toNat advances.le (by have := env.flight_le; omega)
+      have newAck : acksNew inc.agreed inc.proto x = true := by
+        unfold acksNew
+        rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+        simp only [TcpProtoSpec.Before.lt32, acknowledged, Bool.and_eq_true, decide_eq_true_eq]
+        have := env.flight_le
+        constructor <;> omega
+      have native : congestion.cubic_new_ack c.congestion c.cc.cubic count ack' rtt now app =
+          ok (c'.congestion, c'.cc.cubic) := by rw [congestionEq, cc]; exact call
+      have grows := TcpLayerCubic.cubic_new_ack_active_window_mono _ _ _ _ _ _ _ _ _
+        native nonFast active
+      have countLog : count.val ≤ ((sndState inc.agreed (inc.proto ++ [.received x])).una -
+          (sndState inc.agreed inc.proto).una).toNat := acknowledged.symm ▸ bounded
+      have afterIss : c.send.iss.val + 1 < c'.send.una.val := by rw [una]; omega
+      have sync := TcpLayerTopCubicSync.rowCubicSync_ca_ack (inc' := inc') (es := [])
+        (m := m) matched.cubic_sync four live nonFast priorRecord priorCwnd priorThreshold priorMss
+        enabled cubic newAck noRecovery noEpisode (by simp) native countLog rfl (tail grows)
+        established' algorithm keep.iss afterIss
+      exact sync four' live' active
+  · obtain ⟨epoch, window, recovery⟩ :=
+      TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched stateOpen issued
+        go lifted (Nat.le_of_not_gt advances) c2Active
+    rw [epoch] at c2Active
+    exact keepEpoch epoch window (by rw [recovery]; exact (old c2Active).2) four' live' active
+
 /-- The fields of `RowMatchesInc` of the processed CLOSING or LAST-ACK row that
 `close_go_rowMatchesInc` takes as named inputs, each named by its `Fld`. -/
 structure CloseGoOpenFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -740,11 +985,11 @@ structure CloseGoOpenFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
 /-- The row parts a CLOSING or LAST-ACK ACK arrival may change (`close_go_rowMatchesInc`):
 every part but those `CloseGoKeep` keeps. -/
 def closeGoChanged : List TcpLayerTopFrame.Part :=
-  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing]
+  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing]
 
 /-- The groups of log observers a CLOSING or LAST-ACK ACK arrival keeps: the record
 names and the bytes sent (an arrival and its reactions send nothing). -/
-def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
+def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .settingsRead]
 
 open TcpLayerTopCloseArriveClosingGoMatch in
 /-- **`RowMatchesInc` of the processed CLOSING or LAST-ACK row** against the
@@ -756,7 +1001,7 @@ a FIN. The fields come from
 `close_go_ack_allowance`, `snd_sync` by `close_go_snd_sync` when ISS <
 SND.UNA or SND.UNA = ISS stays (the log's send window is set,
 `wnd_isSome_of_peerFin`), and `close_go_snd_sync_syn` when the ACK of our SYN
-advances SND.UNA), this module (`crossing_offers`, `settings_reads`, and
+advances SND.UNA), this module (`crossing_offers` and
 `sent_before` by `close_go_sent_before` from the endpoint trace `htr`) and the
 named inputs: the Snd.Wind.Shift in force (`hshift`), the old row's facts
 `close_go_state_fields` and
@@ -800,7 +1045,8 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
     (hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
-    (named : CloseGoOpenFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es))) :
+    (named : CloseGoOpenFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
+    (cubic : Fld.cubic_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es))) :
     RowMatchesInc lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
@@ -839,7 +1085,6 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     hseg hrst hsyn hack hverd hact hgo hrun hes
   have co := close_go_crossing_offers (l' := l ++ r) (nm' := nm) (m := m) lwB lwE k hm hst
     hno_syn hes
-  have sr := close_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) lwB lwE k hm hes
   have sb := close_go_sent_before lwB lwE htr env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
     hes hiss_max hsmb hfinpos hsnd
   have hb : HasFourTuple c.state → TcpLayerTopFrame.RowBounds c :=
@@ -865,13 +1110,21 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
     simp only [closeGoKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-    rcases ho with rfl | rfl
+    rcases ho with rfl | rfl | rfl
     · intro n hn
       rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
       exact Or.inl hn
     · intro t
       change bytesSent (procInc inc (Entry.received x m :: es)).proto t = bytesSent inc.proto t
       rw [hproto]; exact o_bytes t
+    · dsimp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf]
+      rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
+      apply settingsReads_append_noSettings
+      intro e member
+      rcases List.mem_cons.mp member with rfl | reaction
+      · rfl
+      · rcases hes e reaction with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+          rfl
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
   frame_rest
   case not_ended => exact lf.not_ended
@@ -907,6 +1160,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case ts_sync => exact named.ts_sync
   case settings_sync => exact lf.settings_sync
   case cong_sync => exact named.cong_sync
+  case cubic_sync => exact cubic
   case ecn_sync => exact named.ecn_sync
   case owed_sync => exact named.owed_sync
   case receive_mss_ok => exact lf.receive_mss_ok
@@ -923,7 +1177,6 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_probe_unanswered => exact named.syn_probe_unanswered
   case tw_una_max => exact sf2
   case tw_retransmit_clear => exact sf3
-  case settings_reads => exact sr
   case retrans_sync => exact named.retrans_sync
   case rto_sync => exact named.rto_sync
   case retrans_timer_ge_lastSend => exact named.retrans_timer_ge_lastSend
@@ -1372,7 +1625,9 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (named : CloseGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
-    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
+    (hecn_hold_clock : EcnHoldClock c' s'.clock)
+    (cubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+      (procInc inc (Entry.received x m :: es))) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any (bufLaw laws) (runsLaw laws) env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn hack hverd
     hgo hrun
@@ -1438,7 +1693,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (List.mem_of_getLast? hlast)
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
     hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hes hnxt hq
-    hle hiss_max hsmb hfinpos hfin_flight hkao hshift named
+    hle hiss_max hsmb hfinpos hfin_flight hkao hshift named cubic
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
   have hncl' : c'.state ≠ .Closed := by
     rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'

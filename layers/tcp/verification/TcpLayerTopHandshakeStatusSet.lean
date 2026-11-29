@@ -2358,6 +2358,14 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             hset_sync.2.2.2.2.2.2.2.1, hset_sync.2.2.2.2.2.2.2.2,
             by rw [openedPassively_snoc_status_or_setting _ t uc huc, hpres.opened]
                exact hrm.settings_sync.2.2.2.2.2.2.2.2.2⟩
+        cubic_sync := fun four notTimeWait active => by
+          obtain ⟨epoch, algorithm⟩ := hpres.active_cubic active
+          rw [epoch] at active
+          rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_entries,
+            cubicCaBounds_snoc_quiet _ _ (.user t uc)
+              (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq),
+            epoch, algorithm, hpres.congestion, hpres.send]
+          exact hrm.cubic_sync (hst_eq ▸ four) (hst_eq ▸ notTimeWait) active
         cong_sync := fun hft hest => by
           rw [hinc'_proto] at hest
           have before := hrm.cong_sync (hst_eq ▸ hft) hest
@@ -3204,7 +3212,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
               · exact Or.inr (Or.inl (by rw [hpres.send]; exact hne))
-              · exact Or.inr (Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp)))
+              · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold)))
               · exact Or.inr (Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]
@@ -3222,7 +3230,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 (ho | hcd) | hp | hfar
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-              · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
+              · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold))
               · exact Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]
@@ -3466,6 +3474,11 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             by rw [hpres.last_ack_sent, hpres.recv]; exact u5, by rw [hpres.last_ack_sent, hpres.recv]; exact u6⟩
         settings_sync := by
           simpa only [hnagle, hcubic, hr2, hut, hka, hrep_en, htos, hhl, hpres.opened] using hm0.settings_sync
+        cubic_sync := fun four notTimeWait active => by
+          obtain ⟨epoch, algorithm⟩ := hpres.active_cubic active
+          rw [epoch] at active
+          rw [epoch, algorithm, hpres.congestion, hpres.send]
+          exact hm0.cubic_sync (hst_eq ▸ four) (hst_eq ▸ notTimeWait) active
         cong_sync := fun hft hest => by
           unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory rowRepairHistory
           rw [send_cold_fields hpres]
@@ -4004,7 +4017,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
               · exact Or.inr (Or.inl (by rw [hpres.send]; exact hne))
-              · exact Or.inr (Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp)))
+              · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold)))
               · exact Or.inr (Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]
@@ -4022,7 +4035,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                 (ho | hcd) | hp | hfar
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
-              · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
+              · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold))
               · exact Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]

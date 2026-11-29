@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralProcHost
 import TcpLayerTopTimersTickCloseRow
+import TcpLayerTopRowReadsFrame
 import TcpLayerTopHandshakeArriveIcmp
 import TcpLayerTopClosePullStep
 import TcpLayerTopDataReclaim
@@ -3794,6 +3795,28 @@ theorem path_reduction_cong_sync {B E : Type}
 
 #print axioms path_reduction_cong_sync
 
+private theorem cubic_bounds_after_path_report {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (icmpAt reportAt : Nat) (err : IcmpError M)
+    (path : Event) (prior recorded : CongestionVars)
+    (read : congestionNow tr = some prior) (cwnd : recorded.cwnd = prior.cwnd) :
+    cubicCaBounds a (((tr ++ [.icmp icmpAt err]) ++ [.wire path]) ++
+      [.congestion reportAt recorded]) = cubicCaBounds a tr := by
+  have pathRead : congestionNow ((tr ++ [.icmp icmpAt err]) ++ [.wire path]) = some prior := by
+    rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong
+        (tr ++ [.icmp icmpAt err]) (.wire path) (fun _ _ => nofun) (fun _ _ => nofun),
+      TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong
+        tr (.icmp icmpAt err) (fun _ _ => nofun) (fun _ _ => nofun)]
+    exact read
+  have reportKept : cubicCaBounds a (((tr ++ [.icmp icmpAt err]) ++ [.wire path]) ++
+      [.congestion reportAt recorded]) = cubicCaBounds a ((tr ++ [.icmp icmpAt err]) ++ [.wire path]) := by
+    unfold cubicCaBounds
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp only [pathRead, cwnd, Nat.lt_irrefl, ↓reduceIte]
+  rw [reportKept, cubicCaBounds_snoc_quiet a (tr ++ [.icmp icmpAt err]) (.wire path)
+      (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun),
+    cubicCaBounds_snoc_quiet a tr (.icmp icmpAt err)
+      (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun)]
+
 /-- Path feedback is neither a new send nor a congestion signal. Even when it
 shrinks the native congestion window, it leaves ECN's last reduction alone. -/
 theorem path_reduction_ecn_observers {M : Type}
@@ -4526,11 +4549,11 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     rw [rowShape] at queued matched hasData
     exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
   · rw [rowShape] at four notSyn hasData matched
-    rw [timerRead]
     rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
       ready | timer | saturated
     · exact Or.inl (readyAfter ready)
-    · exact Or.inr (Or.inl timer)
+    · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs timer (by rw [timerRead])
+        (by rw [rowShape])))
     · exact Or.inr (Or.inr (clockFloor saturated))
   · apply keepsOwes
     rw [rowShape] at pending
@@ -4924,144 +4947,122 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
               (fun _ _ h => by cases h))
           (fun _ => by rw [hag', hsnd_eq]) }
   · -- 2. `RowReads after inc'`
-    exact TcpLayerTopRowReads.RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-      (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-      (by rw [ha_shape]) hag' [e] hent'
-      (by rw [ha_shape]; exact id)
-      (fun hm => by
+    refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.agreed, .congestion] ++ TcpLayerTopRowReads.unreadParts)
+      (by parts_by [ha_shape, TcpLayerUser.connSynTimestampOffer])
+      []
+      (by xparts_by [ha_shape])
+      TcpLayerTopRowReads.RObs.all
+      (fun o ho => by
+        have hq := TcpLayerTopRowReads.RObs.kept_of_quietEv (ev := ev) hag' hproto' hq_ev
+          (fun _ _ h => by rw [show ev = Event.pathMtuReduced t n from rfl] at h; cases h)
+        cases o
+        case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hag' _ hent'
+        case reduction =>
+          exact TcpLayerTopRowReads.RObs.reduction_of_append hag' _ hent' (fun x hx => by
+            obtain rfl := List.mem_singleton.mp hx
+            exact True.intro)
+        all_goals exact hq _ (by decide))
+      TcpLayerTopRowReads.allStates
+      (TcpLayerTopRowReads.mem_allStates _) ?_
+    reads_rest
+    case ecn_off_quiet =>
+      exact TcpLayerTopRowReads.ecnOffQuiet_of_same hrd0.ecn_off_quiet (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+    case ecn_may_mark =>
+      exact TcpLayerTopRowReads.ecnMayMark_of_mono hrd0.ecn_may_mark (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]; exact id) (fun hm => by
         rw [hproto']
         unfold ecnMayMark
         rw [TcpProtoSpec.Progress.txs_quiet hq_ev, TcpProtoSpec.Progress.peerSyns_quiet hq_ev]
         exact hm)
-      (fun hold_ss => TcpLayerTopRowReads.synSent_of_same hold_ss
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (fun ho => by
-          rw [hag', hproto']
-          unfold owedReplies
-          rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-          dsimp only [TcpProtoSpec.owedStep, ev]
-          exact ho)
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (fun hb t0 => by
-          have hz := hb t0
-          unfold bytesSent at hz ⊢
-          rw [htxs_eq]; exact hz)
-        (by rw [ha_shape]) (by rw [ha_shape])
-        (fun ho => TcpLayerTopRowReads.ourSynIss_of_same ho (by rw [ha_shape]) (by rw [ha_shape]) htxs_eq)
-        (by rw [ha_shape]) (by rw [ha_shape])
-        (fun hr => by rw [ha_shape]; exact hr)
-        (fun hh => by rw [ha_shape]; exact hh)
-        (fun hn => by rw [ha_shape]; exact hn)
-        (fun _ h => by rw [ha_shape]; exact h))
-      (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by
-          unfold TcpLayerTopRowReads.effProbeAny
-          rw [hag', hproto', TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.any_append]
-          simp))
-      (fun hold_ct => TcpLayerTopRowReads.crossingTaken_of_same hold_ct
-        (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [hos_eq])
-        (by rw [hproto', TcpProtoSpec.Progress.peerSyns_quiet hq_ev]; exact id))
-      (fun hold_ca => TcpLayerTopRowReads.crossingAwaited_of_same hold_ca
-        (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
-        (by rw [hproto', TcpProtoSpec.Progress.peerSyns_quiet hq_ev,
-              TcpProtoSpec.Progress.crossingAckSeen_quiet hq_ev]; exact id))
-      (fun hold_uw => TcpLayerTopRowReads.unsentWnd_of_same hold_uw
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
-      (fun hold_uc => TcpLayerTopRowReads.unsentCrossing_of_same hold_uc
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
-      (fun hold_as => TcpLayerTopRowReads.awaitedSyns_of_same hold_as
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
-        (fun s => ⟨TcpLayerTopRowReads.peerSynIrs_of_same s.1 (by rw [ha_shape])
-          (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]),
-          TcpLayerTopRowReads.ourSynIss_of_same s.2 (by rw [ha_shape]) (by rw [ha_shape]) htxs_eq⟩))
-      (fun hold_rs => TcpLayerTopRowReads.reopenedSettled_of_same hold_rs
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
-      (fun hold_fa => TcpLayerTopRowReads.finAckOwed_of_same hold_fa
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]; exact id))
-      (fun hold_af => TcpLayerTopRowReads.awaitedFresh_of_same hold_af
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by unfold TcpLayerUser.connSynTimestampOffer; rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
-        (fun t0 => by unfold bytesSent; rw [htxs_eq])
-        (by
-          rw [hag', hproto']
-          unfold tsState
-          rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append]
-          rfl)
-        hos_eq)
-      (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
-      (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (TcpLayerTopRowReads.awaitedLogOk_of_eq
-          (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]) htxs_eq))
-      (fun hold => TcpLayerTopRowReads.awaitedQuiet_of_same hold (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev]) (by rw [ha_shape])
-        (by unfold ectEver; rw [htxs_eq]))
-      (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]))
-      (fun hd => by
-        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hd ⊢
-        rw [hag', hproto']
-        exact TcpLayerTopRowSynUnacked.head_snoc_noRx rfl hd)
-      (fun hold => TcpLayerTopRowReads.shiftOff_of_same hold
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
-      (fun hold_cn => TcpLayerTopRowReads.closingNoText_of_same hold_cn
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
-      (fun hold => TcpLayerTopRowReads.synAckAck_of_step hold (by rw [ha_shape])
-        (fun h => by
-          rw [hag', hproto'] at h
-          exact TcpLayerTopRowSynUnacked.mem_snoc_noRx rfl h)
-        (by rw [ha_shape]) (by rw [ha_shape]) (fun h => by rw [ha_shape]; exact h)
-        (by rw [ha_shape]))
-      (fun hold => TcpLayerTopRowReads.seatReads_of_append hold (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) hag' _ hent'
-        (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)))
-      (fun hold => by
-        -- the path-MTU write lowers the send MSS and the congestion MSS together, and
-        -- `lowered_before_data` keeps the window within the new initial window
-        subst ha_shape
-        intro st
-        have h := hold st
-        have cap := (hwin (Or.inl st)).synRecv_cap hcmle (Or.inl st) h.iw_cap
-        exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero, cap.1, h.early_far⟩)
-      (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])))
-      (fun hold st => by
-        -- RFC 5681 section 3.1: a one-SMSS window stays at one SMSS
-        have st0 : row.state = .SynReceived := by rw [ha_shape] at st; exact st
-        have h0 := hold st0
-        have cap := (hwin (Or.inl st0)).synRecv_cap hcmle (Or.inl st0) (hrd0.syn_recv_fresh st0).iw_cap
-        have hlost_eq : synLost inc'.proto = synLost inc.proto :=
-          TcpLayerTopRowReads.synLost_congr hos_eq
-            (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev])
-        rw [hlost_eq, hos_eq]
-        subst ha_shape
-        exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩)
-      (fun hold st hu => by
-        -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
-        -- window together (`icmp.rs` `path_mtu`)
-        have st0 : row.state = .FinWait1 := by rw [ha_shape] at st; exact st
-        have hu0 : row.send.una = row.send.iss := by rw [ha_shape] at hu; exact hu
-        obtain ⟨h0, hl0⟩ := hold st0 hu0
-        have cap := (hwin (Or.inr hu0)).synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
-        have hlost_eq : synLost inc'.proto = synLost inc.proto :=
-          TcpLayerTopRowReads.synLost_congr hos_eq
-            (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev])
-        rw [hlost_eq, hos_eq]
-        subst ha_shape
-        exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
-          fun hl => cap.2 (hl0 hl)⟩)
-      (by rw [ha_shape])
+    case syn_sent =>
+      have hold_ss := hrd0.syn_sent
+      exact TcpLayerTopRowReads.synSent_of_same hold_ss
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (fun ho => by
+            rw [hag', hproto']
+            unfold owedReplies
+            rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+            dsimp only [TcpProtoSpec.owedStep, ev]
+            exact ho)
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (fun hb t0 => by
+            have hz := hb t0
+            unfold bytesSent at hz ⊢
+            rw [htxs_eq]; exact hz)
+          (by rw [ha_shape]) (by rw [ha_shape])
+          (fun ho => TcpLayerTopRowReads.ourSynIss_of_same ho (by rw [ha_shape]) (by rw [ha_shape]) htxs_eq)
+          (by rw [ha_shape]) (by rw [ha_shape])
+          (fun hr => by rw [ha_shape]; exact hr)
+          (fun hh => by rw [ha_shape]; exact hh)
+          (fun hn => by rw [ha_shape]; exact hn)
+          (fun _ h => by rw [ha_shape]; exact h)
+    case awaited_fresh =>
+      have hold_af := hrd0.awaited_fresh
+      exact TcpLayerTopRowReads.awaitedFresh_of_same hold_af
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by unfold TcpLayerUser.connSynTimestampOffer; rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
+          (fun t0 => by unfold bytesSent; rw [htxs_eq])
+          (by
+            rw [hag', hproto']
+            unfold tsState
+            rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append]
+            rfl)
+          hos_eq
+    case awaited_open =>
+      have hold := hrd0.awaited_open
+      exact TcpLayerTopRowReads.awaitedOpen_of_same hold
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (TcpLayerTopRowReads.awaitedLogOk_of_eq
+            (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]) htxs_eq)
+    case shift_off =>
+      have hold := hrd0.shift_off
+      exact TcpLayerTopRowReads.shiftOff_of_same hold
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+    case syn_recv_fresh =>
+      have hold := hrd0.syn_recv_fresh
+      -- the path-MTU write lowers the send MSS and the congestion MSS together, and
+      -- `lowered_before_data` keeps the window within the new initial window
+      subst ha_shape
+      intro st
+      have h := hold st
+      have cap := (hwin (Or.inl st)).synRecv_cap hcmle (Or.inl st) h.iw_cap
+      exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero, cap.1, h.early_far⟩
+    case syn_recv_lost =>
+      have hold := hrd0.syn_recv_lost
+      intro st
+      -- RFC 5681 section 3.1: a one-SMSS window stays at one SMSS
+      have st0 : row.state = .SynReceived := by rw [ha_shape] at st; exact st
+      have h0 := hold st0
+      have cap := (hwin (Or.inl st0)).synRecv_cap hcmle (Or.inl st0) (hrd0.syn_recv_fresh st0).iw_cap
+      have hlost_eq : synLost inc'.proto = synLost inc.proto :=
+        TcpLayerTopRowReads.synLost_congr hos_eq
+          (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev])
+      rw [hlost_eq, hos_eq]
+      subst ha_shape
+      exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩
+    case fw1_syn_cong =>
+      have hold := hrd0.fw1_syn_cong
+      intro st hu
+      -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
+      -- window together (`icmp.rs` `path_mtu`)
+      have st0 : row.state = .FinWait1 ∨ row.state = .Closing := by rw [ha_shape] at st; exact st
+      have hu0 : row.send.una = row.send.iss := by rw [ha_shape] at hu; exact hu
+      obtain ⟨h0, hl0⟩ := hold st0 hu0
+      have cap := (hwin (Or.inr hu0)).synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
+      have hlost_eq : synLost inc'.proto = synLost inc.proto :=
+        TcpLayerTopRowReads.synLost_congr hos_eq
+          (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev])
+      rw [hlost_eq, hos_eq]
+      subst ha_shape
+      exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
+        fun hl => cap.2 (hl0 hl)⟩
+    case fast_una_le =>
+      have o := hrd0.fast_una_le
+      rw [ha_shape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
@@ -7153,18 +7154,76 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (fun entry member => (quietStall entry member).1) same,
                               by rw [List.take_append_of_le_length (Nat.le_of_lt before)]; exact reached,
                               by rwa [List.getElem?_append_left before]⟩
+                          have cubicKept : TcpLayerTopFrame.Fld.cubic_sync.holds
+                              (bufLaw laws) (runsLaw laws)
+                              ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
+                              (slotRecordId at_ row) row1 next := by
+                            intro _ notTimeWait active
+                            have oldEpoch : row.cc.cubic.epoch_active = true := by
+                              rw [rowShape] at active
+                              exact active
+                            have old := matchedPath.cubic_sync hft
+                              (fun tw => notTimeWait (by rw [rowShape]; exact tw)) oldEpoch
+                            have issued := old.2.2.2.1
+                            have cwndKept : row1.congestion.cwnd = row.congestion.cwnd := by
+                              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, window, reducedShape⟩ := written
+                              have reducedKept := window.2 (fun ⟨state, _⟩ => by
+                                rcases state with syn | una
+                                · exact notSynRecv old.1 syn
+                                · rw [una] at issued
+                                  exact (Nat.not_lt_of_ge (Nat.le_succ _)) issued)
+                              split at capped
+                              · rename_i adjusted
+                                have sameSend : reduced.send = row.send := by rw [reducedShape]
+                                have una := congrArg UScalar.val adjusted.2
+                                rw [sameSend, TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far] at una
+                                have bound := Nat.min_le_left (row.send.iss.val + (1#u64).val) seq.FAR.val
+                                have one : (1#u64 : U64).val = 1 := rfl
+                                rw [one] at una bound
+                                exact ((Nat.not_lt_of_ge (una.le.trans bound)) issued).elim
+                              · rw [capped, reducedKept]
+                            obtain ⟨⟨previous, prevRecord, prevCwnd, _, _⟩, _⟩ :=
+                              matchedPath.cong_sync hft old.1
+                            obtain ⟨record, selectedRecord⟩ : ∃ record, current = some record := by
+                              cases chosen : current
+                              · have present := establishedTail.mp old.1
+                                rw [chosen] at present
+                                cases present
+                              · exact ⟨_, rfl⟩
+                            have recordCwnd : record.cwnd = previous.cwnd := by
+                              exact ((nativeRecord record selectedRecord).1.trans
+                                (congrArg UScalar.val cwndKept)).trans prevCwnd.symm
+                            let icmpEntry : Entry Msg := .icmp t (tcpErroredOf e)
+                            let pathEntry : Entry Msg := .wire pathEvent
+                            let priorEntries := (entries incPath.log ++ [icmpEntry]) ++ [pathEntry]
+                            have appended : entries next.log = priorEntries ++ [.congestion t record] := by
+                              rw [entriesRead]
+                              change entries incPath.log ++ ([icmpEntry, pathEntry] ++ congestionTail current) = _
+                              rw [selectedRecord]
+                              simp [priorEntries, congestionTail, List.append_assoc]
+                            have bounds : cubicCaBounds next.agreed (entries next.log) =
+                                cubicCaBounds incPath.agreed (entries incPath.log) := by
+                              rw [agreementRead, appended]
+                              exact cubic_bounds_after_path_report incPath.agreed (entries incPath.log)
+                                t t (tcpErroredOf e) pathEvent previous record prevRecord recordCwnd
+                            rw [establishedRead, bounds, rowShape]
+                            have oldWindow : congestionWindow = row.congestion.cwnd := by
+                              rw [rowShape] at cwndKept
+                              exact cwndKept
+                            simp only [oldWindow]
+                            exact old
                           let provedFields : List TcpLayerTopFrame.Fld :=
                             [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
                               .agreed_sack_sync, .repair_sack_sync,
                               .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
-                              .ack_allowance_sync, .karn_sync, .cong_sync, .ecn_sync, .retrans_sync]
+                              .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync]
                           have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
                               field.holds (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
                             simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
                             rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-                              rfl | rfl
+                              rfl | rfl | rfl
                             · exact agreement
                             · intro state
                               have four := hft
@@ -7213,6 +7272,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               exact matchedPath.ack_allowance_sync
                             · exact karnKept
                             · exact congestionKept
+                            · exact cubicKept
                             · exact ecnKept
                             · exact retransKept
                           have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)

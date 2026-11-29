@@ -86,7 +86,7 @@ abbrev KeptJoinText (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (arv : Arr
 
 theorem keptJoinText_of_slice {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
     {ack : U64} (h : KeptJoinSlice laws c c2 c' arv sg ack) : KeptJoinText laws c arv sg :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2.2.2⟩
 
 theorem keptJoinText_of_quiet
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64}
@@ -196,7 +196,7 @@ theorem est_adv_kept_join_reaction_ok
         false := by
   obtain ⟨tailCong, tailSend, tailState⟩ :=
     kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
-  obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, hcc, -⟩ := hslice
+  obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, -⟩ := hslice
   by_cases hf : c.congestion.recovery = .Fast
   · exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
@@ -205,7 +205,7 @@ theorem est_adv_kept_join_reaction_ok
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    hverd hbytes hlift hadv htv hf hno_ent hncut (hcc hf)
+    hverd hbytes hlift hadv htv hf hno_ent hncut
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
 private theorem sat_unack_bounds (x : U8) :
@@ -1170,9 +1170,11 @@ theorem kept_join_ts_sync
   intro _ c4 c5 c6 _ _ hc6 h54a h54b h54c hc'eq
   rcases TcpLayerTopDataGeneralGo.arrive_text_ts_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with htw | ⟨hat, hrec6, hlas⟩
+      mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with (htw | hcl) | ⟨hat, hrec6, hlas⟩
   · have htw' : c'.state = .TimeWait := by rw [hc'eq]; exact htw
     rw [hcw_st] at htw'; cases htw'
+  · have hcl' : c'.state = .Closed := by rw [hc'eq]; exact hcl
+    rw [hcw_st] at hcl'; cases hcl'
   · rw [hc'eq]
     exact ⟨hrec6.trans h54a, hlas.trans h54b, hat.trans h54c⟩
 
@@ -1337,7 +1339,8 @@ theorem peerFin_est_kept_adv_procRowOk
     let rest := advRest (slotRecordId at_ c) x.t optRtt u (some cv) false []
     c'.state = .CloseWait ∧
     ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
-      at_ c' (procInc inc (Entry.received x m :: es)) := by
+      at_ c' (procInc inc (Entry.received x m :: es)) ∧
+    TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
   intro samp optRtt cv x u es rest
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1
@@ -1420,19 +1423,21 @@ theorem peerFin_est_kept_adv_procRowOk
   obtain ⟨-, -, -, -, -, -, -, -, hagr2, -, hobs⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback (row := c2)
       (bufLaw laws) (runsLaw laws) env hest hgo hlift hadv rfl
-  have hrto' : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
-      (procInc inc (Entry.received x m :: es)) := by
+  obtain ⟨hrto', hrtoEst'⟩ : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+      (procInc inc (Entry.received x m :: es)) ∧
+        TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
     have observed : TcpLayerTopCloseArriveAckSpec.AckRttObservation
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         c sg.stamps ack c'.rtt env.rtt_valid := by
       rw [htk.rtt]; exact (hobs hiu).2
     rw [hes_split]
+    refine And.imp id (fun h _ => h) ?_
     exact (TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync
       (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (t := x.t) (es2 := es2)
       hmatch0 hft hestL hready hes2_react hes2_nortt observed htv
       (TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of hadv htv tv htv)
-      (hNB.rtt_min_floor at_ c hslot).2 (hrec.1.rto_est_sync hft)).1
+      (hNB.rtt_min_floor at_ c hslot).2 (hrec.1.rto_est_sync hft))
   have hkarn' : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hcl : c'.agreed.stamps = .Off ∧ c'.karn.active = false ∧ c.karn.active = true
@@ -1737,6 +1742,8 @@ theorem peerFin_est_kept_adv_procRowOk
       exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
+    (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
+    (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
     rw [hrows']; exact w_rc
@@ -1747,7 +1754,7 @@ theorem peerFin_est_kept_adv_procRowOk
     ⟨by rw [hearly0]; exact Nat.zero_le _,
       by simp [TcpLayerSackInv.boardOf, hearly0, TcpProtoSpec.SackRecovery.Apart],
       fun _ hx => by simp [TcpLayerSackInv.boardOf, hearly0] at hx⟩
-  refine ⟨hcw_st, ?_⟩
+  refine ⟨hcw_st, ?_, hrtoEst'⟩
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
     (Or.inl hcw_st) hack_owed' howes' hcms' hclose hring' hearly_cap hearly_runs hirs' hedge'
     (by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega)
@@ -1798,7 +1805,7 @@ theorem otherGoKeptJoinAdv : OtherGoKeptStepOf @KeptJoinSlice := by
   obtain ⟨-, -, -, -, -, -, -, -, hrepU, -⟩ :=
     kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
   have hrep' : c'.reports = c.reports := hrepU.2 (urgentNotify_of_no_urg hseg hurg)
-  obtain ⟨hcw', hok⟩ := peerFin_est_kept_adv_procRowOk (s' := s') hrel hR hRows hNB hDue
+  obtain ⟨hcw', hok, hestR⟩ := peerFin_est_kept_adv_procRowOk (s' := s') hrel hR hRows hNB hDue
     hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
     hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv (keptJoinText_of_slice hslice)
     ⟨hslice.2.2.2.2.1, hslice.2.2.2.2.2.1, hslice.2.2.2.2.2.2.1⟩ hclk
@@ -1806,7 +1813,7 @@ theorem otherGoKeptJoinAdv : OtherGoKeptStepOf @KeptJoinSlice := by
     (fun _ _ uOff hu _ _ => by
       rw [TcpLayerTopCloseArrivePeerFinInputs.rxUrgentOffset_none_of_no_urg _ _ _ hurg] at hu; cases hu)
     (hreact [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg))
-  simp only [hu0] at hok
+  simp only [hu0] at hok hestR
   have hnfr := TcpLayerTopDataGeneralGoReactInputs.no_further_reactions config.receive_bytes key
     net inc.agreed inc.start.isReopened
   exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _, none,
@@ -1823,7 +1830,7 @@ theorem otherGoKeptJoinAdv : OtherGoKeptStepOf @KeptJoinSlice := by
         cases hu)
       (hreact [] none) (fun _ he => nomatch he) ((hnfr _ c.now.val).2.2)
       (fun _ => by unfold rowPendingReports; rw [hrep']; exact ⟨rfl, rfl⟩)
-      (fun _ h0 => by cases h0) hok (by rw [hcw']; trivial)⟩
+      (fun _ h0 => by cases h0) hok (by rw [hcw']; trivial) hestR⟩
 
 #print axioms kept_join_step
 #print axioms otherGoKeptJoinAdv

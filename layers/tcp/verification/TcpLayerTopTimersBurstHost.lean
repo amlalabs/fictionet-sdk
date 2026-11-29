@@ -978,6 +978,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
         reports := reports }
       obtain ⟨mask, run, _, refresh⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec iR iM eR eM restoring sv saved
+      unfold arrive.Conn.restore_time_wait_at at h
       erw [run, bind_ok] at h
       obtain ⟨due, _, h⟩ := bind_ok_inv h
       have savedWf := hwf.reopen_tw synState fromTw saved
@@ -1398,11 +1399,11 @@ private theorem tick_preserves_ft_wf {B E : Type}
               apply Bool.eq_false_iff.mpr
               simpa only [empty, decide_true, Bool.true_and] using noHold
             · rw [TcpLayerTopTimersTickRto.tickEcnRelease_native_eq] at hself2
-              have refreshed {deadline : U64} {ready : conn.Conn B E}
+              have refreshed {deadline : U64} {ecn : conn.EcnState} {ready : conn.Conn B E}
                   (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
                     { self1 with
                       incarnation.timers.retransmit := deadline
-                      incarnation.ecn.timer_hold := false } = ok ready) :
+                      incarnation.ecn := ecn } = ok ready) :
                   BurstRowWf lwE now ready ∧ HasFourTuple ready.state ∧
                     rowMssBudget ready = rowMssBudget self1 := by
                 obtain ⟨hm_eq, hcm2⟩ := refresh_cold_mask_coldTx iR iM eR eM _ ready refresh
@@ -1448,7 +1449,9 @@ private theorem tick_preserves_ft_wf {B E : Type}
                 obtain ⟨wf, four, budget⟩ := refreshed refresh
                 split at hself2
                 · obtain ⟨resultWf, stopped, decreases⟩ :=
-                    retransmit_timeout_preserves_wf iR iM eR eM lwE now _ self2 wf four (fun _ => rfl) hself2
+                    retransmit_timeout_preserves_wf iR iM eR eM lwE now _ self2 wf four
+                      (fun _ => TcpLayerTopTimersTickRto.deferredReleaseEcn_hold_cleared self1 deadline now)
+                      hself2
                   exact ⟨resultWf, stopped, decreases.trans budget.le⟩
                 · obtain rfl := ok_inj hself2
                   exact keptResult wf four budget

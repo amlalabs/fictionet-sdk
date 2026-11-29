@@ -98,7 +98,7 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p
         (openRx (offRow c) t bts arv .toListen false rs.queued none))
       (hreopen : c.reopen.from_tw = true)
-      (hrow : arrive.Conn.restore_time_wait iR iM eR eM c = ok c')
+      (hrow : arrive.Conn.restore_time_wait_at iR iM eR eM c c.now = ok c')
   /-- An acceptable <ACK> with SEG.ACK = 0: `<SEQ=0><CTL=RST>` answered, the
   row as it was. -/
   | replyRst0

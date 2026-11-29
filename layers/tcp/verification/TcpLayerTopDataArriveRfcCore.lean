@@ -1143,6 +1143,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hopened : row'.opened = row.opened)
     (hreopen : row'.reopen = row.reopen)
     (hcong : row'.congestion = row.congestion)
+    (hcc : row'.cc = row.cc)
     (hkarn : row'.karn = row.karn)
     (htimers : row'.timers = row.timers)
     (hrtt : row'.rtt = row.rtt)
@@ -1366,6 +1367,15 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           by rw [hobs.2.2.2.2.2.2.1, htos]; exact s8,
           by rw [hobs.2.2.2.2.2.2.2.1, hhop]; exact s9,
           by rw [hobs.2.2.2.2.2.2.2.2.1, hopened]; exact s10⟩
+      cubic_sync := fun _ notTimeWait active => by
+        have noAdvance : acksNew inc.agreed inc.proto x = false := by
+          unfold acksNew
+          rw [sndState_snoc_nonProcess _ _ _ hne, TcpProtoSpec.SendStream.lt32_self]
+        rw [hcc] at active
+        rw [show inc'.agreed = inc.agreed from rfl, hproto_eq,
+          established_snoc_nonProcess _ _ _ hne, hent_eq,
+          cubicCaBounds_snoc_no_new_ack _ _ _ _ noAdvance, hsettings, hcong, hsend, hcc]
+        exact hm.cubic_sync hft (hstate ▸ notTimeWait) active
       cong_sync := fun _ hest => by
         have hest0 : established inc.agreed inc.proto = true := by
           rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at hest; exact hest
@@ -2241,7 +2251,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrwin hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
       hstate hends hbound hsend hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hagreed hnagle hretrans hut_ms hka_ms htos hhop
-      hopened hreopen hcong hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hout_since
+      hopened hreopen hcong hcc hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hout_since
       hoffer_ts hecn_en hhas_rxw hlast_rxw hnow_ge hecn_cwr hecn_red hecn_hold hts_sync' hece_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n
@@ -2773,7 +2783,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         rcases hDue.fin_queued_progress at_ row inc hact0_at (by rw [← hsend]; exact hfin) with hrd | hbuf | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl (by rw [hsend]; exact hbuf))
-        · exact Or.inr (Or.inr (Or.inl (by rw [htimers]; exact hp)))
+        · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp (by rw [htimers]) hecn_hold)))
         · exact Or.inr (Or.inr (Or.inr (by rw [hrtt, hs'_clk]; omega)))
       · rcases hDue.fin_queued_progress i r0 inc0 hact0 hfin with a | b | c | d
         · exact Or.inl a
@@ -2791,7 +2801,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       · subst i; subst r0; subst inc0
         rcases hDue.unsent_progress at_ row inc hact0_at hft (hstate ▸ hne_ss) (hsendBuf ▸ hpos) (hsend ▸ heq) with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
-        · exact Or.inr (Or.inl (by rw [htimers]; exact hp))
+        · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp (by rw [htimers]) hecn_hold))
         · exact Or.inr (Or.inr (by rw [hrtt, hs'_clk]; omega))
       · rcases hDue.unsent_progress i r0 inc0 hact0 hft_i hne_ss hpos heq with a | b | c
         · exact Or.inl a
