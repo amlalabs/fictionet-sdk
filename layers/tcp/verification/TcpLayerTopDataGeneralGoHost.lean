@@ -1063,7 +1063,8 @@ theorem go_slice_hold_source {B E : Type}
   obtain ⟨sameStep', sameRow'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected')
   subst step' result'
   have actual := hold
-    (by rw [established]; intro h; cases h) (by rw [established]; intro h; cases h)
+    (by rw [established]; rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    (by rw [established]; rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckHoldSource
@@ -2853,7 +2854,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   simp only [h5recv] at b_nge b_edge b_irs
   have h6st : c6.state = c.state := b_st.trans h5st
   obtain ⟨u, -, hc'⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
-  have finalState : c'.state = .Established := by rw [hc']; exact h6st
+  have finalState : c'.state = c.state := by rw [hc']; exact h6st
   have e_recv : c'.recv = c6.recv := by rw [hc']
   have e_buffer : c'.recv_buffer = c6.recv_buffer := by rw [hc']
   have e_early : c'.early = c6.early := by rw [hc']
@@ -3432,6 +3433,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     change listening (entries inc'.log) =
       (match c'.state with | .Listen => true | _ => false)
     rw [hentries, hlistening, hmatch0.listening_eq, t_st]
+    rcases hest with e | e | e <;> rw [e]
   by_cases hg : f = .agreed_scaling_sync
   · subst f
     change HasFourTuple c'.state → c'.state ≠ .SynSent →
@@ -3581,15 +3583,12 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rcases hest with e | e | e <;> rw [e] at state <;> cases state
   by_cases hsyn_text : f = .syn_unacked_no_text
   · subst f
-    intro _ _ state
-    rw [t_st] at state
-    rcases hest with e | e | e <;> rw [e] at state <;> cases state
+    intro _ h _
+    exact (hsyn_acked h).elim
   by_cases hsyn_peer : f = .syn_ack_peer_sync
   · subst f
-    intro _ state _
-    rw [t_st] at state
-    rcases hest with e | e | e <;> rw [e] at state <;>
-      rcases state with impossible | impossible <;> cases impossible
+    intro _ _ h
+    exact (hsyn_acked h).elim
   by_cases htw : f = .tw_una_max
   · subst f
     intro state
