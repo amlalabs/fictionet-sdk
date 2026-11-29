@@ -5604,7 +5604,7 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
   · -- the SACK entry: the loss reaction, the ECN state through `adv_entry_ecn_sync_row`
     have hpinR : pinReaction c c2 c' ack sg c.now.val =
         TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val (pinEntryRed c c2 sg) := by
-      unfold pinReaction; rw [if_pos hE]
+      unfold pinReaction; exact ite_eq_left hE
     rw [hpinR]
     have hrto0 : (rtoAfter tcpEndpointConfig.rto inc.agreed
         (entries inc.log ++ Entry.received x m :: [])).rto ≤ (c'.rtt.rto.val : Rat) := by
@@ -5647,7 +5647,7 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     have hpinR : pinReaction c c2 c' ack sg c.now.val =
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
           (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) := by
-      unfold pinReaction; rw [if_neg hE, if_neg hnadv]
+      unfold pinReaction; rw [ite_eq_right hE, ite_eq_right hnadv]
     rw [hpinR]
     have hkeep : c2.ecn.cwr_owed = s2.ecn.cwr_owed ∧ c2.ecn.reduced_until = s2.ecn.reduced_until := by
       rcases hsplit with h | ⟨-, -, -, hrec, hfast⟩
@@ -5689,7 +5689,7 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       · unfold congestionSignal
         rw [TcpLayerTopDataProcTail.lastTrigger_append_head_react _ _ _ rfl
           (fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)]
-        simp [hact, hecex, hmk, TcpLayerTopDataProcTail.take_append_head_react]
+        simp [hact, hecex, hmk]
     · -- no cut: CWR debt and the marker kept, no `cwndReduced`
       left
       have hn := hnocut2 hc
@@ -6581,7 +6581,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
       (procInc inc (Entry.received x m :: es)) := by
     have hes_eq : es = rs := by
       show burstEs x.t none none none false ++ rs = rs
-      simp [burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry]
+      simp [burstEs, TcpLayerTopDataProcBurst.optEntry]
     rw [hes_eq]
     obtain ⟨_, _, hrecv2, -⟩ :=
       open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
@@ -7431,7 +7431,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       have hes_eq : es = pinReaction c c2 c' ack sg c.now.val := by
         show burstEs x.t optRtt none optCong emitCwndRed ++ rs = _
         rw [hr0, ← hocDef, ← hcrDef, hoc, hoe, ← hrsDef]
-        simp [burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry]
+        simp [burstEs, TcpLayerTopDataProcBurst.optEntry]
       rw [hes_eq]
       obtain ⟨_, _, hrecv2, -⟩ :=
         open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
@@ -9065,7 +9065,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hes_eq : es = pinReaction c c2 c' ack sg c.now.val := by
         show burstEs x.t optRtt none optCong emitCwndRed ++ rs = _
         rw [hr0, ← hocDef, ← hcrDef, hoc, hoe, ← hrsDef]
-        simp [burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry]
+        simp [burstEs, TcpLayerTopDataProcBurst.optEntry]
       rw [hes_eq]
       have hiu : c.send.iss.val < c.send.una.val := hsa.resolve_right fun hui => hadv (hadv_iss hui)
       have hestL : established inc.agreed inc.proto = true := by
