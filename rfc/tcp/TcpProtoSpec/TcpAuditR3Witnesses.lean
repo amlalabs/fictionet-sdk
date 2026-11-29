@@ -4304,7 +4304,8 @@ theorem stale_ack_effective_zero_keeps_initial_count :
 #print axioms stale_ack_effective_zero_keeps_initial_count
 
 /-- The probe answer is recorded at the effective zero window while the
-last literal offer is still positive. -/
+last literal offer is still positive. The octet is a window probe
+(`isProbe`, judged on the effective window, RFC 3168 §6.1.6). -/
 theorem stale_window_probe_answer_observers :
     let before := proj staleZero
     let probe := sent (mkTx 1001 1004 5001 fAck (data := [4]))
@@ -4312,7 +4313,7 @@ theorem stale_window_probe_answer_observers :
     let after := before ++ [.sent probe, .received answer]
     adoptedZero agreed before = true ∧
     isEffProbe agreed before probe.seg = true ∧
-    isProbe agreed before probe.seg = false ∧
+    isProbe agreed before probe.seg = true ∧
     adoptedZero agreed after = true ∧
     peerAckWindow agreed after = some (1004, 3) ∧
     probesAnswered agreed after = true ∧
