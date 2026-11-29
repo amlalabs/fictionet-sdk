@@ -344,10 +344,10 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     intro i r0 inc0 hact_i hftw
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
     · rw [H.from_tw] at hftw; cases hftw
-    · obtain ⟨hstate, hstart, saved, pre, prev, savedRead, records, body⟩ :=
+    · obtain ⟨hstate, hstart, saved, pre, prev, savedRead, records, body, bodySeat⟩ :=
         hRows.reopen_saved_sync i r0 inc0 hact0 hftw
       exact ⟨hstate, hstart, saved, pre, prev, savedRead,
-        by rw [hslot_cs i r0 hne_i]; exact records, body⟩
+        by rw [hslot_cs i r0 hne_i]; exact records, body, bodySeat⟩
 
 /-! ## `NotBeforeInv` -/
 

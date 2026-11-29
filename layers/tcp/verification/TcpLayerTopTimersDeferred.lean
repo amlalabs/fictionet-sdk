@@ -1125,7 +1125,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       inc, hlast, hmatch, _⟩ := hft_all hft_sr
     have hact_inc : ActiveRowInc mem laws s cs l i row inc :=
       ⟨hslot, (by rw [hsr]; intro hc; cases hc), hlast, hmatch⟩
-    obtain ⟨_, _, old, _, _, hold, _, hbody⟩ :=
+    obtain ⟨_, _, old, _, _, hold, _, hbody, -⟩ :=
       hRows.reopen_saved_sync i row inc hact_inc hftw
     have equal : saved = old := Option.some.inj (hsaved.symm.trans hold)
     subst old
