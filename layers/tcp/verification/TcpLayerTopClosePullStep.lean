@@ -447,6 +447,11 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           · exact Or.inl h2
           · exact Or.inr (Or.inl h2)
           · exact Or.inr (Or.inr (h2.clock_mono hnow))
+        unacked_retransmit_armed := fun i r inc ha hlt => by
+          rcases hdue.unacked_retransmit_armed i r inc ((hactIff i r inc).mp ha) hlt with h2 | h2 | h2
+          · exact Or.inl h2
+          · exact Or.inr (Or.inl (h2.clock_mono hnow))
+          · exact Or.inr (Or.inr h2)
         zwp_armed := fun i r inc b ha hpw hbuf => by
           obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ((hactIff i r inc).mp ha) hpw hbuf
           refine ⟨fun he => ?_, fun he => ?_⟩
@@ -863,6 +868,16 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact Or.inl h2
           · exact Or.inr (Or.inl h2)
           · exact Or.inr (Or.inr (h2.clock_mono hnow))
+        unacked_retransmit_armed := fun j r' inc ha hlt => by
+          have h0 : r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s.clock ∨
+              r'.send.fin = conn.Fin.Queued := by
+            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+            · subst j; subst r'; exact hdue.unacked_retransmit_armed i r inc ha0 hlt
+            · exact hdue.unacked_retransmit_armed j r' inc ha0 hlt
+          rcases h0 with h2 | h2 | h2
+          · exact Or.inl h2
+          · exact Or.inr (Or.inl (h2.clock_mono hnow))
+          · exact Or.inr (Or.inr h2)
         zwp_armed := fun j r' inc b ha hpw hbuf => by
           have h0 :
               (r'.send.una = r'.send.next →

@@ -1062,6 +1062,7 @@ theorem slotInv_planned_nothing
             first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
         have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
         exact ⟨outstanding, retransmitProgress live four outstanding⟩
+      unacked_retransmit_armed := fun inc ha hlt => h.unacked_retransmit_armed inc (hback inc ha) hlt
       zwp_armed := fun inc _ ha peer buffered => by
         have live := hback inc ha
         rcases Classical.em (row.state = .Listen) with listening | notListen
@@ -1711,6 +1712,9 @@ theorem slotInv_denied_ack_selected
       ack_deadline_armed := ?_
       unacked_rto_armed := fun inc t active outstanding =>
         ⟨(h.unacked_rto_armed inc t (hback inc active) outstanding).1, Or.inl rd⟩
+      unacked_retransmit_armed := fun inc active hlt =>
+        (h.unacked_retransmit_armed inc (hback inc active) hlt).imp id
+          (fun armed => armed.imp (fun progress => progress.of_frame le_rfl id clock) id)
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ => rd

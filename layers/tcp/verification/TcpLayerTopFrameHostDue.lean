@@ -115,6 +115,10 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.una.val < row'.send.max.val ∧
     (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row' s'.clock)
+  unacked_retransmit_armed : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+    row'.send.una.val < row'.send.max.val →
+    row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s'.clock ∨
+      (row'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row') ∨ row'.state = .Listen
   zwp_armed : ∀ b, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.peerAckWindow inc2.agreed inc2.proto = some (b, 0) →
     0 < row'.send_buffer.len.val →
@@ -269,7 +273,8 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
   have hclk := H.clk_le
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, zwp_armed := ?_, fin_queued_progress := ?_,
+      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
+      fin_queued_progress := ?_,
       fin_queued_ready := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
       pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i
@@ -302,6 +307,11 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
       · exact Or.inl hrd
       · exact Or.inr (Or.inl hrt)
       · exact Or.inr (Or.inr (hsat.clock_mono hclk))
+  · intro i r0 inc0 hact_i hlt
+    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    · exact C.unacked_retransmit_armed hact_i hlt
+    · exact (hDue.unacked_retransmit_armed i r0 inc0 hact1 hlt).imp_right
+        (fun h => h.imp_left (fun hsat => hsat.clock_mono hclk))
   · intro i r0 inc0 b0 hact_i hpw hbuf
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.zwp_armed b0 hact_i hpw hbuf
@@ -411,6 +421,9 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     · exact Or.inl (ready_mono how hrd)
     · exact Or.inr (Or.inl hrt)
     · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
+  unacked_retransmit_armed := fun hact hlt =>
+    (hDue.unacked_retransmit_armed at_ row inc (active_before H hact.2.1) hlt).imp_right
+      (fun h => h.imp_left (fun hsat => hsat.clock_mono H.clk_le))
   zwp_armed := fun b0 hact hpw hbuf => by
     rw [peerAckWindow_congr hsnd] at hpw
     obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 (active_before H hact.2.1) hpw hbuf

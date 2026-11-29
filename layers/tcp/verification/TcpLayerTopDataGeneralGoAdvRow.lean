@@ -1628,17 +1628,42 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩,
         by rw [e_kaf, k_now, a_now], by rw [e_lh, k_now, a_now]⟩
   -- `unacked_rto_armed` and the retransmission half of `zwp_armed`.
-  have h_unacked : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
+  have h_unacked_core : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
       c'.send.una.val < c'.send.max.val ∧
-      (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) := by
+      (c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) := by
     intro t0 ht0
     rw [hinc'] at ht0
     obtain ⟨sameNow, hlt, harm⟩ := go_slice_advancing_unacked_rto_armed (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hlift hadv hsa hshift hes harr_x hact_x t0 ht0
     have live : c.state ≠ .TimeWait := by rw [hest]; intro impossible; cases impossible
-    exact ⟨hlt, Or.inr (ack_rto_armed_at_host harm hHoldClock hft live o_rhi hclk hnow'
-      (by rw [sameNow]; exact hnow'))⟩
+    exact ⟨hlt, ack_rto_armed_at_host harm hHoldClock hft live o_rhi hclk hnow'
+      (by rw [sameNow]; exact hnow')⟩
+  have h_unacked : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
+      c'.send.una.val < c'.send.max.val ∧
+      (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) :=
+    fun t0 ht0 => ⟨(h_unacked_core t0 ht0).1, Or.inr (h_unacked_core t0 ht0).2⟩
+  -- `unacked_retransmit_armed`: `una < max` is the spec's outstanding data (`una ≠ nxt`).
+  have h_unacked_retransmit : c'.send.una.val < c'.send.max.val →
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
+        c'.send.fin = conn.Fin.Queued := by
+    intro hlt
+    have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
+    have hlt' : c'.send.iss.val < c'.send.max.val := by
+      rw [k_iss, k_max]; have := env.una_le_max; omega
+    obtain ⟨n_iss, n_una, n_nxt, -⟩ := hsnd hft' hlt'
+    have hne : (UInt32.ofNat c'.send.una.val != UInt32.ofNat c'.send.max.val) = true :=
+      ofNat32_bne hlt
+        (by rw [congrArg UScalar.val k_max, congrArg UScalar.val k_una]
+            exact flight_sub_lt hadv env.flight_le)
+    have heo : TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto =
+        some (UInt32.ofNat c'.send.una.val) := by
+      show (if (sndState inc'.agreed inc'.proto).iss.isSome &&
+          (sndState inc'.agreed inc'.proto).una != (sndState inc'.agreed inc'.proto).nxt
+        then some (sndState inc'.agreed inc'.proto).una else none) = _
+      rw [n_iss, n_una, n_nxt, hne]
+      rfl
+    exact (h_unacked_core _ heo).2.imp id Or.inl
   have h_zwp_rto : c'.send.una.val < c'.send.next.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
     intro hlt
@@ -1758,6 +1783,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           · rw [List.mem_singleton] at he; subst he; exact Or.inr List.mem_cons_self)
         h0.1
     unacked_rto_armed := h_unacked
+    unacked_retransmit_armed := h_unacked_retransmit
     zwp_armed := fun b hb hlen =>
       ⟨fun he => Or.inl (Or.inl (t_len (by rw [he]; omega))), h_zwp_rto⟩
     fin_queued_progress := fun hq => Or.inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))

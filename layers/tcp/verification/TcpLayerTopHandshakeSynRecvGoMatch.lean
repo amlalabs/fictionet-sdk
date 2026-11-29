@@ -4018,6 +4018,7 @@ theorem synRecv_go_procRowOk
       unacked_rto_armed := fun t0 h => by
         rw [TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hrm hft' (by omega) heq] at h
         cases h
+      unacked_retransmit_armed := fun hlt => absurd hlt (by have := congrArg UScalar.val heq; omega)
       zwp_armed := fun _ _ buffered =>
         ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))

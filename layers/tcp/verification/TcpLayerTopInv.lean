@@ -2945,6 +2945,14 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row s.clock)
+  /-- While data is outstanding the retransmission timer runs (RFC 6298 5.1): a FAR
+  deadline is the saturated one (`RtoProgressClock`, ECN hold included), or a FIN is queued
+  on an owed row. A LISTEN row keeps the SND.UNA / SND.MAX of the connection it left
+  (`listen_again`, arrive.rs:874) with its timers stopped. -/
+  unacked_retransmit_armed : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.send.una.val < row.send.max.val →
+    row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s.clock ∨
+      (row.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row) ∨ row.state = .Listen
   zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →

@@ -670,6 +670,8 @@ theorem dueInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
       unacked_rto_armed := fun i r inc t0 ha => by
         rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
+      unacked_retransmit_armed := fun i r inc ha => by
+        rw [hclk]; exact hdue.unacked_retransmit_armed i r inc ((hact_iff i r inc).mp ha)
       zwp_armed := fun i r inc b ha => by
         rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
       fin_queued_progress := fun i r inc ha => by

@@ -1274,6 +1274,7 @@ theorem synSent_reset_step_records
       active_open_syn_due := fun ha => (ha.2.1 rfl).elim
       ack_deadline_armed := fun _ _ ha => (ha.2.1 rfl).elim
       unacked_rto_armed := fun _ ha => (ha.2.1 rfl).elim
+      unacked_retransmit_armed := fun ha => (ha.2.1 rfl).elim
       zwp_armed := fun _ ha => (ha.2.1 rfl).elim
       fin_queued_progress := fun ha => (ha.2.1 rfl).elim
       fin_queued_ready := fun ha => (ha.2.1 rfl).elim

@@ -1199,6 +1199,9 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
         · exact Or.inl h2
         · exact Or.inr (Or.inl h2)
         · exact Or.inr (Or.inr (h2.clock_mono (by rw [hsClk_val]; omega)))
+      unacked_retransmit_armed := fun i row inc hact hlt =>
+        (hDue.unacked_retransmit_armed i row inc ((hact_iff _ _ _).mp hact) hlt).imp id
+          (fun h => h.imp (fun h2 => h2.clock_mono (by rw [hsClk_val]; omega)) id)
       zwp_armed := fun i row inc b hact hpw hpos => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed i row inc b ((hact_iff _ _ _).mp hact) hpw hpos
         refine ⟨fun heq => ?_, fun hlt => ?_⟩

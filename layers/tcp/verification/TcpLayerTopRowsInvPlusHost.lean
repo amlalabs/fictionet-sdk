@@ -210,6 +210,9 @@ private theorem rowsWitnessAt_of_same_rows_same_hostLog
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (d3.clock_mono hclk))
+        unacked_retransmit_armed := fun i row inc ha hlt =>
+          (hDue.unacked_retransmit_armed i row inc (hact_back i row inc ha) hlt).imp id
+            (Or.imp (fun d => d.clock_mono hclk) id)
         zwp_armed := fun i row inc b ha hpw hbuf => by
           obtain ⟨h1, h2⟩ := hDue.zwp_armed i row inc b (hact_back i row inc ha) hpw hbuf
           refine ⟨fun he => ?_, fun he => ?_⟩
@@ -617,6 +620,11 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
         · exact Or.inr (Or.inl (by rw [heq]; exact d2))
         · exact Or.inr (Or.inr (by rw [heq]; exact d3))
+      unacked_retransmit_armed := fun i row' inc ha hlt => by
+        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
+        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
+        have hlt0 : row.send.una.val < row.send.max.val := by rw [heq] at hlt; exact hlt
+        rw [heq]; exact hDue.unacked_retransmit_armed i row inc ha0 hlt0
       zwp_armed := fun i row' inc b0 ha hpw hbuf => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
@@ -1101,6 +1109,13 @@ private theorem rowsWitnessAt_of_pull_up
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (d3.clock_mono hnow))
+        unacked_retransmit_armed := fun j r' inc ha hlt => by
+          have h0 : r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s.clock ∨
+              r'.send.fin = conn.Fin.Queued := by
+            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨_, ha0⟩
+            · subst hji; subst hr'; exact hDue.unacked_retransmit_armed j r inc ha0 hlt
+            · exact hDue.unacked_retransmit_armed j r' inc ha0 hlt
+          exact h0.imp id (Or.imp (fun d => d.clock_mono hnow) id)
         zwp_armed := fun j r' inc b ha hpw hbuf => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨_, ha0⟩
           · subst hji; subst hr'
@@ -1694,6 +1709,12 @@ theorem pull_of_same_hostLog
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)
                 · exact Or.inr (Or.inr (d3.clock_mono hnowLe))
+            unacked_retransmit_armed := fun j r' inc ha hlt => by
+              rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
+              · exact (hDue.unacked_retransmit_armed j r0 inc ha0 hlt).imp id
+                  (Or.imp (fun d => d.clock_mono hnowLe) id)
+              · exact (hDue.unacked_retransmit_armed j r' inc ha0 hlt).imp id
+                  (Or.imp (fun d => d.clock_mono hnowLe) id)
             zwp_armed := fun j r' inc b ha hpw hbuf => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
               · obtain ⟨h1, h2⟩ := hDue.zwp_armed j r0 inc b ha0 hpw hbuf
@@ -2673,6 +2694,12 @@ private theorem step_local_setting_bump_plus
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
+        unacked_retransmit_armed := fun j r' inc ha hlt => by
+          obtain ⟨r0, _, rfl, _, ha0⟩ := hact_back j r' inc ha
+          rcases hDue.unacked_retransmit_armed j r0 inc ha0 hlt with d1 | d2 | d3
+          · exact Or.inl d1
+          · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
+          · exact Or.inr (Or.inr d3)
         zwp_armed := fun j r' inc b ha hpw hbuf => by
           obtain ⟨r0, _, rfl, _, ha0⟩ := hact_back j r' inc ha
           obtain ⟨h1, h2⟩ := hDue.zwp_armed j r0 inc b ha0 hpw hbuf
@@ -3948,6 +3975,18 @@ theorem step_status_or_setting_conn_plus
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rw [hf_clk]
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
+        · rcases hDue.unacked_retransmit_armed i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
+              (hpres.send ▸ hlt) with hr | hfar | hq
+          · exact Or.inl (by rw [hpres.timer_retx]; exact hr)
+          · exact Or.inr (Or.inl (hfar.of_frame (by rw [hpres.rtt]) (fun h => by rw [hstep.ecn_th]; exact h) hclk_le))
+          · exact Or.inr (Or.inr (by rw [hpres.send]; exact hq))
+        · rcases hDue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
+          · exact Or.inl d1
+          · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
+          · exact Or.inr (Or.inr d3)
       zwp_armed := fun j rj c0 b ha hpw hpos => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
@@ -4763,6 +4802,11 @@ theorem step_flush_row_reset_owed_plus
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
+        unacked_retransmit_armed := fun j rj c0 ha hlt => by
+          rcases hDue.unacked_retransmit_armed j rj c0 (hact_back j rj c0 ha).2 hlt with d1 | d2 | d3
+          · exact Or.inl d1
+          · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
+          · exact Or.inr (Or.inr d3)
         zwp_armed := fun j rj c0 b ha hpw hlen => by
           obtain ⟨h1, h2⟩ := hDue.zwp_armed j rj c0 b (hact_back j rj c0 ha).2 hpw hlen
           refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -5099,6 +5143,11 @@ private theorem call_open_passive_refused_port_in_use_plus
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (d3.clock_mono hclk_le)),
+        unacked_retransmit_armed := fun j r0 c0 ha hlt => by
+          rcases hDue.unacked_retransmit_armed j r0 c0 (hact_mp j r0 c0 ha) hlt with d1 | d2 | d3
+          · exact Or.inl d1
+          · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
+          · exact Or.inr (Or.inr d3),
         zwp_armed := fun j r0 c0 b ha hpw hlen => by
           obtain ⟨h1, h2⟩ := hDue.zwp_armed j r0 c0 b (hact_mp j r0 c0 ha) hpw hlen
           refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -5652,6 +5701,13 @@ private theorem tcpTopInvPlus_of_fresh_open_splice
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
+        · exact hDue_rel'.unacked_retransmit_armed at_ row' c0 ha_rel hlt
+        · rcases hDue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
+          · exact Or.inl d1
+          · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
+          · exact Or.inr (Or.inr d3)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hDue_rel'.zwp_armed at_ row' c0 b ha_rel hpw hlen
@@ -6290,6 +6346,13 @@ private theorem step_fresh_open_passive_plus
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono hclk_le))
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact Or.inr (Or.inr (Or.inr hr'_st))
+        · rcases hdue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
+          · exact Or.inl d1
+          · exact Or.inr (Or.inl (by dsimp only [s']; rw [hi_clk]; exact d2.clock_mono hclk_le))
+          · exact Or.inr (Or.inr d3)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc_proto] at hpw; cases hpw

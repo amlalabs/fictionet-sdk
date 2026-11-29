@@ -775,6 +775,11 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.unacked_rto_armed at_ row inc t0 ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.unacked_rto_armed j r inc t0 ⟨hsb, hne, hlast, hrm⟩
+        unacked_retransmit_armed := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rw [h_clk]
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hdue.unacked_retransmit_armed at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
+          · exact hdue.unacked_retransmit_armed j r inc ⟨hsb, hne, hlast, hrm⟩
         zwp_armed := fun j r inc b ⟨hs, hne, hlast, hrm⟩ => by
           rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
