@@ -15,9 +15,7 @@ ACK of `TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinAdv`:
   quiet reaction `quietReaction c c' c.now.val false`:
   `kept_quiet_adv_reaction_ok` (no octet newly acknowledged),
   `kept_quiet_reaction_step` and `peerFin_est_kept_quiet_procRowOk`.
-* `KeptJoinUrgSlice`: the same text with URG set; `otherGoKeptJoinUrg`.
-
-`otherGoKeptJoinStep_holds` joins the three arms.
+`otherGoKeptJoinStep_holds` joins the two arms.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,8 +33,8 @@ open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopRowsInvPlus (RowRecords)
-open TcpLayerTopDataArriveQuietResidual (KeptJoinQuietSlice KeptJoinUrgSlice OtherGoKeptStepOf
-  OtherGoKeptJoinStep otherGoKeptStepOf_or3 other_go_procOut_of_procRowOk)
+open TcpLayerTopDataArriveQuietResidual (KeptJoinQuietSlice OtherGoKeptStepOf
+  OtherGoKeptJoinStep otherGoKeptStepOf_or other_go_procOut_of_procRowOk)
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)
@@ -723,19 +721,10 @@ theorem otherGoKeptJoinQuiet : OtherGoKeptStepOf @KeptJoinQuietSlice := by
       (fun _ => by unfold rowPendingReports; rw [hrep']; exact ⟨rfl, rfl⟩)
       (fun _ h0 => by cases h0) (by rw [hs0, hr0]; exact hok) (by rw [hcw']; trivial)⟩
 
-/-- **The `KeptJoinUrgSlice` arm of `other_go`** (SCAFFOLD): the text that
-reaches the retained FIN carries URG (RFC 9293 section 3.10.7.4, sixth check:
-RCV.UP is raised and the user is told of urgent data, then the eighth check
-takes the FIN); the advancing ACK of `otherGoKeptJoinAdv` or the quiet ACK of
-`otherGoKeptJoinQuiet`. -/
-theorem otherGoKeptJoinUrg : OtherGoKeptStepOf @KeptJoinUrgSlice := by
-  sorry
-
 /-- **`OtherGoKeptJoinStep`**: the arms of `other_go` where the in-order text
 reaches a retained FIN. -/
 theorem otherGoKeptJoinStep_holds : OtherGoKeptJoinStep :=
-  otherGoKeptStepOf_or3 TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinAdv
-    otherGoKeptJoinQuiet otherGoKeptJoinUrg
+  otherGoKeptStepOf_or TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinAdv otherGoKeptJoinQuiet
 
 #print axioms otherGoKeptJoinQuiet
 #print axioms otherGoKeptJoinStep_holds

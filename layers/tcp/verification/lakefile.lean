@@ -15,7 +15,7 @@ require socketsSpec from "../../../rfc/sockets"
 
 package layerTcp where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-  leanOptions := #[⟨`warningAsError, false⟩] -- scaffold branch only (sorried lemmas)
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetLayerTcp
 
