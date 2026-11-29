@@ -1272,7 +1272,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, htail⟩ := hread
-  have hst6 : c6.state = .Established := by rw [hpost.1]; exact hk.2.2.2.1
+  have hst6 : c6.state = .Established := by rw [hpost.1]; exact hk.2.2.2.1.trans hest
   obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; intro h; cases h)
   have gen : c'.generation = c.generation := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.1
   have ends : c'.ends = c.ends := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.1
@@ -2262,7 +2262,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ⟨slot, oldLive, witnessLast, witnessMatch⟩
   obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq, ackIdle, ackUrgent, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoHost.go_ack_persist_wake (bufLaw laws) (runsLaw laws) env
-      selectedAck (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established establishedRow) finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
+      selectedAck (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established establishedRow) (finalState.trans establishedRow.symm) ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
       s.clock (notBefore.persist_at_una at_ c witnessInc activeWitness)
   have persistFloor : final.timers.persist ≠ seq.FAR →
       ∃ armed, armed ≤ final.now.val ∧ min (armed + 1) seq.FAR.val ≤ final.timers.persist.val := by
