@@ -8990,7 +8990,7 @@ theorem emitStep_hfin_cursor {B E : Type} {row : conn.Conn B E} {pl : output.Pla
       | None => exact absurd hf hnone
       | Queued =>
         obtain ⟨hseq, hne⟩ := hff.fin_queued_at_next hbit hf
-        have hseqv : pl.seq.val = row.send.next.val := by rw [hseq]; rfl
+        have hseqv : pl.seq.val = row.send.next.val := by rw [hseq]
         have hne' : row.send.next.val ≠ row.send.iss.val := fun h =>
           hne (UScalar.eq_of_val_eq h)
         omega
