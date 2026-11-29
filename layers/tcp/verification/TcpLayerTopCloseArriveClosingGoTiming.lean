@@ -75,7 +75,8 @@ on an ACK of new data `r` is `AckAdvancingTimers`, and once our SYN is
 acknowledged `AckAdvancingKarn` and the run's `AckRttObservation`; on an ACK
 of nothing new `r` is the duplicate outcome (`AckDuplicateOutcome`) of the
 row `before` the SACK and ECE steps leave, which passes `DuplicateFirstGuard`
-exactly when the old row does. -/
+exactly when the old row does, keeps the algorithm and the cold send state but
+the episode's send count, and only lowers the congestion state (`EceAckFrame`). -/
 theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
@@ -126,7 +127,10 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
           TcpLayerTopCloseArriveAckSyncSpec.AckDuplicateOutcome before r sg ack
             ((match c.agreed.ecn with | .Off => false | .On => true) &&
               ((sg.flags &&& arrive.ECE) != 0#u8)) ∧
-          c2.congestion = r.congestion) := by
+          c2.congestion = r.congestion ∧ c2.send_cold = r.send_cold ∧
+          before.settings.algorithm = c.settings.algorithm ∧
+          before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
+          TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion before.congestion) := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, htm, -, hshape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
@@ -190,10 +194,10 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       c2.karn = r.karn ∧ c2.send = r.send ∧
       (c2.timers.retransmit = r.timers.retransmit ∨
         (c2.state = .TimeWait ∧ c2.timers.retransmit = seq.FAR)) ∧
-      c2.congestion = r.congestion := by
+      c2.congestion = r.congestion ∧ c2.send_cold = r.send_cold := by
     rcases hcase with h | ⟨tm, h, hrtF⟩ <;> rw [h]
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hrtF⟩, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hrtF⟩, rfl, rfl⟩
   have e_rtt : c'.rtt = c2.rtt := by rw [hshape]
   have e_retrans : c'.retrans = c2.retrans := by rw [hshape]
   have e_os : c'.outstanding_since = c2.outstanding_since := by rw [hshape]
@@ -212,11 +216,11 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     · exact Or.inr ⟨htw, hrtF⟩
   · obtain ⟨hrtt, -, -, hrt, -⟩ := r_same hadv
     exact ⟨hrtt, hrt⟩
-  · obtain ⟨mw, before, -, hprep, hbu, hbm, hbi, hbk, -, -, hframe, hout⟩ := r_dup hadv
+  · obtain ⟨mw, before, -, hprep, hbu, hbm, hbi, hbk, hba, hbs, hframe, hout⟩ := r_dup hadv
     exact ⟨before, hbu, hbm, hbi, hbk,
       TcpLayerTopDataGeneralGoReact.dupGuard_prepared_iff lwE env.sacked
         (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong.1 hprep hbu hframe, hout,
-      hc2.2.2.2.2.2.2⟩
+      hc2.2.2.2.2.2.2.1, hc2.2.2.2.2.2.2.2, hba, hbs, hframe⟩
 
 #print axioms close_go_stage
 
@@ -290,6 +294,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     (c'.timers.retransmit = c.timers.retransmit ∨
       c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
     (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
+    (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
     (¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
       c'.timers.retransmit = c.timers.retransmit) := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
@@ -347,7 +352,8 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     omega
   -- the walk
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, -,
-      hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, _⟩ :=
+      hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30,
+      heldMono⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE env.sacked hlim env.cong hopen hgo
       hlift hle
   have hk3 : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s3 c2 ∨
@@ -488,7 +494,8 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   refine ⟨k.stays (by rw [k_st]; exact hntw2), k_agr.trans agr2, by rw [k_send, hu2],
     by rw [k_send, max2], ?_, fun hc => ?_, fun hnc hnf hrec => ?_, fun hf hon => ?_,
     fun hf hoff => ?_, fun h => ?_, fun h => ?_, fun hc hcw' => ?_, by rw [hrr]; exact rt1,
-    by rw [hrr]; exact rt2, fun hnc => by rw [hret]; exact (c22 hnc).2⟩
+    by rw [hrr]; exact rt2, fun hh => by rw [hret]; exact heldMono hh,
+    fun hnc => by rw [hret]; exact (c22 hnc).2⟩
   · -- the ECN-Echo debt
     rw [k_ece]
     unfold TcpLayerTopDataGeneralGo.tailEcn
@@ -632,7 +639,7 @@ theorem closeWait_go_rto_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         (Nat.le_refl _)))
   · -- An ACK of nothing new: the data was outstanding on the old row.
     have hle : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hadv
-    obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -⟩ :=
+    obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -, -⟩ :=
       close_go_same_ack_ecn_row lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
         hlift hle (fun at' h => absurd h (hcwfin hcw at'))
     have e_rtt : c'.rtt = c.rtt := k_rtt.trans (hsame hfw1 hcl hla hrange hadv).1
@@ -1583,7 +1590,7 @@ theorem close_go_karn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     close_go_stage lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  obtain ⟨before, hbu, hbm, hbi, -, hiff, hout, hcong⟩ := s_dup hadv
+  obtain ⟨before, hbu, hbm, hbi, -, hiff, hout, hcong, -⟩ := s_dup hadv
   obtain ⟨hack_eq, hempty, hnofin, hflight, hguard, issued⟩ := hthird
   have hdup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
       (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&

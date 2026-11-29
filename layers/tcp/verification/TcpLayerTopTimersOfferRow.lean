@@ -1723,6 +1723,9 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hClk : clk.val ≤ eff.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
     (hUrg : ∀ (_inc : Inc Msg), row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
+    (hReopen : row.reopen.from_tw = true →
+      lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
+        (UInt32.ofNat start.val) = true)
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -1880,10 +1883,10 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       fun at' hfs => (hfinNotSent at' hfs).elim, a28, a29.imp_right (fun old => old.trans hNow),
       inc, last, hframe inc hact, generation⟩
   · intro inc active reopened
-    obtain ⟨state, start', saved, pre, prev, found, history, body⟩ :=
+    obtain ⟨state, start', saved, pre, prev, found, history, body, -⟩ :=
       h.reopen_saved_sync inc (hback inc active) reopened
     exact ⟨state, start', saved, pre, prev, found, history,
-      TcpLayerTopTimersTickSlot.reopenBody_now_mono body hNow⟩
+      TcpLayerTopTimersTickSlot.reopenBody_now_mono body hNow, Or.inr (hReopen reopened)⟩
   · intro inc active finite
     obtain ⟨at_, before, floor⟩ := h.rto_floor inc (hback inc active) finite
     exact ⟨at_, before.trans hNow, floor⟩
