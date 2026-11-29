@@ -1162,6 +1162,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
 @[default_target] lean_lib TcpLayerTopReducedWindowCut
+@[default_target] lean_lib TcpLayerTopEceCutReaction
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTail
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRow
