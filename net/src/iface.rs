@@ -66,7 +66,7 @@ pub const REASSEMBLY_DATA: usize = fictionet_stack::REASSEMBLY_DATA;
 
 type Stack = fictionet_stack::Stack<InterfaceIpArena, InterfaceLinkArena>;
 
-struct Arena<T, const INLINE: usize> {
+pub(crate) struct Arena<T, const INLINE: usize> {
     #[cfg(feature = "alloc")]
     values: alloc::boxed::Box<[T]>,
     #[cfg(not(feature = "alloc"))]
@@ -1486,7 +1486,7 @@ impl<T, const INLINE: usize> AsMut<[T]> for TcpTable<T, INLINE> {
     }
 }
 
-type TcpResets = TcpTable<TcpOwed, RESETS>;
+type TcpResets = Arena<TcpOwed, RESETS>;
 type TcpListeners = TcpTable<fictionet_layer_tcp::Listener, { fictionet_layer_tcp::LISTENERS }>;
 
 /// The TCP layer's memory in a [`SocketSet`]: in-place storage over the
@@ -1991,20 +1991,24 @@ impl core::fmt::Debug for SocketSet<'_> {
 impl<'a> SocketSet<'a> {
     /// Creates a socket set backed by `sockets`.
     ///
-    /// Pass `&mut [SocketStorage::EMPTY; N]` for fixed-capacity zero-heap
-    /// storage, or a `Vec<SocketStorage<'_>>` (when `alloc` is enabled) for
-    /// growable storage.
+    /// Pass `&mut [SocketStorage::EMPTY; N]` for fixed socket storage, or a
+    /// `Vec<SocketStorage<'_>>` (when `alloc` is enabled) for growable
+    /// storage. The reset queue is inline when built without `alloc`.
+    ///
+    /// # Panics
+    ///
+    /// With `alloc` enabled, panics if the default reset queue cannot be allocated.
     pub fn new<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(sockets: S) -> Self {
         Self::with_tcp_tables(
             sockets.into(),
-            TcpResets::inline(NO_RESET),
+            TcpResets::filled(NO_RESET, RESETS).expect("default TCP reset queue"),
             TcpListeners::inline(fictionet_layer_tcp::NO_LISTENER),
         )
     }
 
     /// Creates a socket set with room for `resets` outstanding TCP resets.
-    /// Uses inline storage for up to the default capacity and allocation for
-    /// larger queues.
+    /// The queue uses one allocation when built with `alloc`. Otherwise
+    /// it is inline and cannot exceed the default capacity.
     ///
     /// Returns `None` for zero or a capacity the available storage cannot hold.
     #[must_use]
@@ -2017,7 +2021,8 @@ impl<'a> SocketSet<'a> {
 
     /// Creates a set with the requested TCP reset and listener capacities.
     /// Each listener record holds one passive bind, even when its connection
-    /// slots are busy. Capacities above the defaults require allocation.
+    /// slots are busy. Capacities above the defaults require `alloc`.
+    /// In that build the reset queue is allocated once when the set is made.
     ///
     /// Returns `None` if the reset capacity is zero or the requested storage
     /// cannot be provisioned.
