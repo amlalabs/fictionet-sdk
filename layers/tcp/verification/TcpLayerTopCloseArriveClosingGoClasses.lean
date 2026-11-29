@@ -926,10 +926,25 @@ theorem adv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := H.st
-  obtain ⟨-, hst2, hst', -, hrtt', -, -, -, -, -, -, -, -, -, -, htimers, -, -, -, hecnS, hece', -⟩ :=
+  obtain ⟨-, hst2, hst', -, hrtt', -, -, -, -, -, -, -, -, -, -, htimers, -, hshape, -, hecnS, hece', -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env hst3
       (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
   obtain ⟨-, hunaq, -, -, -, -, hsend, hagr, -⟩ := adv_tail H hiu hadv
+  -- the reduction marker's facts (clause 11): the row stays out of SYN-SENT, our FIN (if sent)
+  -- lies past ISS and below SND.MAX, and the tail keeps the ACK check's cwnd
+  have hsynS : c'.state ≠ .SynSent := by
+    rw [hst']; rcases hst2 with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val := by
+    intro at' hs
+    rcases H.st with h0 | h0 | h0
+    · exact absurd hs (ctx_cw_fin H h0 at')
+    · have := (TcpLayerTopDataGeneralGoTakesText.close_fin_flight H.reads H.rows H.slot H.cs_nm
+        H.match0 (Or.inl h0) at' hs).2
+      omega
+    · have := (TcpLayerTopDataGeneralGoTakesText.close_fin_flight H.reads H.rows H.slot H.cs_nm
+        H.match0 (Or.inr (Or.inl h0)) at' hs).2
+      omega
+  have hkeepC : c'.congestion = c2.congestion := by rw [hshape]
   have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
     (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rows H.slot (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm
     H.match0 hrec H.net_eq H.syn
@@ -992,6 +1007,8 @@ theorem adv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (optUrg := none) (cv := congOf c') H.env H.match0 (Or.inr (Or.inr (Or.inr (H.st))))
     hseg H.syn H.go (fun hn h2 => hn (hst'.trans h2)) hagr hsend hrtt' hecn' hrt' (Or.inl hiu) rfl
     hcex rfl H.lift hadv hunaq hrb.ecn_off_quiet (fun h0 => absurd h0 hncut) hrto' hno_ent
+    hsynS hrec.2.1.fin_past_iss hfinmax
+    (by show c'.congestion.cwnd.val = _; rw [hkeepC])
 
 /-- `ecn_sync` of the processed row, class A (`adv_ecn`). -/
 theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack)
@@ -1173,10 +1190,16 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         H.match0 (Or.inr (Or.inl h0))
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨-, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, -, rtimer⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, -, rtimer⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle
+  -- the reduction marker's row facts (clause 11): ISS kept, the state kept (not SYN-SENT)
+  have hissK : c'.send.iss = c.send.iss :=
+    (TcpLayerTopCloseArriveClosingGoFields.close_go_send_any (bufLaw laws) (runsLaw laws) H.env
+      hst3 hrfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run).2.2.2.1
+  have hsynS : c'.state ≠ .SynSent := by
+    rw [rst]; rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
   -- the spec: SND.UNA kept
   have hss0 := H.match0.snd_sync hft (Nat.lt_of_lt_of_le hiu H.env.una_le_max)
   have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl
@@ -1224,7 +1247,9 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rfl H.syn hun rfl (fun _ h => nomatch h) ragr runa rmax hfinS
     (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
     (hreads.ecn_off_quiet hft) (Or.inl ⟨rfl, kcwr, kru⟩) rhold
-    (fun _ => Nat.le_of_eq (congrArg UScalar.val (rtimer hnc)).symm) ?_
+    (fun _ => Nat.le_of_eq (congrArg UScalar.val (rtimer hnc)).symm) ?_ hissK hsynS
+    (fun rs0 t h => by simp at h) ?_
+    (fun _ _ => ⟨(fun _ _ h => nomatch h), (fun i _ _ _ h => by simp at h)⟩)
   · rw [rece, hb, hceq, ← hfl]
     try rfl
   · intro _ hece hon hng _
@@ -1234,6 +1259,14 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
       simp [hece']
     exact absurd ⟨hblk, hng⟩ hnc
+  · intro _ hece hon
+    by_contra hng
+    have hece' : arv.segment.header.flags.ece = true := hece
+    have hblk : TcpLayerTopDataGeneralGoSameAckFields.eceBlock c sg = true := by
+      unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
+      rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
+      simp [hece']
+    exact hnc ⟨hblk, hng⟩
 
 /-- `cong_sync` of the processed row after an ACK of nothing new (SEG.ACK ≤ SND.UNA), no
 ECN-Echo cut, both the row and the ACK check's row outside fast recovery: no reaction after
@@ -2131,10 +2164,35 @@ theorem classE3_third_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
         H.match0 (Or.inr (Or.inl h0))
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨-, ragr, runa, rmax, rece, -, -, ron, roff, rhold, -, rcut1, -, -, rmono, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, -, ron, roff, rhold, -, rcut1, -, -, rmono, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle
+  -- the reduction marker's row facts (clause 11): ISS kept, the state kept (not SYN-SENT), the
+  -- data end past ISS (our FIN, if sent, lies at or above SND.UNA, which passes ISS)
+  have hissK : c'.send.iss = c.send.iss :=
+    (TcpLayerTopCloseArriveClosingGoFields.close_go_send_any (bufLaw laws) (runsLaw laws) H.env
+      hst3 hrfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run).2.2.2.1
+  have hsynS : c'.state ≠ .SynSent := by
+    rw [rst]; rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hdeI : c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
+    cases hf : c.send.fin with
+    | Sent at' =>
+      rw [TcpLayerTier1.eceDataEnd_val_of_sent hf]
+      have := hfin_flight at' hf
+      omega
+    | None | Queued =>
+      rw [TcpLayerTier1.eceDataEnd_of_not_sent (fun x hx => by rw [hf] at hx; cases hx)]
+      have := H.env.una_le_max
+      omega
+  -- with ECN on the loss reaction records `cwndReduced`
+  have hprojOn : c.agreed.ecn = .On →
+      proj (lossSuffix c c2 c.now.val (ecnOn c) : List (Entry Msg)) ≠ [] := by
+    intro hon hp
+    have hon2 : ecnOn c = true := by unfold ecnOn; simp [hon]
+    rw [hon2, show proj (lossSuffix c c2 c.now.val true : List (Entry Msg)) =
+      [.cwndReduced c.now.val] from rfl] at hp
+    cases hp
   -- the spec: SND.UNA kept
   have hun : (sndState inc.agreed (inc.proto ++ [.received X])).una =
       (sndState inc.agreed inc.proto).una :=
@@ -2178,7 +2236,8 @@ theorem classE3_third_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
       (lossSuffix c c2 c.now.val (ecnOn c))
       (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c2 c.now.val (ecnOn c)))
     ragr runa rmax hfinS (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
-    (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_
+    (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_ hissK hsynS ?_
+    (fun hp _ hon => absurd hp (hprojOn hon)) (fun hp hon => absurd hp (hprojOn hon))
   · rw [rece, hb, hceq, ← hfl']
     try rfl
   · cases hon : ecnOn c
@@ -2216,6 +2275,17 @@ theorem classE3_third_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
     refine ⟨hh, ?_⟩
     rw [hsat] at hrt
     exact_mod_cast hrt
+  · -- a recorded `cwndReduced` is the fast retransmit's with ECN on: `reduced_until` at SND.MAX
+    intro rs0 t h
+    refine ⟨hdeI, ?_⟩
+    cases hon : ecnOn c
+    · rw [hon] at h
+      have h0 := congrArg List.getLast? h
+      simp [lossSuffix, TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd] at h0
+    · have hon' : c.agreed.ecn = .On := by
+        unfold ecnOn at hon; cases h : c.agreed.ecn <;> simp_all
+      rw [(ron hfirst hon').2]
+      exact TcpLayerTier1.eceDataEnd_le_max c.send
 
 #print axioms classE3_third_ecn
 
