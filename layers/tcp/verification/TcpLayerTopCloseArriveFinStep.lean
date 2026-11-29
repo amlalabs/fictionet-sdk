@@ -129,7 +129,7 @@ private theorem rcvFin_of {B E : Type} {a : Agreed} {p : List Event} {x : Rx} {o
     (hnext : UInt32.ofNat c.recv.next.val = old.next + UInt32.ofNat d)
     (hn' : c'.recv.next.val = c.recv.next.val + 1) (hf' : c'.recv.fin = true) :
     RcvFinAt a (p ++ [.received x]) c' := by
-  obtain ⟨rs, hrs, hrn, -, hdone⟩ := receiveState_fin hin
+  obtain ⟨rs, hrs, hrn, -, hdone, -⟩ := receiveState_fin hin
   have hpf := (peerFinSeq_fin hin).2
   refine ⟨rs, hrs, ?_, by rw [hdone, hf'], by rw [hpf, hf']; rfl⟩
   rw [hrn, hn', ← add_succ, ← hnext]
