@@ -158,10 +158,16 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.10.7.1 (a SYN to CLOSED is reset)",
         ));
     }
-    if c.extra.syn_flood.is_some() && !side.synchronized() {
+    if c.extra.syn_flood.is_some() && (!side.synchronized() || !answered_peer(out, c)) {
         v.push((
             "listener-taken",
             "RFC 9293 3.10.7.1 (a SYN that finds no socket in LISTEN is reset; the one socket listening was in SYN-RECEIVED with another port's SYN)",
+        ));
+    }
+    if c.extra.syn_flood.is_some() && reset_peer(out, c) {
+        v.push((
+            "listener-cookie-reset",
+            "RFC 4987 3.6 (a SYN cookie names the peer's ISN, so an ACK that overtakes the first is not one); Linux cookie_v4_check checks SEG.SEQ - 1 the same way",
         ));
     }
     if let Some((_, mss)) = c.extra.mss
@@ -276,6 +282,41 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
     v.sort_unstable();
     v.dedup();
     v
+}
+
+/// Whether the stack under test sent the peer's own port anything but a
+/// RST (its socket took the peer's SYN, not one of a flood's).
+fn answered_peer(out: &Outcome, c: &super::plan::Conn) -> bool {
+    out.events.iter().any(|e| {
+        e.sent
+            && e.direction == Direction::Out
+            && wire::parse(&e.frame).is_some_and(|f| match f.packet {
+                Packet::Ip(ip) => match ip.transport {
+                    Transport::Tcp(t) => {
+                        (t.sport, t.dport) == (c.subject_port, c.peer_port) && !t.has(flag::RST)
+                    }
+                    _ => false,
+                },
+                _ => false,
+            })
+    })
+}
+
+/// Whether the stack under test sent a RST to the peer's own port.
+fn reset_peer(out: &Outcome, c: &super::plan::Conn) -> bool {
+    out.events.iter().any(|e| {
+        e.sent
+            && e.direction == Direction::Out
+            && wire::parse(&e.frame).is_some_and(|f| match f.packet {
+                Packet::Ip(ip) => match ip.transport {
+                    Transport::Tcp(t) => {
+                        (t.sport, t.dport) == (c.subject_port, c.peer_port) && t.has(flag::RST)
+                    }
+                    _ => false,
+                },
+                _ => false,
+            })
+    })
 }
 
 fn final_state(side: &SubjectSide) -> Option<TcpState> {
@@ -1097,10 +1138,20 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
         {
             let side = super::world::other(tw.toward);
             let sp = ports(c, side);
+            // A RST delivered to that side before the SYN ended its
+            // TIME-WAIT (RFC 9293 3.10.7.4); the SYN then finds CLOSED.
+            let reset = segs.iter().any(|(t_at, d, sent, _, t)| {
+                !*sent
+                    && *d == tw.toward
+                    && *t_at < at
+                    && (t.dport, t.sport) == sp
+                    && t.has(flag::RST)
+            });
             let answer = segs.iter().find(|(t_at, d, sent, _, t)| {
                 *sent && *d == side && *t_at >= at && (t.sport, t.dport) == sp
             });
             match answer {
+                _ if reset => j.notes.push("time-wait-ended-by-rst"),
                 Some((t_at, _, _, _, t)) if t.has(flag::SYN) => {
                     if t.ack != seq.wrapping_add(1) {
                         j.findings.push(finding(
@@ -1201,6 +1252,15 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 }
                 if t.dport == c.peer_port {
                     refused = true;
+                }
+                // An ABORT in SYN-RECEIVED sends <SEQ=SND.NXT><CTL=RST>
+                // (RFC 9293 3.10.5), without ACK, even before its SYN,ACK.
+                let aborted = out
+                    .subject
+                    .get(i)
+                    .is_some_and(|side| side.aborted_in == Some(TcpState::SynReceived));
+                if aborted && !t.has(flag::ACK) {
+                    continue;
                 }
                 if !t.has(flag::ACK) || t.ack != u.seq.wrapping_add(1) || t.seq != 0 {
                     j.findings.push(finding(
@@ -1668,6 +1728,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines, reason = "each answer to a SYN in TIME-WAIT")]
     fn a_syn_with_an_older_isn_must_not_reopen_time_wait() {
         let mut s = plain();
         s.conns[0].extra.time_wait_syn = Some(super::super::plan::TimeWaitSyn {
@@ -1701,6 +1762,37 @@ mod tests {
         }
         let none = rules(&s, &outcome(&s, Vec::new(), log.clone()));
         assert!(none.contains(&"time-wait-syn-unanswered"), "{none:?}");
+        // 11000094 (gvisor>ours): the peer's TIME-WAIT was ended by the
+        // subject's RST before the SYN (RFC 9293 3.10.7.4), so the peer's
+        // RST,ACK answers a SYN in CLOSED (3.10.7.1).
+        let mut s = s.clone();
+        if let Some(tw) = &mut s.conns[0].extra.time_wait_syn {
+            tw.toward = Direction::Out;
+        }
+        let log = EdgeLog {
+            time_wait_syn: Some((100, 500, false, TcpState::Closed)),
+            ..EdgeLog::default()
+        };
+        let events = vec![
+            ev(&s, 50, Direction::Out, true, 400, 0, flag::RST, 0, &[]),
+            ev(&s, 51, Direction::Out, false, 400, 0, flag::RST, 0, &[]),
+            ev(
+                &s,
+                100,
+                Direction::In,
+                true,
+                0,
+                501,
+                flag::RST | flag::ACK,
+                0,
+                &[],
+            ),
+        ];
+        let found = rules(&s, &outcome(&s, events, log));
+        assert!(
+            !found.iter().any(|r| r.starts_with("time-wait")),
+            "{found:?}"
+        );
     }
 
     #[test]
@@ -1728,6 +1820,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines, reason = "the RST forms and the ABORT cases")]
     fn a_reset_refusing_a_syn_to_a_taken_listener_has_the_rfc_form() {
         let mut s = plain();
         s.conns[0].open = Open::SubjectListens;
@@ -1796,8 +1889,99 @@ mod tests {
             0,
             &[],
         );
-        let found = rules(&s, &outcome(&s, vec![syn, syn_ack, abort], log));
+        let found = rules(
+            &s,
+            &outcome(&s, vec![syn.clone(), syn_ack, abort.clone()], log.clone()),
+        );
         assert!(!found.contains(&"syn-reset-form"), "{found:?}");
+        // 11001182: the SYN,ACK waited for the neighbour's address when the
+        // ABORT came; the RST <SEQ=SND.NXT><CTL=RST> went out alone.
+        let mut out = outcome(&s, vec![syn, abort], log);
+        out.subject[0].aborted_in = Some(TcpState::SynReceived);
+        let found = rules(&s, &out);
+        assert!(!found.contains(&"syn-reset-form"), "{found:?}");
+    }
+
+    #[test]
+    fn a_listener_a_flood_syn_took_is_spoiled_even_when_it_synchronized() {
+        // 11000227 (ours>gvisor): the one socket listening took a flood SYN,
+        // its application closed it in SYN-RECEIVED (FIN-WAIT-1, RFC 9293
+        // 3.10.4), and the peer's own SYN was reset.
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        s.conns[0].peer_at = s.conns[0].open_at + 5000;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 2,
+            lead_us: 100,
+        });
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.subject[0].states = vec![
+            (0, TcpState::Listen),
+            (1, TcpState::SynReceived),
+            (2, TcpState::FinWait1),
+            (3, TcpState::Closed),
+        ];
+        assert!(
+            spoilers(&s, &out, 0)
+                .iter()
+                .any(|(r, _)| *r == "listener-taken"),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+        // Once it answered the peer's port, the connection is the peer's.
+        out.events = vec![ev(
+            &s,
+            1,
+            Direction::Out,
+            true,
+            9,
+            78,
+            flag::SYN | flag::ACK,
+            0,
+            &[],
+        )];
+        assert!(
+            !spoilers(&s, &out, 0)
+                .iter()
+                .any(|(r, _)| *r == "listener-taken")
+        );
+    }
+
+    #[test]
+    fn a_cookie_handshake_reset_for_a_reordered_segment_is_spoiled() {
+        // 11007075 (ours>gvisor): the peer's SYN got a cookie, its FIN,ACK
+        // overtook its first ACK, and the listener reset it (the cookie
+        // checks SEG.SEQ - 1; Linux's cookie_v4_check too).
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        s.conns[0].peer_at = s.conns[0].open_at + 5000;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 2,
+            lead_us: 100,
+        });
+        let events = vec![
+            ev(
+                &s,
+                1,
+                Direction::Out,
+                true,
+                9,
+                78,
+                flag::SYN | flag::ACK,
+                0,
+                &[],
+            ),
+            ev(&s, 2, Direction::Out, true, 10, 0, flag::RST, 0, &[]),
+            ev(&s, 3, Direction::Out, true, 10, 78, flag::ACK, 100, &[]),
+        ];
+        let out = outcome(&s, events, EdgeLog::default());
+        assert!(
+            spoilers(&s, &out, 0)
+                .iter()
+                .any(|(r, _)| *r == "listener-cookie-reset"),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
     }
 
     #[test]

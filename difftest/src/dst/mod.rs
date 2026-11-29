@@ -804,6 +804,20 @@ fn print_run(out: &world::Outcome, j: &Judged, p: Pairing) -> String {
     if !j.notes.is_empty() {
         let _ = writeln!(s, "  notes {:?}", j.notes);
     }
+    if let Ok(pat) = std::env::var("DST_DEBUG_DELIVERED") {
+        for e in &out.events {
+            if let Some(f) = crate::wire::parse(&e.frame) {
+                let line = crate::wire::summary(&f);
+                if line.contains(&pat) {
+                    let _ = writeln!(
+                        s,
+                        "  DBG {} {:?} sent={} {line}",
+                        e.time_us, e.direction, e.sent
+                    );
+                }
+            }
+        }
+    }
     for (i, u) in out.udp.iter().enumerate() {
         let _ = writeln!(
             s,
