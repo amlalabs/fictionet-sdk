@@ -340,10 +340,6 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   obtain ⟨s2Mss, s2Rec, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd, s2Sound, s2Buf,
     s2Rttc, s2Rtt, s2Board, s2Wf⟩ := hself2
   have hnf2 : self2.congestion.recovery ≠ .Fast := by rw [s2Rec]; exact hnf
-  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
       true := by
@@ -706,10 +702,6 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
   have hi2 : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss
   have huiv : x.send.una.val = x.send.iss.val := congrArg UScalar.val hui
   -- no advance, and no duplicate ACK counted: SND.UNA = ISS
-  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hnadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
       false := by

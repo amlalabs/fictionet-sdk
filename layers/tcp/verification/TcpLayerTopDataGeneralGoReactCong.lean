@@ -955,7 +955,7 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
   · simp only [atEdge, ↓reduceIte] at run
     exact kept (ok_inj run).symm
   simp only [atEdge, ↓reduceIte] at run
-  obtain ⟨_, -, run⟩ := bind_ok_inv run
+  obtain ⟨exitRec, -, run⟩ := bind_ok_inv run
   obtain ⟨flight, flightRun, run⟩ := bind_ok_inv run
   obtain ⟨dataFlight, dataRun, run⟩ := bind_ok_inv run
   obtain ⟨⟨cg, cc⟩, startRun, run⟩ := bind_ok_inv run
@@ -1027,7 +1027,8 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
       exact Nat.min_le_left _ _
   -- the successive-loss cap
   let entered : conn.Conn B E := { row with
-    incarnation.congestion := { capped with cwnd := capped.ssthresh }, incarnation.cc := cc }
+    incarnation.congestion := { capped with cwnd := capped.ssthresh }, incarnation.cc := cc,
+    recovery_exit := exitRec }
   have capFacts : self1.sacked = row.sacked ∧ self1.send = row.send ∧
       self1.settings = row.settings ∧ self1.state = row.state ∧
       self1.congestion =
@@ -1528,8 +1529,8 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) → ColdFrame c c2)) ∨
         ∃ r3 : conn.Conn B E, a = c.send.una ∧ PreEntry c r3 c3 c2.sacked ∧
           SackEntryCong (eR := eR) (eM := eM) r3 c2.sacked c2.congestion ∧
-          ∃ (d : conn.Conn B E) (ece : Bool),
-            arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece = ok d ∧
+          ∃ (d : conn.Conn B E) (ece adv : Bool),
+            arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece adv = ok d ∧
             c2.congestion = d.congestion ∧ c2.send_cold = d.send_cold) ∧
       (∃ mw : U64, (((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ c2.sacked = c.sacked) ∨
           (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
@@ -1743,10 +1744,6 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       · obtain rfl := ok_inj h2
         exact hkeep1
     -- the duplicate stage: SEG.ACK does not pass SND.UNA, so no advance
-    obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-    simp only [uncurry_apply_pair] at hgo
-    obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-    rw [TcpLayerArrive.conn_congestion_self] at hgo
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
     have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
       have hna' : ¬ (c.send.una < a) := hna
@@ -1831,11 +1828,11 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     have hentry : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
         (self4 = self3 ∨ (a = c.send.una ∧
           SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion ∧
-          ∃ ece : Bool, arrive.Conn.enter_sack_recovery iR iM eR eM self3 ece = ok self4)) := by
+          ∃ ece adv : Bool, arrive.Conn.enter_sack_recovery iR iM eR eM self3 ece adv = ok self4)) := by
       have keep (h : self4 = self3) : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
           (self4 = self3 ∨ (a = c.send.una ∧
             SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion ∧
-            ∃ ece : Bool, arrive.Conn.enter_sack_recovery iR iM eR eM self3 ece = ok self4)) := by
+            ∃ ece adv : Bool, arrive.Conn.enter_sack_recovery iR iM eR eM self3 ece adv = ok self4)) := by
         subst h; exact ⟨rfl, rfl, Or.inl rfl⟩
       split at h4
       · split at h4
@@ -1848,7 +1845,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
           · obtain ⟨ksacked, -, -, kstate, kout⟩ := enter_sack_recovery_cong hstage.2.1 h4
             rcases kout with kout | kout
             · exact ⟨kstate, ksacked, Or.inl kout⟩
-            · exact ⟨kstate, ksacked, Or.inr ⟨haeq, kout, _, h4⟩⟩
+            · exact ⟨kstate, ksacked, Or.inr ⟨haeq, kout, _, _, h4⟩⟩
           · exact keep (ok_inj h4).symm
         · exact keep (ok_inj h4).symm
       · exact keep (ok_inj h4).symm
@@ -1921,10 +1918,10 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             ColdFrame c c2)) ∨
         ∃ r3 : conn.Conn B E, a = c.send.una ∧ PreEntry c r3 self3.congestion c2.sacked ∧
           SackEntryCong (eR := eR) (eM := eM) r3 c2.sacked c2.congestion ∧
-          ∃ (d : conn.Conn B E) (ece : Bool),
-            arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece = ok d ∧
+          ∃ (d : conn.Conn B E) (ece adv : Bool),
+            arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece adv = ok d ∧
             c2.congestion = d.congestion ∧ c2.send_cold = d.send_cold := by
-      rcases hentry.2.2 with same | ⟨haeq, entered, ece, hrun⟩
+      rcases hentry.2.2 with same | ⟨haeq, entered, ece, adv, hrun⟩
       · left
         refine ⟨by rw [hrest.1, same], fun hng => ?_⟩
         have k := hstage.2.2.2.1 hng
@@ -1932,7 +1929,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         exact k.trans (ColdFrame.of_eq hrest.2.2.1)
       · right
         have pre := hstage.2.2.1 entered.1
-        refine ⟨self3, haeq, ?_, ?_, self4, ece, hrun, hrest.1, hrest.2.2.1⟩
+        refine ⟨self3, haeq, ?_, ?_, self4, ece, adv, hrun, hrest.1, hrest.2.2.1⟩
         · rw [hrest.2.1, hentry.2.1]; exact pre
         · rw [hrest.2.1, hentry.2.1, hrest.1]; exact entered
     have quietRound (before : c.congestion.recovery ≠ .Fast)
@@ -1966,7 +1963,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     have hSack : ∃ mw' : U64, (((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ c2.sacked = c.sacked) ∨
         (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
           arrive.Conn.ingest_sack_blocks iR iM eR eM
-            ({ c with incarnation.send := { c.send with max_window := mw' } } : conn.Conn B E)
+            ({ c with incarnation.send := { c.send with max_window := mw' }, recovery_exit := none } : conn.Conn B E)
             sack sack_len inspect = ok (learned, c1) ∧ c2.sacked = c1.sacked)) := by
       refine ⟨mw, ?_⟩
       rw [hrest.2.1, hentry.2.1, hstage.1, s2sacked]

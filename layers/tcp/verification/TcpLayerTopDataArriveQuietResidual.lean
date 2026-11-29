@@ -2028,10 +2028,6 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         exact ((TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2).1 hg1).symm
       · exact ok_inj h2
     subst hs2eq
-    obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-    simp only [uncurry_apply_pair] at hgo
-    obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-    rw [TcpLayerArrive.conn_congestion_self] at hgo
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
     have hnoadv : ((self1.send.una < position) && (position <= self1.send.max)) = false := by
       rw [e1una]
@@ -3213,10 +3209,6 @@ theorem same_ack_retrans_walk {B E : Type}
       split at h2
       · exact rk1.trans (handle_ece_rk h2)
       · rw [← ok_inj h2]; exact rk1
-    obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-    simp only [uncurry_apply_pair] at hgo
-    obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-    rw [TcpLayerArrive.conn_congestion_self] at hgo
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
     have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
       have hna2 : ¬ (c.send.una < a) := hna

@@ -518,7 +518,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
       beforeEntry.send.una = ack ∧ afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false = ok afterEntry ∧
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false true = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) := by
   obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
@@ -580,10 +580,6 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
   simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h2
   have hs2 := ok_inj h2
   subst hs2
-  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self1.incarnation.send.una < ack) && (ack <= self1.incarnation.send.max)) = true := by
     rw [show self1.incarnation.send.una = c.send.una from s1Una,
@@ -600,14 +596,15 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     rw [hc3, (open_ack_step hcg).1]
     exact s1Cong ▸ hmss
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
+  rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
   have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
       (entered = self3 ∨
-      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false = ok entered ∧
+      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false true = ok entered ∧
         TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
           self3 self3.sacked entered.congestion)) := by
     have keep (same : entered = self3) : entered.state = self3.state ∧
         entered.send = self3.send ∧ entered.sacked = self3.sacked ∧ (entered = self3 ∨
-          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false = ok entered ∧
+          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false true = ok entered ∧
             TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
               self3 self3.sacked entered.congestion)) :=
       ⟨congrArg conn.Conn.state same, congrArg conn.Conn.send same, congrArg conn.Conn.sacked same, Or.inl same⟩

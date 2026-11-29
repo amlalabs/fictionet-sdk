@@ -627,10 +627,6 @@ theorem accept_ack_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
       split at eceRun
       · exact (handle_ece_kc iR iM eR eM _ _ eceRun).trans recordedStorage
       · rw [← ok_inj eceRun]; exact recordedStorage
-    obtain ⟨⟨_, _⟩, endedRun, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-    rw [TcpLayerArrive.conn_congestion_self] at h
     obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
     have advanceStorage : Kc advanced = Kc x :=
       (una_step_kc iR iM eR eM eceRow seg ack _ _ _ learned advanced advanceRun).trans eceStorage

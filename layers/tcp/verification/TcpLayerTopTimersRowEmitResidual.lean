@@ -2486,7 +2486,7 @@ private theorem sent_cold_preserves {B E : Type}
         conn.Conn.ecn, conn.Conn.agreed, conn.Conn.recv_cold] using hcr
   have hsc_restore : ∀ (sc_in : conn.SendCold),
       { { x with incarnation.send_cold := sc_in } with incarnation.send_cold := x.incarnation.send_cold } = x := by
-    intro sc_in; cases x; case mk inc _ _ _ _ _ _ _ _ _ _ _ _ _ => cases inc; rfl
+    intro sc_in; rfl
   rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at hy
   let sc := TcpLayerTopTimersEmitSent.scLimited x pl prev_max
   let counted := { sc with iw_sent := (TcpLayerTopTimersEmitSent.scIW x pl prev_max end1).iw_sent }

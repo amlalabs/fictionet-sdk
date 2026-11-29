@@ -2538,10 +2538,6 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     · obtain rfl := ok_inj h2
       exact hkeep1
   -- the duplicate stage: SEG.ACK is SND.UNA, so no advance
-  obtain ⟨⟨_, endedB⟩, endedRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  simp only [uncurry_apply_pair] at hgo
-  obtain ⟨rfl, -⟩ := TcpLayerArrive.recovery_ended_read _ _ _ _ _ _ endedRun
-  rw [TcpLayerArrive.conn_congestion_self] at hgo
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hnoadv : ((self2.send.una < c.send.una) && (c.send.una <= self2.send.max)) = false := by
     rw [huna]; simp

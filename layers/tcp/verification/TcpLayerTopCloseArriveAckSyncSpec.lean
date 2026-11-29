@@ -382,7 +382,7 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
       if before.send.una ≤ ack then
         if ack ≤ acked.send.max then
           arrive.Conn.enter_sack_recovery iR iM eR eM acked ece
-            (TcpLayerArrive.recoveryEnded hasSack prepared ack)
+            (decide (prepared.incarnation.send.una < ack))
         else ok acked
       else ok acked
     else ok acked) = ok selected ∧
@@ -1235,13 +1235,11 @@ private theorem accept_ack_stage_core
       rw [h3_una]
       split <;> rename_i branch <;> omega
     have ackedCeiling : acked.send.max.val ≤ seq.LIMIT.val := by rw [h3_max]; exact hmax_lim
-    have endedRun := TcpLayerArrive.recovery_ended_total self2 sack_len sack_on ack
-    set ended3 := TcpLayerArrive.recoveryEnded ((sack_len > 0#u8) && sack_on) self2 ack
     obtain ⟨cm3, cg3, cc3, sc3, resend3, ecn3, re3, recoveryRun, h3_cms, h3_wf, recoveryDeferred,
       recoveryKept, keptEnabled, keptEceOwed, keptTimerHold,
       keptUrgent, keptActive, keptPath, keptBytesAt, keptBytes, keptOffset, sackRepair, sackMss⟩ :=
       ack_sack_stage_spec iR iM eR eM lwE acked self2.send.una ack
-        ((sack_len > 0#u8) && sack_on) ece_on ended3 ackedMask h3_sk ackedFloor ackedCeiling ackedCongestion
+        ((sack_len > 0#u8) && sack_on) ece_on (decide (self2.incarnation.send.una < ack)) ackedMask h3_sk ackedFloor ackedCeiling ackedCongestion
     let self3 := { acked with
       incarnation.cold_mask := cm3, incarnation.congestion := cg3, incarnation.cc := cc3,
       incarnation.send_cold := sc3, incarnation.resend := resend3, incarnation.ecn := ecn3,
@@ -1549,9 +1547,6 @@ private theorem accept_ack_stage_core
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok self2)).trans ?_
       · exact hs2_ok
       rw [bind_ok]
-      refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (self2.incarnation.congestion, ended3))).trans ?_
-      · exact endedRun
-      simp only [bind_ok, uncurry_apply_pair, TcpLayerArrive.conn_congestion_self]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok acked)).trans ?_
       · dsimp only [ece_on] at hs3_ok
         simpa only [arrive_has_spec, bind_ok] using hs3_ok

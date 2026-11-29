@@ -255,7 +255,8 @@ theorem entry_core {c x d c2 : conn.Conn B E} {ece : Bool} {ack : U64}
     (huna : x.send.una = ack) (hmax : x.send.max = c.send.max)
     (hadv : c.send.una.val < ack.val)
     (tail : CcKeep d c2) (hentered : c2.congestion.recovery = .Fast)
-    (branch : d = x ∨ (arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d ∧
+    {adv : Bool}
+    (branch : d = x ∨ (arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv = ok d ∧
       TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
         x x.sacked d.congestion))
     (hfinX : x.send.fin = c.send.fin) :
