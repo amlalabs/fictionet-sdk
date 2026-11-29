@@ -489,7 +489,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 6370982734681683197)
+  (pin := 223315372793234508)
 
 /-! ## The segment out -/
 
@@ -3594,6 +3594,20 @@ def twSavedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
     incarnation := { row.incarnation with state := .SynReceived },
     reopen := { saved := some twSavedInc, from_tw := true, prev_max := 200#u64 } }
 
+/-- The saved TIME-WAIT deadline (5000 ms) has not passed at the row clock (0). -/
+theorem twSaved_not_expired :
+    ¬ ((twSavedInc.timers.time_wait.val ≤ twSavedRow.now.val ∧
+        twSavedInc.timers.time_wait.val < seq.FAR.val) ∨
+      (twSavedRow.now = seq.FAR ∧ twSavedInc.tw_at_far = true)) := by
+  have hnow : twSavedRow.now.val = 0 := rfl
+  have htw : twSavedInc.timers.time_wait.val = 5000 := rfl
+  have hfar : twSavedInc.tw_at_far = false := rfl
+  rintro (⟨h, _⟩ | ⟨_, h⟩)
+  · rw [hnow, htw] at h
+    exact absurd h (by decide)
+  · rw [hfar] at h
+    cases h
+
 theorem min64_ok (a b : U64) : ∃ m, seq.min64 a b = ok m := by
   unfold seq.min64; by_cases h : a < b <;> simp [h]
 
@@ -3621,8 +3635,23 @@ theorem reset_tw_ok :
   obtain ⟨c_rst, hrst⟩ := restore_tw_ok asRef asMut asRefRuns asMutRuns twSavedRow
   refine ⟨c_rst, c_rst, hrst, ?_⟩
   unfold arrive.Conn.reset conn.ReopenState.has_saved
-  simp only [twSavedRow, bind_ok, uncurry_apply_pair, Bool.and_self, ↓reduceIte]
-  exact hrst
+  have ⟨_, _, _, _, _, clock⟩ := TcpLayerTier1.restore_time_wait_fields
+    asRef asMut asRefRuns asMutRuns twSavedRow c_rst hrst rfl
+  obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)
+  obtain ⟨due, run, dueIff⟩ := TcpLayerTier1.time_wait_due_spec
+    asRef asMut asRefRuns asMutRuns c_rst twSavedRow.now
+  have clear : due = false := by
+    cases due with
+    | false => rfl
+    | true =>
+      have expired := (dueIff.mp rfl).2
+      rw [← deadline, ← atFar] at expired
+      exact False.elim (twSaved_not_expired expired)
+  have step : arrive.Conn.restore_time_wait_at asRef asMut asRefRuns asMutRuns
+      twSavedRow twSavedRow.now = ok c_rst := by
+    rw [arrive.Conn.restore_time_wait_at, hrst, bind_ok, run, bind_ok, clear]
+    rfl
+  simpa only [twSavedRow, bind_ok, uncurry_apply_pair, Bool.and_self, ↓reduceIte] using step
 
 theorem owe_chal_tw_ok :
     ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns twSavedRow = ok c_chal := by
@@ -3653,9 +3682,10 @@ theorem owe_chal_tw_ok :
       { twSavedRow with incarnation := { twSavedRow.incarnation with state := .Closed } }
       reopenRow row' ackSegR (Array.repeat 32#usize 0#u8) emptyBuilt built' 0#u64 okFlag
       hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 twSavedInc rfl rfl rfl
-    have hst := h.2.1
+    have hst := h.1
+    rw [ite_eq_right twSaved_not_expired] at hst
     cases hst)
-  (pin := 12495823744818531279)
+  (pin := 14411627692223000343)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 

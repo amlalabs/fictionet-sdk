@@ -782,7 +782,7 @@ theorem open_tick_closes {M Bf Rn Rw Ow : Type}
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           { rowI with
             incarnation.timers.retransmit := seq.FAR,
-            incarnation.ecn.timer_hold := false }
+            incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
         have sameRow2 := ok_inj (hrow2_spec.symm.trans hmask)
         have stEq : row2.state = rowI.state := by rw [sameRow2]
         exact False.elim (rowI_notClosed (stEq.symm.trans row2Closed))
@@ -795,7 +795,7 @@ theorem open_tick_closes {M Bf Rn Rw Ow : Type}
             rowI eff hfhI
         rw [hrel] at hrow2_spec
         let ready : conn.Conn Bf Rn := { rowI with
-          incarnation.ecn.timer_hold := false,
+          incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn rowI deadline eff,
           incarnation.timers.retransmit := deadline,
           incarnation.cold_mask := mask }
         have dueDead : deadline.val ≤ eff.val ∧ deadline.val < seq.FAR.val := by
