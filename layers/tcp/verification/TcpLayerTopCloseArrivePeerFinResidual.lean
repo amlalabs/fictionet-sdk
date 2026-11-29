@@ -9519,7 +9519,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             omega
           unfold textStart at hmb
           simp only [hf] at hmb
-          (try split at hmb) <;> omega
+          omega
         | Queued =>
           have hmb := hRows.send_max_le_buf at_ c hslot (by rw [hfw1]; trivial)
           have hlenv : c.send_buffer.len.val = 0 := by
@@ -9529,7 +9529,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             omega
           unfold textStart at hmb
           simp only [hf] at hmb
-          (try split at hmb) <;> omega
+          omega
     · exact htw
   have hmatch' := peerFin_rowMatchesInc (r := r_evs) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hactOk hgo htk
