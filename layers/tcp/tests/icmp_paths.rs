@@ -506,6 +506,37 @@ fn too_big_segment_goes_again_at_the_new_size() {
     );
 }
 
+/// After a Packet Too Big that lowers the SMSS below a segment in flight,
+/// Linux sends that segment again at once at the new size
+/// (tcp_v4_mtu_reduced -> tcp_simple_retransmit), the immediate form RFC
+/// 1191 section 6.4 offers ("the retransmission could be done in
+/// immediate response to a notification that the Path MTU has changed").
+/// Waiting for the retransmission timeout costs a second per PMTU step,
+/// and a user timeout under a second gives up first (DST round 4: seeds
+/// 175117, 291794, 222721).
+#[test]
+fn too_big_segment_goes_again_at_once() {
+    let (mut a, _b) = pair(false, 16384);
+    a.rows[0].send(&[5; 1460]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(n, 20 + 1460);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(576), false, seq),
+        Effect::Kept
+    );
+    let mut sent = Vec::new();
+    while let Some((n, _)) = a.pull(&mut out, 3) {
+        sent.push((seq_of(&out[..n]), n));
+    }
+    assert!(
+        sent.first()
+            .is_some_and(|&(s, n)| s == seq && n <= 576 - 20),
+        "segments sent 1 ms after the Packet Too Big (seq, octets): {sent:?}"
+    );
+}
+
 /// RFC 1191 section 6.4, RFC 8201 section 5.4: IP refuses a segment
 /// larger than the path it holds for the destination, which no Packet Too
 /// Big told this connection about. The segment is cut to the path and
