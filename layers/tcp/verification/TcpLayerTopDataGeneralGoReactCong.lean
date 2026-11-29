@@ -1,6 +1,7 @@
 import TcpLayerTopDataGeneralGoReact
 import TcpLayerTopRowSackNative
 import TcpLayerTopRowRecovery
+import TcpLayerCubic
 
 /-! # A congestion record after the same-ACK receive (`TcpLayerTopDataGeneralGoReactCong`)
 
@@ -1260,6 +1261,81 @@ theorem handle_ece_round_cold {c d : conn.Conn B E} (hmss : c.congestion.mss.val
       dsimp only at hd'
       rw [refresh_cold_mask_cong (iR := iR) (iM := iM) (eR := eR) (eM := eM) hd']
       exact hr4
+
+/-- For CUBIC, an ECE cut ends the epoch. Pacing at one segment keeps its
+state and congestion window. -/
+theorem handle_ece_cubic_epoch {c d : conn.Conn B E}
+    (algorithm : c.settings.algorithm = .Cubic)
+    (run : arrive.Conn.handle_ece iR iM eR eM c = ok d) :
+    d.cc.cubic.epoch_active = false ∨
+      (d.cc.cubic = c.cc.cubic ∧ d.congestion.cwnd = c.congestion.cwnd) := by
+  unfold arrive.Conn.handle_ece at run
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at run
+  split at run
+  · rw [← ok_inj run]
+    exact Or.inr ⟨rfl, rfl⟩
+  · obtain ⟨flight, _, run⟩ := bind_ok_inv run
+    split at run
+    · obtain ⟨_, _, run⟩ := bind_ok_inv run
+      obtain ⟨_, _, run⟩ := bind_ok_inv run
+      obtain ⟨paced, pacedRun, run⟩ := bind_ok_inv run
+      have kept : paced.cc = c.cc ∧ paced.congestion = c.congestion := by
+        split at pacedRun
+        · unfold conn.Conn.set_retransmit at pacedRun
+          obtain ⟨_, _, pacedRun⟩ := bind_ok_inv pacedRun
+          rw [← ok_inj pacedRun]
+          exact ⟨rfl, rfl⟩
+        · rw [← ok_inj pacedRun]
+          exact ⟨rfl, rfl⟩
+      obtain ⟨⟨threshold, cc⟩, selected, run⟩ := bind_ok_inv run
+      rw [algorithm] at selected
+      obtain ⟨⟨_, _⟩, _, selected⟩ := bind_ok_inv selected
+      obtain ⟨_, _, selected⟩ := bind_ok_inv selected
+      have heldCc : cc = paced.cc := (Prod.mk.inj (ok_inj selected)).2.symm
+      dsimp only at run
+      obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ run
+      refine Or.inr ⟨?_, ?_⟩
+      · rw [shape]
+        exact congrArg conn.Cc.cubic (heldCc.trans kept.1)
+      · rw [shape]
+        exact congrArg congestion.Congestion.cwnd kept.2
+    · obtain ⟨⟨_, _, _, _, _, _, _, _, cc⟩, selected, run⟩ := bind_ok_inv run
+      rw [algorithm] at selected
+      obtain ⟨⟨reduced, cb⟩, cut, selected⟩ := bind_ok_inv selected
+      obtain ⟨_, _, selected⟩ := bind_ok_inv selected
+      obtain ⟨_, _, selected⟩ := bind_ok_inv selected
+      have fields := ok_inj selected
+      simp only [Prod.mk.injEq] at fields
+      have epoch : cb.epoch_active = false := by
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, stopped⟩ :=
+          TcpLayerCubic.cubic_on_ece_rfc c.congestion reduced c.cc.cubic cb flight cut
+        exact stopped
+      dsimp only at run
+      obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ run
+      apply Or.inl
+      rw [shape]
+      show cc.cubic.epoch_active = false
+      rw [← fields.2.2.2.2.2.2.2.2]
+      exact epoch
+
+/-- A duplicate ACK outside fast recovery either ends the epoch on loss or
+keeps both the CUBIC state and congestion window. -/
+theorem cubic_duplicate_ack_epoch {c d : congestion.Congestion} {cb db : congestion.Cubic}
+    {flight una next : U64} {resend : conn.Resend}
+    (run : congestion.cubic_duplicate_ack c cb flight una next = ok (d, db, resend))
+    (notFast : c.recovery ≠ .Fast) :
+    db.epoch_active = false ∨
+      (db = cb ∧ d.cwnd = c.cwnd ∧ d.recovery = c.recovery) := by
+  obtain ⟨entry, _, count, covered⟩ :=
+    TcpLayerCubic.cubic_duplicate_ack_rfc c d cb db flight una next resend run
+  by_cases third : c.duplicate_acks.val + 1 = 3
+  · by_cases starts : c.recover.val < una.val - 1
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, stopped⟩ := entry notFast third starts
+      exact Or.inl stopped
+    · obtain ⟨_, cwnd, _, recovery, _, epoch⟩ := covered notFast third starts
+      exact Or.inr ⟨epoch, cwnd, recovery⟩
+  · obtain ⟨_, cwnd, _, recovery, epoch⟩ := count notFast third
+    exact Or.inr ⟨epoch, cwnd, recovery⟩
 
 theorem update_window_scaled_cong {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
