@@ -8,6 +8,8 @@ due arrivals built on it (`closing_due_arrive_plus`, `lastAck_due_arrive_plus`).
 of every arm (`arrive_reset_step_with` with `arrive_reset_recordsStep`,
 `arrive_nonProcess_step_records`, `lastAck_close_step` with `lastAck_close_recordsStep`, and
 `arrive_process_step_records_of_out` with `OpenGoRowRecords` on the processed row that stays).
+`closing_due_unicast_plus` gives the unicast arrival over the carried relation too; a tick that
+closes the row goes through `finish_open_after_closing_tick_plus`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -42,7 +44,7 @@ open TcpLayerTopCloseArriveClosingGo (CloseGoStep close_state_closing close_stat
   takeSeg_facts runSack runSackLen below_of_dgArrival)
 open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue ClosingTickCloses
   closing_public_take_general lastAck_una_lt_max idle_close_control_guard
-  closing_due_controlOnly closing_tick_closes_iff finish_closing_after_closing_tick)
+  closing_due_controlOnly closing_tick_closes_iff)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_rowPhase
   open_data_ack_always_go fin_bit_u8_of_nat flags_fin_of_u8)
@@ -171,11 +173,12 @@ theorem closing_due_kept_plus
     fun r' => (IsCloseOrOpenState.of_closing state).backToListen_false r'.state
   have state1 : cT0.state = .Closing ∨ cT0.state = .LastAck := curState ▸ state
   have h4t1 : HasFourTuple cT0.state := (IsCloseOrOpenState.of_closing state1).four
-  have ⟨hnow1, hends1, hrowTick1⟩ :
+  have ⟨hnow1, hends1, hrowTick1, hrtoFar1⟩ :
       cT0.now = now1 ∧ cT0.ends = row.ends ∧
       TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 now1 = ok cT0 := by
+        mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 now1 = ok cT0 ∧
+      (now1 = seq.FAR → cT0.timers.retransmit = seq.FAR) := by
     by_cases hdue1 : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val
     · have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -212,7 +215,12 @@ theorem closing_due_kept_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row cT0 now1 premA prem1 state hleA hwakeA hdue1 htick_raw curState
-      exact ⟨hnow1', hendsT, hrowTick1'⟩
+      obtain ⟨-, hset⟩ := TcpLayerTopCloseArriveClosingDueSurvive.tick_settles
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row cT0 now1 premA state hleA hwakeA hdue1 htick_raw curState
+      exact ⟨hnow1', hendsT, hrowTick1',
+        fun hn => TcpLayerTopRowsInvPlusArriveOpenData.far_of_not_reached hn hset.2.2.2.1⟩
     · let rowNow : conn.Conn Bf Rn := { row with now := if now1 > row.now then now1 else row.now }
       have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -250,7 +258,8 @@ theorem closing_due_kept_plus
         intro h0
         simp only [Bool.and_eq_true, decide_eq_true_eq] at h0
         exact hdue1 ⟨h0.1, h0.2⟩
-      refine ⟨hnow_eq, rfl, ?_⟩
+      refine ⟨hnow_eq, rfl, ?_,
+        fun hn => TcpLayerTopRowsInvPlusArriveOpenData.retransmit_far_of_wake hn hwakeA hdue1⟩
       unfold TcpLayerTopDataGeneralRowWith.rowTick
       dsimp only
       rw [hcond]
@@ -622,7 +631,11 @@ theorem closing_due_kept_plus
         rel1 reads1 rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
         (fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net) (decoded := decoded)
           rel1 reads1 rows1 nb1 due1 curSlot (IsCloseOrOpenState.of_closing state1) hcs_eq hmatch oldRec
-          env hgo hrun hsr hflags hverd hact (by omega) hout)
+          (fun hn _ => hrtoFar1 (hnow1.symm.trans hn)) env hgo hrun hsr hflags hverd hact (by omega)
+          hrep (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
+            have h1 := TcpLayerArrive.has_ack sg.flags
+            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+            exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
         (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
         rfl rfl rfl ecount' hother' hat'
       exact finish (TcpTopInvPlus mem laws config key) afterP esP htake
@@ -789,13 +802,11 @@ theorem closing_due_kept_plus
               (by rw [heq]; exact TcpTopInvPlus.of_step hrel' recL rowsPlus1.2) hat htime⟩
       · exact absurd (afterFin.1 (Bool.eq_false_iff.mpr finished)).1 hstepGo
 
-/-- **Full (quiet + due) `CLOSING` / `LAST-ACK` arrival over `TcpTopInvPlus`:**
-discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopInvPlus`,
-`prepare`, `TickDeferredPlusReceipt`,
-`deferredControl`, and `CloseGoInputs` — eliminating `PrepareTotal`, `rowReads`,
-`challengeCountOk`, `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`,
-and `timerTickDeferredReceipt`. -/
-theorem closing_due_arrive_plus
+/-- **Full (quiet + due) unicast `CLOSING` / `LAST-ACK` arrival:** the plain obligation, and the
+obligation over the carried relation given `OpenGoRowRecords`. Quiet and state-keeping due ticks
+go through `closing_due_kept_plus`; closing ticks through `finish_open_after_closing_tick_plus`
+(which needs no `OpenGoRowRecords`). -/
+theorem closing_due_unicast_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -817,14 +828,14 @@ theorem closing_due_arrive_plus
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes key).controlOnly l
-          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
-    ArriveObl mem laws config key s l h now b := by
+          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
+    (unicast : DestinationUnicast b) :
+    ArriveObl mem laws config key s l h now b ∧
+      (TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords →
+        ArriveOblPlus mem laws config key s l h now b) := by
   have rel := relPlus.toRel
-  have phase : IsPhase3Arrival mem s b :=
-    ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
-  refine arrive_close_transport now b rel phase fun unicast => ?_
   obtain ⟨cs, reads, rowsPlus, notBefore, dueBefore⟩ := relPlus.witness
   obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
     startTarget, publicRun⟩ :=
@@ -851,29 +862,36 @@ theorem closing_due_arrive_plus
         exact startSlot
       have closes : ClosingTickCloses row (effNow start now) :=
         (closing_tick_closes_iff steppedRel steppedSlot state tick).mp rfl
-      refine finish_closing_after_closing_tick rel prepare offerRead state unicast startRel observed
-        startTarget publicRun step tick frame currentSlot currentClosed keptPlus.toRel atTime onTime ?_
-      intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
-      obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
-      · rw [dec0] at dec'
-        injection (Result.ok_injective dec') with sameDec
-        subst sameDec
-        exact closing_due_controlOnly (h := h) (proto := proto') startRel state
-          (idle_close_control_guard startRel startSlot idle)
-          addr' net' data' dec0 segOf' startFind startSlot noRst'
-      · rw [dec0] at dec'
-        injection (Result.ok_injective dec') with sameDec
-        subst sameDec
-        exact closing_due_controlOnly (h := h) (proto := proto') startRel state (.inl outstanding)
-          addr' net' data' dec0 segOf' startFind startSlot noRst'
-      · exact deferredControl defDue reached full proto' dg' net bytes decoded' seg'
-          input' data' dec' segOf' noRst'
+      have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
+      have plus : ArriveOblPlus mem laws config key s l h now b := by
+        refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
+          (start := start) (startNow := now) rel prepare
+          offerRead four unicast ⟨rfl, rfl⟩
+          startRel (TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv) observed
+          startTarget (fun r final run => ⟨final, publicRun r final run, TcpLayerTopDataGeneralDefs.TcpObsEq.refl mem final⟩)
+          step tick frame currentSlot currentClosed keptPlus atTime onTime ?_
+        intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
+        obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
+        · rw [dec0] at dec'
+          injection (Result.ok_injective dec') with sameDec
+          subst sameDec
+          exact closing_due_controlOnly (h := h) (proto := proto') startRel state
+            (idle_close_control_guard startRel startSlot idle)
+            addr' net' data' dec0 segOf' startFind startSlot noRst'
+        · rw [dec0] at dec'
+          injection (Result.ok_injective dec') with sameDec
+          subst sameDec
+          exact closing_due_controlOnly (h := h) (proto := proto') startRel state (.inl outstanding)
+            addr' net' data' dec0 segOf' startFind startSlot noRst'
+        · exact deferredControl defDue reached full proto' dg' net bytes decoded' seg'
+            input' data' dec' segOf' noRst'
+      exact ⟨plus.toArriveObl, fun _ => plus⟩
     | false =>
       have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
       have sameState : current.state = row.state := stateOf.resolve_right notClosed
       exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRun
         step tick frame currentSlot sameState keptPlus.toRel keptReads keptRowsPlus keptNb keptDue
-        atTime onTime closeGoInputs).1
+        atTime onTime closeGoInputs)
   · obtain ⟨step, sameRows, sameClock, clockTime, steppedRel, steppedReads, steppedRows,
       steppedNb, steppedDue, atClock, onTimeClock⟩ :=
       TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRowsPlus.1
@@ -941,7 +959,42 @@ theorem closing_due_arrive_plus
         hup.count hup.other hup.at_row
     exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRun
       step htick frame curSlot rfl rel1 steppedReads ⟨rows1, rec1⟩ nb1 due1
-      atClock onTimeClock closeGoInputs).1
+      atClock onTimeClock closeGoInputs)
+
+/-- **Full (quiet + due) `CLOSING` / `LAST-ACK` arrival over `TcpTopInvPlus`:**
+discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopInvPlus`,
+`prepare`, `TickDeferredPlusReceipt`,
+`deferredControl`, and `CloseGoInputs` — eliminating `PrepareTotal`, `rowReads`,
+`challengeCountOk`, `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`,
+and `timerTickDeferredReceipt`. -/
+theorem closing_due_arrive_plus
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64}
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (b : Bl)
+    (relPlus : TcpTopInvPlus mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (state : row.state = .Closing ∨ row.state = .LastAck)
+    (deferred : ¬ row.send.una.val < row.send.max.val →
+      TickDeferredPlusReceipt laws config key)
+    (deferredControl : ClosingDeferredDue row (effNow s now) →
+      TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
+      s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
+      (∀ proto dg net bytes decoded seg,
+        b = .Upward (.Transport proto dg) →
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+        arrive.seg_of decoded (Slice.len bytes) = ok seg →
+        ((seg.flags &&& arrive.RST) != 0#u8) = false →
+        (tcpHostForm config.receive_bytes key).controlOnly l
+          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
+    ArriveObl mem laws config key s l h now b :=
+  arrive_close_transport now b relPlus.toRel
+    ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩ fun unicast =>
+      (closing_due_unicast_plus prepare closeGoInputs b relPlus selected state deferred
+        deferredControl unicast).1
 
 /-- **Full (quiet + due) `LAST-ACK` arrival over `TcpTopInvPlus`:**
 requires **zero** `TickDeferredPlusReceipt` and **zero**
@@ -969,6 +1022,7 @@ theorem lastAck_due_arrive_plus
 end ClosingDuePlus
 
 #print axioms closing_due_kept_plus
+#print axioms closing_due_unicast_plus
 #print axioms closing_due_arrive_plus
 #print axioms lastAck_due_arrive_plus
 

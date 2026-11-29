@@ -64,7 +64,8 @@ def PartialAck (c d : conn.Conn B E) (bytes : Nat) : Prop :=
   (d.send_cold.ep_partial = .NotYet → c.send_cold.ep_partial = .NotYet) ∧
   d.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∧
   (c.congestion.repair = .Partial → d.congestion.cwnd.val ≤ c.congestion.cwnd.val - bytes +
-    (if c.congestion.mss.val ≤ bytes then c.congestion.mss.val else 0))
+    (if c.congestion.mss.val ≤ bytes then c.congestion.mss.val else 0)) ∧
+  d.congestion.cwnd.val ≤ max (max c.congestion.cwnd.val c.congestion.mss.val) 1073725440
 
 /-- What a full ACK `ack` in fast recovery leaves of the row `c`: fast
 recovery over, SMSS and `recover` kept, the duplicate count cleared, cwnd at
@@ -86,11 +87,11 @@ def FullAck (c d : conn.Conn B E) (ack : U64) : Prop :=
 theorem PartialAck.cc_right {c d e : conn.Conn B E} {bytes : Nat} (h : PartialAck c d bytes)
     (k : CcKeep d e) : PartialAck c e bytes := by
   obtain ⟨k1, k2, -⟩ := k
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := h
   unfold PartialAck
   rw [k1]
   exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans a7 (ColdKeep.of_eq k2),
-    fun h => a8 ((congrArg (·.ep_partial) k2).symm.trans h), a9, a10⟩
+    fun h => a8 ((congrArg (·.ep_partial) k2).symm.trans h), a9, a10, a11⟩
 
 theorem FullAck.cc_right {c d e : conn.Conn B E} {ack : U64} (h : FullAck c d ack)
     (k : CcKeep d e) : FullAck c e ack := by
@@ -118,10 +119,10 @@ open TcpLayerTopDataGeneralGoReactCong (RoundKeep ep_round_ack_round ingest_sack
 theorem PartialAck.lf_right {c d e : conn.Conn B E} {bytes : Nat} (h : PartialAck c d bytes)
     (k : LossFrame d e) : PartialAck c e bytes := by
   obtain ⟨k1, k2, k3, -⟩ := k
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := h
   unfold PartialAck
   rw [k1]
-  exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans a7 k2, fun h => a8 (k3.symm.trans h), a9, a10⟩
+  exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans a7 k2, fun h => a8 (k3.symm.trans h), a9, a10, a11⟩
 
 theorem FullAck.lf_right {c d e : conn.Conn B E} {ack : U64} (h : FullAck c d ack)
     (k : LossFrame d e) : FullAck c e ack := by
@@ -133,12 +134,12 @@ theorem FullAck.lf_right {c d e : conn.Conn B E} {ack : U64} (h : FullAck c d ac
 theorem PartialAck.cc_left {c d e : conn.Conn B E} {bytes : Nat} (k : CcKeep c d)
     (hmax : d.send.max = c.send.max) (h : PartialAck d e bytes) : PartialAck c e bytes := by
   obtain ⟨k1, k2, -⟩ := k
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
-  rw [k1] at a2 a3 a5 a6 a9 a10
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := h
+  rw [k1] at a2 a3 a5 a6 a9 a10 a11
   rw [hmax] at a5
   unfold PartialAck
   exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans (ColdKeep.of_eq k2) a7,
-    fun h => (congrArg (·.ep_partial) k2).symm.trans (a8 h), a9, a10⟩
+    fun h => (congrArg (·.ep_partial) k2).symm.trans (a8 h), a9, a10, a11⟩
 
 theorem FullAck.cc_left {c d e : conn.Conn B E} {ack : U64} (k : CcKeep c d)
     (hmax : d.send.max = c.send.max) (h : FullAck d e ack) : FullAck c e ack := by
@@ -179,12 +180,13 @@ theorem recovery_ack_partial_cwnd {c c' : congestion.Congestion} {bytes ack : U6
     (hfast : c.recovery = .Fast) :
     c'.cwnd.val ≤ c.cwnd.val + c.mss.val ∧
       (c.repair = .Partial → c'.cwnd.val ≤ c.cwnd.val - bytes.val +
-        (if c.mss.val ≤ bytes.val then c.mss.val else 0)) := by
+        (if c.mss.val ≤ bytes.val then c.mss.val else 0)) ∧
+      c'.cwnd.val ≤ max (max c.cwnd.val c.mss.val) 1073725440 := by
   have hng : ¬ c.recover.val < ack.val := by omega
   cases hr : c.repair with
   | Sack =>
     obtain ⟨hcw, -⟩ := TcpLayerNewReno.recovery_ack_sack_rfc c c' bytes ack hr hng h
-    exact ⟨by rw [hcw]; omega, fun hp => by cases hp⟩
+    exact ⟨by rw [hcw]; omega, (fun hp => by cases hp), by rw [hcw]; omega⟩
   | Partial =>
     obtain ⟨hok, -⟩ := TcpLayerNewReno.recovery_ack_rfc c c' bytes ack 0 hfast hr h
     have hcw : c'.cwnd.val = c.cwnd.val - bytes.val +
@@ -192,9 +194,11 @@ theorem recovery_ack_partial_cwnd {c c' : congestion.Congestion} {bytes ack : U6
       unfold TcpProtoSpec.NewReno.RecoveryAckOk TcpProtoSpec.NewReno.PartialAckOk at hok
       simp only [hng, ↓reduceIte] at hok
       exact hok.1
-    refine ⟨?_, fun _ => Nat.le_of_eq hcw⟩
-    rw [hcw]
-    split <;> omega
+    refine ⟨?_, fun _ => Nat.le_of_eq hcw, ?_⟩
+    · rw [hcw]
+      split <;> omega
+    · rw [hcw]
+      split <;> omega
 
 #print axioms recovery_ack_partial_cwnd
 
@@ -386,7 +390,8 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
           Or.inl (p4.trans (congrArg (·.round_end) c3)),
           Nat.le_of_eq (congrArg (·.val) (p3.trans (congrArg (·.ssthresh) c3))),
           ColdKeep.trans k35 k4, np x4 (pk4.imp_left (fun h => h.trans pa5)),
-          Nat.le_trans hwle pcw.1, fun hp => Nat.le_trans hwle (pcw.2 hp)⟩
+          Nat.le_trans hwle pcw.1, fun hp => Nat.le_trans hwle (pcw.2.1 hp),
+          Nat.le_trans hwle pcw.2.2⟩
       · have hfull := recovery_ack_full hcg (by rw [hrec]; exact hgt)
         have hnf5 : x5.congestion.recovery ≠ .Fast := by rw [hfull]; intro h; cases h
         rw [kept hnf5, hfull]
@@ -427,7 +432,8 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
           rw [TcpLayerCongestion.min64_val hi]; exact Nat.min_le_right _ _
         have pcw : cg.cwnd.val ≤ x3.congestion.cwnd.val + x3.congestion.mss.val ∧
             (x3.congestion.repair = .Partial → cg.cwnd.val ≤ x3.congestion.cwnd.val - acked.val +
-              (if x3.congestion.mss.val ≤ acked.val then x3.congestion.mss.val else 0)) :=
+              (if x3.congestion.mss.val ≤ acked.val then x3.congestion.mss.val else 0)) ∧
+            cg.cwnd.val ≤ max (max x3.congestion.cwnd.val x3.congestion.mss.val) 1073725440 :=
           recovery_ack_partial_cwnd hcg
             (by show ack.val ≤ x3.congestion.recover.val; rw [c3]; omega)
             (by show x3.congestion.recovery = .Fast; exact hfast3)
@@ -439,7 +445,8 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
             Nat.le_of_eq (congrArg (·.ssthresh.val) c3), ColdKeep.trans k3 k4,
             np x4 (pk4.imp_left (fun h => h.trans pa3)),
             Nat.le_trans hwi (Nat.le_trans hicg pcw.1),
-            fun hp => Nat.le_trans hwi (Nat.le_trans hicg (pcw.2 hp))⟩
+            fun hp => Nat.le_trans hwi (Nat.le_trans hicg (pcw.2.1 hp)),
+            Nat.le_trans hwi (Nat.le_trans hicg pcw.2.2)⟩
         · rwa [cc4, cc3] at active
   obtain ⟨stepPart, stepFull, k4, s4, sent4, epoch4⟩ := step
   -- `finish_fast_recovery` after a full ACK, then the cold mask
@@ -776,14 +783,14 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
   have part3 : ack.val ≤ c.congestion.recover.val →
       PartialAck c self3 (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c) := by
     intro hle'
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := hp3 (by rw [p2recover]; exact hle')
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := hp3 (by rw [p2recover]; exact hle')
     rw [hfinAt2, htext2] at a10
-    rw [p2mss] at a9 a10
+    rw [p2mss] at a9 a10 a11
     unfold PartialAck
     refine ⟨a1, a2.trans p2recover, a3.trans p2mss, a4, ?_, Nat.le_trans a6 p2ss,
       ColdKeep.trans k2 a7,
       fun h => s1Part.symm.trans ((congrArg (·.ep_partial) p2cold).symm.trans (a8 h)),
-      by omega, fun hp => ?_⟩
+      by omega, fun hp => ?_, by omega⟩
     · rcases a5 with h | h
       · rw [h]; exact p2round
       · rw [h]; exact Or.inr hmax2
@@ -1607,11 +1614,11 @@ variable {B E : Type}
 
 theorem PartialAck.view_right {c d e : conn.Conn B E} {bytes : Nat} (h : PartialAck c d bytes)
     (hc : e.congestion = d.congestion) (k : e.send_cold = d.send_cold) : PartialAck c e bytes := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := h
   unfold PartialAck
   rw [hc]
   exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans a7 (ColdKeep.of_eq k),
-    fun h => a8 ((congrArg (·.ep_partial) k).symm.trans h), a9, a10⟩
+    fun h => a8 ((congrArg (·.ep_partial) k).symm.trans h), a9, a10, a11⟩
 
 theorem FullAck.view_right {c d e : conn.Conn B E} {ack : U64} (h : FullAck c d ack)
     (hc : e.congestion = d.congestion) (k : e.send_cold = d.send_cold) : FullAck c e ack := by

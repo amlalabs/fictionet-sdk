@@ -1798,7 +1798,7 @@ theorem classB_adv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         (hRows.send_max_le_buf at_ c H.slot hft) hfinPos
     rw [hcount] at pa
     rw [hkeep]
-    exact ⟨pa.2.2.2.2.2.2.2.2.1, pa.2.2.2.2.2.2.2.2.2⟩
+    exact ⟨pa.2.2.2.2.2.2.2.2.1, pa.2.2.2.2.2.2.2.2.2.1⟩
   exact TcpLayerTopDataGeneralGoAdvCongCc.adv_reaction_ok_fast
     (tcpLocalConfigOf config.receive_bytes key) net H.match0 hft hnss hntw hestL hf hnew
     (hcap none) hss0.2.1 hss0.2.2.1 H.env.una_le_max (by have := H.env.flight_le; omega) hunaq hadv
