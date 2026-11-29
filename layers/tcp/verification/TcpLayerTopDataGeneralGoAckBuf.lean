@@ -44,6 +44,38 @@ def finAt (c : conn.Conn Bf Rn) : Nat :=
   | .Sent at' => at'.val
   | _ => seq.FAR.val
 
+/-- An advancing ACK strictly below SND.MAX covers only text after our SYN
+has been acknowledged. The send-buffer bound and the recorded FIN position
+place any outstanding FIN at or after the ACK. -/
+theorem ackedText_eq_before_max {c : conn.Conn Bf Rn} {ack : Nat}
+    (synAcked : c.send.iss.val < c.send.una.val)
+    (advancing : c.send.una.val < ack) (beforeMax : ack < c.send.max.val)
+    (maxFar : c.send.max.val ≤ seq.FAR.val)
+    (sendMax : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (finPosition : ∀ at' : U64, c.send.fin = .Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0)) :
+    min ack (finAt c) - textStart c = ack - c.send.una.val := by
+  have start : textStart c = c.send.una.val := by
+    unfold textStart
+    omega
+  have beforeFin : ack ≤ finAt c := by
+    cases fin : c.send.fin with
+    | None | Queued =>
+      simpa only [finAt, fin] using (Nat.le_of_lt beforeMax).trans maxFar
+    | Sent at' =>
+      obtain ⟨position, empty⟩ := finPosition at' fin
+      simp only [finAt, fin, start] at sendMax ⊢
+      by_cases outstanding : c.send.una.val ≤ at'.val
+      · rw [ite_eq_left outstanding] at sendMax
+        have endText := position outstanding
+        rw [start] at endText
+        omega
+      · rw [ite_eq_right outstanding, empty (Nat.lt_of_not_ge outstanding)] at sendMax
+        omega
+  rw [Nat.min_eq_left beforeFin, start]
+
 private theorem react_not_sent {e : Entry Msg} (h : ReactEntry e) : ∀ s m, e ≠ .sent s m := by
   intro s m he
   rcases h with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases he

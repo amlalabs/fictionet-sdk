@@ -796,7 +796,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         exact bound
       · rw [← ok_inj h2]
         refine ⟨(show self1.incarnation.congestion = c.congestion from congestionKept) ▸
-            ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩,
+            ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩,
           unaKept, maxKept, stateKept,
           hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
         intro _
@@ -1185,7 +1185,7 @@ theorem same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hk3 : EcnKeep s3 c2 := hk30.resolve_right fun hcl => by
     have h1 := hest.symm.trans hcl.1
     cases h1
-  obtain ⟨fmss, frec, frecov, fdup, -, -⟩ := hframe
+  obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hfin0 : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by
     have := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
