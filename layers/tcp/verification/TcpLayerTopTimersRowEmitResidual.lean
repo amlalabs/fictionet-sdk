@@ -9349,8 +9349,9 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         | exact absurd (show phase inc.agreed inc.proto = .synchronized by
             rw [hph]; simp [rowPhase, hs]) hnotSync
     have hftw : row.reopen.from_tw = true := hrm0.syn_recv_reopened hst hreop
-    have hact0 : ActiveRowInc mem laws s' cs l at_ row inc :=
-      ⟨hslot, by rw [hst]; exact fun h => by cases h, by rw [hcs_nm]; simp, hrm0⟩
+    have hne_cl : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
+    have hlast0 : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
+    have hact0 : ActiveRowInc mem laws s' cs l at_ row inc := ⟨hslot, hne_cl, hlast0, hrm0⟩
     obtain ⟨-, -, sv, pre, prev', -, hcs_split, hbody, hseat⟩ :=
       hRows.reopen_saved_sync at_ row inc hact0 hftw
     have hsplit : init ++ [inc] = pre ++ [prev', inc] := hcs_nm.symm.trans hcs_split
@@ -9377,8 +9378,9 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hlastPair := incReopens_last_pair pre prev inc hre hreop (rowNet row.ends.network)
       (by rw [hpair]; exact hnet_eq)
     obtain ⟨x, _, _, hlast, hxreop, _⟩ := hlastPair.2.2.1
-    have hproto : prev.proto = prev.proto.dropLast ++ [.received x] :=
-      (List.dropLast_append_getLast? hlast).symm
+    have hproto : prev.proto = prev.proto.dropLast ++ [.received x] := by
+      obtain ⟨ys, hys⟩ := List.getLast?_eq_some_iff.mp hlast
+      rw [hys]; simp
     have hnxt' : (sndState prev.agreed prev.proto).nxt = UInt32.ofNat row.reopen.prev_max.val := by
       have hsnoc : sndState prev.agreed (prev.proto.dropLast ++ [.received x]) =
           sndState prev.agreed prev.proto.dropLast := by
