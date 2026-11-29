@@ -67,6 +67,8 @@ impl IpMemory for IpArena {
     type Reassembly = [u8; REASSEMBLY_BYTES];
     type Messages = [Message; QUEUE];
     type MessageBytes = [u8; MESSAGE_BYTES];
+    type PathMtu4 = [fictionet_layer_ip::PathMtu4; fictionet_layer_ip::PMTU4_SLOTS];
+    type PathMtu6 = [fictionet_layer_ip::Pmtu6; fictionet_layer_ip::PMTU6_SLOTS];
 }
 
 /// An ephemeral port for an active open that names none (RFC 6056 section
@@ -183,6 +185,8 @@ fn ip_layer(mtu: usize, limits: &IpLimits) -> Option<Ip<IpArena>> {
         reassembly: [0; REASSEMBLY_BYTES],
         messages: [NO_MESSAGE; QUEUE],
         message_bytes: [0; MESSAGE_BYTES],
+        path_mtu4: [fictionet_layer_ip::NO_PMTU4; fictionet_layer_ip::PMTU4_SLOTS],
+        path_mtu6: [fictionet_layer_ip::NO_PMTU6; fictionet_layer_ip::PMTU6_SLOTS],
     };
     Ip::new(IpConfig::new(mtu), limits, arenas)
 }
@@ -478,7 +482,7 @@ impl<A: IpMemory> Stack<A> {
     #[must_use]
     #[cold]
     #[inline(never)]
-    pub const fn path_mtu(&self, destination: &fictionet_core::Address) -> u32 {
+    pub fn path_mtu(&self, destination: &fictionet_core::Address) -> u32 {
         match destination {
             fictionet_core::Address::V4(d) => {
                 self.ip.host.payload_max4(u32::from_be_bytes(*d))
@@ -817,7 +821,7 @@ impl<A: IpMemory> Stack<A> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn udp_max_sizes(
+    pub fn udp_max_sizes(
         &self,
         local: fictionet_core::Address,
         remote: fictionet_core::Address,

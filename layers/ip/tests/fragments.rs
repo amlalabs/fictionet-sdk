@@ -40,6 +40,8 @@ impl Memory for Heap {
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
     type MessageBytes = Vec<u8>;
+    type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+    type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
 }
 
 /// Arenas of vectors with what `layout` says `limits` need.
@@ -54,6 +56,8 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
         message_bytes: vec![0; need.messages_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
     }
 }
 

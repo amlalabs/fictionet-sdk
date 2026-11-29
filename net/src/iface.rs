@@ -78,6 +78,8 @@ impl fictionet_layer_ip::Memory for InterfaceIpArena {
     type Reassembly = alloc::boxed::Box<[u8]>;
     type Messages = alloc::boxed::Box<[fictionet_layer_ip::Message]>;
     type MessageBytes = alloc::boxed::Box<[u8]>;
+    type PathMtu4 = alloc::boxed::Box<[fictionet_layer_ip::PathMtu4]>;
+    type PathMtu6 = alloc::boxed::Box<[fictionet_layer_ip::Pmtu6]>;
 }
 
 #[cfg(feature = "alloc")]
@@ -114,6 +116,10 @@ fn interface_stack(
         reassembly: alloc::vec![0; need.reassembly_bytes].into_boxed_slice(),
         messages: alloc::vec![NO_MESSAGE; need.messages].into_boxed_slice(),
         message_bytes: alloc::vec![0; need.messages_bytes].into_boxed_slice(),
+        path_mtu4: alloc::vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0]
+            .into_boxed_slice(),
+        path_mtu6: alloc::vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1]
+            .into_boxed_slice(),
     };
     let ip = Ip::new(fictionet_layer_ip::Config::new(mtu), &limits, arenas)?;
     Stack::with_ip(medium, address, nd, now, ip)
@@ -1236,12 +1242,7 @@ impl Interface {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn udp_max_sizes(
-        &self,
-        local: IpAddress,
-        remote: IpAddress,
-        tos: u8,
-    ) -> (usize, usize) {
+    pub fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress, tos: u8) -> (usize, usize) {
         self.stack
             .udp_max_sizes(core_address_of(local), core_address_of(remote), tos)
     }

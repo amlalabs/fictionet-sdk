@@ -13,7 +13,7 @@
 use crate::icmp::Message;
 use crate::reasm::{DATA_MAX, Slot, arena_bytes, pages_for};
 use crate::routes::{ROUTES, Route4, Route6};
-use crate::{Cidr4, Cidr6};
+use crate::{Cidr4, Cidr6, PathMtu4, Pmtu6};
 
 /// Every arena of the layer, named by one type.
 pub trait Memory: Sized {
@@ -38,6 +38,10 @@ pub trait Memory: Sized {
     /// The octets of the ICMP messages owed, one run per place of
     /// `Messages`: a byte arena.
     type MessageBytes: AsRef<[u8]> + AsMut<[u8]>;
+    /// Storage for IPv4 path MTU estimates.
+    type PathMtu4: AsRef<[PathMtu4]> + AsMut<[PathMtu4]>;
+    /// Storage for IPv6 path MTU estimates.
+    type PathMtu6: AsRef<[Pmtu6]> + AsMut<[Pmtu6]>;
 }
 
 /// The limits the user sets.
@@ -51,6 +55,8 @@ pub struct Limits {
     pub routes4: usize,
     /// How many static IPv6 routes the interface holds.
     pub routes6: usize,
+    /// Places for learned IPv4 and IPv6 path MTUs.
+    pub path_mtu_entries: (usize, usize),
     /// How many datagrams are reassembled at once, at most.
     pub slots: usize,
     /// How many pages of [`PAGE`](crate::PAGE) data octets reassembly holds at once:
@@ -81,6 +87,7 @@ impl Limits {
             addresses6: crate::ADDRESSES,
             routes4: ROUTES,
             routes6: ROUTES,
+            path_mtu_entries: (crate::PMTU4_SLOTS, crate::PMTU6_SLOTS),
             slots: pages_for(data_max),
             pages: pages_for(data_max),
             data_max,
@@ -102,6 +109,8 @@ pub struct Layout {
     pub routes4: usize,
     /// Places for static IPv6 routes.
     pub routes6: usize,
+    /// Places for learned IPv4 and IPv6 path MTUs.
+    pub path_mtu_entries: (usize, usize),
     /// Reassembly slots.
     pub slots: usize,
     /// Reassembly pages.
@@ -135,6 +144,7 @@ pub const fn layout(limits: &Limits) -> Layout {
         addresses6: limits.addresses6,
         routes4: limits.routes4,
         routes6: limits.routes6,
+        path_mtu_entries: limits.path_mtu_entries,
         slots: limits.slots,
         pages: limits.pages,
         data_max,
@@ -164,6 +174,10 @@ pub struct Arenas<M: Memory> {
     pub messages: M::Messages,
     /// Their octets.
     pub message_bytes: M::MessageBytes,
+    /// The IPv4 path MTU cache.
+    pub path_mtu4: M::PathMtu4,
+    /// The IPv6 path MTU cache.
+    pub path_mtu6: M::PathMtu6,
 }
 
 impl<M: Memory> Arenas<M> {
@@ -171,6 +185,11 @@ impl<M: Memory> Arenas<M> {
     /// says.
     #[must_use]
     pub fn fit(&self, layout: &Layout) -> bool {
+        if self.path_mtu4.as_ref().len() < layout.path_mtu_entries.0
+            || self.path_mtu6.as_ref().len() < layout.path_mtu_entries.1
+        {
+            return false;
+        }
         if self.addresses4.as_ref().len() < layout.addresses4 {
             return false;
         }

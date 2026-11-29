@@ -149,20 +149,23 @@ pub const NO_CIDR6: Cidr6 = Cidr6 {
     prefix: 0,
 };
 
-const PMTU4_SLOTS: usize = 61;
+/// The default number of IPv4 path MTU cache entries.
+pub const PMTU4_SLOTS: usize = 61;
 
+/// A cached IPv4 path MTU and its destination.
 #[derive(Clone, Copy)]
-struct PathMtu4 {
+pub struct PathMtu4 {
     destination: u32,
     mtu: u16,
 }
 
-const NO_PMTU4: PathMtu4 = PathMtu4 {
+/// An IPv4 path MTU entry holding nothing learned.
+pub const NO_PMTU4: PathMtu4 = PathMtu4 {
     destination: 0,
     mtu: 0,
 };
 
-/// How many IPv6 Path MTU entries a host keeps.
+/// The default number of IPv6 path MTU cache entries.
 ///
 /// RFC 8201 section 5.2: "a node must associate a PMTU value with some
 /// local representation of a path. It is left to the implementation to
@@ -198,7 +201,7 @@ pub const NO_PMTU6: Pmtu6 = Pmtu6 {
 /// The Path MTU entry of an IPv6 destination ([`PMTU6_SLOTS`]).
 #[must_use]
 pub const fn pmtu6_slot(destination: u128) -> usize {
-    (destination % 61) as usize
+    (destination % PMTU6_SLOTS as u128) as usize
 }
 
 /// The longest payload of an IPv6 packet to `destination`.
@@ -209,8 +212,11 @@ pub const fn pmtu6_slot(destination: u128) -> usize {
 /// in use"; RFC 1122 section 3.3.3: "`MMS_S` = `EMTU_S` - &lt;IP header
 /// size&gt;").
 #[must_use]
-pub const fn path_payload6(pmtu6: &[Pmtu6; PMTU6_SLOTS], link: u32, destination: u128) -> u32 {
-    let entry = pmtu6[pmtu6_slot(destination)];
+pub const fn path_payload6(pmtu6: &[Pmtu6], link: u32, destination: u128) -> u32 {
+    if pmtu6.is_empty() {
+        return link;
+    }
+    let entry = pmtu6[(destination % pmtu6.len() as u128) as usize];
     if entry.mtu == 0 {
         return link;
     }
@@ -422,7 +428,8 @@ pub struct Host<M: Memory> {
     pub groups6: [u128; GROUPS],
     /// The IPv6 Path MTU entries, one per [`pmtu6_slot`] (RFC 8201 section
     /// 5.2) (cold tail).
-    pub pmtu6: [Pmtu6; PMTU6_SLOTS],
+    pub pmtu6: M::PathMtu6,
+    path_mtu_entries: (usize, usize),
     /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
@@ -431,7 +438,7 @@ pub struct Host<M: Memory> {
     /// that addresses its frames, and so takes a unicast for it (`v4`'s
     /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
     acquiring4: Acquiring,
-    pmtu4: [PathMtu4; PMTU4_SLOTS],
+    pmtu4: M::PathMtu4,
 }
 
 /// Whether the host takes a unicast IPv4 datagram to an address it does
@@ -468,7 +475,10 @@ impl<M: Memory> Host<M> {
         rt4: M::Routes4,
         rt6: M::Routes6,
         owed: Icmp<M>,
+        path_mtus: (M::PathMtu4, M::PathMtu6),
     ) -> Self {
+        let (pmtu4, pmtu6) = path_mtus;
+        let path_mtu_entries = (pmtu4.as_ref().len(), pmtu6.as_ref().len());
         let mut host = Self {
             config,
             v4,
@@ -498,15 +508,18 @@ impl<M: Memory> Host<M> {
             groups6_len: 0,
             groups4: [NO_GROUP4; GROUPS],
             groups6: [NO_GROUP6; GROUPS],
-            pmtu6: [NO_PMTU6; PMTU6_SLOTS],
+            pmtu6,
+            path_mtu_entries,
             link_mtu6: 0,
             acquiring4: Acquiring::No,
-            pmtu4: [NO_PMTU4; PMTU4_SLOTS],
+            pmtu4,
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
         host.routes4.as_mut().fill(NO_ROUTE4);
         host.routes6.as_mut().fill(NO_ROUTE6);
+        host.pmtu4.as_mut().fill(NO_PMTU4);
+        host.pmtu6.as_mut().fill(NO_PMTU6);
         host
     }
 
@@ -547,11 +560,15 @@ impl<M: Memory> Host<M> {
     #[must_use]
     #[cold]
     #[inline(never)]
-    pub const fn payload_max4(&self, destination: u32) -> u32 {
-        let path = self.pmtu4[(destination as usize) % PMTU4_SLOTS];
+    pub fn payload_max4(&self, destination: u32) -> u32 {
         let link = self.payload_max.0;
+        let count = self.path_mtu_entries.0;
+        if count == 0 {
+            return link;
+        }
+        let path = self.pmtu4.as_ref()[(destination as usize) % count];
         if path.mtu != 0 && path.destination == destination {
-            let payload = (path.mtu as u32).saturating_sub(v4::HEADER as u32);
+            let payload = u32::from(path.mtu).saturating_sub(v4::HEADER as u32);
             if payload < link { payload } else { link }
         } else {
             link
@@ -562,8 +579,9 @@ impl<M: Memory> Host<M> {
     fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
         // Retain the same minimum path MTU as the Linux default.
         let mtu = mtu.max(552);
-        if u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
-            self.pmtu4[(destination as usize) % PMTU4_SLOTS] = PathMtu4 { destination, mtu };
+        let count = self.path_mtu_entries.0;
+        if count != 0 && u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
+            self.pmtu4.as_mut()[(destination as usize) % count] = PathMtu4 { destination, mtu };
         }
     }
 
@@ -573,8 +591,12 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn payload_max6(&self, destination: u128) -> u32 {
-        path_payload6(&self.pmtu6, self.payload_max.1, destination)
+    pub fn payload_max6(&self, destination: u128) -> u32 {
+        path_payload6(self.pmtu6_entries(), self.payload_max.1, destination)
+    }
+
+    fn pmtu6_entries(&self) -> &[Pmtu6] {
+        &self.pmtu6.as_ref()[..self.path_mtu_entries.1]
     }
 
     /// A Packet Too Big reporting `mtu`, at least the IPv6 minimum link MTU,
@@ -588,13 +610,17 @@ impl<M: Memory> Host<M> {
     /// value for the path").
     #[cold]
     #[inline(never)]
-    pub const fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
+    pub fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
         let link = self.mtu6() as u32;
-        let slot = pmtu6_slot(destination);
-        let entry = self.pmtu6[slot];
+        let count = self.path_mtu_entries.1;
+        if count == 0 {
+            return;
+        }
+        let slot = (destination % count as u128) as usize;
+        let entry = self.pmtu6.as_ref()[slot];
         let estimate = if entry.mtu == 0 { link } else { entry.mtu };
         let after = if mtu < estimate { mtu } else { estimate };
-        self.pmtu6[slot] = Pmtu6 {
+        self.pmtu6.as_mut()[slot] = Pmtu6 {
             mtu: after,
             too_big_at: now,
         };
@@ -612,7 +638,10 @@ impl<M: Memory> Host<M> {
     #[inline(never)]
     pub fn settle_owed(&mut self, now: u64) {
         let owed = self.icmp.len;
-        let _ = self.icmp.front_fitting(&self.pmtu6, self.payload_max.1);
+        let _ = self.icmp.front_fitting(
+            &self.pmtu6.as_ref()[..self.path_mtu_entries.1],
+            self.payload_max.1,
+        );
         if self.icmp.len != owed {
             let _ = self.tick(now);
         }
@@ -1400,10 +1429,22 @@ impl<M: Memory> Ip<M> {
             reassembly,
             messages,
             message_bytes,
+            path_mtu4,
+            path_mtu6,
         } = arenas;
         let owed = Icmp::new(messages, message_bytes, &need);
+        let mut host = Host::new(
+            config,
+            addresses4,
+            addresses6,
+            routes4,
+            routes6,
+            owed,
+            (path_mtu4, path_mtu6),
+        );
+        host.path_mtu_entries = need.path_mtu_entries;
         Some(Self {
-            host: Host::new(config, addresses4, addresses6, routes4, routes6, owed),
+            host,
             reasm: Reasm::new(reassembly, slots, &need),
         })
     }
@@ -1540,7 +1581,7 @@ impl<M: Memory> Ip<M> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn max_sizes4(&self, _now: u64, query: (u32, u32, u8)) -> (u32, u32) {
+    pub fn max_sizes4(&self, _now: u64, query: (u32, u32, u8)) -> (u32, u32) {
         let emtu_r = if self.host.config.mtu > 576 {
             self.host.config.mtu
         } else {
@@ -1558,7 +1599,7 @@ impl<M: Memory> Ip<M> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn max_sizes6(&self, destination: u128) -> (u32, u32) {
+    pub fn max_sizes6(&self, destination: u128) -> (u32, u32) {
         let link = self.host.payload_max.1;
         let reassembly = length(self.reasm.data_max);
         let receive = if reassembly > link { reassembly } else { link };
@@ -1571,14 +1612,14 @@ impl<M: Memory> Ip<M> {
     }
 
     /// Forgets the routes looked up, after a change to the configuration.
-    pub const fn configured(&mut self) {
+    pub fn configured(&mut self) {
         self.host.last4 = (0, None);
         self.host.last4_until = u64::MAX;
         self.host.last6 = (0, 0, None);
         self.host.last6_until = u64::MAX;
         self.host.redirect4_set = false;
         self.host.redirect4_gw = 0;
-        self.host.pmtu4 = [NO_PMTU4; PMTU4_SLOTS];
+        self.host.pmtu4.as_mut().fill(NO_PMTU4);
         self.host.payload_max = (
             payload_limits(self.host.config.mtu).0,
             payload_limits(self.host.mtu6()).1,
