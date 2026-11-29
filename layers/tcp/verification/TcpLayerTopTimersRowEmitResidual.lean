@@ -60,8 +60,8 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
 
 6. **Section 6 (`ValidSentAndMinimalResidual`):**
    * `isnClockOk_tcp`, `valid_sent_of_minimal`, `sent_obl_of_minimal`, `RowEmitMinimalStep`,
-     `RowEmitMinimalResidual`, `rowEmitStepResidual_of_minimal`, `rowEmitResidual_of_minimal`,
-     `rowEmitInputs_of_minimal`, `timer_row_emit_of_minimal`, and `recordsInv_after_emit_of_sent`.
+     `RowEmitMinimalResidual`, `rowEmitStepResidual_of_minimal`, `rowEmitStep_of_minimal`,
+     and `recordsInv_after_emit_of_sent`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -4659,13 +4659,21 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
             change row'.incarnation.state = .SynReceived at hsr'; rw [this] at hsr'; cases hsr'
         have hre_eq : row'.reopen = row.reopen := by rw [hpost.reopen_eq, hfin_f]; rfl
         have hftw0 : row.reopen.from_tw = true := hre_eq ▸ hftw'
-        obtain ⟨_, hst_reop, saved, pre, prev, hsaved, hcs_split, hbody⟩ :=
+        obtain ⟨_, hst_reop, saved, pre, prev, hsaved, hcs_split, hbody, hbodySeat⟩ :=
           hRows.reopen_saved_sync at_ row inc hact0 hftw0
         have hinit_eq : init = pre ++ [prev] := by
           have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
             simpa [List.append_assoc] using hcs_nm.symm.trans hcs_split
           exact List.append_inj_left' h1 rfl
-        refine ⟨hsr', hst_reop, saved, pre, prev, hre_eq.symm ▸ hsaved, ?_, ?_⟩
+        have hseat' : TcpLayerTopInv.ReopenSeatIss row' := by
+          unfold TcpLayerTopInv.ReopenSeatIss at hbodySeat ⊢
+          rcases hbodySeat with ⟨hdue, hmx⟩ | hlt
+          · exact (ready.syn_seated ⟨hdue, Or.inr hsr0, hmx⟩).elim
+          · refine Or.inr ?_
+            rw [show row'.send.iss = row.send.iss from hcore.send_iss_eq,
+              show row'.reopen.prev_max = row.reopen.prev_max by rw [hre_eq]]
+            exact hlt
+        refine ⟨hsr', hst_reop, saved, pre, prev, hre_eq.symm ▸ hsaved, ?_, ?_, hseat'⟩
         · rw [hid]
           simp [cs', TcpLayerTopTimersTickReads.csAppend, TcpLayerTopTimersTickReads.extendMany,
             Inc.appendOwn, inc2, hinit_eq, List.append_assoc]
@@ -7082,9 +7090,7 @@ structure EmitTouchedResidual {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l' : List (CallsEv Msg)) (nm : Nat) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
-  syn_sent_syns : Fld.holds lwB lwE l' nm row' inc2 .syn_sent_syns
   our_syns_ws : Fld.holds lwB lwE l' nm row' inc2 .our_syns_ws
-  agreed_sack_sync : Fld.holds lwB lwE l' nm row' inc2 .agreed_sack_sync
   state_sync : Fld.holds lwB lwE l' nm row' inc2 .state_sync
   snd_sync : Fld.holds lwB lwE l' nm row' inc2 .snd_sync
   sent_before : Fld.holds lwB lwE l' nm row' inc2 .sent_before
@@ -7095,6 +7101,50 @@ structure EmitTouchedResidual {Bf Rn : Type}
   retrans_sync : Fld.holds lwB lwE l' nm row' inc2 .retrans_sync
   retrans_timer_ge_lastSend : Fld.holds lwB lwE l' nm row' inc2 .retrans_timer_ge_lastSend
   karn_sync : Fld.holds lwB lwE l' nm row' inc2 .karn_sync
+
+/-- `agreed_sack_sync` after `Layer.emit`: the send keeps the agreement and the state class
+(SYN-RECEIVED, ESTABLISHED and CLOSE-WAIT may move on to FIN-WAIT-1 or LAST-ACK), adds no
+peer SYN (`peerSyn_snoc_sent`), and a SYN it adds carries SACK-permitted when SACK is on
+(`hsyn_sack`, from `write_wire_facts`). -/
+theorem agreed_sack_after_emit {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {tx : Tx} {more : SendMore}
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hcore : SentCorePreserved row row')
+    (hsyn_sack : tx.seg.isSyn = true → row.agreed.sack = conn.Sack.On →
+      tx.seg.hasSackPermitted = true) :
+    Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .agreed_sack_sync := by
+  dsimp only [Fld.holds]
+  intro hft' hss' htw'
+  have hft1 : HasFourTuple row'.incarnation.state := hft'
+  have hss1 : row'.incarnation.state ≠ .SynSent := hss'
+  have htw1 : row'.incarnation.state ≠ .TimeWait := htw'
+  have hold : HasFourTuple row.incarnation.state ∧ row.incarnation.state ≠ .SynSent ∧
+      row.incarnation.state ≠ .TimeWait := by
+    rcases hcore.state_step with e | ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
+    · rw [← e]; exact ⟨hft1, hss1, htw1⟩
+    all_goals
+      rw [e]
+      refine And.intro (by trivial) (And.intro ?_ ?_) <;> intro h <;> cases h
+  obtain ⟨hiff, himp⟩ := hrm0.agreed_sack_sync hold.1 hold.2.1 hold.2.2
+  have hag : row'.agreed.sack = row.agreed.sack := by
+    show row'.incarnation.agreed.sack = row.incarnation.agreed.sack
+    rw [hcore.agreed_eq]
+  have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
+    rw [appendOwn_proto]; rfl
+  rw [hproto2, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
+    TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hag]
+  refine ⟨hiff, fun hon hne => ?_⟩
+  rw [List.any_append]
+  by_cases h0 : ourSyns inc.proto = []
+  · rw [h0] at hne ⊢
+    cases hs : tx.seg.isSyn
+    · simp [hs] at hne
+    · simp [hs, hsyn_sack hs hon]
+  · simp [himp hon h0]
 
 /-- Bit 4 of a flag byte is the `ACK` mask: a set bit 4 makes `flags &&& ACK` nonzero. -/
 private theorem and_ack_ne_zero_of_bit4 {f : U8} (h : f.val.testBit 4 = true) :
@@ -7279,6 +7329,11 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     (hecn : Fld.holds (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync)
+    (hsyn_sack : tx.seg.isSyn = true → row.agreed.sack = conn.Sack.On →
+      tx.seg.hasSackPermitted = true)
+    (hsss : Fld.holds (bufLaw laws) (runsLaw laws)
+      (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .syn_sent_syns)
     (htr_res : EmitTouchedResidual (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
@@ -7386,13 +7441,13 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   intro f htf
   cases f
   -- Irreducible residual fields:
-  case syn_sent_syns => exact htr_res.syn_sent_syns
+  case syn_sent_syns => exact hsss
   case our_syns_ws => exact htr_res.our_syns_ws
   case crossing_offers =>
     dsimp only [Fld.holds]
     exact TcpLayerTopTimersRowEmitActive.crossing_offers_after_emit hft hrm0 hcore
       (emit_crossingSyns_of_snoc hrm0 hff hack_iff)
-  case agreed_sack_sync => exact htr_res.agreed_sack_sync
+  case agreed_sack_sync => exact agreed_sack_after_emit hrm0 hcore hsyn_sack
   case repair_sack_sync =>
     intro _
     dsimp only [conn.Conn.congestion, conn.Conn.agreed]
@@ -8306,6 +8361,19 @@ theorem syn_ack_ts_after_emit {B E : Type}
   | some first => exact (hprev_ts first hfind).symm
   | none => exact hfirst_ts hfind hsa noInitial syn hsyn_peer
 
+/-- `IncReopens` of a record ending in `prev, inc`: the reopening of `inc` from `prev`. -/
+theorem incReopens_last_pair {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} : ∀ (xs : List (Inc Msg)) (prev inc : Inc Msg),
+    IncReopens cfgOf secret tolPpm (xs ++ [prev, inc]) → inc.start = .reopened →
+    ∀ net, network prev.pair = some net →
+      ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto inc.agreed inc.proto
+        (proj (entries (resumedOwn (([] : List (Inc Msg)).map Inc.toConn))))
+  | [], _, _, h, hreop, net, hnet => h.1 hreop net hnet
+  | [_], prev, inc, h, hreop, net, hnet =>
+    incReopens_last_pair [] prev inc h.2 hreop net hnet
+  | _ :: y :: ys, prev, inc, h, hreop, net, hnet =>
+    incReopens_last_pair (y :: ys) prev inc h.2 hreop net hnet
+
 /-- **`RowEmitStepResidual.reopens_ok` discharge**: preserves `IncReopens` across
 `[.entry (.sent tx more)]` unconditionally whenever `inc.start ≠ .reopened ∧ inc.start.isResumed = false`
 OR `tx.seg.isSyn = false ∨ (sndState inc.agreed inc.proto).iss.isSome = true`, isolating ONLY
@@ -8867,6 +8935,83 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
       tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)
       hns hno_rst hR1 hLR hopen_loc hno_wild hipf hlocAddr hka hwu hurg
 
+/-- `hfin_cursor` of an emitted segment with the FIN bit: either our SYN is
+acknowledged, or (SND.UNA = ISS) no text is queued or planned and the text start
+ISS + 1 is at or below SND.MAX. At SND.UNA = ISS the row is SYN-SENT, SYN-RECEIVED,
+FIN-WAIT-1 or CLOSING (`RowsInv.syn_una_iss_sync`); SYN-SENT plans no FIN
+(`PlanFlagFacts.synSent_only`); the send buffer is empty in SYN-RECEIVED (`hsr`), in
+FIN-WAIT-1 (`RowMatchesInc.syn_unacked_no_text`) and in CLOSING
+(`RowReads.closing_no_text`), so `FinOk` leaves no text. A queued FIN goes at
+SND.NXT, past ISS (`PlanFlagFacts.fin_queued_at_next`); a sent FIN goes again at its
+own position (`hres`), which is the text start (`slot_wf`); either way at or below
+SND.MAX (`seq_le_max`). -/
+theorem emitStep_hfin_cursor {B E : Type} {row : conn.Conn B E} {pl : output.Plan}
+    (hff : PlanFlagFacts row pl)
+    (hfinOk : TcpLayerSegmentFin.FinOk row pl)
+    (hseq_max : pl.seq.val ≤ row.incarnation.send.max.val)
+    (hiss_una : row.send.iss.val ≤ row.send.una.val)
+    (huna_nxt : row.send.una.val ≤ row.send.next.val)
+    (hfin_at : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+      row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val)
+    (hsync : row.send.una = row.send.iss →
+      row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨
+        row.state = .Closing)
+    (hsr : row.state = .SynReceived → row.send.una = row.send.iss →
+      pl.flags.val.testBit 0 = true → row.send_buffer.len = 0#usize)
+    (hfw : row.state = .FinWait1 → row.send.una = row.send.iss →
+      row.send_buffer.len = 0#usize)
+    (hcl : TcpLayerTopRowReads.ClosingNoText row)
+    (hres : ∀ at0, row.incarnation.send.fin = conn.Fin.Sent at0 →
+      pl.flags.val.testBit 0 = true → pl.seq.val + pl.text.val = at0.val) :
+    pl.flags.val.testBit 0 = true →
+    row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
+    (pl.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
+      textStart row ≤ row.incarnation.send.max.val) := by
+  intro hbit
+  by_cases hu : row.send.una = row.send.iss
+  · right
+    have huv : row.send.una.val = row.send.iss.val := congrArg UScalar.val hu
+    have hlen : row.send_buffer.len = 0#usize := by
+      rcases hsync hu with h | h | h | h
+      · have h0 := (hff.synSent_only h).2.1
+        rw [h0] at hbit; cases hbit
+      · exact hsr h hu hbit
+      · exact hfw h hu
+      · exact hcl h hu
+    have hlenv : row.send_buffer.len.val = 0 := by rw [hlen]; rfl
+    obtain ⟨hnone, -, huna_seq, -, hpos⟩ := hfinOk hbit
+    have huna_seq' : row.send.una.val ≤ pl.seq.val := huna_seq
+    have htext : pl.text.val = 0 := by
+      by_contra hne
+      have h1 : pl.seq.val + pl.text.val ≤ row.send.una.val + row.send_buffer.len.val :=
+        hpos (Nat.pos_of_ne_zero hne)
+      omega
+    have hiss_seq : row.send.iss.val + 1 ≤ pl.seq.val := by
+      cases hf : row.incarnation.send.fin with
+      | None => exact absurd hf hnone
+      | Queued =>
+        obtain ⟨hseq, hne⟩ := hff.fin_queued_at_next hbit hf
+        have hseqv : pl.seq.val = row.send.next.val := by rw [hseq]
+        have hne' : row.send.next.val ≠ row.send.iss.val := fun h =>
+          hne (UScalar.eq_of_val_eq h)
+        omega
+      | Sent at0 =>
+        have h1 := hres at0 hf hbit
+        have h2 := hfin_at at0 hf (by omega)
+        unfold textStart at h2
+        omega
+    refine ⟨htext, hlenv, ?_⟩
+    have hmax : row.send.iss.val + 1 ≤ row.send.max.val := by
+      have h3 : pl.seq.val ≤ row.send.max.val := hseq_max
+      omega
+    unfold textStart
+    show max row.send.una.val (row.send.iss.val + 1) ≤ row.send.max.val
+    omega
+  · left
+    have hne : row.send.una.val ≠ row.send.iss.val := fun h => hu (UScalar.eq_of_val_eq h)
+    show row.send.iss.val < row.send.una.val
+    omega
+
 /-- **Ultra-minimal per-step residual** after discharging `PlanFlagFacts`/`no_rst_bit`, `SentPost`,
 `ChangedRows`, `ChangedNotBefore`, `ChangedDue`, 45/62 `RowMatchesInc` fields (via
 `rowMatchesInc_frame`), `write_syn_ack_ts_iff` + retransmitted `<SYN,ACK>`, `IncReopens`
@@ -8910,11 +9055,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
       (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
         TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
       le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true
-  -- 3. Pre-step trace facts (`HostReads` / `ClockInv` / `RouteFree` witnesses):
-  hfin_cursor : seg.header.flags.fin = true →
-    row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
-    (s'.built.plan.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
-      textStart row ≤ row.incarnation.send.max.val)
   -- 4. First passive `<SYN,ACK>` / reopen initial `<SYN>` clauses:
   hprev_syn_ack_ts : ∀ first, (txs inc.proto).find? (fun u => u.seg.isSynAck) = some first →
     (!first.seg.tsValues.isEmpty) = inc.agreed.tsOk
@@ -8922,10 +9062,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, peerInitialSyn inc.proto = some syn →
       inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)
-  hreop_first_syn : inc.start = .reopened → seg.isSyn = true →
-    (sndState inc.agreed inc.proto).iss = none →
-    ∀ prev, init.getLast? = some prev →
-      ReopenIsnOk prev.agreed prev.proto seg.header.seq
   -- 5. Irreducible `ValidTraceUntimed` core:
   hts_clock :
     let tx : Tx :=
@@ -9111,7 +9247,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
-    (hmin : RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1) :
+    (hmin : RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1)
+    (hreads : RowReads row inc) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   let nm := slotRecordId at_ row
   let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
@@ -9269,11 +9406,24 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hev := hcur.end_val
     split_ifs at hev <;> omega
   have hbuf_lt := hmin.send_buf_lt
+  have hfin_cursor : seg.header.flags.fin = true →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
+      (s'.built.plan.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
+        textStart row ≤ row.incarnation.send.max.val) := by
+    intro hf
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft⟩ := hwf0
+    obtain ⟨_, f_iss_una, f_una_nxt, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, f_fin_slot, _⟩ := w_ft hft
+    exact emitStep_hfin_cursor hff hfinOk ready.plan_facts.seq_le_max f_iss_una f_una_nxt
+      (fun at' hf' hle => (f_fin_slot at' hf').1 hle)
+      ((hRows.syn_una_iss_sync at_ row hslot hft).2) hmin.sr_fin_buf
+      (fun h1 h2 => hrm0.syn_unacked_no_text hft h2 h1) hreads.closing_no_text hmin.fin_resent_at
+      (hfin.symm.trans hf)
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
-      hmin.hfin_cursor hmin.hka hmin.hwu hmin.hurg_active hmin.hstream_obl
+      hfin_cursor hmin.hka hmin.hwu hmin.hurg_active hmin.hstream_obl
   have hsyn_ack_ts : seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!seg.tsValues.isEmpty) =
@@ -9285,15 +9435,160 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       hmin.hprev_syn_ack_ts hmin.hfirst_syn_ack_ts
   have hrec := hR.1 nm hrm0.in_names
   rw [hcs_nm] at hrec
+  have hreop_first : inc.start = .reopened → seg.isSyn = true →
+      (sndState inc.agreed inc.proto).iss = none →
+      ∀ prev, init.getLast? = some prev →
+        ReopenIsnOk prev.agreed prev.proto seg.header.seq := by
+    intro hreop hsynSeg hissNone prev hprev
+    -- Our SYN is unsent in the log: SND.MAX = ISS on the row, no SYN of ours, SYN not acknowledged.
+    have hmaxiss : row.send.max.val = row.send.iss.val := by
+      by_cases hlt : row.send.iss.val < row.send.max.val
+      · have h := (hrm0.snd_sync hft hlt).1
+        rw [hissNone] at h; cases h
+      · have h1 := ready.iss_una
+        have h2 := ready.una_max
+        omega
+    have hnoSyns : ourSyns inc.proto = [] := hrm0.unsent_syn_no_syns hft hmaxiss
+    have hnotAcked := sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto hnoSyns
+    have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+        (rowNet row.ends.network) 0 inc.agreed inc.proto := htr0.2.2.2.2.1
+    have hnoFin : ourFinSeq inc.proto = none := by
+      cases hf : ourFinSeq inc.proto with
+      | none => rfl
+      | some f =>
+        have h := TcpProtoSpec.SendStream.iss_isSome_of_ourFinSeq hvalid0.2.2.2.2.2.2.2.2.2.2 hf
+        rw [hissNone] at h; cases h
+    have hnotSync : phase inc.agreed inc.proto ≠ .synchronized := by
+      intro h
+      unfold phase at h
+      rw [ite_eq_right (by simp [established, hnotAcked, hnoFin])] at h
+      split at h
+      · cases h
+      · split at h <;> cases h
+    -- So the row is in SYN-RECEIVED: SYN-SENT with nothing sent is phase `start`, which a
+    -- reopened log never is.
+    have hst : row.state = .SynReceived := by
+      have hph := hrm0.phase_eq
+      cases hs : row.state
+      case SynReceived => rfl
+      case SynSent =>
+        have hstart : phase inc.agreed inc.proto = .start := by
+          rw [hph]; simp [rowPhase, hs, hmaxiss]
+        have hnr := TcpLayerTopTimersRowEmit.not_reopened_of_early_phase hrec
+          (show (init ++ [inc])[init.length]? = some inc by simp) (Or.inl hstart)
+        rw [hreop] at hnr; cases hnr
+      all_goals first
+        | exact absurd hft (by rw [hs]; exact id)
+        | exact absurd (show phase inc.agreed inc.proto = .synchronized by
+            rw [hph]; simp [rowPhase, hs]) hnotSync
+    have hftw : row.reopen.from_tw = true := hrm0.syn_recv_reopened hst hreop
+    have hne_cl : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
+    have hlast0 : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
+    have hact0 : ActiveRowInc mem laws s' cs l at_ row inc := ⟨hslot, hne_cl, hlast0, hrm0⟩
+    obtain ⟨-, -, sv, pre, prev', -, hcs_split, hbody, hseat⟩ :=
+      hRows.reopen_saved_sync at_ row inc hact0 hftw
+    have hsplit : init ++ [inc] = pre ++ [prev', inc] := hcs_nm.symm.trans hcs_split
+    have hinit : init = pre ++ [prev'] := by
+      have h1 : init ++ [inc] = (pre ++ [prev']) ++ [inc] := by
+        rw [hsplit]; simp [List.append_assoc]
+      exact List.append_inj_left' h1 rfl
+    have hprev_eq : prev = prev' := by
+      have h := hprev
+      rw [hinit] at h
+      simp at h
+      exact h.symm
+    subst hprev_eq
+    -- The saved TIME-WAIT log: SND.NXT = the saved SND.MAX before the reopening SYN.
+    unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
+    dsimp only at hbody
+    obtain ⟨hpair, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hpm, -, hisslt, -, -, -, -, -,
+      hnxt, -⟩ := hbody
+    -- The last event of that log is the reopening SYN, which leaves the send state alone.
+    have hre : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [prev, inc]) := by
+      have h := hrec.2.2.2.1
+      rw [hsplit] at h
+      exact h
+    have hlastPair := incReopens_last_pair pre prev inc hre hreop (rowNet row.ends.network)
+      (by rw [hpair]; exact hnet_eq)
+    obtain ⟨x, _, _, hlast, hxreop, _⟩ := hlastPair.2.2.1
+    have hproto : prev.proto = prev.proto.dropLast ++ [.received x] := by
+      obtain ⟨ys, hys⟩ := List.getLast?_eq_some_iff.mp hlast
+      rw [hys]; simp
+    have hnxt' : (sndState prev.agreed prev.proto).nxt = UInt32.ofNat row.reopen.prev_max.val := by
+      have hsnoc : sndState prev.agreed (prev.proto.dropLast ++ [.received x]) =
+          sndState prev.agreed prev.proto.dropLast := by
+        rw [TcpProtoSpec.ZeroWindow.sndState_append]
+        unfold sndStep
+        simp [hxreop]
+      rw [hproto, hsnoc, hpm]; exact hnxt
+    -- The ISS was seated above the saved SND.MAX - 1 (`ReopenSeatIss`; the prepared row's SYN
+    -- is not still to be seated).
+    have hlt : lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
+        (UInt32.ofNat row.send.iss.val) = true := by
+      unfold TcpLayerTopInv.ReopenSeatIss at hseat
+      rcases hseat with ⟨hdue, hmx⟩ | hlt
+      · exact (ready.syn_seated ⟨hdue, Or.inr hst, hmx⟩).elim
+      · exact hlt
+    have hbit : s'.built.plan.flags.val.testBit 1 = true := by
+      rw [← hsyn]; exact hsynSeg
+    rw [hseq, (hff.syn_at_iss hbit).1]
+    exact TcpLayerTopTimersRowEmitActive.reopenIsnOk_of_reopen_seat
+      (by rw [hpm]; omega) hnxt' hlt
   have hreopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc2]) :=
     reopens_ok_after_emit hrec.2.2.2.1 hrec.2.1 hrec.2.2.1 hpt_init hno_rst
       (fun net hnet => by rw [hnet_eq] at hnet; obtain rfl := Option.some.inj hnet; exact hvu')
-      hmin.hreop_first_syn
+      hreop_first
   have hecn : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .ecn_sync := by
     obtain ⟨s0, now0, prep⟩ := hprep
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
       hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hno_rst rfl htr0
-      hmin.hsend hend_span hbuf_lt hmin.closing_no_queued hmin.hfin_cursor
+      hmin.hsend hend_span hbuf_lt hmin.closing_no_queued hfin_cursor
+  have hsyn_sack : seg.isSyn = true → row.agreed.sack = conn.Sack.On →
+      seg.hasSackPermitted = true := by
+    intro hsyn_t hon
+    have hbit1 : s'.built.plan.flags.val.testBit 1 = true := by
+      unfold Segment.isSyn at hsyn_t
+      rwa [hsyn] at hsyn_t
+    have hor : s'.built.plan.flags = arrive.SYN ∨ s'.built.plan.flags = arrive.SYN ||| arrive.ACK := by
+      rw [hff.syn_flags hbit1]
+      cases row.incarnation.state <;> simp
+    have hbits : s'.built.plan.flags.val.testBit 5 = false ∧
+        s'.built.plan.flags.val.testBit 6 = false ∧ s'.built.plan.flags.val.testBit 7 = false := by
+      rcases hor with e | e <;> rw [e]
+      · unfold arrive.SYN; decide
+      · rw [UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+    obtain ⟨_, _, hsp, _⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built
+      hd.len out out' seg ready hspan hbits.1 hbits.2.1 hbits.2.2 hwr hencs
+    have hon' : row.incarnation.agreed.sack = conn.Sack.On := hon
+    rw [hsp, hbit1, hon']
+    simp
+  have hsss : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_sent_syns := by
+    dsimp only [Fld.holds]
+    intro hss'
+    have hss0 : row.state = .SynSent := by
+      have h : row'.incarnation.state = .SynSent := hss'
+      rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+      · exact e.symm.trans h
+      · rw [e] at h; cases h
+      · rw [e] at h; cases h
+      · rw [e] at h; cases h
+    have hfl : s'.built.plan.flags = arrive.SYN := by
+      rw [hff.syn_flags (hff.synSent_only hss0).2.2]
+      have h0 : row.incarnation.state = .SynSent := hss0
+      simp only [h0]
+    have hb4 : s'.built.plan.flags.val.testBit 4 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.SYN; decide
+    have hoff : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row := by
+      unfold TcpLayerUser.connSynTimestampOffer
+      simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, hcore.send_cold_active_ts_offer_eq,
+        hcore.settings_eq]
+    have hempty : row.state = .SynSent → row.recv_buffer.len.val = 0 := fun hss => by
+      rw [((hRows.pre_sync_clean at_ row hslot).2.2 hss).2.1]; rfl
+    exact TcpLayerTopTimersRowEmitActive.syn_sent_syns_after_emit (tx := tx) (more := more)
+      hrm0 hcore ready hspan hbuf hwf0.1 hempty (fun hss => (hreads.syn_sent hss).stamps_off)
+      (fun _ => hb4) hsyn hack_bit hb5 hb6 hb7 hwr hencs hoff hss'
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 :=
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
       hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hack_iff hack hmin.win_le
@@ -9302,7 +9597,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrec
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
-        hack_iff) hecn hmin.touched_res
+        hack_iff) hecn hsyn_sack hsss hmin.touched_res
   exact
     { no_rst_bit := hff.no_rst
       valid_sent := hvalid_sent
@@ -9316,17 +9611,61 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
           hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hack_iff.mpr hack
           hmin.send_ceiling hmin.closing_no_queued hmin.unacked_rx_le }
 
-/-- **Build `RowEmitResidual` directly from `RowEmitMinimalResidual`** (automatically
-producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`!). -/
-theorem rowEmitResidual_of_minimal {M Bf Rn Rw Ow : Type}
+/-- **Build `RowEmitStepResidual` from `RowEmitMinimalResidual`** for one prepared row emit
+(producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`), given the row's
+`RowReads` (from `RowsInvPlus`). -/
+theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    (res : RowEmitMinimalResidual mem laws config key) :
-    RowEmitResidual mem laws config key := by
-  refine { step := ?_ }
-  intro s' s'' cs l at_ row row' init inc hd out out' seg nm _net
-    hR hRows hNB hDue hslot hslot'' hcnt hother hclk hro hao
-    ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
+    (res : RowEmitMinimalResidual mem laws config key)
+    {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {out out' : Slice U8} {seg : TcpProtoSpec.Segment}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s' cs l)
+    (hNB : NotBeforeInv mem laws s' cs l)
+    (hDue : DueInv mem laws s' cs l)
+    (hslot : SlotSome mem s' at_ row)
+    (hslot'' : SlotSome mem s'' at_ row')
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
+    (hclk : s''.clock = s'.clock)
+    (hro : s''.reports_owed = s'.reports_owed)
+    (hao : s''.advice_owed = s'.advice_owed)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len)
+    (hfinOk : TcpLayerSegmentFin.FinOk row s'.built.plan)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan row s'.built.plan)
+    (hnow : row.now = s'.clock)
+    (hwr : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out'))
+    (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok row')
+    (hcore : SentCorePreserved row row')
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
+    (hseq : seg.header.seq = UInt32.ofNat s'.built.plan.seq.val)
+    (hack : seg.header.flags.ack = true → seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val)
+    (hdlen : seg.data.length = s'.built.plan.text.val)
+    (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
+    (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
+    (hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h)
+    (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+      (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
+    (hsel : s'.prepared = .Row at_)
+    (hreads : RowReads row inc) :
+    RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot
   obtain ⟨w_rb, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft0⟩ := hwf0
@@ -9341,37 +9680,7 @@ theorem rowEmitResidual_of_minimal {M Bf Rn Rw Ow : Type}
     ready hfinOk hspan hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   exact rowEmitStepResidual_of_minimal hR hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan
     hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel hmin
-
-/-- **Build `RowEmitInputs` directly from `RowEmitMinimalResidual`**. -/
-theorem rowEmitInputs_of_minimal {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    (res : RowEmitMinimalResidual mem laws config key) :
-    RowEmitInputs mem laws config key :=
-  rowEmitInputs_of_residual (rowEmitResidual_of_minimal res)
-
-/-- **Drop-in `timerRowEmit` producer from `RowEmitMinimalResidual`** (matching
-`TcpLayerTopAssemblyDischarges.timerRowEmit` verbatim). -/
-theorem timer_row_emit_of_minimal {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    (res : RowEmitMinimalResidual mem laws config key)
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (at_ : Usize)
-    (rel : TcpTopRel mem laws config key s l h)
-    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key s' (l ++ es) h)
-    (out : Slice U8) (hout : out.length = hd.len.val) :
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-      TcpTopRel mem laws config key s'' (l ++ es ++ es')
-        (h ++ [.down (.unit hd.requested out'.val)]) ∧
-      r.At (r.clock (l ++ es) now) es' ∧
-      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) :=
-  timer_row_emit_of_residual (rowEmitResidual_of_minimal res) now hd at_ rel prep selected rel' out hout
+    hreads
 
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
 `path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and
@@ -9451,9 +9760,7 @@ end ValidSentAndMinimalResidual
 #print axioms valid_sent_of_minimal
 #print axioms sent_obl_of_minimal
 #print axioms rowEmitStepResidual_of_minimal
-#print axioms rowEmitResidual_of_minimal
-#print axioms rowEmitInputs_of_minimal
-#print axioms timer_row_emit_of_minimal
+#print axioms rowEmitStep_of_minimal
 #print axioms recordsInv_after_emit_of_sent
 
 end TcpLayerTopTimersRowEmitResidual

@@ -671,9 +671,9 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
           rw [← hcs_eq]; exact hact_i.2.2.1
         have hm0 := activeRowInc_old hRows hs hact_i.2.1 hgl
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
-        obtain ⟨h1, h2, sv, pre, prev, saved, hcs_pre, hrest0⟩ :=
+        obtain ⟨h1, h2, sv, pre, prev, saved, hcs_pre, hrest0, hrest0Seat⟩ :=
           hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-        exact ⟨h1, h2, sv, pre, prev, saved, by rw [hcs_eq]; exact hcs_pre, hrest0⟩
+        exact ⟨h1, h2, sv, pre, prev, saved, by rw [hcs_eq]; exact hcs_pre, hrest0, hrest0Seat⟩
   -- An active row of the new state is the processed one or an old one.
   have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs' (l ++ es) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by

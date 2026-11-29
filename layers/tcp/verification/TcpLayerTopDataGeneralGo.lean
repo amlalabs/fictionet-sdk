@@ -1448,7 +1448,7 @@ theorem go_urgent_report_log (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
     (hph : phase inc.agreed inc.proto ≠ .synSent) (hrfin : c.recv.fin = false)
     (hseg : SegRel sg x.seg)
-    (hest_after : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hest_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hrem : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
       c6.reports.urgent_remaining.val =
@@ -1458,13 +1458,13 @@ theorem go_urgent_report_log (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧ dl < uOff ∧
         (match rcvUpOffset inc.agreed inc.proto with
          | none => true
          | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧ n = uOff - dl) ∧
-    (established inc.agreed (inc.proto ++ [.received x]) = true →
+    (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff → dl < uOff →
         (match rcvUpOffset inc.agreed inc.proto with
@@ -1503,20 +1503,20 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hpost : ArriveTextOpenPost lwB lwE c5 c6 sg bytes)
     (hseg : SegRel sg x.seg) (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hact : x.d.action = .process)
-    (hest_after : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hest_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (htail : c6.state ≠ .Closed →
       c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes }) :
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧ dl < uOff ∧
         (match rcvUpOffset inc.agreed inc.proto with
          | none => true
          | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧ n = uOff - dl) ∧
-    (established inc.agreed (inc.proto ++ [.received x]) = true →
+    (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff → dl < uOff →
         (match rcvUpOffset inc.agreed inc.proto with
@@ -1596,20 +1596,20 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hk : StageKeep c c5) (hpost : ArriveTextOpenPost lwB lwE c5 c6 sg bytes)
     (hseg : SegRel sg x.seg) (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hact : x.d.action = .process)
-    (hest_after : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hest_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (htail : c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
       c' = { c6 with owes := c6.owes || tailOwes c6 u }) :
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧ dl < uOff ∧
         (match rcvUpOffset inc.agreed inc.proto with
          | none => true
          | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧ n = uOff - dl) ∧
-    (established inc.agreed (inc.proto ++ [.received x]) = true →
+    (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff → dl < uOff →
         (match rcvUpOffset inc.agreed inc.proto with
@@ -2655,7 +2655,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -2664,7 +2664,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -2785,7 +2785,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
-      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
       ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
         (receivedStream (entries inc.log)).length < uOff ∧
@@ -2794,7 +2794,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length)
-    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+    (hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
       ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
         (receivedStream (entries inc.log)).length < uOff →
@@ -3031,7 +3031,7 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
-      hx.2.2.2.2.2 hseg hurgp rfl hx.2.2.2.2.1 rfl hncl
+      hx.2.2.2.2.2 hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl hncl
   obtain ⟨hreads, hnp⟩ := go_slice_reads_urgent config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) hR hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn
     (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (by rw [env.snd_una]; exact hnoadv)
@@ -4597,11 +4597,18 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
       ∃ afterFin : conn.Conn B E,
         arrive.Conn.arrive_fin iR iM eR eM beforeFin = ok afterFin ∧
         beforeFin.recv.next = c.recv_cold.early_fin ∧
-        ((sg.flags &&& arrive.URG) = 0#u8 →
-          beforeFin = { c5 with
+        (∃ u : conn.Conn B E,
+          (if ((sg.flags &&& arrive.URG) != 0#u8) = true then
+            arrive.Conn.note_urgent iR iM eR eM c5 sg c5.recv.next else ok c5) = ok u ∧
+          u = { c5 with
+            incarnation.cold_mask := u.cold_mask,
+            incarnation.recv := { c5.recv with urgent := u.recv.urgent },
+            reports := u.reports, incarnation.recv_cold := u.recv_cold } ∧
+          ((sg.flags &&& arrive.URG) = 0#u8 → u = c5) ∧
+          beforeFin = { u with
             incarnation.ack_owed := true
             incarnation.cold_mask := beforeFin.cold_mask
-            incarnation.recv := { c5.recv with next := beforeFin.recv.next },
+            incarnation.recv := { u.recv with next := beforeFin.recv.next },
             recv_buffer := beforeFin.recv_buffer, early := beforeFin.early } ∧
           (lwE.view beforeFin.early.rows).length = (lwE.view c.early.rows).length) ∧
         ∃ (ao : Bool) (tm : conn.Timers),
@@ -4643,7 +4650,10 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
   refine ⟨closed, consumed, by rw [next, stageFin], empty, by rw [finalEdge, h5recv],
     by rw [finalIrs, h5recv], owed, survives, clock, rtt, sent, congested, beforeFin, ?_, sameRing,
     afterFin, finish, atFin.trans stageFin,
-    fun noUrg => by rw [← stageRuns]; exact shapeBefore noUrg, shapeFinal⟩
+    by
+      obtain ⟨u, run, shape, same, before, rows⟩ := shapeBefore
+      exact ⟨u, run, shape, same, before, by rw [← stageRuns]; exact rows⟩,
+    shapeFinal⟩
   simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, h5recv, stageRing, stageRuns,
     stageFin] using received
 

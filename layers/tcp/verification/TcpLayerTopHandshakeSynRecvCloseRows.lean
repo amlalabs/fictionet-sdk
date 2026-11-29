@@ -265,9 +265,9 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
   · -- reopen_saved_sync
     intro i r0 inc0 hact_i hftw
     obtain ⟨hne_i, hact0⟩ := close_active H hRows i r0 inc0 hact_i
-    obtain ⟨h1, h2, saved, pre, prev, savedEq, hcs_pre, hrest⟩ :=
+    obtain ⟨h1, h2, saved, pre, prev, savedEq, hcs_pre, hrest, hrestSeat⟩ :=
       hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-    exact ⟨h1, h2, saved, pre, prev, savedEq, by rw [hslot_cs i r0 hne_i]; exact hcs_pre, hrest⟩
+    exact ⟨h1, h2, saved, pre, prev, savedEq, by rw [hslot_cs i r0 hne_i]; exact hcs_pre, hrest, hrestSeat⟩
 
 /-! ## `NotBeforeInv` -/
 
