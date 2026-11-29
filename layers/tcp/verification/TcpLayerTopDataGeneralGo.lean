@@ -4298,6 +4298,52 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       fun _ => by rw [h5recv], fun _ h => absurd h third.2.2.2, id, rfl, rfl, rfl, rfl, Or.inr rfl,
       rfl⟩
 
+/-- The text stage of the receive tail (`arrive_text` on the row `c5` the
+ECN steps left) when the in-order text reaches the backing run of a retained
+FIN (`KeptFin`, RFC 9293 section 3.10.7.4, eighth check: the FIN is taken once
+the text before it has arrived): the row moves to CLOSE-WAIT with the FIN
+taken, RCV.NXT one past the FIN, the early runs cleared, the ACK owed, the
+received octets through the FIN in the ring (`BackedFinReceiveBytes`), and
+the retransmission timer, the clock and the RTT state kept. The text stage
+does not read the ACK, so this holds for every ACK class. -/
+theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c c5 c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {position textPosition : U64}
+    (h5recv : c5.recv = c.recv) (h5st : c5.state = .Established)
+    (stageRing : c5.recv_buffer = c.recv_buffer) (stageRuns : c5.early = c.early)
+    (stageFin : c5.recv_cold.early_fin = c.recv_cold.early_fin) (mask : ColdMaskSound c5)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hedge : c.recv.edge.val < seq.LIMIT.val) (hrfin : c.recv.fin = false)
+    (kept : TcpLayerArrive.KeptFin c)
+    (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (hfin0 : (sg.flags &&& arrive.FIN) = 0#u8)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (reaches : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val ∧
+      held.1 ≤ c.recv.next.val + min
+        (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
+          (c.recv.edge.val - c.recv.next.val))
+          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+        (c.recv_cold.early_fin.val - c.recv.next.val))
+    (hc6 : arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6) :
+    c6.state = .CloseWait ∧ c6.recv.fin = true ∧
+    c6.recv.next.val = c.recv_cold.early_fin.val + 1 ∧
+    c6.early.len = 0#usize ∧ c6.recv.edge = c.recv.edge ∧ c6.recv.irs = c.recv.irs ∧
+    c6.ack_owed = true ∧
+    c6.timers.retransmit = c5.timers.retransmit ∧ c6.now = c5.now ∧ c6.rtt = c5.rtt ∧
+    ∃ beforeFin : conn.Conn B E,
+      TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes
+        textPosition ∧
+      c6.recv_buffer = beforeFin.recv_buffer := by
+  sorry
+
 #print axioms go_stage_mask
 
 /-- An accepted segment (`rxVerd = .accept`) on an open row passes the
