@@ -44,7 +44,7 @@ def arrive.Conn.enter_sack_recovery
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (ece_block : Bool)
-  (recovery_ended : Bool) :
+  (advancing_ack : Bool) :
   Result (conn.Conn B E)
   := do
   let (r, b) ←
@@ -69,7 +69,7 @@ def arrive.Conn.enter_sack_recovery
         then ok self
         else
           let o ←
-            if recovery_ended
+            if advancing_ack
             then
               ok (some
                 ({
