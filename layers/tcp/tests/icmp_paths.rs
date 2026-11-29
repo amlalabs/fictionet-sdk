@@ -804,3 +804,33 @@ fn a_second_path_reduction_leaves_already_fitting_fragments_in_flight() {
     assert_eq!(n, 20 + 100);
     assert!(a.pull(&mut out, 4).is_none());
 }
+
+/// DST round 9 (seed 9100593, stress, ours>smol conn 4): an injected
+/// Fragmentation Needed of 68 made the stack resend its flight in 28-octet
+/// segments (70 of them at one instant). Linux never lowers an IPv4 path
+/// MTU below 552 (`ip_rt_min_pmtu`, `__ip_rt_update_pmtu` clamps a smaller
+/// report and locks the route), so its SMSS after that notice is 512 (552
+/// less the IPv4 and TCP headers); the IP layer here already floors its
+/// path MTU at 552 (N12), the TCP layer still takes 68.
+#[test]
+fn fragmentation_needed_below_552_lowers_the_smss_only_to_512() {
+    let (mut a, _b) = pair(false, 16384);
+    a.rows[0].send(&[5; 1460]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(n, 20 + 1460);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(68), false, seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 552 - 20 - 20);
+    let mut sent = Vec::new();
+    while let Some((n, _)) = a.pull(&mut out, 3) {
+        sent.push(n);
+    }
+    assert!(
+        sent.first().is_some_and(|&n| n == 20 + 512),
+        "segments sent 1 ms after the notice (octets with the TCP header): {sent:?}"
+    );
+}
