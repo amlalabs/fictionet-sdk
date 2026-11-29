@@ -245,8 +245,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
     row.send.una.val < row.send.max.val ∨
-    row.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val
+    QueuedOutputTimer row clk
   fin_queued_ready : ∀ inc, ActiveAt laws cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
@@ -258,8 +257,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     0 < row.send_buffer.len.val →
     row.send.una = row.send.max →
     RowReadyOrDeferred row ∨
-    row.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val
+    QueuedOutputTimer row clk
   pending_reset_tracked :
     row.reset ≠ conn.Reset.None → row.owes = true
   pending_report_pullable : ∀ inc, ActiveAt laws cs l i row inc →

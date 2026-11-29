@@ -129,8 +129,7 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨
-    row'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+    QueuedOutputTimer row' s'.clock
   fin_queued_ready : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max →
@@ -142,8 +141,7 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     0 < row'.send_buffer.len.val →
     row'.send.una = row'.send.max →
     RowReadyOrDeferred row' ∨
-    row'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+    QueuedOutputTimer row' s'.clock
   pending_reset_tracked :
     row'.reset ≠ conn.Reset.None → row'.owes = true
 
@@ -319,11 +317,8 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
   · intro i r0 inc0 hact_i hfin
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.fin_queued_progress hact_i hfin
-    · rcases hDue.fin_queued_progress i r0 inc0 hact1 hfin with hrd | hlt | hp | hsat
-      · exact Or.inl hrd
-      · exact Or.inr (Or.inl hlt)
-      · exact Or.inr (Or.inr (Or.inl hp))
-      · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _))))
+    · exact (hDue.fin_queued_progress i r0 inc0 hact1 hfin).imp_right (fun rest =>
+        rest.imp_right (fun progress => progress.clock_mono hclk))
   · intro i r0 inc0 hact_i
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.fin_queued_ready hact_i
@@ -331,10 +326,8 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
   · intro i r0 inc0 hact_i hft0 hnss hbuf heq
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.unsent_progress hact_i hft0 hnss hbuf heq
-    · rcases hDue.unsent_progress i r0 inc0 hact1 hft0 hnss hbuf heq with hrd | hp | hsat
-      · exact Or.inl hrd
-      · exact Or.inr (Or.inl hp)
-      · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _)))
+    · exact (hDue.unsent_progress i r0 inc0 hact1 hft0 hnss hbuf heq).imp_right
+        (fun progress => progress.clock_mono hclk)
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact C.pending_reset_tracked
