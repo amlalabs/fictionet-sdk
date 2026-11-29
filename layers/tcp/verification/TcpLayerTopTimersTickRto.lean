@@ -34,13 +34,17 @@ private theorem tick_bind_exists {α β : Type _} {m : Result α} {f : α → Re
 private local instance : DecidableEq conn.State := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
 
+/-- The retransmission deadline ends ECN pacing and records the current data end. -/
+def releasedEcn {B E : Type} (row : conn.Conn B E) : conn.EcnState :=
+  { row.ecn with timer_hold := false, reduced_until := TcpLayerTier1.eceDataEnd row.send }
+
 /-- The idle hold releases the ECN wait, using a retained first handoff to
 restore the ordinary deadline before checking whether its retry is due. -/
 def tickEcnRelease {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64) : Result (conn.Conn B E) := do
-  let released : conn.Conn B E := { row with incarnation.ecn.timer_hold := false }
+  let released : conn.Conn B E := { row with incarnation.ecn := releasedEcn row }
   let deadline ← match row.retrans.first_handoff with
     | .None => ok seq.FAR
     | .Deferred => do
@@ -56,6 +60,7 @@ def tickEcnReleaseNative {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row1 : conn.Conn B E) (now : U64) : Result (conn.Conn B E) := do
+  let reduced ← conn.Sending.data_end row1.send
   let (fh, pending) ←
     match row1.incarnation.retrans.first_handoff with
     | .None => ok (conn.FirstHandoff.None, false)
@@ -65,14 +70,16 @@ def tickEcnReleaseNative {B E : Type}
       let rto ← conn.Conn.rto_ms bR bM eR eM
         { row1 with
           incarnation.retrans.first_handoff := fh,
-          incarnation.ecn.timer_hold := false }
+          incarnation.ecn := { row1.ecn with timer_hold := false,
+          reduced_until := reduced } }
       ok (core.num.U64.saturating_add row1.incarnation.retrans.una_since rto)
     else ok seq.FAR
   let ready ← conn.Conn.refresh_cold_mask bR bM eR eM
     { row1 with
       incarnation.timers.retransmit := deadline,
       incarnation.retrans.first_handoff := fh,
-      incarnation.ecn.timer_hold := false }
+      incarnation.ecn := { row1.ecn with timer_hold := false,
+          reduced_until := reduced } }
   let due ← seq.reached ready.incarnation.timers.retransmit now
   if due then output.Conn.retransmit_timeout bR bM eR eM ready now else ok ready
 
@@ -82,17 +89,18 @@ theorem tickEcnRelease_native_eq {B E : Type}
     (row1 : conn.Conn B E) (now : U64) :
     tickEcnReleaseNative bR bM eR eM row1 now = tickEcnRelease bR bM eR eM row1 now := by
   unfold tickEcnReleaseNative
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok]
   have hr (fh : conn.FirstHandoff) (eq : row1.retrans.first_handoff = fh) :
       ({ row1 with
           incarnation.retrans.first_handoff := fh,
-          incarnation.ecn.timer_hold := false } : conn.Conn B E) =
-        { row1 with incarnation.ecn.timer_hold := false } := by rw [← eq]
+          incarnation.ecn := releasedEcn row1 } : conn.Conn B E) =
+        { row1 with incarnation.ecn := releasedEcn row1 } := by rw [← eq]
   have ht (fh : conn.FirstHandoff) (eq : row1.retrans.first_handoff = fh) (deadline : U64) :
       ({ row1 with
           incarnation.timers.retransmit := deadline,
           incarnation.retrans.first_handoff := fh,
-          incarnation.ecn.timer_hold := false } : conn.Conn B E) =
-        { row1 with incarnation.timers.retransmit := deadline, incarnation.ecn.timer_hold := false } := by
+          incarnation.ecn := releasedEcn row1 } : conn.Conn B E) =
+        { row1 with incarnation.timers.retransmit := deadline, incarnation.ecn := releasedEcn row1 } := by
     rw [← eq]
   cases mark : row1.incarnation.retrans.first_handoff <;>
     simp only [tickEcnRelease, mark, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
@@ -108,10 +116,10 @@ theorem tickEcnRelease_no_handoff {B E : Type}
       conn.Conn.refresh_cold_mask bR bM eR eM
         { row with
           incarnation.timers.retransmit := seq.FAR,
-          incarnation.ecn.timer_hold := false } := by
+          incarnation.ecn := releasedEcn row } := by
   let released : conn.Conn B E := { row with
     incarnation.timers.retransmit := seq.FAR,
-    incarnation.ecn.timer_hold := false }
+    incarnation.ecn := releasedEcn row }
   obtain ⟨mask, run, _⟩ := refresh_cold_mask_spec bR bM eR eM released
   let ready : conn.Conn B E := { released with incarnation.cold_mask := mask }
   change conn.Conn.refresh_cold_mask bR bM eR eM released = ok ready at run
@@ -120,7 +128,7 @@ theorem tickEcnRelease_no_handoff {B E : Type}
   have run' : conn.Conn.refresh_cold_mask bR bM eR eM
       { row with
         incarnation.timers.retransmit := seq.FAR,
-        incarnation.ecn.timer_hold := false } = ok ready := run
+        incarnation.ecn := releasedEcn row } = ok ready := run
   have finite : ¬ (ready.timers.retransmit.val ≤ now.val ∧
       ready.timers.retransmit.val < seq.FAR.val) := fun h => Nat.lt_irrefl _ h.2
   simp only [none, bind_ok, run', seq_reached_eq, decide_eq_false finite, Bool.false_eq_true,
@@ -135,19 +143,19 @@ theorem tickEcnRelease_deferred_step {B E : Type}
     (pending : row.retrans.first_handoff = .Deferred) :
     ∃ mask deadline,
       let ready : conn.Conn B E := { row with
-        incarnation.ecn.timer_hold := false,
+        incarnation.ecn := releasedEcn row,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
       deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val ∧
       conn.Conn.refresh_cold_mask bR bM eR eM
         { row with
-          incarnation.ecn.timer_hold := false
+          incarnation.ecn := releasedEcn row
           incarnation.timers.retransmit := deadline } = ok ready ∧
       tickEcnRelease bR bM eR eM row now =
         if deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val then
           output.Conn.retransmit_timeout bR bM eR eM ready now
         else ok ready := by
-  let released : conn.Conn B E := { row with incarnation.ecn.timer_hold := false }
+  let released : conn.Conn B E := { row with incarnation.ecn := releasedEcn row }
   obtain ⟨rto, hRto, val⟩ := conn_rto_ms_spec bR bM eR eM released
   let deadline := core.num.U64.saturating_add row.retrans.una_since rto
   let pre : conn.Conn B E := { released with incarnation.timers.retransmit := deadline }
@@ -158,7 +166,7 @@ theorem tickEcnRelease_deferred_step {B E : Type}
     change min (row.retrans.una_since.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val = _
     omega
   · have hRto' : conn.Conn.rto_ms bR bM eR eM
-        { row with incarnation.ecn.timer_hold := false } = ok rto := hRto
+        { row with incarnation.ecn := releasedEcn row } = ok rto := hRto
     unfold tickEcnRelease
     dsimp only
     simp only [pending, hRto', bind_ok]
@@ -184,7 +192,7 @@ theorem tickEcnRelease_deferred {B E : Type}
     (pending : row.retrans.first_handoff = .Deferred) :
     ∃ mask deadline,
       let ready : conn.Conn B E := { row with
-        incarnation.ecn.timer_hold := false,
+        incarnation.ecn := releasedEcn row,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
       deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val ∧
@@ -345,7 +353,7 @@ theorem output_tick_spec {B E : Type}
     · simp only [hret, and_self, ↓reduceIte]
       by_cases hold : (decide (row1.send.max = row1.send.una) && row1.incarnation.ecn.timer_hold) = true
       · simp only [hold, ↓reduceIte]
-        let released : conn.Conn B E := { row1 with incarnation.ecn.timer_hold := false }
+        let released : conn.Conn B E := { row1 with incarnation.ecn := releasedEcn row1 }
         have hsettle (deadline : U64) :
             ∃ row2, (do
               let ready ← conn.Conn.refresh_cold_mask bR bM eR eM
@@ -371,7 +379,7 @@ theorem output_tick_spec {B E : Type}
           exact hsettle seq.FAR
         · obtain ⟨rto, run, _⟩ := conn_rto_ms_spec bR bM eR eM released
           have run' : conn.Conn.rto_ms bR bM eR eM
-              { row1 with incarnation.ecn.timer_hold := false } = ok rto := run
+              { row1 with incarnation.ecn := releasedEcn row1 } = ok rto := run
           simp only [run', bind_ok]
           exact hsettle (core.num.U64.saturating_add row1.retrans.una_since rto)
       · simp only [hold, ↓reduceIte]
