@@ -755,6 +755,37 @@ theorem noEp_of_cong {Bf Rn : Type}
     exact TcpLayerTopDataGeneralGoReactInputs.lossEpisode_none_before_establishment records hest
       hm.no_pending_obl
 
+/-- On a same or old ACK, a SACK entry starts from an empty episode and
+opens one through the receive's loss detection. -/
+theorem same_ack_sack_entry_log {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat}
+    {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {lcfg : LocalConfig} {p : RtoProfile} {net : Network}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (records : CongestionRecordsOk lcfg p net inc.agreed (entries inc.log))
+    (matchedAfter : RowMatchesInc lwB lwE l' nm' row' inc') (fourAfter : HasFourTuple row'.state)
+    (establishedAfter : established inc'.agreed inc'.proto = true)
+    (idle : row.congestion.recovery = .None) (fast : row'.congestion.recovery = .Fast)
+    (sameAck : acksNew inc.agreed inc.proto x = false)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es) :
+    (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none ∧
+    (∃ t y, Entry.lossDetected t y ∈ es) := by
+  have before : (lossEpisode inc.agreed (entries inc.log)).1 = none :=
+    noEp_of_cong matched four records (fun _ entered => by rw [idle] at entered; cases entered)
+  have received : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none := by
+    rw [lossEpisode_fst_snoc_received_old _ _ _ _ sameAck]
+    exact before
+  exact ⟨received, lossDetected_of_fast_after_receive matchedAfter fourAfter establishedAfter
+    fast agreed log received⟩
+
+#print axioms same_ack_sack_entry_log
+
 /-- An arrival whose SND.UNA stays below an open episode's recover point
 keeps the episode (RFC 6582 section 3.2 step 3, a partial ACK). -/
 theorem lossEpisode_open_of_partial (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
