@@ -1273,6 +1273,10 @@ fn syn_sent_zero_mss_syn_is_untaken_with_the_reset_ring_full() {
 /// carried neither Window Scale nor Timestamps: A is in SYN-RECEIVED with
 /// both off. Answers A, its ISS and the peer's ISN.
 fn crossed(bytes: usize) -> (Host, u32, u32) {
+    crossed_with_mss(bytes, None)
+}
+
+fn crossed_with_mss(bytes: usize, mss: Option<u16>) -> (Host, u32, u32) {
     let mut a = made(1, bytes, 7);
     a.connect(0, a_ends(), 0).unwrap();
     a.rows[0].set_timestamps(true);
@@ -1282,13 +1286,89 @@ fn crossed(bytes: usize) -> (Host, u32, u32) {
     assert!(got[0].0.options.timestamps.is_some());
     let iss = got[0].0.fields.sequence;
     let irs = 5000;
-    let syn = bytes_of(&B_TO_A, &from_b(irs, 0, F_SYN, Summary::absent()), &[]);
+    let options = Summary {
+        mss,
+        ..Summary::absent()
+    };
+    let syn = bytes_of(&B_TO_A, &from_b(irs, 0, F_SYN, options), &[]);
     assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
     assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
     assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
     (a, iss, irs)
+}
+
+#[test]
+fn crossing_syn_ack_with_timestamps_resets_if_no_text_fits() {
+    for (peer_mss, expected) in [(1, 0), (12, 0), (13, 1), (536, 524)] {
+        for text in [&[][..], &b"hello"[..]] {
+            let (mut host, iss, irs) = crossed_with_mss(4096, Some(peer_mss));
+            assert_eq!(drain(&mut host, 1).len(), 1);
+            let options = Summary {
+                timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),
+                ..Summary::absent()
+            };
+            let ack = iss.wrapping_add(1);
+            let incoming = bytes_of(&B_TO_A, &from_b(irs, ack, F_SYN | F_ACK, options), text);
+            assert_eq!(
+                host.take(&B_TO_A, &incoming, Syns::Taken, 2),
+                Arrived::Row(0)
+            );
+            if expected == 0 {
+                assert_eq!(host.rows[0].incarnation.state, State::Closed);
+                assert_eq!(
+                    host.rows[0].reports.close,
+                    fictionet_layer_tcp::CloseReport::Refused
+                );
+                let replies = drain(&mut host, 2);
+                assert_eq!(replies.len(), 1);
+                assert_eq!(replies[0].0.fields.flags & (F_SYN | F_RST | F_ACK), F_RST);
+                assert_eq!(replies[0].0.fields.sequence, ack);
+                assert_eq!(replies[0].1, 0);
+            } else {
+                let row = &host.rows[0].incarnation;
+                assert_eq!(row.state, State::SynReceived);
+                assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::On);
+                assert_eq!(row.agreed.send_mss, expected);
+                assert_eq!(row.congestion.mss, expected);
+                assert_eq!(host.owed_len, 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn crossing_syn_ack_with_no_send_room_waits_for_a_reset_slot() {
+    let (mut host, iss, irs) = crossed_with_mss(4096, Some(12));
+    assert_eq!(drain(&mut host, 1).len(), 1);
+    fill_resets(&mut host, 2);
+    let owed = host.owed_len;
+    let options = Summary {
+        timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),
+        ..Summary::absent()
+    };
+    let ack = iss.wrapping_add(1);
+    let incoming = bytes_of(&B_TO_A, &from_b(irs, ack, F_SYN | F_ACK, options), &[]);
+    assert_eq!(
+        host.take(&B_TO_A, &incoming, Syns::Taken, 2),
+        Arrived::Untaken
+    );
+    assert_eq!(host.owed_len, owed);
+    let row = &host.rows[0].incarnation;
+    assert_eq!(row.state, State::SynReceived);
+    assert_eq!(row.agreed.send_mss, 12);
+    assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+    assert_eq!(drain(&mut host, 2).len(), owed);
+    assert_eq!(
+        host.take(&B_TO_A, &incoming, Syns::Taken, 2),
+        Arrived::Row(0)
+    );
+    assert_eq!(host.rows[0].incarnation.state, State::Closed);
+    let replies = drain(&mut host, 2);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0].0.fields.flags & (F_SYN | F_RST | F_ACK), F_RST);
+    assert_eq!(replies[0].0.fields.sequence, ack);
 }
 
 /// RFC 7323 sections 2.2 and 3.2 count the peer's SYN,ACK crossing our SYN

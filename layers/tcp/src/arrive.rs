@@ -651,6 +651,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         let crossing = self.crossing_awaited();
+        if crossing && self.crossing_syn_ack_no_send_room(&seg) {
+            self.reset();
+            return reset_for(seg);
+        }
         let has_ack = has(seg.flags, ACK);
         let ce_ecn = ce & matches!(self.incarnation.agreed.ecn, Ecn::On);
         let reply = if (matches!(self.incarnation.agreed.sack, Sack::On)
@@ -1140,17 +1144,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn crossing_syn_ack_arrived(&mut self, seg: &Seg) {
-        if !matches!(self.incarnation.state, State::SynReceived)
-            || !matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
-            || seg.seq != wire(self.incarnation.recv.irs)
-        {
-            return;
+        if self.crossing_syn_ack_matches(seg) {
+            self.incarnation.send_cold.crossing = Crossing::Arrived;
+        }
+    }
+
+    const fn crossing_syn_ack_matches(&self, seg: &Seg) -> bool {
+        if !self.crossing_awaited() || seg.seq != wire(self.incarnation.recv.irs) {
+            return false;
         }
         let ack = lift_seq(self.incarnation.send.iss, seg.ack);
-        if ack <= self.incarnation.send.iss || ack > self.incarnation.send.max {
-            return;
-        }
-        self.incarnation.send_cold.crossing = Crossing::Arrived;
+        (ack > self.incarnation.send.iss) & (ack <= self.incarnation.send.max)
+    }
+
+    /// A crossed SYN,ACK that would add Timestamps and leave no data room
+    /// owes a reset (RFC 9293 section 3.7.1).
+    pub(crate) const fn crossing_syn_ack_no_send_room(&self, seg: &Seg) -> bool {
+        (seg.flags & (SYN | ACK | RST)) == (SYN | ACK)
+            && self.incarnation.agreed.send_mss <= TIMESTAMPS_LEN
+            && matches!(self.incarnation.agreed.stamps, Stamps::Off)
+            && self.syn_timestamp_offer()
+            && seg.stamps.is_some()
+            && self.crossing_syn_ack_matches(seg)
     }
 
     /// Whether the row awaits the first SYN,ACK crossing its SYN: only
