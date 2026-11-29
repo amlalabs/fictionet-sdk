@@ -860,7 +860,7 @@ theorem go_slice_persist_wake {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (clock : U64) (prior : PersistWake clock c) :
@@ -870,7 +870,7 @@ theorem go_slice_persist_wake {B E : Type}
     c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
   obtain ⟨view, _, rowNow, _, afterState, _, stamps⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   have state : c'.state = .Established := (congrArg (fun fields =>
     fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1) view).trans afterState
   obtain ⟨persist, cursor, timeWait, farFlag, established, now, config, _⟩ :=
@@ -1030,13 +1030,13 @@ theorem go_slice_hold_source {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     TcpLayerTopCloseArriveAckSpec.AckHoldSource c c' := by
   obtain ⟨view, rtt, now, retransmit, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -1643,7 +1643,7 @@ theorem go_slice_rto_range {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (synAcked : c.send.iss.val < c.send.una.val)
@@ -1653,7 +1653,7 @@ theorem go_slice_rto_range {B E : Type}
     (floor : 1000 ≤ c.rtt.rto.val) (cap : c.rtt.rto.val ≤ 60000) :
     1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 := by
   obtain ⟨_, sameRtt, _⟩ := go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-    hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   rw [sameRtt]
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -1750,7 +1750,7 @@ theorem go_slice_full_ece_rto_floor {B E : Type}
     rw [sameNow, rtoSame, sameTimer]
     exact native
   have range := go_slice_rto_range lwB lwE env hm hwf hruns hroom hle hedge
-    hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes synAcked config floor cap
+    hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes synAcked config floor cap
   have far : 60000 ≤ seq.FAR.val := by
     unfold seq.FAR
     decide
@@ -2452,7 +2452,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     SlotSenderGeometry laws config c' := by
@@ -2462,7 +2462,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨view, rtt, _⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
-      hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   exact (go_ack_slot_rest hRows hslot env hgo hest view rtt).1
 
 #print axioms go_slice_slot_rest
@@ -2490,6 +2490,8 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {tolPpm : Nat}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -2508,7 +2510,9 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (history : TcpLayerArrive.KeptFin c →
+      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -2537,52 +2541,43 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     c'.has_rx_ack_window = true ∧ c'.last_rx_ack_window = sg.window ∧
     receiveSettings c' = receiveSettings c ∧
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-      (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp
+      (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
+        (keptPeerFin c).toList) samp
     RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
     RecvBufAt (bufLaw laws) c' inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
     RecvEarlyAt (bufLaw laws) (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
     established inc.agreed (inc.proto ++ [.received x]) = true := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
-  have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, w_un, w_nm, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    o_os, -, -, -, -, hroom, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨c5, c6, -, hk, ⟨hhas5, hwindow5, hsettings5⟩, hx, -, hncl⟩ :=
-    goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
-    hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
+    goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
+    hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hce_back hbytes hdata
+    samp hsamp
   have hk' := hk
   obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, h5ends, -, h5rep, -, -, h5owes, h5reset, _, h5r2,
     h5r2s, h5tso, h5buffer, _, _⟩ := hk'
-  obtain ⟨-, hrcv, hbuf, hearly, hestL, hpost⟩ := hx
-  have hpost' := hpost
-  dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost'
-  have h6st : c6.state = .Established := by rw [hpost'.1]; exact h5st
-  have h6owes : c6.owes = c5.owes := by rw [hpost'.1]
-  have h6agr : c6.agreed = c5.agreed := by rw [hpost'.1]
-  have h6reset : c6.reset = c5.reset := by rw [hpost'.1]
-  have h6settings : c6.settings = c5.settings := by rw [hpost'.1]
-  have h6retrans : c6.retrans = c5.retrans := by rw [hpost'.1]
-  have h6tso : c6.send_cold = c5.send_cold := by rw [hpost'.1]
-  have h6ends : c6.ends = c5.ends := by rw [hpost'.1]
-  have h6gen : c6.generation = c5.generation := by rw [hpost'.1]
-  obtain ⟨htext, -, -, -, -, hnotify, hnot, htake⟩ := hpost'
+  obtain ⟨-, hrcv, hbuf, hearly, hestL, -, hurgent, htext, hdef6, h6geo⟩ := hx
+  have h6len := h6geo.receive_capacity
+  have h6st : c6.state = .Established := by rw [htext]; exact h5st
+  have h6owes : c6.owes = c5.owes := by rw [htext]
+  have h6agr : c6.agreed = c5.agreed := by rw [htext]
+  have h6reset : c6.reset = c5.reset := by rw [htext]
+  have h6settings : c6.settings = c5.settings := by rw [htext]
+  have h6retrans : c6.retrans = c5.retrans := by rw [htext]
+  have h6tso : c6.send_cold = c5.send_cold := by rw [htext]
+  have h6ends : c6.ends = c5.ends := by rw [htext]
+  have h6gen : c6.generation = c5.generation := by rw [htext]
+  dsimp only [TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost] at hurgent
+  obtain ⟨-, -, -, -, hnotify, hnot⟩ := hurgent
   have h6close : c6.reports.close = c5.reports.close := reports_close_of_notify hnotify hnot
   have h6rep : arv.segment.header.flags.urg = false → c6.reports = c5.reports := fun hurg => by
     have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hseg.flags]; exact hurg
     exact hnot (by
       rw [TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) hurg']
       rfl)
-  have h6len : ((bufLaw laws).view c6.recv_buffer.storage).length =
-      ((bufLaw laws).view c5.recv_buffer.storage).length := by
-    dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at htake
-    exact htake.2.2.1
   obtain ⟨u, hu, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have hdef : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    have hdef6 : (c6.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-      dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at htake
-      exact htake.2.2.2.2.2.2.2.2.2.1
     rw [hc']
     exact hdef6.trans hk.2.2.2.2.2.2.2.2.2.1
   obtain ⟨u', hu', huv⟩ := TcpLayerTopDataFast.conn_unsent_spec
@@ -2596,7 +2591,8 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     unfold receiveSettings
     rw [htext]
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, unaNext, nextMax, -⟩ :=
-    go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+    go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hgeometry
+      hfin hverd hbytes
   refine ⟨fun hr => ?_, by rw [hc']; exact h6st, by rw [hc']; exact h6agr.trans h5agr,
     by rw [hc']; exact h6reset.trans h5reset,
     by rw [hc']; show c6.settings.r2_ms = _; rw [h6settings]; exact h5r2,
@@ -2640,6 +2636,8 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {tolPpm : Nat}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -2658,7 +2656,9 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (history : TcpLayerArrive.KeptFin c →
+      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
@@ -2694,7 +2694,8 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (c'.send_cold.urgent = c.send_cold.urgent ∧
       c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-      (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp
+      (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
+        (keptPeerFin c).toList) samp
     RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
     RecvBufAt (bufLaw laws) c' inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
@@ -2703,14 +2704,14 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
     capacity, finOwes, textOwes, unaNext, nextMax, hasWindow, window, settings, received⟩ :=
     go_slice_tail_owes_general hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun
-      hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
+      hest hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
     outstanding, -, -, -, -, room, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨-, -, una, -, now, -, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept)
+      hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hgeometry
       hfin hverd hnoadv hbytes hwf.2.2.2.2.2.2.2.2.2.2.1
       hwf.2.2.2.2.2.2.2.2.2.2.2.1
       hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 outstanding
@@ -2736,6 +2737,8 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {tolPpm : Nat}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -2754,7 +2757,9 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (history : TcpLayerArrive.KeptFin c →
+      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -2829,21 +2834,20 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     w_esh, hedge, -, -, -, -, -, -, o_os, -, -, -, w_fin, hroom, -, w_ex⟩ :=
     hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, -, -, w_gpos⟩ := w_ex
-  obtain ⟨c5, c6, -, hk, -, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
-    hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
+  obtain ⟨c5, c6, -, hk, -, hx, -, hncl⟩ := goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
+    hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hce_back hbytes hdata
+    samp hsamp
   obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, -, -, -, -, -, -, -, -, -, -, -,
     stageRing, stageRuns, _⟩ := hk
   obtain ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ring, capacity,
     issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, rttConfig, rttBound, finGeometry, -⟩ :=
-    go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd
+    go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd
       hbytes
-  obtain ⟨-, -, -, -, -, hpost⟩ := hx
-  have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
-      ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
-    rw [h5recv, stageRing]; exact hroom
-  obtain ⟨b_wf, b_slen, b_elen, b_runs, b_nge, b_nle, b_edge, b_irs, b_fin, b_agr, b_st, b_room,
-    b_next_clear, -, -⟩ := TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws)
-      hpost hroom5
+  obtain ⟨-, -, -, -, -, -, -, htext, -, geo⟩ := hx
+  obtain ⟨b_nge, b_nle, b_edge, b_irs, b_wf, b_slen, b_elen, b_room, b_runs, b_above⟩ := geo
+  have b_fin : c6.recv.fin = c5.recv.fin := by rw [htext]
+  have b_agr : c6.agreed = c5.agreed := by rw [htext]
+  have b_st : c6.state = c5.state := by rw [htext]
   simp only [stageRing] at b_slen
   simp only [stageRuns] at b_elen
   simp only [h5recv] at b_nge b_edge b_irs
@@ -2856,11 +2860,11 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have e_agr : c'.agreed = c.agreed := by rw [hc']; exact b_agr.trans h5agr
   have e_gen : c'.generation = c.generation := by
     rw [hc']; show c6.generation = c.generation
-    rw [← h5gen]; obtain ⟨heq, -⟩ := hpost; rw [heq]
+    rw [← h5gen, htext]
   have hev : c6.recv.edge.val = c.recv.edge.val := by rw [b_edge]
   refine ⟨by rw [e_recv, b_fin, h5recv]; exact hrfin, ?_, fun hm' => ?_⟩
   · rw [e_recv, e_early]
-    exact TcpLayerTopDataEarlyAbove.above_of_runs b_runs b_next_clear
+    exact b_above
   refine ⟨by rw [e_buffer]; exact b_wf, ring,
     by rw [e_buffer, b_slen]; exact w_rb, capacity,
     by rw [e_early, b_elen]; exact w_er, r_sk, r_sb, by rw [e_recv, e_early, e_buffer]; exact b_runs, r_ad, r_ch,
@@ -3177,8 +3181,9 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     -, -, t_un, t_nm, t_now, t_fin_eq, t_has, t_window, t_iss, t_una, t_max, t_send_buf,
     t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
-    hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hnoadv
+    hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin hverd hnoadv
     hce_back hbytes hdata samp hsamp
+  rw [TcpLayerTopDataGeneralGo.keptPeerFin_toList_of_not_kept hnoKept, List.append_nil] at t_rcv t_buf t_early t_est
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
   have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] := by
@@ -3309,7 +3314,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     exact urgentAfter.2
   obtain ⟨h_no_recv_fin, h_early_above, h_slot_wf⟩ :=
     go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
-    hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hce_back hbytes hdata
+    hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin hverd hce_back hbytes hdata
     samp hsamp l' inc'
   have hsend_fields := same_ack_send_fields (l' := l') (nm' := slotRecordId at_ c')
     (x := x) (m := m) hmatch0 hft (by rw [hx, env.snd_una]; exact hnoadv)
