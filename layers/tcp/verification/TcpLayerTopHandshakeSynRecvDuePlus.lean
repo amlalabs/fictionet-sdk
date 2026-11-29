@@ -1088,11 +1088,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowI with
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } }
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
   have hr2 : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } } :=
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
     ok_inj (hrcm.symm.trans hrcm_spec)
   have hle_now : row.now.val ≤ clk.val := hinv.row_now_le
   have hunaEqIss : row.send.una = row.send.iss := (hinv.syn_una_iss_sync hft).1 (Or.inr hsr)
