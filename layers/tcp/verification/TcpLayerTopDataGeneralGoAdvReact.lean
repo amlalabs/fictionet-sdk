@@ -2963,6 +2963,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         unfold established
         rw [TcpLayerTopDataGeneralGoAdvRow.peerSyn_cwnd _ _ quietProtocol,
           TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ quietProtocol]
+      change established inc'.agreed inc'.proto = false at e
       rw [agreedAfter, protoAfter, hest, establishedAfter] at e
       cases e
     case retrans_sync => exact retransSync
