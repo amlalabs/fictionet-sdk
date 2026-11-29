@@ -781,6 +781,16 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           · exact ⟨hlt, Or.inl (hready hr)⟩
           · exact ⟨hlt, Or.inr (Or.inl hr)⟩
           · exact ⟨hlt, Or.inr (Or.inr hr)⟩
+        unacked_retransmit_armed := fun i row' inc ha hlt => by
+          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+          have hready := walkRow_ready b row
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hlt hready ⊢
+          rcases hdue.unacked_retransmit_armed i row inc hrow hlt with hr | hr | ⟨hf, hr⟩ | hr
+          · exact Or.inl hr
+          · exact Or.inr (Or.inl hr)
+          · exact Or.inr (Or.inr (Or.inl ⟨hf, hready hr⟩))
+          · exact Or.inr (Or.inr (Or.inr hr))
         zwp_armed := fun i row' inc bb ha hpw hlen => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           have hready := walkRow_ready b row
