@@ -219,7 +219,7 @@ theorem enter_sack_recovery_tk {x d : conn.Conn B E} {ece : Bool}
   obtain ⟨tm, rt, st⟩ := enter_sack_recovery_timer_rtt h
   refine ⟨?_, st⟩
   rcases (TcpLayerTopDataGeneralGoSameAckFields.enter_sack_recovery_ecn h).1 with k | k
-  · exact Or.inl ⟨k.1, tm, rt⟩
+  · exact Or.inl ⟨by rw [k], tm, rt⟩
   · exact Or.inr ⟨k, tm, rt⟩
 
 /-- The SACK entry changes the row only with data in flight (RFC 6675

@@ -472,6 +472,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
   -- A row staying in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
   refine RowReads.of_states [.TimeWait] (state_mem_single (hst_eq.trans htw)) ?_
   states_rest
+  case cwnd_le_largest =>
+    exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq stay.congestion
   case fast_una_le =>
     exact fastUnaLe_of_kept old.fast_una_le hst_eq (by rw [stay.congestion])
       (by rw [stay.congestion]) (by rw [stay.send_una])
@@ -924,7 +926,10 @@ theorem savedEst_tw_reopen
         fast_una_le := by
           rw [show live.incarnation.send = row.incarnation.send from pres.send,
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
-          exact saved.fast_una_le }
+          exact saved.fast_una_le
+        cwnd_le_largest := by
+          rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.cwnd_le_largest }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1137,6 +1142,13 @@ theorem rowReads_tw_reopen
   states_rest
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
+  case cwnd_le_largest =>
+    intro _
+    have hm := facts.cg_wf.1
+    rw [facts.cong_mss] at hm
+    refine ⟨?_, by rw [facts.cong_ssthresh]⟩
+    rw [facts.cong_cwnd]
+    split_ifs <;> omega
   case ka_off_probes =>
     exact kaOffProbes_of_zero facts.probes_unanswered
   case ecn_off_quiet =>

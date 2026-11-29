@@ -755,6 +755,12 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case cwnd_le_largest =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
+      obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
+        hfr0 hft
+      exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 fl0
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -1274,86 +1280,63 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
             TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched hft (hpre.iss hft) hpre.una
               hpre.diff, ite_eq_right (by rw [hunaMax]; exact Nat.lt_irrefl _)])
         hag hent (fun _ h => by cases h) }
-  have hReads1 : RowReads row1 inc' :=
-    old.2.1.of_same hstate hka_ms hprobes (congrArg (·.ecn) hagRow) hece
-      (congrArg (·.first_handoff) hretrans) hnow_le hchal hag [.timerExpired clk.val] hent
-      (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate (congrArg (·.iss) hsend) (congrArg (·.max) hsend))
-      (by rw [hproto]; exact id)
-      (fun _ hss => absurd hss (by rw [hstSr]; exact conn.State.noConfusion))
-      (fun hold => TcpLayerTopRowReads.probeSync_of_same hold hstate
-        (congrArg (·.probe_seen) hretrans) hpans
-        (by unfold TcpLayerTopRowReads.effProbeAny; rw [hag, hproto]))
-      (fun hold => TcpLayerTopRowReads.crossingTaken_of_same hold hstate
-        (congrArg (·.crossing) hsendCold) (by rw [hproto]) (by rw [hproto]; exact id))
-      (fun hold => TcpLayerTopRowReads.crossingAwaited_of_same hold hstate
-        (congrArg (·.crossing) hsendCold) (by rw [hproto]) (by rw [hproto]; exact id))
-      (fun hold => TcpLayerTopRowReads.unsentWnd_of_same hold hstate hsend
-        (congrArg (·.next) hrecv) (congrArg (·.edge) hrecv))
-      (fun hold => TcpLayerTopRowReads.unsentCrossing_of_same hold hstate hsend
-        (congrArg (·.crossing) hsendCold))
-      (fun hold => TcpLayerTopRowReads.awaitedSyns_of_same hold hstate
-        (congrArg (·.crossing) hsendCold) (by rw [hproto])
-        (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1
-            (congrArg (·.irs) hrecv) (by rw [hproto]),
-          TcpLayerTopRowReads.ourSynIss_of_same syns.2 (congrArg (·.iss) hsend)
-            (congrArg (·.max) hsend) (by rw [hproto])⟩))
-      (fun hold => TcpLayerTopRowReads.reopenedSettled_of_same hold hstate
-        (congrArg (·.from_tw) hreopen) (congrArg (·.crossing) hsendCold))
-      (fun _ => hfinAck1)
-      (fun hold => TcpLayerTopRowReads.awaitedFresh_of_same hold hstate
-        (congrArg (·.crossing) hsendCold) (congrArg (·.stamps) hagRow)
-        (by
-          unfold TcpLayerUser.connSynTimestampOffer
-          rw [hsendCold, show row1.offer_timestamps = row.offer_timestamps from
-            congrArg (·.offer_timestamps) hset])
-        hlas (congrArg (·.next) hrecv) (congrArg (·.irs) hrecv)
-        (congrArg (·.ts_bytes) hsendCold) (congrArg (·.ts_bytes_at) hsendCold)
-        hnow_le (by rw [hproto]) (fun _ => by rw [hproto])
-        (by rw [hag, hproto]) (by rw [hproto]))
-      (fun hold => TcpLayerTopRowReads.synRecvMaxLe_of_same hold hstate
-        (congrArg (·.iss) hsend) (congrArg (·.max) hsend))
-      (fun hold => TcpLayerTopRowReads.awaitedOpen_of_same hold hstate
-        (congrArg (·.crossing) hsendCold) (congrArg (·.scaling) hagRow)
-        (congrArg (·.send_shift) hagRow) (by rw [hproto]; exact id))
-      (fun hold => TcpLayerTopRowReads.awaitedQuiet_of_same hold hstate
-        (congrArg (·.crossing) hsendCold) (by rw [hproto]) hece (by rw [hproto]))
-      (fun old => TcpLayerTopRowSynUnacked.unseen_of_same old hstate
-        (congrArg (·.iss) hsend) (congrArg (·.una) hsend) (congrArg (·.probe_seen) hretrans))
-      (fun old => TcpLayerTopRowSynUnacked.owedHead_of_log old hag hproto)
-      (fun hold => TcpLayerTopRowReads.shiftOff_of_agreed hold hstate hagRow)
-      (fun _ => TcpLayerTopRowReads.closingNoText_of_not_closing
-        (by rw [hstSr]; exact conn.State.noConfusion))
-      (fun _ => TcpLayerTopRowReads.synAckAck_of_max (by rw [hsend]; exact hmaxIss))
+  have hReads1 : RowReads row1 inc' := by
+    refine TcpLayerTopRowReads.RowReads.frame old.2.1 ([.timersAck, .timersRetransmit, .ackOwed, .opened, .sendBuffer, .recvColdUrgent, .recvColdFin, .offerTs] ++ TcpLayerTopRowReads.unreadParts)
+      (by parts_by [hstate, hsend, hretrans, hcong, hrtt, hsendCold, hagRow, hka_ms, hprobes, hpans, hrecv, hreopen, hlas])
+      ([.isn, .ecnHold, .reducedUntil])
+      (by xparts_by [hretrans, hchal, hsendCold, hece])
+      ([.owed, .bytes, .syns, .ts, .ecnMark, .challenge, .probes, .ourSyn, .peerIrs, .crossingAck, .awaitedLog, .ect, .synHead, .lost])
+      (fun o ho => by
+        cases o
+        case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hag _ hent
+        case reduction => exact absurd ho (by decide)
+        all_goals exact TcpLayerTopRowReads.RObs.kept_of_proto hag hproto _ (by decide))
+      [.SynReceived]
+      (TcpLayerTopRowReads.state_mem_single hstSr) ?_
+    reads_rest
+    case fin_ack_owed =>
+      exact hfinAck1
+    case awaited_fresh =>
+      have hold := old.2.1.awaited_fresh
+      exact TcpLayerTopRowReads.awaitedFresh_of_same hold hstate
+          (congrArg (·.crossing) hsendCold) (congrArg (·.stamps) hagRow)
+          (by
+            unfold TcpLayerUser.connSynTimestampOffer
+            rw [hsendCold, show row1.offer_timestamps = row.offer_timestamps from
+              congrArg (·.offer_timestamps) hset])
+          hlas (congrArg (·.next) hrecv) (congrArg (·.irs) hrecv)
+          (congrArg (·.ts_bytes) hsendCold) (congrArg (·.ts_bytes_at) hsendCold)
+          hnow_le (by rw [hproto]) (fun _ => by rw [hproto])
+          (by rw [hag, hproto]) (by rw [hproto])
+    case synack_ack =>
+      exact TcpLayerTopRowReads.synAckAck_of_max (by rw [hsend]; exact hmaxIss)
+    case seat_reads =>
       -- An unseated row holds no ECN hold (`SeatReads`), so the release does not reach one.
-      (fun seat st unseated due => by
-        have hisn1 : row1.isn = row.isn := by
-          rw [hrow1, hr2]
-          rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
-          · rfl
-          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
-        rw [hstate] at st
-        rw [hsend] at unseated
-        rw [hisn1] at due
-        have clear := (seat st unseated due).2.2.1
-        rw [hbr.2.2.2.2.2] at clear
-        cases clear)
-      (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow
-        (congrArg (·.prev_loss_end) hsendCold)
-        (by
-          rw [hrow1, hr2]
-          rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
-          · rfl
-          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl))
-      (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
-        (by rw [hsend]; exact Nat.le_of_not_lt hbr.2.2.2.2.1))
-      (fun hold => TcpLayerTopRowReads.synRecvLost_of_same hold hstate (by rw [hcong])
-        (by rw [hcong]) (congrArg (·.next) hsend) (congrArg (·.iss) hsend)
-        (congrArg (·.max) hsend) (by rw [hproto])
-        (by rw [hproto]))
-      (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1
-        (by rw [hstSr]; exact conn.State.noConfusion) (by rw [hstSr]; exact conn.State.noConfusion))
-      (congrArg (·.fin) hrecv)
-      (fun o => TcpLayerTopRowReads.fastUnaLe_of_kept o hstate (by rw [hcong]) (by rw [hcong]) (congrArg (·.una) hsend))
+      have seat := old.2.1.seat_reads
+      intro st unseated due
+      have hisn1 : row1.isn = row.isn := by
+        rw [hrow1, hr2]
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      rw [hstate] at st
+      rw [hsend] at unseated
+      rw [hisn1] at due
+      have clear := (seat st unseated due).2.2.1
+      rw [hbr.2.2.2.2.2] at clear
+      cases clear
+    case syn_recv_fresh =>
+      have hold := old.2.1.syn_recv_fresh
+      exact TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow
+          (congrArg (·.prev_loss_end) hsendCold)
+          (by
+            rw [hrow1, hr2]
+            rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+            · rfl
+            · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+    case rto_armed =>
+      exact TcpLayerTopRowReads.rtoArmed_of_idle
+          (by rw [hsend]; exact Nat.le_of_not_lt hbr.2.2.2.2.1)
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)

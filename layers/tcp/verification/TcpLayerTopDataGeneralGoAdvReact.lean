@@ -158,7 +158,7 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
   (emitCwndRed = true →
     let p1 := proj tr ++ [Event.received x]
     ended p1 = false ∧ awaitingRstClose p1 = false ∧ pendingAbort a p1 = false ∧
-    lastAck a p1 = false ∧ timeWait a p1 = false ∧
+    lastAck a p1 = false ∧
     ((∃ c pc, optCong = some c ∧ congestionNow tr = some pc ∧ c.cwnd < pc.cwnd ∧
         isRecoveryDeflation a (tr ++ Entry.received x m ::
           (optEntry optRtt (Entry.rtt x.t) ++
@@ -984,7 +984,7 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
-      hx.2.2.2.2.2 hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl hncl
+      (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hx.2.2.2.2.2) hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl hncl
   have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
     constructor <;> intro impossible <;> cases impossible

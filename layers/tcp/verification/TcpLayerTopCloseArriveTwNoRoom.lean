@@ -1877,6 +1877,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
   states_rest
   case fast_una_le =>
     exact fastUnaLe_of_same old.fast_una_le hst_eq R.congestion (by rw [R.send])
+  case cwnd_le_largest =>
+    exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq R.congestion
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>
