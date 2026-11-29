@@ -73,7 +73,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
     (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → i + 1 < tr.length)
     (hnp3 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
       let p := proj (tr.take i)
-      established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+      phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
       ∀ uOff, rxUrgentOffset a p x = some uOff → (receivedStream (tr.take i)).length < uOff →
       (match rcvUpOffset a p with
        | none => true
@@ -922,7 +922,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
     (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → i + 1 < tr.length)
     (hnp3 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
       let p := proj (tr.take i)
-      established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+      phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
       ∀ uOff, rxUrgentOffset a p x = some uOff → (receivedStream (tr.take i)).length < uOff →
       (match rcvUpOffset a p with
        | none => true

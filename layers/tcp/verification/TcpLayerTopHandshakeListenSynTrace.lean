@@ -1700,8 +1700,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       obtain ⟨hi_eq, rfl, rfl⟩ := hrx_only i x m hx
       subst hi_eq
       simp only [p, List.take_append_of_le_length (Nat.le_refl _), List.take_length, hproj,
-        List.nil_append, hest_f] at hest
-      cases hest
+        List.nil_append] at hest
+      exact (phase_ne_synchronized_of_no_fin hest_f rfl hest).elim
     -- 18. SendUrgentOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
       · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
@@ -1894,8 +1894,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       obtain ⟨hi_eq, rfl, rfl⟩ := hrx_only i x m hx
       subst hi_eq
       simp only [p, List.take_append_of_le_length (Nat.le_refl _), List.take_length, hproj,
-        List.nil_append, hest_f] at hest
-      cases hest
+        List.nil_append] at hest
+      exact (phase_ne_synchronized_of_no_fin hest_f rfl hest).elim
     · intro i x m hx hrep
       obtain ⟨hi_eq, rfl, rfl⟩ := hrx_only i x m hx
       rw [hi_eq, List.take_append_of_le_length (Nat.le_refl _)] at hrep
