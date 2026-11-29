@@ -10,6 +10,7 @@ import TcpLayerTopTimersTickReturnListenSlot
 import TcpLayerTopTimersTickCloseSlot
 import TcpLayerTopTimersTickCloseRow
 import TcpLayerTopDataGeneralGoReactCong
+import TcpLayerTopRowsInvPlusSteps
 
 /-! # A passive SYN-RECEIVED row's `toListen` arrival when another row listens: the `TcpTopRel` step
 
@@ -110,7 +111,8 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     let form := tcpHostForm config.receive_bytes key
     let t := form.clock l now
     TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
-      form.At t es ∧ OnTime form l es t t := by
+      form.At t es ∧ OnTime form l es t t ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ es) := by
   intro nm es form t
   let tags : List (Tagged Msg) := [tickTag inc.pair (.received x m),
     tickTag inc.pair (.report x.t (.abandoned after.reports.abandoned.val))]
@@ -196,7 +198,12 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
   have atClock : t = s'.clock.val := by
     change max now.val (form.latest l) = s'.clock.val
     rw [arrivalClock, ← rel.clock_inv.clock_eq]
-  obtain ⟨post, postReads, postRows, _, _, otherRecords⟩ := out
+  obtain ⟨post, postReads, postRows, postNotBefore, postDue, otherRecords⟩ := out
+  -- The slot is LISTEN or CLOSED after the step: the other rows keep their records.
+  have recordsStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ es) :=
+    ⟨cs', postReads, postRows, postNotBefore, postDue, fun hold =>
+      TcpLayerTopRowsInvPlus.recordsInv_gone hold update.count update.other oldSlot update.at_row
+        (by rcases settled with h0 | h0 <;> rw [h0] <;> exact id) otherRecords⟩
   have hostEvents : toHostLog es = tags.map (HostEv.conn nm) := rfl
   have namesBefore (n : Nat) (named : n ∈ names (toHostLog (l ++ es))) : n ∈ names (toHostLog l) := by
     rw [toHostLog_append, hostEvents, TcpLayerTopRecoverable.names_append, List.mem_append] at named
@@ -219,7 +226,8 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     rw [endedRecord]
     rfl
   have slotCases := TcpLayerTopTimersTickFrame.slot_cases update oldSlot
-  refine ⟨post, by rw [atClock]; exact TcpLayerTopTimersTickShared.at_of_time_list form time, ?_⟩
+  refine ⟨post, by rw [atClock]; exact TcpLayerTopTimersTickShared.at_of_time_list form time, ?_,
+    recordsStep⟩
   intro recoverable
   have ackEnded : AckDeadlinesOkCalls (l ++ es) nm endedInc.agreed endedInc.proto ∧
       FinishedAckOkCalls (l ++ es) nm endedInc.agreed endedInc.proto := by
@@ -508,7 +516,8 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     let form := tcpHostForm config.receive_bytes key
     let t := form.clock l now
     TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
-      form.At t es ∧ OnTime form l es t t := by
+      form.At t es ∧ OnTime form l es t t ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ es) := by
   classical
   intro pending report listener cold disposition es form t
   let nm := slotRecordId slot row
@@ -755,6 +764,120 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
 
 #print axioms arrive_passive_reset_report_rel
 
+/-- The records step of a `CloseStep`: the witness `closeCs`, and the slot CLOSED after
+the step keeps the other rows' records (`close_rowsInvPlus`). -/
+theorem closeStep_recordsStep {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
+    (H : CloseStep mem laws config key s s' cs l now at_ row row2 init inc x m)
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l) :
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s'
+      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) :=
+  have hR' := TcpLayerTopHandshakeSynRecvCloseStep.close_hostReads H hR hrel.clock_inv
+  have hclk' := close_clock H hrel.clock_inv
+  ⟨_, hR', TcpLayerTopHandshakeSynRecvCloseRows.close_rowsInv H hR hRows hclk' hR',
+    TcpLayerTopHandshakeSynRecvCloseRows.close_notBefore H hRows hNB,
+    TcpLayerTopHandshakeSynRecvCloseRows.close_due H hRows hDue,
+    fun hold => (TcpLayerTopRowsInvPlusSteps.close_rowsInvPlus H hR ⟨hRows, hold⟩ hclk' hR').2⟩
+
+/-- The host step (`CloseStep`) of a passive SYN-RECEIVED row's `toListen` arrival
+when another slot holds a LISTEN row on the same port with an overlapping bound. -/
+theorem toListen_closeStep_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} (rs : conn.ReopenState)
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive)
+    (htw : row.reopen.from_tw = false)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hact : x.d.action = .toListen)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      inc.agreed (entries inc.log) x)
+    (hrecv : ∀ net, network inc.pair = some net →
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
+    (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
+    (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
+    (hda : s'.deferred_at = s.deferred_at)
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row2))
+    (n' : U64) (hn' : n'.val ≤ s'.clock.val)
+    (cm : U8) (ch : Bool)
+    (hcold : ColdMaskSound { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
+    -- `settle_listen`'s close branch: another row listens on an overlapping bound of the
+    -- port, and the LISTEN row `listen_again` made is closed in place.
+    (hconflict : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_ row.ends.local_port row.bound)
+    (hclose : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } = ok row2) :
+    CloseStep mem laws config key s s' cs l now at_ row
+      (closeListenRow { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
+      init inc x m := by
+  obtain ⟨hinc1_ok, hinc1_closed, hinc1_syns⟩ :=
+    TcpLayerTopHandshakeSynRecvEndNextArrive.endNext_inc1 hR hRows hrel.clock_inv hslot hst
+      (Or.inl hop) hcs_nm hm hact hxt hfits hretRoute hchallenge hrecv
+  have hne_cl : row.state ≠ .Closed := by rw [hst]; intro h0; cases h0
+  have hlive_rst : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
+  have hrow2 : row2 = closeListenRow { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } := by
+    have h2 := TcpLayerTopCloseSpec.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }
+    rw [hclose] at h2
+    exact TcpLayerArrive.ok_inj h2
+  subst hrow2
+  have hf := hm.syn_recv_listen_carried hst hop htw
+  dsimp only at hf
+  obtain ⟨_, _, _, _, haw, _, _⟩ := hf
+  have hwf := hRows.slot_wf at_ row hslot
+  exact
+    { slot := hslot, syn_recv := hst, passive := hop, not_tw := htw, cs_nm := hcs_nm, match0 := hm,
+      act := hact, xt := hxt, fits := hfits, dispatch := hdispatch,
+      blocked := TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict hR hRows hconflict haw,
+      inc1_ok := hinc1_ok, inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
+      clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
+      turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
+      deferred_at := hda, count := hcnt, other := hother, at_row := hat,
+      closed := rfl, generation := rfl, reset := rfl,
+      owes := by
+        show TcpLayerTopCloseSpec.resetOwes row.reset =
+          (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)
+        rw [hlive_rst]; rfl,
+      reports := rfl, retrans := rfl, timers := rfl, user_timeout_at := rfl, keep_alive_at := rfl,
+      keep_alive_owed := rfl, rtt_config := rfl, user_timeout_ms := rfl, keep_alive_ms := rfl,
+      idle := rfl, ack_delay_ms := rfl, challenge_count := rfl, tw_at_far := rfl,
+      recv_edge := rfl, recv_next := rfl,
+      rx_wf := ringWf_clear _ _ hwf.1,
+      tx_wf := ringWf_clear _ _ hwf.2.1,
+      rx_storage := rfl, tx_storage := rfl, early_rows := rfl, early_len := rfl, sacked_rows := rfl,
+      sack := hwf.2.2.2.2.2.2.1,
+      deferred_zero := (cold_mask_clear_deferred_iw_bits _).1,
+      cold := closeListenRow_cold _ rfl hcold,
+      now_le := hn' }
+
 /-- A passive SYN-RECEIVED row's `toListen` arrival, when another slot holds a
 LISTEN row on the same port with an overlapping bound: the row returns to
 LISTEN and is closed in place, and the record's log ends with the arrival. -/
@@ -812,50 +935,15 @@ theorem arrive_toListen_close_step_rel_cm {M Bf Rn Rw Ow : Type} {mem : memory.M
     let ev := endEv (slotRecordId at_ row) inc.pair x m
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
-  obtain ⟨hinc1_ok, hinc1_closed, hinc1_syns⟩ :=
-    TcpLayerTopHandshakeSynRecvEndNextArrive.endNext_inc1 hR hRows hrel.clock_inv hslot hst
-      (Or.inl hop) hcs_nm hm hact hxt hfits hretRoute hchallenge hrecv
-  have hne_cl : row.state ≠ .Closed := by rw [hst]; intro h0; cases h0
-  have hlive_rst : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
-  have hrow2 : row2 = closeListenRow { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } := by
-    have h2 := TcpLayerTopCloseSpec.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }
-    rw [hclose] at h2
-    exact TcpLayerArrive.ok_inj h2
-  subst hrow2
-  have hf := hm.syn_recv_listen_carried hst hop htw
-  dsimp only at hf
-  obtain ⟨_, _, _, _, haw, _, _⟩ := hf
-  have hwf := hRows.slot_wf at_ row hslot
-  have H : CloseStep mem laws config key s s' cs l now at_ row
-      (closeListenRow { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) init inc x m :=
-    { slot := hslot, syn_recv := hst, passive := hop, not_tw := htw, cs_nm := hcs_nm, match0 := hm,
-      act := hact, xt := hxt, fits := hfits, dispatch := hdispatch,
-      blocked := TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict hR hRows hconflict haw,
-      inc1_ok := hinc1_ok, inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
-      clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
-      turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
-      deferred_at := hda, count := hcnt, other := hother, at_row := hat,
-      closed := rfl, generation := rfl, reset := rfl,
-      owes := by
-        show TcpLayerTopCloseSpec.resetOwes row.reset =
-          (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)
-        rw [hlive_rst]; rfl,
-      reports := rfl, retrans := rfl, timers := rfl, user_timeout_at := rfl, keep_alive_at := rfl,
-      keep_alive_owed := rfl, rtt_config := rfl, user_timeout_ms := rfl, keep_alive_ms := rfl,
-      idle := rfl, ack_delay_ms := rfl, challenge_count := rfl, tw_at_far := rfl,
-      recv_edge := rfl, recv_next := rfl,
-      rx_wf := ringWf_clear _ _ hwf.1,
-      tx_wf := ringWf_clear _ _ hwf.2.1,
-      rx_storage := rfl, tx_storage := rfl, early_rows := rfl, early_len := rfl, sacked_rows := rfl,
-      sack := hwf.2.2.2.2.2.2.1,
-      deferred_zero := (cold_mask_clear_deferred_iw_bits _).1,
-      cold := closeListenRow_cold _ rfl hcold,
-      now_le := hn' }
-  exact TcpLayerTopHandshakeSynRecvCloseStep.close_step_rel H hrel hR hRows hNB hDue hb
+    OnTime r l [ev] t t ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ [ev]) := by
+  intro r t ev
+  have H := toListen_closeStep_cm rs hrel hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
+    hretRoute hdispatch hchallenge hrecv hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt
+    hother hat n' hn' cm ch hcold hconflict hclose
+  obtain ⟨rel', at', on'⟩ :=
+    TcpLayerTopHandshakeSynRecvCloseStep.close_step_rel H hrel hR hRows hNB hDue hb
+  exact ⟨rel', at', on', closeStep_recordsStep H hrel hR hRows hNB hDue⟩
 
 /-- `arrive_toListen_close_step_rel_cm` with the cold mask `listen_again` leaves. -/
 theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -910,13 +998,16 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     let ev := endEv (slotRecordId at_ row) inc.pair x m
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t :=
+    OnTime r l [ev] t t ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ [ev]) :=
   arrive_toListen_close_step_rel_cm rs hrel hR hRows hNB hDue hslot hst hop htw hcs_nm hm hact hxt hb
     hfits hretRoute hdispatch hchallenge hrecv hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother hat
     n' hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_cold { row with now := n' } rs hrs
       (hRows.cold_mask_sound at_ row hslot)) hconflict hclose
 
+#print axioms closeStep_recordsStep
+#print axioms toListen_closeStep_cm
 #print axioms arrive_toListen_close_step_rel_cm
 #print axioms arrive_toListen_close_step_rel
 
@@ -940,6 +1031,37 @@ theorem listenNext_ack {l : List (CallsEv Msg)} {nm t : Nat} (inc : Inc Msg) (x 
       AckDeferredBelow l nm r := by
   rw [hP]
   exact ⟨fun i _ _ _ hi => by simp at hi, fun idx _ hidx => by simp at hidx⟩
+
+/-- The records step of an `EndNextStep`: the witness `endCs`, the record's next log `d`
+the slot's row's, its records from the SYN-RECEIVED row's against its last log (`hnew`,
+`endNext_rowsInvPlus`). -/
+theorem endNextStep_recordsStep {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
+    (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hnew : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d)
+    (saved : TcpLayerTopRowsInvPlus.SavedEst row' (init ++ [endInc inc x m, d])) :
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s'
+      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) :=
+  have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hrel.clock_inv
+  have hclk' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_clock H hrel.clock_inv
+  have hreop' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_reopClean H hRows
+  ⟨_, hR', TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv H hR hRows (fun _ hnm0 _ hinc0 hend =>
+      TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
+        (TcpLayerTopHandshakeSynRecvEndNextRows.endNext_listenClean H hRows) hnm0 hinc0 hend),
+    TcpLayerTopHandshakeSynRecvEndNextRows.endNext_notBefore H hRows hNB, TcpLayerTopHandshakeSynRecvEndNextRows.endNext_due H hRows hDue,
+    fun hold => (TcpLayerTopRowsInvPlusSteps.endNext_rowsInvPlus H hR ⟨hRows, hold⟩
+      (fun _ hnm0 _ hinc0 hend =>
+        TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
+          (TcpLayerTopHandshakeSynRecvEndNextRows.endNext_listenClean H hRows) hnm0 hinc0 hend) hnew saved).2⟩
 
 /-- A passive SYN-RECEIVED row's `toListen` arrival returns it to LISTEN, with the
 LISTEN row's cold mask `cm` and `changed` flag as the row's step left them. -/
@@ -996,14 +1118,24 @@ theorem arrive_toListen_listen_step_rel_cm {M Bf Rn Rw Ow : Type} {mem : memory.
     let ev := endEv (slotRecordId at_ row) inc.pair x m
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
+    OnTime r l [ev] t t ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ [ev]) := by
+  intro r t ev
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inl hop) hcs_nm hm hact
     hxt hfits hretRoute hchallenge hrecv
   have H := endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
     hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' cm ch hcm hcold hat hrs
     hlisten
-  exact endNext_step_rel H hrel hR hRows hNB hDue hb
+  obtain ⟨rel', at', on'⟩ := endNext_step_rel H hrel hR hRows hNB hDue hb
     (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop htw x m))
+  -- The slot is LISTEN after the step: no records to carry.
+  have gone : ¬ HasFourTuple
+      ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } :
+        conn.Conn Bf Rn).state := by
+    show ¬ HasFourTuple conn.State.Listen; exact id
+  exact ⟨rel', at', on', endNextStep_recordsStep H hrel hR hRows hNB hDue
+    (fun _ => TcpLayerTopRowsInvPlus.rowRecords_of_not_four gone)
+    (TcpLayerTopRowsInvPlus.SavedEst.of_not_four gone)⟩
 
 /-- A passive SYN-RECEIVED row's `toListen` arrival returns it to LISTEN with the
 cold mask `listen_again` leaves. -/
@@ -1058,13 +1190,15 @@ theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     let ev := endEv (slotRecordId at_ row) inc.pair x m
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t :=
+    OnTime r l [ev] t t ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ [ev]) :=
   arrive_toListen_listen_step_rel_cm rs hrel hR hRows hNB hDue hslot hst hop htw hcs_nm hm hact hxt hb
     hfits hretRoute hdispatch hchallenge hrecv hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
     n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
     (listenRow_deferred _ rs)
     (listenRow_cold { row with now := n' } rs hrs.1 (hRows.cold_mask_sound at_ row hslot)) hat hrs hlisten
 
+#print axioms endNextStep_recordsStep
 #print axioms arrive_toListen_listen_step_rel_cm
 #print axioms arrive_toListen_listen_step_rel
 

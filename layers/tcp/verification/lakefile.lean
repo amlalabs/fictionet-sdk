@@ -1312,6 +1312,10 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvArms
 
+-- Route 14 of the carried SYN-RECEIVED arrival (SYN,ACK sent, quiet).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
+
 -- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
