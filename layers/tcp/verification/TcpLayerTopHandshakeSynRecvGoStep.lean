@@ -815,6 +815,8 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
           (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp))
         hm1 hft env.send_cycle env.send_iss_una (env.send_una_nxt.trans env.send_nxt_max)
         env.send_max_lim env.send_span hseg.ack rfl hflags.2 hlift hadvA hle).1
+      have hoffset := TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair (c := row) hRows hslot hft
+        (hm.pair_eq hft) hnetI hfits.1 hfits.2.1
       have honce := TcpLayerTopDataGeneralGoRttInputs.honce_open
         (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
           (arrOf srcA dstA segIn seg).arrival .process
@@ -825,8 +827,7 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
         (by have := env.send_span; omega) hadvA hle hpost
         (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
         hseg rfl
-        (TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair hRows hslot hft (hm.pair_eq hft)
-          hnetI hfits.1 hfits.2.1)
+        hoffset
         (fun y hy => hports' y (by rw [List.filterMap_append]; exact List.mem_append_left _ hy) _
           (by
             rw [List.filterMap_append]
