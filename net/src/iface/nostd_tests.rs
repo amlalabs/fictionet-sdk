@@ -1169,3 +1169,28 @@ fn exercise_reset_capacity(capacity: u32) {
     }
     assert!(sockets.tcp.pull(&mut frame, 0).is_none());
 }
+
+#[cfg(not(feature = "alloc"))]
+#[test]
+fn tcp_socket_uses_caller_provisioned_run_tables() {
+    let mut rx = [0; 64];
+    let mut tx = [0; 64];
+    let mut early = [tcp::Run::EMPTY; 5];
+    let mut sacked = [tcp::Run::EMPTY; 6];
+    let mut socket = tcp::Socket::with_run_storage(
+        tcp::SocketBuffer::new(&mut rx[..]),
+        tcp::SocketBuffer::new(&mut tx[..]),
+        &mut early,
+        &mut sacked,
+    );
+    for start in [2, 4, 6, 8, 10] {
+        assert!(
+            socket.conn.early.add(start, start + 1),
+            "receive run {start}"
+        );
+        assert!(socket.conn.sacked.add(start, start + 1), "SACK run {start}");
+    }
+    assert!(!socket.conn.early.add(12, 13));
+    assert!(socket.conn.sacked.add(12, 13));
+    assert!(!socket.conn.sacked.add(14, 15));
+}

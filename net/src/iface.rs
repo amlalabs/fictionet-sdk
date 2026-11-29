@@ -1392,13 +1392,13 @@ pub(crate) struct SocketRows<'a> {
     tcp_end: usize,
 }
 
-impl<'a> Rows<Conn<ManagedSlice<'a, u8>, RunTable>> for SocketRows<'a> {
+impl<'a> Rows<Conn<ManagedSlice<'a, u8>, RunTable<'a>>> for SocketRows<'a> {
     #[inline]
     fn count(&self) -> usize {
         self.tcp_end
     }
     #[inline]
-    fn row(&self, at: usize) -> Option<&Conn<ManagedSlice<'a, u8>, RunTable>> {
+    fn row(&self, at: usize) -> Option<&Conn<ManagedSlice<'a, u8>, RunTable<'a>>> {
         match self.storage.as_ref().get(at) {
             Some(SocketStorage {
                 socket: Some(Socket::Tcp(s)),
@@ -1407,7 +1407,7 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>, RunTable>> for SocketRows<'a> {
         }
     }
     #[inline]
-    fn row_mut(&mut self, at: usize) -> Option<&mut Conn<ManagedSlice<'a, u8>, RunTable>> {
+    fn row_mut(&mut self, at: usize) -> Option<&mut Conn<ManagedSlice<'a, u8>, RunTable<'a>>> {
         match self.storage.as_mut().get_mut(at) {
             Some(SocketStorage {
                 socket: Some(Socket::Tcp(s)),
@@ -1457,7 +1457,7 @@ pub(crate) struct TcpArena<'a>(core::marker::PhantomData<&'a ()>);
 
 impl<'a> TcpMemory for TcpArena<'a> {
     type Buffer = ManagedSlice<'a, u8>;
-    type Runs = RunTable;
+    type Runs = RunTable<'a>;
     type Rows = SocketRows<'a>;
     type Owed = TcpResets;
 }
