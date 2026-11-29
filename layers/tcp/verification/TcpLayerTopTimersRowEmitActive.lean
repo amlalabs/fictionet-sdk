@@ -1239,7 +1239,10 @@ theorem snd_sync_after_emit {Bf Rn : Type}
       row.incarnation.send.iss.val < row'.incarnation.send.max.val →
       tx.seg.isSyn = true ∧ pl.seq = row.incarnation.send.iss ∧
       row.incarnation.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
-      (sndState inc.agreed inc.proto).maxWnd = 0 ∧ (sndState inc.agreed inc.proto).wnd = none) :
+      (sndState inc.agreed inc.proto).maxWnd = 0 ∧ (sndState inc.agreed inc.proto).wnd = none ∧
+      ((peerSyn inc.proto).isSome = true →
+        row.incarnation.send.wl1 = row.incarnation.recv.irs ∧
+        row.incarnation.send.wl2 = row.incarnation.send.iss)) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
       let st := sndState inc2.agreed inc2.proto
@@ -1252,10 +1255,52 @@ theorem snd_sync_after_emit {Bf Rn : Type}
         ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
           wl1 = UInt32.ofNat row'.send.wl1.val ∧
           wl2 = UInt32.ofNat row'.send.wl2.val ∧
-          st.effWnd = row'.send.window.val) := by
+          st.effWnd = row'.send.window.val) ∧
+      (row'.state ≠ .TimeWait → (peerSyn inc2.proto).isSome = true → st.wnd = none →
+        row'.send.wl1 = row'.recv.irs ∧ row'.send.wl2 = row'.send.iss) := by
   intro inc2 _ hlt'
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl
+  -- The wnd-none conjunct: a sent segment keeps the log's window and the peer's SYN, and
+  -- emitting keeps SND.WL1, SND.WL2, IRS and ISS (`SentCorePreserved`).
+  have h7 : row'.state ≠ .TimeWait → (peerSyn inc2.proto).isSome = true →
+      (sndState inc2.agreed inc2.proto).wnd = none →
+      row'.send.wl1 = row'.recv.irs ∧ row'.send.wl2 = row'.send.iss := by
+    intro hntw hps hw
+    have hwk : (sndStep inc.agreed (sndState inc.agreed inc.proto) (inc.proto, .sent tx)).wnd =
+        (sndState inc.agreed inc.proto).wnd := by
+      unfold sndStep; dsimp only
+      split <;> (try split) <;> (try split) <;> rfl
+    rw [hproto2, hag2, TcpLayerTopTimersSendRfc.sndState_snoc_sent, hwk] at hw
+    rw [hproto2, TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)] at hps
+    have htw0 : row.state ≠ .TimeWait := by
+      intro h
+      apply hntw
+      have h' : row.incarnation.state = .TimeWait := h
+      rcases hcore.state_step with e | ⟨e1, _⟩ | ⟨e1, _⟩ | ⟨e1, _⟩
+      · exact e.trans h'
+      · rw [h'] at e1; cases e1
+      · rw [h'] at e1; cases e1
+      · rw [h'] at e1; cases e1
+    show row'.incarnation.send.wl1 = row'.incarnation.recv.irs ∧
+      row'.incarnation.send.wl2 = row'.incarnation.send.iss
+    rw [hcore.send_wl1_eq, hcore.send_wl2_eq, hcore.recv_irs_eq, hcore.send_iss_eq]
+    by_cases hlt0 : row.incarnation.send.iss.val < row.incarnation.send.max.val
+    · exact (hrm0.snd_sync hft hlt0).2.2.2.2.2.2 htw0 hps hw
+    · have hmi : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
+      exact (hfirst_syn hmi (by rw [← hcore.send_iss_eq]; exact hlt')).2.2.2.2.2 hps
+  suffices H : let st := sndState inc2.agreed inc2.proto
+      st.iss = some (UInt32.ofNat row'.send.iss.val) ∧
+      st.una = UInt32.ofNat row'.send.una.val ∧
+      st.nxt = UInt32.ofNat row'.send.max.val ∧
+      st.synAcked = decide (row'.send.iss.val < row'.send.una.val) ∧
+      st.maxWnd = row'.send.max_window.val ∧
+      (row'.state ≠ .TimeWait →
+        ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
+          wl1 = UInt32.ofNat row'.send.wl1.val ∧
+          wl2 = UInt32.ofNat row'.send.wl2.val ∧
+          st.effWnd = row'.send.window.val) by
+    exact ⟨H.1, H.2.1, H.2.2.1, H.2.2.2.1, H.2.2.2.2.1, H.2.2.2.2.2, h7⟩
   dsimp only [conn.Conn.send] at hlt' ⊢
   rw [hproto2, hag2, TcpLayerTopTimersSendRfc.sndState_snoc_sent]
   have htw_iff : row'.state = .TimeWait ↔ row.state = .TimeWait := by
@@ -1378,7 +1423,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     have hmi : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
     have hlt'_row : row.incarnation.send.iss.val < row'.incarnation.send.max.val := by
       rw [← hcore.send_iss_eq]; exact hlt'
-    obtain ⟨hsyn_t, hseq_iss, hmw_zero, hmw_st0, hwnd_none⟩ := hfirst_syn hmi hlt'_row
+    obtain ⟨hsyn_t, hseq_iss, hmw_zero, hmw_st0, hwnd_none, -⟩ := hfirst_syn hmi hlt'_row
     have hns := hrm0.unsent_syn_no_syns hft hmi
     have hiss_none : (sndState inc.agreed inc.proto).iss = none ∧
         (sndState inc.agreed inc.proto).synAcked = false := by

@@ -422,7 +422,8 @@ theorem peerFin_est_kept_quiet_procRowOk
     intro hft' hlt
     have h0 := peerFin_bare_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hcs_nm hmatch0 env
       (Or.inl hest) hiu hseg hsyn hack rfl rfl hgo htk.send hft' hlt
-    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
     exact h0
   obtain ⟨hrto', hlast', hkarn', hurg'⟩ := peerFin_nonAdv_rto_last_karn_urgent
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (m := m) (bts := tcpOcts bytes.val) hRows hslot

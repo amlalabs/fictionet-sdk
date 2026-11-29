@@ -4958,7 +4958,8 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     intro hft' hlt
     have h0 := peerFin_bare_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hcs_nm hmatch0 env
       (Or.inr (Or.inr hfw2)) hiu hseg hsyn hack rfl rfl hgo htk.send hft' hlt
-    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
     exact h0
   obtain ⟨hrto', hlast', hkarn', hurg'⟩ := peerFin_nonAdv_rto_last_karn_urgent
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (m := m) (bts := bts) hRows hslot hopen hmatch0
@@ -6002,7 +6003,8 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     intro hft' hlt
     have h0 := peerFin_bare_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hcs_nm hmatch0 env
       (Or.inl hest) hiu hseg hsyn hack rfl rfl hgo htk.send hft' hlt
-    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
     exact h0
   have huna_rx : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
     have h1 := (hsnd (by rw [hcw_st]; trivial) (by rw [g_iss, g_max]; exact hiss_max)).2.1
@@ -6432,7 +6434,8 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
     intro hft' hlt
     have h0 := peerFin_bare_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hcs_nm hmatch0 env
       (Or.inl hest) hiu hseg hsyn hack rfl rfl hgo htk.send hft' hlt
-    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
     exact h0
   obtain ⟨hrto', hlast', hkarn', hurg'⟩ := peerFin_nonAdv_rto_last_karn_urgent
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (m := m) (bts := bts) hRows hslot hopen hmatch0
@@ -6903,7 +6906,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     intro hft' hlt
     have h0 := peerFin_closeWait_dup_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hRows hslot
       hcs_nm hmatch0 env hcw hseg hsyn hack rfl rfl hgo htk.send hft' hlt
-    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
     exact h0
   have hst_sync : StateSyncAt inc.agreed (inc.proto ++ [.received x]) c'.state := by
     rw [hcw_st]
@@ -8196,7 +8200,8 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rcases hsa with hiu | hui
     · have h0 := peerFin_bare_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hcs_nm hmatch0 env
         (Or.inr (Or.inl hfw1)) hiu hseg hsyn hack rfl rfl hgo htk.send hft' hlt
-      rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+      rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+        TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
       exact h0
     · -- the ACK of our SYN (`go_snd_sync_syn`), with the send shift in force read off the log
       -- (`snd_shift_now`, `RowReads.shift_off`)

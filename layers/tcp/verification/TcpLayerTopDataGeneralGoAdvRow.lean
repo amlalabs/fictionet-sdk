@@ -159,6 +159,16 @@ theorem sndState_react (inc : Inc Msg) (x : Rx) (m : RecvMore) (es : List (Entry
   rw [proto_procInc, proto_procInc, sndState_cwnd _ _ _ (cwndOnly_proj hes)]
   simp only [proj, List.filterMap_nil, List.append_nil]
 
+/-- The reaction (only `cwndReduced` events) keeps the peer's initial SYN. -/
+theorem peerSyn_react (inc : Inc Msg) (x : Rx) (m : RecvMore) (es : List (Entry Msg))
+    (hes : ∀ e ∈ es, ReactEntry e) :
+    peerSyn (procInc inc (Entry.received x m :: es)).proto =
+      peerSyn (procInc inc [Entry.received x m]).proto := by
+  rw [proto_procInc, proto_procInc]
+  unfold peerSyn
+  rw [TcpLayerTopDataGeneralGoAckObs.rxs_cwnd _ _ (cwndOnly_proj hes)]
+  simp only [proj, List.filterMap_nil, List.append_nil]
+
 /-- Two sequence positions less than 2^32 apart, the first below the second,
 differ as 32-bit numbers. -/
 theorem ofNat32_bne {u v : Nat} (h1 : u < v) (h2 : v - u < 4294967296) :
@@ -973,7 +983,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     intro hft' hlt
     have h := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) (x := x) (bufLaw laws)
       (runsLaw laws) env hmatch0 hest hsa hshift hseg hsyn hack harr_x hact_x hgo t_send hft' hlt
-    rw [hinc', sndState_react inc x m es hes]
+    rw [hinc', sndState_react inc x m es hes, peerSyn_react inc x m es hes]
     exact h
   have hsend_fields := TcpLayerTopDataGeneralGoHost.advancing_ack_send_fields (l' := l')
     (nm' := slotRecordId at_ c') (x := x) (m := m) (bufLaw laws) (runsLaw laws) env hmatch0 hest
