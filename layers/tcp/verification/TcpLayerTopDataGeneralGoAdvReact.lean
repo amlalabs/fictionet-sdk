@@ -1837,8 +1837,8 @@ theorem advReact_frame {Bf Rn : Type}
     (now : final.now = c.now) (iss : final.send.iss = c.send.iss)
     (fin : final.send.fin = c.send.fin) (max : final.send.max = c.send.max)
     (hlog : ∀ o ∈ advReactKept, o.Kept nm l inc l' sfx)
-    (hrest : ∀ f : Fld, f ∉ advReactCarried → f.holds lwB lwE l' nm final (Inc.appendOwn inc sfx)) :
-    RowMatchesInc lwB lwE l' nm final (Inc.appendOwn inc sfx) := by
+    (hrest : ∀ f : Fld, f ∉ advReactCarried → f.holds lwB lwE l' nm final (TcpLayerTopFrame.Inc.appendOwn inc sfx)) :
+    RowMatchesInc lwB lwE l' nm final (TcpLayerTopFrame.Inc.appendOwn inc sfx) := by
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb advReactChanged ?_ advReactKept hlog
     fun f hf => hrest f ?_
   · intro p hp
