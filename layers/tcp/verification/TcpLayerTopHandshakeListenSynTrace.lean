@@ -2547,7 +2547,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   · -- `agree` opens the congestion state with the send MSS and the initial window; the
     -- writes after it touch neither the congestion state nor the send MSS
     obtain ⟨s2', ⟨agreeRun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-        congMss, -, congRecovery, -, -, -, -⟩, -, congWindow, -⟩ :=
+        congMss, -, congRecovery, -, -, -, -⟩, -, ⟨congWindow, -⟩, -⟩ :=
       TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM s1_pre mss ws seg.stamps sack_perm
         shift shiftBound
     have same : s2' = s2 := ok_inj (agreeRun.symm.trans hs2)
