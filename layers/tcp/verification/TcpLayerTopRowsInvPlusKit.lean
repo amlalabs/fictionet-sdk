@@ -466,6 +466,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
     earlyFin recvFin dropped
     (fun o => TcpLayerTopRowReads.isnDuePassive_of_same o state (by rw [send]) (by rw [send]) isn
       opened fromTw)
+    (fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o state agreedRow congestion reduced)
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/
 theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
