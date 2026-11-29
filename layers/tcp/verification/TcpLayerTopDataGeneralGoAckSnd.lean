@@ -108,6 +108,47 @@ theorem rx_ack_window_go {c' : conn.Conn Bf Rn}
   rw [hx, List.getLast?_concat, hhas, hlast]
   simp [hwx]
 
+/-- A processed in-range ACK advances the log's sender state exactly when
+its lifted sequence number advances the native SND.UNA. This also covers
+the ACK of our SYN and arrivals carrying FIN. -/
+theorem snd_after_lifted_ack {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {aw : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (synSent : c.send.iss.val < c.send.max.val)
+    (cycle : 4294967296 ≤ c.send.una.val) (ordered : c.send.una.val ≤ c.send.max.val)
+    (flight : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (maxWindow : c.send.max_window.val ≤ 1073725440)
+    (processed : x.d.action = .process) (ackFlag : x.seg.header.flags.ack = true)
+    (wire : x.seg.header.ack = UInt32.ofNat aw) (wireBound : aw < 4294967296)
+    (low : c.send.una.val - c.send.max_window.val ≤ lifted c.send.una.val aw)
+    (high : lifted c.send.una.val aw ≤ c.send.max.val) :
+    let ack := lifted c.send.una.val aw
+    let after := sndState inc.agreed (inc.proto ++ [.received x])
+    acksNew inc.agreed inc.proto x = decide (c.send.una.val < ack) ∧
+    after.iss = some (UInt32.ofNat c.send.iss.val) ∧
+    after.nxt = UInt32.ofNat c.send.max.val ∧
+    after.una = UInt32.ofNat (if c.send.una.val < ack then ack else c.send.una.val) := by
+  obtain ⟨iss, una, nxt⟩ := snd_una_nxt hm four synSent
+  obtain ⟨liftWire, advance, _, inRange, _⟩ := lifted_ack_cmp
+    c.send.una.val c.send.max.val c.send.max_window.val aw cycle ordered
+    (by omega) maxWindow wireBound low high
+  have hasIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [iss]; rfl
+  have advancing :
+      (lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack &&
+        le32 x.seg.header.ack (sndState inc.agreed inc.proto).nxt) =
+      decide (c.send.una.val < lifted c.send.una.val aw) := by
+    rw [wire, una, nxt, advance, inRange, Bool.and_true]
+  dsimp only
+  refine ⟨(TcpLayerTopCloseArriveOpenFinRfc.acksNew_iff_process_ack _ _ _ processed ackFlag hasIss).trans
+    advancing, ?_⟩
+  rw [TcpLayerTopCloseArriveOpenFinRfc.sndState_snoc_received_process_ack _ _ _ processed ackFlag hasIss]
+  dsimp only
+  refine ⟨iss, nxt, ?_⟩
+  rw [advancing, wire, ← liftWire, una]
+  by_cases advances : c.send.una.val < lifted c.send.una.val aw
+  · simp only [advances, decide_true, ↓reduceIte]
+  · simp only [advances, decide_false, Bool.false_eq_true, ↓reduceIte]
+
 /-- SND.UNA, SND.NXT, ISS, SND.WND with SND.WL1 and SND.WL2, and MAX.SND.WND
 after an ACK on a row whose SYN is acknowledged (`iss < una`) or whose
 SND.UNA the ACK does not move (`hsa`), in a state other than TIME-WAIT. `aw` is SEG.ACK, `A = lifted U aw` its lift against

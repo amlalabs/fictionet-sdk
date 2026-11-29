@@ -158,14 +158,16 @@ private theorem after_ack_rtt (c : conn.Conn B E)
         · rw [(other isWait isClosing isLast).2]
   · rw [(normal fin).2]
 
-/-- Fields used by the ACK stall and Karn proofs survive the final state transition. -/
-private theorem after_ack_stall_frame (c : conn.Conn B E)
+/-- Fields used by the ACK proofs survive the final state transition. -/
+private theorem after_ack_sender_frame (c : conn.Conn B E)
     {step : arrive.Step} {final : conn.Conn B E}
     (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final)) :
     final.incarnation.karn = c.incarnation.karn ∧
       final.send.window = c.send.window ∧
       final.retrans.una_since = c.retrans.una_since ∧
-      final.retrans.retransmissions = c.retrans.retransmissions := by
+      final.retrans.retransmissions = c.retrans.retransmissions ∧
+      final.send.iss = c.send.iss ∧ final.send.una = c.send.una ∧
+      final.send.max = c.send.max ∧ final.congestion = c.congestion := by
   obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
   rw [run] at eq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
@@ -174,18 +176,18 @@ private theorem after_ack_stall_frame (c : conn.Conn B E)
     by_cases isWait : c.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : c.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl⟩
+      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩
+        rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · by_cases isClosing : c.state = .Closing
       · obtain ⟨_, tm, same, _⟩ := closing isClosing
-        rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩
+        rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · by_cases isLast : c.state = .LastAck
         · obtain ⟨_, same⟩ := last isLast
-          rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩
-        · rw [(other isWait isClosing isLast).2]; exact ⟨rfl, rfl, rfl, rfl⟩
-  · rw [(normal fin).2]; exact ⟨rfl, rfl, rfl, rfl⟩
+          rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · rw [(other isWait isClosing isLast).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [(normal fin).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The duplicate decision reads the actual row after ECE handling. The
 source test and the fresh congestion guard are both needed to start a loss. -/
@@ -4296,11 +4298,14 @@ theorem arrive_ack_with_sack_stage_spec
     ∃ (step : arrive.Step) (c' r : conn.Conn B E),
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       arrive.Conn.after_ack iR iM eR eM r = ok (step, c') ∧
-      AckSackStage iR iM eR eM lwE c r seg ack sack_len ∧ AckStall c c' ack := by
+      AckSackStage iR iM eR eM lwE c r seg ack sack_len ∧ AckStall c c' ack ∧
+      c'.send.iss = c.send.iss ∧
+      c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+      c'.send.max = c.send.max ∧ c'.congestion = r.congestion := by
   have finalStall {before row final : conn.Conn B E} {step : arrive.Step}
       (after : arrive.Conn.after_ack iR iM eR eM row = ok (step, final))
       (stall : AckStall before row ack) : AckStall before final ack := by
-    obtain ⟨_, window, time, count⟩ := after_ack_stall_frame iR iM eR eM row after
+    obtain ⟨_, window, time, count, _⟩ := after_ack_sender_frame iR iM eR eM row after
     unfold AckStall
     rw [window, time, count]
     exact stall
@@ -4329,18 +4334,26 @@ theorem arrive_ack_with_sack_stage_spec
     have hir1 : c.send.una.val - mw.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
       have := hir.1
       omega
-    obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩, -⟩ :=
+    obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩,
+      _, _, _, _, _, _, _, _, _, _, iss, una, max, _⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE
         { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     have original : AckStall c r ack := ⟨stall.1, fun notAdvancing => (notAdvancing synAck.2).elim⟩
-    exact ⟨step, c', r, hrun.trans run, after, stage, finalStall after original⟩
-  · obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩, -⟩ :=
+    obtain ⟨_, _, _, _, finalIss, finalUna, finalMax, finalCongestion⟩ :=
+      after_ack_sender_frame iR iM eR eM r after
+    exact ⟨step, c', r, hrun.trans run, after, stage, finalStall after original,
+      finalIss.trans iss, finalUna.trans una, finalMax.trans max, finalCongestion⟩
+  · obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩,
+      _, _, _, _, _, _, _, _, _, _, iss, una, max, _⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
         hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
         hvalid hbound hflight_usize
-    exact ⟨step, c', r, (wrapper synAck).trans run, after, stage, finalStall after stall⟩
+    obtain ⟨_, _, _, _, finalIss, finalUna, finalMax, finalCongestion⟩ :=
+      after_ack_sender_frame iR iM eR eM r after
+    exact ⟨step, c', r, (wrapper synAck).trans run, after, stage, finalStall after stall,
+      finalIss.trans iss, finalUna.trans una, finalMax.trans max, finalCongestion⟩
 
 #print axioms arrive_ack_with_sack_stage_spec
 
@@ -4430,7 +4443,7 @@ theorem accept_ack_advancing_karn_spec
   rw [hrun] at run
   have hc0 : c' = c0 := (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2
   rw [← hc0] at haa
-  have e := (after_ack_stall_frame iR iM eR eM r haa).1
+  have e := (after_ack_sender_frame iR iM eR eM r haa).1
   obtain ⟨kseq, ksent, kact⟩ := karn advancing
   refine ⟨?_, ?_, fun hact => kact ?_⟩
   · show c'.incarnation.karn.seq = _
