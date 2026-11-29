@@ -336,32 +336,38 @@ theorem data_cover_count (una mx iss L S F : Nat) (fp : Option Nat) (U : List UI
       omega
     · omega
 
-/-- **The data flight against the log's outstanding segments.** -/
+/-- **The data flight against the log's outstanding segments.** The flight from a
+lower bound `u` (at or above the row's SND.UNA; the log's SND.UNA) up to SND.MAX,
+without the SYN and FIN octets, against the outstanding segments of a log `tr`
+that extends the record's log (the sends `FlightCover` names are in it). -/
 theorem flight_le_outstandingSegments {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {tr : List (Entry Msg)} {u : U64}
     (h : TcpLayerTopRowRecovery.FlightCover row inc) (four : HasFourTuple row.state)
-    (hiss : (sndState inc.agreed (proj (entries inc.log))).iss.isSome = true)
-    (hU : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat row.send.una.val)
-    (hN : (sndState inc.agreed (proj (entries inc.log))).nxt = UInt32.ofNat row.send.max.val)
-    (hspan : row.send.max.val - row.send.una.val < 4294967296)
-    (hissle : row.send.iss.val ≤ row.send.una.val) :
-    (row.send.max.val - row.send.una.val) -
-        (TcpLayerTopCloseArriveCcSpec.recoverySynLen row row.send.una row.send.max +
-          TcpLayerTopCloseArriveCcSpec.recoveryFinLen row row.send.una row.send.max) ≤
-      outstandingSegments inc.agreed (entries inc.log) * row.send_cold.largest_flight_segment.val := by
-  have hS : (TcpLayerTopCloseArriveCcSpec.recoverySynLen row row.send.una row.send.max = 1 ∧
-        row.send.una.val = row.send.iss.val ∧ row.send.una.val < row.send.max.val) ∨
-      (TcpLayerTopCloseArriveCcSpec.recoverySynLen row row.send.una row.send.max = 0 ∧
-        ¬ (row.send.una.val = row.send.iss.val ∧ row.send.una.val < row.send.max.val)) := by
+    (hlog : ∃ rest, tr = entries inc.log ++ rest)
+    (hiss : (sndState inc.agreed (proj tr)).iss.isSome = true)
+    (hU : (sndState inc.agreed (proj tr)).una = UInt32.ofNat u.val)
+    (hN : (sndState inc.agreed (proj tr)).nxt = UInt32.ofNat row.send.max.val)
+    (hlo : row.send.una.val ≤ u.val)
+    (hspan : row.send.max.val - u.val < 4294967296)
+    (hissle : row.send.iss.val ≤ u.val) :
+    (row.send.max.val - u.val) -
+        (TcpLayerTopCloseArriveCcSpec.recoverySynLen row u row.send.max +
+          TcpLayerTopCloseArriveCcSpec.recoveryFinLen row u row.send.max) ≤
+      outstandingSegments inc.agreed tr * row.send_cold.largest_flight_segment.val := by
+  obtain ⟨rest, rfl⟩ := hlog
+  have hS : (TcpLayerTopCloseArriveCcSpec.recoverySynLen row u row.send.max = 1 ∧
+        u.val = row.send.iss.val ∧ u.val < row.send.max.val) ∨
+      (TcpLayerTopCloseArriveCcSpec.recoverySynLen row u row.send.max = 0 ∧
+        ¬ (u.val = row.send.iss.val ∧ u.val < row.send.max.val)) := by
     unfold TcpLayerTopCloseArriveCcSpec.recoverySynLen
-    by_cases hc : row.send.una.val = row.incarnation.send.iss.val ∧
-        row.send.una.val < row.send.max.val
+    by_cases hc : u.val = row.incarnation.send.iss.val ∧ u.val < row.send.max.val
     · exact Or.inl ⟨by split <;> [rfl; contradiction], hc⟩
     · exact Or.inr ⟨by split <;> [contradiction; rfl], hc⟩
   have hF : ∀ p, (match row.incarnation.send.fin with
         | .Sent q => some q.val
         | _ => none) = some p →
-      row.send.una.val ≤ p → p < row.send.max.val →
-      1 ≤ TcpLayerTopCloseArriveCcSpec.recoveryFinLen row row.send.una row.send.max := by
+      u.val ≤ p → p < row.send.max.val →
+      1 ≤ TcpLayerTopCloseArriveCcSpec.recoveryFinLen row u row.send.max := by
     intro p hp h1 h2
     unfold TcpLayerTopCloseArriveCcSpec.recoveryFinLen
     cases hf : row.incarnation.send.fin with
@@ -370,36 +376,42 @@ theorem flight_le_outstandingSegments {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     | Sent q =>
       rw [hf] at hp
       have hqp : q.val = p := Option.some.inj hp
-      show 1 ≤ (if row.send.una.val ≤ q.val ∧ q.val < row.send.max.val then 1 else 0)
+      show 1 ≤ (if u.val ≤ q.val ∧ q.val < row.send.max.val then 1 else 0)
       split
       · exact Nat.le_refl 1
       · rename_i hn
         exact absurd ⟨by omega, by omega⟩ hn
   unfold outstandingSegments
   try dsimp only
-  refine data_cover_count row.send.una.val row.send.max.val row.send.iss.val
+  refine data_cover_count u.val row.send.max.val row.send.iss.val
     row.send_cold.largest_flight_segment.val _ _
     (match row.incarnation.send.fin with | .Sent q => some q.val | _ => none) _ hS hF hissle hspan
     (fun k h1 h2 hk hfk => ?_)
-  obtain ⟨i, s, n, σ, hi, hs, hseq, c1, c2, c3⟩ := h four k h1 h2 hk (fun p hp hkp => by
-    apply hfk
-    subst hkp
-    have hp' : row.incarnation.send.fin = .Sent p := hp
-    rw [hp'])
+  obtain ⟨i, s, n, σ, hi, hs, hseq, c1, c2, c3⟩ := h four k (Nat.le_trans hlo h1) h2 hk
+    (fun p hp hkp => by
+      apply hfk
+      subst hkp
+      have hp' : row.incarnation.send.fin = .Sent p := hp
+      rw [hp'])
+  have hlt : i < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hi).1
+  have hi' : (entries inc.log ++ rest)[i]? = some (.sent s n) := by
+    rw [List.getElem?_append_left hlt]; exact hi
+  have hs' : streamSend inc.agreed (proj ((entries inc.log ++ rest).take i)) s.seg = true := by
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]; exact hs
   refine ⟨s.seg.header.seq, ?_, ?_⟩
   · rw [List.mem_eraseDups]
-    refine List.mem_filterMap.mpr ⟨((entries inc.log).take i, .sent s n),
-      mem_prefixes_of_getElem hi, ?_⟩
-    show (if streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg &&
+    refine List.mem_filterMap.mpr ⟨((entries inc.log ++ rest).take i, .sent s n),
+      mem_prefixes_of_getElem hi', ?_⟩
+    show (if streamSend inc.agreed (proj ((entries inc.log ++ rest).take i)) s.seg &&
         (List.range s.seg.segLen).any (fun j => outstanding (sndState inc.agreed
-          (proj (entries inc.log))) (s.seg.header.seq + UInt32.ofNat j))
+          (proj (entries inc.log ++ rest))) (s.seg.header.seq + UInt32.ofNat j))
       then some s.seg.header.seq else none) = some s.seg.header.seq
-    have hcond : (streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg &&
+    have hcond : (streamSend inc.agreed (proj ((entries inc.log ++ rest).take i)) s.seg &&
         (List.range s.seg.segLen).any (fun j => outstanding (sndState inc.agreed
-          (proj (entries inc.log))) (s.seg.header.seq + UInt32.ofNat j))) = true := by
-      rw [hs, Bool.true_and]
+          (proj (entries inc.log ++ rest))) (s.seg.header.seq + UInt32.ofNat j))) = true := by
+      rw [hs', Bool.true_and]
       exact List.any_eq_true.mpr ⟨k - σ, List.mem_range.mpr (by omega), by
-        show outstanding (sndState inc.agreed (proj (entries inc.log)))
+        show outstanding (sndState inc.agreed (proj (entries inc.log ++ rest)))
           (s.seg.header.seq + UInt32.ofNat (k - σ)) = true
         rw [hseq, ← UInt32.ofNat_add, show σ + (k - σ) = k by omega]
         exact TcpLayerTopDataGeneralGoAdvRow.outstanding_of_nat _ _ _ _ hiss hU hN h1 h2 hspan⟩
@@ -432,6 +444,115 @@ theorem third_budget_of_gt_one {B E : Type} {c' : conn.Conn B E} {n : Nat}
   · exact hgt h
   · have hle : c'.send_cold.ep_seg_budget.val ≤ 1 := Nat.le_of_not_lt h
     exact le_trans hle (Nat.le_max_right _ _)
+
+/-- **The SACK entry's budget on an advancing ACK** (RFC 6675 section 5, RFC 5681
+section 4.3): when the ACK to `ack` above SND.UNA takes the SACK entry (`advEntered`),
+the new episode's segment budget the processed row `c'` carries (the ACK check's cold
+send state, `hcold`) is at most half the outstanding segments of the record's log after
+the arrival and any entries `rest` that leave the send stream alone (`hrest`), and at
+least one. `init_recovery_budget` bounds it by the data flight SND.MAX - `ack` in
+largest-flight-segment units (`adv_entry_row`; the ACK check keeps the largest flight
+segment below SND.MAX, `arrive_ack_with_go_sender_kept`); every octet of that flight lies
+in a send of the record's log within one largest flight segment of its start
+(`FlightCover`, `flight_le_outstandingSegments` from the new SND.UNA), and those sends are
+still outstanding after the arrival. -/
+theorem adv_entry_budget {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    {rest : List (Entry Msg)}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hcover : TcpLayerTopRowRecovery.FlightCover c inc)
+    (hft : HasFourTuple c.state)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
+    (hiu : c.send.iss.val < c.send.una.val)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
+    (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
+    (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
+    (hrest : proj rest = [])
+    (hcold : c'.send_cold = c2.send_cold)
+    (hent : advEntered c c2 ack) :
+    c'.send_cold.ep_seg_budget.val ≤
+      max (outstandingSegments inc.agreed (entries inc.log ++ Entry.received x m :: rest) / 2) 1 := by
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  -- the ACK lies within the window: SND.UNA - MAX.SND.WND <= ack <= SND.MAX
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  obtain ⟨ack', step, actual, selected, liftAck, outside, inside, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight
+  rw [hgo] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  rw [hlift] at liftAck
+  obtain rfl := TcpLayerArrive.ok_inj liftAck
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (outside (by omega)).1
+    cases h1
+  have hsum : c.congestion.recovery = .Fast →
+      ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
+    intro hF
+    have := env.max_lim
+    have := hsaved hF
+    have hLv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
+    omega
+  -- the row the SACK entry leaves: the budget against the flight SND.MAX - `ack`
+  obtain ⟨-, -, -, -, -, -, hlt, -, -, -, -, hrow⟩ :=
+    TcpLayerTopDataGeneralGoAdvCongCc.adv_entry_row (iR := iR) (iM := iM) lwE env.sacked hlim
+      env.cong notSynReceived notTimeWait hiu env.next_lim env.send_shift hgo hlift hadv range.2
+      env.cold hsum hent
+  obtain ⟨-, -, -, -, hkeep⟩ :=
+    TcpLayerArrive.arrive_ack_with_go_sender_kept iR iM eR eM c c2 sg sack sack_len hgo
+  have hL : c2.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment :=
+    hkeep ack hlift hlt
+  -- the log after the arrival and `rest`
+  set T : List (Entry Msg) := entries inc.log ++ Entry.received x m :: rest with hT
+  have hprojT : proj T = inc.proto ++ [.received x] := by
+    rw [hT, show entries inc.log ++ Entry.received x m :: rest =
+        (entries inc.log ++ [Entry.received x m]) ++ rest by simp,
+      TcpLayerTopDataRfc.proj_append, hrest, List.append_nil,
+      TcpLayerTopRowRecovery.proj_snoc_received]
+    rfl
+  have hiss0 : (sndState inc.agreed inc.proto).iss.isSome = true := by
+    rw [(hm.snd_sync hft (by have := env.una_le_max; omega)).1]; rfl
+  have hissT : (sndState inc.agreed (proj T)).iss.isSome = true := by
+    rw [hprojT, (TcpLayerTopDataGeneralGoHost.sndState_snoc_rx_iss_nxt _ _ _).1]
+    exact hiss0
+  have hunaT : (sndState inc.agreed (proj T)).una = UInt32.ofNat ack.val := by
+    rw [hprojT]; exact huna'
+  have hnxtT : (sndState inc.agreed (proj T)).nxt = UInt32.ofNat c.send.max.val := by
+    rw [hprojT, (TcpLayerTopDataGeneralGoHost.sndState_snoc_rx_iss_nxt _ _ _).2]
+    exact env.snd_nxt
+  have hcov := flight_le_outstandingSegments (u := ack) hcover hft
+    ⟨Entry.received x m :: rest, rfl⟩ hissT hunaT hnxtT (Nat.le_of_lt hadv)
+    (by have := env.flight_le; omega) (by have := env.iss_le_una; omega)
+  have hsyn0 : TcpLayerTopCloseArriveCcSpec.recoverySynLen c ack c.send.max = 0 := by
+    unfold TcpLayerTopCloseArriveCcSpec.recoverySynLen
+    rw [ite_eq_right_iff]
+    rintro ⟨h1, -⟩
+    have : c.send.iss.val = c.incarnation.send.iss.val := rfl
+    omega
+  rw [hsyn0, Nat.zero_add] at hcov
+  refine third_budget_of_gt_one (fun hgt => ?_)
+  rw [hcold] at hgt ⊢
+  obtain ⟨hpos, hb⟩ := hrow hgt
+  rw [hL] at hpos hb
+  exact Nat.le_trans hb (TcpProtoSpec.recovery_budget_le_of_segment_coverage hpos hcov)
+
+#print axioms adv_entry_budget
 
 /-- The receive tail of either `TailGeometry` keeps the congestion state and
 the send side the ACK check left, and the row ESTABLISHED
@@ -3741,8 +3862,9 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
       change (sndState inc.agreed inc.proto).iss.isSome = true
       simp only [(TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt hmatch0 hft
         (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).1, Option.isSome_some]
-    have hcov := flight_le_outstandingSegments hrec.1.flight_cover hft hissSome env.snd_una
-      env.snd_nxt (by have := env.flight_le; omega) env.iss_le_una
+    have hcov := flight_le_outstandingSegments (tr := entries inc.log) (u := c.send.una)
+      hrec.1.flight_cover hft ⟨[], (List.append_nil _).symm⟩ hissSome env.snd_una
+      env.snd_nxt le_rfl (by have := env.flight_le; omega) env.iss_le_una
     rw [outstandingSegments_snoc_received_at_una inc.agreed (entries inc.log) x m
       (hak.trans env.snd_una.symm)]
     exact Nat.le_trans hb (TcpProtoSpec.recovery_budget_le_of_segment_coverage hpos hcov)
@@ -4982,15 +5104,16 @@ def OtherGoKeptStepOf
 the dispatcher `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoKeptJoinStep : Prop := OtherGoKeptStepOf @KeptJoinCase
 
-/-- The CLOSE-WAIT arms of `DataQuietGoLeafResidual.other_go` past ISS < SND.UNA whose ACK class
-is proved on CLOSE-WAIT, CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoClasses`): outside
+/-- The CLOSE-WAIT arms of `DataQuietGoLeafResidual.other_go` whose ACK class is proved on
+CLOSE-WAIT, CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoClasses`; a CLOSE-WAIT row has
+ISS < SND.UNA by `RowsInv.syn_una_iss_sync`, so SND.UNA = ISS needs no arm): outside
 fast recovery, not entering it and no ECN-Echo cut (classes A, E and F); the third duplicate
 ACK entering fast recovery (class E3); an advancing ACK in fast recovery with no SACK entry and
 no ECN-Echo cut (class B). -/
 abbrev CloseWaitClassSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (_laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (_arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  c.state = .CloseWait ∧ c.send.iss.val < c.send.una.val ∧
+  c.state = .CloseWait ∧
     ((c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery ≠ .Fast ∧ ¬ eceCut c sg) ∨
      (c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery = .Fast ∧
         ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
