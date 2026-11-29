@@ -894,6 +894,7 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
+                            row.recovery_exit = None;
                             row.incarnation.has_rx_ack_window = true;
                             row.incarnation.last_rx_ack_window = window;
                             let offered = u64::from(window) << row.incarnation.agreed.send_shift;

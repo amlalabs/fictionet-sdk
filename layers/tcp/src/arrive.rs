@@ -1014,6 +1014,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     & (text <= self.receive_window())
                     & (text <= self.room())
                 {
+                    self.recovery_exit = None;
                     self.incarnation.has_rx_ack_window = true;
                     self.incarnation.last_rx_ack_window = seg.window;
                     let offered = u64::from(seg.window) << self.incarnation.agreed.send_shift;
