@@ -396,7 +396,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   · -- ecn_sync
     rw [hA, hP, hReduced, hRuna]
     refine ⟨s60, s61, s62, s63, s64, s65, fun h => (s66.1 ?_).1,
-      fun h => absurd rfl h, fun h => ?_, s66.2, fun g off hoff => ?_⟩
+      fun h => absurd rfl h, fun h => ?_, s66.2.1, fun g off hoff => ?_⟩
     · rcases h with h | h
       · exact Nat.le_trans (TcpLayerTier1.eceDataEnd_le_max _) (Nat.le_of_lt h)
       · exact h
