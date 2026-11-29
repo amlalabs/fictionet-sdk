@@ -478,7 +478,8 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
     split at hx6
     · obtain ⟨_, frame, _⟩ := TcpLayerArrive.finish_fast_recovery_result iR iM eR eM x4 x6 ack hx6
       rwa [frame] at active
-    · rwa [← ok_inj hx6] at active
+    · obtain ⟨_, _, hx6⟩ := bind_ok_inv hx6
+      rwa [← ok_inj hx6] at active
 
 #print axioms advance_una_cold_fast
 
@@ -524,7 +525,8 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
       y.cold_mask.val &&& 18 = x.cold_mask.val &&& 18 ∧ y.cc = x.cc := by
     split at hy
     · have e := left_handshake_edge_cc hy
-      exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2, left_handshake_edge_cubic hy⟩
+      have controller := left_handshake_edge_cubic hy
+      exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2, controller⟩
     · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : (ack.val ≤ x.congestion.recover.val → PartialAck x x1 acked.val) ∧
