@@ -1160,7 +1160,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (vsend : c'.send = c2.send) (tagr : c'.agreed = c2.agreed)
     (tecn : c'.ecn = tailEcnCe c2 sg ce)
     (sameTimer : c'.timers.retransmit = c2.timers.retransmit)
-    (est2 : TcpLayerTopDataGeneralGoTakesText.TakesText c2.state) :
+    (est2 : c2.state = c.state) :
     c'.agreed = c.agreed ∧ c'.send.una = c.send.una ∧ c'.send.max = c.send.max ∧
     c'.send.fin = c.send.fin ∧ c2.state = c.state ∧
     c'.ecn.ece_owed =
@@ -1243,10 +1243,9 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   -- the walk
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, e1agr,
       hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, heldMono, -⟩ :=
-    same_ack_ecn_walk lwE env.sacked hlim env.cong (Or.inl hest) hgo lifted unadvanced
+    same_ack_ecn_walk lwE env.sacked hlim env.cong (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted unadvanced
   have hk3 : EcnKeep s3 c2 ∨ EcnEntry s3 c2 := hk30.resolve_right fun hcl => by
-    have h1 := hest.symm.trans hcl.1
-    cases h1
+    exact absurd (est2.symm.trans hcl.1) (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest)
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hfin0 : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by
@@ -2016,7 +2015,7 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (vsend : c'.send = c2.send) (tagr : c'.agreed = c2.agreed)
     (tecn : c'.ecn = tailEcnCe c2 sg ce)
     (sameTimer : c'.timers.retransmit = c2.timers.retransmit)
-    (est2 : TcpLayerTopDataGeneralGoTakesText.TakesText c2.state)
+    (est2 : c2.state = c.state)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process) (hceh : x.d.ceHonored = (ce && ecnOn c))
     (hxt : x.t = c.now.val)
@@ -2166,7 +2165,7 @@ theorem same_ack_ecn_sync_quiet_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (vsend : c'.send = c2.send) (tagr : c'.agreed = c2.agreed)
     (tecn : c'.ecn = tailEcnCe c2 sg ce)
     (sameTimer : c'.timers.retransmit = c2.timers.retransmit)
-    (est2 : TcpLayerTopDataGeneralGoTakesText.TakesText c2.state)
+    (est2 : c2.state = c.state)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process) (hceh : x.d.ceHonored = (ce && ecnOn c))
     (hxt : x.t = c.now.val)
@@ -2419,7 +2418,7 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     Fld.owed_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hphase : phase inc.agreed inc.proto = .synchronized := by
-    rw [hm.phase_eq]; unfold rowPhase; rw [hest]
+    rw [hm.phase_eq]; unfold rowPhase; rcases hest with e | e | e <;> rw [e]
   obtain ⟨-, -, -, howed⟩ :=
     TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
       hact haccept hphase hm.not_ended
