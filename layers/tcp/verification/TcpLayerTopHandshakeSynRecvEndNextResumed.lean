@@ -356,7 +356,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rw [hfin] at h'; rcases h' with h' | h' <;> cases h'
   · -- snd_sync
     rw [hA, hP, hRuna]
-    exact ⟨s22, s23, s24, by rw [hsynAcked]; exact (decide_eq_true s18).symm, s25, fun h => absurd rfl h⟩
+    exact ⟨s22, s23, s24, by rw [hsynAcked]; exact (decide_eq_true s18).symm, s25, fun h => absurd rfl h,
+      fun h => absurd rfl h⟩
   · -- rcv_sync
     rw [hA, hP, hRfin]
     obtain ⟨rs, hrs, hnext, hfd, hq, hpf, hw1, hw2⟩ := s37

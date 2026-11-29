@@ -53,11 +53,18 @@ theorem maxWnd_noProc (a : Agreed) :
       have hb : (r.d.action == .process) = false := beq_false_of_ne (noProc_snoc_received hnp)
       simp [sndStep, hb, ih']
     | sent t =>
+      -- no processed segment, so no peer SYN for our SYN to take a window from
+      have hps : peerSyn p = none := by
+        unfold peerSyn
+        rw [List.find?_eq_none]
+        intro r hr
+        have hnp' := TcpLayerTopHandshakeSynSentAgreedBase.noProc_append_left hnp r hr
+        simp [hnp']
       simp only [sndStep]
       split
       · exact ih'
       · split
-        · split <;> simp [ih']
+        · split <;> simp [ih', hps]
         · simp [ih']
     | _ => simp [sndStep, ih']
 
@@ -133,7 +140,7 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   intro _ _
   rw [sndState_synAckInc hs hnp hact hackf hack hackw]
   rw [show row.send = _ from hsend]
-  refine ⟨hs.iss, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨hs.iss, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · show (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val
     rw [hs.nxt, hmax, ofNat_succ]
   · show true = decide (c.send.iss.val < ack.val)
@@ -146,6 +153,8 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     simp only [Prod.mk.injEq] at hwnd'
     obtain ⟨rfl, rfl, rfl⟩ := hwnd'
     exact ⟨hseqw, rfl, hw⟩
+  · intro _ _ _ hn
+    cases hn
 
 /-- Nothing is outstanding on the ESTABLISHED row (`retrans_sync`). -/
 theorem synAck_retrans_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}

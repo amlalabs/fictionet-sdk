@@ -1265,6 +1265,10 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 
 
 
+-- The receive queue of a peer FIN segment on an open row (other_fin, ReceiveQueueOk).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinQueue
+
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinResidual
 

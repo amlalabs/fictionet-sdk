@@ -165,7 +165,7 @@ def user.Conn.accept_syn
                       with
                       window := i10,
                       wl1 := self2.incarnation.recv.irs,
-                      max_window := 0#u64
+                      max_window := i10
                   }
             }
       }

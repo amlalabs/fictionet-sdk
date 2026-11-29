@@ -496,7 +496,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         rw [hag', hproto', hstay.send_iss, hstay.send_una, hstay.send_max]
         exact ⟨by rw [hsnd'.1]; exact hsnd_iss, by rw [hsnd'.2.1]; exact hsnd_una,
           by rw [hsnd'.2.2.1]; exact hsnd_nxt, by rw [hsnd'.2.2.2.1]; exact hsnd_sa,
-          hstay.send_max_window_eq.symm, fun h => absurd hstay.state h⟩
+          hstay.send_max_window_eq.symm, fun h => absurd hstay.state h, fun h => absurd hstay.state h⟩
       unsent_syn_no_syns := fun _ heq => by
         rw [hstay.send_max, hstay.send_iss] at heq; omega
       rcv_sync := fun _ _ => by

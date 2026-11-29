@@ -3402,7 +3402,7 @@ theorem zeroWindowRegime_of_row_snd_sync {B E : Type}
   cases hw : (sndState inc.agreed inc.proto).wnd with
   | none => rw [hw] at hwnd_some; cases hwnd_some
   | some w =>
-    obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 hw
+    obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2.1 hnot_tw w.1 w.2.1 w.2.2 hw
     unfold zeroWindowRegime adoptedZero effectiveWindow
     dsimp only
     rw [hsa, hw]

@@ -2374,7 +2374,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; omega)
         hf_i.2.2.2.2.2.1 hlift hout
     · have hnil := hrm.unsent_syn_no_syns hft (by have := hf_i.2.1; have := hf_i.2.2.1; have := hf_i.2.2.2.1; omega)
-      have hnone := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) inc.proto hnil
+      have hnone := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) inc.proto hnil.1
       unfold IcmpError.seqInFlight
       simp [hnone]
   have hsoft_quench : said = .Quench → ie.soft = false := by
