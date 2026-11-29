@@ -10,8 +10,8 @@ answered `Go` with `c2`, the receive tail leaving `c'`, and `ProcOut` of the ste
 with the record's new last log `inc'`. The facts every `RowRecords` clause of `c'`
 reads: the record keeps its `Agreed` (`go_agreed`), `c'` keeps a four-tuple
 (`go_four`) and matches `inc'` (`go_matched`), the congestion records of `inc'`
-(`go_cong_records`), and the send state of the log before the arrival
-(`ack_snd_before`).
+(`go_cong_records`), the send state of the log before the arrival
+(`ack_snd_before`), and no path-MTU entry in the burst (`burst_no_path`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -127,6 +127,15 @@ theorem ack_snd_before :
   rw [show (sndState inc.agreed (proj (entries inc.log))).iss =
     some (UInt32.ofNat c.send.iss.val) from hiss]
   rfl
+
+/-- The arrival and its reaction entries log no path-MTU event (`ReactEntry`). -/
+theorem burst_no_path : ∀ e ∈ (Entry.received x m :: es), ∀ t n,
+    e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n) := by
+  intro e he t n
+  rcases List.mem_cons.mp he with rfl | he
+  · exact ⟨fun h => by cases h, fun h => by cases h⟩
+  · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+      exact ⟨fun h => by cases h, fun h => by cases h⟩
 
 end Go
 
