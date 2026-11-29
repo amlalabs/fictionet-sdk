@@ -4088,6 +4088,113 @@ theorem isProbe_false_of_window_pos {Bf Rn : Type}
     have hne : row.send.window.val ≠ 0 := by omega
     simp [heff, hne]
 
+/-- The segment carries new data exactly when at least one octet extends the stream. -/
+theorem newData_iff_newOctets_pos (a : Agreed) (p : List Event) (s : Segment) :
+    newData a p s = true ↔ 0 < newOctets a p s := by
+  cases rst : s.header.flags.rst <;> cases ka : keepAliveForm (sndState a p) s <;>
+    simp [newData, newOctets, streamSend, rst, ka, List.any_eq_true,
+      List.length_pos_iff_exists_mem, List.mem_filter]
+
+/-- The native sender marks eligible text with ECT(0), independently of the
+Diffserv bits. It never emits ECT(1). -/
+theorem tx_tos_ect_zero_of_ect {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (seqNo text : U64) (flags tos : U8)
+    (run : conn.Conn.tx_tos iR iM eR eM row seqNo text flags = ok tos)
+    (ect : (tos.val % 4 == 2 || tos.val % 4 == 1) = true) :
+    tos.val % 4 = 2 := by
+  have low : (tos &&& 3#u8).val = tos.val % 4 := by
+    rw [UScalar.val_and, show (3#u8 : U8).val = 2 ^ 2 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+  have exactCode := TcpLayerSackEcn.tx_tos_ecn_rfc iR iM eR eM row seqNo text flags tos run
+  simp only [Bool.or_eq_true, beq_iff_eq] at ect
+  cases setting : row.incarnation.agreed.ecn with
+  | Off =>
+    have tosOff := exactCode.1 setting
+    have zero : (tos &&& 3#u8).val = 0 := by
+      rw [tosOff]
+      simp only [UScalar.val_and, Nat.and_assoc]
+      rw [show (252#u8 : U8).val &&& (3#u8 : U8).val = 0 by decide, Nat.and_zero]
+    omega
+  | On =>
+    obtain ⟨_, marked, unmarked⟩ := exactCode.2 setting
+    by_cases eligible : 0 < text.val ∧ (flags &&& (arrive.SYN ||| arrive.RST)) = 0#u8 ∧
+        row.incarnation.send.max.val ≤ seqNo.val ∧ 0 < row.incarnation.send.window.val
+    · have value := congrArg UScalar.val (marked.mpr eligible)
+      rw [low] at value
+      exact value
+    · have zero := congrArg UScalar.val (unmarked eligible)
+      rw [low] at zero
+      change tos.val % 4 = 0 at zero
+      omega
+
+/-- Once the SYN is acknowledged, the adopted effective window determines data probes. -/
+theorem isProbe_iff_zero_window_of_synAcked {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hft : HasFourTuple row.state) (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hissMax : row.send.iss.val < row.send.max.val)
+    (hissUna : row.send.iss.val < row.send.una.val) (hntw : row.state ≠ .TimeWait)
+    (s : Segment) (text : s.data ≠ []) :
+    isProbe inc.agreed inc.proto s = true ↔ row.send.window.val = 0 := by
+  obtain ⟨_, _, _, acked, _, window⟩ := hrm0.snd_sync hft hissMax
+  have synAcked : (sndState inc.agreed inc.proto).synAcked = true :=
+    acked.trans (decide_eq_true hissUna)
+  have someWindow := TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked
+    inc.agreed inc.proto synAcked
+  cases hw : (sndState inc.agreed inc.proto).wnd with
+  | none => simp [hw] at someWindow
+  | some w =>
+    obtain ⟨_, _, eff⟩ := window hntw w.1 w.2.1 w.2.2 hw
+    cases data : s.data with
+    | nil => exact (text data).elim
+    | cons byte bytes => simp [isProbe, effectiveWindow, hw, eff, data]
+
+/-- An emitted ECT codepoint identifies a new non-probe data send. -/
+theorem ect_clears_cwr {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row : conn.Conn B E} {plan : output.Plan} {tos : U8}
+    {a : Agreed} {p : List Event} {tx : Tx}
+    (run : conn.Conn.tx_tos bR bM eR eM row plan.seq plan.text plan.flags = ok tos)
+    (wireEct : tx.ect = (tos.val % 4 == 2 || tos.val % 4 == 1))
+    (synBit : tx.seg.header.flags.syn = plan.flags.val.testBit 1)
+    (newCount : newOctets a p tx.seg =
+      plan.seq.val + plan.text.val - max row.send.max.val plan.seq.val)
+    (probeZero : 0 < plan.text.val → row.send.max.val < plan.seq.val + plan.text.val →
+      (isProbe a p tx.seg = true ↔ row.send.window.val = 0)) :
+    tx.ect = true →
+      (!tx.seg.header.flags.syn && newData a p tx.seg && !isProbe a p tx.seg) = true := by
+  intro ect
+  rw [wireEct] at ect
+  have code := tx_tos_ect_zero_of_ect bR bM eR eM row plan.seq plan.text plan.flags tos run ect
+  obtain ⟨_, flags, text, start, window⟩ :=
+    (tx_tos_ect_iff bR bM eR eM row plan.seq plan.text plan.flags tos run).mp code
+  have noSyn : tx.seg.header.flags.syn = false := by
+    rw [synBit]
+    have bits := congrArg (fun value : U8 => value.val.testBit 1) flags
+    rw [UScalar.val_and, Nat.testBit_and] at bits
+    have mask : ((arrive.SYN ||| arrive.RST).val).testBit 1 = true := by
+      unfold arrive.SYN arrive.RST
+      decide
+    rw [mask, Bool.and_true] at bits
+    exact bits
+  have newData : newData a p tx.seg = true := by
+    rw [newData_iff_newOctets_pos, newCount, Nat.max_eq_right start]
+    omega
+  have noProbe : isProbe a p tx.seg = false := by
+    apply Bool.eq_false_iff.mpr
+    intro probes
+    have extendsStream : row.send.max.val < plan.seq.val + plan.text.val := by
+      change row.incarnation.send.max.val < _
+      omega
+    have zero := (probeZero text extendsStream).mp probes
+    change row.incarnation.send.window.val = 0 at zero
+    omega
+  simp [noSyn, newData, noProbe]
+
 /-- `RowMatchesInc.ecn_sync` across `Layer.emit`. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -4104,6 +4211,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       (!tx.seg.header.flags.syn && newData inc.agreed inc.proto tx.seg &&
         !isProbe inc.agreed inc.proto tx.seg) = true)
     (hacked_flight_le_sentNew : row.send.una.val < row.ecn.reduced_until.val →
+      0 < newOctets inc.agreed inc.proto tx.seg →
       ackedStreamOffset inc.agreed inc.proto + (row.ecn.reduced_until.val - row.send.una.val) ≤
         sentNew inc.agreed (entries inc.log))
     (hecn_setup_ecn : tx.seg.isEcnSetup = true →
@@ -4281,8 +4389,10 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     refine ⟨off, by rw [hlro_eq]; exact hoff, fun hlt_u => ?_, fun hle_m => ?_⟩
     · rw [hack_off_eq, hsn_eq]
       rcases h_u hlt_u with hsn | ha
-      · have := hacked_flight_le_sentNew hlt_u
-        exact Or.inr (by omega)
+      · rcases Nat.eq_zero_or_pos (newOctets inc.agreed inc.proto tx.seg) with empty | positive
+        · exact Or.inl (by omega)
+        · have := hacked_flight_le_sentNew hlt_u positive
+          exact Or.inr (by omega)
       · exact Or.inr ha
     · rw [hsn_eq]
       have hno_new : newOctets inc.agreed inc.proto tx.seg = 0 := by
