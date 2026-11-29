@@ -342,6 +342,8 @@ fn one(o: Opts, st: St, rto: bool, kind: Kind, seen: &mut Seen) {
         c2.send.iss == r0.send.iss && c2.send.max == r0.send.max,
         "{l}: ack_snd_after"
     );
+    // ack_mss (the ACK stage = the twin keeps SMSS)
+    assert_eq!(c2.congestion.mss, r0.congestion.mss, "{l}: ack_mss");
     // ack_cases: exactly one arm, with its native facts
     let adv = c2.send.una > r0.send.una;
     let entered = c2.congestion.recover != r0.congestion.recover
