@@ -350,6 +350,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             + u64::from(ends.remote_port);
         self.incarnation.tx_max_len = segment::max_segment_len(&ends.network);
         self.incarnation.opened = Opened::Active;
+        self.recovery_exit = None;
         self.generation = self.generation.wrapping_add(1);
         self.now = now;
         self.start_sending();
@@ -397,6 +398,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.ends.remote_port = 0;
         self.bound = bound;
         self.incarnation.opened = Opened::Passive;
+        self.recovery_exit = None;
         self.generation = self.generation.wrapping_add(1);
         self.listen_again();
         Ok(())
