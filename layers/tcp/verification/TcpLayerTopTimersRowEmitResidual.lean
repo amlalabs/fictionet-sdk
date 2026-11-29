@@ -4659,13 +4659,21 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
             change row'.incarnation.state = .SynReceived at hsr'; rw [this] at hsr'; cases hsr'
         have hre_eq : row'.reopen = row.reopen := by rw [hpost.reopen_eq, hfin_f]; rfl
         have hftw0 : row.reopen.from_tw = true := hre_eq ▸ hftw'
-        obtain ⟨_, hst_reop, saved, pre, prev, hsaved, hcs_split, hbody⟩ :=
+        obtain ⟨_, hst_reop, saved, pre, prev, hsaved, hcs_split, hbody, hbodySeat⟩ :=
           hRows.reopen_saved_sync at_ row inc hact0 hftw0
         have hinit_eq : init = pre ++ [prev] := by
           have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
             simpa [List.append_assoc] using hcs_nm.symm.trans hcs_split
           exact List.append_inj_left' h1 rfl
-        refine ⟨hsr', hst_reop, saved, pre, prev, hre_eq.symm ▸ hsaved, ?_, ?_⟩
+        have hseat' : TcpLayerTopInv.ReopenSeatIss row' := by
+          unfold TcpLayerTopInv.ReopenSeatIss at hbodySeat ⊢
+          rcases hbodySeat with ⟨hdue, hmx⟩ | hlt
+          · exact (ready.syn_seated ⟨hdue, Or.inr hsr0, hmx⟩).elim
+          · refine Or.inr ?_
+            rw [show row'.send.iss = row.send.iss from hcore.send_iss_eq,
+              show row'.reopen.prev_max = row.reopen.prev_max by rw [hre_eq]]
+            exact hlt
+        refine ⟨hsr', hst_reop, saved, pre, prev, hre_eq.symm ▸ hsaved, ?_, ?_, hseat'⟩
         · rw [hid]
           simp [cs', TcpLayerTopTimersTickReads.csAppend, TcpLayerTopTimersTickReads.extendMany,
             Inc.appendOwn, inc2, hinit_eq, List.append_assoc]
@@ -8306,6 +8314,19 @@ theorem syn_ack_ts_after_emit {B E : Type}
   | some first => exact (hprev_ts first hfind).symm
   | none => exact hfirst_ts hfind hsa noInitial syn hsyn_peer
 
+/-- `IncReopens` of a record ending in `prev, inc`: the reopening of `inc` from `prev`. -/
+theorem incReopens_last_pair {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} : ∀ (xs : List (Inc Msg)) (prev inc : Inc Msg),
+    IncReopens cfgOf secret tolPpm (xs ++ [prev, inc]) → inc.start = .reopened →
+    ∀ net, network prev.pair = some net →
+      ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto inc.agreed inc.proto
+        (proj (entries (resumedOwn (([] : List (Inc Msg)).map Inc.toConn))))
+  | [], _, _, h, hreop, net, hnet => h.1 hreop net hnet
+  | [_], prev, inc, h, hreop, net, hnet =>
+    incReopens_last_pair [] prev inc h.2 hreop net hnet
+  | _ :: y :: ys, prev, inc, h, hreop, net, hnet =>
+    incReopens_last_pair (y :: ys) prev inc h.2 hreop net hnet
+
 /-- **`RowEmitStepResidual.reopens_ok` discharge**: preserves `IncReopens` across
 `[.entry (.sent tx more)]` unconditionally whenever `inc.start ≠ .reopened ∧ inc.start.isResumed = false`
 OR `tx.seg.isSyn = false ∨ (sndState inc.agreed inc.proto).iss.isSome = true`, isolating ONLY
@@ -8922,10 +8943,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, peerInitialSyn inc.proto = some syn →
       inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)
-  hreop_first_syn : inc.start = .reopened → seg.isSyn = true →
-    (sndState inc.agreed inc.proto).iss = none →
-    ∀ prev, init.getLast? = some prev →
-      ReopenIsnOk prev.agreed prev.proto seg.header.seq
   -- 5. Irreducible `ValidTraceUntimed` core:
   hts_clock :
     let tx : Tx :=
@@ -9285,10 +9302,109 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       hmin.hprev_syn_ack_ts hmin.hfirst_syn_ack_ts
   have hrec := hR.1 nm hrm0.in_names
   rw [hcs_nm] at hrec
+  have hreop_first : inc.start = .reopened → seg.isSyn = true →
+      (sndState inc.agreed inc.proto).iss = none →
+      ∀ prev, init.getLast? = some prev →
+        ReopenIsnOk prev.agreed prev.proto seg.header.seq := by
+    intro hreop hsynSeg hissNone prev hprev
+    -- Our SYN is unsent in the log: SND.MAX = ISS on the row, no SYN of ours, SYN not acknowledged.
+    have hmaxiss : row.send.max.val = row.send.iss.val := by
+      by_cases hlt : row.send.iss.val < row.send.max.val
+      · have h := (hrm0.snd_sync hft hlt).1
+        rw [hissNone] at h; cases h
+      · have h1 := ready.iss_una
+        have h2 := ready.una_max
+        omega
+    have hnoSyns : ourSyns inc.proto = [] := hrm0.unsent_syn_no_syns hft hmaxiss
+    have hnotAcked := sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto hnoSyns
+    have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+        (rowNet row.ends.network) 0 inc.agreed inc.proto := htr0.2.2.2.2.1
+    have hnoFin : ourFinSeq inc.proto = none := by
+      cases hf : ourFinSeq inc.proto with
+      | none => rfl
+      | some f =>
+        have h := TcpProtoSpec.SendStream.iss_isSome_of_ourFinSeq hvalid0.2.2.2.2.2.2.2.2.2.2 hf
+        rw [hissNone] at h; cases h
+    have hnotSync : phase inc.agreed inc.proto ≠ .synchronized := by
+      intro h
+      unfold phase at h
+      rw [ite_eq_right (by simp [established, hnotAcked, hnoFin])] at h
+      split at h
+      · cases h
+      · split at h <;> cases h
+    -- So the row is in SYN-RECEIVED: SYN-SENT with nothing sent is phase `start`, which a
+    -- reopened log never is.
+    have hst : row.state = .SynReceived := by
+      have hph := hrm0.phase_eq
+      cases hs : row.state
+      case SynReceived => rfl
+      case SynSent =>
+        have hstart : phase inc.agreed inc.proto = .start := by
+          rw [hph]; simp [rowPhase, hs, hmaxiss]
+        have hnr := TcpLayerTopTimersRowEmit.not_reopened_of_early_phase hrec
+          (show (init ++ [inc])[init.length]? = some inc by simp) (Or.inl hstart)
+        rw [hreop] at hnr; cases hnr
+      all_goals first
+        | exact absurd hft (by rw [hs]; exact id)
+        | exact absurd (show phase inc.agreed inc.proto = .synchronized by
+            rw [hph]; simp [rowPhase, hs]) hnotSync
+    have hftw : row.reopen.from_tw = true := hrm0.syn_recv_reopened hst hreop
+    have hne_cl : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
+    have hlast0 : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
+    have hact0 : ActiveRowInc mem laws s' cs l at_ row inc := ⟨hslot, hne_cl, hlast0, hrm0⟩
+    obtain ⟨-, -, sv, pre, prev', -, hcs_split, hbody, hseat⟩ :=
+      hRows.reopen_saved_sync at_ row inc hact0 hftw
+    have hsplit : init ++ [inc] = pre ++ [prev', inc] := hcs_nm.symm.trans hcs_split
+    have hinit : init = pre ++ [prev'] := by
+      have h1 : init ++ [inc] = (pre ++ [prev']) ++ [inc] := by
+        rw [hsplit]; simp [List.append_assoc]
+      exact List.append_inj_left' h1 rfl
+    have hprev_eq : prev = prev' := by
+      have h := hprev
+      rw [hinit] at h
+      simp at h
+      exact h.symm
+    subst hprev_eq
+    -- The saved TIME-WAIT log: SND.NXT = the saved SND.MAX before the reopening SYN.
+    unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
+    dsimp only at hbody
+    obtain ⟨hpair, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hpm, -, hisslt, -, -, -, -, -,
+      hnxt, -⟩ := hbody
+    -- The last event of that log is the reopening SYN, which leaves the send state alone.
+    have hre : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [prev, inc]) := by
+      have h := hrec.2.2.2.1
+      rw [hsplit] at h
+      exact h
+    have hlastPair := incReopens_last_pair pre prev inc hre hreop (rowNet row.ends.network)
+      (by rw [hpair]; exact hnet_eq)
+    obtain ⟨x, _, _, hlast, hxreop, _⟩ := hlastPair.2.2.1
+    have hproto : prev.proto = prev.proto.dropLast ++ [.received x] := by
+      obtain ⟨ys, hys⟩ := List.getLast?_eq_some_iff.mp hlast
+      rw [hys]; simp
+    have hnxt' : (sndState prev.agreed prev.proto).nxt = UInt32.ofNat row.reopen.prev_max.val := by
+      have hsnoc : sndState prev.agreed (prev.proto.dropLast ++ [.received x]) =
+          sndState prev.agreed prev.proto.dropLast := by
+        rw [TcpProtoSpec.ZeroWindow.sndState_append]
+        unfold sndStep
+        simp [hxreop]
+      rw [hproto, hsnoc, hpm]; exact hnxt
+    -- The ISS was seated above the saved SND.MAX - 1 (`ReopenSeatIss`; the prepared row's SYN
+    -- is not still to be seated).
+    have hlt : lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
+        (UInt32.ofNat row.send.iss.val) = true := by
+      unfold TcpLayerTopInv.ReopenSeatIss at hseat
+      rcases hseat with ⟨hdue, hmx⟩ | hlt
+      · exact (ready.syn_seated ⟨hdue, Or.inr hst, hmx⟩).elim
+      · exact hlt
+    have hbit : s'.built.plan.flags.val.testBit 1 = true := by
+      rw [← hsyn]; exact hsynSeg
+    rw [hseq, (hff.syn_at_iss hbit).1]
+    exact TcpLayerTopTimersRowEmitActive.reopenIsnOk_of_reopen_seat
+      (by rw [hpm]; omega) hnxt' hlt
   have hreopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc2]) :=
     reopens_ok_after_emit hrec.2.2.2.1 hrec.2.1 hrec.2.2.1 hpt_init hno_rst
       (fun net hnet => by rw [hnet_eq] at hnet; obtain rfl := Option.some.inj hnet; exact hvu')
-      hmin.hreop_first_syn
+      hreop_first
   have hecn : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .ecn_sync := by
     obtain ⟨s0, now0, prep⟩ := hprep
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0

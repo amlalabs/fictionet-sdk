@@ -1488,6 +1488,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     (hr_una : row'.send.una = row.send.una)
     (hr_next : row'.send.next = row.send.next)
     (hr_max : row'.send.max = row.send.max)
+    (hr_isn : row'.incarnation.isn = row.incarnation.isn)
     (hr_fin : row'.send.fin = row.send.fin)
     (hr_rto : row'.rtt.rto = row.rtt.rto)
     (hr_idle_exact :
@@ -2015,10 +2016,12 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           have hgl := hact.2.2.1
           rw [hrec_id'] at hgl; simp [cs', last'] at hgl; exact hgl.symm
         subst hinc_eq
-        obtain ⟨h1, h2, saved, pre, prev, savedRead, hcs_eq, hbody⟩ :=
+        obtain ⟨h1, h2, saved, pre, prev, savedRead, hcs_eq, hbody, hbodySeat⟩ :=
           hrows.reopen_saved_sync nm.row row last hact0 hftw0
         refine ⟨by rw [hr_state]; exact h1, h2, saved, pre, prev,
-          by rw [hr_reopen]; exact savedRead, ?_, ?_⟩
+          by rw [hr_reopen]; exact savedRead, ?_, ?_,
+            TcpLayerTopInv.ReopenSeatIss.frame hbodySeat hr_iss (by rw [hr_reopen])
+              (fun hd => ⟨hr_isn.trans hd, hr_max⟩)⟩
         · rw [hrec_id']; simp only [cs', ↓reduceIte]
           rw [hrec_id] at hcs_eq
           have hinit_eq : init = pre ++ [prev] := by

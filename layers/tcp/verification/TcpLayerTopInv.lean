@@ -2625,6 +2625,47 @@ end TcpLayerTopTimersTickSlot
 
 namespace TcpLayerTopInv
 
+/-- The ISS of a reopened incarnation (RFC 6191 section 2, RFC 9293 section
+3.6.1 MAY-2 condition (1)): before its first SYN is planned the ISS is still
+due and nothing is sent (`start_sending`, user.rs); once `plan_row` seats it
+(`seat_syn_iss`, lib.rs) it lies above the saved SND.MAX - 1 in 32-bit serial
+order, and it is kept across a deferred send (user.rs:267/309). -/
+def ReopenSeatIss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  (row.incarnation.isn = conn.Isn.Due ∧ row.send.max = row.send.iss) ∨
+    TcpProtoSpec.lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
+      (UInt32.ofNat row.send.iss.val) = true
+
+/-- Frame: `ReopenSeatIss` reads the ISS, the saved SND.MAX, and (while the ISS
+is due) the ISN state and SND.MAX; a step keeping those keeps it. -/
+theorem ReopenSeatIss.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : ReopenSeatIss row)
+    (eiss : row'.send.iss = row.send.iss) (epm : row'.reopen.prev_max = row.reopen.prev_max)
+    (edue : row.incarnation.isn = conn.Isn.Due →
+      row'.incarnation.isn = conn.Isn.Due ∧ row'.send.max = row.send.max) :
+    ReopenSeatIss row' := by
+  unfold ReopenSeatIss at h ⊢
+  rcases h with ⟨hd, hm⟩ | hlt
+  · obtain ⟨hd', hm'⟩ := edue hd
+    exact Or.inl ⟨hd', hm'.trans (hm.trans eiss.symm)⟩
+  · exact Or.inr (by rw [eiss, epm]; exact hlt)
+
+/-- `ReopenSeatIss` across a step that keeps the sending record, the reopen
+record and the ISN state. -/
+theorem ReopenSeatIss.of_eqs {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : ReopenSeatIss row) (es : row'.send = row.send) (er : row'.reopen = row.reopen)
+    (ei : row'.isn = row.isn) : ReopenSeatIss row' :=
+  ReopenSeatIss.frame h (by rw [es]) (by rw [er]) (fun hd => ⟨ei.trans hd, by rw [es]⟩)
+
+/-- Carry `ReopenSeatIss` from the old row `h` to the goal's row: by
+definitional equality when the step leaves the ISS, the saved SND.MAX, the ISN
+state and SND.MAX as they were, otherwise through `ReopenSeatIss.frame` with the
+step's field equations from the context. -/
+macro "reopen_seat " h:term : tactic => `(tactic| first
+  | exact $h
+  | exact TcpLayerTopInv.ReopenSeatIss.frame $h (by first | rfl | simp_all)
+      (by first | rfl | simp_all)
+      (fun hd => ⟨by first | exact hd | simp_all, by first | rfl | simp_all⟩))
+
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
@@ -2803,7 +2844,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ sv pre prev, row.reopen.saved = some sv ∧
       cs (slotRecordId i row) = pre ++ [prev, inc] ∧
       TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
-        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
+        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
+      ReopenSeatIss row
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 

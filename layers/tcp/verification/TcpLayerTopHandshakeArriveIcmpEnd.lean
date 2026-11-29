@@ -2963,10 +2963,10 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       reopen_saved_sync := fun j rj c0 ha hftw => by
         obtain ⟨hja, ha0⟩ := hact_other j rj c0 ha
         have hne_id := hslot_ne_nm j rj hja ha0.1
-        obtain ⟨s1, s2, s3, pre, prev, hcs_eq, history, saved⟩ :=
+        obtain ⟨s1, s2, s3, pre, prev, hcs_eq, history, saved, savedSeat⟩ :=
           hrows.reopen_saved_sync j rj c0 ha0 hftw
         exact ⟨s1, s2, s3, pre, prev, by simp [cs', hne_id, hcs_eq],
-          by simpa [cs', hne_id] using history, saved⟩ }
+          by simpa [cs', hne_id] using history, saved, savedSeat⟩ }
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => hnb.rto_floor j rj c0 (hact_other j rj c0 ha).2 hne
       persist_at_una := fun j rj c0 ha =>
@@ -4629,7 +4629,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
     have wasReopened : row.reopen.from_tw = true := by
       rw [rowShape] at reopened
       exact reopened
-    obtain ⟨state, start, saved, pre, previous, savedRead, history, body⟩ :=
+    obtain ⟨state, start, saved, pre, previous, savedRead, history, body, bodySeat⟩ :=
       pathRows.reopen_saved_sync at_ row incPath
         (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
     have earlierRecords : init = pre ++ [previous] := by
@@ -4640,7 +4640,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
     have recordId := TcpLayerTopFrameHost.recordId_eq step
     refine ⟨by rw [rowShape]; exact state,
       by rw [step.start_eq]; exact start,
-      saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_⟩
+      saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_, by rw [rowShape]; exact bodySeat⟩
     · rw [recordId, step.cs'_nm, earlierRecords, List.append_assoc]
       rfl
     · obtain ⟨nag, cubic, r2, user, alive, interval, reports, tos, ttl, _⟩ :=

@@ -167,9 +167,9 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
     { h0 with
       slot_wf := ?_
       reopen_saved_sync := fun inc ha htw => by
-        obtain ⟨hst, hstart, saved, pre, prev, hs, hc, hb⟩ :=
+        obtain ⟨hst, hstart, saved, pre, prev, hs, hc, hb, hbSeat⟩ :=
           h0.reopen_saved_sync inc (hback inc ha) htw
-        exact ⟨hst, hstart, saved, pre, prev, hs, hcs.trans hc, hb⟩
+        exact ⟨hst, hstart, saved, pre, prev, hs, hcs.trans hc, hb, hbSeat⟩
       rto_floor := fun inc ha => h0.rto_floor inc (hback inc ha)
       persist_floor := fun inc ha => h0.persist_floor inc (hback inc ha)
       persist_at_una := fun inc ha => h0.persist_at_una inc (hback inc ha)
