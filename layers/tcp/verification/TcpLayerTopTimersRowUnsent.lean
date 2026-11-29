@@ -3290,12 +3290,6 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   dsimp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [bR, bM, eR, eM, idle] at hs5_eq'
   rw [hs5_eq', bind_ok]
   simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [uncurry_apply_pair]
-  have hcg_id : ({ self5.incarnation.congestion with
-      recovery := self5.incarnation.congestion.recovery } : congestion.Congestion) =
-      self5.incarnation.congestion := rfl
-  have hself5_id : ({ self5 with incarnation := { self5.incarnation with
-      congestion := self5.incarnation.congestion } } : conn.Conn Bf Rn) = self5 := rfl
-  simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [hcg_id, hself5_id]
   -- Step 6: text RTO / `sent_cold` / retransmit timer arming
   have hidle_eq : idle = (match self1.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) := rfl
   have hc_unc : ∀ {α β γ : Type} {f g : α → β → γ},

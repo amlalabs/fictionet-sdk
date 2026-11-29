@@ -513,7 +513,7 @@ private theorem plan_new_tx_flag_facts {B E : Type}
       s.next = c.incarnation.send.next →
       (do
         let b1 ← seq.reached c.incarnation.timers.persist c.now
-        if (((cond && b1) && (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64) then do
+        if ((((cond && b1) && (s.max = s.una)) && (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64) then do
           let i ← output.Conn.fits bR bM eR eM c1 u mss
           let fits ← seq.min64 i ts_room
           let i1 ← lift (arrive.ACK ||| arrive.PSH)
@@ -741,9 +741,11 @@ private theorem plan_resend_flag_facts {B E : Type}
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain rfl := Option.some.inj (ok_inj h)
-      have hb0 : (arrive.ACK ||| arrive.PSH).val.testBit 0 = false := by decide
-      exact ⟨by decide, by decide, fun h0 => absurd h0 (by rw [hb0]; decide),
-        fun h0 => absurd h0 (by rw [hb0]; decide), by decide⟩
+      have hb0 : (arrive.ACK ||| arrive.PSH).val.testBit 0 = false :=
+        or_bit_false ack_bit0_false psh_bit0_false
+      exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
+        fun h0 => absurd (hb0.symm.trans h0) Bool.false_ne_true,
+        fun h0 => absurd (hb0.symm.trans h0) Bool.false_ne_true, or_bit_true_left ack_bit4_true⟩
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -2753,9 +2755,9 @@ private theorem sent_tail_preserves {B E : Type}
     c1.incarnation.timers.time_wait = self6.incarnation.timers.time_wait ∧
     c1.incarnation.timers.ack = self6.incarnation.timers.ack ∧
     ((c1.send_buffer.len.val - (c1.incarnation.send.next.val - c1.incarnation.send.una.val) = 0 ∨
-        c1.incarnation.send.next ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
+        c1.incarnation.send.max ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
      (0 < c1.send_buffer.len.val - (c1.incarnation.send.next.val - c1.incarnation.send.una.val) ∧
-        c1.incarnation.send.next = c1.incarnation.send.una →
+        c1.incarnation.send.max = c1.incarnation.send.una →
         (c1.incarnation.timers.persist = c.incarnation.timers.persist ∧
           c.incarnation.timers.persist ≠ seq.FAR ∧ pl.text = 0#u64) ∨
         c1.incarnation.timers.persist.val = min (now.val + TcpLayerTopTimersEmitRow.persistDelay c1) seq.FAR.val)) ∧
@@ -2788,12 +2790,12 @@ private theorem sent_tail_preserves {B E : Type}
     exact hu0v
   obtain ⟨⟨i27, tc2⟩, hi27, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
   have hi27_f :
-      (u6.val = 0 ∨ self6.incarnation.send.next ≠ self6.incarnation.send.una → i27 = seq.FAR) ∧
-      (0 < u6.val ∧ self6.incarnation.send.next = self6.incarnation.send.una →
+      (u6.val = 0 ∨ self6.incarnation.send.max ≠ self6.incarnation.send.una → i27 = seq.FAR) ∧
+      (0 < u6.val ∧ self6.incarnation.send.max = self6.incarnation.send.una →
         (i27 = c.incarnation.timers.persist ∧ c.incarnation.timers.persist ≠ seq.FAR ∧ pl.text = 0#u64) ∨
         i27.val = min (now.val + TcpLayerTopTimersEmitRow.persistDelay self6) seq.FAR.val) ∧
       (tc2 = false → i27 = self6.incarnation.timers.persist ∧ tc1 = false) := by
-    by_cases hclr : u6.val = 0 ∨ self6.incarnation.send.next ≠ self6.incarnation.send.una
+    by_cases hclr : u6.val = 0 ∨ self6.incarnation.send.max ≠ self6.incarnation.send.una
     · have hb : ((decide (u6 = 0#u64)) || (self6.incarnation.send.max != self6.incarnation.send.una)) = true := by
         rcases hclr with h0 | hne
         · have : u6 = 0#u64 := UScalar.eq_of_val_eq h0; simp [this]
@@ -2808,7 +2810,7 @@ private theorem sent_tail_preserves {B E : Type}
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hi27)
         exact ⟨fun _ => hfp, fun h => by rcases hclr with h0 | hne <;> [omega; exact absurd h.2 hne],
           fun ht => ⟨rfl, ht⟩⟩
-    · have hpos : 0 < u6.val ∧ self6.incarnation.send.next = self6.incarnation.send.una := by
+    · have hpos : 0 < u6.val ∧ self6.incarnation.send.max = self6.incarnation.send.una := by
         constructor
         · by_contra hc; exact hclr (Or.inl (by omega))
         · by_contra hc; exact hclr (Or.inr hc)
