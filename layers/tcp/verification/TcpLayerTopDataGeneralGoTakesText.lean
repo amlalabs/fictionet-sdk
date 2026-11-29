@@ -472,7 +472,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
         (c.idle = .Off → c2.timers.idle = c.timers.idle ∧ c2.keep_alive_at = c.keep_alive_at ∧
           c2.user_timeout_at = c.user_timeout_at) ∧
         (c.idle = .On → c2.keep_alive_at = keepAliveVal c2 ∧ c2.user_timeout_at = userTimeoutVal c2 ∧
-          c2.timers.idle.val = min (keepAliveVal c2).val (userTimeoutVal c2).val))) ∧
+          c2.timers.idle.val = min (keepAliveVal c2).val (userTimeoutVal c2).val)) ∧
     (∃ (mw : U64) (before : conn.Conn B E),
           mw.val = max c.send.max_window.val (sg.window.val * 2 ^ c.agreed.send_shift.val) ∧
           (do
@@ -495,7 +495,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
           EceAckFrame c.congestion before.congestion ∧
           AckDuplicateOutcome before c2 sg ack
             ((match c.agreed.ecn with | .Off => false | .On => true) &&
-              ((sg.flags &&& arrive.ECE) != 0#u8)))) := by
+              ((sg.flags &&& arrive.ECE) != 0#u8))) := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

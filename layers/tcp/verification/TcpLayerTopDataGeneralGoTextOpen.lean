@@ -1,3 +1,4 @@
+import TcpLayerTopDataGeneralGoTakesText
 import TcpLayerTopDataGeneralGoTextRecv
 import TcpLayerTopDataGeneralClassifyRun
 import TcpLayerTopDataGeneralPredictedSpec
@@ -1050,9 +1051,9 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       held.2 = input.recv_cold.early_fin.val := by
     rw [early, marker]
     exact backed
-  have staysOpen : output.state = .Established ∨
+  have staysOpen : output.state = input.state ∨
       TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE input sg textPosition :=
-    remains.imp (stateAfter.symm.trans ·) (by
+    remains.imp (fun h => (stateAfter.symm.trans h).trans state.symm) (by
       intro short
       unfold TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun at *
       rw [recv, buffer, early, marker]
@@ -1069,10 +1070,10 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     rw [held, reports]
   have fields := finalCold.trans (textFields.trans cold)
   have live : final.state ≠ .Closed := by
-    rw [stateAfter, stillOpen]
+    rw [stateAfter, stillOpen, state]
     intro impossible
     cases impossible
-  refine ⟨una, noReply, stateAfter.trans stillOpen, by rw [finalRecv]; exact pending,
+  refine ⟨una, noReply, (stateAfter.trans stillOpen).trans state, by rw [finalRecv]; exact pending,
     finalMarker.trans ((congrArg conn.RecvCold.early_fin held).trans marker), ?_, ?_, ?_,
     congrArg Prod.fst fields, by rw [finalRecv, pointer, recv], congrArg Prod.snd fields,
     (inputHost.trans textHost).trans finalHost, finalAck ack, finalOwes live ack, finalSound textSound,
