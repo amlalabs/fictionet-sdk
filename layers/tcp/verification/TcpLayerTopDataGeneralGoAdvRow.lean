@@ -692,6 +692,22 @@ theorem ack_allowance_sync_react {Bf Rn : Type}
 
 #print axioms ack_allowance_sync_react
 
+/-- The row parts an advancing ACK on an ESTABLISHED row may change (`goStep_adv_procRowOk`):
+every part but the state, the ends, the clock, the Agreed, ISS, SND.MAX, the send FIN, the
+idle switch, the user settings and the repair flag. -/
+def advRowChanged : List TcpLayerTopFrame.Part :=
+  [.bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow,
+    .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin, .recvBuffer,
+    .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs,
+    .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
+    .retransState, .congestion, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
+    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn,
+    .settingsRead, .crossing]
+
+/-- The groups of log observers an advancing ACK keeps: the record names and the bytes sent
+(an arrival and its reactions send nothing). -/
+def advRowKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
+
 theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -1220,367 +1236,306 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       hfinNQ env.iss_le_una env.una_le_max env.flight_le (hRows.send_max_le_buf at_ c hslot hft)
       hsa hadv hrange.2 hnew hes k_iss (by rw [t_cold]; exact a_urg) (by rw [t_cold]; exact a_uact)
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
-    apply rowMatchesInc_ofFields
-    intro f
-    by_cases h1 : f = .snd_sync
-    · subst h1; exact hsnd
-    by_cases h2 : f = .written_eq
-    · subst h2; rw [hinc']; exact hsend_fields.1
-    by_cases h3 : f = .send_buf_bytes
-    · subst h3; rw [hinc']; exact hsend_fields.2
-    by_cases h4 : f = .karn_sync
-    · subst h4; exact hkarn
-    by_cases h5 : f = .in_names
-    · subst h5
-      change slotRecordId at_ c' ∈ names (toHostLog l')
-      rw [hid, hl', toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
-      exact Or.inl hmatch0.in_names
-    by_cases h6 : f = .pair_eq
-    · subst h6
-      change HasFourTuple c'.state → endsToPair c'.ends = inc'.pair
-      intro _
-      rw [t_ends, hinc']
-      exact hmatch0.pair_eq hft
-    by_cases h7 : f = .early_above_next
-    · subst h7
-      exact fun _ => h_early_above
-    by_cases h8 : f = .receive_mss_ok
-    · subst h8
-      dsimp only [Fld.holds]
-      intro _
-      rw [t_agr]
-      exact hmatch0.receive_mss_ok hft
-    by_cases h9 : f = .listen_sync
-    · subst h9
-      intro state
-      rw [t_st] at state
-      cases state
-    by_cases h10 : f = .syn_sent_syns
-    · subst h10
-      intro state
-      rw [t_st] at state
-      cases state
-    by_cases h11 : f = .syn_recv_passive
-    · subst h11
-      intro state
-      rw [t_st] at state
-      cases state
-    by_cases h12 : f = .syn_recv_reopened
-    · subst h12
-      intro state
-      rw [t_st] at state
-      cases state
-    by_cases h13 : f = .syn_recv_not_resumed
-    · subst h13
-      intro state
-      rw [t_st] at state
-      cases state
-    by_cases h14 : f = .syn_recv_listen_carried
-    · subst h14
-      intro state
-      rw [t_st] at state
-      cases state
-    by_cases h15 : f = .fin_in_closing
-    · subst h15
-      intro state
-      rw [t_st] at state
-      rcases state with impossible | impossible | impossible | impossible | impossible <;>
-        cases impossible
-    by_cases h16 : f = .syn_unacked_no_text
-    · subst h16
-      intro _ _ state
-      rw [t_st] at state
-      cases state
-    by_cases h17 : f = .syn_ack_peer_sync
-    · subst h17
-      intro _ state _
-      rw [t_st] at state
-      rcases state with impossible | impossible <;> cases impossible
-    by_cases h18 : f = .tw_una_max
-    · subst h18
-      intro state
-      rw [t_st] at state
-      cases state
-    by_cases h19 : f = .unsent_syn_no_syns
-    · subst h19
-      intro _ h
-      exfalso
-      have hmx : c'.send.max.val = c.send.max.val := congrArg UScalar.val k_max
-      have his : c'.send.iss.val = c.send.iss.val := congrArg UScalar.val k_iss
-      have hun := env.una_le_max
-      omega
-    by_cases h20 : f = .ecn_setup_syn_ack
-    · subst h20
-      exact fun _ _ h => (hsyn_acked h).elim
-    by_cases h21 : f = .syn_probe_unanswered
-    · subst h21
-      exact fun _ h => (hsyn_acked h).elim
-    by_cases h22 : f = .sent_le_now
-    · subst h22
-      change ∀ t, c'.now.val ≤ t → bytesSent inc'.proto t = bytesSent inc'.proto c'.now.val
-      intro t ht
-      rw [hproto, o_bytes, o_bytes, k_now]
-      exact hmatch0.sent_le_now t (by rwa [k_now] at ht)
-    by_cases h23 : f = .fin_sent_iff
-    · subst h23
-      change HasFourTuple c'.state →
-        (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
-          ourFinSeq inc'.proto = some (UInt32.ofNat at'.val)) ∧
-        ((c'.send.fin = conn.Fin.None ∨ c'.send.fin = conn.Fin.Queued) →
-          ourFinSeq inc'.proto = none)
-      intro _
-      rw [k_sfin, hproto, o_fin]
-      exact hmatch0.fin_sent_iff hft
-    by_cases h24 : f = .no_abort_call
-    · subst h24
-      change (entries inc'.log).any TcpProtoSpec.Entry.abortCall = false
-      rw [hinc']; exact g_abort
-    by_cases h25 : f = .fin_called_iff
-    · subst h25
-      change HasFourTuple c'.state →
-        (c'.send.fin ≠ conn.Fin.None ↔ List.any (entries inc'.log) TcpProtoSpec.Entry.closeCall = true)
-      intro _
-      rw [hinc']; exact g_closecall
-    by_cases h26 : f = .settings_sync
-    · subst h26
-      rw [hinc']; exact g_settings
-    by_cases h27 : f = .path_room
-    · subst h27
-      dsimp only [Fld.holds]
-      rw [hproto]
-      intro e he t n hmtu
-      rcases List.mem_append.mp he with hn | hn
-      · rcases List.mem_append.mp hn with hn | hn
-        · exact hmatch0.path_room e hn t n hmtu
-        · rw [List.mem_singleton] at hn
-          subst e
+    have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
+    have hrow : ∀ p, p ∉ advRowChanged → p.Same c c' := by
+      intro p hp
+      cases p
+      all_goals first
+        | exact (hp (by decide)).elim
+        | simp only [TcpLayerTopFrame.Part.Same, t_st, hest, t_ends, k_now, t_agr, k_iss, k_max,
+            k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
+            hReports, hTos, hHop, hOpened, Nat.le_refl]
+    have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
+        ((Entry.received x m :: es).map Ev.entry) := by
+      intro o ho
+      simp only [advRowKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
+      rcases ho with rfl | rfl
+      · intro n hn
+        rw [hl', toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
+        exact Or.inl hn
+      · intro t
+        change bytesSent (procInc inc (Entry.received x m :: es)).proto t = bytesSent inc.proto t
+        rw [← hinc', hproto]
+        exact o_bytes t
+    have hrest : ∀ f : Fld, f.Touched advRowChanged advRowKept = true →
+        f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+      frame_rest
+      case snd_sync =>
+        exact hsnd
+      case written_eq =>
+        rw [hinc']; exact hsend_fields.1
+      case send_buf_bytes =>
+        rw [hinc']; exact hsend_fields.2
+      case karn_sync =>
+        exact hkarn
+      case early_above_next =>
+        exact fun _ => h_early_above
+      case listen_sync =>
+        intro state
+        rw [t_st] at state
+        cases state
+      case syn_sent_syns =>
+        intro state
+        rw [t_st] at state
+        cases state
+      case syn_recv_passive =>
+        intro state
+        rw [t_st] at state
+        cases state
+      case syn_recv_reopened =>
+        intro state
+        rw [t_st] at state
+        cases state
+      case syn_recv_listen_carried =>
+        intro state
+        rw [t_st] at state
+        cases state
+      case syn_unacked_no_text =>
+        intro _ _ state
+        rw [t_st] at state
+        cases state
+      case syn_ack_peer_sync =>
+        intro _ state _
+        rw [t_st] at state
+        rcases state with impossible | impossible <;> cases impossible
+      case tw_una_max =>
+        intro state
+        rw [t_st] at state
+        cases state
+      case unsent_syn_no_syns =>
+        intro _ h
+        exfalso
+        have hmx : c'.send.max.val = c.send.max.val := congrArg UScalar.val k_max
+        have his : c'.send.iss.val = c.send.iss.val := congrArg UScalar.val k_iss
+        have hun := env.una_le_max
+        omega
+      case ecn_setup_syn_ack =>
+        exact fun _ _ h => (hsyn_acked h).elim
+      case syn_probe_unanswered =>
+        exact fun _ h => (hsyn_acked h).elim
+      case fin_sent_iff =>
+        change HasFourTuple c'.state →
+          (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
+            ourFinSeq inc'.proto = some (UInt32.ofNat at'.val)) ∧
+          ((c'.send.fin = conn.Fin.None ∨ c'.send.fin = conn.Fin.Queued) →
+            ourFinSeq inc'.proto = none)
+        intro _
+        rw [k_sfin, hproto, o_fin]
+        exact hmatch0.fin_sent_iff hft
+      case no_abort_call =>
+        change (entries inc'.log).any TcpProtoSpec.Entry.abortCall = false
+        rw [hinc']; exact g_abort
+      case fin_called_iff =>
+        change HasFourTuple c'.state →
+          (c'.send.fin ≠ conn.Fin.None ↔ List.any (entries inc'.log) TcpProtoSpec.Entry.closeCall = true)
+        intro _
+        rw [hinc']; exact g_closecall
+      case settings_sync =>
+        rw [hinc']; exact g_settings
+      case path_room =>
+        dsimp only [Fld.holds]
+        rw [hproto]
+        intro e he t n hmtu
+        rcases List.mem_append.mp he with hn | hn
+        · rcases List.mem_append.mp hn with hn | hn
+          · exact hmatch0.path_room e hn t n hmtu
+          · rw [List.mem_singleton] at hn
+            subst e
+            rcases hmtu with hm | hm <;> cases hm
+        · obtain ⟨t', rfl⟩ := hws e hn
           rcases hmtu with hm | hm <;> cases hm
-      · obtain ⟨t', rfl⟩ := hws e hn
-        rcases hmtu with hm | hm <;> cases hm
-    by_cases h28 : f = .our_syns_ws
-    · subst h28
-      dsimp only [Fld.holds]
-      rw [hproto, crossingSyns_cwnd _ _ hws, ourSyns_cwnd _ _ hws, hcrossing, hours]
-      exact hmatch0.our_syns_ws
-    by_cases h29 : f = .rx_ack_window_sync
-    · subst h29
-      rw [hinc']
-      exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go hes hact_x (by rw [hx]; exact hack)
-        t_has t_window (by rw [hx]; exact hseg.window)
-    by_cases h30 : f = .not_ended
-    · subst h30
-      change ended inc'.proto = false
-      rw [hproto, ended_cwnd _ _ hws]
-      exact hended
-    by_cases h31 : f = .not_awaiting_rst
-    · subst h31
-      change awaitingRstClose inc'.proto = false
-      rw [hproto, awaitingRstClose_cwnd _ _ hws]
-      exact hawaiting
-    by_cases h32 : f = .not_pending_abort
-    · subst h32
-      change pendingAbort inc'.agreed inc'.proto = false
-      rw [hproto, hagreed]
-      exact pendingAbort_rx_cwnd _ _ _ _ hws
-    by_cases h33 : f = .no_owed_rst
-    · subst h33
-      change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
-      rw [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed]
-      exact hmatch0.no_owed_rst
-    by_cases h34 : f = .listening_eq
-    · subst h34
-      change listening (entries inc'.log) =
-        (match c'.state with | .Listen => true | _ => false)
-      have hl1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
-        tcpEndpointConfig (entries inc.log) x m hact_x hno_syn hmatch0.not_ended).2.2.2.2.2.2.2.2.2.1
-      rw [hentries, listening_react _ _ hes, hl1, hmatch0.listening_eq, hest, t_st]
-    by_cases h35 : f = .phase_eq
-    · subst h35
-      change phase inc'.agreed inc'.proto = rowPhase c'
-      rw [hproto, hagreed, phase_cwnd _ _ _ hws, hph1]
-      unfold rowPhase
-      rw [t_st]
-    by_cases h36 : f = .rcv_sync
-    · subst h36
-      change HasFourTuple c'.state → c'.state ≠ .SynSent →
-        TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt (runsLaw laws) c' inc'.agreed inc'.proto
-      intro _ _
-      have h := t_rcv
-      rw [← hx] at h
-      unfold TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt at h ⊢
-      rw [hproto, hagreed, o_rs, o_pfin, o_sa]
-      exact h
-    by_cases h37 : f = .recv_buf_bytes
-    · subst h37
-      change HasFourTuple c'.state → c'.state ≠ .SynSent →
-        TcpLayerTopDataGeneralGoTextSpec.RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto
-          (receivedStream (entries inc'.log)).length
-      intro _ _
-      have h := t_buf
-      rw [← hx] at h
-      unfold TcpLayerTopDataGeneralGoTextSpec.RecvBufAt at h ⊢
-      rw [hproto, hagreed, hdelivered, o_rd, o_po, o_ab]
-      exact h
-    by_cases h38 : f = .recv_early_bytes
-    · subst h38
-      change HasFourTuple c'.state → c'.state ≠ .SynSent →
-        TcpLayerTopDataGeneralGoTextSpec.RecvEarlyAt (bufLaw laws) (runsLaw laws) c'
-          inc'.agreed inc'.proto
-      intro _ _
-      have h := t_early
-      rw [← hx] at h
-      unfold TcpLayerTopDataGeneralGoTextSpec.RecvEarlyAt at h ⊢
-      rw [hproto, hagreed, o_ro, o_ab]
-      exact h
-    by_cases h39 : f = .agreed_scaling_sync
-    · subst h39
-      change HasFourTuple c'.state → c'.state ≠ .SynSent →
-        (c'.agreed.scaling = conn.Scaling.On ↔
-          (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true)
-      intro _ _
-      obtain ⟨-, hpeer_syns, -⟩ :=
-        TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
-      rw [t_agr, hproto, o_pss, hpeer_syns]
-      exact hmatch0.agreed_scaling_sync hft hnss
-    by_cases h39s : f = .agreed_sack_sync
-    · subst h39s
-      change HasFourTuple c'.state → c'.state ≠ .SynSent → c'.state ≠ .TimeWait →
-        (c'.agreed.sack = conn.Sack.On ↔
-          (TcpProtoSpec.peerSyn inc'.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
-        (c'.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns inc'.proto ≠ [] →
-          (TcpProtoSpec.ourSyns inc'.proto).any (·.hasSackPermitted) = true)
-      intro _ _ _
-      obtain ⟨hpeer1, -, -, hours1, -⟩ :=
-        TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
-      rw [t_agr, hproto,
-        cwnd_list TcpProtoSpec.peerSyn
-          (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
-        ourSyns_cwnd _ _ hws, hpeer1, hours1]
-      exact hmatch0.agreed_sack_sync hft hnss (by rw [hest]; intro hh; cases hh)
-    by_cases repairField : f = .repair_sack_sync
-    · subst f
-      intro _
-      rw [storageFrame.repair, t_agr]
-      exact hmatch0.repair_sack_sync hft
-    by_cases h40 : f = .rx_urgent_sync
-    · subst h40
-      intro _ _ _
-      dsimp only
-      rw [urgentObserver, hdelivered]
-      exact urgentAfter.1
-    by_cases h41 : f = .rx_urgent_floor
-    · subst h41
-      intro _ _ _
-      rw [urgentObserver, hdelivered]
-      exact urgentAfter.2
-    by_cases h42 : f = .state_sync
-    · subst h42
-      change HasFourTuple c'.state →
-        TcpProtoSpec.timeWait inc'.agreed inc'.proto = (match c'.state with | .TimeWait => true | _ => false) ∧
-        closing inc'.agreed inc'.proto = (match c'.state with | .Closing => true | _ => false) ∧
-        lastAck inc'.agreed inc'.proto = (match c'.state with | .LastAck => true | _ => false) ∧
-        ourFinAcked inc'.agreed inc'.proto =
-          (match c'.state with | .FinWait2 | .TimeWait => true | _ => false)
-      intro _
-      obtain ⟨-, -, -, -, -, hpeer, -⟩ := hmatch0.rcv_sync hft hnss
-      obtain ⟨-, -, -, -, -, hpeer_new, -⟩ := t_rcv
-      rw [hrfin] at hpeer
-      rw [h_no_recv_fin, ← hx] at hpeer_new
-      have hpeer_eq : peerFinSeq inc.agreed (inc.proto ++ [.received x]) =
-          peerFinSeq inc.agreed inc.proto := by
-        have eq_none (peer : Option UInt32) (h : peer.isSome = false) : peer = none := by
-          cases peer with
-          | none => rfl
-          | some _ => cases h
-        exact (eq_none _ hpeer_new).trans (eq_none _ hpeer).symm
-      obtain ⟨hfin_acked, hlast, hwait, hclosing⟩ :=
-        TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hno_syn
-          hpeer_eq
-      obtain ⟨-, -, hlast_old, -⟩ := hmatch0.state_sync hft
-      rw [hest] at hlast_old
-      have hnofin : ourFinSeq inc.proto = none := by
-        apply (hmatch0.fin_sent_iff hft).2
-        cases hf : c.send.fin with
-        | None => exact Or.inl rfl
-        | Queued => exact Or.inr rfl
-        | Sent at' => exact absurd hf (hRows.est_fin_unsent at_ c hslot hest at')
-      rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_st]
-      refine ⟨?_, ?_, hlast.trans hlast_old, ?_⟩
-      · rw [hwait, hpeer]
-        simp
-      · rw [hclosing, hpeer]
-        simp
-      · rw [hfin_acked, hnofin]
-    by_cases h43 : f = .live_sync
-    · subst h43
-      change HasFourTuple c'.state →
-        connectionLive inc'.agreed (entries inc'.log) inc'.start.isReopened = true ∧
-          (c'.state = .SynSent → listens inc'.log = false)
-      intro _
-      refine ⟨?_, fun h => by rw [t_st] at h; cases h⟩
-      have hstart : inc'.start = inc.start := by rw [hinc']; rfl
-      rw [hentries, hagreed, hstart, connectionLive_react _ _ _ _ hes,
-        TcpLayerTopDataProcSnd.connectionLive_snoc_process_open inc.agreed (entries inc.log)
-          x m inc.start.isReopened hact_x hphase hph1 hmatch0.not_ended]
-      exact (hmatch0.live_sync hft).1
-    by_cases h44 : f = .agreed_sync
-    · subst h44
-      dsimp only [Fld.holds]
-      intro _ _
-      obtain ⟨-, hpeer_syns, -⟩ :=
-        TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
-      have hack_seen := cwnd_list crossingAckSeen
-        (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-          ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
-      rw [t_agr, t_ends, hagreed, hproto]
-      obtain ⟨hmss, hrcv, hsnd, hts, hpaws, hsettled⟩ := hmatch0.agreed_sync hft hnss
-      refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun _ hc => ?_⟩
-      rw [crossingSyns_cwnd _ _ hws, hcrossing] at hc
-      have ho := hsettled hest_old hc
-      unfold crossingOptionsSettled at ho ⊢
-      rw [hack_seen, ourSyns_cwnd _ _ hws, o_pss, hours, hpeer_syns]
-      rcases Bool.or_eq_true_iff.mp ho with h | h
-      · exact Bool.or_eq_true_iff.mpr
-          (Or.inl (TcpLayerTopDataProcSnd.crossingAckSeen_mono_snoc_rx inc.proto x h))
-      · exact Bool.or_eq_true_iff.mpr (Or.inr h)
-    by_cases h46 : f = .ack_timer_unacked
-    · subst h46
-      exact hArm.2
-    by_cases h45 : f = .ts_sync
-    · subst h45
-      rw [hinc', hid]
-      rw [hx]
-      exact ts_sync_react hes (TcpLayerTopDataGeneralGo.go_slice_ts_sync (bufLaw laws) (runsLaw laws)
-        (l' := l) (nm' := slotRecordId at_ c) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-        hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes _ _ samp m)
-    by_cases h47 : f = .ack_allowance_sync
-    · subst h47
-      exact ack_allowance_sync_react hmatch0 hft hnss (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
-        hproto hagreed hact_x
-        (TcpLayerTopDataGeneralGoSameAck.go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0
-          hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
-          hverd hbytes)
-    by_cases h48 : f = .sent_before
-    · subst h48
-      exact hsb
-    by_cases h49 : f = .rto_sync
-    · subst h49
-      exact hrto_field
-    by_cases h50 : f = .retrans_timer_ge_lastSend
-    · subst h50
-      exact hretrans
-    by_cases h51 : f = .retrans_sync
-    · subst h51
-      exact hretrans_sync
-    by_cases h52 : f = .urgent_sync
-    · subst h52
-      exact hurgent_sync
-    by_cases h53 : f = .last_send_rto
-    · subst h53
-      exact hlast_send_rto
-    exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
-      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45
-      h46 h47 h48 h49 h50 h51 h52 h53
+      case our_syns_ws =>
+        dsimp only [Fld.holds]
+        rw [hproto, crossingSyns_cwnd _ _ hws, ourSyns_cwnd _ _ hws, hcrossing, hours]
+        exact hmatch0.our_syns_ws
+      case rx_ack_window_sync =>
+        rw [hinc']
+        exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go hes hact_x (by rw [hx]; exact hack)
+          t_has t_window (by rw [hx]; exact hseg.window)
+      case not_ended =>
+        change ended inc'.proto = false
+        rw [hproto, ended_cwnd _ _ hws]
+        exact hended
+      case not_awaiting_rst =>
+        change awaitingRstClose inc'.proto = false
+        rw [hproto, awaitingRstClose_cwnd _ _ hws]
+        exact hawaiting
+      case not_pending_abort =>
+        change pendingAbort inc'.agreed inc'.proto = false
+        rw [hproto, hagreed]
+        exact pendingAbort_rx_cwnd _ _ _ _ hws
+      case no_owed_rst =>
+        change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
+        rw [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed]
+        exact hmatch0.no_owed_rst
+      case listening_eq =>
+        change listening (entries inc'.log) =
+          (match c'.state with | .Listen => true | _ => false)
+        have hl1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
+          tcpEndpointConfig (entries inc.log) x m hact_x hno_syn hmatch0.not_ended).2.2.2.2.2.2.2.2.2.1
+        rw [hentries, listening_react _ _ hes, hl1, hmatch0.listening_eq, hest, t_st]
+      case phase_eq =>
+        change phase inc'.agreed inc'.proto = rowPhase c'
+        rw [hproto, hagreed, phase_cwnd _ _ _ hws, hph1]
+        unfold rowPhase
+        rw [t_st]
+      case rcv_sync =>
+        change HasFourTuple c'.state → c'.state ≠ .SynSent →
+          TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt (runsLaw laws) c' inc'.agreed inc'.proto
+        intro _ _
+        have h := t_rcv
+        rw [← hx] at h
+        unfold TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt at h ⊢
+        rw [hproto, hagreed, o_rs, o_pfin, o_sa]
+        exact h
+      case recv_buf_bytes =>
+        change HasFourTuple c'.state → c'.state ≠ .SynSent →
+          TcpLayerTopDataGeneralGoTextSpec.RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto
+            (receivedStream (entries inc'.log)).length
+        intro _ _
+        have h := t_buf
+        rw [← hx] at h
+        unfold TcpLayerTopDataGeneralGoTextSpec.RecvBufAt at h ⊢
+        rw [hproto, hagreed, hdelivered, o_rd, o_po, o_ab]
+        exact h
+      case recv_early_bytes =>
+        change HasFourTuple c'.state → c'.state ≠ .SynSent →
+          TcpLayerTopDataGeneralGoTextSpec.RecvEarlyAt (bufLaw laws) (runsLaw laws) c'
+            inc'.agreed inc'.proto
+        intro _ _
+        have h := t_early
+        rw [← hx] at h
+        unfold TcpLayerTopDataGeneralGoTextSpec.RecvEarlyAt at h ⊢
+        rw [hproto, hagreed, o_ro, o_ab]
+        exact h
+      case agreed_scaling_sync =>
+        change HasFourTuple c'.state → c'.state ≠ .SynSent →
+          (c'.agreed.scaling = conn.Scaling.On ↔
+            (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true)
+        intro _ _
+        obtain ⟨-, hpeer_syns, -⟩ :=
+          TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
+        rw [t_agr, hproto, o_pss, hpeer_syns]
+        exact hmatch0.agreed_scaling_sync hft hnss
+      case agreed_sack_sync =>
+        change HasFourTuple c'.state → c'.state ≠ .SynSent → c'.state ≠ .TimeWait →
+          (c'.agreed.sack = conn.Sack.On ↔
+            (TcpProtoSpec.peerSyn inc'.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
+          (c'.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns inc'.proto ≠ [] →
+            (TcpProtoSpec.ourSyns inc'.proto).any (·.hasSackPermitted) = true)
+        intro _ _ _
+        obtain ⟨hpeer1, -, -, hours1, -⟩ :=
+          TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
+        rw [t_agr, hproto,
+          cwnd_list TcpProtoSpec.peerSyn
+            (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
+          ourSyns_cwnd _ _ hws, hpeer1, hours1]
+        exact hmatch0.agreed_sack_sync hft hnss (by rw [hest]; intro hh; cases hh)
+      case rx_urgent_sync =>
+        intro _ _ _
+        dsimp only
+        rw [urgentObserver, hdelivered]
+        exact urgentAfter.1
+      case rx_urgent_floor =>
+        intro _ _ _
+        rw [urgentObserver, hdelivered]
+        exact urgentAfter.2
+      case state_sync =>
+        change HasFourTuple c'.state →
+          TcpProtoSpec.timeWait inc'.agreed inc'.proto = (match c'.state with | .TimeWait => true | _ => false) ∧
+          closing inc'.agreed inc'.proto = (match c'.state with | .Closing => true | _ => false) ∧
+          lastAck inc'.agreed inc'.proto = (match c'.state with | .LastAck => true | _ => false) ∧
+          ourFinAcked inc'.agreed inc'.proto =
+            (match c'.state with | .FinWait2 | .TimeWait => true | _ => false)
+        intro _
+        obtain ⟨-, -, -, -, -, hpeer, -⟩ := hmatch0.rcv_sync hft hnss
+        obtain ⟨-, -, -, -, -, hpeer_new, -⟩ := t_rcv
+        rw [hrfin] at hpeer
+        rw [h_no_recv_fin, ← hx] at hpeer_new
+        have hpeer_eq : peerFinSeq inc.agreed (inc.proto ++ [.received x]) =
+            peerFinSeq inc.agreed inc.proto := by
+          have eq_none (peer : Option UInt32) (h : peer.isSome = false) : peer = none := by
+            cases peer with
+            | none => rfl
+            | some _ => cases h
+          exact (eq_none _ hpeer_new).trans (eq_none _ hpeer).symm
+        obtain ⟨hfin_acked, hlast, hwait, hclosing⟩ :=
+          TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hno_syn
+            hpeer_eq
+        obtain ⟨-, -, hlast_old, -⟩ := hmatch0.state_sync hft
+        rw [hest] at hlast_old
+        have hnofin : ourFinSeq inc.proto = none := by
+          apply (hmatch0.fin_sent_iff hft).2
+          cases hf : c.send.fin with
+          | None => exact Or.inl rfl
+          | Queued => exact Or.inr rfl
+          | Sent at' => exact absurd hf (hRows.est_fin_unsent at_ c hslot hest at')
+        rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_st]
+        refine ⟨?_, ?_, hlast.trans hlast_old, ?_⟩
+        · rw [hwait, hpeer]
+          simp
+        · rw [hclosing, hpeer]
+          simp
+        · rw [hfin_acked, hnofin]
+      case live_sync =>
+        change HasFourTuple c'.state →
+          connectionLive inc'.agreed (entries inc'.log) inc'.start.isReopened = true ∧
+            (c'.state = .SynSent → listens inc'.log = false)
+        intro _
+        refine ⟨?_, fun h => by rw [t_st] at h; cases h⟩
+        have hstart : inc'.start = inc.start := by rw [hinc']; rfl
+        rw [hentries, hagreed, hstart, connectionLive_react _ _ _ _ hes,
+          TcpLayerTopDataProcSnd.connectionLive_snoc_process_open inc.agreed (entries inc.log)
+            x m inc.start.isReopened hact_x hphase hph1 hmatch0.not_ended]
+        exact (hmatch0.live_sync hft).1
+      case agreed_sync =>
+        dsimp only [Fld.holds]
+        intro _ _
+        obtain ⟨-, hpeer_syns, -⟩ :=
+          TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
+        have hack_seen := cwnd_list crossingAckSeen
+          (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
+            ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
+        rw [t_agr, t_ends, hagreed, hproto]
+        obtain ⟨hmss, hrcv, hsnd, hts, hpaws, hsettled⟩ := hmatch0.agreed_sync hft hnss
+        refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun _ hc => ?_⟩
+        rw [crossingSyns_cwnd _ _ hws, hcrossing] at hc
+        have ho := hsettled hest_old hc
+        unfold crossingOptionsSettled at ho ⊢
+        rw [hack_seen, ourSyns_cwnd _ _ hws, o_pss, hours, hpeer_syns]
+        rcases Bool.or_eq_true_iff.mp ho with h | h
+        · exact Bool.or_eq_true_iff.mpr
+            (Or.inl (TcpLayerTopDataProcSnd.crossingAckSeen_mono_snoc_rx inc.proto x h))
+        · exact Bool.or_eq_true_iff.mpr (Or.inr h)
+      case ack_timer_unacked =>
+        exact hArm.2
+      case ts_sync =>
+        rw [hinc', hid]
+        rw [hx]
+        exact ts_sync_react hes (TcpLayerTopDataGeneralGo.go_slice_ts_sync (bufLaw laws) (runsLaw laws)
+          (l' := l) (nm' := slotRecordId at_ c) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
+          hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes _ _ samp m)
+      case ack_allowance_sync =>
+        exact ack_allowance_sync_react hmatch0 hft hnss (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
+          hproto hagreed hact_x
+          (TcpLayerTopDataGeneralGoSameAck.go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0
+            hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
+            hverd hbytes)
+      case sent_before =>
+        exact hsb
+      case rto_sync =>
+        exact hrto_field
+      case retrans_timer_ge_lastSend =>
+        exact hretrans
+      case retrans_sync =>
+        exact hretrans_sync
+      case urgent_sync =>
+        exact hurgent_sync
+      case last_send_rto =>
+        exact hlast_send_rto
+      all_goals (apply hfields <;> intro hcontra <;> cases hcontra)
+    rw [hid, hinc'] at hrest ⊢
+    exact TcpLayerTopFrame.rowMatchesInc_frame hmatch0 hb advRowChanged hrow advRowKept hlog hrest
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
