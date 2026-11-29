@@ -7151,7 +7151,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
           hnsr hntw hiu hgo hlift hadv hrange.2 hF env.cold (hsum hF)
       obtain ⟨f1, f2, f3, f4, f5, -, -, f8, f9, -⟩ := full hgt
-      obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX⟩ :=
+      obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.entry_core (by rw [f3]; exact env.cong.1) f1 f4 xuna xmax
           hadv tail hent.1 branch xfin
       obtain ⟨x', hxc, hxk, hxs, hxa, hxe, hxst, hxw, hxl⟩ := mkX bE
@@ -7190,7 +7190,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
           hnsr hntw env.next_lim env.send_shift hgo hlift hadv hrange.2 hF hece_on.1
           (by rw [← hseg.flags]; exact hece_on.2)
-      obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX⟩ :=
+      obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.entry_core
           (by rw [xcong]; show ce.mss.val ≤ 65535; rw [frame.1]; exact env.cong.1)
           (by rw [xcong]) (by rw [xcong]) xuna xmax hadv tail hent.1 branch xfin
@@ -7234,7 +7234,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
         · obtain ⟨heq, -, -, -⟩ := TcpLayerTopDataGeneralGoAdvCong.open_ack_step hopen
           refine ⟨by rw [heq], by rw [heq], by rw [heq]⟩
         · exact ⟨by rw [hshape.1], by rw [hshape.1], by rw [hshape.1]⟩
-      obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX⟩ :=
+      obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.entry_core (by rw [xcong, shape.2.2]; exact env.cong.1)
           (by rw [xcong]; exact shape.1) (by rw [xcong]; exact shape.2.1) xuna xmax hadv tail hent.1
           branch xfin

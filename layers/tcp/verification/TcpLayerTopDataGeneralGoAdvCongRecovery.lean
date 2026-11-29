@@ -455,7 +455,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
       and_false, Bool.not_true, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
       bind_ok] at hx6
     rw [← ok_inj hx6]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨fun hle => ?_, fun hgt => ?_, fun hle => ?_, fun active => ?_⟩
   · exact PartialAck.cc_right (PartialAck.cc_right (stepPart hle) (partialRow hle)) hd
   · have hgt' : ack > x1.incarnation.congestion.recover := by
@@ -527,7 +527,7 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
     · have e := left_handshake_edge_cc hy
       have controller := left_handshake_edge_cubic hy
       exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2, controller⟩
-    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : (ack.val ≤ x.congestion.recover.val → PartialAck x x1 acked.val) ∧
       (x.congestion.recover.val < ack.val → FullAck x x1 ack) ∧
@@ -844,12 +844,12 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
         have controller := take_window_cubic h4
         exact ⟨frame,
           (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, controller⟩
-      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
     have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
       split at h5
       · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1, zwp_acked_cubic h5⟩
-      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
     have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked ∧
@@ -857,8 +857,8 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       split at h6
       · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
         rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     have final := after_ack_cc hgo
     exact ⟨((e4.1.trans e5.1).trans e6.1).trans final.1,
       final.2.trans (e6.2.2.1.trans (e5.2.1.trans e4.2.1)),
