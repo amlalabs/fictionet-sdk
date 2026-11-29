@@ -7067,6 +7067,62 @@ private theorem and_ack_ne_zero_of_bit4 {f : U8} (h : f.val.testBit 4 = true) :
   change 2 ^ 4 = 0 at hv
   omega
 
+/-- `RowMatchesInc.rcv_sync`'s window bound for a segment without SYN (RFC 7323 section 2.3:
+the window field is scaled by Rcv.Wind.Shift once scaling is in force): the written window is
+`b.window` (`write_ports_rst_and_data`), the sent edge is at least RCV.NXT plus `b.window`
+scaled by the row's receive shift (`SentPost.ack_set`), and Rcv.Wind.Shift in force is that
+shift or 0 (`agreed_sync`; in SYN-SENT the peer's SYN is not processed, so 0). -/
+theorem emit_win_le_nonSyn {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {b : output.Built} {len : Usize} {now end1 : U64} {out out' : Slice U8}
+    {seg : TcpProtoSpec.Segment}
+    (ready : PreparedRowReady bR bM eR eM row b len)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
+    (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
+    (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
+    (hpost : SentPost lwB row row' b now end1)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hsyn : seg.header.flags.syn = b.plan.flags.val.testBit 1)
+    (hnosyn : seg.isSyn = false) (hack : seg.header.flags.ack = true) :
+    seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto ≤
+      row'.incarnation.recv.edge.val - row.incarnation.recv.next.val := by
+  have hbuf : ∃ st, bR.as_ref row.send_buffer.storage = ok st :=
+    ⟨_, lwB.as_ref row.send_buffer.storage⟩
+  obtain ⟨-, -, -, hack_bit, hwin, -⟩ :=
+    write_ports_rst_and_data bR bM eR eM row b len out out' seg ready hspan hbuf hwr hencs
+  have hbit1 : b.plan.flags.val.testBit 1 = false := by
+    rw [← hsyn]; exact hnosyn
+  have hbit4 : b.plan.flags.val.testBit 4 = true := by
+    rw [← hack_bit]; exact hack
+  have hsyn0 : ((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
+    apply (syn_fin_syn_eq _).mpr
+    apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
+    have hs2 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+    rw [hs2, Nat.and_two_pow, hbit1]; rfl
+  have hedge := (hpost.ack_set (and_ack_ne_zero_of_bit4 hbit4)).2.2.2.2.2.2.2.2.2 hsyn0
+  have hshift : rcvShiftNow inc.agreed inc.proto ≤ row.incarnation.agreed.receive_shift.val := by
+    unfold rcvShiftNow
+    split
+    · rename_i hcond
+      by_cases hss : row.incarnation.state = .SynSent
+      · exfalso
+        have hps := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hss hrm0
+        simp [handshakeSeen, hps] at hcond
+      · exact le_of_eq (hrm0.agreed_sync ready.live hss).2.1
+    · exact Nat.zero_le _
+  have hwv : seg.header.window.toNat = b.window.val := by
+    rw [hwin, TcpSegmentRfc.u16_toNat]
+  rw [hwv, hedge]
+  have hpow : 2 ^ rcvShiftNow inc.agreed inc.proto ≤ 2 ^ row.incarnation.agreed.receive_shift.val :=
+    Nat.pow_le_pow_right (by norm_num) hshift
+  have hmul := Nat.mul_le_mul_left b.window.val hpow
+  have hB := le_max_right row.incarnation.recv.edge.val
+    (row.incarnation.recv.next.val + b.window.val * 2 ^ row.incarnation.agreed.receive_shift.val)
+  omega
+
 /-- **Full `RowMatchesInc` frame producer across `Layer.emit`** via
 `TcpLayerTopFrame.rowMatchesInc_frame` (ZERO 61-field constructors): discharges 45 of the 62
 fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agreed_sync`,
@@ -9240,6 +9296,7 @@ end ValidSentAndMinimalResidual
 
 #print axioms plan_ack_no_rst_bit
 #print axioms plan_ack_flag_facts
+#print axioms emit_win_le_nonSyn
 #print axioms plan_flag_facts
 #print axioms plan_no_rst_bit
 #print axioms plan_row_flag_facts
