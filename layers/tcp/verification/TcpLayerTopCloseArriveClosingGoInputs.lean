@@ -303,7 +303,40 @@ theorem close_go_karn_covered (H : CTX) (hiu : c.send.iss.val < c.send.una.val) 
     ∀ ack0 : U64, seq.lift_seq c.send.una sg.ack = ok ack0 → c.send.una.val < ack0.val →
       c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack0.val := by
-  sorry
+  intro ack0 hl0 hadv off cleared wasActive
+  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
+    (by rw [← H.bts_eq]; exact H.recv) H.rep
+  have hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at' := by
+    intro h0; rcases H.st with h1 | h1 <;> rw [h1] at h0 <;> cases h0
+  have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inr H.st
+  obtain ⟨ack1, r, hl1, hack_le, -, -, -, -, -, -, hagreed, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTiming.close_go_stage (bufLaw laws) (runsLaw laws) H.env
+      hst3 (ctx_recv_fin H) hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
+  rw [hl0] at hl1
+  obtain rfl := TcpLayerArrive.ok_inj hl1
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env hst3
+      (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
+  have hkarn : c'.karn = c2.karn := by rw [hshape]
+  have offBefore : c.agreed.stamps = .Off := by rw [← hagreed]; exact off
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := H.env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
+    rcases H.st with h0 | h0 <;> simp [h0]
+  have kept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept _ _ _ _
+    (bufLaw laws) (runsLaw laws) c sg sack sack_len ack0 H.env.cold H.env.send_buf H.env.sacked
+    H.env.iss_lo
+    (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
+    H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
+    (by have := H.env.una_le_max; have := H.env.max_lim; omega) H.env.next_lim H.env.send_shift
+    H.env.cong H.env.rtt_valid H.env.rtt_bounded hflight c2 hst6 hiu hadv hack_le hl0 H.go
+  by_contra covered
+  have active := kept offBefore wasActive (Nat.lt_of_not_le covered)
+  rw [← hkarn, cleared] at active
+  cases active
 
 /-- **The assembly of `Out` for a class with no reaction after the receive's own**
 (`rr = []`, ISS < SND.UNA, the ACK check's row not in fast recovery): `ProcRowOk` of the
