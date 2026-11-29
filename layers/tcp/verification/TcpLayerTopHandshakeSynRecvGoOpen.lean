@@ -678,7 +678,10 @@ theorem synRecv_go_ecn_sync
       (hmay hc)
   refine adv_ecn_sync_row hm hft hntw (Or.inr hnoCong) hact hsynx env.snd_una huna' hxt
     (headEs_advQuiet t optRtt optUrg cv) k.agreed (Nat.le_of_lt k.una_gt) ?_ k.max k.fin
-    (by have upper := k.una_le; have := env.iss_le_una; omega)
+    (by
+      apply Nat.lt_of_le_of_lt env.iss_le_una
+      rw [← k.max]
+      exact k.una_gt.trans_le k.una_le)
     ?_ hoff ?_ ?_ ?_ hrto' ?_
   · -- SND.UNA moves by the SYN alone
     have := k.una_le; have := congrArg UScalar.val k.max

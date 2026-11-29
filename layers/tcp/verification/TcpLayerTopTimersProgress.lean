@@ -355,9 +355,7 @@ theorem offerWakeDue_cases {B E : Type} {row : conn.Conn B E} {now : U64}
   · exact Or.inl ⟨reached, finite⟩
   · rcases TcpLayerTier1.offerWakeActive_iff.mp active with finite' | ⟨state, atFar⟩
     · exact (finite finite').elim
-    · have bound : now.val ≤ seq.FAR.val := by
-        rw [TcpLayerTopTimersTickRow.seq_FAR_val]
-        exact Nat.le_of_lt_succ now.hBounds
+    · have bound := TcpLayerTopTimersTickRow.u64_val_le_far now
       exact Or.inr ⟨state, UScalar.eq_of_val_eq (by omega), atFar⟩
 
 /-- With a present row, the tick path replaces the input clock by its actual effective clock. -/
@@ -2534,7 +2532,7 @@ theorem offer_none_facts
         offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
       refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' h1 _ => ?_⟩
       obtain rfl := hrow_eq row' hrow'
-      exact hwf (TcpLayerTier1.offerWakeActive_of_finite h1)
+      exact (hwf (TcpLayerTier1.offerWakeActive_of_finite h1)).elim
 
 /-- Structural facts for `Tcp.offer` returning `some len`. -/
 theorem offer_some_facts
