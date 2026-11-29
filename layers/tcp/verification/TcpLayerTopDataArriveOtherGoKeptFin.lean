@@ -1672,6 +1672,7 @@ theorem peerFin_est_kept_adv_procRowOk
     rw [hes_eq]
     exact peerFin_adv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
       (hfiniss := hrec.2.1.fin_past_iss)
+      (hcv := by show c'.congestion.cwnd.val = _; rw [htk.congestion])
       (hfinmax := TcpLayerTopCloseArrivePeerFinResidual.open_fin_lt_max hR hRows hslot hcs_nm hmatch0
         hrec.2.1.recv_fin_state env.state)
       env hmatch0 (Or.inl hest) hseg hsyn hgo (fun _ => hc2tw) htk.agreed htk.send htk.rtt htail

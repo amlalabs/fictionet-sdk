@@ -1921,7 +1921,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
           (by rw [hua]; exact hgt) (by rw [hua]; exact hrange.2) huna'' env.flight_le
     · have hquiet : c2.congestion.recovery ≠ .Fast := fun hF2 => hno_ent ⟨hF2, fun h => hF h.1⟩
       by_cases hece_on : c.agreed.ecn = .On ∧ x.seg.header.flags.ece = true
-      · obtain ⟨ce_cg, frame, round, hc2, hk2⟩ := adv_ece_congestion
+      · obtain ⟨ce_cg, frame, -, round, hc2, hk2⟩ := adv_ece_congestion
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
           (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) env.next_lim

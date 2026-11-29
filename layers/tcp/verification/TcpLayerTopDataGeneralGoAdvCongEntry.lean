@@ -288,7 +288,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
     refine ⟨hentered, r1.trans f3, r2, Or.inr (by rw [r3, f5]), r4, by rw [← f2]; exact r5, r6, r7,
       r8, fun _ => ⟨r9.trans f8, by rw [r10]; exact f9⟩, fun h => absurd hf h⟩
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨ce, x, d, frame, round, xcong, xcold, xuna, xmax, -, -, tail, branch⟩ :=
+  · obtain ⟨ce, x, d, frame, -, round, xcong, xcold, xuna, xmax, -, -, tail, branch⟩ :=
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     obtain ⟨m1, m2, -⟩ := frame
