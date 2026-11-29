@@ -9384,8 +9384,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hnxt' : (sndState prev.agreed prev.proto).nxt = UInt32.ofNat row.reopen.prev_max.val := by
       have hsnoc : sndState prev.agreed (prev.proto.dropLast ++ [.received x]) =
           sndState prev.agreed prev.proto.dropLast := by
-        unfold sndState
-        rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        rw [TcpProtoSpec.ZeroWindow.sndState_append]
         unfold sndStep
         simp [hxreop]
       rw [hproto, hsnoc, hpm]; exact hnxt
