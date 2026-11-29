@@ -2237,9 +2237,12 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, -, -, -, -, hfast, -⟩ := hm.cong_sync hft hestL
+  obtain ⟨_, lifted, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  rw [same.mp hak] at lifted
   obtain ⟨cg, c3, hframe, -, hdupq, hnodup, hentry, _⟩ := same_ack_congestion lwE env.sacked hlim env.cong
     env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) env.state hgo
-    (TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak) le_rfl
+    lifted le_rfl
   obtain ⟨fmss, frec, frecov, fdup, fcw, fss, -⟩ := hframe
   -- the duplicate stage's values against the row's
   have hstage : c3.mss = c.congestion.mss ∧ c3.recovery = c.congestion.recovery ∧
@@ -2649,9 +2652,12 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una; omega
+  obtain ⟨_, lifted, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  rw [same.mp hak] at lifted
   obtain ⟨_, _, -, -, -, -, -, ⟨mw, hr⟩, -⟩ := same_ack_congestion lwE env.sacked hlim env.cong
     env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) env.state hgo
-    (TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak) le_rfl
+    lifted le_rfl
   have hnss : c.state ≠ .SynSent := by
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hntw : c.state ≠ .TimeWait := by

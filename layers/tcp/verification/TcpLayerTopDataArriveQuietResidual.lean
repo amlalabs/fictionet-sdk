@@ -1977,7 +1977,9 @@ theorem same_ack_no_eceCut_not_fast_quietReaction_nil {B E : Type}
     (hnf : c.congestion.recovery ≠ .Fast) :
     quietReaction c c' t (decide (eceCut c sg)) = [] := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  have hlift := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak
+  obtain ⟨_, hlift, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  rw [same.mp hak] at hlift
   obtain ⟨hcw2, hss2⟩ := same_ack_no_eceCut_not_fast_cong_eq lwE env.sacked hlim env.cong hest
     hgo hlift hncut hquiet hkept hnf
   obtain ⟨view, -, -, -, -, -, -⟩ :=
@@ -2324,7 +2326,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
         rw [← hesdef]
         exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := u) (bufLaw laws)
           (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg
-          hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak hquietc ⟨sameUna, sameMax⟩
+          hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) (fun _ => hquietc) ⟨sameUna, sameMax⟩
           (by rw [t_agr])
           (fun e he => quietReact_reaction (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
       have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
@@ -3096,7 +3098,9 @@ theorem same_ack_retrans_fields {B E : Type}
     (c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 →
       c'.retrans = c.retrans ∧ c'.outstanding_since = c.outstanding_since) := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  have hlift := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak
+  obtain ⟨_, hlift, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  rw [same.mp hak] at hlift
   obtain ⟨hwalk_zero, hwalk_nz, _⟩ :=
     same_ack_retrans_walk lwE env.sacked hlim (Or.inl hest) hgo hlift (le_refl _)
   obtain ⟨-, -, -, -, t_send, -, t_st, -, -, t_retrans, t_os, -, t_idle, -⟩ :=
