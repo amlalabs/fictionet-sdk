@@ -1872,6 +1872,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
   -- The row stays in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
   refine RowReads.of_states [.TimeWait] (state_mem_single (hst_eq.trans htw)) ?_
   states_rest
+  case fast_una_le =>
+    exact fastUnaLe_of_same old.fast_una_le hst_eq R.congestion (by rw [R.send])
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>
