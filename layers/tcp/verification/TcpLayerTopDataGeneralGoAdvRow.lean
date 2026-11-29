@@ -1243,8 +1243,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       all_goals first
         | exact (hp (by decide)).elim
         | simp only [TcpLayerTopFrame.Part.Same, t_st, hest, t_ends, k_now, t_agr, k_iss, k_max,
-            k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2, hUserTimeout,
-            hKeepAlive, hReports, hTos, hHop, hOpened, Nat.le_refl]
+            k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
+            hReports, hTos, hHop, hOpened, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
