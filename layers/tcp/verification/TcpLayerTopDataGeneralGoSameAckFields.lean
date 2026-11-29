@@ -2859,7 +2859,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       (Or.inl hnoKept) hfin hverd hbytes
-      oldSynAcked rfl hnoadv hquietc hrecKept hsentKept (decide (eceCut c sg)) hlatch
+      oldSynAcked rfl hnoadv hquietc hrecKept (Or.inl hsentKept) (decide (eceCut c sg)) hlatch
   have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     rw [hinc']

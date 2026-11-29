@@ -1255,7 +1255,7 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
         DuplicateFirstGuard c sg.window))
     (hkept : c2.congestion.recovery = c.congestion.recovery)
-    (hsent : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
+    (hsent : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2)
     (reduced : Bool)
     (hlatch : quietReaction c c' x.t reduced ≠ [] →
       fastRetransmitRecord inc.agreed (entries inc.log ++ [Entry.received x m]) = true →
@@ -1378,6 +1378,27 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
     (by rw [env.snd_una]; exact hnoadv)
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
+  -- the round's send count: kept, or reset by the SACK blocks with SACK agreed
+  have hagreedOn : c.agreed.sack = conn.Sack.On → sackAgreed inc.proto = true := by
+    obtain ⟨hpeerOn, hourOn⟩ := hm.agreed_sack_sync hft (by rw [hest]; intro h0; cases h0)
+      (by rw [hest]; intro h0; cases h0)
+    have hsynsNe : ourSyns inc.proto ≠ [] := by
+      intro hnil
+      have hnone :=
+        TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
+      have hiss1 := (hm.snd_sync hft (by have := env.una_le_max; omega)).1
+      rw [hnone] at hiss1; cases hiss1
+    intro on
+    unfold sackAgreed
+    simp only [Bool.and_eq_true]
+    exact ⟨hourOn on hsynsNe, hpeerOn.mp on⟩
+  have roundSent : c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
+      (c'.send_cold.ep_seg_sent = 0#u64 ∧
+        (sackAgreed inc.proto = true ∨ c.send.una = c.send.max)) := by
+    rw [vcold]
+    rcases hsent with same | ⟨reset, on⟩
+    · exact Or.inl same
+    · exact Or.inr ⟨reset, Or.inl (hagreedOn on)⟩
   obtain ⟨k1, k2, k3, k4, k5, k6⟩ := ColdKeep.trans cold.2 (ColdKeep.of_eq vcold)
   refine same_ack_cong_sync_quiet
     (ur := TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)))
@@ -1385,7 +1406,7 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
     (by rw [vsend, una2]) (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
     (by rw [vcong]; exact hrow.1) (by rw [vcong]; exact hrow.2.1) (by rw [vcong]; exact hrow.2.2.1)
     (by rw [vcong]; exact hrow.2.2.2) (by rw [vcong]; exact hround)
-    ⟨k1, k2, k3, k4, k5, k6⟩ (Or.inl (by rw [vcold]; exact hsent)) (by rw [vhas, has2]) ?_
+    ⟨k1, k2, k3, k4, k5, k6⟩ roundSent (by rw [vhas, has2]) ?_
     (by
       cases u with
       | none => exact Or.inl rfl
@@ -1464,7 +1485,7 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
         DuplicateFirstGuard c sg.window))
     (hkept : c2.congestion.recovery = c.congestion.recovery)
-    (hsent : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
+    (hsent : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2)
     (reduced : Bool)
     (hlatch : quietReaction c c' x.t reduced ≠ [] →
       fastRetransmitRecord inc.agreed (entries inc.log ++ [Entry.received x m]) = true →
