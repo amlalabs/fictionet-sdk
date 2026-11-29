@@ -6111,6 +6111,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion,
           by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero,
           Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩
+      case fast_recover_lt_ru =>
+        exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
       case fast_una_le =>
         exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
       case cwnd_le_largest =>
@@ -7264,6 +7266,13 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           · cases h
         rw [hSeatNowEq]
         exact h0.2 (Or.inl hl')
+    case fast_recover_lt_ru =>
+        rw [hSeatNowEq]
+        refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+        show row.congestion.recovery ≠ .Fast
+        rcases hState with h | h
+        · exact (hrd0.syn_sent h).not_fast
+        · exact (hrd0.syn_recv_fresh h).not_fast
     case fast_una_le =>
         rw [hSeatNowEq]
         exact TcpLayerTopRowReads.fastUnaLe_of_le (Nat.le_of_eq rfl) 
@@ -7611,6 +7620,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     case fast_una_le =>
       have o := hrd0.fast_una_le
       rw [hrest_eq]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl hrec_eq hrv_eq rfl
+    case fast_recover_lt_ru =>
+      have o := hrd0.fast_recover_lt_ru
+      rw [hrest_eq]; exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept o rfl rfl hrec_eq hrv_eq rfl
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [hrest_eq]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcw_le hss_eq

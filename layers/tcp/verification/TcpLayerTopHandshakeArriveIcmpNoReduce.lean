@@ -1745,6 +1745,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       subst hshape
       exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
         fun hl => cap.2 (hl0 hl)⟩
+    case fast_recover_lt_ru =>
+      have o := reads.fast_recover_lt_ru
+      rw [hshape]; exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept o rfl rfl rfl rfl rfl
     case fast_una_le =>
       have o := reads.fast_una_le
       rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl

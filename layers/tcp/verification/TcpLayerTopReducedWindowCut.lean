@@ -171,3 +171,26 @@ theorem cut_not_reduced_of_una_iss {c : conn.Conn Bf Rn} {sg : arrive.Seg}
 #print axioms sentNew_le_of_trace
 
 end TcpLayerTopReducedWindowCut
+
+namespace TcpLayerTopReducedWindowCut
+
+/-- **An ECN-Echo in fast recovery is no cut** (RFC 3168 section 6.1.2: at most one
+reduction per window). An ECN-Echo needs ECN on (`eceBlock`), and in fast recovery
+SND.UNA is at most `recover` (`RowReads.fast_una_le`), which is below `reduced_until`
+with ECN on (`RowReads.fast_recover_lt_ru`): `handle_ece`'s guard holds. -/
+theorem not_eceCut_of_fast {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sg : arrive.Seg} (reads : TcpLayerTopRowReads.RowReads c inc)
+    (hft : HasFourTuple c.state) (hf : c.congestion.recovery = .Fast) : ¬ eceCut c sg := by
+  intro ⟨hblock, hguard⟩
+  have on : c.agreed.ecn = conn.Ecn.On := by
+    unfold eceBlock ecnOn at hblock
+    cases h : c.agreed.ecn <;> rw [h] at hblock
+    · simp at hblock
+    · rfl
+  have hle := reads.fast_una_le hft hf
+  have hlt := reads.fast_recover_lt_ru hft on hf
+  exact hguard (Or.inl (Nat.lt_of_le_of_lt hle hlt))
+
+end TcpLayerTopReducedWindowCut
+
+#print axioms TcpLayerTopReducedWindowCut.not_eceCut_of_fast

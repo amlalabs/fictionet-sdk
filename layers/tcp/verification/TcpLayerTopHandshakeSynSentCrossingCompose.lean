@@ -1339,6 +1339,9 @@ theorem selected_crossing_row_reads {B E : Type}
     have ece' : TcpLayerTopFrame.Part.Same .ecnState row after := kept .ecnState (by decide)
     simp only [TcpLayerTopFrame.Part.Same] at ece'
     exact issGuard_of_crossing old.iss_guard fresh.hold_clear ece'.2.2.2 ece'.2.2.1
+  case fast_recover_lt_ru =>
+    exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
+      (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)

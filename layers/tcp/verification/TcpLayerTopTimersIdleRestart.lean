@@ -3333,6 +3333,10 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
                 (fun h => Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt)
                   (Nat.le_trans h (Nat.le_of_eq (congrArg UScalar.val hframe.mss.symm))))
                 (by rw [hproto']) (by rw [hproto'])
+          case fast_recover_lt_ru =>
+              exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept hOldRec.2.1.fast_recover_lt_ru
+                hframe.state (by rw [hframe.agreed]) hframe.recovery hframe.recover
+                (by rw [hframe.ecn])
           case fast_una_le =>
               exact TcpLayerTopRowReads.fastUnaLe_of_kept hOldRec.2.1.fast_una_le hframe.state
                 hframe.recovery hframe.recover (by rw [hframe.send])
