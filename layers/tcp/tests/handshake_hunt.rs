@@ -2231,3 +2231,54 @@ fn active_and_passive_open_use_the_configured_initial_retransmission_timeout() {
     assert_eq!(drain(&mut a, 2600).len(), 1);
     assert_eq!(drain(&mut b, 2600).len(), 1);
 }
+
+/// DST round 11 (N22), seed 11001600 (ours>gvisor, conn 0): in TIME-WAIT,
+/// a reordered ACK with an older TSval fails PAWS and is answered (RFC
+/// 7323 5.3 R1), which starts the 500 ms pacing of ACKs for unacceptable
+/// segments; 21 ms later a SYN on the 4-tuple with a higher ISN and a newer
+/// TSval (one that may reopen the connection, RFC 6191 2) arrives, no
+/// record listens on the port, and nothing is sent: the in-window SYN goes
+/// to the challenge ACK, which the pacing holds back. Linux answers that SYN
+/// with an ACK whatever came before: `tcp_timewait_state_process` returns
+/// `TCP_TW_SYN`, `tcp_v4_rcv` finds no listener and falls through to
+/// `TCP_TW_ACK`, and `tcp_v4_timewait_ack` is not rate limited (only the
+/// out-of-window path, `tcp_timewait_check_oow_rate_limit`, is). RFC 9293
+/// 3.10.7.4: "an acknowledgment should be sent in reply". Out of the window
+/// the same SYN is answered (the ACK of an unacceptable segment with
+/// sequence space is never paced).
+#[test]
+fn time_wait_syn_that_may_reopen_is_answered_after_a_paws_failure() {
+    let (_, mut b) = closed_after_timestamp_offer(true, true);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
+    let snd = fictionet_layer_tcp::wire(b.rows[0].incarnation.send.next);
+    let mut options = Summary::absent();
+    options.timestamps = Some(segment::Timestamps {
+        value: b.rows[0].incarnation.ts_recent.wrapping_sub(1),
+        echo: 0,
+    });
+    let old_ack = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: next,
+        acknowledgment: snd,
+        flags: F_ACK,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &old_ack, &[]), Syns::Taken, 25);
+    let paws = drain(&mut b, 25);
+    assert!(paws.iter().any(|(d, _)| d.fields.flags == F_ACK));
+    let newer = b.rows[0].incarnation.ts_recent.wrapping_add(1_000);
+    let syn = time_wait_syn(&b, 100, Some(newer));
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 46);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    let replies = drain(&mut b, 46);
+    assert!(
+        replies
+            .iter()
+            .any(|(d, _)| d.fields.flags & (F_SYN | F_ACK | F_RST) == F_ACK),
+        "a SYN that may reopen TIME-WAIT, with no listener, 21 ms after a PAWS-failed ACK: no ACK"
+    );
+}
