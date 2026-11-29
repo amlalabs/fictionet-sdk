@@ -311,6 +311,30 @@ fn nothing_leaves_from_a_tentative_address() {
 }
 
 #[test]
+fn tentative_ipv6_does_not_hold_up_ipv4_transmission() {
+    let mut w = World::new(Medium::Ethernet);
+    let local = IpAddress::v4(192, 0, 2, 1);
+    let peer = IpAddress::v4(192, 0, 2, 2);
+    w.a.update_ip_addrs(|addrs| addrs.push(IpCidr::new(local, 24)).unwrap());
+
+    let mut ipv6 = tcp_socket();
+    ipv6.connect(w.a.context(), (v6(B), 80), 10000).unwrap();
+    w.sa.add(ipv6);
+
+    let mut ipv4 = tcp_socket();
+    ipv4.connect(w.a.context(), (peer, 80), 10001).unwrap();
+    w.sa.add(ipv4);
+    w.a.poll(Instant::ZERO, &mut w.da, &mut w.sa);
+
+    assert!(
+        w.log.borrow().iter().any(|frame| {
+            frame.get(12..14) == Some(&[0x08, 0x06]) && frame.get(38..42) == Some(&[192, 0, 2, 2])
+        }),
+        "the same poll must start ARP for the waiting IPv4 socket"
+    );
+}
+
+#[test]
 fn dad_completion_drains_link_owed_up_without_busy_poll() {
     let mut w = World::new(Medium::Ethernet);
     let mut client = tcp_socket();

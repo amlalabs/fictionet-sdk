@@ -80,7 +80,7 @@ pub struct EthPlan {
 pub enum TcpIpStep {
     /// No TCP segment ready to transmit now.
     None,
-    /// A refusal (`Sending::Never`) was handled; retry for the next segment.
+    /// A row was deferred or a refusal handled. Try the next segment.
     Retry,
     /// Emit a TCP segment on a bare IP medium.
     Emit(IpPlan),
@@ -91,7 +91,7 @@ pub enum TcpIpStep {
 pub enum TcpEthStep {
     /// No TCP segment ready to transmit now.
     None,
-    /// A refusal or oversized segment was handled; retry for the next segment.
+    /// A row was deferred or a refusal handled. Try the next segment.
     Retry,
     /// Link resolution queued an ARP/ND frame (or deferred a row); drain link and retry.
     DrainLink,
@@ -368,8 +368,13 @@ impl Stack {
             }
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
+                let was_row = matches!(tcp.prepared, Prepared::Row(_));
                 tcp.deferred(now);
-                TcpIpStep::None
+                if was_row {
+                    TcpIpStep::Retry
+                } else {
+                    TcpIpStep::None
+                }
             }
             Sending::Never(why) => {
                 self.tcp_unsent(tcp, now, why, unit.requested.destination);
@@ -410,8 +415,13 @@ impl Stack {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
+                let was_row = matches!(tcp.prepared, Prepared::Row(_));
                 tcp.deferred(now);
-                return TcpEthStep::None;
+                return if was_row {
+                    TcpEthStep::Retry
+                } else {
+                    TcpEthStep::None
+                };
             }
             Sending::Never(why) => {
                 self.tcp_unsent(tcp, now, why, unit.requested.destination);
