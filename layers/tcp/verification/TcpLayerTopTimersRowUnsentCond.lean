@@ -1587,6 +1587,8 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
           · exact Or.inr hle
         · exact Or.inr (Or.inr h3)
       unacked_rto_armed := fun t0 _ => by rw [hclk_eq]; exact hCDue.unacked_rto_armed t0 hact_emit
+      unacked_retransmit_armed := fun _ hlt => by
+        rw [hclk_eq]; exact hCDue.unacked_retransmit_armed hact_emit hlt
       zwp_armed := fun b _ window buffer => by
         rw [hclk_eq]
         refine ⟨?_, ?_⟩

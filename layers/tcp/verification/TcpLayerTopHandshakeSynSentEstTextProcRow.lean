@@ -1060,6 +1060,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         simp
       rw [heo] at ht0
       cases ht0
+    unacked_retransmit_armed := fun hlt => absurd hlt (by omega)
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ => Or.inl hA_owes

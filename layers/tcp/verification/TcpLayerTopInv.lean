@@ -1512,6 +1512,23 @@ plus the octets in flight, a reduced window then has SND.UNA below
 def MarkerCovers {M : Type} (G : Prop) (a : Agreed) (tr : List (Entry M)) (de iss ru : Nat) : Prop :=
   G → ∀ off, lastReductionOffset a tr = some off → off + (max de (iss + 1) - ru) ≤ sentNew a tr
 
+/-- CUBIC's congestion-avoidance state against the log (RFC 9438 sections 4.2-4.3).
+While a CUBIC avoidance epoch is active (`epoch_active`, set only by the
+avoidance arm of `congestion::cubic_new_ack`), the connection is synchronized,
+runs CUBIC outside fast recovery, has acknowledged data past its SYN, and its
+Reno-friendly estimate `W_est` is within the log's `cubicCaBounds` W_est bound
+(or the current cwnd), with the carried remainders `est_rem` and `cwnd_cnt`
+below one step (`17 * cwnd`, `cwnd`). The next avoidance ACK then grows cwnd
+within `cubicCaBounds` (`TcpLayerTopCubicSync`). -/
+def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.cc.cubic.epoch_active = true →
+    established inc.agreed inc.proto = true ∧ row.settings.algorithm = .Cubic ∧
+    row.congestion.recovery ≠ .Fast ∧ row.send.iss.val + 1 < row.send.una.val ∧
+    row.cc.cubic.w_est.val ≤
+      max (cubicCaBounds inc.agreed (entries inc.log)).2 row.congestion.cwnd.val ∧
+    row.cc.cubic.est_rem.val < 17 * row.congestion.cwnd.val ∧
+    row.cc.cubic.cwnd_cnt.val < row.congestion.cwnd.val
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -3035,6 +3052,14 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row s.clock)
+  /-- While data is outstanding the retransmission timer runs (RFC 6298 5.1): a FAR
+  deadline is the saturated one (`RtoProgressClock`, ECN hold included), or a FIN is queued
+  on an owed row. A LISTEN row keeps the SND.UNA / SND.MAX of the connection it left
+  (`listen_again`, arrive.rs:874) with its timers stopped. -/
+  unacked_retransmit_armed : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.send.una.val < row.send.max.val →
+    row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s.clock ∨
+      (row.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row) ∨ row.state = .Listen
   zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →

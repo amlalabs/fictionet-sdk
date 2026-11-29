@@ -182,6 +182,9 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         unacked_rto_armed := fun i r inc t0 ha ht0 => by
           rw [hclk_eq]
           exact hdue.unacked_rto_armed i r inc t0 ((hact i r inc).1 ha) ht0
+        unacked_retransmit_armed := fun i r inc ha hlt => by
+          rw [hclk_eq]
+          exact hdue.unacked_retransmit_armed i r inc ((hact i r inc).1 ha) hlt
         zwp_armed := fun i r inc bb ha hpw hlen => by
           rw [hclk_eq]
           exact hdue.zwp_armed i r inc bb ((hact i r inc).1 ha) hpw hlen
@@ -325,6 +328,9 @@ theorem recordsStep_same_host_same_rows
         unacked_rto_armed := fun i row inc t0 ha ht0 => by
           obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed i row inc t0 (hact_back i row inc ha) ht0
           exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hfar => hfar.clock_mono (by omega)))⟩
+        unacked_retransmit_armed := fun i row inc ha hlt =>
+          (hdue.unacked_retransmit_armed i row inc (hact_back i row inc ha) hlt).imp id
+            (fun h => h.imp (fun hfar => hfar.clock_mono (by omega)) id)
         zwp_armed := fun i row inc bb ha hpw hlen => by
           obtain ⟨hz1, hz2⟩ := hdue.zwp_armed i row inc bb (hact_back i row inc ha) hpw hlen
           exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono (by omega)))),
@@ -707,6 +713,16 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         · exact ⟨hlt, Or.inl (hready hr)⟩
         · exact ⟨hlt, Or.inr (Or.inl hr)⟩
         · exact ⟨hlt, Or.inr (Or.inr hr)⟩
+      unacked_retransmit_armed := fun i row' inc ha hlt => by
+        obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+        have hready := walkRow_ready b row
+        obtain ⟨o, c, heq⟩ := walkRow_eq b row
+        rw [heq] at hlt hready ⊢
+        rcases hdue.unacked_retransmit_armed i row inc hrow hlt with hr | hr | ⟨hf, hr⟩ | hr
+        · exact Or.inl hr
+        · exact Or.inr (Or.inl hr)
+        · exact Or.inr (Or.inr (Or.inl ⟨hf, hready hr⟩))
+        · exact Or.inr (Or.inr (Or.inr hr))
       zwp_armed := fun i row' inc bb ha hpw hlen => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         have hready := walkRow_ready b row
@@ -2805,6 +2821,12 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             RtoProgressClock r' s2.clock)
         rw [h2_clk, hs1_clk]
         exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j r' inc ha hlt => by
+        have hr := hdue.unacked_retransmit_armed j r' inc (hact_back j r' inc ha) hlt
+        change r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s2.clock ∨
+          (r'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred r') ∨ r'.state = .Listen
+        rw [h2_clk, hs1_clk]
+        exact hr.imp id (fun h => h.imp (fun hf => hf.clock_mono hclk_le) id)
       zwp_armed := fun j r' inc bb ha hpw hlen => by
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r' inc bb (hact_back j r' inc ha) hpw hlen
         change (r'.send.una = r'.send.next →
@@ -3883,6 +3905,27 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
         · exact ⟨by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hlt, Or.inl (hready_defer armed)⟩
+      unacked_retransmit_armed := fun j r' inc ha hlt => by
+        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
+        change r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s1.clock ∨
+          (r'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred r') ∨ r'.state = .Listen
+        rw [hs1_clk]
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact (hdue.unacked_retransmit_armed j r0 inc ha0 hlt).imp id
+            (fun h => h.imp (fun bound => bound.clock_mono hclk_le) id)
+        · rcases armFields with same | ⟨noFlight, _, _, _, shape, _, _⟩
+          · have hlt0 : r0.send.una.val < r0.send.max.val := by
+              simpa only [marked, same, deferRow] using hlt
+            rcases hdue.unacked_retransmit_armed j r0 inc ha0 hlt0 with h1 | h2 | ⟨h3, _⟩ | h4
+            · exact Or.inl (by simpa only [marked, same, deferRow] using h1)
+            · exact Or.inr (Or.inl (by
+                simpa only [marked, same, deferRow, RtoProgressClock] using h2.clock_mono hclk_le))
+            · exact Or.inr (Or.inr (Or.inl ⟨by simpa only [marked, same, deferRow] using h3,
+                hready_defer armed⟩))
+            · exact Or.inr (Or.inr (Or.inr (by simpa only [marked, same, deferRow] using h4)))
+          · exact absurd hlt (by
+              simp only [marked, shape, deferRow, conn.Conn.send, noFlight, lt_irrefl,
+                not_false_eq_true])
       zwp_armed := fun j r' inc bb ha hpw hlen => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         change (r'.send.una = r'.send.next →
@@ -8139,6 +8182,7 @@ private theorem slotInv_update_cc_local
       active_open_syn_due := fun inc ha => h.active_open_syn_due inc (hback inc ha)
       ack_deadline_armed := fun inc idx rx ha => h.ack_deadline_armed inc idx rx (hback inc ha)
       unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (hback inc ha)
+      unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (hback inc ha)
       zwp_armed := fun inc b ha => h.zwp_armed inc b (hback inc ha)
       fin_queued_progress := fun inc ha => h.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h.fin_queued_ready inc (hback inc ha)
@@ -8405,6 +8449,7 @@ private theorem rel_of_slot_update_in_cs_plus
       active_open_syn_due := fun j r inc ha => (hall j r ha.1).active_open_syn_due inc ha.2
       ack_deadline_armed := fun j r inc idx rx ha => (hall j r ha.1).ack_deadline_armed inc idx rx ha.2
       unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
+      unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
       zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2

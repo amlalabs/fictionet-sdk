@@ -3106,6 +3106,12 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           rw [hs0] at heo; simp [SndState.init, le32] at heo
         · obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 hact0 heo
           exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => h3.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j r' c0 hact' hlt => by
+        rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
+        · rw [hrf.send_una, hrf.send_max] at hlt
+          exact absurd hlt (Nat.lt_irrefl _)
+        · exact (hDue.unacked_retransmit_armed j r' c0 hact0 hlt).imp id
+            (fun h2 => h2.imp (fun h3 => h3.clock_mono hclk_le) id)
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_buffer] at hbuf; simp at hbuf

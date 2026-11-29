@@ -825,6 +825,11 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.unacked_rto_armed at_ row inc t0 ha0 he
         · exact hdue.unacked_rto_armed i r0 inc t0 ha0 he
+      unacked_retransmit_armed := fun i r0 inc ha hlt => by
+        rw [hf_clk]
+        rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
+        · exact hdue.unacked_retransmit_armed at_ row inc ha0 hlt
+        · exact hdue.unacked_retransmit_armed i r0 inc ha0 hlt
       zwp_armed := fun i r0 inc b ha hw hb => by
         rw [hf_clk]
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
@@ -1291,6 +1296,11 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega)))
+          unacked_retransmit_armed := fun j rj c0 ha hlt => by
+            rcases hdue.unacked_retransmit_armed j rj c0 (hact_cases j rj c0 ha).2 hlt with d1 | d2 | d3
+            · exact Or.inl d1
+            · exact Or.inr (Or.inl (by rw [hfl_clk]; exact d2.clock_mono (by omega)))
+            · exact Or.inr (Or.inr d3)
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_cases j rj c0 ha).2 hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1670,6 +1680,11 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (by dsimp only [s1]; exact d3.clock_mono (by omega)))
+          unacked_retransmit_armed := fun i r0 c0 ha hlt => by
+            rcases hdue.unacked_retransmit_armed i r0 c0 (hact_mp i r0 c0 ha) hlt with d1 | d2 | d3
+            · exact Or.inl d1
+            · exact Or.inr (Or.inl (by dsimp only [s1]; exact d2.clock_mono (by omega)))
+            · exact Or.inr (Or.inr d3)
           zwp_armed := fun i r0 c0 b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i r0 c0 b (hact_mp i r0 c0 ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -2277,6 +2292,13 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
               · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
+          unacked_retransmit_armed := fun j rj c0 ha hlt => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exact Or.inr (Or.inr (Or.inr hr'_st))
+            · rcases hdue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
+              · exact Or.inl d1
+              · exact Or.inr (Or.inl (by dsimp only [s']; rw [hi_clk]; exact d2.clock_mono (by dsimp only; omega)))
+              · exact Or.inr (Or.inr d3)
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc_proto] at hpw; cases hpw
@@ -3350,6 +3372,15 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
               · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
+          unacked_retransmit_armed := fun j rj c0 ha hlt => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exfalso
+              change row'.send.una.val < row'.send.max.val at hlt
+              rw [hr'_una, hr'_max] at hlt; omega
+            · rcases hdue0.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
+              · exact Or.inl d1
+              · exact Or.inr (Or.inl (by dsimp only [s']; rw [hi_clk]; exact d2.clock_mono (by dsimp only; omega)))
+              · exact Or.inr (Or.inr d3)
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc_proto] at hpw; cases hpw

@@ -3019,6 +3019,10 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rw [hf_clk]
         obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 (hact_other j rj c0 ha).2 heo
         exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rw [hf_clk]
+        exact (hdue.unacked_retransmit_armed j rj c0 (hact_other j rj c0 ha).2 hlt).imp id
+          (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_other j rj c0 ha).2 hpw hlen
@@ -4455,6 +4459,7 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
       active_open_syn_due := fun _ state unsent => ?_
       ack_deadline_armed := fun idx rx _ seen needs unanswered => ?_
       unacked_rto_armed := fun time _ onFlight => ?_
+      unacked_retransmit_armed := fun _ outstanding => ?_
       zwp_armed := fun window _ read hasData => ?_
       fin_queued_progress := fun _ queued => ?_
       fin_queued_ready := fun _ queued matched hasData => ?_
@@ -4491,6 +4496,13 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     · exact Or.inl (readyAfter ready)
     · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
     · exact Or.inr (Or.inr (clockProgress far))
+  · rw [sendRead] at outstanding
+    rcases pathDue.unacked_retransmit_armed at_ row incPath oldActive outstanding with
+      armed | far | ⟨queued, ready⟩ | listen
+    · exact Or.inl (by rw [timerRead]; exact armed)
+    · exact Or.inr (Or.inl (clockProgress far))
+    · exact Or.inr (Or.inr (Or.inl ⟨by rw [sendRead]; exact queued, readyAfter ready⟩))
+    · exact Or.inr (Or.inr (Or.inr (by rw [rowShape]; exact listen)))
   · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr sndRead] at read
     rw [rowShape] at hasData
     obtain ⟨persist, retransmit⟩ :=

@@ -166,6 +166,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
         active_open_syn_due := by xfer hDue.active_open_syn_due
         ack_deadline_armed := by xfer hDue.ack_deadline_armed
         unacked_rto_armed := by xfer hDue.unacked_rto_armed
+        unacked_retransmit_armed := by xfer hDue.unacked_retransmit_armed
         zwp_armed := by xfer hDue.zwp_armed
         fin_queued_progress := by xfer hDue.fin_queued_progress
         fin_queued_ready := by xfer hDue.fin_queued_ready
