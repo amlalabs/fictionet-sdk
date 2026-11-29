@@ -3271,8 +3271,13 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
             else seqGt))) ∧
     (∀ saved : conn.Incarnation, c.reopen.saved = some saved →
       c.incarnation.state = .SynReceived → c.reopen.from_tw = true →
-      c_res.incarnation.state = restoredTimeWaitState saved c.now ∧
-      (restoredTimeWaitState saved c.now = .TimeWait →
+      c_res.incarnation.state =
+        (if (saved.timers.time_wait.val ≤ c.now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
+            (c.now = seq.FAR ∧ saved.tw_at_far = true) then conn.State.Closed
+          else conn.State.TimeWait) ∧
+      ((if (saved.timers.time_wait.val ≤ c.now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
+            (c.now = seq.FAR ∧ saved.tw_at_far = true) then conn.State.Closed
+          else conn.State.TimeWait) = .TimeWait →
       c_res = c_rst ∧
       c_res.incarnation.state = .TimeWait ∧
       c_res.incarnation.recv.next = saved.recv.next ∧
