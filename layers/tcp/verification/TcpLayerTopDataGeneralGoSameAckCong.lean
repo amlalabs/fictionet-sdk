@@ -1407,21 +1407,35 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
+/-- An urgent report keeps the log's outstanding segments: it is not a send
+and projects to no protocol event. -/
+theorem outstandingSegments_snoc_report (a : Agreed) (tr : List (Entry M)) (t n : Nat) :
+    outstandingSegments a (tr ++ [Entry.report t (.urgent n)]) = outstandingSegments a tr := by
+  have hp : proj (tr ++ [Entry.report (Message := M) t (.urgent n)]) = proj tr := by
+    rw [TcpProtoSpec.SendStream.proj_append]
+    exact List.append_nil _
+  unfold outstandingSegments
+  simp only [hp, TcpLayerUser.prefixes_snoc, List.filterMap_append, List.filterMap_cons,
+    List.filterMap_nil, List.append_nil]
+
 /-- `RowMatchesInc.cong_sync` of the processed row when the arrival is the
 third duplicate ACK and starts fast retransmit, for the record's new log
-`inc.log ++ .received x m :: lossSuffix` (the loss of SND.UNA, the congestion
-record of the row's values, and `cwndReduced` when `reduced`). The row facts
-are what `duplicate`'s fast retransmit leaves (fast recovery with `recover` at
-SND.MAX - 1, three duplicate ACKs, the loss flight SND.MAX - SND.UNA, no
-segment of the episode sent yet and its round at SND.UNA, the previous loss
-window kept). One premise remains about the new episode: `hbudget`, the
-segment budget `init_recovery_budget` sets against the log's outstanding
-segments. No earlier send is in the new episode: no episode runs at the
-duplicate ACK itself. -/
+`inc.log ++ .received x m :: (ur ++ lossSuffix)`: the optional urgent report
+`ur` of the receive (`hur`), then the loss of SND.UNA, the congestion record
+of the row's values, and `cwndReduced` when `reduced`. The urgent report moves
+no congestion observer, no send state and no outstanding segment. The row
+facts are what `duplicate`'s fast retransmit leaves (fast recovery with
+`recover` at SND.MAX - 1, three duplicate ACKs, the loss flight SND.MAX -
+SND.UNA, no segment of the episode sent yet and its round at SND.UNA, the
+previous loss window kept). One premise remains about the new episode:
+`hbudget`, the segment budget `init_recovery_budget` sets against the log's
+outstanding segments. No earlier send is in the new episode: no episode runs
+at the duplicate ACK itself. -/
 theorem same_ack_cong_sync_third
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {t : Nat} {reduced : Bool}
+    {ur : List (Entry Msg)}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true) (hiu : c.send.iss.val < c.send.una.val)
@@ -1447,12 +1461,31 @@ theorem same_ack_cong_sync_third
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1)
-    (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val) :
+    (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hur : ur = [] ∨ ∃ tu n, ur = [Entry.report tu (.urgent n)]) :
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m ::
-        TcpLayerTopDataGeneralGoReact.lossSuffix c c' t reduced)) := by
+        (ur ++ TcpLayerTopDataGeneralGoReact.lossSuffix c c' t reduced))) := by
   dsimp only [Fld.holds]
   intro _ _
+  -- the optional urgent report: no congestion observer, no event, no send
+  have hurU : ∀ e ∈ ur, ∃ t n, e = Entry.report t (.urgent n) := by
+    rcases hur with rfl | ⟨tu, n, rfl⟩
+    · intro e he; cases he
+    · intro e he; rw [List.mem_singleton] at he; exact ⟨tu, n, he⟩
+  have hurC : ∀ e ∈ ur, CongCwnd e := fun e he => Or.inr (Or.inr (hurU e he))
+  have hurP : proj ur = [] := by
+    rcases hur with rfl | ⟨tu, n, rfl⟩ <;> rfl
+  have hfrlU : fastRetransmitLoss inc.agreed (entries inc.log ++ [Entry.received x m] ++ ur) t
+      (UInt32.ofNat c.send.una.val) = true := by
+    rcases hur with rfl | ⟨tu, n, rfl⟩
+    · rw [List.append_nil]; exact hfrl
+    · rw [fastRetransmitLoss_snoc_reaction _ _ (Entry.report tu (.urgent n)) _ _ rfl]; exact hfrl
+  have houtU : outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m] ++ ur) =
+      outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) := by
+    rcases hur with rfl | ⟨tu, n, rfl⟩
+    · rw [List.append_nil]
+    · exact outstandingSegments_snoc_report _ _ _ _
   set rx : Entry Msg := Entry.received x m with hrxd
   set ld : Entry Msg := Entry.lossDetected t (UInt32.ofNat c.send.una.val) with hldd
   set cv : CongestionVars :=
@@ -1467,15 +1500,21 @@ theorem same_ack_cong_sync_third
   have hqC : ∀ e ∈ q, CongCwnd e :=
     congCwnd_of_quiet_rs (Or.inr ⟨t, reduced, rfl⟩)
   have hqR : ∀ e ∈ q, e.isReaction = true := fun e he => congCwnd_isReaction (hqC e he)
-  have hent : entries (procInc inc (rx :: ld :: q)).log = entries inc.log ++ rx :: ld :: q :=
+  have hent : entries (procInc inc (rx :: (ur ++ ld :: q))).log =
+      entries inc.log ++ rx :: (ur ++ ld :: q) :=
     procInc_entries _ _
-  have hproto : (procInc inc (rx :: ld :: q)).proto = inc.proto ++ [.received x] ++ proj q := by
-    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; rfl
-  have hagr : (procInc inc (rx :: ld :: q)).agreed = inc.agreed := rfl
+  have hproto : (procInc inc (rx :: (ur ++ ld :: q))).proto =
+      inc.proto ++ [.received x] ++ proj q := by
+    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc, TcpProtoSpec.SendStream.proj_append, hurP,
+      List.nil_append]
+    rfl
+  have hagr : (procInc inc (rx :: (ur ++ ld :: q))).agreed = inc.agreed := rfl
   rw [hent, hproto, hagr]
   have hproj : proj (entries inc.log) = inc.proto := rfl
-  have hsplit : entries inc.log ++ rx :: ld :: q = ((entries inc.log ++ [rx]) ++ [ld]) ++ q := by
-    simp
+  -- the log up to the loss detection: the arrival and the optional urgent report
+  set P : List (Entry Msg) := entries inc.log ++ [rx] ++ ur with hPd
+  have hsplit : entries inc.log ++ rx :: (ur ++ ld :: q) = (P ++ [ld]) ++ q := by
+    rw [hPd]; simp
   -- the previous row's field
   have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
   dsimp only [Fld.holds] at hold
@@ -1495,66 +1534,68 @@ theorem same_ack_cong_sync_third
   -- the log observers
   have hdup1 : dupAcks inc.agreed (entries inc.log ++ [rx]) = 3 := by
     rw [TcpLayerTopDataProcSnd.dupAcks_snoc_rx, hproj, hnew, hisdup, hd0]; rfl
-  have hdupE : dupAcks inc.agreed (entries inc.log ++ rx :: ld :: q) = 3 := by
-    rw [hsplit, dupAcks_append_congCwnd _ _ _ hqC, dupAcks_snoc_lossDetected, hdup1]
+  have hdupP : dupAcks inc.agreed P = 3 := by
+    rw [hPd, dupAcks_append_congCwnd _ _ _ hurC, hdup1]
+  have hdupE : dupAcks inc.agreed (entries inc.log ++ rx :: (ur ++ ld :: q)) = 3 := by
+    rw [hsplit, dupAcks_append_congCwnd _ _ _ hqC, dupAcks_snoc_lossDetected, hdupP]
   have hloss1 : lossEpisode inc.agreed (entries inc.log ++ [rx]) =
       lossEpisode inc.agreed (entries inc.log) :=
     lossEpisode_snoc_received_old _ _ _ _ (by rw [hproj]; exact hnew)
+  have hlossP : lossEpisode inc.agreed P = lossEpisode inc.agreed (entries inc.log) := by
+    rw [hPd, lossEpisode_append_congCwnd _ _ _ hurC, hloss1]
+  have hprojP : proj P = proj (entries inc.log ++ [rx]) := by
+    rw [hPd, TcpProtoSpec.SendStream.proj_append, hurP, List.append_nil]
   have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
     rw [(hm.snd_sync hft (by have := env.una_le_max; have := env.iss_le_una; omega)).1]; rfl
   have hst1 := TcpLayerTopCloseArriveOpenFinRfc.sndState_snoc_received_process_ack
     inc.agreed inc.proto x hact hack hiss
-  have hnxt1 : (sndState inc.agreed (proj (entries inc.log ++ [rx]))).nxt =
-      UInt32.ofNat c.send.max.val := by
-    rw [TcpLayerTopDataRfcRx.proj_snoc_received, hproj, hst1]; exact env.snd_nxt
-  have hiss1 : (sndState inc.agreed (proj (entries inc.log ++ [rx]))).iss.isSome = true := by
-    rw [TcpLayerTopDataRfcRx.proj_snoc_received, hproj, hst1]; exact hiss
-  have huna1 : (sndState inc.agreed (proj (entries inc.log ++ [rx]))).una =
-      UInt32.ofNat c.send.una.val := by
-    rw [TcpLayerTopDataRfcRx.proj_snoc_received, hproj,
+  have hnxt1 : (sndState inc.agreed (proj P)).nxt = UInt32.ofNat c.send.max.val := by
+    rw [hprojP, TcpLayerTopDataRfcRx.proj_snoc_received, hproj, hst1]; exact env.snd_nxt
+  have hiss1 : (sndState inc.agreed (proj P)).iss.isSome = true := by
+    rw [hprojP, TcpLayerTopDataRfcRx.proj_snoc_received, hproj, hst1]; exact hiss
+  have huna1 : (sndState inc.agreed (proj P)).una = UInt32.ofNat c.send.una.val := by
+    rw [hprojP, TcpLayerTopDataRfcRx.proj_snoc_received, hproj,
       TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x
         (hak.trans env.snd_una.symm)]
     exact env.snd_una
-  have hl2 : lossEpisode inc.agreed ((entries inc.log ++ [rx]) ++ [ld]) =
-      (some { recover := (sndState inc.agreed (proj (entries inc.log ++ [rx]))).nxt,
-              segments := outstandingSegments inc.agreed (entries inc.log ++ [rx]),
-              flight := if (sndState inc.agreed (proj (entries inc.log ++ [rx]))).iss.isSome then
-                ((sndState inc.agreed (proj (entries inc.log ++ [rx]))).nxt -
-                  (sndState inc.agreed (proj (entries inc.log ++ [rx]))).una).toNat else 0 },
+  have hl2 : lossEpisode inc.agreed (P ++ [ld]) =
+      (some { recover := (sndState inc.agreed (proj P)).nxt,
+              segments := outstandingSegments inc.agreed P,
+              flight := if (sndState inc.agreed (proj P)).iss.isSome then
+                ((sndState inc.agreed (proj P)).nxt -
+                  (sndState inc.agreed (proj P)).una).toNat else 0 },
         (lossEpisode inc.agreed (entries inc.log)).2) := by
-    rw [lossEpisode_snoc_lossDetected _ _ _ _ (by rw [hloss1]; exact hnoEp), hloss1]
-  have hlossE : lossEpisode inc.agreed (entries inc.log ++ rx :: ld :: q) =
-      lossEpisode inc.agreed ((entries inc.log ++ [rx]) ++ [ld]) := by
+    rw [lossEpisode_snoc_lossDetected _ _ _ _ (by rw [hlossP]; exact hnoEp), hlossP]
+  have hlossE : lossEpisode inc.agreed (entries inc.log ++ rx :: (ur ++ ld :: q)) =
+      lossEpisode inc.agreed (P ++ [ld]) := by
     rw [hsplit, lossEpisode_append_congCwnd _ _ _ hqC]
-  have hrtoE : rtoRecoveryPoint inc.agreed (entries inc.log ++ rx :: ld :: q) =
+  have hrtoE : rtoRecoveryPoint inc.agreed (entries inc.log ++ rx :: (ur ++ ld :: q)) =
       rtoRecoveryPoint inc.agreed (entries inc.log) := by
     rw [hsplit, rtoRecoveryPoint_append_congCwnd _ _ _ hqC, rtoRecoveryPoint_snoc_lossDetected,
+      hPd, rtoRecoveryPoint_append_congCwnd _ _ _ hurC,
       rtoRecoveryPoint_snoc_received_old _ _ _ _ (by rw [hproj]; exact hnew)]
-  have hsplit2 : entries inc.log ++ rx :: ld :: q =
-      (((entries inc.log ++ [rx]) ++ [ld]) ++ [Entry.congestion t cv]) ++
+  have hsplit2 : entries inc.log ++ rx :: (ur ++ ld :: q) =
+      ((P ++ [ld]) ++ [Entry.congestion t cv]) ++
         TcpLayerTopDataProcBurst.optCwnd reduced t := by
-    simp [q]
+    rw [hPd]; simp [q]
   have hoptC : ∀ e ∈ TcpLayerTopDataProcBurst.optCwnd (Message := Msg) reduced t, CongCwnd e :=
     fun e he => hqC e (List.mem_cons_of_mem _ he)
-  have hinRec : inRecovery inc.agreed (entries inc.log ++ rx :: ld :: q) = true := by
+  have hinRec : inRecovery inc.agreed (entries inc.log ++ rx :: (ur ++ ld :: q)) = true := by
     rw [hsplit2]
     apply (inRecovery_append_congCwnd _ _ _ hoptC).1
-    have hlt : lastTrigger (entries inc.log ++ [rx] ++
-        [Entry.lossDetected t (UInt32.ofNat c.send.una.val)]) =
-        some ((entries inc.log ++ [rx]).length,
-          Entry.lossDetected t (UInt32.ofNat c.send.una.val)) := by
-      simpa using lastTrigger_of_getLast
-        (List.getLast?_concat (l := entries inc.log ++ [rx])
-          (a := Entry.lossDetected t (UInt32.ofNat c.send.una.val))) rfl
-    have hfrr : fastRetransmitRecord inc.agreed (entries inc.log ++ [rx] ++ [ld]) = true := by
+    have hlt : lastTrigger (P ++ [Entry.lossDetected t (UInt32.ofNat c.send.una.val)]) =
+        some (P.length, Entry.lossDetected t (UInt32.ofNat c.send.una.val)) :=
+      TcpLayerTopDataProcTail.lastTrigger_append_head_react P
+        (Entry.lossDetected t (UInt32.ofNat c.send.una.val)) [] rfl (fun _ h => by cases h)
+    have hfrr : fastRetransmitRecord inc.agreed (P ++ [ld]) = true := by
       rw [hldd]
       unfold fastRetransmitRecord
       rw [hlt]
       simp only [List.take_left]
-      exact hfrl
+      exact hfrlU
     rw [TcpLayerTopCloseArriveOpenFinRfc.inRecovery_snoc_congestion, hfrr]
     simp
-  have hcn : congestionNow (entries inc.log ++ rx :: ld :: q) = some cv := by
+  have hcn : congestionNow (entries inc.log ++ rx :: (ur ++ ld :: q)) = some cv := by
     rw [hsplit2]
     cases reduced
     · rw [TcpLayerTopDataProcBurst.optCwnd_false, List.append_nil,
@@ -1581,8 +1622,11 @@ theorem same_ack_cong_sync_third
     have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
     have := env.iss_le_una; have := env.una_le_max
     omega
-  have hqS : ∀ e ∈ ld :: q, ∀ s n, e ≠ .sent s n := by
+  have hqS : ∀ e ∈ ur ++ ld :: q, ∀ s n, e ≠ .sent s n := by
     intro e he s n h
+    rcases List.mem_append.mp he with he | he
+    · obtain ⟨_, _, he'⟩ := hurU e he
+      rw [he'] at h; cases h
     rcases List.mem_cons.mp he with he | he
     · rw [he, hldd] at h; cases h
     · rcases hqC e he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
@@ -1598,7 +1642,7 @@ theorem same_ack_cong_sync_third
     intro ep hep
     obtain rfl := Option.some.inj hep
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · show (sndState inc.agreed (proj (entries inc.log ++ [rx]))).nxt = _
+    · show (sndState inc.agreed (proj P)).nxt = _
       rw [hnxt1, hrecover]
       congr 1
       omega
@@ -1608,17 +1652,20 @@ theorem same_ack_cong_sync_third
         (by have := env.flight_le; omega)
     · rw [huna, hrecover]; have := env.una_le_max; omega
     · rw [hrecover, hmax]; omega
-    · exact hbudget
+    · show _ ≤ max (outstandingSegments inc.agreed P / 2) 1
+      rw [show outstandingSegments inc.agreed P =
+        outstandingSegments inc.agreed (entries inc.log ++ [rx]) from houtU]
+      exact hbudget
     · intro hpos; omega
     · -- an earlier send is in no running episode at the duplicate ACK itself
       intro i s n _ hget _ _ hcont _ _
       exfalso
       obtain ⟨hi', -⟩ := sent_index_before hqS (fun _ _ h => by rw [hrxd] at h; cases h) hget
-      have hk : (lossEpisode inc.agreed ((entries inc.log ++ rx :: ld :: q).take
+      have hk : (lossEpisode inc.agreed ((entries inc.log ++ rx :: (ur ++ ld :: q)).take
           ((entries inc.log).length + 1))).1.isSome = true :=
         hcont _ (by omega) (by simp [hent])
-      have htake : (entries inc.log ++ rx :: ld :: q).take ((entries inc.log).length + 1) =
-          entries inc.log ++ [rx] := by
+      have htake : (entries inc.log ++ rx :: (ur ++ ld :: q)).take
+          ((entries inc.log).length + 1) = entries inc.log ++ [rx] := by
         simp [List.take_append]
       rw [htake, hloss1, hnoEp] at hk
       cases hk
@@ -1658,8 +1705,8 @@ theorem same_ack_cong_sync_third
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss
       rw [huna] at hy1
       rw [hmax] at hy2
-      have hlen : (entries inc.log ++ rx :: ld :: q).length =
-          (entries inc.log).length + ((ld :: q).length + 1) := by
+      have hlen : (entries inc.log ++ rx :: (ur ++ ld :: q)).length =
+          (entries inc.log).length + ((ur ++ ld :: q).length + 1) := by
         simp only [List.length_append, List.length_cons]
       rw [hlen]
       refine avoid_step hy2 (hround.imp (congrArg UScalar.val) (congrArg UScalar.val)) ?_ ?_
@@ -1670,37 +1717,50 @@ theorem same_ack_cong_sync_third
         · rcases index_split hk1 with rfl | ⟨j, rfl⟩
           · rw [get_at_arrival]
           · rw [get_after_arrival, take_after_arrival]
-            cases j with
-            | zero => rfl
-            | succ j =>
-              rw [List.getElem?_cons_succ, List.take_succ_cons]
-              have hcg : caGrowth inc.agreed (entries inc.log ++ rx :: ld :: q.take j) = false := by
-                rw [show entries inc.log ++ rx :: ld :: q.take j =
-                  (entries inc.log ++ [rx]) ++ ld :: q.take j by simp]
-                exact caGrowth_after_loss _ _ _ _ _ (fun e he => hqR e (List.mem_of_mem_take he))
-              cases hj : q[j]? with
-              | none => cases congestionNow _ <;> rfl
-              | some e =>
-                rcases hqC e (List.mem_of_getElem? hj) with ⟨t', cv', rfl⟩ | ⟨t', rfl⟩ | ⟨t', n', rfl⟩
-                · cases congestionNow _ <;> simp [hcg]
-                · cases congestionNow _ <;> rfl
-                · cases congestionNow _ <;> rfl
+            rcases Nat.lt_or_ge j ur.length with hju | hju
+            · -- the urgent report adds no growth
+              rw [List.getElem?_append_left hju, List.getElem?_eq_getElem hju]
+              obtain ⟨tu, nu, heu⟩ := hurU _ (List.getElem_mem hju)
+              rw [heu]
+            · obtain ⟨j2, rfl⟩ : ∃ j2, j = ur.length + j2 := ⟨j - ur.length, by omega⟩
+              rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+              cases j2 with
+              | zero => rfl
+              | succ j2 =>
+                rw [List.getElem?_cons_succ]
+                have htk : (ur ++ ld :: q).take (ur.length + (j2 + 1)) =
+                    ur ++ ld :: q.take j2 := by
+                  rw [List.take_append, List.take_of_length_le (by omega),
+                    show ur.length + (j2 + 1) - ur.length = j2 + 1 by omega, List.take_succ_cons]
+                rw [htk]
+                have hcg : caGrowth inc.agreed (entries inc.log ++ rx :: (ur ++ ld :: q.take j2)) =
+                    false := by
+                  rw [show entries inc.log ++ rx :: (ur ++ ld :: q.take j2) =
+                    (entries inc.log ++ rx :: ur) ++ ld :: q.take j2 by simp]
+                  exact caGrowth_after_loss _ _ _ _ _ (fun e he => hqR e (List.mem_of_mem_take he))
+                cases hj : q[j2]? with
+                | none => cases congestionNow _ <;> rfl
+                | some e =>
+                  rcases hqC e (List.mem_of_getElem? hj) with ⟨t', cv', rfl⟩ | ⟨t', rfl⟩ |
+                      ⟨t', n', rfl⟩
+                  · cases congestionNow _ <;> simp [hcg]
+                  · cases congestionNow _ <;> rfl
+                  · cases congestionNow _ <;> rfl
       · unfold maxSmssInRange
         rw [hlen]
         exact foldl_max_range_add _ _ _ _ _ _ (fun k hk => by simp only [decide_eq_decide]; omega)
           (fun k hk => by rw [List.getElem?_append_left hk])
     · -- the repair history: the loss detection ends the premise of every earlier repair
-      refine rowRepairHistory_of_kill ((entries inc.log).length + 1) ld ?_ (Or.inl ⟨_, _, hldd⟩) ?_
-      · rw [hent, List.getElem?_append_right (by omega),
-          show (entries inc.log).length + 1 - (entries inc.log).length = 1 by omega]
-        rfl
+      refine rowRepairHistory_of_kill ((entries inc.log).length + 1 + ur.length) ld ?_
+        (Or.inl ⟨_, _, hldd⟩) ?_
+      · rw [hent, get_after_arrival, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+          List.getElem?_cons_zero]
       · intro i x' m' hi hget
         rw [hent] at hget
-        obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 2 + j :=
-          ⟨i - (entries inc.log).length - 2, by omega⟩
-        rw [List.getElem?_append_right (by omega),
-          show (entries inc.log).length + 2 + j - (entries inc.log).length = j + 2 by omega,
-          List.getElem?_cons_succ, List.getElem?_cons_succ] at hget
+        obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + (ur.length + 1 + j) :=
+          ⟨i - (entries inc.log).length - 1 - ur.length - 1, by omega⟩
+        rw [get_after_arrival, List.getElem?_append_right (by omega),
+          show ur.length + 1 + j - ur.length = j + 1 by omega, List.getElem?_cons_succ] at hget
         rcases hqC _ (List.mem_of_getElem? hget) with ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
 
 #print axioms same_ack_cong_sync_third
@@ -2360,7 +2420,8 @@ variable {B E : Type}
 
 /-- `RowMatchesInc.cong_sync` of the processed row on the same-ACK slice when the
 arrival is the third duplicate ACK and starts fast retransmit (`hthird`), for the
-record's new log with `lossSuffix` after the receive. The row facts come from
+record's new log with the optional urgent report of the receive (`u`) and then
+`lossSuffix`. The row facts come from
 the translated ACK check (`same_ack_decision`, `same_ack_walk`,
 `duplicate_first_cold`) and the receive tail. One premise remains about the new
 loss episode: `hbudget` (the segment budget `init_recovery_budget` sets, half
@@ -2370,7 +2431,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {reply : arrive.Reply}
+    {reply : arrive.Reply} {u : Option Nat}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
@@ -2402,7 +2463,8 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
       max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1) :
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m ::
-        TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t reduced)) := by
+        (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t reduced))) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hestL : established inc.agreed inc.proto = true := by
@@ -2496,7 +2558,9 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
     have h := fastRetransmitLoss_snoc_received inc.agreed (entries inc.log) x m
     rw [show proj (entries inc.log) = inc.proto from rfl, env.snd_una] at h
     exact h.trans henters
-  refine same_ack_cong_sync_third env hm hft hestL hiu hact hack hnew hisdup hfrl ⟨g1, g2, g3⟩
+  refine same_ack_cong_sync_third
+    (ur := TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)))
+    env hm hft hestL hiu hact hack hnew hisdup hfrl ⟨g1, g2, g3⟩
     (by rw [vsend, una2]) (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
     (by rw [vcong, hmssB]; exact hframeB.1)
     (by rw [vcong]; exact hrecovery) (by rw [vcong, hrecover, hbm])
@@ -2506,6 +2570,10 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
     (by rw [hc'cold]; exact d3)
     (by rw [hc'cold, d5]; exact hcold2.1) (by rw [hc'cold, d6]; exact hcold2.2.1)
     (by rw [vhas, has2]) ?_ hbudget hak
+    (by
+      cases u with
+      | none => exact Or.inl rfl
+      | some n => exact Or.inr ⟨x.t, n, rfl⟩)
   rw [vlast, last2, hseg.window, UInt16.toNat_ofNat']
   have hb : sg.window.val < 65536 := sg.window.hBounds
   exact (Nat.mod_eq_of_lt hb).symm
