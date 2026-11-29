@@ -1295,8 +1295,8 @@ private theorem waiting_rowMatchesInc
         rw [noOutstanding]
         rfl)
     intro four live active
-    have hprotoEq : inc'.proto = inc.proto := hproto'
-    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, hwb_def, bounds, hprotoEq,
+    rw [hproto']
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, hwb_def, bounds,
       hwf.settings, hwf.congestion, hwf.send, hwf.cc] at active ⊢
     exact hm.cubic_sync (hwf.state ▸ four) (hwf.state ▸ live) active
   case owed_sync =>
