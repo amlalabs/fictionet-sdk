@@ -453,12 +453,13 @@ private theorem offer_row_deferred_facts
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
   | none => cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    by_cases hwf : (((row.timers.wake < seq.FAR) : Bool) || row.tw_at_far) = true
+    by_cases hwf : TcpLayerTier1.offerWakeActive row = true
     · simp only [hwf, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heff_eq : eff = effNow s now := by

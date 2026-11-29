@@ -998,6 +998,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
         · unfold output.Conn.backoff_waiting_first
           rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok]
+          simp only [huna', decide_true]
           apply bind_ok_congr (a := rtt1)
           · simpa [huna'] using hrtt1
           apply bind_ok_congr (a := rto)
@@ -1525,7 +1526,10 @@ theorem tick_syn_spec {B E : Type}
                (c.agreed.ecn = .Off → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.send.max)) ∧
              (c.send.max = c.send.una →
                c'.send.next = c.send.next ∧ c'.resend = c.resend ∧ c'.karn = c.karn ∧
-               c'.sacked = c.sacked ∧ c'.ecn = c.ecn ∧ c'.congestion = c.congestion ∧ c'.cc = c.cc)) ∧
+               c'.sacked = c.sacked ∧
+               c'.ecn = { c.ecn with reduced_until :=
+                 (TcpLayerTier1.waitingFirstReducedUntil c.send true) } ∧
+               c'.congestion = c.congestion ∧ c'.cc = c.cc)) ∧
            (c.timers.ack ≠ seq.FAR ∧ c.timers.ack.val ≤ now.val → c'.ack_owed = true ∧ c'.timers.ack = seq.FAR) ∧
            (c.timers.ack = seq.FAR ∨ now.val < c.timers.ack.val → c'.ack_owed = c.ack_owed ∧ c'.timers.ack = c.timers.ack) ∧
            (c.timers.persist ≠ seq.FAR ∧ c.timers.persist.val ≤ now.val → c'.timers.persist = seq.FAR) ∧
@@ -1882,7 +1886,8 @@ theorem tick_syn_spec {B E : Type}
               (by show s1.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms; rw [hs1_rtr]),
               (by show s1.incarnation.retrans.una_since = c.incarnation.retrans.una_since; rw [hs1_rtr]),
               (by show s1.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since; rw [hs1_rtr]),
-              congrArg conn.EcnState.enabled hs1_ecn, congrArg conn.EcnState.ece_owed hs1_ecn,
+              (by change s1.incarnation.ecn.enabled = c.incarnation.ecn.enabled; rw [hs1_ecn]),
+              (by change s1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed; rw [hs1_ecn]),
               (by show s1.reports.close = c.reports.close; rw [hs1_rep]),
               (by show s1.reports.urgent = c.reports.urgent; rw [hs1_rep]),
               (by show s1.reports.urgent_remaining = c.reports.urgent_remaining; rw [hs1_rep]),
@@ -1903,7 +1908,11 @@ theorem tick_syn_spec {B E : Type}
                   show (if synR1On s1 = true then true else s1.reports.pending) = _
                   rw [hR1on, hs1_rep]),
                 (fun hne => absurd hfl hne),
-                (fun _ => ⟨congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack, hs1_ecn,
+                (fun _ => ⟨congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack,
+                  (by
+                    change { s1.incarnation.ecn with reduced_until :=
+                      (TcpLayerTier1.waitingFirstReducedUntil s1.incarnation.send true) } = _
+                    rw [hs1_ecn, hs1_send]),
                   hs1_cg, hs1_cc⟩)⟩),
               ta1, ta2, tp1, tp2⟩
           · have hfl1 : s1.send.max ≠ s1.send.una := by

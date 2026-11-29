@@ -1044,7 +1044,7 @@ theorem prepare_mixed_quiet_reset_step
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      (row.incarnation.timers.wake < seq.FAR → effNow s now < row.incarnation.timers.wake) ∧
+      (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.incarnation.timers.wake) ∧
       (row.owes = true → row.reset ≠ .None)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
@@ -1096,7 +1096,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 open TcpLayerTopTimersTickTake (TickRun backToListen raiseFlags stateClosed tick_row_for_take_spec)
 open TcpLayerTopTimersProgress (offer_after_tick_of_row_tick offer_after_tick_clock_update
-  offer_of_due offer_tail_not_owed_records)
+  offer_of_active_wake offer_tail_not_owed_records)
 
 /-- The native due offer closes the selected TIME-WAIT row, queues its report,
 and preserves every other slot for the remaining prepare scan. -/
@@ -1104,7 +1104,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (present : SlotSome mem s i row)
-    (wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
+    (wake : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (expires : row.state = .TimeWait ∧
       ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
@@ -1210,8 +1210,9 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     offer_tail_not_owed_records mem now tickRel' tickReads tickRows tickBefore tickDue tickSlot planWrite quiet
   have finalSlot := (TcpLayerTopTimersTickFrame.slot_cases update tickSlot i closed).2
     (Or.inl ⟨rfl, rfl⟩)
-  have offer := (offer_of_due mem now mutable wake).trans
-    ((offer_after_tick_of_row_tick mem laws.rows tickMutable wake ready native
+  have offer := (offer_of_active_wake mem now mutable wake.1 wake.2).trans
+    ((offer_after_tick_of_row_tick mem laws.rows tickMutable
+      ((TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2).imp id And.right) ready native
       (by simpa only [clockedEq] using tickedRun) planWrite).trans tail)
   have cap : eff.val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
@@ -1253,8 +1254,8 @@ theorem prepare_quiet_and_time_wait_due
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (readyRows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      ((row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧ row.owes = false) ∨
-      (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) ∧
+      ((TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake) ∧ row.owes = false) ∨
+      (row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ row.state = .TimeWait ∧
         ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
           (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
@@ -1266,8 +1267,8 @@ theorem prepare_quiet_and_time_wait_due
   intro m r
   let t := r.clock l now
   let Allowed (row : conn.Conn Bf Rn) : Prop :=
-    ((row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧ row.owes = false) ∨
-    (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) ∧
+    ((TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake) ∧ row.owes = false) ∨
+    (row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true) ∧
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ row.state = .TimeWait ∧
       ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
         (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))
@@ -1296,6 +1297,7 @@ theorem prepare_quiet_and_time_wait_due
     | none =>
       refine ⟨none, current, ?_, keep⟩
       unfold Tcp.offer
+      simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
       rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
     | some row =>
       have bound : i < currentCount := by
@@ -1322,7 +1324,7 @@ theorem prepare_quiet_and_time_wait_due
       · have sameTime : r.clock (l ++ prior) now = t := by
           rw [← TcpLayerTopTimersReset.effNow_eq_clock now currentRel.clock_inv, eff]
           exact TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
-        obtain ⟨next, events, offer, kept, timed, onTime, _, frame, closed, slot, _, _, _, quiet, far⟩ :=
+        obtain ⟨next, events, offer, kept, timed, onTime, _, frame, closed, slot, closedState, _, _, quiet, far⟩ :=
           offer_time_wait_due_records now currentRel present
             (by rw [eff]; exact wake) notDeferred (by rw [eff]; exact expires)
         have nextEff : effNow next now = effNow s now := by
@@ -1343,8 +1345,13 @@ theorem prepare_quiet_and_time_wait_due
           · subst j
             obtain ⟨_, _, _, closedRead⟩ := slot
             obtain rfl := Option.some.inj (ok_inj (closedRead.symm.trans readAfter))
-            exact Or.inl ⟨fun finite => ((lt_irrefl seq.FAR) (by simpa only [far] using finite)).elim,
-              quiet⟩
+            refine Or.inl ⟨fun active => ?_, quiet⟩
+            have inactive : TcpLayerTier1.offerWakeActive closed = false := by
+              have state : closed.incarnation.state = .Closed := closedState
+              have wake : closed.incarnation.timers.wake = seq.FAR := far
+              simp [TcpLayerTier1.offerWakeActive, state, wake]
+            rw [inactive] at active
+            cases active
           · exact allowed j another ((frame.other j same).symm.trans readAfter)
   obtain ⟨length, scanned, chosen, noHeader, es, kept, timed, onTime, _, _⟩ :=
     TcpLayerTopTimersProgressWrap.choose_len_of_row_offers_when_empty mem s now count counted

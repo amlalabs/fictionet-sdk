@@ -2256,6 +2256,7 @@ private theorem offer_burst_le
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst c s1.built len)) := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
@@ -2267,7 +2268,7 @@ private theorem offer_burst_le
     exact ⟨le_refl _, le_refl _, hcnt, fun _ _ _ => rfl, fun _ hc => by cases hc⟩
   | some row =>
     have hwf := hwf_at row hrow0
-    by_cases hwfar : row.timers.wake < seq.FAR
+    by_cases hwfar : TcpLayerTier1.offerWakeActive row = true
     · simp only [hwfar, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heff_ge : s.clock.val ≤ eff.val := by
