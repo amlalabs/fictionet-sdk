@@ -2409,7 +2409,10 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       rw [rtoAtReaction_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv hilt]
       exact h2
     · rw [hlro, hsn_s]
-      exact ⟨e9, e10⟩
+      exact ⟨e9, e10.1, fun g off hoff => by
+        rw [hlro] at hoff
+        rw [hsn_s]
+        exact e10.2 g off hoff⟩
   case karnF =>
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
     dsimp only [Fld.holds] at h ⊢
