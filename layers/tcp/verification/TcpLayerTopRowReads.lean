@@ -326,8 +326,8 @@ structure SynUnackedCong {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
   iw_cap : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val
 
-/-- A FIN-WAIT-1 row whose SYN is unacknowledged (SND.UNA = ISS, a CLOSE in
-SYN-RECEIVED) keeps the congestion state of SYN-RECEIVED (`SynUnackedCong`) and,
+/-- A FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged (SND.UNA = ISS, a CLOSE in
+SYN-RECEIVED, then the peer's FIN) keeps the congestion state of SYN-RECEIVED (`SynUnackedCong`) and,
 when its log shows a lost SYN or SYN,ACK or it is about to send its SYN,ACK
 again, a window of one SMSS (RFC 5681 section 3.1, as `SynRecvLost`). CLOSE
 leaves the congestion state; a duplicate ACK needs SND.UNA > ISS (`arrive.rs`,
@@ -335,7 +335,7 @@ RFC 5681 section 2), so fast recovery does not start and no previous loss window
 opens; the RTO sets one SMSS; a Packet Too Big lowers SMSS and the window
 together (`lowered_before_data` at SND.UNA = ISS, `icmp.rs`). -/
 def Fw1SynCong {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  row.state = .FinWait1 → row.send.una = row.send.iss →
+  (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.una = row.send.iss →
     SynUnackedCong row ∧
     ((synLost inc.proto = true ∨
       (row.send.next = row.send.iss ∧ (ourSyns inc.proto).any (·.isSynAck) = true)) →
@@ -485,7 +485,8 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   syn_recv_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   rto_armed four := absurd four h
   syn_recv_lost st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  fw1_syn_cong st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  fw1_syn_cong st := absurd (show HasFourTuple row.state by
+    rcases st with st | st <;> rw [st] <;> trivial) h
   recv_fin_state := ⟨fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h,
     fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h⟩
 
@@ -1222,7 +1223,8 @@ theorem recvFinState_of_not_fin {row : conn.Conn Bf Rn} (fin : row.recv.fin = fa
 /-! ## `fw1_syn_cong` -/
 
 theorem fw1SynCong_of_not_fw1 {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.state ≠ .FinWait1) : Fw1SynCong row inc := fun st => absurd st h
+    (h : row.state ≠ .FinWait1) (h' : row.state ≠ .Closing) : Fw1SynCong row inc :=
+  fun st => (st.elim h h').elim
 
 theorem fw1SynCong_of_past {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send.una ≠ row.send.iss) : Fw1SynCong row inc := fun _ hu => absurd hu h
@@ -1243,7 +1245,7 @@ theorem fw1SynCong_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (syns : (ourSyns inc'.proto).any (·.isSynAck) = (ourSyns inc.proto).any (·.isSynAck)) :
     Fw1SynCong row' inc' := by
   intro st hu
-  obtain ⟨h, hl⟩ := old (state ▸ st) (by rw [← una, ← iss]; exact hu)
+  obtain ⟨h, hl⟩ := old (by rw [← state]; exact st) (by rw [← una, ← iss]; exact hu)
   refine ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
     by rw [prevLoss]; exact h.prev_loss_zero, by rw [cwnd, mss]; exact h.iw_cap⟩, fun l => ?_⟩
   rw [cwnd, mss]
@@ -1276,7 +1278,7 @@ theorem fw1SynCong_of_one {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (recovery : row'.congestion.recovery ≠ .Fast)
     (le : row'.congestion.cwnd.val ≤ row'.congestion.mss.val) : Fw1SynCong row' inc' := by
   intro st hu
-  obtain ⟨h, -⟩ := old (state ▸ st) (by rw [← una, ← iss]; exact hu)
+  obtain ⟨h, -⟩ := old (by rw [← state]; exact st) (by rw [← una, ← iss]; exact hu)
   exact ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, recovery, by rw [prevLoss]; exact h.prev_loss_zero,
     Nat.le_trans le (le_initialWindow _)⟩, fun _ => le⟩
 
@@ -1298,7 +1300,7 @@ theorem fw1SynCong_of_cut {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hours : ourSyns inc'.proto = ourSyns inc.proto) (hrx : rxs inc'.proto = rxs inc.proto) :
     Fw1SynCong row' inc' := by
   intro st hu
-  obtain ⟨h, hl⟩ := old (state ▸ st) (by rw [← una, ← iss]; exact hu)
+  obtain ⟨h, hl⟩ := old (by rw [← state]; exact st) (by rw [← una, ← iss]; exact hu)
   refine ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
     by rw [prevLoss]; exact h.prev_loss_zero, by rw [mss]; exact Nat.le_trans cwnd h.iw_cap⟩,
     fun l => small (hl ?_)⟩
@@ -1323,6 +1325,30 @@ theorem fw1SynCong_of_synRecv {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     by rw [prevLoss]; exact h.prev_loss_zero, by rw [cong]; exact h.iw_cap⟩, fun l => ?_⟩
   rw [cong]
   rw [synLost_congr hours hrx, hours, next, iss] at l
+  exact hl l
+
+/-- The peer's FIN on a FIN-WAIT-1 row (FIN-WAIT-1 -> CLOSING, RFC 9293 section
+3.10.7.4 eighth check): at SND.UNA' = ISS the ACK did not advance (SND.UNA only
+grows, so SND.UNA = ISS), the congestion state, the send MSS, the previous loss end,
+ISS and SND.NXT are kept (no duplicate ACK at SND.UNA = ISS, RFC 5681 section 2), and
+the log's SYNs and lost-SYN verdict are kept (`synLost_snoc_received`). -/
+theorem fw1SynCong_to_closing {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : Fw1SynCong row inc) (st : row.state = .FinWait1)
+    (keep : row'.send.una = row'.send.iss →
+      row.send.una = row.send.iss ∧ row'.send.iss = row.send.iss ∧
+        row'.congestion = row.congestion ∧ row'.agreed.send_mss = row.agreed.send_mss ∧
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
+        row'.send.next = row.send.next)
+    (lost : synLost inc'.proto = synLost inc.proto)
+    (hours : ourSyns inc'.proto = ourSyns inc.proto) :
+    Fw1SynCong row' inc' := by
+  intro _ hu
+  obtain ⟨hu0, iss, cong, sendMss, prevLoss, next⟩ := keep hu
+  obtain ⟨h, hl⟩ := old (Or.inl st) hu0
+  refine ⟨⟨by rw [cong, sendMss]; exact h.mss_eq, by rw [cong]; exact h.not_fast,
+    by rw [prevLoss]; exact h.prev_loss_zero, by rw [cong]; exact h.iw_cap⟩, fun l => ?_⟩
+  rw [cong]
+  rw [lost, hours, next, iss] at l
   exact hl l
 
 /-! ## `synrecv_max` -/

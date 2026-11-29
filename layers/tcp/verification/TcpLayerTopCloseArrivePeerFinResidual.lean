@@ -7968,7 +7968,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     apply span.trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
-  have hcong := (hrec.2.1.fw1_syn_cong hfw1 hui).1
+  have hcong := (hrec.2.1.fw1_syn_cong (Or.inl hfw1) hui).1
   -- SND.MAX <= ISS + 2: no text queued (`syn_unacked_no_text`), the FIN octet at most
   have hmax2 := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hmatch0 hfw1 hui
   obtain ⟨hmss, hdup, hnf2, hprev⟩ :=
@@ -9170,7 +9170,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) x.t := by
       show burstEs x.t optRtt none optCong emitCwndRed ++ rs = _
       rw [hoc, hoe, hor, burstEs_some_eq]
-    have hcongR := (hrec.2.1.fw1_syn_cong hfw1 hui).1
+    have hcongR := (hrec.2.1.fw1_syn_cong (Or.inl hfw1) hui).1
     have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
     obtain ⟨net0, -, -, htr0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
     have hnest : established inc.agreed inc.proto = false := by
