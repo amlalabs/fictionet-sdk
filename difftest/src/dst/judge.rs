@@ -107,6 +107,17 @@ const fn hard_icmp(icmp: Icmp, v6: bool) -> bool {
     }
 }
 
+/// An ICMP error that Linux takes as the end of a connect in SYN-SENT
+/// (`tcp_v4_err`, `tcp_v6_err`: `tcp_done`): every destination unreachable,
+/// time exceeded and parameter problem; not Packet Too Big (path MTU) or
+/// Source Quench (ignored, RFC 6633). The hard codes are `hard_icmp`'s.
+const fn ends_a_connect(icmp: Icmp) -> bool {
+    matches!(
+        icmp,
+        Icmp::Unreachable(_) | Icmp::TimeExceeded | Icmp::ParameterProblem
+    )
+}
+
 #[allow(
     clippy::too_many_lines,
     clippy::many_single_char_names,
@@ -222,6 +233,24 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             },
             Net::Icmp(k, _, icmp) if k == i && hard_icmp(icmp, c.v6) => {
                 v.push(("hard-icmp", "RFC 1122 4.2.3.9 (codes 2-4: SHOULD abort)"));
+            }
+            Net::Icmp(k, d, icmp)
+                if k == i && !inj.receiver_synchronized && ends_a_connect(icmp) && {
+                    // The ICMP goes to the sender of the segment it quotes
+                    // (Out: the stack under test); only the connecting side
+                    // is in SYN-SENT.
+                    matches!(
+                        (c.open, d),
+                        (Open::SubjectConnects | Open::ClosedPort, Direction::Out)
+                            | (Open::SubjectListens, Direction::In)
+                            | (Open::Simultaneous, _)
+                    )
+                } =>
+            {
+                v.push((
+                    "icmp-in-syn-sent",
+                    "RFC 1122 4.2.3.9 (soft errors SHOULD NOT abort); Linux tcp_v4_err and tcp_v6_err end a connect on any ICMP error in SYN-SENT",
+                ));
             }
             _ => {}
         }
@@ -380,7 +409,7 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                     ),
                 ));
             }
-        } else if class == Class::Stuck && !stuck_allowed(side) {
+        } else if class == Class::Stuck && !stuck_allowed(side, out.peer_ended[i]) {
             j.findings.push(finding(
                 "hang",
                 "RFC 9293 3.8.3 (R2 gives up), 3.6",
@@ -444,10 +473,15 @@ fn moving(out: &Outcome, s: &Scenario, i: usize) -> bool {
 /// FIN-WAIT-2 has no timer (RFC 9293 3.6), and R2 is at least 100 s
 /// (RFC 9293 3.8.3), so SYN-SENT, ESTABLISHED, FIN-WAIT-1, CLOSING,
 /// LAST-ACK and CLOSE-WAIT with retransmissions may outlast the limit.
-fn stuck_allowed(side: &SubjectSide) -> bool {
+/// Whether a spoiled connection may be unfinished at the limit: a side
+/// still open, one that was done, or a listener that never synchronized
+/// after the peer's attempt ended (the peer's connect was reset or ended by
+/// an ICMP error before the listener saw it).
+fn stuck_allowed(side: &SubjectSide, peer_ended: bool) -> bool {
     side.state().is_some_and(|st| {
         !matches!(st, TcpState::Closed | TcpState::TimeWait | TcpState::Listen)
             || side.done_at.is_some()
+            || (st == TcpState::Listen && peer_ended && !side.synchronized())
     })
 }
 
@@ -1023,4 +1057,97 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
         }
     }
     j
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::plan::generate;
+    use super::super::world::Injected;
+    use super::*;
+
+    /// A default-profile scenario whose first connection is a passive open
+    /// with no spoiler of its own, and an outcome where the stack under
+    /// test stays in LISTEN and the peer's connect is over.
+    fn listener_left_listening() -> (Scenario, Outcome) {
+        for seed in 8_000_001..8_010_000 {
+            let s = generate(seed, 300);
+            if s.linux || s.conns.is_empty() || s.conns[0].open != Open::SubjectListens {
+                continue;
+            }
+            let n = s.conns.len();
+            let mut listening = SubjectSide::default();
+            listening.states = vec![(0, TcpState::Listen)];
+            let out = Outcome {
+                subject: vec![listening; n],
+                peer: vec![None; n],
+                peer_error: vec![None; n],
+                peer_ended: vec![true; n],
+                ..Outcome::default()
+            };
+            if spoilers(&s, &out, 0).is_empty() {
+                return (s, out);
+            }
+        }
+        unreachable!("no passive open without spoilers")
+    }
+
+    fn icmp(d: Direction, icmp: Icmp, receiver_synchronized: bool) -> Injected {
+        Injected {
+            at: 100,
+            net: Net::Icmp(0, d, icmp),
+            receiver_synchronized,
+            replay_flags: None,
+            in_window: false,
+        }
+    }
+
+    fn conn0_hang(s: &Scenario, out: &Outcome) -> bool {
+        judge(s, out)
+            .findings
+            .iter()
+            .any(|f| f.item == "conn 0" && matches!(f.rule, "hang" | "no-connection"))
+    }
+
+    #[test]
+    fn a_connect_ended_by_an_icmp_error_in_syn_sent_is_spoiled() {
+        // 8102302 (gVisor), 1405540 (Linux): the peer's SYN is lost and an
+        // injected ICMP net unreachable reaches the peer in SYN-SENT; it
+        // ends the connect, as Linux does for any ICMP error there
+        // (tcp_v4_err, tcp_v6_err: tcp_done in SYN-SENT), and the stack
+        // under test stays in LISTEN.
+        let (s, mut out) = listener_left_listening();
+        assert!(
+            conn0_hang(&s, &out),
+            "control: a listener left alone is a hang"
+        );
+        out.injected
+            .push(icmp(Direction::In, Icmp::Unreachable(0), false));
+        assert!(
+            spoilers(&s, &out, 0)
+                .iter()
+                .any(|(rule, _)| *rule == "icmp-in-syn-sent"),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+        assert!(!conn0_hang(&s, &out), "{:?}", judge(&s, &out).findings);
+    }
+
+    #[test]
+    fn an_icmp_error_after_synchronizing_or_to_the_listener_spoils_nothing() {
+        let (s, mut out) = listener_left_listening();
+        out.injected
+            .push(icmp(Direction::In, Icmp::Unreachable(0), true));
+        out.injected
+            .push(icmp(Direction::Out, Icmp::TimeExceeded, false));
+        out.injected
+            .push(icmp(Direction::In, Icmp::SourceQuench, false));
+        out.injected
+            .push(icmp(Direction::In, Icmp::TooBig(1280), false));
+        assert!(
+            spoilers(&s, &out, 0).is_empty(),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+        assert!(conn0_hang(&s, &out));
+    }
 }
