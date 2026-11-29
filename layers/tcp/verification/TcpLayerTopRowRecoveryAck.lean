@@ -34,7 +34,7 @@ theorem ofNat_ne_of_lt {a b : Nat} (h : a < b) (hb : b - a < 4294967296) :
     UInt32.ofNat a ≠ UInt32.ofNat b := by
   intro e
   have h2 := congrArg UInt32.toNat e
-  simp only [UInt32.toNat_ofNat] at h2
+  have h3 : a % 4294967296 = b % 4294967296 := by simpa [UInt32.toNat_ofNat] using h2
   omega
 
 /-- A loss detection among reaction entries leaves a loss episode open: it opens
@@ -143,11 +143,13 @@ theorem adv_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
     have before : earliestOutstanding inc.agreed (proj (entries inc.log)) =
         some (UInt32.ofNat row.send.una.val) := by
       unfold earliestOutstanding
+      dsimp only
       rw [hiss, hu, hnxt]
       simp [ofNat_ne_of_lt hold (by omega)]
     have after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.received x]) =
         some (UInt32.ofNat row'.send.una.val) := by
       unfold earliestOutstanding
+      dsimp only
       rw [hiss', hu', hnxt']
       simp [ofNat_ne_of_lt hlt (by omega)]
     exact retrans_origin_sync_advance before after
