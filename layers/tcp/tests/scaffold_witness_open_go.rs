@@ -27,7 +27,9 @@
 
 mod witness_common;
 
-use fictionet_layer_tcp::{FAR, Fin, FirstHandoff, Recovery, Stamps, State, Syns, wire};
+use fictionet_layer_tcp::{
+    Answered, Ecn, FAR, Fin, FirstHandoff, Recovery, Stamps, State, Syns, wire,
+};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 use witness_common::*;
 
@@ -520,8 +522,87 @@ fn one(o: Opts, st: St, rto: bool, kind: Kind, seen: &mut Seen) {
             "{l}: ack_sack run ({s},{e})"
         );
     }
-    // go_rowReads
+    // go_rowReads, one labelled group per field lemma (native conjuncts;
+    // the SYN-state fields are proved: the final row is past SYN-RECEIVED)
     assert_eq!(r.recv.irs, r0.recv.irs, "{l}: go_rowReads");
+    let cr = &a.rows[0];
+    assert!(
+        r.state != State::SynSent && r.state != State::SynReceived,
+        "{l}: go_rowReads tail state"
+    );
+    if four(r.state) && cr.settings.keep_alive_ms == FAR {
+        assert_eq!(r.probes_unanswered, 0, "{l}: go_kaOffProbes");
+    }
+    if r.state == State::TimeWait {
+        assert_eq!(r.probes_unanswered, 0, "{l}: go_twProbesZero");
+        assert_eq!(
+            r.retrans.first_handoff,
+            FirstHandoff::None,
+            "{l}: go_twNoHandoff"
+        );
+    }
+    if four(r.state) && r.agreed.ecn == Ecn::Off {
+        assert!(!r.ecn.ece_owed, "{l}: go_ecnOffQuiet");
+    }
+    assert_eq!(r.agreed.ecn, r0.agreed.ecn, "{l}: go_ecnMayMark");
+    if four(r.state) {
+        assert!(r.challenge.window_ms <= cr.now, "{l}: go_challengeSync");
+        assert!(
+            r.challenge.count <= r0.challenge.count
+                || r.challenge.window_ms != r0.challenge.window_ms,
+            "{l}: go_challengeSync count"
+        );
+        if r.probe_answered == Answered::Yes {
+            assert!(r.retrans.probe_seen, "{l}: go_probeSync");
+        }
+        assert_eq!(
+            r.retrans.probe_seen, r0.retrans.probe_seen,
+            "{l}: go_probeSync"
+        );
+    }
+    if four(r.state) && r.state != State::TimeWait && r.recv.fin && r.timers.ack != FAR {
+        assert!(r.ack_owed, "{l}: go_finAckOwed");
+    }
+    if r.state != State::TimeWait && four(r.state) && r.send.una == r.send.iss {
+        assert!(!r.retrans.probe_seen, "{l}: go_synUnseen");
+    }
+    if r.state != State::TimeWait && four(r.state) {
+        assert!(
+            r.send.una > r.send.iss || matches!(r.send.fin, Fin::None | Fin::Queued),
+            "{l}: go_synackHead"
+        );
+    }
+    if r.state == State::Closing && r.send.una == r.send.iss {
+        assert_eq!(after.send_len, 0, "{l}: go_closingNoText");
+    }
+    if matches!(
+        r.state,
+        State::SynReceived | State::FinWait1 | State::Closing
+    ) && r.send.una == r.send.iss
+    {
+        assert!(r.send.max == r.send.iss || r.ack_owed, "{l}: go_synackAck");
+    }
+    if four(r.state) && !r.ecn.timer_hold && r.send.una < r.send.max {
+        assert!(
+            r.timers.retransmit != FAR
+                || u128::from(FAR) <= u128::from(cr.now) + after.rto.max(1000),
+            "{l}: go_rtoArmed"
+        );
+    }
+    if r.state == State::FinWait1 && r.send.una == r.send.iss {
+        assert!(
+            r.congestion.mss == r.agreed.send_mss
+                && r.congestion.recovery != Recovery::Fast
+                && r.send_cold.prev_loss_end == 0,
+            "{l}: go_fw1SynCong"
+        );
+    }
+    if r.state == State::CloseWait {
+        assert!(r.recv.fin, "{l}: go_recvFinState");
+    }
+    if r.state == State::FinWait1 {
+        assert!(!r.recv.fin, "{l}: go_recvFinState");
+    }
     // go_path_keep, burst_no_path
     assert_eq!(
         r.send_cold.path_mss, r0.send_cold.path_mss,
