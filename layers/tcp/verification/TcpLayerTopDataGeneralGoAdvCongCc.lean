@@ -2375,7 +2375,8 @@ theorem adv_cong_sync_of_ack_view_cc (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hft : HasFourTuple c.state)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (view : ackView c' = ackView c2) (cold : ColdKeep c2 c')
+    (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion) (vends : c'.ends = c2.ends)
+    (cold : ColdKeep c2 c')
     (vagr : c'.agreed = c2.agreed)
     (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
     (vlast : c'.last_rx_ack_window = c2.last_rx_ack_window)
@@ -2396,8 +2397,6 @@ theorem adv_cong_sync_of_ack_view_cc (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   -- the ACK check's row
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -2467,7 +2466,8 @@ theorem adv_cong_sync_of_ack_view_ece (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hft : HasFourTuple c.state)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (view : ackView c' = ackView c2) (cold : ColdKeep c2 c')
+    (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion) (vends : c'.ends = c2.ends)
+    (cold : ColdKeep c2 c')
     (vagr : c'.agreed = c2.agreed)
     (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
     (vlast : c'.last_rx_ack_window = c2.last_rx_ack_window)
@@ -2488,8 +2488,6 @@ theorem adv_cong_sync_of_ack_view_ece (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   -- the ACK check's row
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -2603,12 +2601,14 @@ theorem adv_cong_sync_slice_cc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_cc lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
-    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) view (ColdKeep.of_eq cold)
-    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hnoece quiet
+    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends
+    (ColdKeep.of_eq cold) agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hnoece quiet
 
 #print axioms adv_cong_sync_slice_cc
 
@@ -2653,12 +2653,14 @@ theorem adv_cong_sync_slice_ece (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_ece lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
-    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) view (ColdKeep.of_eq cold)
-    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hon hece quiet
+    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends
+    (ColdKeep.of_eq cold) agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hon hece quiet
 
 #print axioms adv_cong_sync_slice_ece
 

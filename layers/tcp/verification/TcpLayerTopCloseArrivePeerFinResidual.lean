@@ -5574,7 +5574,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     have hc2tw : c2.state ≠ .TimeWait := by rw [hc2est]; intro h0; cases h0
     have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
     have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := now) (bts := bts)
-      (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot hopen hcs_nm hmatch0 hrec hnet hsyn
+      (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
     have hcex : x.d.ceHonored =
         ((if sackUsed c decoded sg arv.ce then arv.ce else false) && ecnOn c) :=
       (TcpLayerTopDataArriveQuietInputs.ce_and_ecnOn_eq c
@@ -6767,7 +6767,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         exact h1
       have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
       have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := now) (bts := bts)
-        (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot hopen hcs_nm hmatch0 hrec hnet hsyn
+        (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
       -- The CE bit the tail takes: the run's on an accepted segment, none through the allowance.
       obtain ⟨ce0, hecn0, hcex0⟩ : ∃ ce0 : Bool,
           c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce0 ∧
@@ -8101,7 +8101,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         exact h1
       have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
       have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := now) (bts := bts)
-        (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot hopen hcs_nm hmatch0 hrec hnet hsyn
+        (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
       have hcex : x.d.ceHonored =
           ((if sackUsed c decoded sg arv.ce then arv.ce else false) && ecnOn c) :=
         (TcpLayerTopDataArriveQuietInputs.ce_and_ecnOn_eq c
