@@ -363,7 +363,7 @@ theorem arrive_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
     (noKept : ¬ TcpLayerArrive.KeptFin c)
     (hfinF : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = false)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
-    (hst' : c'.state = .Established) :
+    (hst' : c'.state = c.state) :
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 :=
   arrive_text_unack_open iR iM eR eM (Or.inl hst) noKept hfinF h (by rw [hst']; intro hh; cases hh)
 

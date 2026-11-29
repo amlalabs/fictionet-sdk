@@ -5317,7 +5317,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     c'.rtt_config = c.rtt_config ∧
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     c'.send.una = c.send.una ∧ c'.send.next = c.send.next ∧
-    c'.now = c.now ∧ c'.state = .Established ∧
+    c'.now = c.now ∧ c'.state = c.state ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     (c'.timers.wake.val = min c'.timers.retransmit.val
       (min c'.timers.ack.val (min c'.timers.time_wait.val
@@ -6287,7 +6287,7 @@ theorem arrive_text_arm {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
     (hfinF : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = false)
     (hU : c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
-    (hst' : c'.state = .Established) :
+    (hst' : c'.state = c.state) :
     c'.now = c.now ∧ c'.ack_delay_ms = c.ack_delay_ms ∧
     (c.ack_owed = true → c'.ack_owed = true) ∧
     (c'.timers.ack = c.timers.ack ∨
@@ -6347,7 +6347,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     (hgeometry : TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
-    c'.state = .Established ∧
+    c'.state = c.state ∧
     (c'.ack_owed = true → c'.owes = true) ∧
     (c.ack_owed = true → c'.ack_owed = true) ∧
     (c'.timers.ack = c.timers.ack ∨
