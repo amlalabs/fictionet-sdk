@@ -1399,7 +1399,8 @@ theorem timer_resend_cursor_backoff
     · rename_i same
       exact same.symm
     · rfl
-  refine fun _ => ⟨fields.resend_none, fun _ => ?_⟩
+  refine fun timeout => ⟨fields.resend_none.resolve_right (fun first => by
+    rw [first.2] at timeout; cases timeout), fun _ => ?_⟩
   rw [cursor]
   exact Nat.le_max_left _ _
 

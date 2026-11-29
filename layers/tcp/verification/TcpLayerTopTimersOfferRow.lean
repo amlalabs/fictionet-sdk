@@ -1982,7 +1982,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       (min row.timers.ack.val (min row.timers.time_wait.val (min persist.val row.timers.idle.val))))
     (pFloor : persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ s.clock.val ∧
       min (armedAt + 1) seq.FAR.val ≤ persist.val)
-    (pArmed : row.send.next = row.send.una ∧
+    (pArmed : row.send.max = row.send.una ∧
       0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) ∧
       ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
       persist ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)

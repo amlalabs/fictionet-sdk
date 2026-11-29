@@ -2137,7 +2137,7 @@ theorem offer_tail_held_timers_spec
         (min row.timers.ack.val (min row.timers.time_wait.val (min persist.val row.timers.idle.val))) ∧
       (persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ (effNow s now).val ∧
         min (armedAt + 1) seq.FAR.val ≤ persist.val) ∧
-      (row.send.next = row.send.una ∧
+      (row.send.max = row.send.una ∧
         0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) ∧
         ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
         persist ≠ seq.FAR ∨ seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val) ∧

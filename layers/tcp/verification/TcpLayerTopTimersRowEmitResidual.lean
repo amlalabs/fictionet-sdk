@@ -3073,8 +3073,7 @@ private def tupTc {B E : Type} : SentTup B E → Bool
 private def sentTupStep {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self5 : conn.Conn B E) (plan : output.Plan) (end1 prev_max now : U64) (tc_in : Bool)
-    (b2 : Bool) :
+    (self5 : conn.Conn B E) (plan : output.Plan) (end1 prev_max now : U64) (tc_in : Bool) :
     Result (SentTup B E) :=
   if ((plan.text > 0#u64) || ((end1 != plan.seq) &&
     ((self5.incarnation.timers.retransmit = seq.FAR) ||
@@ -3218,13 +3217,13 @@ private def sentTupStep {B E : Type}
       self5.generation, self5.reports, self5.reopen, self5.sacked,
       self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
 
-private theorem sentTupStep_preserves {B E : Type} {b2 : Bool}
+private theorem sentTupStep_preserves {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (self5 : conn.Conn B E) (pl : output.Plan) (end1 prev_max now : U64) (tc0 : Bool)
     (hcms5 : ColdMaskSound self5)
     (tup : SentTup B E)
-    (htup : sentTupStep iR iM eR eM self5 pl end1 prev_max now tc0 b2 = ok tup) :
+    (htup : sentTupStep iR iM eR eM self5 pl end1 prev_max now tc0 = ok tup) :
     let cp := tupToConn tup
     let tc_out := tupTc tup
     ColdMaskSound cp ∧
@@ -3999,14 +3998,8 @@ theorem sent_post_spec {B E : Type}
     hs5_set, hs5_ow, hs5_rst, hs5_sb, hs5_rb, hs5_tc0, hs5_ack_set, hs5_ack_clr⟩ := hs5_f
   -- Now walk Steps 6-9 using the exact tuple unpack of `output.Conn.sent`!
   -- To avoid 57-tuple explosion, introduce `self6` directly by bundling the 57-tuple into `conn.Conn`!
-  obtain ⟨⟨rec0, fast0⟩, hrec0, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hrec0_eq : rec0 = self5.incarnation.congestion.recovery := by
-    cases hr : self5.incarnation.congestion.recovery <;> rw [hr] at hrec0 <;>
-      exact (Prod.mk.inj (ok_inj hrec0)).1.symm
-  subst hrec0_eq
   obtain ⟨tup, htup, h⟩ := bind_ok_inv h
-  have htup_f := sentTupStep_preserves (b2 := fast0) bR bM eR eM self5 b.plan end1 c.incarnation.send.max now tc0 hcms5 tup htup
+  have htup_f := sentTupStep_preserves bR bM eR eM self5 b.plan end1 c.incarnation.send.max now tc0 hcms5 tup htup
   rcases tup with ⟨s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a, i12, i13,
     i14, i15, i16, i17, s2, r2, c0, t, tc, o, i18, i19, a1, i20, i21, i22, i23,
     i24, o1, rl, kr, cl, es, sc, rc, c2, b4, s3, b5, b6, i25, b7, r3, i26, r4,

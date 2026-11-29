@@ -91,7 +91,7 @@ def Settled (r : conn.Conn B E) (now : U64) : Prop :=
   ¬ (r.timers.ack.val ≤ now.val ∧ r.timers.ack.val < seq.FAR.val) ∧
   ((r.timers.persist.val ≤ now.val ∧ r.timers.persist.val < seq.FAR.val) →
     ¬ (r.send_buffer.len.val - (r.send.next.val - r.send.una.val) = 0 ∨
-       r.send.next ≠ r.send.una ∨ r.state = .SynSent ∨ r.state = .SynReceived)) ∧
+       r.send.max ≠ r.send.una ∨ r.state = .SynSent ∨ r.state = .SynReceived)) ∧
   r.timers.wake.val = min r.timers.retransmit.val
     (min r.timers.ack.val (min r.timers.time_wait.val
       (min r.timers.persist.val r.timers.idle.val)))

@@ -420,11 +420,11 @@ theorem arm_persist_spec {B E : Type}
     ∃ p' : U64,
       output.Conn.arm_persist bR bM eR eM row now =
         ok { row with incarnation.timers := { row.incarnation.timers with persist := p' } } ∧
-      (row.incarnation.send.next ≠ row.incarnation.send.una ∨
+      (row.incarnation.send.max ≠ row.incarnation.send.una ∨
         row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 ∨
         EcnHoldBlocksPersist row →
         p' = seq.FAR) ∧
-      (row.incarnation.send.next = row.incarnation.send.una ∧
+      (row.incarnation.send.max = row.incarnation.send.una ∧
         0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
         ¬ EcnHoldBlocksPersist row →
         (row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val →
@@ -433,16 +433,16 @@ theorem arm_persist_spec {B E : Type}
   unfold output.Conn.arm_persist
   let blocks := (row.incarnation.send.max != row.incarnation.send.una) ||
     (row.incarnation.ecn.timer_hold && (row.incarnation.send.window != 0#u64))
-  have hblocks : blocks = true ↔ row.send.next ≠ row.send.una ∨ EcnHoldBlocksPersist row := by
+  have hblocks : blocks = true ↔ row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row := by
     simp [blocks, EcnHoldBlocksPersist]
   by_cases blocked : blocks = true
   · have enabled := hblocks.mp blocked
     dsimp only [blocks] at blocked
     exact ⟨seq.FAR, by simp only [blocked, ↓reduceIte], fun _ => rfl, fun h =>
       enabled.elim (fun ne => absurd h.1 ne) (fun held => absurd held h.2.2)⟩
-  · have inactive : ¬(row.send.next ≠ row.send.una ∨ EcnHoldBlocksPersist row) :=
+  · have inactive : ¬(row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row) :=
       fun h => blocked (hblocks.mpr h)
-    have heq : row.send.next = row.send.una := by
+    have heq : row.send.max = row.send.una := by
       by_contra ne
       exact inactive (Or.inl ne)
     have notHeld : ¬ EcnHoldBlocksPersist row := fun held => inactive (Or.inr held)
@@ -513,11 +513,11 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
       w'.val = min row.incarnation.timers.retransmit.val
         (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min p'.val row.incarnation.timers.idle.val))) ∧
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
-      (row.incarnation.send.next = row.incarnation.send.una ∧
+      (row.incarnation.send.max = row.incarnation.send.una ∧
         0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
         ¬ EcnHoldBlocksPersist row →
         p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) ∧
-      (p' ≠ seq.FAR → row.incarnation.send.next ≠ row.incarnation.send.una →
+      (p' ≠ seq.FAR → row.incarnation.send.max ≠ row.incarnation.send.una →
         row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
           (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) := by
@@ -543,7 +543,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
     simpa [next_ms] using u64_sat_add_val now 1#u64
   have hp1_floor : p1 ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p1.val := by
     intro hne
-    by_cases hcond : row.incarnation.send.next = row.incarnation.send.una ∧
+    by_cases hcond : row.incarnation.send.max = row.incarnation.send.una ∧
         0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
         ¬ EcnHoldBlocksPersist row
     · by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
@@ -553,10 +553,10 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         omega
       · push Not at hpf
         rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hprev_pers hpf.1
-    · have hdisj : row.incarnation.send.next ≠ row.incarnation.send.una ∨
+    · have hdisj : row.incarnation.send.max ≠ row.incarnation.send.una ∨
           row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 ∨
           EcnHoldBlocksPersist row := by
-        by_cases h1 : row.incarnation.send.next = row.incarnation.send.una
+        by_cases h1 : row.incarnation.send.max = row.incarnation.send.una
         · by_cases hold : EcnHoldBlocksPersist row
           · exact Or.inr (Or.inr hold)
           · exact Or.inr (Or.inl (by by_contra h2; exact hcond ⟨h1, by omega, hold⟩))
@@ -653,7 +653,7 @@ theorem hold_spec {B E : Type}
       w'.val = min row.incarnation.timers.retransmit.val
         (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min p'.val row.incarnation.timers.idle.val))) ∧
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
-      (row.incarnation.send.next = row.incarnation.send.una ∧
+      (row.incarnation.send.max = row.incarnation.send.una ∧
         0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
         ¬ EcnHoldBlocksPersist row →
         p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) := by
@@ -673,7 +673,7 @@ theorem hold_timestamp_wake {B E : Type}
     ∃ p' w' : U64,
       output.Conn.hold bR bM eR eM row now =
         ok { row with incarnation.timers := { row.incarnation.timers with persist := p', wake := w' } } ∧
-      (p' ≠ seq.FAR → row.incarnation.send.next ≠ row.incarnation.send.una →
+      (p' ≠ seq.FAR → row.incarnation.send.max ≠ row.incarnation.send.una →
         row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
           (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) := by

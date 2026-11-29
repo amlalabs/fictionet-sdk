@@ -507,7 +507,7 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
     (hper : if (row2.incarnation.timers.persist.val ≤ now.val ∧
           row2.incarnation.timers.persist.val < seq.FAR.val) ∧
         (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
-         row2.send.next ≠ row2.send.una ∨
+         row2.send.max ≠ row2.send.una ∨
          row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
       then persist_t' = seq.FAR
       else persist_t' = row2.incarnation.timers.persist)

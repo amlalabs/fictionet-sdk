@@ -145,7 +145,7 @@ theorem tick_ecn_shape_native_exact
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
       (let reached := (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val) ∧
           (r2.send_buffer.len.val - (r2.send.next.val - r2.send.una.val) = 0 ∨
-           r2.send.next ≠ r2.send.una ∨ r2.state = .SynSent ∨ r2.state = .SynReceived)
+           r2.send.max ≠ r2.send.una ∨ r2.state = .SynSent ∨ r2.state = .SynReceived)
        (reached → pt' = seq.FAR) ∧ (¬ reached → pt' = r2.timers.persist)) ∧
       wt'.val = min r2.timers.retransmit.val
         (min at'.val (min r2.timers.time_wait.val (min pt'.val r2.timers.idle.val))) ∧
