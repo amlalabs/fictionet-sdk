@@ -3312,8 +3312,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
         row'.probes_unanswered.val ≤ row.probes_unanswered.val + 1 ∧
         (row.idle = .On → row.now.val ≤ row'.keep_alive_from.val)) ∧
       (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
-        row'.probes_unanswered = row.probes_unanswered ∧
-        row'.keep_alive_from = row.keep_alive_from))
+        row'.probes_unanswered = row.probes_unanswered))
     (hlast_heard_eq : row'.last_heard = row.last_heard)
     (hka_from_mono : row.idle = .On → row.keep_alive_from.val ≤ row'.keep_alive_from.val)
     (hadopted_eq : adoptedZero inc.agreed (inc.proto ++ [.sent tx]) = adoptedZero inc.agreed inc.proto)
@@ -3357,7 +3356,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
     | true =>
       have := (hka_step.1 hka).1; simp only [↓reduceIte]; omega
     | false =>
-      have := (hka_step.2 hka).1; simp only [Bool.false_eq_true, ↓reduceIte]; rw [this]; exact hpu0
+      have := hka_step.2 hka; simp only [Bool.false_eq_true, ↓reduceIte]; rw [this]; exact hpu0
   · intro hid'
     have hid0 : row.idle = .On := hidle_eq.symm.trans hid'
     obtain ⟨hlh0, hkf0, hlt0⟩ := hidle0 hid0
@@ -3371,7 +3370,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
       rw [ht_now]; exact (hka_step.1 hka).2 hid0
     | false =>
       simp only [hka, Bool.false_eq_true, ↓reduceIte] at ht0
-      rw [(hka_step.2 hka).2]; exact hlt0 t0 ht0
+      exact Nat.le_trans (hlt0 t0 ht0) (hka_from_mono hid0)
   · intro hntw'
     have hntw0 : row.state ≠ .TimeWait := fun h => hntw' (htw_iff.mpr h)
     rw [probesAnswered_snoc_sent _ _ _ hadopted_eq]
