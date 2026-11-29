@@ -655,7 +655,7 @@ private theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
     (run : output.Conn.plan_ecn_hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok output.Planned.Nothing) : False := by
-  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at run
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at run
   obtain ⟨mss, _, run⟩ := bind_ok_inv run
   obtain ⟨room, _, run⟩ := bind_ok_inv run
   obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run
@@ -2127,6 +2127,9 @@ theorem offer_tail_held_timers_spec
     (previousFloor : row.timers.persist ≠ seq.FAR →
       ∃ armedAt, armedAt ≤ (effNow s now).val ∧
         min (armedAt + 1) seq.FAR.val ≤ row.timers.persist.val)
+    (retransmitFloor : row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR →
+      ∃ armedAt, armedAt ≤ (effNow s now).val ∧
+        min (armedAt + 1) seq.FAR.val ≤ row.timers.retransmit.val)
     (rtoPositive : 1 ≤ row.rtt.rto.val)
     (cursor : row.send.una.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val) :
     ∃ persist wake : U64,
@@ -2141,7 +2144,8 @@ theorem offer_tail_held_timers_spec
       (row.send.max = row.send.una ∧
         0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) ∧
         ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
-        persist ≠ seq.FAR ∨ seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val) ∧
+        persist ≠ seq.FAR ∨ (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
+          seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val) ∧
       offerTail mem s at_ now initial back = ok (none,
         { s with
           rows := back (some { row with
@@ -2169,7 +2173,7 @@ theorem offer_tail_held_timers_spec
     TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
-      previousFloor rtoPositive
+      previousFloor retransmitFloor rtoPositive
   refine ⟨persist, wake, holding, settled, floor, armed,
     offer_tail_held_spec mem s at_ now initial row back seats owes noReset syn selected planned holding,
     timestamp, ?_, ?_⟩

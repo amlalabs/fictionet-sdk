@@ -96,6 +96,129 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- Whether our FIN has been sent (`Fin::Sent`); `plan_ecn_hold` puts FIN
+only on a FIN already sent (RFC 3168 section 6.1.2: no new packet under the
+ECN timer hold). -/
+def finSent (c : conn.Conn B E) : Bool :=
+  match c.incarnation.send.fin with
+  | conn.Fin.Sent _ => true
+  | _ => false
+
+/-- `plan_ecn_hold` with its `Fin` match folded into `finSent` (the
+translation rebuilds `self` with the same `fin`). -/
+theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
+    output.Conn.plan_ecn_hold iR iM eR eM self unsent = (do
+    let mss ←
+      output.Conn.data_mss_cold iR
+        iM eR
+        eM self
+    let ts_room ←
+      output.Conn.ts_byte_room iR
+        iM eR
+        eM self
+    let retransmit_room ←
+      seq.sub0 self.incarnation.send.max self.incarnation.send.next
+    if (((retransmit_room > 0#u64) && (unsent > 0#u64)) && (mss > 0#u64)) &&
+      (ts_room > 0#u64)
+    then
+      let i ←
+        output.Conn.sendable_unsent iR
+          iM eR
+          eM
+          self unsent mss
+      let i1 ← seq.min64 i retransmit_room
+      let text ← seq.min64 i1 ts_room
+      if text > 0#u64
+      then
+        let b ←
+          output.Conn.fin_goes iR
+            iM eR
+            eM
+            self text unsent
+        let flags ← lift (arrive.ACK ||| arrive.PSH)
+        if (finSent self) && b
+        then
+          let flags1 ← lift (flags ||| arrive.FIN)
+          ok (output.Planned.Segment
+            { seq := self.incarnation.send.next, text, flags := flags1 })
+        else
+          ok (output.Planned.Segment
+            { seq := self.incarnation.send.next, text, flags })
+      else
+        let b ←
+          output.Conn.fin_goes iR
+            iM eR
+            eM
+            self 0#u64 unsent
+        if (finSent self) && b
+        then
+          let i2 ← lift (arrive.ACK ||| arrive.FIN)
+          ok (output.Planned.Segment
+            { seq := self.incarnation.send.next, text := 0#u64, flags := i2 })
+        else
+          let b1 ←
+            match self.incarnation.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+            (¬ self.incarnation.ack_owed)
+          then
+            let i2 ← self.incarnation.send.next - 1#u64
+            ok (output.Planned.Segment
+              { seq := i2, text := 0#u64, flags := arrive.ACK })
+          else
+            let o ←
+              output.Conn.plan_ack iR
+                iM eR
+                eM
+                self
+            match o with
+            | none =>
+              if unsent > 0#u64
+              then ok output.Planned.Held
+              else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)
+    else
+      let b ←
+        output.Conn.fin_goes iR
+          iM eR
+          eM
+          self 0#u64 unsent
+      if (finSent self) && b
+      then
+        let i ← lift (arrive.ACK ||| arrive.FIN)
+        ok (output.Planned.Segment
+          { seq := self.incarnation.send.next, text := 0#u64, flags := i })
+      else
+        let b1 ←
+          match self.incarnation.keep_alive_owed with
+          | conn.KeepAlive.No => ok false
+          | conn.KeepAlive.Owed => ok true
+        if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) && (¬
+          self.incarnation.ack_owed)
+        then
+          let i ← self.incarnation.send.next - 1#u64
+          ok (output.Planned.Segment
+            { seq := i, text := 0#u64, flags := arrive.ACK })
+        else
+          let o ←
+            output.Conn.plan_ack iR
+              iM eR
+              eM
+              self
+          match o with
+          | none =>
+            if unsent > 0#u64
+            then ok output.Planned.Held
+            else ok output.Planned.Nothing
+          | some p => ok (output.Planned.Segment p)) := by
+  unfold output.Conn.plan_ecn_hold
+  have e : ∀ f, self.incarnation.send.fin = f →
+      ({ self with incarnation := { self.incarnation with
+          send := { self.incarnation.send with fin := f } } } : conn.Conn B E) = self := by
+    intro f h; subst h; rfl
+  cases hf : self.incarnation.send.fin <;> simp only [finSent, hf, bind_ok, bind_tc_ok, uncurry_apply_pair, e _ hf] <;> rfl
+
 theorem plan_ack_total (row : conn.Conn B E) :
     ∃ o, output.Conn.plan_ack iR iM eR eM row = ok o ∧
       (row.incarnation.ack_owed = true →
@@ -408,7 +531,7 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p := by
-  rw [TcpLayerSegmentOut.plan_ecn_hold_eq]
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq]
   obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
   obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
   obtain ⟨rr, hrr, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
@@ -1234,7 +1357,7 @@ private theorem zero_output_tail_not_held (row : conn.Conn B E)
 
 private theorem plan_ecn_hold_zero_not_held (row : conn.Conn B E)
     (run : output.Conn.plan_ecn_hold iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
-  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at run
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at run
   obtain ⟨mss, _, run⟩ := bind_ok_inv run
   obtain ⟨room, _, run⟩ := bind_ok_inv run
   obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run
@@ -1583,7 +1706,7 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     (ha : row.incarnation.ack_owed = true)
     (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
-  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
   obtain ⟨mss, _, h⟩ := bind_ok_inv h
   obtain ⟨tsr, _, h⟩ := bind_ok_inv h
   obtain ⟨rr, _, h⟩ := bind_ok_inv h
@@ -2174,7 +2297,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
       intro c2 counted h
       unfold output.Conn.plan_new_tx at h
       split at h
-      · rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
+      · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
         obtain ⟨m, _, h⟩ := bind_ok_inv h
         obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h

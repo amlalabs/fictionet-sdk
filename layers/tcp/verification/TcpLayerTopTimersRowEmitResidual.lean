@@ -471,7 +471,7 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
               exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
                 (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
             · cases ok_inj ho
-  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
   obtain ⟨mss, _, h⟩ := bind_ok_inv h
   obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

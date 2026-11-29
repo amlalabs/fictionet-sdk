@@ -420,7 +420,7 @@ private theorem plan_ecn_hold_facts {B E : Type}
     (hntw : c.incarnation.state ≠ .TimeWait)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) :
     PlanFacts c pl ∧ PlanCursor c pl := by
-  rw [TcpLayerSegmentOut.plan_ecn_hold_eq] at h
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
   obtain ⟨mss, _, h⟩ := bind_ok_inv h
   obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
   obtain ⟨rroom, _, h⟩ := bind_ok_inv h
