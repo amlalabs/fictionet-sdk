@@ -268,6 +268,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     (¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
       ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
         TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) →
+      c2.congestion.recovery = c.congestion.recovery →
       c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until) ∧
     ((ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
         TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) → c.agreed.ecn = .On →
@@ -349,7 +350,8 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, _⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE env.sacked hlim env.cong hopen hgo
       hlift hle
-  have hk3 : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s3 c2 :=
+  have hk3 : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s3 c2 ∨
+      TcpLayerTopDataGeneralGoSameAckFields.EcnEntry s3 c2 :=
     hk30.resolve_right fun hcl => hntw2 hcl.2
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
   obtain ⟨c21, c22, -, c24, c25, c26⟩ :=
@@ -389,7 +391,79 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       refine ⟨rfl, rfl, fun _ => rfl, fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2⟩ hB,
         fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2⟩ hB⟩
   obtain ⟨d31, d32, d33, d34, d35⟩ := h3
-  obtain ⟨k31, k32, -⟩ := hk3
+  -- a SACK entry (RFC 6675 section 5) after the duplicate stage: not on the third
+  -- duplicate ACK, whose row is already in fast recovery
+  have hentry : TcpLayerTopDataGeneralGoSameAckFields.EcnEntry s3 c2 →
+      ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+        TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) ∧
+      s3.send.max = c.send.max ∧ s3.agreed.ecn = c.agreed.ecn ∧ s3.ecn = s2.ecn ∧
+      s3.congestion.recovery = c.congestion.recovery := by
+    intro ent
+    by_cases hB : ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val
+    · have run := hdup0 hB.1 hB.2
+      obtain ⟨-, -, -, -, d5, d6, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss2 run
+      by_cases g : s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = sg.window ∧
+          TcpLayerTopCloseArriveCcSpec.DupFirstGuard s2.congestion s2.send.una
+      · have fast := (TcpLayerTopDataGeneralGoSameAckCong.duplicate_first_cold hmss2 g.1 g.2.1 g.2.2
+          run).2.2.2.2.2.1
+        rw [ent.2.2.2.1] at fast
+        cases fast
+      · have rf := TcpLayerTopDataGeneralGoReactCong.duplicate_quiet hmss2 run
+        have hframe3 : s3.congestion.recovery = s2.congestion.recovery ∧ s3.send = s2.send := by
+          by_cases moved : s2.has_rx_ack_window = false ∨ s2.last_rx_ack_window ≠ sg.window
+          · obtain ⟨-, e, -, -, fr⟩ := rf.1 moved
+            exact ⟨congrArg (·.recovery) e, fr.1⟩
+          · have heard : s2.has_rx_ack_window = true := by
+              cases hh : s2.has_rx_ack_window
+              · exact absurd (Or.inl hh) moved
+              · rfl
+            have lastW : s2.last_rx_ack_window = sg.window := by
+              by_contra hne
+              exact moved (Or.inr hne)
+            obtain ⟨dq, -, fr⟩ := rf.2 heard lastW (fun hg => g ⟨heard, lastW, hg⟩)
+            exact ⟨congrArg (·.recovery) dq.1, fr.1⟩
+        exact ⟨fun hf => g (hguard2.mpr hf.2.2.2.2.1), (congrArg (·.max) hframe3.2).trans s2max,
+          (congrArg (·.ecn) d5).trans s2agr, d6 (fun hh hl hg => g ⟨hh, hl, hg⟩),
+          hframe3.1.trans frecov⟩
+    · have := hnodup0 (fun hA hc => hB ⟨hA, hc⟩)
+      subst this
+      exact ⟨fun hf => hB ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2⟩, s2max, s2agr, rfl,
+        frecov⟩
+  have k32 : c2.timers.retransmit = s3.timers.retransmit := by
+    rcases hk3 with k | k
+    · exact k.2.1
+    · exact k.2.1
+  have khold : c2.ecn.timer_hold = s3.ecn.timer_hold := by
+    rcases hk3 with k | k
+    · rw [k.1]
+    · rw [k.1]
+      unfold TcpLayerArrive.sackEntryEcn
+      split <;> rfl
+  have hc2 : c2.ecn = s3.ecn ∨ (c2.congestion.recovery ≠ c.congestion.recovery ∧
+      c.agreed.ecn = .On ∧
+      ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+        TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) ∧
+      c2.ecn.cwr_owed = true ∧ c2.ecn.reduced_until = c.send.max) := by
+    rcases hk3 with k | k
+    · exact Or.inl k.1
+    · obtain ⟨nf, smax, sagr, -, srec⟩ := hentry k
+      obtain ⟨ke, -, -, knone, kfast⟩ := k
+      cases hon : c.agreed.ecn with
+      | Off =>
+        left
+        rw [ke, sagr, hon]
+        try rfl
+      | On =>
+        right
+        refine ⟨?_, rfl, nf, ?_, ?_⟩
+        · rw [kfast, ← srec, knone]
+          intro h
+          cases h
+        · rw [ke, sagr, hon]
+          try rfl
+        · rw [ke, sagr, hon, smax]
+          try rfl
   -- the processed row: the tail keeps the ACK stage's ECN state but the debt, and its timer
   have hret2 : c'.timers.retransmit = c2.timers.retransmit := by
     rcases htm with ⟨h, -⟩ | ⟨htw, -⟩
@@ -400,7 +474,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   have hru : c'.ecn.reduced_until = c2.ecn.reduced_until := by rw [k_ecn]
   have hhold : c'.ecn.timer_hold = s2.ecn.timer_hold := by
     have e : c'.ecn.timer_hold = c2.ecn.timer_hold := by rw [k_ecn]
-    rw [e, k31, d32]
+    rw [e, khold, d32]
   -- the ACK stage's timer: kept, or armed at now + RTO
   obtain ⟨ack2, r, hlift2, -, -, -, -, -, -, -, -, -, -, s_rt, s_same, -⟩ :=
     close_go_stage lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
@@ -412,7 +486,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     · exact h
     · exact absurd htw hntw2
   refine ⟨k.stays (by rw [k_st]; exact hntw2), k_agr.trans agr2, by rw [k_send, hu2],
-    by rw [k_send, max2], ?_, fun hc => ?_, fun hnc hnf => ?_, fun hf hon => ?_,
+    by rw [k_send, max2], ?_, fun hc => ?_, fun hnc hnf hrec => ?_, fun hf hon => ?_,
     fun hf hoff => ?_, fun h => ?_, fun h => ?_, fun hc hcw' => ?_, by rw [hrr]; exact rt1,
     by rw [hrr]; exact rt2, fun hnc => by rw [hret]; exact (c22 hnc).2⟩
   · -- the ECN-Echo debt
@@ -423,33 +497,42 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       by_cases hB : (TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn &&
         (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true <;>
       simp [hA, hB, ece2]
-  · by_cases hF : (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)
-    · by_cases hon : c.agreed.ecn = .On
-      · obtain ⟨a1, a2⟩ := d34 hF hon
-        rw [hcw, hru, k31, a2]
-        exact ⟨a1, TcpLayerTier1.eceDataEnd_le_max c.send, Nat.le_refl _⟩
-      · have hoff : c.agreed.ecn = .Off := by
-          cases h : c.agreed.ecn with
-          | On => exact absurd h hon
-          | Off => rfl
+  · rcases hc2 with k31 | ⟨-, -, -, ho, hr⟩
+    · by_cases hF : (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)
+      · by_cases hon : c.agreed.ecn = .On
+        · obtain ⟨a1, a2⟩ := d34 hF hon
+          rw [hcw, hru, k31, a2]
+          exact ⟨a1, TcpLayerTier1.eceDataEnd_le_max c.send, Nat.le_refl _⟩
+        · have hoff : c.agreed.ecn = .Off := by
+            cases h : c.agreed.ecn with
+            | On => exact absurd h hon
+            | Off => rfl
+          have := hc.1
+          unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock
+            TcpLayerTopDataGeneralGoTextRecv.ecnOn at this
+          rw [hoff] at this; simp at this
+      · obtain ⟨owed, marker⟩ := c21 hc
+        rw [hcw, hru, k31, d33 hF, marker]
+        exact ⟨owed, Nat.le_refl _, TcpLayerTier1.eceDataEnd_le_max c.send⟩
+    · rw [hcw, hru, hr]
+      exact ⟨ho, TcpLayerTier1.eceDataEnd_le_max c.send, Nat.le_refl _⟩
+  · rcases hc2 with k31 | ⟨hrc, -⟩
+    · rw [hcw, hru, k31, d33 hnf, (c22 hnc).1]; exact ⟨rfl, rfl⟩
+    · exact absurd hrec hrc
+  · rcases hc2 with k31 | ⟨-, -, nf, -⟩
+    · obtain ⟨a1, a2⟩ := d34 hf hon
+      rw [hcw, hru, k31]; exact ⟨a1, a2⟩
+    · exact absurd hf nf
+  · rcases hc2 with k31 | ⟨-, -, nf, -⟩
+    · have hnc : ¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg := by
+        intro hc
         have := hc.1
         unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock
           TcpLayerTopDataGeneralGoTextRecv.ecnOn at this
         rw [hoff] at this; simp at this
-    · obtain ⟨owed, marker⟩ := c21 hc
-      rw [hcw, hru, k31, d33 hF, marker]
-      exact ⟨owed, Nat.le_refl _, TcpLayerTier1.eceDataEnd_le_max c.send⟩
-  · rw [hcw, hru, k31, d33 hnf, (c22 hnc).1]; exact ⟨rfl, rfl⟩
-  · obtain ⟨a1, a2⟩ := d34 hf hon
-    rw [hcw, hru, k31]; exact ⟨a1, a2⟩
-  · have hnc : ¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg := by
-      intro hc
-      have := hc.1
-      unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock
-        TcpLayerTopDataGeneralGoTextRecv.ecnOn at this
-      rw [hoff] at this; simp at this
-    rw [hcw, hru, k31, d35 hf hoff, (c22 hnc).1]; exact ⟨rfl, rfl⟩
+      rw [hcw, hru, k31, d35 hf hoff, (c22 hnc).1]; exact ⟨rfl, rfl⟩
+    · exact absurd hf nf
   · rw [hhold]; exact c24 h
   · rw [hhold] at h; exact c25 h
   · obtain ⟨a1, a2, a3⟩ := c26 hc hcw'

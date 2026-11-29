@@ -50,13 +50,20 @@ open TcpLayerTopDataGeneralGoSameAckCong (ColdKeep)
 /-- What a partial ACK in fast recovery leaves of the row `c`: still in fast
 recovery, SMSS and `recover` kept, the duplicate count cleared, ssthresh not
 raised, `round_end` kept or at SND.MAX, the cold send state's loss fields
-kept, and no partial ACK forgotten (`ep_partial` only moves to `Seen`). -/
-def PartialAck (c d : conn.Conn B E) : Prop :=
+kept, no partial ACK forgotten (`ep_partial` only moves to `Seen`), and
+cwnd, for an ACK of `bytes` new octets, raised by at most SMSS (RFC 6675's
+SACK repair adds SMSS, RFC 5681 section 3.1) and without SACK deflated by
+`bytes` with SMSS added back when `bytes` is at least SMSS (RFC 6582 section
+3.2 step 3). -/
+def PartialAck (c d : conn.Conn B E) (bytes : Nat) : Prop :=
   d.congestion.recovery = .Fast ∧ d.congestion.recover = c.congestion.recover ∧
   d.congestion.mss = c.congestion.mss ∧ d.congestion.duplicate_acks = 0#u64 ∧
   (d.congestion.round_end = c.congestion.round_end ∨ d.congestion.round_end = c.send.max) ∧
   d.congestion.ssthresh.val ≤ c.congestion.ssthresh.val ∧ ColdKeep c d ∧
-  (d.send_cold.ep_partial = .NotYet → c.send_cold.ep_partial = .NotYet)
+  (d.send_cold.ep_partial = .NotYet → c.send_cold.ep_partial = .NotYet) ∧
+  d.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∧
+  (c.congestion.repair = .Partial → d.congestion.cwnd.val ≤ c.congestion.cwnd.val - bytes +
+    (if c.congestion.mss.val ≤ bytes then c.congestion.mss.val else 0))
 
 /-- What a full ACK `ack` in fast recovery leaves of the row `c`: fast
 recovery over, SMSS and `recover` kept, the duplicate count cleared, cwnd at
@@ -75,14 +82,14 @@ def FullAck (c d : conn.Conn B E) (ack : U64) : Prop :=
       max (ack.val + max c.send_cold.loss_flight.val 1) c.send.max.val else 0) ∧
   d.send_cold.loss_flight = c.send_cold.loss_flight
 
-theorem PartialAck.cc_right {c d e : conn.Conn B E} (h : PartialAck c d) (k : CcKeep d e) :
-    PartialAck c e := by
+theorem PartialAck.cc_right {c d e : conn.Conn B E} {bytes : Nat} (h : PartialAck c d bytes)
+    (k : CcKeep d e) : PartialAck c e bytes := by
   obtain ⟨k1, k2, -⟩ := k
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := h
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
   unfold PartialAck
   rw [k1]
   exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans a7 (ColdKeep.of_eq k2),
-    fun h => a8 ((congrArg (·.ep_partial) k2).symm.trans h)⟩
+    fun h => a8 ((congrArg (·.ep_partial) k2).symm.trans h), a9, a10⟩
 
 theorem FullAck.cc_right {c d e : conn.Conn B E} {ack : U64} (h : FullAck c d ack)
     (k : CcKeep d e) : FullAck c e ack := by
@@ -107,13 +114,13 @@ theorem LossFrame.trans {x y z : conn.Conn B E} (h1 : LossFrame x y) (h2 : LossF
 
 open TcpLayerTopDataGeneralGoReactCong (RoundKeep ep_round_ack_round ingest_sack_blocks_round)
 
-theorem PartialAck.lf_right {c d e : conn.Conn B E} (h : PartialAck c d) (k : LossFrame d e) :
-    PartialAck c e := by
+theorem PartialAck.lf_right {c d e : conn.Conn B E} {bytes : Nat} (h : PartialAck c d bytes)
+    (k : LossFrame d e) : PartialAck c e bytes := by
   obtain ⟨k1, k2, k3, -⟩ := k
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := h
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
   unfold PartialAck
   rw [k1]
-  exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans a7 k2, fun h => a8 (k3.symm.trans h)⟩
+  exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans a7 k2, fun h => a8 (k3.symm.trans h), a9, a10⟩
 
 theorem FullAck.lf_right {c d e : conn.Conn B E} {ack : U64} (h : FullAck c d ack)
     (k : LossFrame d e) : FullAck c e ack := by
@@ -122,15 +129,15 @@ theorem FullAck.lf_right {c d e : conn.Conn B E} {ack : U64} (h : FullAck c d ac
   rw [k1, l1, l4, l5]
   exact h
 
-theorem PartialAck.cc_left {c d e : conn.Conn B E} (k : CcKeep c d)
-    (hmax : d.send.max = c.send.max) (h : PartialAck d e) : PartialAck c e := by
+theorem PartialAck.cc_left {c d e : conn.Conn B E} {bytes : Nat} (k : CcKeep c d)
+    (hmax : d.send.max = c.send.max) (h : PartialAck d e bytes) : PartialAck c e bytes := by
   obtain ⟨k1, k2, -⟩ := k
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := h
-  rw [k1] at a2 a3 a5 a6
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
+  rw [k1] at a2 a3 a5 a6 a9 a10
   rw [hmax] at a5
   unfold PartialAck
   exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans (ColdKeep.of_eq k2) a7,
-    fun h => (congrArg (·.ep_partial) k2).symm.trans (a8 h)⟩
+    fun h => (congrArg (·.ep_partial) k2).symm.trans (a8 h), a9, a10⟩
 
 theorem FullAck.cc_left {c d e : conn.Conn B E} {ack : U64} (k : CcKeep c d)
     (hmax : d.send.max = c.send.max) (h : FullAck d e ack) : FullAck c e ack := by
@@ -161,6 +168,34 @@ theorem recovery_ack_partial {c c' : congestion.Congestion} {bytes ack : U64}
   rw [h2] at h
   obtain rfl := ok_inj h
   exact ⟨hm, hr, hs, hre, hd, hpart hle⟩
+
+/-- `congestion.recovery_ack` on a partial acknowledgment of `bytes` octets in
+fast recovery: cwnd raised by at most SMSS (with SACK repair it adds SMSS,
+RFC 6675 and RFC 5681 section 3.1), and without SACK deflated by `bytes`,
+SMSS added back when `bytes` is at least SMSS (RFC 6582 section 3.2 step 3). -/
+theorem recovery_ack_partial_cwnd {c c' : congestion.Congestion} {bytes ack : U64}
+    (h : congestion.recovery_ack c bytes ack = ok c') (hle : ack.val ≤ c.recover.val)
+    (hfast : c.recovery = .Fast) :
+    c'.cwnd.val ≤ c.cwnd.val + c.mss.val ∧
+      (c.repair = .Partial → c'.cwnd.val ≤ c.cwnd.val - bytes.val +
+        (if c.mss.val ≤ bytes.val then c.mss.val else 0)) := by
+  have hng : ¬ c.recover.val < ack.val := by omega
+  cases hr : c.repair with
+  | Sack =>
+    obtain ⟨hcw, -⟩ := TcpLayerNewReno.recovery_ack_sack_rfc c c' bytes ack hr hng h
+    exact ⟨by rw [hcw]; exact Nat.min_le_right _ _, fun hp => by cases hp⟩
+  | Partial =>
+    obtain ⟨hok, -⟩ := TcpLayerNewReno.recovery_ack_rfc c c' bytes ack 0 hfast hr h
+    have hcw : c'.cwnd.val = c.cwnd.val - bytes.val +
+        (if c.mss.val ≤ bytes.val then c.mss.val else 0) := by
+      unfold TcpProtoSpec.NewReno.RecoveryAckOk TcpProtoSpec.NewReno.PartialAckOk at hok
+      simp only [hng, ↓reduceIte] at hok
+      exact hok.1
+    refine ⟨?_, fun _ => Nat.le_of_eq hcw⟩
+    rw [hcw]
+    split <;> omega
+
+#print axioms recovery_ack_partial_cwnd
 
 /-- `recovery_acked` moves the congestion state's cwnd only (`sack_recovery`'s
 window), and of the cold send state neither the loss fields nor the round's
@@ -245,8 +280,8 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
     {stamps : Option (U32 × U32)} {ece : Bool}
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps ece = ok d)
     (hf : x.congestion.recovery = .Fast)
-    (hsum : ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
-    (ack.val ≤ x.congestion.recover.val → PartialAck x d) ∧
+    (hsum : x.congestion.recover.val < ack.val → ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
+    (ack.val ≤ x.congestion.recover.val → PartialAck x d acked.val) ∧
       (x.congestion.recover.val < ack.val → FullAck x d ack) ∧
       (ack.val ≤ x.congestion.recover.val → RoundKeep x d) := by
   unfold arrive.Conn.advance_una_cold at h
@@ -306,7 +341,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
     rw [cong]
   -- the step of the controller or the ECN-Echo hold, then `recovery_acked`
   obtain ⟨x4, hx4, h⟩ := bind_ok_inv h
-  have step : (ack.val ≤ x.congestion.recover.val → PartialAck x x4) ∧
+  have step : (ack.val ≤ x.congestion.recover.val → PartialAck x x4 acked.val) ∧
       (x.congestion.recover.val < ack.val →
         x4.congestion.recovery = .None ∧ x4.congestion.recover = x.congestion.recover ∧
         x4.congestion.mss = x.congestion.mss ∧ x4.congestion.duplicate_acks = 0#u64 ∧
@@ -325,19 +360,22 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
     · simp only [Bool.false_eq_true, ↓reduceIte] at hx4
       obtain ⟨x5, hx5, hx4⟩ := bind_ok_inv hx4
       obtain ⟨hcg, sc5, sd5⟩ := fast_controller_step (iR := iR) (iM := iM) hfast3 hx5
-      obtain ⟨⟨w, hw, -⟩, k4, sd4, kept, pk4, sent4⟩ := recovery_acked_rk hx4
+      obtain ⟨⟨w, hw, hwle⟩, k4, sd4, kept, pk4, sent4⟩ := recovery_acked_rk hx4
       have k35 : ColdKeep x x5 := ColdKeep.trans k3 (ColdKeep.of_eq sc5)
       have pa5 : x5.send_cold.ep_partial = x.send_cold.ep_partial :=
         (congrArg (·.ep_partial) sc5).trans pa3
       refine ⟨fun hle => ?_, fun hgt => ?_, ColdKeep.trans k35 k4, sd4.trans (sd5.trans s3),
         sent4.trans (congrArg (·.ep_seg_sent) sc5)⟩
       · obtain ⟨p1, p2, p3, p4, p5, p6⟩ := recovery_ack_partial hcg (by rw [hrec]; exact hle)
+        have pcw := recovery_ack_partial_cwnd hcg (by rw [hrec]; exact hle) hfast3
+        rw [c3] at pcw
         unfold PartialAck
         rw [hw]
         exact ⟨p6.trans hfast3, p2.trans hrec, p1.trans (congrArg (·.mss) c3), p5,
           Or.inl (p4.trans (congrArg (·.round_end) c3)),
           Nat.le_of_eq (congrArg (·.val) (p3.trans (congrArg (·.ssthresh) c3))),
-          ColdKeep.trans k35 k4, np x4 (pk4.imp_left (fun h => h.trans pa5))⟩
+          ColdKeep.trans k35 k4, np x4 (pk4.imp_left (fun h => h.trans pa5)),
+          Nat.le_trans hwle pcw.1, fun hp => Nat.le_trans hwle (pcw.2 hp)⟩
       · have hfull := recovery_ack_full hcg (by rw [hrec]; exact hgt)
         have hnf5 : x5.congestion.recovery ≠ .Fast := by rw [hfull]; intro h; cases h
         rw [kept hnf5, hfull]
@@ -369,13 +407,25 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
         simp only [hgt', ↓reduceIte] at hx4
         obtain ⟨cg, hcg, hx4⟩ := bind_ok_inv hx4
         obtain ⟨i, hi, hx4⟩ := bind_ok_inv hx4
-        obtain ⟨⟨w, hw, -⟩, k4, sd4, -, pk4, sent4⟩ := recovery_acked_rk hx4
+        obtain ⟨⟨w, hw, hwle⟩, k4, sd4, -, pk4, sent4⟩ := recovery_acked_rk hx4
+        have hwi : w.val ≤ i.val := hwle
+        have hicg : i.val ≤ cg.cwnd.val := by
+          rw [TcpLayerCongestion.min64_val hi]; exact Nat.min_le_right _ _
+        have pcw : cg.cwnd.val ≤ x3.congestion.cwnd.val + x3.congestion.mss.val ∧
+            (x3.congestion.repair = .Partial → cg.cwnd.val ≤ x3.congestion.cwnd.val - acked.val +
+              (if x3.congestion.mss.val ≤ acked.val then x3.congestion.mss.val else 0)) :=
+          recovery_ack_partial_cwnd hcg
+            (by show ack.val ≤ x3.congestion.recover.val; rw [c3]; omega)
+            (by show x3.congestion.recovery = .Fast; exact hfast3)
+        rw [c3] at pcw
         refine ⟨fun _ => ?_, fun h => absurd h hgt, ColdKeep.trans k3 k4, sd4.trans s3, sent4⟩
         unfold PartialAck
         rw [hw]
         exact ⟨hfast3, hrec, congrArg (·.mss) c3, rfl, Or.inl (congrArg (·.round_end) c3),
           Nat.le_of_eq (congrArg (·.ssthresh.val) c3), ColdKeep.trans k3 k4,
-          np x4 (pk4.imp_left (fun h => h.trans pa3))⟩
+          np x4 (pk4.imp_left (fun h => h.trans pa3)),
+          Nat.le_trans hwi (Nat.le_trans hicg pcw.1),
+          fun hp => Nat.le_trans hwi (Nat.le_trans hicg (pcw.2 hp))⟩
   obtain ⟨stepPart, stepFull, k4, s4, sent4⟩ := step
   -- `finish_fast_recovery` after a full ACK, then the cold mask
   have hlf4 : x4.send_cold.loss_flight = x.send_cold.loss_flight := k4.1
@@ -398,7 +448,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
       rw [hrec2]; exact hgt
     simp only [hgt', decide_eq_true_eq, Bool.and_self, Bool.true_and, true_and, ↓reduceIte] at hx6
     obtain ⟨f1, f2, f3, -, -, f6, f7, -⟩ := finish_fast_recovery_window hx6
-      (by rw [hlf4]; exact hsum)
+      (by rw [hlf4]; exact hsum hgt)
     obtain ⟨a1, a2, a3, a4, a6, a7⟩ := stepFull hgt
     refine FullAck.cc_right ?_ hd
     unfold FullAck
@@ -413,22 +463,36 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
 /-- `advance_una_inner` in fast recovery, ECN-Echo taken or not, for either
 controller: with a sound `COLD_RX` bit fast recovery takes the cold path,
 whose `advance_una_cold_fast` it reads; the timer steps after it keep the
-congestion and cold send state. -/
+congestion and cold send state. `hsum` (the loss window past `ack` fits) is
+needed only on a full ACK. -/
 theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)} {ece : Bool}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d)
     (hf : x.congestion.recovery = .Fast)
     (hrx : ece = true ∨ (coldRx x = true → (x.cold_mask.val &&& conn.COLD_RX.val) ≠ 0))
-    (hsum : ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
-    (ack.val ≤ x.congestion.recover.val → PartialAck x d) ∧
+    (hsum : x.congestion.recover.val < ack.val → ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
+    (ack.val ≤ x.congestion.recover.val →
+        PartialAck x d (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt x) - textStart x)) ∧
       (x.congestion.recover.val < ack.val → FullAck x d ack) ∧
       (ack.val ≤ x.congestion.recover.val → RoundKeep x d) := by
   unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨acked, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨f, fa⟩, hfa, h⟩ := bind_ok_inv h
+  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+  obtain ⟨ts, hts, h⟩ := bind_ok_inv h
+  obtain ⟨te, hte, h⟩ := bind_ok_inv h
+  obtain ⟨acked, hacked, h⟩ := bind_ok_inv h
+  -- the octets `advance_una_cold` is told the ACK covers
+  have hfav : fa.val = TcpLayerTopDataGeneralGoAckBuf.finAt x := by
+    unfold TcpLayerTopDataGeneralGoAckBuf.finAt
+    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa <;>
+      exact congrArg UScalar.val (Prod.mk.inj (ok_inj hfa)).2.symm
+  have hi1v : i1.val = x.send.iss.val + 1 := by
+    rw [TcpLayerCongestion.add_ok_val hi1]; rfl
+  have htsv : ts.val = max x.send.una.val (x.send.iss.val + 1) := by
+    rw [TcpLayerCongestion.max64_val hts, hi1v]
+  have hackedv : acked.val = min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt x) - textStart x := by
+    unfold textStart
+    rw [TcpLayerCongestion.sub0_val hacked, TcpLayerCongestion.min64_val hte, htsv, hfav]
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -440,13 +504,16 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
       exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2⟩
     · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have h1 : (ack.val ≤ x.congestion.recover.val → PartialAck x x1) ∧
+  have h1 : (ack.val ≤ x.congestion.recover.val → PartialAck x x1 acked.val) ∧
       (x.congestion.recover.val < ack.val → FullAck x x1 ack) ∧
       (ack.val ≤ x.congestion.recover.val → RoundKeep x x1) := by
     split at hx1
     · have hfy : y.congestion.recovery = .Fast := by rw [hy1.1.1]; exact hf
-      have hsy : ack.val + max y.send_cold.loss_flight.val 1 < 2 ^ 64 := by
-        rw [hy1.1.2.1]; exact hsum
+      have hsy : y.congestion.recover.val < ack.val →
+          ack.val + max y.send_cold.loss_flight.val 1 < 2 ^ 64 := by
+        intro hg
+        rw [hy1.1.2.1]
+        exact hsum (by rw [hy1.1.1] at hg; exact hg)
       obtain ⟨hp, hq, hr⟩ := advance_una_cold_fast hx1 hfy hsy
       have hry : y.congestion.recover = x.congestion.recover := by rw [hy1.1.1]
       refine ⟨fun hle => PartialAck.cc_left hy1.1 hy1.2.2.1 (hp (by rw [hry]; exact hle)),
@@ -507,7 +574,7 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
           · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
       obtain ⟨_, _, done⟩ := bind_ok_inv done
       split at done <;> (rw [← ok_inj done]; exact timed)
-  exact ⟨fun hle => PartialAck.lf_right (hp1 hle) hfin,
+  exact ⟨fun hle => by rw [← hackedv]; exact PartialAck.lf_right (hp1 hle) hfin,
     fun hgt => FullAck.lf_right (hq1 hgt) hfin,
     fun hle => RoundKeep.trans (hr1 hle) (RoundKeep.of_eq hfin.2.2.2)⟩
 
@@ -534,7 +601,8 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
     (hf : c.congestion.recovery = .Fast) (hcms : ColdMaskSound c)
     (hsum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64) :
     ∃ (ece : Bool) (beforeEntry afterEntry : conn.Conn B E),
-      (ack.val ≤ c.congestion.recover.val → PartialAck c beforeEntry) ∧
+      (ack.val ≤ c.congestion.recover.val →
+        PartialAck c beforeEntry (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c)) ∧
       (c.congestion.recover.val < ack.val → FullAck c beforeEntry ack) ∧
       (ack.val ≤ c.congestion.recover.val → RoundKeep c beforeEntry) ∧
       beforeEntry.send.una = ack ∧ beforeEntry.send.max = c.send.max ∧
@@ -581,7 +649,8 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.settings = c.settings ∧
       self1.state = c.state ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.cc = c.cc ∧
       (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) ∧
-      self1.send_cold.ep_partial = c.send_cold.ep_partial ∧ RoundKeep c self1 := by
+      self1.send_cold.ep_partial = c.send_cold.ep_partial ∧ RoundKeep c self1 ∧
+      self1.send.iss = c.send.iss ∧ self1.send.fin = c.send.fin := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
       have rk := ingest_sack_blocks_round ingested
@@ -594,11 +663,13 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, sound.2, rfl, rk⟩
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, sound.2, rfl, rk,
+        rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2, rfl,
-        Or.inl rfl⟩
-  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, -, s1State, s1Ecn, s1Cc, s1Rx, s1Part, s1Round⟩ := hself1
+        Or.inl rfl, rfl, rfl⟩
+  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, -, s1State, s1Ecn, s1Cc, s1Rx, s1Part, s1Round, s1Iss,
+    s1Fin⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hb2 : e = c.agreed.ecn := by
     rw [show self1.incarnation.agreed.ecn = c.agreed.ecn from s1Ecn] at he
@@ -617,28 +688,39 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       self2.send_cold = self1.send_cold ∧ self2.send = self1.send ∧
       self2.state = c.state ∧
       ((b2 && b3) = true ∨
-        (coldRx self2 = true → (self2.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) := by
+        (coldRx self2 = true → (self2.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) ∧
+      self2.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
+      self2.congestion.repair = c.congestion.repair := by
     cases hbb : (b2 && b3)
     · rw [hbb] at h2
       simp only [Bool.false_eq_true, ↓reduceIte] at h2
       obtain rfl := (ok_inj h2).symm
       refine ⟨by rw [s1Cong]; exact hf, by rw [s1Cong], by rw [s1Cong], Or.inl (by rw [s1Cong]),
         by rw [s1Cong], rfl, rfl, s1State,
-        Or.inr (fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr))⟩
+        Or.inr (fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr)),
+        by rw [s1Cong], by rw [s1Cong]⟩
     · rw [hbb] at h2
       simp only [↓reduceIte] at h2
       obtain ⟨frame2, round2, cold2, send2, -, state2, -, -, -⟩ :=
         handle_ece_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h2
           (by exact (show CongestionWf self1.congestion self1.cc.cubic by
             rw [s1Cong, s1Cc]; exact hwfc))
-      obtain ⟨fm, fr, fy, -, -, fs, -⟩ := frame2
+      obtain ⟨fm, fr, fy, -, fc, fs, frp⟩ := frame2
       refine ⟨fy.trans (by rw [s1Cong]; exact hf), fr.trans (by rw [s1Cong]),
         fm.trans (by rw [s1Cong]), ?_, fs.trans (by rw [s1Cong]), cold2, send2,
-        state2.trans s1State, Or.inl rfl⟩
+        state2.trans s1State, Or.inl rfl, fc.trans (by rw [s1Cong]), frp.trans (by rw [s1Cong])⟩
       rcases round2 with hr | hr
       · exact Or.inl (hr.trans (by rw [s1Cong]))
       · exact Or.inr (hr.trans s1Max)
-  obtain ⟨p2rec, p2recover, p2mss, p2round, p2ss, p2cold, p2send, _, p2rx⟩ := pre
+  obtain ⟨p2rec, p2recover, p2mss, p2round, p2ss, p2cold, p2send, _, p2rx, p2cwnd, p2repair⟩ := pre
+  have hfinAt2 : TcpLayerTopDataGeneralGoAckBuf.finAt self2 =
+      TcpLayerTopDataGeneralGoAckBuf.finAt c := by
+    unfold TcpLayerTopDataGeneralGoAckBuf.finAt
+    rw [show self2.send.fin = c.send.fin from (congrArg conn.Sending.fin p2send).trans s1Fin]
+  have htext2 : textStart self2 = textStart c := by
+    unfold textStart
+    rw [show self2.send.una = c.send.una from (congrArg conn.Sending.una p2send).trans s1Una,
+      show self2.send.iss = c.send.iss from (congrArg conn.Sending.iss p2send).trans s1Iss]
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
       true := by
@@ -652,20 +734,26 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
   have k2 : ColdKeep c self2 := ColdKeep.trans s1Cold (ColdKeep.of_eq p2cold)
   have hmax2 : self2.send.max = c.send.max := (congrArg conn.Sending.max p2send).trans s1Max
   obtain ⟨hp3, hq3, hr3⟩ := advance_una_inner_fast (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
-    p2rec p2rx (by rw [k2.1]; exact hsum)
+    p2rec p2rx (fun _ => by rw [k2.1]; exact hsum)
   have round3 : ack.val ≤ c.congestion.recover.val → RoundKeep c self3 := fun hle' =>
     RoundKeep.trans (RoundKeep.trans s1Round (RoundKeep.of_eq (congrArg (·.ep_seg_sent) p2cold)))
       (hr3 (by rw [p2recover]; exact hle'))
-  have part3 : ack.val ≤ c.congestion.recover.val → PartialAck c self3 := by
+  have part3 : ack.val ≤ c.congestion.recover.val →
+      PartialAck c self3 (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c) := by
     intro hle'
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := hp3 (by rw [p2recover]; exact hle')
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := hp3 (by rw [p2recover]; exact hle')
+    rw [hfinAt2, htext2] at a10
+    rw [p2mss] at a9 a10
     unfold PartialAck
     refine ⟨a1, a2.trans p2recover, a3.trans p2mss, a4, ?_, Nat.le_trans a6 p2ss,
       ColdKeep.trans k2 a7,
-      fun h => s1Part.symm.trans ((congrArg (·.ep_partial) p2cold).symm.trans (a8 h))⟩
-    rcases a5 with h | h
-    · rw [h]; exact p2round
-    · rw [h]; exact Or.inr hmax2
+      fun h => s1Part.symm.trans ((congrArg (·.ep_partial) p2cold).symm.trans (a8 h)),
+      by omega, fun hp => ?_⟩
+    · rcases a5 with h | h
+      · rw [h]; exact p2round
+      · rw [h]; exact Or.inr hmax2
+    · have hb := a10 (p2repair.trans hp)
+      split_ifs at hb ⊢ <;> omega
   have full3 : c.congestion.recover.val < ack.val → FullAck c self3 ack := by
     intro hgt
     have hq := hq3 (by rw [p2recover]; exact hgt)
@@ -752,7 +840,8 @@ theorem adv_fast_congestion (lwE : PoolProofs.Lawful eR eM)
     (hf : c.congestion.recovery = .Fast) (hcms : ColdMaskSound c)
     (hsum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64)
     (quiet : c2.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val) :
-    (ack.val ≤ c.congestion.recover.val → PartialAck c c2) ∧
+    (ack.val ≤ c.congestion.recover.val →
+        PartialAck c c2 (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c)) ∧
       (c.congestion.recover.val < ack.val → FullAck c c2 ack) ∧
       (ack.val ≤ c.congestion.recover.val → RoundKeep c c2) := by
   obtain ⟨ece, before, after, part, full, round, -, -, -, -, tail, same | ⟨-, entered⟩⟩ :=
@@ -901,7 +990,7 @@ theorem adv_cong_sync_partial
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = true)
     (hf : c.congestion.recovery = .Fast)
-    (hpart : PartialAck c c')
+    {bytes : Nat} (hpart : PartialAck c c' bytes)
     (hround : c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
       c'.send_cold.ep_seg_sent = 0#u64)
     (huna : c.send.una.val < c'.send.una.val)
@@ -1396,13 +1485,13 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-theorem PartialAck.view_right {c d e : conn.Conn B E} (h : PartialAck c d)
-    (hc : e.congestion = d.congestion) (k : e.send_cold = d.send_cold) : PartialAck c e := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := h
+theorem PartialAck.view_right {c d e : conn.Conn B E} {bytes : Nat} (h : PartialAck c d bytes)
+    (hc : e.congestion = d.congestion) (k : e.send_cold = d.send_cold) : PartialAck c e bytes := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
   unfold PartialAck
   rw [hc]
   exact ⟨a1, a2, a3, a4, a5, a6, ColdKeep.trans a7 (ColdKeep.of_eq k),
-    fun h => a8 ((congrArg (·.ep_partial) k).symm.trans h)⟩
+    fun h => a8 ((congrArg (·.ep_partial) k).symm.trans h), a9, a10⟩
 
 theorem FullAck.view_right {c d e : conn.Conn B E} {ack : U64} (h : FullAck c d ack)
     (hc : e.congestion = d.congestion) (k : e.send_cold = d.send_cold) : FullAck c e ack := by
@@ -1504,7 +1593,7 @@ theorem adv_cong_sync_of_ack_view_fast (lwB : PoolProofs.Lawful iR iM)
   have huna'' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       UInt32.ofNat c'.send.una.val := by rw [hua]; exact huna'
   by_cases hp : ack.val ≤ c.congestion.recover.val
-  · have pa : PartialAck c c' := PartialAck.view_right (part hp) vcong cold
+  · have pa := PartialAck.view_right (part hp) vcong cold
     have k := pa.2.2.2.2.2.2.1
     have hround : c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
         c'.send_cold.ep_seg_sent = 0#u64 := by
@@ -1582,5 +1671,362 @@ theorem adv_cong_sync_slice_fast (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
 #print axioms adv_cong_sync_slice_fast
 
 end FastCongSlice
+
+/-! ## `AdvReactionOk` for the advancing ACK in fast recovery
+
+State-generic: the row's `RowMatchesInc`, the ACK's position and the
+congestion state it leaves (`PartialAck` / `FullAck` read as bounds) give
+`AdvReactionOk` with that state's record and no window cut. The record meets
+`CongestionStepOk`'s loss-episode branch (RFC 5681 section 3.2 step 6,
+RFC 6582 section 3.2 step 3, RFC 6675); every repair of the old log is
+followed by the running episode's loss detection, so the clauses read after
+a repair hold vacuously. -/
+
+section FastReaction
+
+open TcpProtoSpec
+open TcpLayerTopDataGeneralGoSameAckCong (get_at_arrival get_after_arrival index_split)
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- An ACK received in a loss recovery episode is no congestion-avoidance
+growth (`caGrowth`). -/
+theorem caGrowth_head_episode (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    (rs : List (Entry Msg)) (hreact : ∀ e ∈ rs, e.isReaction = true)
+    (hep : (lossEpisode a tr).1.isSome = true) :
+    caGrowth a (tr ++ Entry.received x m :: rs) = false := by
+  obtain ⟨e, he⟩ := Option.isSome_iff_exists.mp hep
+  unfold caGrowth
+  rw [TcpLayerTopDataProcTail.lastTrigger_append_head_react tr (.received x m) rs rfl hreact]
+  dsimp only
+  rw [TcpLayerTopDataProcTail.take_append_head_react, he]
+  simp
+
+#print axioms caGrowth_head_episode
+
+/-- A receive of the old log that repaired an earlier episode is followed, in
+the old log, by the loss detection of the running episode. -/
+theorem fast_repair_then_loss (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    (hs : List (Entry Msg)) (hep : (lossEpisode a tr).1.isSome = true) {i : Nat} {x0 : Rx}
+    {m0 : RecvMore} (hi : i < tr.length)
+    (hget : (tr ++ Entry.received x m :: hs)[i]? = some (.received x0 m0))
+    (hrep : repairs a ((tr ++ Entry.received x m :: hs).take i) x0 = true) :
+    ∃ k t y, i < k ∧ k < tr.length ∧
+      (tr ++ Entry.received x m :: hs)[k]? = some (.lossDetected t y) := by
+  rw [List.getElem?_append_left hi] at hget
+  rw [List.take_append_of_le_length (Nat.le_of_lt hi)] at hrep
+  obtain ⟨k, t, y, hik, hk⟩ := lossDetected_after_repair a tr i x0 m0 hget hrep hep
+  have hkL : k < tr.length := by
+    by_contra h
+    rw [List.getElem?_eq_none (by omega)] at hk
+    cases hk
+  exact ⟨k, t, y, hik, hkL, by rw [List.getElem?_append_left hkL]; exact hk⟩
+
+#print axioms fast_repair_then_loss
+
+/-- `rowAvoidanceHistory` across an advancing ACK in fast recovery, for a send
+of the old log occupying a position `y` outstanding before the ACK: the
+record `cv` is no congestion-avoidance growth (`caGrowth_head_episode`), so
+the sum over the new log is the old one, with `round_end` read from the old
+row. -/
+theorem adv_avoid_old_fast (c : conn.Conn B E) (inc : Inc Msg) (cv : CongestionVars)
+    (x : Rx) (m : RecvMore) (t : Nat) (optRtt optUrg : Option Nat)
+    (pc : CongestionVars) (hpc : congestionNow (entries inc.log) = some pc)
+    (hep : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
+    (avoid : rowAvoidanceHistory c inc)
+    {i : Nat} {s : Tx} {n : SendMore} {y : Nat}
+    (hi : i < (entries inc.log).length) (hget : (entries inc.log)[i]? = some (.sent s n))
+    (hss : streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true)
+    (hy1 : c.send.una.val ≤ y) (hy2 : y < c.send.max.val)
+    (hocc : occupies s.seg (UInt32.ofNat y) = true) :
+    let tr4 := (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
+      [Entry.congestion t cv]
+    let caSum := (((List.range tr4.length).filter (fun k => i < k ∧ k ≤ tr4.length - 1)).map
+      fun k => match tr4[k]?, congestionNow (tr4.take k) with
+        | some (.congestion _ c), some pc =>
+          if cubicOn (tr4.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
+             caGrowth inc.agreed (tr4.take k) = true
+          then c.cwnd - pc.cwnd else 0
+        | _, _ => 0).sum
+    (c.congestion.round_end.val ≤ y → caSum = 0) ∧
+      (y < c.congestion.round_end.val → caSum ≤ maxSmssInRange tr4 i (tr4.length - 1)) := by
+  dsimp only
+  unfold rowAvoidanceHistory at avoid
+  dsimp only at avoid
+  set tr := entries inc.log with htr
+  set hs : List (Entry Msg) := headEs t optRtt optUrg with hhs
+  have old := avoid i s n hi hget hss y hy1 hy2 hocc
+  have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
+    simp only [List.length_append, List.length_cons]; omega
+  have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by
+    rw [hhs, congestionNow_head]; exact hpc
+  have hcaG : caGrowth inc.agreed (tr ++ Entry.received x m :: hs) = false :=
+    caGrowth_head_episode inc.agreed tr x m hs (headEs_react t optRtt optUrg) hep
+  refine avoid_tail tr.length (tr ++ Entry.received x m :: hs).length _ i y
+    c.congestion.round_end.val c.congestion.round_end.val _ _ _ _ (by simp; omega) hi
+    (by rw [hlen0]; omega) (fun k hk => ?_) (fun k hk1 hk2 => ?_) old
+    (maxSmss_append_le tr (Entry.received x m :: hs ++ [Entry.congestion t cv]) i |>.trans
+      (by rw [List.append_assoc])) (Or.inl ⟨rfl, ?_⟩)
+  · rw [List.append_assoc, List.getElem?_append_left hk,
+      List.take_append_of_le_length (Nat.le_of_lt hk)]
+    rfl
+  · rw [List.getElem?_append_left hk2]
+    rcases index_split hk1 with rfl | ⟨j, rfl⟩
+    · rw [get_at_arrival]
+    · rw [get_after_arrival]
+      rw [hlen0] at hk2
+      have hj : j < hs.length := by omega
+      obtain ⟨e, he⟩ : ∃ e, hs[j]? = some e := ⟨hs[j], List.getElem?_eq_getElem hj⟩
+      rw [he]
+      rcases (headEs_quiet3 (M := Msg) t optRtt optUrg _ (List.mem_of_getElem? he)).1 with
+        ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, h⟩
+      · rfl
+      · rfl
+      · exact absurd h ((headEs_quiet3 (M := Msg) t optRtt optUrg _
+          (List.mem_of_getElem? he)).2 _ _)
+  · have hgetL : ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv])[
+        (tr ++ Entry.received x m :: hs).length]? = some (Entry.congestion t cv) := by
+      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
+    have htakeL : ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]).take
+        (tr ++ Entry.received x m :: hs).length = tr ++ Entry.received x m :: hs :=
+      List.take_left' rfl
+    simp only [hgetL, htakeL, hnow0, hcaG, Bool.false_eq_true, and_false, ↓reduceIte]
+
+#print axioms adv_avoid_old_fast
+
+/-- The congestion-avoidance budget of the record (the fourth clause of
+`AdvReactionOk`, its first part) for the advancing ACK in fast recovery:
+the record grows nothing in congestion avoidance (`adv_avoid_old_fast`). -/
+theorem adv_record_ca_fast {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {cv : CongestionVars}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hestL : established inc.agreed inc.proto = true)
+    (hep : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
+    (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
+    (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
+    (hle : c.send.una.val ≤ c.send.max.val)
+    (hspan : c.send.max.val - c.send.una.val < 4294967296) :
+    RecordCaClause inc.agreed (entries inc.log) x m optRtt optUrg cv := by
+  unfold RecordCaClause
+  intro tr3 i j s n x0 m0 hij hj hgi hgj hre hss hy
+  set tr := entries inc.log with htr
+  have htr3 : tr3 = tr ++ Entry.received x m :: headEs x.t optRtt optUrg := rfl
+  have hjL : j = tr.length := by
+    rcases Nat.lt_trichotomy j tr.length with h | h | h
+    · have := reactionEnd_le_last tr (headEs x.t optRtt optUrg) x m j h
+      rw [← htr3, hre] at this
+      rw [htr3, List.length_append, List.length_cons] at this
+      omega
+    · exact h
+    · exfalso
+      rw [htr3] at hgj
+      obtain ⟨k, rfl⟩ : ∃ k, j = tr.length + 1 + k := ⟨j - tr.length - 1, by omega⟩
+      rw [get_after_arrival] at hgj
+      rcases (headEs_quiet3 (M := Msg) x.t optRtt optUrg _ (List.mem_of_getElem? hgj)).1 with
+        ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  subst hjL
+  have hi : i < tr.length := hij
+  have htakeJ : tr3.take tr.length = tr := by rw [htr3]; exact List.take_left' rfl
+  have hget : tr[i]? = some (.sent s n) := by
+    rw [htr3, List.getElem?_append_left hi] at hgi; exact hgi
+  have htakeI : tr3.take i = tr.take i := by
+    rw [htr3, List.take_append_of_le_length (Nat.le_of_lt hi)]
+  rw [htakeI] at hss
+  obtain ⟨y, hocc, hout, -⟩ := hy
+  rw [htakeJ] at hout
+  obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
+    hspan hout
+  obtain ⟨⟨pc, hpc, -, -, -⟩, -, -, -, -, -, -, -, -, -, -, -, avoid, -⟩ :=
+    hm.cong_sync hft hestL
+  have hA := adv_avoid_old_fast c inc cv x m x.t optRtt optUrg pc hpc hep avoid hi hget hss
+    h1 h2 hocc
+  dsimp only at hA
+  have hS := le_of_round_cases hA
+  rw [List.length_append, List.length_singleton, Nat.add_sub_cancel] at hS
+  rw [htr3]
+  refine Nat.le_trans (sum_map_le _ _ _ fun k _ => ?_) hS
+  generalize congestionNow (((tr ++ Entry.received x m :: headEs x.t optRtt optUrg) ++
+    [Entry.congestion x.t cv]).take k) = q
+  generalize ((tr ++ Entry.received x m :: headEs x.t optRtt optUrg) ++
+    [Entry.congestion x.t cv])[k]? = o
+  rcases o with _ | e
+  · exact Nat.le_refl _
+  · cases e <;> try exact Nat.le_refl _
+    rcases q with _ | pc
+    · exact Nat.le_refl _
+    · dsimp only
+      split_ifs with hp hq
+      · exact Nat.le_refl _
+      · exact absurd ⟨hp.1, Nat.le_of_lt hp.2.1, hp.2.2⟩ hq
+      · exact Nat.zero_le _
+      · exact Nat.zero_le _
+
+#print axioms adv_record_ca_fast
+
+/-- **`AdvReactionOk` for an ACK that advances SND.UNA to `ack` in fast
+recovery**, for any state with a 4-tuple outside SYN-SENT and TIME-WAIT, with
+the congestion record of the state `nw` the receive leaves and no window cut.
+`hfull`: past `recover` cwnd is ssthresh (RFC 6582 section 3.2 step 3,
+`FullAck`); `hpart`: at or below it cwnd grows by at most SMSS and without
+SACK is deflated by the octets acknowledged (`PartialAck` with
+`ackedText_eq_before_max`). `hrtt` and `honce` are the RTT witness and the
+RTT obligation of a once-sent segment, as `AdvReactionRest` has them. -/
+theorem adv_reaction_ok_fast {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    (lcfg : LocalConfig) (net : Network)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion} {ack : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hns : c.state ≠ .SynSent) (hnt : c.state ≠ .TimeWait)
+    (hestL : established inc.agreed inc.proto = true)
+    (hf : c.congestion.recovery = .Fast)
+    (hnew : acksNew inc.agreed inc.proto x = true)
+    (hcap : c.congestion.mss.val ≤ smssCap lcfg net inc.agreed
+      (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
+    (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
+    (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
+    (hle : c.send.una.val ≤ c.send.max.val)
+    (hspan : c.send.max.val - c.send.una.val < 2147483648)
+    (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
+    (hadv : c.send.una.val < ack) (hack : ack ≤ c.send.max.val)
+    (hms : nw.mss = c.congestion.mss) (hss : nw.ssthresh.val ≤ c.congestion.ssthresh.val)
+    (hfull : c.congestion.recover.val < ack → nw.cwnd = nw.ssthresh)
+    (hpart : ack ≤ c.congestion.recover.val →
+      nw.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∧
+      (c.congestion.repair = .Partial →
+        nw.cwnd.val ≤ c.congestion.cwnd.val - (ack - c.send.una.val) +
+          (if c.congestion.mss.val ≤ ack - c.send.una.val then c.congestion.mss.val else 0)))
+    (hrtt : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
+    (honce : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
+      sentOnce inc.agreed (entries inc.log) i s →
+      (∃ y, occupies s.seg y = true ∧
+        outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
+        lt32 y (sndState inc.agreed (proj (entries inc.log) ++ [Event.received x])).una = true) →
+      RttSamplingPossible inc.agreed (entries inc.log ++ [.received x m]) i
+        (entries inc.log).length →
+      (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
+        ∃ r, optRtt = some r) :
+    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk lcfg net inc.agreed (entries inc.log) x m optRtt optUrg
+      (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false := by
+  obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, -, -, -, -, o6, o7, o8, -⟩ := hm.cong_sync hft hestL
+  set tr := entries inc.log with htr
+  have hproj : proj tr = inc.proto := rfl
+  have hepS : (lossEpisode inc.agreed tr).1.isSome = true := by
+    rcases o6.mp hf with h | h
+    · exact o7 h
+    · exact h
+  obtain ⟨ep, hep⟩ := Option.isSome_iff_exists.mp hepS
+  obtain ⟨e1, -, e3, e4, -⟩ := o8 ep hep
+  -- the ACK repairs the episode exactly when it passes `recover`
+  have hrep : repairs inc.agreed tr x = decide (c.congestion.recover.val < ack) := by
+    unfold repairs
+    rw [hep]
+    dsimp only
+    rw [hproj, hnew, e1, huna']
+    by_cases hc : c.congestion.recover.val < ack
+    · rw [le32_ofNat_of_le (c.congestion.recover.val + 1) ack (by omega) (by omega)]
+      simp [hc]
+    · rw [le32_ofNat_of_lt (c.congestion.recover.val + 1) ack (by omega) (by omega)]
+      simp [hc]
+  have hacked : ((sndState inc.agreed (proj tr ++ [.received x])).una -
+      (sndState inc.agreed (proj tr)).una).toNat = ack - c.send.una.val := by
+    rw [hproj, huna', hU]
+    exact TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv) (by omega)
+  have hnow3 : congestionNow (tr ++ Entry.received x m :: headEs x.t optRtt optUrg) = some pc := by
+    rw [congestionNow_head]; exact hpc
+  -- the record: `CongestionStepOk`'s loss-episode branch
+  have hstep : CongestionStepOk inc.agreed (tr ++ Entry.received x m :: headEs x.t optRtt optUrg)
+      (some pc) ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ := by
+    refine TcpLayerTopDataProcTail.congestionStepOk_of_fast_ack (headEs_react x.t optRtt optUrg)
+      (headEs_noCong x.t optRtt optUrg) (by rw [hproj]; exact hnew) hepS
+      (show nw.ssthresh.val ≤ pc.ssthresh by rw [hpss]; exact hss) ?_
+    rw [hrep, hacked]
+    by_cases hc : c.congestion.recover.val < ack
+    · simp only [decide_eq_true_eq, hc, ↓reduceIte]
+      show nw.cwnd.val ≤ nw.ssthresh.val
+      rw [hfull hc]
+    · simp only [decide_eq_true_eq, hc, ↓reduceIte]
+      obtain ⟨b1, b2⟩ := hpart (by omega)
+      split
+      · show nw.cwnd.val ≤ pc.cwnd + nw.mss.val
+        rw [hpcw, hms]; exact b1
+      · rename_i hsack
+        have hpartial : c.congestion.repair = .Partial := by
+          cases hr : c.congestion.repair with
+          | Partial => rfl
+          | Sack => exact absurd (hm.sack_agreed_of_repair hft hns hnt hestL hr) hsack
+        show nw.cwnd.val ≤ pc.cwnd - (ack - c.send.una.val) +
+          (if nw.mss.val ≤ ack - c.send.una.val then nw.mss.val else 0)
+        rw [hpcw, hms]; exact b2 hpartial
+  have hrecord : CongestionRecordOk lcfg net inc.agreed
+      (tr ++ Entry.received x m :: headEs x.t optRtt optUrg)
+      ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ := by
+    refine ⟨by rw [hnow3]; exact hstep, by show nw.mss.val ≤ _; rw [hms]; exact hcap, ?_⟩
+    intro pc1 hpc1
+    rw [hnow3] at hpc1
+    obtain rfl := Option.some.inj hpc1
+    left
+    show nw.mss.val ≤ pc.smss
+    rw [hms, hpsm]
+  refine ⟨adv_ca_acked hm hft hestL hU hN hle (by omega),
+    adv_repair_acked hm hft hestL hU hN hle (by omega), hrtt, fun cv hc => ?_,
+    fun h => absurd h (by simp), fun h => ?_, honce⟩
+  · obtain rfl := (Option.some.inj hc).symm
+    refine ⟨hrecord, adv_record_ca_fast hm hft hestL hepS hU hN hle (by omega), ?_, ?_⟩
+    · -- the bound after a repair: no repair of the old log is free of loss since
+      intro i x0 m0 hi hgi hrepi hend _ hprem pc0 _
+      exfalso
+      have hgi' : (tr ++ Entry.received x m :: headEs x.t optRtt optUrg)[i]? =
+          some (.received x0 m0) := hgi
+      have hrepi' : repairs inc.agreed
+          ((tr ++ Entry.received x m :: headEs x.t optRtt optUrg).take i) x0 = true := hrepi
+      have hend' : reactionEnd (tr ++ Entry.received x m :: headEs x.t optRtt optUrg) i <
+          (tr ++ Entry.received x m :: headEs x.t optRtt optUrg).length := hend
+      rcases Nat.lt_trichotomy i tr.length with h | h | h
+      · obtain ⟨k, t, y, hik, hkL, hk⟩ := fast_repair_then_loss inc.agreed tr x m _ hepS h hgi'
+          hrepi'
+        exact (hprem k hik (by simp only [List.length_append, List.length_cons]; omega) _ hk).elim
+      · subst h
+        rw [TcpLayerTopDataProcNoPend.reactionEnd_at_head_of_all_react
+          (headEs_react x.t optRtt optUrg)] at hend'
+        simp only [List.length_append, List.length_cons] at hend'
+        omega
+      · obtain ⟨k, rfl⟩ : ∃ k, i = tr.length + 1 + k := ⟨i - tr.length - 1, by omega⟩
+        rw [get_after_arrival] at hgi'
+        rcases (headEs_quiet3 (M := Msg) x.t optRtt optUrg _ (List.mem_of_getElem? hgi')).1 with
+          ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+    · -- the growth after a repair: the same
+      intro i j s n x0 m0 hi hgi hrepi i' hii' hi'j hj hgi_s _ x' m' _ _ _ hprem
+      exfalso
+      have hgi' : (tr ++ Entry.received x m :: headEs x.t optRtt optUrg)[i]? =
+          some (.received x0 m0) := hgi
+      have hrepi' : repairs inc.agreed
+          ((tr ++ Entry.received x m :: headEs x.t optRtt optUrg).take i) x0 = true := hrepi
+      have hgs : (tr ++ Entry.received x m :: headEs x.t optRtt optUrg)[i']? =
+          some (.sent s n) := hgi_s
+      have hi'L : i' < tr.length := by
+        rcases Nat.lt_trichotomy i' tr.length with h | h | h
+        · exact h
+        · exfalso
+          subst h
+          rw [get_at_arrival] at hgs
+          cases hgs
+        · exfalso
+          obtain ⟨k, rfl⟩ : ∃ k, i' = tr.length + 1 + k := ⟨i' - tr.length - 1, by omega⟩
+          rw [get_after_arrival] at hgs
+          rcases (headEs_quiet3 (M := Msg) x.t optRtt optUrg _ (List.mem_of_getElem? hgs)).1 with
+            ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+      obtain ⟨k, t, y, hik, hkL, hk⟩ := fast_repair_then_loss inc.agreed tr x m _ hepS
+        (by omega) hgi' hrepi'
+      exact (hprem k hik (by simp only [List.length_append, List.length_cons]; omega) _ hk).elim
+  · rw [hrep] at h
+    exact ⟨_, rfl, show nw.cwnd.val ≤ nw.ssthresh.val by rw [hfull (of_decide_eq_true h)]⟩
+
+#print axioms adv_reaction_ok_fast
+
+end FastReaction
 
 end TcpLayerTopDataGeneralGoAdvCongCc
