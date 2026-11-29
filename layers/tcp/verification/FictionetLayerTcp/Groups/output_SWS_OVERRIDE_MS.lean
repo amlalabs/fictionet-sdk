@@ -56,7 +56,7 @@ def output.Conn.arm_persist
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if self.incarnation.send.next != self.incarnation.send.una
+  if self.incarnation.send.max != self.incarnation.send.una
   then
     ok
       {

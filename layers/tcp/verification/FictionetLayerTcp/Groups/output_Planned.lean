@@ -99,7 +99,8 @@ def output.Conn.plan_ecn_hold
           { seq := self.incarnation.send.next, text := 0#u64, flags := i2 })
       else
         let b1 ← seq.reached self.incarnation.timers.persist self.now
-        if ((b1 && (unsent > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
+        if (((b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+          (unsent > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
         then
           let i2 ←
             output.Conn.fits coreconvertAsRefBSliceU8Inst
@@ -148,7 +149,8 @@ def output.Conn.plan_ecn_hold
         { seq := self.incarnation.send.next, text := 0#u64, flags := i })
     else
       let b1 ← seq.reached self.incarnation.timers.persist self.now
-      if ((b1 && (unsent > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
+      if (((b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+        (unsent > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
       then
         let i ←
           output.Conn.fits coreconvertAsRefBSliceU8Inst

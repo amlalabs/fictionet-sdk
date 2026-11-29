@@ -517,16 +517,15 @@ def output.Conn.retransmit_timeout
                 {
                   self2.incarnation
                     with
-                    resend := conn.Resend.No,
                     send := { self2.incarnation.send with next := i4 },
                     rtt := t
                 }
           }
-      let t1 ←
-        if ((self2.incarnation.send.window = 0#u64) && (i5 > 0#u64)) && (¬
-          (self1.incarnation.send.una = self1.incarnation.send.iss))
-        then ok { self2.incarnation.timers with persist := now }
-        else ok self2.incarnation.timers
+      let r4 ←
+        if ((¬ (self1.incarnation.send.una = self1.incarnation.send.iss)) &&
+          (self1.incarnation.send.window = 0#u64)) && (i5 > 0#u64)
+        then ok conn.Resend.First
+        else ok conn.Resend.No
       let i6 ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -538,8 +537,9 @@ def output.Conn.retransmit_timeout
                 {
                   self2.incarnation
                     with
-                    resend := conn.Resend.No,
-                    timers := t1,
+                    resend := r4,
+                    timers :=
+                      { self2.incarnation.timers with persist := seq.FAR },
                     send := { self2.incarnation.send with next := i4 },
                     rtt := t
                 }
@@ -553,8 +553,13 @@ def output.Conn.retransmit_timeout
               {
                 self2.incarnation
                   with
-                  resend := conn.Resend.No,
-                  timers := { t1 with retransmit := i7 },
+                  resend := r4,
+                  timers :=
+                    {
+                      self2.incarnation.timers
+                        with
+                        retransmit := i7, persist := seq.FAR
+                    },
                   send := { self2.incarnation.send with next := i4 },
                   rtt := t
               }
@@ -725,7 +730,7 @@ def output.Conn.tick
           | conn.State.LastAck => ok (conn.State.LastAck, false)
           | conn.State.TimeWait => ok (conn.State.TimeWait, false)
         let i3 ←
-          if b5 && (((i2 = 0#u64) || (self2.incarnation.send.next !=
+          if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max !=
             self2.incarnation.send.una)) || b6)
           then ok seq.FAR
           else ok self2.incarnation.timers.persist
@@ -897,7 +902,7 @@ def output.Conn.tick
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
           let i3 ←
-            if b5 && (((i2 = 0#u64) || (self2.incarnation.send.next !=
+            if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max !=
               self2.incarnation.send.una)) || b6)
             then ok seq.FAR
             else ok self2.incarnation.timers.persist
