@@ -899,9 +899,10 @@ theorem r3_c8_pos :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [r3c8PosTr] at hi; try cases hi)
     · exact absurd hecn (by decide +kernel)
-    · have hltk : k < 8 := (List.getElem?_eq_some_iff.1 htk).1
+    · obtain ⟨e, he, hte⟩ := Option.bind_eq_some_iff.1 htk
+      have hltk : k < 8 := (List.getElem?_eq_some_iff.1 he).1
       rcases (show k = 6 ∨ k = 7 by omega) with rfl | rfl <;>
-        (dsimp only [r3c8PosTr] at htk; try cases htk)
+        (dsimp only [r3c8PosTr] at he; cases he; dsimp only [Entry.ecnHoldExpiry?] at hte; cases hte)
       decide +kernel
   · -- TimerManagedOk clause 1
     intro i t hi
@@ -3620,13 +3621,14 @@ theorem h2_t2_ece_repeated_same_window_pos :
     · exact absurd hred (by decide +kernel)
   · intro i x m hi _ _ hecn hred c _ _ k t hik hk _
     have hlti : i < 9 := (List.getElem?_eq_some_iff.1 hi).1
-    have hltk : k < 9 := (List.getElem?_eq_some_iff.1 hk).1
+    obtain ⟨e, he, hte⟩ := Option.bind_eq_some_iff.1 hk
+    have hltk : k < 9 := (List.getElem?_eq_some_iff.1 he).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [t2RepeatedEceTr] at hi; try cases hi)
     · exact absurd hecn (by decide +kernel)
     · rcases (show k = 6 ∨ k = 7 ∨ k = 8 by omega) with rfl | rfl | rfl <;>
-        (dsimp only [t2RepeatedEceTr] at hk; try cases hk)
+        (dsimp only [t2RepeatedEceTr] at he; cases he; dsimp only [Entry.ecnHoldExpiry?] at hte; cases hte)
       decide +kernel
     · exact absurd hred (by decide +kernel)
 
