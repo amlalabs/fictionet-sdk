@@ -86,6 +86,10 @@ const (
 
 const nicID = 1
 
+// applyOnAccept: set the socket's options again on an accepted endpoint
+// (tests turn it off to tell the netstack's behavior from the program's).
+var applyOnAccept = true
+
 // tcpOptions is difftest's TcpOptions.
 type tcpOptions struct {
 	rx, tx     int
@@ -310,7 +314,9 @@ func (h *host) accept() {
 			l.waiting = l.waiting[1:]
 			sock.ep = ep.(*tcp.Endpoint)
 			sock.listen = 0
-			apply(sock.ep, sock.opts)
+			if applyOnAccept {
+				apply(sock.ep, sock.opts)
+			}
 			settle()
 		}
 		if len(l.waiting) == 0 {

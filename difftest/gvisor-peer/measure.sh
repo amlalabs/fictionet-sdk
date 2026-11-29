@@ -11,13 +11,12 @@ workloads=$1 against=$2 gvisor=$3 core=${4:-7}
 # row: calls at the larger count (the smaller is a fifth of it).
 declare -A rust_calls=([bulk]=200000 [stream]=20000 [rpc]=200000 [lifecycle]=100000 [many16]=200000 [many256]=100000)
 declare -A go_calls=([bulk]=20000 [stream]=2000 [rpc]=20000 [lifecycle]=10000 [many16]=20000 [many256]=20000)
-count() { # prints "instructions nanoseconds"
-  local out
-  out=$(perf stat -x, -e instructions:u -e duration_time -- taskset -c "$core" "$@" 2>&1 >/dev/null)
-  local ins ns
-  ins=$(grep 'instructions' <<<"$out" | cut -d, -f1)
-  ns=$(grep 'duration_time' <<<"$out" | cut -d, -f1)
-  echo "$ins $ns"
+count() { # prints "instructions wall-nanoseconds"
+  local out start end
+  start=$(date +%s%N)
+  out=$(perf stat -x, -e instructions:u -- taskset -c "$core" "$@" 2>&1 >/dev/null)
+  end=$(date +%s%N)
+  echo "$(grep 'instructions' <<<"$out" | cut -d, -f1) $((end - start))"
 }
 for row in bulk stream rpc lifecycle many16 many256; do
   bin=$workloads; [[ $row == many* ]] && bin=$against

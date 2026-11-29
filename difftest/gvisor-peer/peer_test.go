@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
@@ -256,5 +257,106 @@ func TestUDPChecksumAllOnes(t *testing.T) {
 	out := h.drain()
 	if len(out) == 0 {
 		t.Errorf("no ICMP port unreachable for such a datagram to a closed port")
+	}
+}
+
+// withData gives an Ethernet/IPv4/TCP frame with n octets of text added
+// to its segment, lengths and checksums made right.
+func withData(frame []byte, n int) []byte {
+	f := append(append([]byte(nil), frame...), bytes.Repeat([]byte{0x5a}, n)...)
+	ip := header.IPv4(f[header.EthernetMinimumSize:])
+	ip.SetTotalLength(uint16(len(f) - header.EthernetMinimumSize))
+	ip.SetChecksum(0)
+	ip.SetChecksum(^ip.CalculateChecksum())
+	tcpb := header.TCP(ip.Payload())
+	tcpb.SetChecksum(0)
+	ps := header.PseudoHeaderChecksum(header.TCPProtocolNumber, ip.SourceAddress(), ip.DestinationAddress(), uint16(len(tcpb)))
+	tcpb.SetChecksum(^onesSum(ps, tcpb))
+	return f
+}
+
+// segs describes the TCP segments of frames: flags, ack, window, length.
+func segs(frames [][]byte) []string {
+	var out []string
+	for _, f := range frames {
+		if len(f) < header.EthernetMinimumSize+header.IPv4MinimumSize+header.TCPMinimumSize || header.Ethernet(f).Type() != header.IPv4ProtocolNumber {
+			continue
+		}
+		ip := header.IPv4(f[header.EthernetMinimumSize:])
+		tc := header.TCP(ip.Payload())
+		out = append(out, fmt.Sprintf("[%v] ack=%d win=%d len=%d", tc.Flags(), tc.AckNumber(), tc.WindowSize(), len(tc.Payload())))
+	}
+	return out
+}
+
+// Seeds 4000014 and 4000143 (default draw, ours>gvisor): our client's
+// first text rides on the ACK that completes the handshake. Here the
+// client's handshake ACK is given n octets of text on its way to the
+// listener, whose socket has a small receive buffer.
+func TestTextOnTheHandshakeAck(t *testing.T) {
+	if os.Getenv("NO_APPLY") != "" {
+		applyOnAccept = false
+	}
+	for _, rx := range []int{509, 1774, 65535} {
+		a, b := pair(t)
+		srv := len(b.tcp)
+		b.tcp = append(b.tcp, &tcpSocket{opts: opts(rx)})
+		if e := b.listen(srv, 80); e != "" {
+			t.Fatal(e)
+		}
+		cli := len(a.tcp)
+		a.tcp = append(a.tcp, &tcpSocket{opts: opts(65535)})
+		if e := a.connect(cli, false, tcpip.AddrFrom4([4]byte{10, 0, 0, 2}), 80, 5000); e != "" {
+			t.Fatal(e)
+		}
+		now := int64(1e6)
+		var handshakeAck []byte
+		for i := 0; i < 20 && handshakeAck == nil; i++ {
+			for _, f := range a.drain() {
+				if len(f) > 47 && f[47] == 0x10 && handshakeAck == nil {
+					handshakeAck = f // the bare ACK after the SYN,ACK
+					continue
+				}
+				b.inject(f)
+			}
+			for _, f := range b.drain() {
+				a.inject(f)
+			}
+			now += 1e5
+			a.advance(now)
+			b.advance(now)
+		}
+		if handshakeAck == nil {
+			t.Fatal("no handshake ACK")
+		}
+		n := 23
+		if rx == 1774 {
+			n = 768
+		}
+		b.inject(withData(handshakeAck, n))
+		b.advance(now + 1e5)
+		b.accept()
+		answer := segs(b.drain())
+		got := 0
+		if s := b.tcp[srv].ep; s != nil {
+			var buf bytes.Buffer
+			r, err := s.Read(&buf, tcpip.ReadOptions{})
+			settle()
+			if err == nil {
+				got = r.Count
+			}
+		}
+		b.advance(now + 2e5)
+		after := segs(b.drain())
+		t.Logf("rx %d: answer to the ACK with text %v; read %d; then %v", rx, answer, got, after)
+		if got != n {
+			t.Errorf("rx %d: the listener's new connection read %d of the %d octets on the handshake ACK", rx, got, n)
+		}
+		if len(answer) == 0 {
+			t.Errorf("rx %d: the %d octets on the handshake ACK drew no acknowledgment", rx, n)
+		}
+		if len(answer) > 0 && strings.Contains(answer[len(answer)-1], "win=0 ") && len(after) == 0 {
+			t.Errorf("rx %d: the window shut on the handshake ACK's text, the application read it all, and no window update followed", rx)
+		}
 	}
 }

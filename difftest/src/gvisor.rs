@@ -154,12 +154,12 @@ impl Body {
 struct Answered<'a>(&'a [u8]);
 
 impl Answered<'_> {
-    fn take(&mut self, n: usize) -> &[u8] {
+    const fn take(&mut self, n: usize) -> &[u8] {
         let (head, rest) = self.0.split_at(n);
         self.0 = rest;
         head
     }
-    fn u8(&mut self) -> u8 {
+    const fn u8(&mut self) -> u8 {
         self.take(1)[0]
     }
     fn u16(&mut self) -> u16 {
@@ -186,7 +186,7 @@ impl Answered<'_> {
     }
 }
 
-fn refusal(text: String) -> Result<(), String> {
+fn refusal(text: &str) -> Result<(), String> {
     if text.is_empty() {
         Ok(())
     } else {
@@ -229,10 +229,10 @@ impl Host {
                 if n == 0 {
                     break;
                 }
-                if let Ok(mut e) = sink.lock() {
-                    if e.len() < 1 << 20 {
-                        e.extend_from_slice(&buf[..n]);
-                    }
+                if let Ok(mut e) = sink.lock()
+                    && e.len() < 1 << 20
+                {
+                    e.extend_from_slice(&buf[..n]);
                 }
             }
         });
@@ -265,14 +265,14 @@ impl Host {
         host
     }
 
-    fn call(&self, op: Op, body: Body) -> Vec<u8> {
+    fn call(&self, op: Op, body: &Body) -> Vec<u8> {
         self.pipe.borrow_mut().call(op, &body.0)
     }
 
     /// The stack's TCP counters, as text.
     #[must_use]
     pub fn stats(&self) -> String {
-        String::from_utf8_lossy(&self.call(Op::Stats, Body::default())).into_owned()
+        String::from_utf8_lossy(&self.call(Op::Stats, &Body::default())).into_owned()
     }
 }
 
@@ -300,7 +300,7 @@ impl Stack for Host {
         for frame in self.rx.drain(..) {
             body = body.u32(frame.len() as u32).bytes(&frame);
         }
-        let answer = self.call(Op::Poll, body);
+        let answer = self.call(Op::Poll, &body);
         let mut a = Answered(&answer);
         for _ in 0..a.u32() {
             let n = a.u32() as usize;
@@ -312,7 +312,7 @@ impl Stack for Host {
         if !self.rx.is_empty() {
             return Some(now_us);
         }
-        let answer = self.call(Op::PollAt, Body::default().i64(now_us));
+        let answer = self.call(Op::PollAt, &Body::default().i64(now_us));
         let at = Answered(&answer).u64();
         (at != u64::MAX).then_some(at as i64)
     }
@@ -333,12 +333,12 @@ impl Stack for Host {
             .i64(ack)
             .u8(u8::from(options.congestion == Congestion::Cubic))
             .u16(options.hop_limit.map_or(u16::MAX, u16::from));
-        Answered(&self.call(Op::TcpSocket, body)).u32() as usize
+        Answered(&self.call(Op::TcpSocket, &body)).u32() as usize
     }
 
     fn tcp_listen(&mut self, socket: usize, port: u16) -> Result<(), String> {
         let body = Body::default().u32(socket as u32).u16(port);
-        refusal(Answered(&self.call(Op::TcpListen, body)).text())
+        refusal(Answered(&self.call(Op::TcpListen, &body)).text().as_str())
     }
 
     fn tcp_connect(
@@ -352,17 +352,17 @@ impl Stack for Host {
             .addr(remote.ip())
             .u16(remote.port())
             .u16(local_port);
-        refusal(Answered(&self.call(Op::TcpConnect, body)).text())
+        refusal(Answered(&self.call(Op::TcpConnect, &body)).text().as_str())
     }
 
     fn tcp_send(&mut self, socket: usize, data: &[u8]) -> usize {
         let body = Body::default().u32(socket as u32).bytes(data);
-        Answered(&self.call(Op::TcpSend, body)).u64() as usize
+        Answered(&self.call(Op::TcpSend, &body)).u64() as usize
     }
 
     fn tcp_recv(&mut self, socket: usize, buffer: &mut [u8]) -> Received {
         let body = Body::default().u32(socket as u32).u32(buffer.len() as u32);
-        let answer = self.call(Op::TcpRecv, body);
+        let answer = self.call(Op::TcpRecv, &body);
         match answer[0] {
             0 => {
                 let n = answer.len() - 1;
@@ -376,11 +376,11 @@ impl Stack for Host {
     }
 
     fn tcp_close(&mut self, socket: usize) {
-        self.call(Op::TcpClose, Body::default().u32(socket as u32));
+        self.call(Op::TcpClose, &Body::default().u32(socket as u32));
     }
 
     fn tcp_abort(&mut self, socket: usize) {
-        self.call(Op::TcpAbort, Body::default().u32(socket as u32));
+        self.call(Op::TcpAbort, &Body::default().u32(socket as u32));
     }
 
     fn tcp_set(&mut self, socket: usize, setting: TcpSetting) -> bool {
@@ -394,11 +394,11 @@ impl Stack for Host {
             TcpSetting::Timestamps(on) => (6, i64::from(on)),
         };
         let body = Body::default().u32(socket as u32).u8(kind).i64(value);
-        Answered(&self.call(Op::TcpSet, body)).u8() != 0
+        Answered(&self.call(Op::TcpSet, &body)).u8() != 0
     }
 
     fn tcp_state(&self, socket: usize) -> TcpState {
-        match Answered(&self.call(Op::TcpState, Body::default().u32(socket as u32))).u8() {
+        match Answered(&self.call(Op::TcpState, &Body::default().u32(socket as u32))).u8() {
             1 => TcpState::Listen,
             2 => TcpState::SynSent,
             3 => TcpState::SynReceived,
@@ -414,11 +414,11 @@ impl Stack for Host {
     }
 
     fn tcp_send_queue(&self, socket: usize) -> usize {
-        Answered(&self.call(Op::TcpSendQueue, Body::default().u32(socket as u32))).u64() as usize
+        Answered(&self.call(Op::TcpSendQueue, &Body::default().u32(socket as u32))).u64() as usize
     }
 
     fn udp_socket(&mut self, port: u16) -> usize {
-        Answered(&self.call(Op::UdpSocket, Body::default().u16(port))).u32() as usize
+        Answered(&self.call(Op::UdpSocket, &Body::default().u16(port))).u32() as usize
     }
 
     fn udp_send(&mut self, socket: usize, data: &[u8], to: SocketAddr) -> Result<(), String> {
@@ -427,11 +427,11 @@ impl Stack for Host {
             .addr(to.ip())
             .u16(to.port())
             .bytes(data);
-        refusal(Answered(&self.call(Op::UdpSend, body)).text())
+        refusal(Answered(&self.call(Op::UdpSend, &body)).text().as_str())
     }
 
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
-        let answer = self.call(Op::UdpRecv, Body::default().u32(socket as u32));
+        let answer = self.call(Op::UdpRecv, &Body::default().u32(socket as u32));
         let mut a = Answered(&answer);
         if a.u8() == 0 {
             return None;
