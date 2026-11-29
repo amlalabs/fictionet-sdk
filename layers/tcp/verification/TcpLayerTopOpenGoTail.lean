@@ -227,7 +227,7 @@ theorem openTailOut_of_noKept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) :
     OpenTailOut iR iM eR eM c c2 c' sg bytes ce s := by
   obtain ⟨hcms2, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
-  obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, a15⟩ :=
+  obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, -, -, a15⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame lwB lwE env.next_lo env.next_lim env.wnd_le
       hwf hruns hroom hle hedge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2st
       h2recv (fun _ => hcms2)
