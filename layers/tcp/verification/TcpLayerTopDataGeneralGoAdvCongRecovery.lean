@@ -536,7 +536,7 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
       have hz : y.cold_mask.val &&& 18 = 0 := by
         simpa [m18] using hcond
       rw [hy1.2.2.2] at hz
-      exact absurd hf (quiet_of_mask_clear hrx' hz).2
+      exact absurd hf (quiet_of_mask_clear hrx' hz).2.1
   obtain ⟨hp1, hq1, hr1⟩ := h1
   have retime {before after : conn.Conn B E} {at_ : U64}
       (run : conn.Conn.set_retransmit iR iM eR eM before at_ = ok after)
