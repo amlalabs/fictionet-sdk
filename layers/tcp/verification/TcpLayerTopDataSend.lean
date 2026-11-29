@@ -1137,7 +1137,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     show row0'.recv.irs = row.recv.irs from by rw [hrow'_eq]]
                 exact hmatch0.snd_sync hft (by rw [hr_iss, hr_max] at hlt; exact hlt)
               unsent_syn_no_syns := fun _ heq => by
-                rw [hproto_eq, show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq]]
+                rw [hproto_eq, show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq],
+                    show row0'.send.wl1 = row.send.wl1 from by rw [hrow'_eq],
+                    show row0'.send.wl2 = row.send.wl2 from by rw [hrow'_eq],
+                    show row0'.recv.irs = row.recv.irs from by rw [hrow'_eq], hr_iss]
                 exact hmatch0.unsent_syn_no_syns hft (by rw [hr_iss, hr_max] at heq; exact heq)
               rcv_sync := fun _ hne => by
                 rw [hproto_eq]
