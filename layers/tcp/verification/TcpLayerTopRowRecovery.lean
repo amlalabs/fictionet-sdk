@@ -2908,11 +2908,33 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       (quiet_of_reaction react hl) synSent recovery karnBefore rtoEst lastSend karnAfter origin
       sinceFar flightCover resentEnd
 
-/-- **The tail frame.** The receive tail of a processed arrival (`heard`,
-`note_timestamp`, the ECN echo, `arrive_text`, the ACK and owes bits) keeps
-every row part the record reads: the send side, the congestion and cold send
-state, the retransmission, Karn and RTT state, the agreement, `last_send` and
-the ECN timer hold; the retransmission timer is kept, or set to `seq.FAR` on
+/-- The row parts the recovery record reads that the receive tail of a
+processed arrival keeps (`heard`, `note_timestamp`, the ECN echo, `arrive_text`,
+the ACK and owes bits): the send side, the congestion and cold send state, the
+retransmission, Karn and RTT state, the agreement, `last_send` and the ECN
+timer hold. -/
+structure TailKeep {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
+  send : row'.send = row.send
+  cong : row'.congestion = row.congestion
+  cold : row'.send_cold = row.send_cold
+  retrans : row'.retrans = row.retrans
+  karn : row'.karn = row.karn
+  rtt : row'.rtt = row.rtt
+  agreed : row'.agreed = row.agreed
+  lastSend : row'.incarnation.last_send = row.incarnation.last_send
+  hold : row'.ecn.timer_hold = row.ecn.timer_hold
+
+theorem TailKeep.refl {Bf Rn : Type} (row : conn.Conn Bf Rn) : TailKeep row row :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem TailKeep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : TailKeep a b)
+    (h2 : TailKeep b c) : TailKeep a c :=
+  ⟨h2.send.trans h1.send, h2.cong.trans h1.cong, h2.cold.trans h1.cold,
+    h2.retrans.trans h1.retrans, h2.karn.trans h1.karn, h2.rtt.trans h1.rtt,
+    h2.agreed.trans h1.agreed, h2.lastSend.trans h1.lastSend, h2.hold.trans h1.hold⟩
+
+/-- **The tail frame.** The receive tail of a processed arrival keeps
+every row part the record reads (`TailKeep`); the retransmission timer is kept, or set to `seq.FAR` on
 entering TIME-WAIT. A row that leaves the live states had no hand-off
 pending (`nonLive`). The log is unchanged. `RowPathCong.of_same` and
 `RowSackCong.of_same_hist` are the frames of the other two records. -/
@@ -2924,14 +2946,11 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
     (nonLive : (row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait) →
       row.retrans.first_handoff = .None)
-    (send : row'.send = row.send) (cong : row'.congestion = row.congestion)
-    (cold : row'.send_cold = row.send_cold) (retrans : row'.retrans = row.retrans)
-    (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt) (agreed : row'.agreed = row.agreed)
-    (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
-    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (k : TailKeep row row')
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
     RowRecovery row' inc := by
+  obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold⟩ := k
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
@@ -2983,8 +3002,24 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
   · exact h.resent_sync.of_same four (by rw [send]) (by rw [send]) (by rw [send]) (by rw [cold])
       (by rw [cong]) (fun _ => rfl) (fun _ => rfl)
 
+/-- **The tail frame on a row whose tail keeps its state** (the rows that
+already took the peer's FIN: CLOSE-WAIT, CLOSING, LAST-ACK, TIME-WAIT): a
+TIME-WAIT row has no hand-off pending by its own record
+(`DeferredOriginRowInv.non_live_no_handoff`). -/
+theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowRecovery row inc) (four : HasFourTuple row.state)
+    (state : row'.state = row.state) (k : TailKeep row row')
+    (timer : row'.timers.retransmit = row.timers.retransmit ∨
+      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
+    RowRecovery row' inc :=
+  h.of_tail (fun _ => four) (fun hs => by rw [← state]; exact hs)
+    (fun c l t => by rw [state] at c l t; exact ⟨c, l, t⟩)
+    (fun nl => by rw [state] at nl; exact (h.deferred_origin four).non_live_no_handoff nl)
+    k timer
+
 #print axioms lastSendLe_of
 #print axioms RowRecovery.of_tail
+#print axioms RowRecovery.of_tail_state
 #print axioms RowRecovery.append_reaction
 #print axioms karnBefore_snoc
 #print axioms lastSendLe_of_same

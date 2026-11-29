@@ -50,7 +50,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralGo (tailOwes aogw_go_tail)
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
-open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
+open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
+open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopDataProcText (ArriveTextOpenPost arrive_text_nofin_open_bytes_spec)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
@@ -513,7 +514,7 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       c5.state = c2.state ∧ c5.recv = c.recv ∧ c5.recv_buffer = c.recv_buffer ∧
       c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
-      TailFrame c5 c6 ∧
+      TailFrame c5 c6 ∧ TcpLayerTopCloseArriveFinTake.OpenTailState c5 c6 ∧
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
        (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
@@ -524,30 +525,50 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     have post := a12 hf
     dsimp only [ArriveTextOpenPost] at post
     exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
-      TcpLayerTopCloseArriveFinTake.textFrame_tail post.1, a13⟩
+      TcpLayerTopCloseArriveFinTake.textFrame_tail post.1,
+      Or.inl (TcpLayerTopCloseArriveFinTake.textFrame_state post.1).1, a13⟩
   · obtain ⟨hreply, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, -, a11, -, post0,
       -, hcase, a13⟩ :=
       open_tail_shape_fin lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
         hf hverd hrfin hnoKept hbytes hgo hrun h2st h2recv (hcms2 hf)
     dsimp only [ArriveTextOpenPost] at post0
     have t0 : TailFrame c5 c0 := TcpLayerTopCloseArriveFinTake.textFrame_tail post0.1
-    refine ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, ?_, a13⟩
-    rcases hcase with ⟨x, hx, -, hxlt, -, -, hxs, -, -, hxT⟩ | ⟨-, -, rfl⟩ |
-      ⟨-, -, ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩
-    · have hxst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2 := by
-        rw [hxs, a6]; exact h2st
-      have hxl : x.recv.next.val < seq.LIMIT.val := by
-        have e : c5.recv.edge.val = c.recv.edge.val := by rw [a7]
-        omega
-      exact TcpLayerTopCloseArriveFinTake.tailFrame_trans
-        (TcpLayerTopCloseArriveFinTake.textFrame_tail hxT)
-        (TcpLayerTopCloseArriveFinTake.arrive_fin_tailFrame iR iM eR eM hxst hxl hx)
-    · exact TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 true
-    · exact TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 ao
-    · exact TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl
-    · exact TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl
+    have s0 : c0.state = c5.state := (TcpLayerTopCloseArriveFinTake.textFrame_state post0.1).1
+    have key : TailFrame c5 c6 ∧ TcpLayerTopCloseArriveFinTake.OpenTailState c5 c6 := by
+      rcases hcase with ⟨x, hx, -, hxlt, -, -, hxs, -, -, hxT⟩ | ⟨-, -, rfl⟩ |
+        ⟨-, -, ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩
+      · have hxst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2 := by
+          rw [hxs, a6]; exact h2st
+        have hxl : x.recv.next.val < seq.LIMIT.val := by
+          have e : c5.recv.edge.val = c.recv.edge.val := by rw [a7]
+          omega
+        exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_trans
+          (TcpLayerTopCloseArriveFinTake.textFrame_tail hxT)
+          (TcpLayerTopCloseArriveFinTake.arrive_fin_tailFrame iR iM eR eM hxst hxl hx),
+          TcpLayerTopCloseArriveFinTake.openTailState_of_same
+            (TcpLayerTopCloseArriveFinTake.arrive_fin_open_state iR iM eR eM hxst hxl hx) hxs
+            (TcpLayerTopCloseArriveFinTake.textFrame_state hxT).2⟩
+      · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 true, Or.inl s0⟩
+      · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_ack t0 ao, Or.inl s0⟩
+      · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl, Or.inl s0⟩
+      · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl, Or.inl s0⟩
+    exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, key.1, key.2,
+      a13⟩
 
 #print axioms open_tail_frame
+
+open TcpLayerTopCloseArriveFinTake (TailFrame) in
+/-- **The text stage of an open row keeps what the recovery record reads**:
+`TailFrame` changes only receive-side fields, the state, the timers and the
+deadlines, so the send side, the congestion and cold send state, the
+retransmission, Karn and RTT state, the agreement, `last_send` and the ECN
+timer hold are the row's (`TcpLayerTopRowRecovery.TailKeep`). -/
+theorem tailKeep_of_tailFrame {c x : conn.Conn B E} (h : TailFrame c x) :
+    TcpLayerTopRowRecovery.TailKeep c x := by
+  unfold TailFrame at h
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [h]
+
+#print axioms tailKeep_of_tailFrame
 
 /-- **The peer's FIN with our FIN unsent** (RFC 9293 section 3.10.7.4, eighth
 check): `arrive_fin` on a row in ESTABLISHED or FIN-WAIT-1 that has not taken
