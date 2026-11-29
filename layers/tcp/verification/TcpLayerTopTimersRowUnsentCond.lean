@@ -1609,11 +1609,13 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
       fin_queued_progress := fun _ queued => by
         rw [hclk_eq]
         rcases persist with kept | ⟨_, advanced⟩
-        · rw [kept]
+        · simp only [TcpLayerTopInv.QueuedOutputTimer, TcpLayerTopInv.QueuedTimerArmed]
+          rw [kept]
           exact hCDue.fin_queued_progress hact_emit queued
         · exact Or.inr (Or.inl (advanced.trans_le nextBounds.2))
       fin_queued_ready := fun _ => hCDue.fin_queued_ready hact_emit
       unsent_progress := fun _ connected notSyn queued allAcked => by
+        simp only [TcpLayerTopInv.QueuedOutputTimer, TcpLayerTopInv.QueuedTimerArmed]
         rw [hclk_eq, persist_of_no_progress (nextBounds.2.trans_eq (congrArg UScalar.val allAcked).symm)]
         exact hCDue.unsent_progress hact_emit connected notSyn queued allAcked
       pending_reset_tracked := hCDue.pending_reset_tracked }
