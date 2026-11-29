@@ -39,10 +39,10 @@ theorem synAck_parts_kept {B E : Type}
   all_goals
     simp only [Part.Same, conn.Conn.ends, conn.Conn.opened, conn.Conn.ecn, conn.Conn.send,
       conn.Conn.send_cold, conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
-      conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.idle, conn.Conn.probe_answered,
+      conn.Conn.cc, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.idle, conn.Conn.probe_answered,
       conn.Conn.outstanding_since, conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer,
       h.ends, h.bound, h.now, h.opened_by, h.reopen, h.ecn, h.send, h.send_buffer, h.send_cold,
-      h.settings, h.idle, h.probe_answered, h.outstanding_since, Nat.le_refl, and_self]
+      h.settings, h.cc, h.idle, h.probe_answered, h.outstanding_since, Nat.le_refl, and_self]
 
 /-- The acceptable ACK of a SYN-SENT row whose SYN is the only octet sent
 acknowledges it: ISS < SND.UNA <= SND.MAX. -/

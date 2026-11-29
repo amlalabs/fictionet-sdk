@@ -2459,6 +2459,23 @@ theorem cubic_new_ack_other_arms (c c' : congestion.Congestion) (cb cb' : conges
           exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
             fun _ h => absurd h hnss, rfl, rfl, rfl⟩
 
+/-- A new ACK that leaves an active CUBIC epoch does not lower the congestion window. -/
+theorem cubic_new_ack_active_window_mono
+    (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
+    (acked ack rtt_ms now : U64) (app : Bool)
+    (run : congestion.cubic_new_ack c cb acked ack rtt_ms now app = ok (c', cb'))
+    (nonFast : c.recovery ≠ .Fast) (active : cb'.epoch_active = true) :
+    c.cwnd.val ≤ c'.cwnd.val := by
+  obtain ⟨empty, _, slowStart, _, _, _⟩ :=
+    cubic_new_ack_other_arms c c' cb cb' acked ack rtt_ms now app run nonFast
+  by_cases zero : acked.val = 0
+  · rw [(empty zero).1]
+  by_cases slow : c.cwnd.val ≤ c.ssthresh.val
+  · rw [(slowStart (Nat.pos_of_ne_zero zero) slow).2] at active
+    cases active
+  exact cubic_new_ack_ca_window_mono c c' cb cb' acked ack rtt_ms now app run nonFast
+    (Nat.lt_of_not_ge slow)
+
 /-- RFC 9438 §§4.2–4.5, 4.10, and 5.8: `congestion.cubic_new_ack` refines the
 real-arithmetic RFC 9438 specification across all phases:
 - fast recovery exit (`cwnd := ssthresh`, `epoch_active := false`);

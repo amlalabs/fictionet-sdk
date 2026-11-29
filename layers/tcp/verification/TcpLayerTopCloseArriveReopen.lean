@@ -1548,6 +1548,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         rw [hent_eq]
         exact reopen_row_settings hrmi htp02 hrf y_syn m
       cong_sync := fun _ hest => by rw [hproto_eq, hest_new] at hest; cases hest
+      cubic_sync := fun _ _ active => by
+        simp [hrf.cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL] at active
       ecn_sync := fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una,
           TcpLayerTier1.eceDataEnd_of_fin_none hrf.send_fin, hrf.send_max]
