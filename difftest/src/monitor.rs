@@ -185,6 +185,10 @@ struct Side {
     /// the default without one): the sender's SMSS lies between them.
     largest: u64,
     peer_mss: u64,
+    /// The furthest right edge of the segments delivered at one instant
+    /// that could set the send window: a sender takes each segment's
+    /// window as it processes it and may send between them.
+    instant_edge: Option<(i64, u32)>,
     /// Moves when an ACK of new data or a wider window is delivered, or a
     /// Packet Too Big for this side's segment: a retransmission series
     /// restarts (RFC 6298 section 5.3 restarts the timer; a window that
@@ -350,6 +354,10 @@ fn update_window(
     if sure || side.latest_edge.is_none_or(|e| seq_lt(e, edge)) {
         side.latest_edge = Some(edge);
     }
+    side.instant_edge = Some(match side.instant_edge {
+        Some((at, e)) if at == now && seq_lt(edge, e) => (at, e),
+        _ => (now, edge),
+    });
     let take = match side.wl {
         None => true,
         Some((wl1, wl2, _)) => seq_lt(wl1, t.seq) || (wl1 == t.seq && seq_le(wl2, t.ack)),
@@ -867,8 +875,16 @@ impl Monitor {
         // whichever is further right. "If this happens [the window
         // shrinks], the sender SHOULD NOT send new data (SHLD-15), but
         // SHOULD retransmit normally the old unacknowledged data between
-        // SND.UNA and SND.UNA+SND.WND (SHLD-16)" (RFC 9293 3.8.6).
-        let views = [side.wl.map(|(_, _, e)| e), side.latest_edge];
+        // SND.UNA and SND.UNA+SND.WND (SHLD-16)" (RFC 9293 3.8.6). Every
+        // segment delivered at this instant is a view too: the sender may
+        // have sent between them, as Linux does per skb (8003825).
+        let views = [
+            side.wl.map(|(_, _, e)| e),
+            side.latest_edge,
+            side.instant_edge
+                .filter(|&(at, _)| at == now)
+                .map(|(_, e)| e),
+        ];
         let Some(now_edge) = views
             .into_iter()
             .flatten()
@@ -1090,6 +1106,21 @@ impl Monitor {
             // segment without SYN or RST (RFC 9293 3.10.7.3 "fifth"), or
             // in LISTEN or CLOSED, which answer it with a reset. Its ACK,
             // window and timestamp are never taken.
+            return;
+        }
+        if t.has(flag::SYN)
+            && t.has(flag::ACK)
+            && side.heard_end.is_none()
+            && side.syn_flags & flag::ACK == 0
+            && side.isn.is_some_and(|iss| {
+                !(seq_lt(iss, t.ack)
+                    && seq_le(t.ack, side.snd_max.unwrap_or_else(|| iss.wrapping_add(1))))
+            })
+        {
+            // SYN-SENT resets a SYN,ACK whose ACK is not acceptable ("If
+            // SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset ... and
+            // discard the segment", RFC 9293 3.10.7.3 first check): it
+            // sets no RCV.NXT and no window (8103519).
             return;
         }
         if stale_timestamp(side, now, t, sender_syn.as_ref()) {
@@ -1586,5 +1617,122 @@ mod tests {
         ack.options.timestamps = Some((31, 15));
         monitor.delivered(22, &ip, &ack);
         assert_eq!(monitor.sides[&receiver].latest_edge, Some(ack.ack));
+    }
+
+    #[test]
+    fn a_send_between_the_acks_of_one_instant_may_use_any_of_their_edges() {
+        // 8003825: a burst of ACKs delivered at one instant moves the right
+        // edge back and forth; the receiver of the burst takes each ACK's
+        // window as it processes it and sends between them (Linux does so
+        // per skb), so its new data may end at the edge of an earlier ACK
+        // of the same instant.
+        let (syn, ip) = syn_packet();
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let ack1 = Tcp {
+            seq: 301,
+            ack: 1000,
+            flags: flag::ACK,
+            window: 500,
+            ..syn.clone()
+        };
+        let ack2 = Tcp {
+            ack: 1100,
+            window: 380,
+            ..ack1.clone()
+        };
+        let peer = key_of(&ip, &ack1);
+        let sender = reverse(&peer);
+        let data = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 1400,
+            ack: 301,
+            flags: flag::ACK,
+            window: 4096,
+            payload: vec![0; 100],
+            ..syn
+        };
+        // New data 1400..1500 sent at `send_at` after the burst at 5,000 us.
+        let window_now = |send_at: i64| {
+            let mut monitor = Monitor::default();
+            monitor.sides.insert(peer, Side::default());
+            monitor.sides.insert(
+                sender,
+                Side {
+                    syn: Some(wire::TcpOptions::default()),
+                    isn: Some(899),
+                    heard_end: Some(301),
+                    last_ack: Some(301),
+                    heard_una: Some(900),
+                    snd_max: Some(1400),
+                    ..Side::default()
+                },
+            );
+            monitor.delivered(5_000, &ip, &ack1);
+            monitor.delivered(5_000, &ip, &ack2);
+            monitor.sent_tcp(send_at, Direction::Out, &back, &data);
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule == "window-now")
+                .count()
+        };
+        assert_eq!(window_now(5_000), 0);
+        // Control: once the instant is over, the last ACK's edge (1480)
+        // holds, and new data past it is flagged.
+        assert_eq!(window_now(6_000), 1);
+    }
+
+    #[test]
+    fn a_syn_ack_that_syn_sent_resets_sets_no_receive_next() {
+        // 8103519: the peer answers the SYN with a SYN,ACK for an old
+        // incarnation (ACK != ISS + 1). SYN-SENT resets it and discards it
+        // (RFC 9293 3.10.7.3 first check), so it sets no RCV.NXT; the ACK
+        // of the later, valid SYN,ACK acknowledges what was sent.
+        let (syn, ip) = syn_packet();
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let old = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 7_000,
+            ack: 9_999,
+            flags: flag::SYN | flag::ACK,
+            ..syn.clone()
+        };
+        let valid = Tcp {
+            seq: 500,
+            ack: syn.seq + 1,
+            ..old.clone()
+        };
+        let ack = Tcp {
+            seq: syn.seq + 1,
+            ack: 501,
+            flags: flag::ACK,
+            ..syn.clone()
+        };
+        let client = key_of(&ip, &syn);
+        let mut monitor = Monitor::default();
+        monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+        monitor.delivered(10, &ip, &syn);
+        monitor.sent_tcp(10, Direction::In, &back, &old);
+        monitor.delivered(20, &back, &old);
+        assert_eq!(monitor.sides[&client].heard_end, None);
+        monitor.sent_tcp(1_000_000, Direction::In, &back, &valid);
+        monitor.delivered(1_000_010, &back, &valid);
+        monitor.sent_tcp(1_000_010, Direction::Out, &ip, &ack);
+        assert_eq!(monitor.sides[&client].heard_end, Some(501));
+        assert!(
+            !monitor.violations.iter().any(|v| v.rule == "ack-unsent"),
+            "{:?}",
+            monitor.violations
+        );
     }
 }
