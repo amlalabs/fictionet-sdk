@@ -217,7 +217,8 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
 #print axioms go_snd_sync
 
 /-- The accepted ACK sets the native SND.UNA to the number the log
-records. Both sides keep their existing ISS and send ceiling. -/
+records. Both sides keep their ISS and send ceiling, and the native
+ACK stage keeps the last send time. -/
 theorem go_ack_sender_log
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
@@ -232,7 +233,8 @@ theorem go_ack_sender_log
     (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat c2.send.una.val ∧
     (sndState inc.agreed (inc.proto ++ [.received x])).iss.isSome = true ∧
     (sndState inc.agreed (inc.proto ++ [.received x])).nxt = UInt32.ofNat c.send.max.val ∧
-    c2.send.iss = c.send.iss ∧ c2.send.max = c.send.max := by
+    c2.send.iss = c.send.iss ∧ c2.send.max = c.send.max ∧
+    c2.last_send = c.last_send := by
   have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -255,7 +257,8 @@ theorem go_ack_sender_log
     have bad := (outside (by omega :
       ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val)).1
     cases bad
-  obtain ⟨_, _, _, _, _, _, _, _, _, iss, una, max, _⟩ := inside inRange
+  obtain ⟨_, _, _, _, _, _, _, _, _, iss, una, max,
+    _, _, _, _, _, _, _, _, _, _, _, _, lastSend, _⟩ := inside inRange
   have unaBound : c.send.una.val < 2 ^ 62 := by
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at unaLimit
     exact unaLimit
@@ -279,7 +282,7 @@ theorem go_ack_sender_log
     split <;> rfl
   rw [← position] at logUna
   exact ⟨logUna.trans finalUna.symm, by rw [logIss]; rfl,
-    logNext, iss, max⟩
+    logNext, iss, max, lastSend⟩
 
 /-- The log's zero-window test for a processed same or old ACK agrees
 with the send windows the native row had and has after the ACK. -/
