@@ -937,11 +937,13 @@ theorem nonProcExtra_of_sr_run {M : Type}
       cases hftw : c.reopen.from_tw with
       | true =>
         obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-        obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-        have htw_st : c'.state = .TimeWait := by
-          rw [ok_inj ((htw_c hftw (env.reopen_saved hftw)).symm.trans restore)]
-          rfl
-        rw [htw_st] at hst'; cases hst'
+        -- The restored row is TIME-WAIT, or closed when its saved deadline has passed.
+        have htw_st : c'.state = TcpLayerTier1.restoredTimeWaitState sv c.now :=
+          TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv
+            (htw_c hftw (env.reopen_saved hftw))
+        rw [htw_st] at hst'
+        unfold TcpLayerTier1.restoredTimeWaitState at hst'
+        split at hst' <;> cases hst'
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
         cases hop : c.opened with
@@ -1278,11 +1280,13 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       cases hftw : c.reopen.from_tw with
       | true =>
         obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-        obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-        have htw_st : c'.state = .TimeWait := by
-          rw [ok_inj ((htw_c hftw (env.reopen_saved hftw)).symm.trans restore)]
-          rfl
-        rw [htw_st] at hst'; cases hst'
+        -- The restored row is TIME-WAIT, or closed when its saved deadline has passed.
+        have htw_st : c'.state = TcpLayerTier1.restoredTimeWaitState sv c.now :=
+          TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv
+            (htw_c hftw (env.reopen_saved hftw))
+        rw [htw_st] at hst'
+        unfold TcpLayerTier1.restoredTimeWaitState at hst'
+        split at hst' <;> cases hst'
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
         cases hop : c.opened with
