@@ -32,6 +32,18 @@
 //! * `classE3_out` (third duplicate): `class_e3_third_duplicate_loss_reaction`
 //! * `classE3_sack_out`: `class_e3_sack_entry_on_a_same_ack`
 //! * `classD_out`: `class_d_ece_cut`, `class_d_ece_cut_at_one_smss_holds_the_timer`
+//!
+//! CLOSE-WAIT (the scaffold's lemmas also cover a CLOSE-WAIT row, the arm of
+//! `other_go` excluded by `CloseWaitClassSlice`): A took B's FIN, then sent
+//! the eight segments and did not close (no FIN sent, so the data end is
+//! SND.MAX). The tests for the lemmas still open on CLOSE-WAIT also run there:
+//! * `entry_out` / `classC_out`: `class_c_advancing_ack_with_sack_entry`
+//! * `classD_out`: `class_d_ece_cut`
+//! * `classE3_sack_out`: `class_e3_sack_entry_on_a_same_ack`
+//! * `classB_nonadv_out`: `class_b_ack_in_fast_recovery` (variant 0, the same
+//!   ACK in fast recovery)
+//! * `classB_adv_cut_out`: `class_b_ece_in_fast_recovery_is_no_cut`
+//! * `classA_cubic_cw_bound_ca`: `class_a_cubic_avoidance_in_close_wait`
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 mod witness_common;
@@ -41,12 +53,25 @@ use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary
 use witness_common::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Close {
+enum Phase {
     Closing,
     LastAck,
+    CloseWait,
 }
 
-const CLOSES: [Close; 2] = [Close::Closing, Close::LastAck];
+const CLOSES: [Phase; 2] = [Phase::Closing, Phase::LastAck];
+
+/// CLOSING, LAST-ACK and CLOSE-WAIT.
+const ALL3: [Phase; 3] = [Phase::Closing, Phase::LastAck, Phase::CloseWait];
+
+/// The end of the data `handle_ece` reduces to: SND.MAX less the FIN when it
+/// is sent (CLOSING, LAST-ACK), SND.MAX in CLOSE-WAIT.
+fn data_end(which: Phase, r: &fictionet_layer_tcp::Incarnation) -> u64 {
+    match which {
+        Phase::CloseWait => r.send.max,
+        _ => r.send.max - 1,
+    }
+}
 
 /// The 16 option sets with CUBIC on the row under test (A).
 fn row_opts() -> Vec<Opts> {
@@ -78,14 +103,14 @@ fn warm(o: Opts) -> (Host, Host, u64) {
     (a, b, t)
 }
 
-/// A in `which` with `segs` full segments and its FIN outstanding, none seen
-/// by B. Returns A's unseen segments.
-fn closed(o: Opts, which: Close, segs: usize) -> (Host, Host, Vec<Vec<u8>>, u64) {
+/// A in `which` with `segs` full segments and (but in CLOSE-WAIT) its FIN
+/// outstanding, none seen by B. Returns A's unseen segments.
+fn closed(o: Opts, which: Phase, segs: usize) -> (Host, Host, Vec<Vec<u8>>, u64) {
     let (mut a, mut b, t) = warm(o);
     let mss = a.rows[0].incarnation.congestion.mss as usize;
     let data = vec![5u8; segs * mss];
     let from_a = match which {
-        Close::Closing => {
+        Phase::Closing => {
             assert_eq!(a.rows[0].send(&data).unwrap(), data.len());
             a.rows[0].close().unwrap();
             let from_a = drain(&mut a, t);
@@ -95,7 +120,7 @@ fn closed(o: Opts, which: Close, segs: usize) -> (Host, Host, Vec<Vec<u8>>, u64)
             }
             from_a
         }
-        Close::LastAck => {
+        Phase::LastAck => {
             b.rows[0].close().unwrap();
             settle(&mut a, &mut b, t);
             assert_eq!(a.rows[0].incarnation.state, State::CloseWait);
@@ -103,16 +128,25 @@ fn closed(o: Opts, which: Close, segs: usize) -> (Host, Host, Vec<Vec<u8>>, u64)
             a.rows[0].close().unwrap();
             drain(&mut a, t)
         }
+        Phase::CloseWait => {
+            b.rows[0].close().unwrap();
+            settle(&mut a, &mut b, t);
+            assert_eq!(a.rows[0].incarnation.state, State::CloseWait);
+            assert_eq!(a.rows[0].send(&data).unwrap(), data.len());
+            drain(&mut a, t)
+        }
     };
     let r = &a.rows[0].incarnation;
     let want = match which {
-        Close::Closing => State::Closing,
-        Close::LastAck => State::LastAck,
+        Phase::Closing => State::Closing,
+        Phase::LastAck => State::LastAck,
+        Phase::CloseWait => State::CloseWait,
     };
     assert_eq!(r.state, want);
     assert!(r.recv.fin);
     assert!(r.send.iss < r.send.una && r.send.una < r.send.max);
-    assert_eq!(r.send.max - r.send.una, (segs * mss) as u64 + 1);
+    let fin = u64::from(which != Phase::CloseWait);
+    assert_eq!(r.send.max - r.send.una, (segs * mss) as u64 + fin);
     assert_eq!(r.congestion.recovery, Recovery::None);
     (a, b, from_a, t)
 }
@@ -169,23 +203,24 @@ fn give(a: &mut Host, seg: &[u8], t: u64) {
     let _ = a.take(&B_TO_A, seg, Syns::Taken, t);
 }
 
-fn state_ok(which: Close, before: &Snap, after: &Snap, l: &str) {
+fn state_ok(which: Phase, before: &Snap, after: &Snap, l: &str) {
     let acked_all = after.inc.send.una == before.inc.send.max;
     match (which, acked_all) {
-        (Close::Closing, true) => assert_eq!(after.inc.state, State::TimeWait, "{l}"),
-        (Close::Closing, false) => assert_eq!(after.inc.state, State::Closing, "{l}"),
-        (Close::LastAck, false) => assert_eq!(after.inc.state, State::LastAck, "{l}"),
-        (Close::LastAck, true) => unreachable!("not a go step"),
+        (Phase::Closing, true) => assert_eq!(after.inc.state, State::TimeWait, "{l}"),
+        (Phase::Closing, false) => assert_eq!(after.inc.state, State::Closing, "{l}"),
+        (Phase::LastAck, false) => assert_eq!(after.inc.state, State::LastAck, "{l}"),
+        (Phase::LastAck, true) => unreachable!("not a go step"),
+        (Phase::CloseWait, _) => assert_eq!(after.inc.state, State::CloseWait, "{l}"),
     }
 }
 
 /// The advancing ACKs of class A: inside the first segment, one segment, all
 /// the text but not the FIN, and (CLOSING only) everything, FIN included.
-fn class_a_acks(a: &Host, which: Close) -> Vec<u64> {
+fn class_a_acks(a: &Host, which: Phase) -> Vec<u64> {
     let r = &a.rows[0].incarnation;
     let mss = r.congestion.mss;
     let mut v = vec![r.send.una + 1, r.send.una + mss, r.send.max - 1];
-    if which == Close::Closing {
+    if which == Phase::Closing {
         v.push(r.send.max);
     }
     v
@@ -203,7 +238,7 @@ fn karn_marker_cleared_only_when_covered() {
             assert!(r0.karn.active, "{o:?} {which:?}: a segment is timed");
             let (mut kept, mut cleared) = (0, 0);
             let mss = r0.congestion.mss;
-            let top = if which == Close::Closing {
+            let top = if which == Phase::Closing {
                 r0.send.max
             } else {
                 r0.send.max - 1
@@ -539,7 +574,7 @@ fn class_e3_third_duplicate_loss_reaction() {
 #[test]
 fn class_e3_sack_entry_on_a_same_ack() {
     for o in row_opts().into_iter().filter(|o| o.sack) {
-        for which in CLOSES {
+        for which in ALL3 {
             let (mut a, _, _, t) = closed(o, which, 8);
             let before = snap(&a);
             let r = &before.inc;
@@ -574,9 +609,9 @@ fn class_e3_sack_entry_on_a_same_ack() {
 #[test]
 fn class_b_ack_in_fast_recovery() {
     for o in row_opts() {
-        for which in CLOSES {
+        for which in ALL3 {
             for variant in 0..4 {
-                if variant == 3 && which == Close::LastAck {
+                if variant == 3 && which == Phase::LastAck {
                     continue;
                 }
                 let (mut a, _, _, t) = closed(o, which, 8);
@@ -618,7 +653,7 @@ fn class_b_ack_in_fast_recovery() {
 #[test]
 fn class_c_advancing_ack_with_sack_entry() {
     for o in row_opts().into_iter().filter(|o| o.sack) {
-        for which in CLOSES {
+        for which in ALL3 {
             let (mut a, _, _, t) = closed(o, which, 8);
             let before = snap(&a);
             let r = &before.inc;
@@ -656,7 +691,7 @@ fn class_c_advancing_ack_with_sack_entry() {
 #[test]
 fn class_d_ece_cut() {
     for o in row_opts().into_iter().filter(|o| o.ecn) {
-        for which in CLOSES {
+        for which in ALL3 {
             for advancing in [false, true] {
                 let (mut a, _, _, t) = closed(o, which, 8);
                 let before = snap(&a);
@@ -673,7 +708,11 @@ fn class_d_ece_cut() {
                 state_ok(which, &before, &after, &l);
                 assert_ne!(g.recovery, Recovery::Fast, "{l}");
                 assert!(after.inc.ecn.cwr_owed, "{l}: CWR owed");
-                assert_eq!(after.inc.ecn.reduced_until, before.inc.send.max - 1, "{l}");
+                assert_eq!(
+                    after.inc.ecn.reduced_until,
+                    data_end(which, &before.inc),
+                    "{l}"
+                );
                 assert!(g.cwnd < g0.cwnd, "{l}: strict cut (emitCwndRed arm (a))");
                 assert!(g.ssthresh <= g0.ssthresh, "{l}");
                 if !o.cubic_a {
@@ -953,13 +992,13 @@ fn class_s_ack_of_our_syn_in_closing() {
 fn class_b_ece_in_fast_recovery_is_no_cut() {
     let mut n = 0;
     for o in row_opts().into_iter().filter(|o| o.ecn) {
-        for which in CLOSES {
+        for which in ALL3 {
             for sack_entry in [false, true] {
                 if sack_entry && !o.sack {
                     continue;
                 }
                 for variant in 0..3 {
-                    if variant == 2 && which == Close::LastAck {
+                    if variant == 2 && which == Phase::LastAck {
                         continue;
                     }
                     let (mut a, _, _, t) = closed(o, which, 8);
@@ -982,7 +1021,7 @@ fn class_b_ece_in_fast_recovery_is_no_cut() {
                         "{l}: marker covers SND.UNA"
                     );
                     assert!(
-                        r.send.max - 1 <= r.ecn.reduced_until,
+                        data_end(which, r) <= r.ecn.reduced_until,
                         "{l}: data end covered"
                     );
                     assert!(r.congestion.recover < r.ecn.reduced_until, "{l}");
@@ -1011,8 +1050,9 @@ fn class_b_ece_in_fast_recovery_is_no_cut() {
             }
         }
     }
-    // 8 ECN option sets x (3 CLOSING + 2 LAST-ACK) x (1 + SACK) entries.
-    assert_eq!(n, 8 * 5 + 4 * 5);
+    // 8 ECN option sets x (3 CLOSING + 2 LAST-ACK + 3 CLOSE-WAIT) x (1 + SACK)
+    // entries.
+    assert_eq!(n, 8 * 8 + 4 * 8);
 }
 
 /// `classS_cut_out`: ECN agreed, SND.UNA = ISS in CLOSING (the class S row of
@@ -1184,4 +1224,54 @@ fn closing_retransmit_armed_with_data_outstanding() {
         }
     }
     assert_eq!(checked, 16 * 2 * 2 * 6 + 8 * 2 * 2 * 6 + 8 * 2 + 8);
+}
+
+/// `classA_cubic_cw_bound_ca` on CLOSE-WAIT: CUBIC on A, cwnd = 2 SMSS above
+/// ssthresh = 1 SMSS (congestion avoidance), seven advancing ACKs of one SMSS
+/// each, no recovery and no ECN-Echo. Each step that grows cwnd in
+/// congestion avoidance grows it by at most one SMSS or to at most the second
+/// log bound, and to at most the first (`cubicCaBounds`, computed here as in
+/// `class_a_cubic_avoidance_ack_stays_within_the_log_bounds`: the Reno-friendly
+/// estimate `west` grows by 3 * acked * SMSS / cwnd, the first bound by
+/// SMSS / 2 or to `west`); the row stays CLOSE-WAIT.
+#[test]
+fn class_a_cubic_avoidance_in_close_wait() {
+    for o in row_opts().into_iter().filter(|o| o.cubic_a) {
+        let (mut a, _, _, t) = closed(o, Phase::CloseWait, 8);
+        let mss = a.rows[0].incarnation.congestion.mss;
+        a.rows[0].incarnation.congestion.cwnd = 2 * mss;
+        a.rows[0].incarnation.congestion.ssthresh = mss;
+        let (mut b1, mut b2) = (0u64, 0u64);
+        let mut grown = 0;
+        for k in 1..=7u64 {
+            let l = format!("{o:?} ack {k}");
+            let before = snap(&a);
+            let g0 = before.inc.congestion;
+            let una = before.inc.send.una;
+            ack_a(&mut a, una + mss, F_ACK, &[], t + 10 * k);
+            let after = snap(&a);
+            state_ok(Phase::CloseWait, &before, &after, &l);
+            let g = after.inc.congestion;
+            let acked = after.inc.send.una - una;
+            assert_eq!(acked, mss, "{l}");
+            assert_ne!(g.recovery, Recovery::Fast, "{l}");
+            if g0.recovery != Recovery::Fast && g0.ssthresh < g0.cwnd {
+                let west = b2.max(g0.cwnd) + (3 * acked * g0.mss).div_ceil(g0.cwnd);
+                b1 = (b1.max(g0.cwnd) + g0.mss.div_ceil(2)).max(west);
+                b2 = west;
+                if g0.cwnd < g.cwnd {
+                    grown += 1;
+                    assert!(
+                        g.cwnd <= g0.cwnd + g0.mss || g.cwnd <= b2,
+                        "{l}: {g0:?} -> {g:?} {b2}"
+                    );
+                    assert!(g.cwnd <= b1, "{l}: {g0:?} -> {g:?} {b1}");
+                }
+            }
+            if g.cwnd < g0.cwnd {
+                (b1, b2) = (0, 0);
+            }
+        }
+        assert!(grown > 0, "{o:?}: no avoidance growth");
+    }
 }
