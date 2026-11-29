@@ -123,20 +123,13 @@ theorem classB_out (H : CTX) (hB : ClassB c c2 sg ack) :
     · exact classB_adv_out H hB.1 (close_go_retransmit_armed H) hB.2 hadv hent hcut
   · exact classB_nonadv_out H hB.1 hB.2 (Nat.le_of_not_lt hadv)
 
-/-- Class E3 at a SACK entry on an ACK of nothing new that is no third duplicate ACK (RFC 6675
-section 5: the scoreboard marks SND.UNA lost, `enter_sack_recovery`); `rr` is the entry's loss
-reaction. -/
-theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
-  sorry
-
 /-- Class E3: an ACK of nothing new entering fast recovery, at the third duplicate ACK or at a
 SACK entry. -/
-theorem classE3_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) :
+theorem classE3_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
   rcases Classical.em (Third c sg ack) with hT | hT
   · exact classE3_third_out H hE3 hT (close_go_retransmit_armed H)
-  · exact classE3_sack_out H hE3 hT
+  · exact classE3_sack_out H hE3 hT hsack (close_go_retransmit_armed H)
 
 /-- Class D: the ECN-Echo cut (waits on reverse ECN). -/
 theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
@@ -146,7 +139,7 @@ theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
 /-! ### The case split -/
 
 /-- **`Out` by ACK class** on a CLOSE-WAIT, CLOSING or LAST-ACK row (see the module comment). -/
-theorem out_holds (H : CTX) : ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+theorem out_holds (H : CTX) (hsack : SackArg c decoded sack sack_len) : ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
   by_cases hS : c.send.una = c.send.iss
   · exact classS_out H hS
   have hiu : c.send.iss.val < c.send.una.val := by
@@ -158,7 +151,7 @@ theorem out_holds (H : CTX) : ∃ optRtt optCong emit rr, OUT optRtt optCong emi
   by_cases hent : c2.congestion.recovery = .Fast
   · by_cases hadv : c.send.una.val < ack.val
     · exact classC_out H ⟨hiu, hB, hent, hadv⟩
-    · exact classE3_out H ⟨hiu, hB, hent, hadv⟩
+    · exact classE3_out H ⟨hiu, hB, hent, hadv⟩ hsack
   by_cases hD : eceCut c sg
   · exact classD_out H ⟨hiu, hB, hent, hD⟩
   rcases Nat.lt_trichotomy c.send.una.val ack.val with hlt | heq | hgt
@@ -169,12 +162,12 @@ theorem out_holds (H : CTX) : ∃ optRtt optCong emit rr, OUT optRtt optCong emi
 /-- **The whole CLOSE-WAIT arm of `other_go`** (the part `CloseWaitClassSlice` leaves: SND.UNA =
 ISS, the SACK entries, the ECN-Echo cut, fast recovery on an ACK of nothing new or with a cut,
 CUBIC congestion-avoidance growth): `ProcOut` from `out_holds` by `procOut_of_out`. -/
-theorem closeWait_procOut_all (H : CTX) :
+theorem closeWait_procOut_all (H : CTX) (hsack : SackArg c decoded sack sack_len) :
     ∃ ceHon q samp rest inc' urg,
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
-  obtain ⟨_, _, _, _, hout⟩ := out_holds H
+  obtain ⟨_, _, _, _, hout⟩ := out_holds H hsack
   exact procOut_of_out H hout
 
 end Classes
@@ -187,7 +180,7 @@ theorem closeGoInputs_holds : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs 
     bytes netR decoded sack sack_len ce
     hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
     hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
-    hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat ack tv hlift htv
+    hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hsack ack tv hlift htv
   have H : Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg bytes
       netR decoded sack sack_len ce ack tv :=
     ⟨hrel, hR, hRowsP.1, hNB, hDue, hslot, Or.inr hst, hcs_nm, hmatch0,
@@ -195,7 +188,7 @@ theorem closeGoInputs_holds : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs 
       hrep, hdisc, hnc, hce, hce_back, hnet, hloc, hdst, hsrc, hret, hv1, hv2, hrst, hsyn, hack, hingress,
       hact, hgo, hrun, hclk, howed, hstart, hlen, hkey, hturn, hrepo, hadvo, hdm, hda, hcnt, hother,
       hat, hlift, htv⟩
-  obtain ⟨optRtt, optCong, emit, rr, hrr, hstep, hreact, hok⟩ := out_holds H
+  obtain ⟨optRtt, optCong, emit, rr, hrr, hstep, hreact, hok⟩ := out_holds H hsack
   exact ⟨optRtt, optCong, emit, rr, hrr, hstep, hreact, hok⟩
 
 end TcpLayerTopCloseArriveClosingGoInputs
