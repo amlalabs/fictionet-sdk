@@ -1233,6 +1233,11 @@ theorem arrive_nonProcess_step_records
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl hrt)
         · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+      unacked_retransmit_armed := fun hlt => by
+        rcases hDue.unacked_retransmit_armed at_ row inc hact0 hlt with hrt | hsat | hfin
+        · exact Or.inl hrt
+        · exact Or.inr (Or.inl (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+        · exact Or.inr (Or.inr hfin)
       zwp_armed := fun b0 hpw hbuf => by
         have hpw0 : peerAckWindow inc.agreed inc.proto = some (b0, 0) := by
           unfold peerAckWindow at hpw ⊢

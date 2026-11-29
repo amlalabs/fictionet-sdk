@@ -650,6 +650,114 @@ theorem closeWait_go_rto_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
 
 #print axioms closeWait_go_rto_armed
 
+/-- **The retransmission timer of the processed CLOSE-WAIT row with data outstanding**
+(`unacked_retransmit_armed`, RFC 6298 section 5.1: while data is outstanding the timer
+runs), as `closeWait_go_rto_armed` with the old row's clause of the same form for
+`hold`. On an ACK of new data short of SND.MAX the ACK check leaves the timer armed
+(`AckRtoArmed`); on an ACK of nothing new SND.UNA and SND.MAX are the old row's, whose
+`hold` gives a running timer, the clock past the RTO or a queued FIN, and the ACK check
+keeps the timer or arms it at now plus the RTO, keeps the estimator, the hold and the FIN
+(`close_go_same_ack_ecn_row`, `close_go_keep_any`). -/
+theorem closeWait_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hcw : c.state = .CloseWait) (hrfin : c.recv.fin = true)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true)
+    (hverd : rxVerd c s = .accept ∨
+      (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+         (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true))))
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    {clk clk' : U64}
+    (hold : c.send.una.val < c.send.max.val →
+      c.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c clk ∨ c.send.fin = conn.Fin.Queued)
+    (hprior : EcnHoldClock c clk) (hrto : c.rtt.rto.val ≤ 60000)
+    (hclk : clk.val ≤ clk'.val) (hnow : c.now.val ≤ clk'.val)
+    (hlt : c'.send.una.val < c'.send.max.val) :
+    c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' clk' ∨ c'.send.fin = conn.Fin.Queued := by
+  have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inl hcw
+  have hcwfin := TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin
+  have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin hcwfin
+    hseg hrst hsyn hack hverd hgo hrun
+  obtain ⟨-, -, -, -, k_rtt, -, -, -, k_send, -, -, -, -, -, -, htm, -, -, -, k_ecn, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn hack
+      hverd hgo hrun
+  obtain ⟨-, h2st, -, -, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoRow.closeWait_go_ready lwB lwE env hcw hrfin hseg hrst hsyn hack
+      hverd hgo hrun
+  have k_rt : c'.timers.retransmit = c2.timers.retransmit := by
+    rcases htm with ⟨h, -⟩ | ⟨htw, -⟩
+    · exact h
+    · rw [h2st] at htw; cases htw
+  have k_hold : c'.ecn.timer_hold = c2.ecn.timer_hold := by rw [k_ecn]
+  -- The ACK check.
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, harmed, -, -, -, -, hsame, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, a_max, -, -, -, a_now, -⟩ := hin2 hrange
+  have hfw1 : c.state ≠ .FinWait1 := by rw [hcw]; intro h; cases h
+  have hcl : c.state ≠ .Closing := by rw [hcw]; intro h; cases h
+  have hla : c.state ≠ .LastAck := by rw [hcw]; intro h; cases h
+  by_cases hadv : c.send.una.val < ack.val
+  · -- An ACK of new data short of SND.MAX: the timer is armed.
+    have hu2 : c2.send.una = ack := by rw [a_una]; simp [hadv]
+    have hackmax : ack.val < c.send.max.val := by
+      have e1 : c'.send.una = ack := by rw [k_send]; exact hu2
+      have e2 : c'.send.max = c.send.max := by rw [k_send]; exact a_max
+      rw [e1, e2] at hlt
+      exact hlt
+    have h2nc : c2.state ≠ .Closed := by rw [h2st]; intro h; cases h
+    have h2ntw : c2.state ≠ .TimeWait := by rw [h2st]; intro h; cases h
+    rcases TcpLayerTopDataGeneralGo.ack_rto_armed_at_host (harmed hadv hackmax h2nc h2ntw) hprior
+        (by rw [hcw]; trivial) (by rw [hcw]; intro h; cases h) hrto hclk hnow
+        (by rw [a_now]; exact hnow) with fin | prog
+    · exact Or.inl (by rw [k_rt]; exact fin)
+    · exact Or.inr (Or.inl (prog.of_frame (by rw [k_rtt]) (fun h => by rw [k_hold]; exact h)
+        (Nat.le_refl _)))
+  · -- An ACK of nothing new: the data was outstanding on the old row.
+    have hle : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hadv
+    obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -⟩ :=
+      close_go_same_ack_ecn_row lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
+        hlift hle (fun at' h => absurd h (hcwfin hcw at'))
+    have e_rtt : c'.rtt = c.rtt := k_rtt.trans (hsame hfw1 hcl hla hrange hadv).1
+    have hlt0 : c.send.una.val < c.send.max.val := by
+      rw [← e_una, ← e_max]
+      exact hlt
+    rcases e_rt with hk | hk
+    · rcases hold hlt0 with h | h | h
+      · exact Or.inl (by rw [hk]; exact h)
+      · exact Or.inr (Or.inl (h.of_frame (by rw [e_rtt]) e_hold hclk))
+      · exact Or.inr (Or.inr (by rw [k.fin]; exact h))
+    · rcases TcpLayerTopDataGeneralGo.rto_deadline_armed c with h | h
+      · exact Or.inl (by rw [hk]; exact h)
+      · exact Or.inr (Or.inl (Or.inl (by rw [e_rtt]; omega)))
+
+#print axioms closeWait_go_retransmit_armed
+
 /-- **`EcnHoldClock` of the processed CLOSE-WAIT, CLOSING or LAST-ACK row**
 (the `ecn_hold_clock` clause of `ProcRowOk`). Entering TIME-WAIT stops the
 timer. Otherwise the ACK stage's row `c2` is live, so a held, saturated

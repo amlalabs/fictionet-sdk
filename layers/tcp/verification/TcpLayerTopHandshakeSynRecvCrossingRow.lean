@@ -39,6 +39,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {a' : Agreed} {x : Rx} {m : RecvMore} {eff : U64} {k : Took}
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     (hHoldClock : EcnHoldClock row s.clock)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -185,6 +186,11 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       ⟨hcl, (show row.state ≠ .Listen by rw [hst]; intro h; cases h),
         (show row.state ≠ .SynSent by rw [hst]; intro h; cases h), Or.inl ⟨rfl, rfl⟩⟩
     unacked_rto_armed := fun _ _ => ⟨show row.send.una.val < row.send.max.val by omega, Or.inl (Or.inl rfl)⟩
+    unacked_retransmit_armed := fun hlt => by
+      rcases hDue.unacked_retransmit_armed at_ row inc hact hlt with h1 | h2 | h3
+      · exact Or.inl h1
+      · exact Or.inr (Or.inl (h2.of_frame (Nat.le_refl _) id hclk))
+      · exact Or.inr (Or.inr h3)
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl rfl), fun _ => Or.inl (Or.inl rfl)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
     fin_queued_ready := fun _ _ _ => Or.inl rfl

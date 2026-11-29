@@ -417,7 +417,8 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
     fun _ h => List.mem_append_left _ h
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, zwp_armed := ?_, fin_queued_progress := ?_, fin_queued_ready := ?_,
+      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
+      fin_queued_progress := ?_, fin_queued_ready := ?_,
       unsent_progress := ?_, pending_reset_tracked := ?_, pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
@@ -446,6 +447,15 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
       exact ⟨hlt, progress.imp id (Or.imp id Or.inl)⟩
     · obtain ⟨hlt, progress⟩ := hDue.unacked_rto_armed i r0 inc0 t0 hact0 heo
       exact ⟨hlt, progress.imp id (Or.imp id (fun bound => bound.clock_mono hclk_le))⟩
+  · intro i r0 inc0 hact_i hlt
+    rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
+    · rcases H.next_state with hl | htw
+      · exact Or.inr (Or.inr (Or.inr hl))
+      · have heq := hact_i.2.2.2.tw_una_max htw
+        rw [heq] at hlt
+        exact absurd hlt (Nat.lt_irrefl _)
+    · exact (hDue.unacked_retransmit_armed i r0 inc0 hact0 hlt).imp_right
+        (fun h => h.imp_left (fun bound => bound.clock_mono hclk_le))
   · intro i r0 inc0 b0 hact_i hpw hbuf
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · obtain ⟨equal, ahead⟩ := H.zwp_armed b0 hpw hbuf

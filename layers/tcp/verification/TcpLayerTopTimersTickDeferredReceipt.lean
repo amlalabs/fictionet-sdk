@@ -5018,6 +5018,9 @@ private theorem deferred_backoff_branch
           change earliestOutstanding inc.agreed inc.proto = some t0 at heo
           have := TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
           rw [this] at heo; cases heo
+        unacked_retransmit_armed := fun _ _ hlt => by
+          rw [hwf.send, huna] at hlt
+          exact absurd hlt (Nat.lt_irrefl _)
         zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl howed, fun _ => Or.inl howed⟩
         fin_queued_progress := fun _ _ _ => Or.inl howed
         fin_queued_ready := fun _ _ _ _ _ => howed
