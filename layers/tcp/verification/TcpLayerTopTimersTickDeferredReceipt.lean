@@ -1379,7 +1379,7 @@ structure DeferredReady (row rowI ready : conn.Conn Bf Rn) (now : U64) : Prop wh
   idle : IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now
   fields_eq : ready = rowI ∨ ∃ (mask : U8) (deadline : U64),
     ready = { rowI with
-      incarnation.ecn.timer_hold := false,
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI,
       incarnation.timers.retransmit := deadline,
       incarnation.cold_mask := mask } ∧
     (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -1435,7 +1435,6 @@ private structure ReadyFields (ready rowI : conn.Conn Bf Rn) : Prop where
   ecn_enabled : ready.ecn.enabled = rowI.ecn.enabled
   ecn_ece_owed : ready.ecn.ece_owed = rowI.ecn.ece_owed
   ecn_cwr_owed : ready.ecn.cwr_owed = rowI.ecn.cwr_owed
-  ecn_reduced_until : ready.ecn.reduced_until = rowI.ecn.reduced_until
   probes_unanswered : ready.probes_unanswered = rowI.probes_unanswered
   last_heard : ready.last_heard = rowI.last_heard
   outstanding_since : ready.outstanding_since = rowI.outstanding_since
@@ -1465,7 +1464,7 @@ private theorem readyFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       reset := rfl, congestion := rfl, cc := rfl, agreed := rfl, send_cold := rfl, recv := rfl,
       recv_cold := rfl, send_buffer := rfl, recv_buffer := rfl, early := rfl, sacked := rfl,
       karn := rfl, resend := rfl, ecn_enabled := rfl, ecn_ece_owed := rfl, ecn_cwr_owed := rfl,
-      ecn_reduced_until := rfl, probes_unanswered := rfl, last_heard := rfl,
+      probes_unanswered := rfl, last_heard := rfl,
       outstanding_since := rfl, tw_at_far := rfl, ack_delay_ms := rfl, challenge := rfl,
       tx_base_sum := rfl, tx_max_len := rfl, tos := rfl, hop_limit := rfl, nagle := rfl,
       has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl }
@@ -1504,7 +1503,6 @@ private structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Pro
   resend : ready.resend = row.resend
   ecn_ece_owed : ready.ecn.ece_owed = row.ecn.ece_owed
   ecn_cwr_owed : ready.ecn.cwr_owed = row.ecn.cwr_owed
-  ecn_reduced_until : ready.ecn.reduced_until = row.ecn.reduced_until
   probes_unanswered : ready.probes_unanswered = row.probes_unanswered
   last_heard : ready.last_heard = row.last_heard
   outstanding_since : ready.outstanding_since = row.outstanding_since
@@ -1537,7 +1535,7 @@ private theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       ends := rfl, bound := rfl, reset := rfl, congestion := rfl, cc := rfl, agreed := rfl,
       send_cold := rfl, recv := rfl, recv_cold := rfl, send_buffer := rfl, recv_buffer := rfl,
       early := rfl, sacked := rfl, karn := rfl, resend := rfl, ecn_ece_owed := rfl,
-      ecn_cwr_owed := rfl, ecn_reduced_until := rfl, probes_unanswered := rfl, last_heard := rfl,
+      ecn_cwr_owed := rfl, probes_unanswered := rfl, last_heard := rfl,
       outstanding_since := rfl, tw_at_far := rfl, ack_delay_ms := rfl, challenge := rfl,
       tx_base_sum := rfl, tx_max_len := rfl, tos := rfl, hop_limit := rfl, nagle := rfl,
       has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl,
@@ -1738,7 +1736,8 @@ private theorem tick_deferred_heldExpiry_shape_exact
   have hreached : deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val := by
     rw [hdead]; exact hdue
   rw [ite_eq_left hreached, hrelRun] at hrelStep
-  simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, hreached, ↓reduceIte] at hrelStep hrefRun
+  unfold TcpLayerTopTimersTickRto.deferredReleaseEcn at hrelStep hrefRun
+  rw [if_pos hreached] at hrelStep hrefRun
   obtain ⟨maskSpec, hrefSpec, hbitSpec⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1753,7 +1752,7 @@ private theorem tick_deferred_heldExpiry_shape_exact
       (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hmaskEq]; exact hbitSpec
   let ready : conn.Conn Bf Rn := { rowI with
-    incarnation.ecn.timer_hold := false,
+    incarnation.ecn := TcpLayerTier1.releasedEcn rowI,
     incarnation.timers.retransmit := deadline,
     incarnation.cold_mask := mask }
   exact ⟨hft, hntw, huna, rowI, ready, rowRto, ack, ackAt, persist, wake,
@@ -4515,7 +4514,9 @@ private theorem deferred_backoff_branch
         refine ⟨?_, hdefCleared⟩
         exact ⟨fun ht => hcmCleared.1 (by simpa [coldTx] using ht),
           fun hr => hcmCleared.2 (by simpa [coldRx] using hr)⟩
-    have hecnReady : ready.ecn = { row.ecn with timer_hold := false } := by
+    have hecnReady (reduced : U64) :
+        { ready.ecn with reduced_until := reduced } =
+          { row.ecn with timer_hold := false, reduced_until := reduced } := by
       obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
       rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩
       · rw [hrI]
@@ -4540,7 +4541,8 @@ private theorem deferred_backoff_branch
           marked.recv_cold = row.recv_cold ∧ marked.send_buffer = row.send_buffer ∧
           marked.recv_buffer = row.recv_buffer ∧ marked.early = row.early ∧ marked.sacked = row.sacked ∧
           marked.karn = row.karn ∧ marked.resend = row.resend ∧
-          marked.ecn = { row.ecn with timer_hold := false } ∧
+          (∀ reduced : U64, { marked.ecn with reduced_until := reduced } =
+            { row.ecn with timer_hold := false, reduced_until := reduced }) ∧
           marked.probes_unanswered = row.probes_unanswered ∧ marked.last_heard = row.last_heard ∧
           marked.outstanding_since = row.outstanding_since ∧ marked.tw_at_far = row.tw_at_far ∧
           marked.ack_delay_ms = row.ack_delay_ms ∧ marked.challenge = row.challenge ∧
