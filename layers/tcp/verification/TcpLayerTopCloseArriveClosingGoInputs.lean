@@ -354,7 +354,10 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit []))
-    (hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    (hecn : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
+      (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit []) NM c'
+      (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit []) →
+      Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit [])) :
     OUT (rttOf c sg.stamps ack tv) optCong emit [] := by
@@ -514,7 +517,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
     H.run hes0 hs_le hr_names
     (fun hcw => by rcases H.st with h0 | h0 <;> rw [h0] at hcw <;> cases hcw)
-    hreads hnpo ⟨t_ts, hcong, hecn, t_rs, t_rto, t_rt, t_ls, t_karn⟩ hecn_hold_clock
+    hreads hnpo ⟨t_ts, hcong, hecn t_rto, t_rs, t_rto, t_rt, t_ls, t_karn⟩ hecn_hold_clock
 
 /-! ### Class A: an advancing ACK outside fast recovery, no SACK entry, no ECN-Echo cut -/
 
@@ -587,24 +590,65 @@ theorem classA_tail (H : CTX) (hA : ClassA c c2 sg ack) :
 
 #print axioms classA_tail
 
+/-- **The slow-start window bound of class A**: with `cwnd ≤ ssthresh` the processed row's
+window is at most one SMSS above the old one. The receive tail keeps the ACK check's congestion
+state (`classA_tail`); the ACK check leaves `CcAck` (`adv_cc_ack_of_no_eceCut`): Reno's
+`OpenAck` bounds the growth by one SMSS, CUBIC's `CubicShape` carries the slow-start bound
+(`TcpLayerCubic.cubic_new_ack_slow_start_le`). -/
+theorem classA_cubic_cw_bound_ss (H : CTX) (hA : ClassA c c2 sg ack)
+    (hle : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val) :
+    c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val := by
+  obtain ⟨hiu, hnf, hnf2, hncut, hadv⟩ := hA
+  have hnsr : c.state ≠ .SynReceived := by
+    rcases H.st with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hntw : c.state ≠ .TimeWait := by
+    rcases H.st with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  obtain ⟨hkeep, -⟩ := classA_tail H ⟨hiu, hnf, hnf2, hncut, hadv⟩
+  have hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack := fun h0 => hnf2 h0.1
+  rcases (TcpLayerTopDataArriveQuietResidual.adv_cc_ack_of_no_eceCut H.env H.go hnsr hntw hkeep
+    H.lift hadv hnf hno_ent hncut).1 with hopen | ⟨-, hshape⟩
+  · exact hopen.2.2.1
+  · exact hshape.2 hle
+
+/-- **The congestion-avoidance window bound of class A** (`cwnd > ssthresh`, CUBIC) on a CLOSING
+or LAST-ACK row: the window grows by at most one SMSS or stays inside `cubicCaBounds`, and
+inside its first bound. Open: it needs the CUBIC epoch invariant `cubic_sync`
+(plans/proof-shapes/cubic-sync.md, CLAUDE-hard-adv-cong / CODEX: `TcpLayerTopCubicSync.cubic_hcw_bound`
+with a state-generic CUBIC call); the same bound is open on ESTABLISHED. -/
+theorem classA_cubic_cw_bound_ca (H : CTX) (hA : ClassA c c2 sg ack)
+    (hcub : c.settings.algorithm = .Cubic)
+    (hgt : c.congestion.ssthresh.val < c.congestion.cwnd.val) :
+    c.congestion.cwnd.val < c'.congestion.cwnd.val →
+      (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
+        c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+          (entries inc.log ++ Entry.received X m ::
+            TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none)).2) ∧
+      c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+          (entries inc.log ++ Entry.received X m ::
+            TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none)).1 := by
+  sorry
+
 /-- **The CUBIC window bound of class A** (`hcw_bound` of
 `TcpLayerTopDataArriveQuietResidual.adv_cubic_reaction_ok_core`) on a CLOSING or LAST-ACK row:
-the window grows by at most one SMSS, or in congestion avoidance stays inside `cubicCaBounds`.
-Open: it needs the CUBIC epoch invariant `cubic_sync` (plans/proof-shapes/cubic-sync.md,
-CLAUDE-hard-adv-cong / CODEX); the same bound is open on ESTABLISHED. -/
+slow start by `classA_cubic_cw_bound_ss`, congestion avoidance by `classA_cubic_cw_bound_ca`. -/
 theorem classA_cubic_cw_bound (H : CTX) (hA : ClassA c c2 sg ack)
     (hcub : c.settings.algorithm = .Cubic) :
     c.congestion.cwnd.val < c'.congestion.cwnd.val →
       (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
         (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
           c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
-            (entries inc.log ++ Entry.received X m :: TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv)
-              none)).2)) ∧
+          (entries inc.log ++ Entry.received X m ::
+            TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none)).2)) ∧
       (c.congestion.ssthresh.val < c.congestion.cwnd.val →
         c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
-          (entries inc.log ++ Entry.received X m :: TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv)
-            none)).1) := by
-  sorry
+          (entries inc.log ++ Entry.received X m ::
+            TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none)).1) := by
+  intro hgrow
+  by_cases hle : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
+  · exact ⟨Or.inl (classA_cubic_cw_bound_ss H hA hle), fun hgt => absurd hle (by omega)⟩
+  · have hgt : c.congestion.ssthresh.val < c.congestion.cwnd.val := by omega
+    obtain ⟨h1, h2⟩ := classA_cubic_cw_bound_ca H hA hcub hgt hgrow
+    exact ⟨h1.imp id (fun hb => ⟨hgt, hb⟩), fun _ => h2⟩
 
 /-- `AdvReactionOk` of class A: the congestion record the ACK check leaves, no window cut.
 Reno: `adv_cc_ack_of_no_eceCut` (any state but SYN-RECEIVED and TIME-WAIT) with
@@ -740,12 +784,95 @@ theorem classA_cong (H : CTX) (hA : ClassA c c2 sg ack) :
       (runsLaw laws) H.env H.match0 hseg H.ackf H.go hft hnsr hntw hsend hkeep hends hcold hagr
       hhas hlastw hiu rfl H.lift hadv hunaq hnf hnoece hnf2
 
-/-- `ecn_sync` of the processed row, class A. -/
-theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack) :
+/-- `ecn_sync` of the processed row, class A: `peerFin_adv_ecn_sync` (CLOSING and LAST-ACK, the ACK
+of our FIN in CLOSING included) with no ECN-Echo cut (`optCwnd false = []`). The closing tail's
+ECN state is `tailEcnCe c2 sg (rxInWin && ce)` (`close_tail_any`); the RTO bound is the processed
+row's `rto_sync` (`close_go_timing_fields`, passed in by `out_of_parts`). -/
+theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack)
+    (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
+      (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false []) NM c'
+      (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false [])) :
     Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false []) := by
-  sorry
+  obtain ⟨hiu, hnf, hnf2, hncut, hadv⟩ := hA
+  have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [H.cs_nm]; simp
+  have hrec : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c inc :=
+    (H.rowsP.2 at_ c H.slot).last inc hlast
+  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
+    (by rw [← H.bts_eq]; exact H.recv) H.rep
+  have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inr H.st
+  obtain ⟨-, hst2, hst', -, hrtt', -, -, -, -, -, -, -, -, -, -, htimers, -, -, -, hecnS, hece', -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env hst3
+      (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
+  obtain ⟨-, hunaq, -, -, -, -, hsend, hagr, -⟩ := classA_tail H ⟨hiu, hnf, hnf2, hncut, hadv⟩
+  have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
+    (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rowsP.rows H.slot (Or.inr H.st) H.cs_nm
+    H.match0 hrec H.net_eq H.syn
+  have hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack := fun h0 => hnf2 h0.1
+  -- the closing tail's ECN state is the CE and `<CWR>` steps on the ACK check's
+  have hecn' : c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg
+      (rxInWin c arv.segment && ce) := by
+    have htl : ∃ b, TcpLayerTopDataGeneralGo.tailEcn c2 sg = { c2.ecn with ece_owed := b } := by
+      unfold TcpLayerTopDataGeneralGo.tailEcn
+      split
+      · exact ⟨false, rfl⟩
+      · exact ⟨c2.ecn.ece_owed, rfl⟩
+    obtain ⟨b, hb2⟩ := htl
+    have hb : TcpLayerTopDataGeneralGo.ecnB c2.agreed.ecn = ecnOn c2 := by
+      unfold TcpLayerTopDataGeneralGo.ecnB ecnOn
+      cases c2.agreed.ecn <;> rfl
+    rw [hecnS, hece']
+    unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe
+    rw [hb, hb2]
+    cases h1 : (rxInWin c arv.segment && ce && ecnOn c2)
+    · (simp only [Bool.false_eq_true, ↓reduceIte]) <;> rfl
+    · (simp only [↓reduceIte]) <;> rfl
+  -- the CE mark honored: in the window, with ECN on
+  have hcex : (X).d.ceHonored = ((rxInWin c arv.segment && ce) && ecnOn c) := by
+    show (arv.ce && rxInWin c arv.segment && ecnOn c) = _
+    cases hon : ecnOn c
+    · simp
+    · have hon' : c.agreed.ecn = .On := by
+        unfold ecnOn at hon
+        cases he : c.agreed.ecn <;> simp_all
+      cases harv : arv.ce
+      · have hce : ce = false := by
+          cases hce : ce
+          · rfl
+          · exact absurd (H.ce_arv hce) (by simp [harv])
+        simp [hce]
+      · simp [H.ce_back harv hon']
+  have hrt' : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit := by
+    intro hn
+    rcases htimers with h0 | h0
+    · exact h0.1
+    · exact absurd (hst'.trans h0.1) hn
+  have hft' : HasFourTuple c'.state := by
+    rw [hst']; rcases hst2 with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hd : decide (eceCut c sg) = false := decide_eq_false hncut
+  have heq : incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false [] =
+      procInc inc (Entry.received X m ::
+        (TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none ++
+          [Entry.congestion (X).t (congOf c')] ++
+          TcpLayerTopDataProcBurst.optCwnd (decide (eceCut c sg)) (X).t)) := by
+    rw [hd]
+    simp [incOf, burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs,
+      TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd]
+  rw [heq] at hrto ⊢
+  dsimp only [Fld.holds] at hrto
+  have hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
+      (entries (procInc inc (Entry.received X m ::
+        (TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none ++
+          [Entry.congestion (X).t (congOf c')] ++
+          TcpLayerTopDataProcBurst.optCwnd (decide (eceCut c sg)) (X).t))).log)).rto ≤
+        (c'.rtt.rto.val : Rat) := (hrto hft').1
+  rw [TcpLayerTopDataGeneralGoLog.procInc_entries] at hrto'
+  exact TcpLayerTopCloseArrivePeerFinResidual.peerFin_adv_ecn_sync (nm' := NM) (x := X) (m := m)
+    (ce := rxInWin c arv.segment && ce) (t := (X).t) (optRtt := rttOf c sg.stamps ack tv)
+    (optUrg := none) (cv := congOf c') H.env H.match0 (Or.inr (Or.inr (Or.inr (Or.inr H.st))))
+    hseg H.syn H.go (fun hn h2 => hn (hst'.trans h2)) hagr hsend hrtt' hecn' hrt' (Or.inl hiu) rfl
+    hcex rfl H.lift hadv hunaq hrb.ecn_off_quiet (fun h0 => absurd h0 hncut) hrto' hno_ent
 
 theorem classA_out (H : CTX) (hA : ClassA c c2 sg ack) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
@@ -1190,7 +1317,7 @@ theorem classE_ecn (H : CTX) (hE : ClassE c c2 sg ack) :
 theorem classE_out (H : CTX) (hE : ClassE c c2 sg ack) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
   ⟨_, _, _, _, out_of_parts H hE.1 hE.2.2.1 _ _ (classE_reaction H hE) (classE_cong H hE)
-    (classE_ecn H hE)⟩
+    (fun _ => classE_ecn H hE)⟩
 
 /-! ### Class F: SEG.ACK < SND.UNA, no SACK entry, no ECN-Echo cut -/
 
@@ -1217,7 +1344,7 @@ theorem classF_ecn (H : CTX) (hF : ClassF c c2 sg ack) :
 theorem classF_out (H : CTX) (hF : ClassF c c2 sg ack) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
   ⟨_, _, _, _, out_of_parts H hF.1 hF.2.2.1 _ _ (classF_reaction H hF) (classF_cong H hF)
-    (classF_ecn H hF)⟩
+    (fun _ => classF_ecn H hF)⟩
 
 /-! ### The classes that wait -/
 

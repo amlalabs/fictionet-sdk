@@ -13,8 +13,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Algorithm, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run, State, Syns,
-    Tcp, layout, runs_for, wire,
+    Algorithm, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
+    State, Syns, Tcp, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -275,4 +275,50 @@ fn class_a_cubic_advancing_ack_grows_at_most_one_smss() {
     assert!(after >= cwnd, "cwnd cut on an advancing ACK");
     assert!(after <= cwnd + mss, "cwnd grew by more than one SMSS");
     assert_eq!(u64::from(r.congestion.ssthresh), ssthresh);
+}
+
+/// Witness for the scaffold's `classA_cubic_cw_bound_ca` (CLOSING, CUBIC,
+/// congestion avoidance; waits on `cubic_sync`): with ssthresh below cwnd and
+/// eight segments in flight, advancing ACKs of one SMSS each grow cwnd by at
+/// most one SMSS or within the log's second bound, and within its first. The
+/// bounds are accumulated as `cubicCaBounds` does from an empty history, so
+/// they are at most the log's.
+#[test]
+fn class_a_cubic_avoidance_ack_stays_within_the_log_bounds() {
+    let (mut a, _b, _segs, t) = closing_pair();
+    a.rows[0].set_congestion_control(Algorithm::Cubic);
+    let mss = a.rows[0].incarnation.congestion.mss;
+    a.rows[0].incarnation.congestion.cwnd = 2 * mss;
+    a.rows[0].incarnation.congestion.ssthresh = mss;
+    let (mut b1, mut b2) = (0u64, 0u64);
+    let mut grown = 0;
+    for k in 1..=7u64 {
+        let before = a.rows[0].incarnation.congestion;
+        let una = a.rows[0].incarnation.send.una;
+        let adv = ack_from_b(&a, una + mss);
+        let _ = a.take(&B_TO_A, &adv, Syns::Taken, t + 10 * k);
+        let r = &a.rows[0].incarnation;
+        assert_eq!(r.state, State::Closing);
+        let after = r.congestion;
+        let acked = r.send.una - una;
+        assert_eq!(acked, mss);
+        assert_ne!(after.recovery, Recovery::Fast);
+        if before.recovery != Recovery::Fast && before.ssthresh < before.cwnd {
+            let west = b2.max(before.cwnd) + (3 * acked * before.mss).div_ceil(before.cwnd);
+            b1 = (b1.max(before.cwnd) + before.mss.div_ceil(2)).max(west);
+            b2 = west;
+            if before.cwnd < after.cwnd {
+                grown += 1;
+                assert!(
+                    after.cwnd <= before.cwnd + before.mss || after.cwnd <= b2,
+                    "{before:?} -> {after:?} {b2}"
+                );
+                assert!(after.cwnd <= b1, "{before:?} -> {after:?} {b1}");
+            }
+        }
+        if after.cwnd < before.cwnd {
+            (b1, b2) = (0, 0);
+        }
+    }
+    assert!(grown > 0, "no avoidance growth");
 }
