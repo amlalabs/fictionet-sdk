@@ -2614,8 +2614,9 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
       row.send.una.val < row.send.max.val ∧ next.congestion.recovery = .Fast ∧
       next.resend = .First ∧ TcpProtoSpec.SackRecovery.isLost
         (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
-        row.congestion.mss.val row.send.una.val = true := by
-  obtain ⟨out, edge, edgeRun, outRun, _, _, _, _, _, stops, enters⟩ :=
+        row.congestion.mss.val row.send.una.val = true ∧
+      next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val := by
+  obtain ⟨out, edge, edgeRun, outRun, shape, _, _, _, _, stops, enters⟩ :=
     enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun
@@ -2629,9 +2630,15 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
       row.send.una.val < row.send.max.val ∧ row.send.una.val < edge.val := by
     simpa only [not_or, not_ne_iff, not_lt, not_le] using allowed
   rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lwE] at edgeRun
+  have boundary : next.congestion.recover.val + 1 = row.send.max.val := by
+    have recovery := (enters allowed).2.2.1
+    change next.congestion.recover.val = row.send.max.val - 1 at recovery
+    have positive := conditions.2.2.1
+    omega
   exact ⟨conditions.1, conditions.2.1, conditions.2.2.1, (enters allowed).1,
     (enters allowed).2.1, TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
-      row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart conditions.2.2.2⟩
+      row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart conditions.2.2.2,
+    by rw [shape], boundary⟩
 
 /-- **The episode budget of a SACK recovery entry** (RFC 6675 section 5 entering loss
 recovery, RFC 5681 section 4.3 "half the number of outstanding segments"): when the native
