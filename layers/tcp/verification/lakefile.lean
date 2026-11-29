@@ -320,14 +320,14 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTiming
 @[default_target] lean_lib TcpLayerTopRowSynUnacked
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
--- Phase 2 (data): other_go's CLOSE-WAIT arm, ProcOut of the processed row (closeWait_go_procOut).
-@[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
 -- Phase 2 (data): other_go's arm where the text reaches a retained FIN on an advancing ACK (otherGoKeptJoinAdv).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
 -- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
 -- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
+-- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -1075,6 +1075,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopFrameFields
 @[default_target] lean_lib TcpLayerTopFrameReads
 @[default_target] lean_lib TcpLayerTopFrame
+@[default_target] lean_lib TcpLayerTopRowReadsFrame
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstStep
 @[default_target] lean_lib TcpLayerTopFrameEvents
 -- The frame of the TCP invariant across a host step that changes one row slot.
