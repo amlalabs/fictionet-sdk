@@ -1944,8 +1944,61 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
       (c6 := final) (c' := final) burst noReceive rfl rfl rfl rfl sync buffer early
 
 
+/-- An accepted segment without data, SYN or FIN takes no receive positions
+and counts as taken. -/
+theorem empty_accept_taken {B E : Type} {c : conn.Conn B E} {now : Nat} {bts : Bytes}
+    {arv : Arrival} {ceHonored : Bool} {queue : List UInt32} {sample : Option UInt32}
+    {a : Agreed} {p : List Event}
+    (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
+    (empty : arv.segment.data = [])
+    (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false) :
+    let x := TcpLayerTopDataGeneralRx.openRx c now bts arv .process ceHonored queue sample
+    x.taken = true ∧ receivePositions a p x = [] := by
+  intro x
+  have acceptedVerdict : x.d.verdict = .accept := verdict
+  have length : x.seg.segLen = 0 := by
+    change arv.segment.segLen = 0
+    simp [Segment.segLen, empty, noSyn, noFin]
+  refine ⟨?_, by simp [receivePositions, length]⟩
+  unfold Rx.taken
+  rw [acceptedVerdict]
+  rfl
+
+/-- A received segment that adds no receive positions, whose new receive
+state is the old one with a queue holding the same positions, keeps
+`RecvBufAt`: the octets RCV.NXT passed, the peer's octets and the accepted
+bytes stay. -/
+theorem recvBuf_without_new_positions {B : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {E : Type} (lwB : PoolProofs.Lawful iR iM)
+    {row : conn.Conn B E} {a : Agreed} {p : List Event} {x : Rx} {rs : ReceiveState} {dl : Nat}
+    (prior : receiveState a p = some rs)
+    (after : receiveState a (p ++ [.received x]) = some { rs with queued := x.d.queued })
+    (keepsQueue : ∀ y, y ∈ x.d.queued ↔ y ∈ rs.queued)
+    (nothing : receivePositions a p x = [])
+    (buffer : RecvBufAt lwB row a p dl) :
+    RecvBufAt lwB row a (p ++ [.received x]) dl := by
+  have counted : rcvdData a (p ++ [.received x]) = rcvdData a p := by
+    unfold rcvdData
+    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.map_append, List.sum_append]
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+    rw [prior, after]
+    have zero : (rs.next - rs.next).toNat = 0 := by
+      change (rs.next.toBitVec - rs.next.toBitVec).toNat = 0
+      simp
+    simp [zero]
+  obtain ⟨octets, accepted⟩ :=
+    receiveBytes_unchanged_without_positions a p x rs prior after keepsQueue nothing
+  have stream : peerOctets a (p ++ [.received x]) = peerOctets a p := by
+    unfold peerOctets
+    rw [octets]
+  obtain ⟨b1, b2, b3, b4⟩ := buffer
+  exact ⟨by rw [counted]; exact b1, by rw [counted]; exact b2, b3,
+    by rw [stream, accepted]; exact b4⟩
+
 /-- A processed arrival with no new receive positions retains the queued FIN
-and its backing data while RCV.NXT stays below every held position. -/
+and its backing data while RCV.NXT stays below every held position. The
+arrival's queue holds the row's held positions and the FIN's. -/
 theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -1966,11 +2019,14 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     (accepted : x.taken = true) (noFin : x.seg.header.flags.fin = false)
     (noPositions : receivePositions inc.agreed inc.proto x = [])
     (nextRx : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (decision : x.d.queued = rs.queued) :
+    (decision : ∀ y, y ∈ x.d.queued ↔
+      y ∈ boardSeqs (boardOf (lwE.view c.early.rows) c.early.len) ∨
+        y = UInt32.ofNat c.recv_cold.early_fin.val) :
     ReceiveQueueOk inc.agreed inc.proto x ∧
     RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
-    needsAck inc.agreed inc.proto x = false := by
+    needsAck inc.agreed inc.proto x = false ∧
+    RecvBufAt lwB c inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length := by
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
   obtain ⟨old, state, next, done, oldMarker, peerFin, _, remainder, inQueue⟩ :=
@@ -2036,16 +2092,21 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     obtain ⟨front, back⟩ := receiveState_queuedInOrder inc.agreed inc.proto queueHistory rs env.rcv y member
     rw [marker]
     exact (Bool.and_eq_true _ _).mpr ⟨front, back _ marker⟩
+  have keepsQueue : ∀ y, y ∈ x.d.queued ↔ y ∈ rs.queued := by
+    intro y
+    rw [decision y, queued_iff_board_or_fin lwB lwE c inc.agreed inc.proto rs env.rcv pending
+      inQueue (rowMatch.recv_early_bytes connected notSynSent) y, marker, Option.some.injEq]
+    exact or_congr_right ⟨Eq.symm, Eq.symm⟩
   obtain ⟨queueOk, newState⟩ := receiveState_open_keeps_pending_fin inc.agreed inc.proto x rs
-    env.rcv pending accepted noFin noPositions gap eligible finAhead decision
+    env.rcv pending accepted noFin noPositions gap eligible finAhead keepsQueue
   have peerUnchanged : peerFinSeq inc.agreed (inc.proto ++ [.received x]) =
       peerFinSeq inc.agreed inc.proto := by
-    unfold peerFinSeq
-    rw [newState, env.rcv]
+    simp [peerFinSeq, newState, env.rcv]
   obtain ⟨ackWindows, remaining⟩ := sentAcks_advance inc.agreed inc.proto x c.recv.next.val c.recv.next.val
     c.recv.edge.val env.peer_syn nextRx (Nat.le_refl _) nextEdge env.wnd_le remainder
-  refine ⟨queueOk, ?_, ?_, ?_⟩
-  · refine ⟨rs, newState, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨queueOk, ?_, ?_, ?_, recvBuf_without_new_positions lwB env.rcv newState keepsQueue
+    noPositions (rowMatch.recv_buf_bytes connected notSynSent)⟩
+  · refine ⟨{ rs with queued := x.d.queued }, newState, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [finalRecv]; exact next
     · rw [finalRecv]; exact done
     · simp only [keptPeerFin, finalRecv, finalMarker]
@@ -2053,15 +2114,17 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     · rw [peerUnchanged, finalRecv]; exact peerFin
     · rw [finalRecv]; exact ackWindows
     · rw [finalRecv]; exact remaining
-    · rw [finalEarly]; exact inQueue
+    · rw [finalEarly]
+      exact fun y member => inQueue y ((keepsQueue y).mp member)
   · obtain ⟨octets, acceptedBytesEq⟩ := receiveBytes_unchanged_without_positions inc.agreed inc.proto
-      x rs env.rcv newState noPositions
+      x rs env.rcv newState keepsQueue noPositions
     unfold RecvEarlyAt
     rw [finalRecv, finalBuffer, finalEarly, octets, acceptedBytesEq]
     exact rowMatch.recv_early_bytes connected notSynSent
   · rw [needsAck_of_receiveState _ _ _ env.rcv newState, accepted, Bool.true_and,
       ← TcpProtoSpec.SerialEquivalence.lt32_eq]
     unfold TcpProtoSpec.Before.lt32
+    try dsimp only
     have zero : (rs.next - rs.next).toNat = 0 := by
       change (rs.next.toBitVec - rs.next.toBitVec).toNat = 0
       simp
@@ -2113,7 +2176,9 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
     afterAck.send.una = ack ∧ reply = .None ∧ final.state = .Established ∧
     final.recv_buffer = c.recv_buffer ∧
     let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
-      (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) rs.queued sample
+      (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c)
+      (boardSeqs (boardOf (lwE.view c.early.rows) c.early.len) ++
+        [UInt32.ofNat c.recv_cold.early_fin.val]) sample
     ReceiveQueueOk inc.agreed inc.proto x ∧
     RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
@@ -2136,21 +2201,18 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
   obtain ⟨una, noReply, state, recv, buffer, early, marker⟩ :=
     advancing_ack_without_text lwB lwE env established native (segment.flags ▸ noRst) stamp checks
       (segment.flags ▸ noSyn) (segment.flags ▸ hasAck) go liftAck advancing sent pureAck atNext noText
-  let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
-    (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) rs.queued sample
-  have accepted : x.taken = true := by
-    have acceptedVerdict : x.d.verdict = .accept := verdict
-    unfold Rx.taken
-    rw [acceptedVerdict]
-    rfl
-  have noPositions : receivePositions inc.agreed inc.proto x = [] := by
-    have length : x.seg.segLen = 0 := by
-      change arv.segment.segLen = 0
-      simp [Segment.segLen, empty, noSyn, noFin]
-    simp [receivePositions, length]
+  obtain ⟨accepted, noPositions⟩ := empty_accept_taken (now := c.now.val) (bts := bts)
+    (ceHonored := ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c)
+    (queue := boardSeqs (boardOf (lwE.view c.early.rows) c.early.len) ++
+      [UInt32.ofNat c.recv_cold.early_fin.val]) (sample := sample)
+    (a := inc.agreed) (p := inc.proto) verdict empty noSyn noFin
+  obtain ⟨queueOk, sync, held, needs, -⟩ := retained_fin_queue_without_new_positions env rowMatch
+    established history fresh kept runs recv buffer early marker accepted noFin noPositions rfl
+    (fun y => by
+      show y ∈ _ ++ [_] ↔ _
+      rw [List.mem_append, List.mem_singleton])
   exact ⟨sacks, sackLen, marked, afterAck, native, go, una, noReply, state, buffer,
-    retained_fin_queue_without_new_positions env rowMatch
-    established history fresh kept runs recv buffer early marker accepted noFin noPositions rfl rfl⟩
+    queueOk, sync, held, needs⟩
 
 #print axioms receive_from_completed_retained_fin
 #print axioms text_open_fin_from_queue
