@@ -1561,7 +1561,7 @@ theorem peerFin_est_kept_adv_procRowOk
     exact peerFin_adv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
       env hmatch0 (Or.inl hest) hseg hsyn hgo (fun _ => hc2tw) htk.agreed htk.send htk.rtt htail
       (fun _ => hrt_k) (Or.inl hiu) rfl rfl rfl hlift hadv huna_rx hrb.ecn_off_quiet
-      hrb.ecn_may_mark hrto0 hno_ent
+      hrb.ecn_may_mark hrto0 hno_ent (by rw [hcw_st]; intro h0; cases h0)
   have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     obtain ⟨tailCong, tailSend, -⟩ :=

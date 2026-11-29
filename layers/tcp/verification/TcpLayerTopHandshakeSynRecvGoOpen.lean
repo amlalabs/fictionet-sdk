@@ -717,7 +717,7 @@ theorem synRecv_go_ecn_sync
       rw [← k.max]
       exact k.una_gt.trans_le k.una_le)
     ?_ hoff ?_ ?_ ?_ hrto' ?_ k.iss
-    (by rcases k.state with h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1)
+    (by rcases k.state with (h0 | h0 | h0) | ⟨-, h0 | h0⟩ <;> rw [h0] <;> intro h1 <;> cases h1)
     (fun _ => synRecv_go_iss_lt_dataEnd hm state hiss_max)
     (fun hr hece hon => by
       by_contra hng
