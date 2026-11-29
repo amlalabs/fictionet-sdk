@@ -1255,6 +1255,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       agreed_sack_sync := fun _ hne_ss htw => by
         rw [hproto_eq, TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inr hne), ourSyns_snoc_received, hagreed]
         exact hm.agreed_sack_sync hft (hstate ▸ hne_ss) (hstate ▸ htw)
+      repair_sack_sync := fun _ => by rw [hcong, hagreed]; exact hm.repair_sack_sync hft
       live_sync := fun _ => by
         obtain ⟨hl1, hl2⟩ := hm.live_sync hft
         exact ⟨by rw [hent_eq, connectionLive_snoc_nonProcessReply _ _ _ _ _ hact]; exact hl1,
