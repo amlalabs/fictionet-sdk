@@ -790,6 +790,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.syn_recv_listen_carried hsr hop hftw
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
               agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
+              repair_sack_sync := hmatch0.repair_sack_sync
               live_sync := fun hft => by
                 obtain ⟨a1, a2⟩ := hmatch0.live_sync hft
                 exact ⟨by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.1.trans a1,
@@ -1107,6 +1108,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               agreed_sack_sync := fun _ hne htw => by
                 rw [hproto_eq, hr_agreed]
                 exact hmatch0.agreed_sack_sync hft (hr_state ▸ hne) (hr_state ▸ htw)
+              repair_sack_sync := fun _ => by
+                rw [hr_agreed, show row0'.congestion.repair = row.congestion.repair from by rw [hrow'_eq]]
+                exact hmatch0.repair_sack_sync hft
               live_sync := fun _ => by
                 obtain ⟨a1, a2⟩ := hmatch0.live_sync hft
                 exact ⟨by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.1.trans a1,

@@ -1585,6 +1585,9 @@ structure RowMatchesInc {Bf Rn : Type}
       (TcpProtoSpec.peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
     (row.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns inc.proto ≠ [] →
       (TcpProtoSpec.ourSyns inc.proto).any (·.hasSackPermitted) = true)
+  /-- SACK repair is selected only when the connection negotiated SACK. -/
+  repair_sack_sync : HasFourTuple row.state → row.congestion.repair = .Sack →
+    row.agreed.sack = .On
   live_sync         : HasFourTuple row.state →
     connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true ∧
     (row.state = .SynSent → listens inc.log = false)
@@ -2088,6 +2091,26 @@ theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   rw [ours, offer]
   exact old hsr hcr initial
 
+/-- Established connections using SACK repair have SACK permission in both SYNs. -/
+theorem RowMatchesInc.sack_agreed_of_repair {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matching : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (sent : row.state ≠ .SynSent) (live : row.state ≠ .TimeWait)
+    (est : established inc.agreed inc.proto = true) (repair : row.congestion.repair = .Sack) :
+    sackAgreed inc.proto = true := by
+  have acknowledged : (sndState inc.agreed inc.proto).synAcked = true :=
+    ((Bool.and_eq_true _ _).mp est).2
+  have ours : ourSyns inc.proto ≠ [] := by
+    intro empty
+    rw [sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto empty] at acknowledged
+    cases acknowledged
+  have sack := matching.repair_sack_sync four repair
+  obtain ⟨peer, localPermitted⟩ := matching.agreed_sack_sync four sent live
+  exact (Bool.and_eq_true _ _).mpr ⟨localPermitted sack ours, peer.mp sack⟩
+
 /-- In the SYN-RECEIVED of a simultaneous open whose options are not settled, an
 offer that is on was carried by one of our SYNs: the case `crossing_syn_ack` turns
 Timestamps on in (RFC 7323 section 3.2). -/
@@ -2361,6 +2384,7 @@ structure SavedRestoreWf (sv : conn.Incarnation) (nowv : Nat) : Prop where
   outstanding_since : sv.outstanding_since.val ≤ nowv
   probe_since : sv.retrans.probe_since = seq.FAR ∨ sv.retrans.probe_since.val ≤ nowv
   probe_clear : sv.keep_alive_owed = .No
+  repair_sack_sync : sv.congestion.repair = .Sack → sv.agreed.sack = .On
 
 /-- Facts of the saved TIME-WAIT incarnation against its prior trace. The
 current row supplies the settings, receive storage length and clock. -/

@@ -2487,6 +2487,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     intro p hp
     cases p
     case congestion => exact absurd (by decide : Part.congestion ∈ idleRestartChangedParts) hp
+    case repair => exact hframe.repair
     all_goals
       dsimp only [Part.Same]
       try rw [hframe.eq]

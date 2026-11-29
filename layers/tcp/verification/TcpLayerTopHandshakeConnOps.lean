@@ -965,7 +965,7 @@ theorem open_active_ecn_spec {B E : Type}
         min c'.timers.retransmit.val (min c'.timers.persist.val
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-      c'.rtt.estimate = none ∧ c'.agreed.ecn = .Off := by
+      c'.rtt.estimate = none ∧ c'.agreed.ecn = .Off ∧ c'.congestion.repair = .Partial := by
   unfold user.Conn.open_active
   rw [href, bind_ok]
   obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
@@ -1085,7 +1085,7 @@ theorem open_active_ecn_spec {B E : Type}
     | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6], by simp [conn.DEFAULT_MSS_V6]⟩
   obtain ⟨r_mss, s_mss, hmss, hsm_pos, hsm_le⟩ := hmss
   rw [hmss, bind_ok, uncurry_apply_pair]
-  obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
+  obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, repair, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
   rw [hcg, bind_ok]
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm, bind_ok]
@@ -1099,7 +1099,20 @@ theorem open_active_ecn_spec {B E : Type}
     r2, r2Syn, unaSince, r1, negativeAdvice, tos, hop, reports, challenge, ecn, cc, timestamps,
     h1_shle, h1_sheq,
     by rw [hcg_mss]; exact hsm_pos, hcg_cwnd hsm_pos,
-    h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, (cold_mask_val_and_eq hcd).trans h1_cd⟩, h1empty, h1_aecn⟩
+    h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, (cold_mask_val_and_eq hcd).trans h1_cd⟩, h1empty, h1_aecn, repair⟩
+
+/-- An active open starts in partial ACK repair before negotiation. -/
+theorem open_active_repair_partial {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E} {ends : conn.Ends} {now : U64}
+    (href : user.Conn.open_active_refusal c ends = ok none)
+    (run : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
+    c'.congestion.repair = .Partial := by
+  obtain ⟨row, facts, _, _, repair⟩ := open_active_ecn_spec bR bM eR eM lw c ends now href
+  obtain same := (Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans facts.1))).2
+  rw [same]
+  exact repair
 
 theorem open_active_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

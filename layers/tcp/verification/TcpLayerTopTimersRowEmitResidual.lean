@@ -5496,6 +5496,8 @@ theorem emitRealChangedParts_same {B E : Type}
   cases p
   case congestion =>
     exact hpost.congestion_eq
+  case repair =>
+    exact congrArg congestion.Congestion.repair hpost.congestion_eq
   all_goals
     first
     | exact (hp (by decide)).elim
@@ -7167,6 +7169,11 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case our_syns_ws => exact htr_res.our_syns_ws
   case crossing_offers => exact htr_res.crossing_offers
   case agreed_sack_sync => exact htr_res.agreed_sack_sync
+  case repair_sack_sync =>
+    intro _
+    dsimp only [conn.Conn.congestion, conn.Conn.agreed]
+    rw [hpost.congestion_eq, hcore.agreed_eq]
+    exact hrm0.repair_sack_sync hft
   case syn_recv_crossing_offer =>
     change row'.state = .SynReceived → row'.send_cold.crossing ≠ .Settled →
       (ourSyns inc2.proto).any (·.isInitialSyn) = true →
