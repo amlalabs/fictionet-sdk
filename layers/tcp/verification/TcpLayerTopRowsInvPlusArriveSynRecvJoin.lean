@@ -1,5 +1,6 @@
 import TcpLayerTopRowsInvPlusArriveSynRecv
 import TcpLayerTopHandshakeSynRecvDispatch
+import TcpLayerTopRowsInvPlusArriveSynRecvDueR2
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
 
@@ -307,8 +308,8 @@ theorem synRecv_due_r2_time_wait_carried {s : Tcp M Bf Rn Rw Ow} {l : List (Call
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
-        (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true)) := by
-  sorry
+        (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true)) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_time_wait_plus H prepareTotal
 
 /-- SORRY 10 (sent, due, branch 3): R2 passive return to LISTEN. -/
 theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -331,8 +332,8 @@ theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
         ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-        row.opened ≠ conn.Opened.Passive) := by
-  sorry
+        row.opened ≠ conn.Opened.Passive) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_abort_plus H prepareTotal
 
 /-- SORRY 12 (sent, due, branch 5): RTO backoff; the row stays SYN-RECEIVED and the
 arrival is processed (`SynRecvGoRowRecords` for a processed ACK). -/
