@@ -444,13 +444,11 @@ theorem adv_noNew_reduction (a : Agreed) (L : List (Entry Msg)) (x : Rx) (m : Re
     dsimp only
     rw [hsig, hdefl, htrig]
     dsimp only
-    rw [htake, hlro]
+    simp only [htake, hlro]
     cases hP : (x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj L))
-    · rw [if_neg (by simp)]
+    · simp
     · obtain ⟨⟨off, hoff, hlt⟩, hdec⟩ := hecho hP
-      rw [hoff]
-      dsimp only
-      rw [if_neg]
+      simp only [hoff]
       by_cases hcw : cv.cwnd < pc.cwnd
       · rcases hdec hcw with hd | hd <;> rcases hlt with hl | hl <;> simp [hd, hl]
       · rcases hlt with hl | hl <;> simp [hcw, hl]
