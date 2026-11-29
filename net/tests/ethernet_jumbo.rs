@@ -178,3 +178,23 @@ fn a_datagram_over_1500_octets_crosses_a_9000_octet_link() {
         "it went as one 1546-octet frame (frames A sent, by length: {sent:?})"
     );
 }
+
+/// A 3000-octet datagram on the 9000-octet link: one 3042-octet frame,
+/// past the 1996-octet Ethernet envelope the receiver decodes
+/// (protocols/link/src/ethernet.rs `decode`, stack `deliver_frame_eth`).
+/// Linux takes any frame up to the device MTU. DST round 4: stress seeds
+/// 2100045, 2119527, 2102101, 2104578 (every subject's jumbo datagram to
+/// ours is lost).
+#[test]
+fn a_datagram_in_a_frame_over_1996_octets_crosses_a_9000_octet_link() {
+    let (got, sent) = send(3000);
+    assert!(
+        sent.contains(&(14 + 20 + 8 + 3000)),
+        "it went as one 3042-octet frame (frames A sent, by length: {sent:?})"
+    );
+    assert_eq!(
+        got.map(|g| g.len()),
+        Some(3000),
+        "the 3000-octet datagram reaches the other host"
+    );
+}
