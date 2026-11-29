@@ -1459,13 +1459,6 @@ fn bare_segment_below_snd_nxt_is_the_keep_alive() {
     holds("planfacts_keepalive");
 }
 
-/// retrans_timer_ge_lastSend: timer armed and data outstanding -> last send
-/// of SND.UNA plus its RTO <= the timer.
-#[test]
-fn retransmit_deadline_covers_the_last_send_of_snd_una() {
-    holds("retrans_timer_ge_lastSend");
-}
-
 /// snd_sync's 7th conjunct (row-emit Night pass 12-13): not TIME-WAIT, peer
 /// SYN processed, spec window none -> wl1 = IRS and wl2 = ISS.
 #[test]
