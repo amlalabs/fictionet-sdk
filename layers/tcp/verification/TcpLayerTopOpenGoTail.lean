@@ -198,7 +198,7 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     rcases h2st with e | e | e | e <;> rw [e] <;> trivial
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
     rw [hst']
-    rcases h2st with e | e | e | e <;> rw [e] <;> exact ⟨trivial, fun h => by cases h, fun h => by cases h⟩
+    rcases h2st with e | e | e | e <;> rw [e] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
   exact ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer, st'⟩
 
 #print axioms close_tail_facts
@@ -327,8 +327,8 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [last.2.2.1]
     rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
     · rw [g.state]
-      rcases h2st with e2 | e2 | e2 <;> rw [e2] <;> exact ⟨trivial, fun h => by cases h, fun h => by cases h⟩
-    all_goals exact ⟨trivial, fun h => by cases h, fun h => by cases h⟩
+      rcases h2st with e2 | e2 | e2 <;> rw [e2] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
+    all_goals exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
   refine ⟨g.keep.trans (k6.trans last.1), last.2.1.trans (sack6.trans sack5), four2, ?_, st'⟩
   intro inc h2
   have four5 : HasFourTuple c5.state := by rw [g.state]; exact four2
