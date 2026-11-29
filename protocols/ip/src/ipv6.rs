@@ -1618,7 +1618,7 @@ fn after_chain(next: u8, headers: &[Extension]) -> u8 {
 /// 2675 section 2). Gives the packet's length, or `None` when `out` is too
 /// short, a header has no layout, a header is not the one the Next Header
 /// before it names, or the packet is not one a node sends to a node `R`
-/// ([`valid`]: no header or option its receiver must refuse, and no rule
+/// (no header or option its receiver must refuse, and no rule
 /// on sending broken; RFC 8200 sections 4 to 4.5, RFC 2675, RFC 2711, RFC
 /// 4302, RFC 4303, RFC 7112).
 pub fn encode<R: Recognizes>(
