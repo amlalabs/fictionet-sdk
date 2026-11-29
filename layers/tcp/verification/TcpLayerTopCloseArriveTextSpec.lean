@@ -4043,7 +4043,7 @@ theorem arrive_text_inorder_keeps_pending_fin
     ColdMaskSound final := by
   obtain ⟨whole, taken, takeRun, step, _, pending, stops⟩ :=
     take_text_inorder_kept_open_frame iR iM eR eM lwB lwE c seg bytes textPos
-      (Or.inl state) sound ring runs kept edge.le inOrder hasText fit
+      state sound ring runs kept edge.le inOrder hasText fit
   have finalMask := step.sound
   have next := step.next
   obtain ⟨window, readWindow, width⟩ := receive_window_total iR iM eR eM c
@@ -4055,21 +4055,22 @@ theorem arrive_text_inorder_keeps_pending_fin
   have nonempty : seg.text > 0#usize := by change 0 < seg.text.val; omega
   have noReset : ¬ taken.recv.next ≥ seq.LIMIT := Nat.not_le_of_gt (next.trans_lt edge)
   have noBit : ((0#u8) != 0#u8) = false := by decide
-  have same : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
-    change c.incarnation.state = .Established at state
-    rw [← state]
   have executed : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok taken := by
     unfold arrive.Conn.arrive_text
-    rw [show c.incarnation.state = .Established from state]
-    simp only [bind_ok, uncurry_apply_pair, lifted, arrive_has_spec, lift, textLifted, same,
-      noUrg, noFin, noBit, Bool.false_and, Bool.false_eq_true, ↓reduceIte, nonempty, decide_true,
-      Bool.true_and, readWindow, openWindow, takeRun, noReset]
+    have same : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
+    rcases state with e | e | e <;>
+    · change c.incarnation.state = _ at e
+      rw [e] at same
+      rw [e]
+      simp only [bind_ok, uncurry_apply_pair, lifted, arrive_has_spec, lift, textLifted, same,
+        noUrg, noFin, noBit, Bool.false_and, Bool.false_eq_true, ↓reduceIte, nonempty, decide_true,
+        Bool.true_and, readWindow, openWindow, takeRun, noReset]
   rw [run] at executed
   obtain rfl := TcpLayerArrive.ok_inj executed
-  have stillOpen : final.state = .Established :=
-    staysOpen.elim id (fun capped => (stops capped).trans state)
+  have stillOpen : final.state = c.state :=
+    staysOpen.elim id (fun capped => stops capped)
   obtain ⟨heldFin, cold, urgent, reports, host, timers, backing⟩ :=
-    pending fresh (stillOpen.trans state.symm)
+    pending fresh stillOpen
   exact ⟨stillOpen, heldFin, cold, urgent, reports, host, timers, backing noFin, finalMask⟩
 
 #print axioms arrive_text_inorder_keeps_pending_fin
@@ -5149,9 +5150,10 @@ theorem arrive_text_open_frame
 
 #print axioms arrive_text_open_frame
 
-/-- A successful receive on an ESTABLISHED row preserves the cold mask
-and its RTO (`arrive_text_open_frame`; from ESTABLISHED the text stage
-leaves ESTABLISHED or CLOSE-WAIT, never TIME-WAIT). -/
+/-- A successful receive on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row
+preserves the cold mask and its RTO, except where a FIN-WAIT row enters
+TIME-WAIT (`arrive_text_open_frame`; from ESTABLISHED the text stage leaves
+ESTABLISHED or CLOSE-WAIT, never TIME-WAIT). -/
 theorem arrive_text_established_timer_mask_frame
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
@@ -5165,20 +5167,21 @@ theorem arrive_text_established_timer_mask_frame
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :
     final.now = c.now ∧ final.rtt = c.rtt ∧ ColdMaskSound final ∧
       (final.timers.retransmit = c.timers.retransmit ∨
-        final.state = .Closed ∧ final.timers.retransmit = seq.FAR) := by
-  have step := arrive_text_open_frame iR iM eR eM lwB lwE (Or.inl state) mask ring runs window
+        c.state ≠ .Established ∧ final.state = .TimeWait ∧ final.timers.retransmit = seq.FAR) := by
+  have step := arrive_text_open_frame iR iM eR eM lwB lwE state mask ring runs window
     edge fits run
   have facts := tailFrame_facts step.frame
-  refine ⟨facts.2.2.1, facts.2.2.2, step.sound, Or.inl ?_⟩
-  rcases step.timer with t | ⟨tw, -⟩
-  · exact t
-  · exfalso
+  refine ⟨facts.2.2.1, facts.2.2.2, step.sound, ?_⟩
+  rcases step.timer with t | ⟨tw, far⟩
+  · exact Or.inl t
+  · refine Or.inr ⟨?_, tw, far⟩
+    intro est
     rcases step.state with e | ⟨-, e⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩
-    · rw [tw, state] at e
+    · rw [tw, est] at e
       cases e
     · rw [tw] at e
       cases e
-    all_goals (rw [state] at h; cases h)
+    all_goals (rw [est] at h; cases h)
 
 #print axioms arrive_text_established_timer_mask_frame
 

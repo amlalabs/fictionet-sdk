@@ -877,7 +877,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
       (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
       (by rw [hr]; exact kept.1.trans kept.2.le) (by rw [hr]; exact edge) fit textInput
   have survives : output.timers.retransmit = input.timers.retransmit := by
-    rcases timerAfterText with same | ⟨reset, _⟩
+    rcases timerAfterText with same | ⟨_, reset, _⟩
     · exact same
     · rw [outputState] at reset
       cases reset

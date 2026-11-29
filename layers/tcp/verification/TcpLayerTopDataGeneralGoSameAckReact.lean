@@ -393,7 +393,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     -- the slice
-    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1 c sg) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
@@ -1068,11 +1068,11 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -⟩ :=
       hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.1
-      hwf.2.2.2.2.2.2.2.1 hle (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin hverd hbytes
+      hwf.2.2.2.2.2.2.2.1 hle (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hverd hbytes
   obtain ⟨hready, t_st, t_agr, t_reset, -, t_r2s, t_tso, t_ends, t_rep, t_gen, t_slen,
     t_fin, t_len, t_un, t_nm, -, -, -, -, t_iss, t_una, -, -, t_rtt, -, -, -, -, -, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
-    hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin hverd hnoadv
+    hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin hverd hnoadv
     hce_back hbytes hdata samp hsamp
   rw [TcpLayerTopDataGeneralGo.keptPeerFin_toList_of_not_kept hnoKept, List.append_nil] at t_est
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
@@ -1102,7 +1102,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     (Secret := Unit) (cfgOf := fun _ => tcpLocalConfigOf config.receive_bytes key) (secret := ())
     (traceNet := TcpSegmentRfc.netOf netR) (tolPpm := 0)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow_t hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
-    (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin hverd hurgp hnoadv hce_back hbytes
+    (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin hverd hurgp hnoadv hce_back hbytes
     hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch hfresh rs (fun e he => ⟨quietReact_reaction (hrs e he), hrt e he⟩) hstep
   have noFinKept : keptPeerFin c = none :=
@@ -1167,7 +1167,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   -- the fields of the match: those `go_slice_match_fields` proves for the arrival alone,
   -- carried over the reaction (`react_frame`, `react_kept`), and the named ones
   have hfields1 := go_slice_match_fields (inc' := procInc inc [Entry.received x m])
-    (l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]) hRows hdec hsg hslot (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hgo hrun
+    (l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]) hRows hdec hsg hslot (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hgo hrun
     hmatch0 env harv hdisc hce hrst hsyn hack hrfin (Or.inl hnoKept)
     (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
     hfin hverd hnoadv hce_back m samp hsamp
@@ -1282,18 +1282,18 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
   obtain ⟨-, -, h_slot_wf⟩ :=
     go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
-    hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin hverd hce_back hbytes hdata
+    hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin hverd hce_back hbytes hdata
     samp hsamp l' inc'
   have timerWf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, oldRtoFloor, oldRtoCap, -, -,
     -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
     timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
-    (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes oldSynAcked (hNB.rtt_min_floor at_ c hslot).2 oldRtoFloor oldRtoCap
+    (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes oldSynAcked (hNB.rtt_min_floor at_ c hslot).2 oldRtoFloor oldRtoCap
   obtain ⟨persist, persistWake, -, -, state, nowEq, configEq⟩ :=
     go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
-      (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes s.clock (hNB.persist_at_una at_ c inc hactive)
+      (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes s.clock (hNB.persist_at_una at_ c inc hactive)
   have persistFloor : c'.timers.persist ≠ seq.FAR →
       ∃ t, t ≤ c'.now.val ∧ min (t + 1) seq.FAR.val ≤ c'.timers.persist.val := by
     intro finite
@@ -1302,10 +1302,10 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     obtain ⟨t, before, floor⟩ := hNB.persist_floor at_ c inc hactive oldFinite
     exact ⟨t, by rw [nowEq]; exact before, by rw [kept]; exact floor⟩
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sendSpace⟩ :=
-    go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes
+    go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     same_ack_procRowOk_react (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
-      rfl hrep0 hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin (Or.inl hnoKept)
+      rfl hrep0 hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept)
       (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
       hfin hverd hnoadv hce_back samp hsamp m
       (by rw [TcpLayerTopDataGeneralGo.keptPeerFin_toList_of_not_kept hnoKept, List.append_nil]; exact hx) (fun e he => Or.inl (hrs e he)) hinc' hl' hmatch_fields h_gen_mono h_cold_mask_sound

@@ -2116,7 +2116,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     tailHasAckWindow, tailLastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
-      segment noRst noSyn hasAck selectedAck selectedOpen (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established establishedRow) freshFin
+      segment noRst noSyn hasAck selectedAck selectedOpen (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established establishedRow) freshFin
       (Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
         newText, gap⟩))
       noFin verdict fit
@@ -2130,7 +2130,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         newText, gap⟩))
       noFin verdict fit liftAck advancing remaining
   obtain ⟨sender, sendIss, sendFin⟩ := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
-    (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established establishedRow) ackView rtt
+    (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established establishedRow) ackView rtt
   have keptFinal : TcpLayerArrive.KeptFin final := by
     change final.recv.next.val ≤ final.recv_cold.early_fin.val ∧
       final.recv_cold.early_fin.val < final.recv.edge.val
@@ -2262,7 +2262,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ⟨slot, oldLive, witnessLast, witnessMatch⟩
   obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq, ackIdle, ackUrgent, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoHost.go_ack_persist_wake (bufLaw laws) (runsLaw laws) env
-      selectedAck (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established establishedRow) finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
+      selectedAck (Or.inl establishedRow) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established establishedRow) finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
       s.clock (notBefore.persist_at_una at_ c witnessInc activeWitness)
   have persistFloor : final.timers.persist ≠ seq.FAR →
       ∃ armed, armed ≤ final.now.val ∧ min (armed + 1) seq.FAR.val ≤ final.timers.persist.val := by

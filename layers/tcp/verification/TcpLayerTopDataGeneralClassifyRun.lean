@@ -766,7 +766,7 @@ theorem ack_stage_established_timer
     unfold AckRtoArmed
     rw [timer, clock, rtt, same, textClock, textRtt, finalHold, textHold]
     exact armed
-  · exact Or.inr (Or.inr ⟨cleared.1, timer.trans cleared.2⟩)
+  · exact absurd (inputState.trans afterState) cleared.1
 
 /-- A live output outside TIME-WAIT retains an armed retransmission timer. -/
 theorem ack_stage_established_live_timer
