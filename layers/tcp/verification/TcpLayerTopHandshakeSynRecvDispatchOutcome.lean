@@ -96,6 +96,7 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
         ok (reply, c'))
     (hce' : ce' = true → ce = true)
+    (hceOn : row.incarnation.agreed.ecn = .On → ce' = ce)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -184,6 +185,6 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       (by exact hopen) hrecv hack hcross
   | process hverd hflags hact hstep _ hcross =>
     exact hproc F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
-      wr hrw hnot env hcross hopen hce' hgen hverd hflags hact (by exact hstep) hsegrel
+      wr hrw hnot env hcross hopen hce' hceOn hgen hverd hflags hact (by exact hstep) hsegrel
 
 end TcpLayerTopHandshakeSynRecvDispatchOutcome

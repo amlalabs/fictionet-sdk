@@ -83,6 +83,7 @@ def SynRecvProcArm : Prop :=
     -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
     -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
     (ce' = true → ce = true) →
+    (row.incarnation.agreed.ecn = .On → ce' = ce) →
     arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =

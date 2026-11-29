@@ -999,7 +999,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
         { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
-    obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
+    obtain ⟨sack, sackLen, ce', hgen_eq, hce', hceOn⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1040,7 +1040,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
         hsr (((hRowsPlus.2 at_ row hslot).last inc hgl).2.1.synrecv_max hsr)
         hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
-        hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg hopen hce' hgen
+        hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg hopen hce' hceOn hgen
         classified hproc (synRecv_hchallenge_of_rowsInvPlus hRowsPlus hslot hsr hgl)
     · exact (inactive crossing.awaited).elim
 
