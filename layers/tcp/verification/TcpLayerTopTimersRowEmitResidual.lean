@@ -5481,7 +5481,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
             rw [← hcore.send_buffer_eq]; exact hbuf0)
           exact Or.inl (hready_of_owes how (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0_0))
         · rcases hpersist_or_sat (Nat.pos_of_ne_zero hbuf0) hun' with h1 | h2
-          · exact Or.inr (Or.inr (Or.inl h1))
+          · exact Or.inr (Or.inr (Or.inl (Or.inl h1)))
           · exact Or.inr (Or.inr (Or.inr h2))
     · exact Or.inr (Or.inr (Or.inr (by dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat)))
   · -- `fin_queued_ready`
@@ -5519,7 +5519,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       have heq := congrArg UScalar.val hum'
       omega)
     rcases hpersist_or_sat hbuf' hun' with h1 | h2
-    · exact Or.inr (Or.inl h1)
+    · exact Or.inr (Or.inl (Or.inl h1))
     · exact Or.inr (Or.inr h2)
 
 /-- Combined `post_slot` discharge (`ChangedRows ∧ ChangedNotBefore ∧ ChangedDue`) across `Layer.emit`. -/

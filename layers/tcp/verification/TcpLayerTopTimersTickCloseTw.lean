@@ -86,7 +86,8 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (actual : row1 = TcpLayerTopCloseSpec.closedRow
-      { row with now := if row.now.val < now.val then now else row.now,
+      { row with
+        now := if row.now.val < now.val then now else row.now,
         reports := { row.reports with close := .Normal, pending := true } })
     (htw : row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨

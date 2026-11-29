@@ -179,7 +179,8 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
         { restored with reports := { restored.reports with close := .Normal, pending := true } } :=
       ok_inj (run.symm.trans (TcpLayerTopCloseSpec.close_row_spec _ _ _ _ _))
     have shapeAtClock : c' = TcpLayerTopCloseSpec.closedRow
-        { restored with now := if restored.now.val < eff.val then eff else restored.now,
+        { restored with
+          now := if restored.now.val < eff.val then eff else restored.now,
           reports := { restored.reports with close := .Normal, pending := true } } := by
       have time : restored.now = eff := rfl
       simp only [time, Nat.lt_irrefl, ↓reduceIte]
