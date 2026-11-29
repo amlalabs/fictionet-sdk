@@ -189,9 +189,14 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       exact shape
     have due := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff restored eff).mp expired
     obtain ⟨cs1, reads1, rows1, nb1, due1⟩ := related.witness
-    have slot1 : SlotSome mem middle at_ restored := F.back_at _
+    have slotRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row middle.rows at_ =
+        ok (some restored) := F.back_at restored
+    have slot1 : SlotSome mem middle at_ restored := by
+      obtain ⟨n, cnt, inside, _⟩ := hslot
+      refine ⟨n, ?_, inside, slotRead⟩
+      rw [show middle.rows = back2 (some restored) from rfl, F.back_count]; exact cnt
     obtain ⟨stored, writeClose, readClose, mutateClose⟩ := laws.rows.1 middle.rows at_
-    obtain rfl : stored = some restored := ok_inj (readClose.symm.trans slot1)
+    obtain rfl : stored = some restored := ok_inj (readClose.symm.trans slotRead)
     obtain ⟨suffix, afterClose, atClose, _, _, _, _, _, _, _, _, _, _, _, onClose⟩ :=
       TcpLayerTopTimersTickCloseTw.close_expired_time_wait_frame related reads1 rows1 nb1 due1
         F.clock2 slot1 mutateClose shapeAtClock
@@ -202,7 +207,7 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     have pending : c'.reports.pending = true := congrArg (·.reports.pending) shape
     have advice : c'.retrans.negative_advice_owed = row.retrans.negative_advice_owed :=
       congrArg (·.retrans.negative_advice_owed) shape
-    have advKept : c'.retrans.negative_advice_owed || s2.advice_owed = s2.advice_owed := by
+    have advKept : (c'.retrans.negative_advice_owed || s2.advice_owed) = s2.advice_owed := by
       cases flag : s2.advice_owed
       · have clear := hrel.host_queue.advice_owed_sound (F.advice_owed.symm.trans flag) at_ row hslot
         rw [advice, clear]
@@ -221,8 +226,12 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
           exact (F.back_other _ j different).symm
         at_row := F.back_at _ }
     have vslot : SlotSome mem virtual at_ c' := by
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (writeClose (some c')) at_ = ok (some c')
-      rw [read at_, ite_eq_left rfl]
+      obtain ⟨n, cnt, inside, _⟩ := hslot
+      refine ⟨n, ?_, inside, ?_⟩
+      · change mem.fictionet_corelayerRowsSelf_RowsConnInst.count (writeClose (some c')) = ok n
+        rw [count, show middle.rows = back2 (some restored) from rfl, F.back_count]; exact cnt
+      · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (writeClose (some c')) at_ = ok (some c')
+        rw [read at_, ite_eq_left rfl]
     have reports : final.reports_owed = true := by
       change c'.reports.pending || s2.reports_owed = true
       rw [pending]; rfl
