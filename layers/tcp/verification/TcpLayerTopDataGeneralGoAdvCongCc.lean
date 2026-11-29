@@ -155,12 +155,12 @@ variable {B E : Type}
 
 open TcpLayerTopDataGeneralGoSameAckCong (ColdKeep)
 
-theorem advance_una_cubic_cc {x d : conn.Conn B E} {ack acked next : U64}
+theorem advance_una_cubic_cc_with_epoch {x d : conn.Conn B E} {ack acked next : U64}
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d)
     (hmss : x.congestion.mss.val ≤ 65535) (hnf : x.congestion.recovery ≠ .Fast) :
     CubicShape x.congestion d.congestion ∧ d.send_cold = x.send_cold ∧ d.ecn = x.ecn ∧
       d.send = x.send ∧ d.settings = x.settings ∧
-      (acked = 0#u64 → d.congestion.cwnd = x.congestion.cwnd) := by
+      (acked = 0#u64 → d.congestion.cwnd = x.congestion.cwnd ∧ d.cc.cubic = x.cc.cubic) := by
   unfold arrive.Conn.advance_una_cubic at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -170,7 +170,16 @@ theorem advance_una_cubic_cc {x d : conn.Conn B E} {ack acked next : U64}
   rw [← ok_inj h]
   refine ⟨cubic_new_ack_shape hmss hnf hcg, rfl, rfl, rfl, rfl, fun hz => ?_⟩
   subst hz
-  exact cubic_new_ack_zero_cwnd hnf hcg
+  exact cubic_new_ack_zero_state hnf hcg
+
+theorem advance_una_cubic_cc {x d : conn.Conn B E} {ack acked next : U64}
+    (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d)
+    (hmss : x.congestion.mss.val ≤ 65535) (hnf : x.congestion.recovery ≠ .Fast) :
+    CubicShape x.congestion d.congestion ∧ d.send_cold = x.send_cold ∧ d.ecn = x.ecn ∧
+      d.send = x.send ∧ d.settings = x.settings ∧
+      (acked = 0#u64 → d.congestion.cwnd = x.congestion.cwnd) := by
+  obtain ⟨cong, cold, ecn, send, settings, zero⟩ := advance_una_cubic_cc_with_epoch h hmss hnf
+  exact ⟨cong, cold, ecn, send, settings, fun empty => (zero empty).1⟩
 
 #print axioms advance_una_cubic_cc
 
