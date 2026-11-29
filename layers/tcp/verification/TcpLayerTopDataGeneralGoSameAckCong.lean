@@ -2708,7 +2708,7 @@ theorem same_or_older_ack_epoch
     exact epoch before active
   · have strict : ack.val < c.send.una.val :=
       Nat.lt_of_le_of_ne noAdvance (fun eq => same (UScalar.eq_of_val_eq eq))
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
       TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE env.sacked limit
         env.cong env.cold floor (Nat.le_of_lt env.max_lim) state run lifted noAdvance
     exact epoch strict (fun epoch => (before epoch).1) active
