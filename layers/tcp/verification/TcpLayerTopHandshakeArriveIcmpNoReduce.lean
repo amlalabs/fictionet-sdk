@@ -1705,6 +1705,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case fast_una_le =>
       have o := reads.fast_una_le
       rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl
+    case cwnd_le_largest =>
+      have o := reads.cwnd_le_largest
+      rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)

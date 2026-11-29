@@ -2105,9 +2105,9 @@ theorem cubic_new_ack_full_wit :
       (fun hc => by cases hc)
     have hss := h.2.2.2.2.2.2.2.1 (by decide) (by decide)
     revert hss
-    unfold TcpProtoSpec.NewReno.Equation2Ok TcpProtoSpec.NewReno.equation2
+    unfold TcpProtoSpec.NewReno.equation2
     decide)
-  (pin := 35159168790576191)
+  (pin := 12863586980735079905)
 
 #rfc_acceptance TcpLayerNewReno.new_ack_full_rfc
   (witness := ⟨nrFast, { nrFast with cwnd := 65535#u64, duplicate_acks := 0#u64, recovery := .None },

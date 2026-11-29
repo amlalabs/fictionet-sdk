@@ -13,7 +13,8 @@ recovery) leave the congestion state `congestion.open_ack` gives
 
 * `OpenAck`, `open_ack_step`: what `congestion.open_ack` leaves: the
   duplicate count cleared, recovery off, ssthresh, SMSS and `recover` kept,
-  cwnd grown by at most SMSS, and `round_end` kept (cwnd kept too in
+  cwnd grown by at most SMSS and not below the smaller of cwnd and the largest
+  window, and `round_end` kept (cwnd kept too in
   congestion avoidance) or moved to SND.NXT once SND.UNA passed it.
 * `advance_una_inner_open`: the readback of `advance_una_inner` on that
   slice.
@@ -43,43 +44,47 @@ def OpenAck (od nw : congestion.Congestion) (una next : Nat) : Prop :=
     duplicate_acks := 0#u64
     recovery := .None
     round_end := nw.round_end } ∧
-  od.cwnd.val ≤ nw.cwnd.val ∧ nw.cwnd.val ≤ od.cwnd.val + od.mss.val ∧
+  min od.cwnd.val 1073725440 ≤ nw.cwnd.val ∧ nw.cwnd.val ≤ od.cwnd.val + od.mss.val ∧
   ((nw.round_end = od.round_end ∧ (od.ssthresh.val ≤ od.cwnd.val → nw.cwnd = od.cwnd)) ∨
     (nw.round_end.val = next ∧ od.round_end.val ≤ una))
 
 theorem open_ack_step {c c' : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack c bytes una next = ok c') : OpenAck c c' una.val next.val := by
   unfold congestion.open_ack at h
-  have hsat : ∀ y : U64, y.val ≤ c.mss.val →
-      c.cwnd.val ≤ (core.num.U64.saturating_add c.cwnd y).val ∧
-      (core.num.U64.saturating_add c.cwnd y).val ≤ c.cwnd.val + c.mss.val := by
-    intro y hy
-    rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataTick.u64_scalar_max_val]
+  obtain ⟨lw, hlw, hlwv⟩ := TcpLayerTopDataCong.largest_window_spec
+  have hsat : ∀ y : U64, y.val ≤ c.mss.val → ∀ v : U64,
+      seq.min64 (core.num.U64.saturating_add c.cwnd y) lw = ok v →
+      min c.cwnd.val 1073725440 ≤ v.val ∧ v.val ≤ c.cwnd.val + c.mss.val := by
+    intro y hy v hv
+    have hvv := TcpLayerCongestion.min64_val hv
+    rw [core.num.U64.saturating_add_val_eq, TcpLayerTopDataTick.u64_scalar_max_val, hlwv] at hvv
     have hx : c.cwnd.val < 2 ^ 64 := c.cwnd.bv.isLt
     omega
   by_cases h0 : bytes = 0#u64
   · simp only [h0, ↓reduceIte] at h
     rw [← ok_inj h]
-    exact ⟨rfl, Nat.le_refl _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
+    exact ⟨rfl, Nat.min_le_left _ _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
   simp only [h0, ↓reduceIte] at h
   by_cases hss : c.cwnd < c.ssthresh
   · simp only [hss, ↓reduceIte] at h
     obtain ⟨i, hi, hiv⟩ := TcpLayerTopDataUser.min64_spec bytes c.mss
-    simp only [hi, lift, bind_ok] at h
+    obtain ⟨v, hv, -⟩ := TcpLayerTopDataUser.min64_spec (core.num.U64.saturating_add c.cwnd i) lw
+    simp only [hi, lift, bind_ok, hlw, hv] at h
     rw [← ok_inj h]
-    obtain ⟨h1, h2⟩ := hsat i (by omega)
+    obtain ⟨h1, h2⟩ := hsat i (by omega) v hv
     have hss' : c.cwnd.val < c.ssthresh.val := hss
     exact ⟨rfl, h1, h2, Or.inl ⟨rfl, fun h => absurd h (by omega)⟩⟩
   simp only [hss, ↓reduceIte] at h
   by_cases hrd : una < c.round_end
   · simp only [hrd, ↓reduceIte] at h
     rw [← ok_inj h]
-    exact ⟨rfl, Nat.le_refl _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
+    exact ⟨rfl, Nat.min_le_left _ _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
   simp only [hrd, ↓reduceIte] at h
   obtain ⟨i, hi, hiv⟩ := TcpLayerTopDataUser.min64_spec bytes c.mss
-  simp only [hi, lift, bind_ok] at h
+  obtain ⟨v, hv, -⟩ := TcpLayerTopDataUser.min64_spec (core.num.U64.saturating_add c.cwnd i) lw
+  simp only [hi, lift, bind_ok, hlw, hv] at h
   rw [← ok_inj h]
-  obtain ⟨h1, h2⟩ := hsat i (by omega)
+  obtain ⟨h1, h2⟩ := hsat i (by omega) v hv
   have hrd' : ¬ una.val < c.round_end.val := hrd
   exact ⟨rfl, h1, h2, Or.inr ⟨rfl, by omega⟩⟩
 
@@ -1216,6 +1221,37 @@ theorem adv_avoid_old {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
 
 #print axioms adv_avoid_old
 
+theorem takeWhile_length_le {α : Type} (p : α → Bool) (l : List α) (k : Nat) (e : α)
+    (h : l[k]? = some e) (hp : p e = false) : (l.takeWhile p).length ≤ k := by
+  induction l generalizing k with
+  | nil => cases h
+  | cons a l ih =>
+    cases k with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+      subst h
+      simp [List.takeWhile_cons, hp]
+    | succ k =>
+      simp only [List.getElem?_cons_succ] at h
+      rw [List.takeWhile_cons]
+      split
+      · simp only [List.length_cons]; exact Nat.succ_le_succ (ih k h)
+      · simp
+
+/-- A receive before the last one in `tr ++ .received x m :: rs` ends its
+reaction burst at or before the last receive. -/
+theorem reactionEnd_le_last {M : Type} (tr rs : List (Entry M)) (x : Rx) (m : RecvMore)
+    (j : Nat) (hj : j < tr.length) :
+    reactionEnd (tr ++ Entry.received x m :: rs) j ≤ tr.length := by
+  unfold reactionEnd
+  dsimp only
+  have hget : ((tr ++ Entry.received x m :: rs).drop (j + 1))[tr.length - (j + 1)]? =
+      some (Entry.received x m) := by
+    rw [List.getElem?_drop, show j + 1 + (tr.length - (j + 1)) = tr.length by omega,
+      TcpLayerTopDataGeneralGoSameAckCong.get_at_arrival]
+  have := takeWhile_length_le Entry.isReaction _ _ _ hget rfl
+  omega
+
 /-- `rowRepairHistory` across an advancing ACK outside a loss episode: the ACK
 is no repair (no episode runs), the entries before its congestion record grow
 nothing, and the record grows cwnd only in congestion avoidance (ssthresh at
@@ -1289,6 +1325,24 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
       (by rw [htail, List.take_append_of_le_length (by omega)]; exact hpc')
   obtain ⟨hssOld, hsum⟩ := rep i x0 m0 hiL hget' hrep' hprem'
   have hssC := hssOld hnotw
+  -- the new congestion record keeps cwnd from falling (the history's premise at it)
+  have hgrow' : c.congestion.cwnd.val ≤ c'.congestion.cwnd.val := by
+    have hgetN : ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv])[tr.length + 1 + hs.length]? =
+        some (Entry.congestion t cv) := by
+      rw [List.getElem?_append_right (by omega), hlen0]; simp
+    have h := hprem (tr.length + 1 + hs.length) (by omega)
+      (by simp only [List.length_append, List.length_cons, List.length_singleton]; omega) _ hgetN
+    dsimp only at h
+    have hre : reactionEnd ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) i ≤
+        tr.length + 1 + hs.length := by
+      rw [htail]
+      have := reactionEnd_le_last tr (hs ++ [Entry.congestion t cv]) x m i hiL
+      omega
+    have htk : ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]).take
+        (tr.length + 1 + hs.length) = tr ++ Entry.received x m :: hs := List.take_left' hlen0
+    have hpc' := h hre pc (by rw [htk, hhs, congestionNow_head]; exact hpc)
+    rw [hpcw] at hpc'
+    exact hpc'
   refine ⟨fun _ => by rw [hss']; omega, ?_⟩
   intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc
   -- the send is one of the old log's
@@ -1794,37 +1848,6 @@ def AdvReactionRest {Message : Type} (a : Agreed) (tr : List (Entry Message))
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-
-theorem takeWhile_length_le {α : Type} (p : α → Bool) (l : List α) (k : Nat) (e : α)
-    (h : l[k]? = some e) (hp : p e = false) : (l.takeWhile p).length ≤ k := by
-  induction l generalizing k with
-  | nil => cases h
-  | cons a l ih =>
-    cases k with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-      subst h
-      simp [List.takeWhile_cons, hp]
-    | succ k =>
-      simp only [List.getElem?_cons_succ] at h
-      rw [List.takeWhile_cons]
-      split
-      · simp only [List.length_cons]; exact Nat.succ_le_succ (ih k h)
-      · simp
-
-/-- A receive before the last one in `tr ++ .received x m :: rs` ends its
-reaction burst at or before the last receive. -/
-theorem reactionEnd_le_last {M : Type} (tr rs : List (Entry M)) (x : Rx) (m : RecvMore)
-    (j : Nat) (hj : j < tr.length) :
-    reactionEnd (tr ++ Entry.received x m :: rs) j ≤ tr.length := by
-  unfold reactionEnd
-  dsimp only
-  have hget : ((tr ++ Entry.received x m :: rs).drop (j + 1))[tr.length - (j + 1)]? =
-      some (Entry.received x m) := by
-    rw [List.getElem?_drop, show j + 1 + (tr.length - (j + 1)) = tr.length by omega,
-      TcpLayerTopDataGeneralGoSameAckCong.get_at_arrival]
-  have := takeWhile_length_le Entry.isReaction _ _ _ hget rfl
-  omega
 
 theorem le_of_round_cases {a b S M : Nat} (h : (b ≤ a → S = 0) ∧ (a < b → S ≤ M)) : S ≤ M := by
   by_cases hr : b ≤ a

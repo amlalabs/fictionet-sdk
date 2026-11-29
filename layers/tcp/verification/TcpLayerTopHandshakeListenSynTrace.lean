@@ -2309,7 +2309,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     -- RFC 5681 section 3.1: the window the accepted row opens with is the initial window of
     -- its SMSS, which is the send MSS, with no recovery
     (c'.congestion.mss = c'.agreed.send_mss ∧ c'.congestion.recovery = .None ∧
-      c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val) ∧
+      c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val ∧
+      c'.congestion.ssthresh.val = 65535 * 2 ^ 14) ∧
     c'.cc.cubic.epoch_active = false := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
@@ -2551,14 +2552,15 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   · -- `agree` opens the congestion state with the send MSS and the initial window; the
     -- writes after it touch neither the congestion state nor the send MSS
     obtain ⟨s2', ⟨agreeRun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-        congMss, -, congRecovery, -, -, -, -⟩, -, ⟨congWindow, -⟩, -⟩ :=
+        congMss, -, congRecovery, -, -, -, -⟩, -, ⟨congWindow, -⟩, -, congSs⟩ :=
       TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM s1_pre mss ws seg.stamps sack_perm
         shift shiftBound
     have same : s2' = s2 := ok_inj (agreeRun.symm.trans hs2)
-    rw [same] at congMss congRecovery congWindow
+    rw [same] at congMss congRecovery congWindow congSs
     show s2.congestion.mss = a.send_mss ∧ s2.congestion.recovery = .None ∧
-      s2.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow s2.congestion.mss.val
-    exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow⟩
+      s2.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow s2.congestion.mss.val ∧
+      s2.congestion.ssthresh.val = 65535 * 2 ^ 14
+    exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow, congSs⟩
   · change s2.cc.cubic.epoch_active = false
     rw [s2_cc]
     exact initialEpoch

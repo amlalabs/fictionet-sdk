@@ -1142,7 +1142,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
     (huna_max : c'.send.una = c'.send.max)
-    (hfast : FastUnaLe c') :
+    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hcl]; exact conn.State.noConfusion
@@ -1155,6 +1155,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
   states_rest
   case fast_una_le =>
     exact hfast
+  case cwnd_le_largest =>
+    exact hcwnd
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>
@@ -1249,14 +1251,14 @@ theorem rowRecords_closing_to_timeWait
     (hreact : ∀ e ∈ es, Reaction e)
     (hresentEnd : c'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (hrecovery : c'.congestion.recovery ≠ .Timeout)
-    (hfast : FastUnaLe c') :
+    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') :
     RowRecords lwE c' inc' :=
   ⟨rowRecovery_closing_to_timeWait old.1 hcl htw hiss hsmax huna_max' hadv hflight
       hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact
       hresentEnd hrecovery,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
-      (huna_max'.trans hsmax.symm) hfast,
+      (huna_max'.trans hsmax.symm) hfast hcwnd,
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
       (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩
