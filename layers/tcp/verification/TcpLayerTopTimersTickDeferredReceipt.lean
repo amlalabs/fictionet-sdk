@@ -5147,7 +5147,8 @@ private theorem deferred_backoff_branch
         (deferred_backoff_rowRecords (na := na) (rep := rep) ((hold at_ row hslot).last inc hlast)
           hm hft hntw hiss huna
           (fun h1 h2 => TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
-            (by cases hs : row.state <;> simp_all [HasFourTuple]) hlast hm)
+            (by simpa [TcpLayerTopRowReads.syncedStates] using
+              TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
           hdef horig htr0 hS.slot_wf.2.2.2.2.2.2.1 hwf hle hretr.1 hretr.2.1
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls hisn1 harmed)
         (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
