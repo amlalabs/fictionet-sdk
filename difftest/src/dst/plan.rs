@@ -754,11 +754,45 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         };
         fit_inbound_udp(&mut r, &mut scenario);
     }
-    if stress() {
+    let scenario = if stress() {
         stressed(scenario)
     } else {
         scenario
+    };
+    if no_v6_smaller_path() {
+        ipv4_when_the_path_shrinks(scenario)
+    } else {
+        scenario
     }
+}
+
+/// Whether `DST_NO_V6_SMALLER_PATH=1` is set: a scenario with a smaller
+/// path (an MTU change or a Packet Too Big) is then all IPv4, so lwIP, which
+/// sits out IPv6 with a smaller path (`dst::v6_fragments`), takes part
+/// (round 9 lwIP top-ups; replays need the same setting).
+fn no_v6_smaller_path() -> bool {
+    static NO_V6: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *NO_V6.get_or_init(|| std::env::var("DST_NO_V6_SMALLER_PATH").is_ok_and(|v| v == "1"))
+}
+
+/// `s` with every connection and datagram on IPv4 when it has a smaller
+/// path; otherwise unchanged.
+fn ipv4_when_the_path_shrinks(mut s: Scenario) -> Scenario {
+    let smaller_path = s
+        .events
+        .iter()
+        .any(|e| matches!(e.net, Net::Mtu(_) | Net::Icmp(_, _, Icmp::TooBig(_))));
+    if smaller_path {
+        for c in &mut s.conns {
+            c.v6 = false;
+        }
+        for item in &mut s.udp {
+            match &mut item.udp {
+                Udp::Inbound { v6, .. } | Udp::Outbound { v6, .. } => *v6 = false,
+            }
+        }
+    }
+    s
 }
 
 /// Whether `DST_PROFILE=stress` is set: every seed's scenario is then
@@ -1024,6 +1058,30 @@ mod tests {
             }
         }
         assert!(checked > 0);
+    }
+
+    #[test]
+    fn a_smaller_path_on_ipv4_only_lets_lwip_take_part() {
+        // Round 9: seeds whose IPv6 and smaller path keep lwIP out
+        // (`dst::v6_fragments`) take part once they are all IPv4.
+        let mut kept_out = 0;
+        for seed in 8_000_001..8_003_001 {
+            let s = generate(seed, 300);
+            if !crate::dst::v6_fragments(&s) {
+                continue;
+            }
+            let smaller_path = s
+                .events
+                .iter()
+                .any(|e| matches!(e.net, Net::Mtu(_) | Net::Icmp(_, _, Icmp::TooBig(_))));
+            let s = ipv4_when_the_path_shrinks(s);
+            if smaller_path {
+                kept_out += 1;
+                assert!(!crate::dst::v6_fragments(&s), "seed {seed}");
+                assert!(s.conns.iter().all(|c| !c.v6), "seed {seed}");
+            }
+        }
+        assert!(kept_out > 0);
     }
 
     #[test]
