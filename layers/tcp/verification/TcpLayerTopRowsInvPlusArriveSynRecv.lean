@@ -1024,11 +1024,11 @@ theorem nonProcExtra_of_sr_run {M : Type}
               obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw (env.reopen_saved hftw)
               obtain rfl := ok_inj (hsy1.symm.trans hsy2)
               obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-              obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-              have htw_st : c'.state = .TimeWait := by
-                rw [ok_inj (hrtw.symm.trans restore)]
-                rfl
-              rw [htw_st] at hst'; cases hst'
+              have restored := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv hrtw
+              change c'.incarnation.state = .SynReceived at hst'
+              rw [restored] at hst'
+              unfold TcpLayerTier1.restoredTimeWaitState at hst'
+              split at hst' <;> cases hst'
             | false =>
               have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
               cases hop : c.opened with
@@ -1351,11 +1351,11 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw (env.reopen_saved hftw)
       obtain rfl := ok_inj (hrow_run.symm.trans hsy2)
       obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-      obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
-      have htw_st : c'.state = .TimeWait := by
-        rw [ok_inj (hrtw.symm.trans restore)]
-        rfl
-      rw [htw_st] at hst'; cases hst'
+      have restored := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c c' c.now sv hsv hrtw
+      change c'.incarnation.state = .SynReceived at hst'
+      rw [restored] at hst'
+      unfold TcpLayerTier1.restoredTimeWaitState at hst'
+      split at hst' <;> cases hst'
     | false =>
       have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
       cases hop : c.opened with

@@ -906,7 +906,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           apply bind_ok_congr (a := true)
           · unfold conn.ReopenState.has_saved; rw [hsaved]
           rw [htw.1]
-          simp only [Bool.and_self, ↓reduceIte]
+          simp only [Bool.and_self, ↓reduceIte, arrive.Conn.restore_time_wait_at]
           exact bind_ok_congr hrtw hpost
         · rename_i hc
           exact absurd (hR2c _) hc

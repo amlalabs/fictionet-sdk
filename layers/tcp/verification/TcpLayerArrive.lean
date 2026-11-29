@@ -3235,14 +3235,11 @@ theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y =
     simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok, Bool.true_and] at h
     split at h
     · rename_i hre
-      have present : y.reopen.saved.isSome = true := by
-        have selected := hre
-        simp only [Bool.and_eq_true] at selected
-        exact selected.2
+      obtain ⟨reopened, present⟩ := (Bool.and_eq_true _ _).mp hre
       obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp present
       have state := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM
         { y with incarnation.state := .SynReceived } d y.now saved selected h
-      cases hop : y.incarnation.opened <;> simp [hsr, hop, hre, state, selected]
+      cases hop : y.incarnation.opened <;> simp [hsr, hop, reopened, state, selected]
     · rename_i hre
       obtain ⟨⟨o, b2⟩, ho, h⟩ := bind_ok_inv h
       cases hop : y.incarnation.opened <;> simp only [hop] at ho
