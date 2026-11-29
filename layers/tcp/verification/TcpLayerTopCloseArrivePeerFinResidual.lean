@@ -10078,7 +10078,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       hrem
     exact ⟨_, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg, _, _, _, hrq,
       hurgL.1,
-      fun _ => hurgL.2,
+      hurgL.2,
       hreact,
       fun e he => ((pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
         (t := c.now.val)).1 e he).1,
