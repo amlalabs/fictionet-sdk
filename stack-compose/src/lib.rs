@@ -43,6 +43,7 @@
 //! impl Memory for Streams {
 //!     type Buffer = Vec<u8>;
 //!     type Runs = Vec<Run>;
+//!     type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
 //!     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
 //!     type Owed = Vec<Owed>;
 //! }
@@ -72,6 +73,7 @@
 //! impl Memory for Streams {
 //!     type Buffer = Vec<u8>;
 //!     type Runs = Vec<Run>;
+//!     type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
 //!     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
 //!     type Owed = Vec<Owed>;
 //! }
@@ -106,6 +108,7 @@
 //! impl Memory for Streams {
 //!     type Buffer = Vec<u8>;
 //!     type Runs = Vec<Run>;
+//!     type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
 //!     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
 //!     type Owed = Vec<Owed>;
 //! }

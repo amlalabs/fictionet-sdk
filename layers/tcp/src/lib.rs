@@ -340,7 +340,7 @@ pub struct Tcp<M: Memory> {
     pub cookies: Cookies,
     /// The listeners: each port and bound a passive OPEN listens on, kept
     /// while a row it opened is open.
-    pub listeners: [Listener; LISTENERS],
+    pub listeners: M::Listeners,
     /// The row a pull looks at first.
     pub turn: usize,
     /// What `prepare` chose.
@@ -670,7 +670,19 @@ impl<M: Memory> Tcp<M> {
     /// take no segment).
     #[must_use]
     #[cfg_attr(feature = "trace", traced(host::new))]
-    pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+    pub fn new(config: &Config, arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+        Self::with_listeners(config, arenas, key, M::Listeners::default())
+    }
+
+    /// Creates a host using an explicit listener arena. Each place holds
+    /// one distinct passive bind. The arena is cleared during construction.
+    #[must_use]
+    pub fn with_listeners(
+        config: &Config,
+        mut arenas: Arenas<M>,
+        key: [u8; 32],
+        mut listeners: M::Listeners,
+    ) -> Option<Self> {
         if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
             return None;
         }
@@ -686,6 +698,7 @@ impl<M: Memory> Tcp<M> {
             return None;
         }
         memory::reset_rows(&mut arenas.rows);
+        listeners.as_mut().fill(NO_LISTENER);
         Some(Self {
             rows: arenas.rows,
             owed: arenas.owed,
@@ -693,7 +706,7 @@ impl<M: Memory> Tcp<M> {
             owed_len: 0,
             key,
             cookies: Cookies::Off,
-            listeners: [NO_LISTENER; LISTENERS],
+            listeners,
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,

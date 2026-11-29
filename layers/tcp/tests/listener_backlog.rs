@@ -15,6 +15,7 @@ struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = Vec<fictionet_layer_tcp::Listener>;
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
@@ -22,6 +23,10 @@ impl Memory for Heap {
 type Host = Tcp<Heap>;
 
 fn made(connections: usize, bytes: usize, seed: u32) -> Host {
+    made_with_listeners(connections, bytes, seed, fictionet_layer_tcp::LISTENERS)
+}
+
+fn made_with_listeners(connections: usize, bytes: usize, seed: u32, listeners: usize) -> Host {
     let config = Config {
         connections,
         receive_bytes: bytes,
@@ -47,7 +52,13 @@ fn made(connections: usize, bytes: usize, seed: u32) -> Host {
     };
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
-    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+    Tcp::with_listeners(
+        &config,
+        arenas,
+        key,
+        vec![fictionet_layer_tcp::NO_LISTENER; listeners],
+    )
+    .expect("the arenas fit the layout")
 }
 
 const A: u32 = 0x0a00_0001;
@@ -267,4 +278,21 @@ fn without_a_cookie_key_a_syn_the_listener_has_no_room_for_is_dropped() {
     );
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 200);
     assert!(drain(&mut b, 200).is_empty(), "no reset for a full queue");
+}
+
+#[test]
+fn provisioned_listener_table_can_hold_more_than_the_default() {
+    let mut host = made_with_listeners(35, 1024, 10, 34);
+    for at in 0..34 {
+        assert!(
+            host.listen(at, 8000 + at as u16, Bound::Any).is_ok(),
+            "listener {at}"
+        );
+    }
+    assert_eq!(
+        host.listen(34, 9000, Bound::Any),
+        Err(fictionet_layer_tcp::CallError::InsufficientResources)
+    );
+    host.rows[2].close_row();
+    assert!(host.listen(34, 9000, Bound::Any).is_ok());
 }

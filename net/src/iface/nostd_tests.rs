@@ -1134,7 +1134,10 @@ fn exercise_reset_capacity(capacity: u32) {
     use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
     let mut storage = [];
-    let mut sockets = SocketSet::with_reset_capacity(&mut storage[..], capacity as usize).unwrap();
+    let listeners = if capacity > 1 { 34 } else { 1 };
+    let mut sockets =
+        SocketSet::with_tcp_capacities(&mut storage[..], capacity as usize, listeners).unwrap();
+    assert_eq!(sockets.tcp.listeners.as_ref().len(), listeners);
     let network = Network::V4 {
         source: 0x0a00_0001,
         destination: 0x0a00_0002,

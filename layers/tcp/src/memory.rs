@@ -11,7 +11,7 @@
 
 use fictionet_core::layer::Rows;
 
-use crate::{Conn, Owed, Run};
+use crate::{Conn, Listener, Owed, Run};
 
 /// Every arena of one host, named by one type.
 pub trait Memory: Sized {
@@ -29,6 +29,8 @@ pub trait Memory: Sized {
     /// The resets owed: a table arena, a ring of the resets the host owes
     /// for segments no connection took (RFC 9293 section 3.10.7.1).
     type Owed: AsRef<[Owed]> + AsMut<[Owed]>;
+    /// Passive listener records, independent of the connection rows.
+    type Listeners: AsRef<[Listener]> + AsMut<[Listener]> + Default;
 }
 
 /// The limits the user sets.

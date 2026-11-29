@@ -1419,19 +1419,55 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>, RunTable<'a>>> for SocketRows<'a> {
 
 #[allow(
     clippy::large_enum_variant,
-    reason = "default socket sets keep resets inline"
+    reason = "default socket sets keep TCP tables inline"
 )]
-pub(crate) enum TcpResets {
+pub(crate) enum TcpTable<T, const INLINE: usize> {
     Inline {
-        values: [TcpOwed; RESETS],
+        values: [T; INLINE],
         len: usize,
     },
     #[cfg(feature = "alloc")]
-    Heap(alloc::boxed::Box<[TcpOwed]>),
+    Heap(alloc::boxed::Box<[T]>),
 }
 
-impl AsRef<[TcpOwed]> for TcpResets {
-    fn as_ref(&self) -> &[TcpOwed] {
+impl<T: Copy, const INLINE: usize> TcpTable<T, INLINE> {
+    const fn inline(value: T) -> Self {
+        Self::Inline {
+            values: [value; INLINE],
+            len: INLINE,
+        }
+    }
+
+    const fn try_inline(value: T, len: usize) -> Option<Self> {
+        if len > INLINE {
+            return None;
+        }
+        Some(Self::Inline {
+            values: [value; INLINE],
+            len,
+        })
+    }
+
+    #[cfg(feature = "alloc")]
+    fn filled(value: T, len: usize) -> Option<Self> {
+        Self::try_inline(value, len)
+            .or_else(|| Some(Self::Heap(Arena::<T, INLINE>::filled(value, len)?.values)))
+    }
+
+    #[cfg(not(feature = "alloc"))]
+    const fn filled(value: T, len: usize) -> Option<Self> {
+        Self::try_inline(value, len)
+    }
+}
+
+impl<T: Copy + Default, const INLINE: usize> Default for TcpTable<T, INLINE> {
+    fn default() -> Self {
+        Self::inline(T::default())
+    }
+}
+
+impl<T, const INLINE: usize> AsRef<[T]> for TcpTable<T, INLINE> {
+    fn as_ref(&self) -> &[T] {
         match self {
             Self::Inline { values, len } => &values[..*len],
             #[cfg(feature = "alloc")]
@@ -1440,8 +1476,8 @@ impl AsRef<[TcpOwed]> for TcpResets {
     }
 }
 
-impl AsMut<[TcpOwed]> for TcpResets {
-    fn as_mut(&mut self) -> &mut [TcpOwed] {
+impl<T, const INLINE: usize> AsMut<[T]> for TcpTable<T, INLINE> {
+    fn as_mut(&mut self) -> &mut [T] {
         match self {
             Self::Inline { values, len } => &mut values[..*len],
             #[cfg(feature = "alloc")]
@@ -1449,6 +1485,9 @@ impl AsMut<[TcpOwed]> for TcpResets {
         }
     }
 }
+
+type TcpResets = TcpTable<TcpOwed, RESETS>;
+type TcpListeners = TcpTable<fictionet_layer_tcp::Listener, { fictionet_layer_tcp::LISTENERS }>;
 
 /// The TCP layer's memory in a [`SocketSet`]: in-place storage over the
 /// caller's [`SocketStorage`] slice and its reset ring. Each socket's two
@@ -1460,6 +1499,7 @@ impl<'a> TcpMemory for TcpArena<'a> {
     type Runs = RunTable<'a>;
     type Rows = SocketRows<'a>;
     type Owed = TcpResets;
+    type Listeners = TcpListeners;
 }
 
 /// A UDP row of the set.
@@ -1955,12 +1995,10 @@ impl<'a> SocketSet<'a> {
     /// storage, or a `Vec<SocketStorage<'_>>` (when `alloc` is enabled) for
     /// growable storage.
     pub fn new<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(sockets: S) -> Self {
-        Self::with_resets(
+        Self::with_tcp_tables(
             sockets.into(),
-            TcpResets::Inline {
-                values: [NO_RESET; RESETS],
-                len: RESETS,
-            },
+            TcpResets::inline(NO_RESET),
+            TcpListeners::inline(fictionet_layer_tcp::NO_LISTENER),
         )
     }
 
@@ -1974,28 +2012,34 @@ impl<'a> SocketSet<'a> {
         sockets: S,
         resets: usize,
     ) -> Option<Self> {
+        Self::with_tcp_capacities(sockets, resets, fictionet_layer_tcp::LISTENERS)
+    }
+
+    /// Creates a set with the requested TCP reset and listener capacities.
+    /// Each listener record holds one passive bind, even when its connection
+    /// slots are busy. Capacities above the defaults require allocation.
+    ///
+    /// Returns `None` if the reset capacity is zero or the requested storage
+    /// cannot be provisioned.
+    #[must_use]
+    pub fn with_tcp_capacities<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(
+        sockets: S,
+        resets: usize,
+        listeners: usize,
+    ) -> Option<Self> {
         if resets == 0 || resets > fictionet_layer_tcp::MAX_HALF {
             return None;
         }
-        let owed = if resets <= RESETS {
-            TcpResets::Inline {
-                values: [NO_RESET; RESETS],
-                len: resets,
-            }
-        } else {
-            #[cfg(feature = "alloc")]
-            {
-                TcpResets::Heap(Arena::<TcpOwed, RESETS>::filled(NO_RESET, resets)?.values)
-            }
-            #[cfg(not(feature = "alloc"))]
-            {
-                return None;
-            }
-        };
-        Some(Self::with_resets(sockets.into(), owed))
+        let owed = TcpResets::filled(NO_RESET, resets)?;
+        let listeners = TcpListeners::filled(fictionet_layer_tcp::NO_LISTENER, listeners)?;
+        Some(Self::with_tcp_tables(sockets.into(), owed, listeners))
     }
 
-    fn with_resets(storage: ManagedSlice<'a, SocketStorage<'a>>, owed: TcpResets) -> Self {
+    fn with_tcp_tables(
+        storage: ManagedSlice<'a, SocketStorage<'a>>,
+        owed: TcpResets,
+        listeners: TcpListeners,
+    ) -> Self {
         let udp_layout = match &storage {
             ManagedSlice::Borrowed(_) => UdpLayout::Reverse,
             #[cfg(feature = "alloc")]
@@ -2013,7 +2057,7 @@ impl<'a> SocketSet<'a> {
                 owed_len: 0,
                 key: [0; 32],
                 cookies: Cookies::Off,
-                listeners: [fictionet_layer_tcp::NO_LISTENER; fictionet_layer_tcp::LISTENERS],
+                listeners,
                 turn: 0,
                 prepared: Prepared::Nothing,
                 built: Built::NONE,

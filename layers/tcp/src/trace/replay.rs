@@ -35,6 +35,7 @@ pub struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [crate::Listener; crate::LISTENERS];
     type Rows = Vec<Row>;
     type Owed = Vec<Owed>;
 }
@@ -66,6 +67,7 @@ pub struct SlotHeap;
 impl Memory for SlotHeap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [crate::Listener; crate::LISTENERS];
     type Rows = Slots;
     type Owed = [Owed; RESETS];
 }

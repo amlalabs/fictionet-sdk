@@ -198,6 +198,7 @@ mod direct {
     impl TcpMemory for DirectTcp {
         type Buffer = Vec<u8>;
         type Runs = Vec<Run>;
+        type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
         type Rows = TcpFlowRows;
         type Owed = [TcpOwed; RESETS];
     }

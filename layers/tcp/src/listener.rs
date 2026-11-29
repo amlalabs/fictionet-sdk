@@ -10,7 +10,7 @@ use crate::conn::{Bound, Opened, State};
 use crate::memory::Memory;
 use crate::{CallError, Tcp, bound_to_peer, bounds_equal, bounds_overlap};
 
-/// How many listeners the host keeps a record of at once.
+/// Default number of listener records.
 pub const LISTENERS: usize = 32;
 
 /// A listener the host keeps.
@@ -31,6 +31,12 @@ pub const NO_LISTENER: Listener = Listener {
     port: 0,
     bound: Bound::Any,
 };
+
+impl Default for Listener {
+    fn default() -> Self {
+        NO_LISTENER
+    }
+}
 
 impl<M: Memory> Tcp<M> {
     /// A row the listener on `(port, bound)` opened that is still open.
@@ -59,10 +65,10 @@ impl<M: Memory> Tcp<M> {
     /// Frees every record no open row keeps.
     fn prune_listeners(&mut self) {
         let mut i = 0;
-        while i < LISTENERS {
-            let l = self.listeners[i];
+        while i < self.listeners.as_ref().len() {
+            let l = self.listeners.as_ref()[i];
             if (l.port != 0) && !self.listener_live(l.port, l.bound) {
-                self.listeners[i] = NO_LISTENER;
+                self.listeners.as_mut()[i] = NO_LISTENER;
             }
             i += 1;
         }
@@ -77,13 +83,13 @@ impl<M: Memory> Tcp<M> {
         destination_port: u16,
     ) -> Option<usize> {
         let mut i = 0;
-        while i < LISTENERS {
-            let l = self.listeners[i];
+        while i < self.listeners.as_ref().len() {
+            let l = self.listeners.as_ref()[i];
             if (l.port == destination_port) && (l.port != 0) && bound_to_peer(l.bound, network) {
                 if let Some(at) = self.listener_row(l.port, l.bound) {
                     return Some(at);
                 }
-                self.listeners[i] = NO_LISTENER;
+                self.listeners.as_mut()[i] = NO_LISTENER;
             }
             i += 1;
         }
@@ -94,8 +100,8 @@ impl<M: Memory> Tcp<M> {
     /// an overlapping bound of `port` (RFC 9293 MUST-42).
     pub(crate) fn listener_conflicts(&self, port: u16, bound: Bound) -> bool {
         let mut i = 0;
-        while i < LISTENERS {
-            let l = self.listeners[i];
+        while i < self.listeners.as_ref().len() {
+            let l = self.listeners.as_ref()[i];
             if (l.port == port)
                 && (l.port != 0)
                 && bounds_overlap(l.bound, bound)
@@ -116,8 +122,8 @@ impl<M: Memory> Tcp<M> {
         };
         let (port, bound) = (row.incarnation.ends.local_port, row.bound);
         let mut i = 0;
-        while i < LISTENERS {
-            let l = self.listeners[i];
+        while i < self.listeners.as_ref().len() {
+            let l = self.listeners.as_ref()[i];
             if (l.port == port) && bounds_equal(l.bound, bound) {
                 return true;
             }
@@ -145,33 +151,34 @@ impl<M: Memory> Tcp<M> {
         if self.listener_conflicts(l.port, l.bound) || self.listen_conflicts(at, l.port, l.bound) {
             return Err(CallError::PortInUse);
         }
-        let mut free = LISTENERS;
+        let capacity = self.listeners.as_ref().len();
+        let mut free = capacity;
         let mut i = 0;
-        while i < LISTENERS {
-            let r = self.listeners[i];
+        while i < capacity {
+            let r = self.listeners.as_ref()[i];
             if (r.port == l.port) && bounds_equal(r.bound, l.bound) {
                 return Ok(());
             }
-            if (r.port == 0) & (free == LISTENERS) {
+            if (r.port == 0) & (free == capacity) {
                 free = i;
             }
             i += 1;
         }
-        if free == LISTENERS {
+        if free == capacity {
             self.prune_listeners();
             let mut i = 0;
-            while i < LISTENERS {
-                if self.listeners[i].port == 0 {
+            while i < capacity {
+                if self.listeners.as_ref()[i].port == 0 {
                     free = i;
                     break;
                 }
                 i += 1;
             }
         }
-        if free == LISTENERS {
+        if free == capacity {
             return Err(CallError::InsufficientResources);
         }
-        self.listeners[free] = l;
+        self.listeners.as_mut()[free] = l;
         Ok(())
     }
 
