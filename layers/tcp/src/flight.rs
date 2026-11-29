@@ -60,7 +60,7 @@ pub struct Flight<E> {
     head: usize,
     len: usize,
     // Sending equal-sized adjacent packets extends this group without
-    // indexing the arena. Flush it only when a different group starts.
+    // indexing the arena. A zero packet length marks an empty table.
     tail: PacketRun,
     retry_at: u64,
     retry_end: u64,
@@ -84,8 +84,13 @@ impl<E> Flight<E> {
 
     pub const fn clear(&mut self) {
         self.head = 0;
-        self.len = 0;
+        self.clear_groups();
         self.cancel_retry();
+    }
+
+    const fn clear_groups(&mut self) {
+        self.len = 0;
+        self.tail.packet_len = 0;
     }
 
     pub const fn has_retry(&self) -> bool {
@@ -127,19 +132,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         if packet_len <= SMALLEST_MSS {
             return;
         }
-        if self.len == 0 {
-            if self.capacity == usize::MAX {
-                self.initialize_capacity();
-            }
-            if self.capacity != 0 {
-                self.tail = PacketRun {
-                    start,
-                    end,
-                    packet_len,
-                };
-                self.len = 1;
-            }
-        } else if self.tail.end == start && self.tail.packet_len == packet_len {
+        if self.tail.end == start && self.tail.packet_len == packet_len {
             self.tail.end = end;
         } else {
             self.append_group(start, end, packet_len, una);
@@ -149,35 +142,35 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     #[cold]
     #[inline(never)]
     fn append_group(&mut self, start: u64, end: u64, packet_len: u64, una: u64) {
-        if self.len < self.capacity
+        if self.capacity == usize::MAX {
+            self.initialize_capacity();
+        }
+        self.discard_acked_groups(una);
+        if self.len == self.capacity {
+            return;
+        }
+        if self.len != 0
             && let Some(arena) = &mut self.arena
         {
             arena.as_mut()[index(self.head, self.capacity, self.len - 1)] = self.tail.pack(una);
-            self.tail = PacketRun {
-                start,
-                end,
-                packet_len,
-            };
-            self.len += 1;
         }
+        self.tail = PacketRun {
+            start,
+            end,
+            packet_len,
+        };
+        self.len += 1;
     }
 
     #[inline]
     pub fn acknowledge(&mut self, una: u64) -> bool {
-        if self.len == 0 {
-            return false;
-        }
-        if self.tail.end <= una {
-            self.len = 0;
-        } else if self.len > 1 {
-            self.discard_acked_groups(una);
-        }
         self.has_retry() && self.acknowledge_retry(una)
     }
 
     #[cold]
     #[inline(never)]
-    const fn acknowledge_retry(&mut self, una: u64) -> bool {
+    fn acknowledge_retry(&mut self, una: u64) -> bool {
+        self.discard_acked_groups(una);
         if self.len == 0 || una >= self.retry_end {
             self.cancel_retry();
             return false;
@@ -189,10 +182,12 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         true
     }
 
-    #[cold]
-    #[inline(never)]
+    // Ordinary ACKs already advance SND.UNA. Reclaim their slots only
+    // on demand for another group or a path retry.
     fn discard_acked_groups(&mut self, una: u64) {
-        if let Some(arena) = &self.arena {
+        if self.tail.end <= una {
+            self.clear_groups();
+        } else if let Some(arena) = &self.arena {
             let groups = arena.as_ref();
             while self.len > 1 && PacketRun::unpack(groups[self.head]).end <= una {
                 self.head = index(self.head, self.capacity, 1);
@@ -202,6 +197,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     }
 
     pub fn begin_retry(&mut self, una: u64, max: u64, mss: u64) {
+        self.discard_acked_groups(una);
         self.retry_at = una;
         self.retry_end = max;
         if self.oversized(una, una, mss).is_none() {
@@ -362,8 +358,10 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
                     at += 1;
                 }
             }
-            self.len = new_len;
-            if new_len != 0 {
+            if new_len == 0 {
+                self.clear_groups();
+            } else {
+                self.len = new_len;
                 self.tail = PacketRun::unpack(groups[index(head, capacity, new_len - 1)]);
             }
         }
@@ -445,5 +443,30 @@ mod tests {
             })
         );
         assert_eq!(flight.group(1).start, end + 1024);
+    }
+
+    #[test]
+    fn appending_to_a_full_table_reuses_acked_storage() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 2]));
+        flight.record(100, 800, 100);
+        flight.record(800, 1700, 100);
+
+        assert!(!flight.acknowledge(800));
+        flight.record(1700, 2700, 800);
+        flight.begin_retry(800, 2700, 512);
+        assert_eq!(
+            flight.oversized(800, 800, 512),
+            Some(Run {
+                start: 800,
+                end: 1700
+            })
+        );
+        assert_eq!(
+            flight.oversized(1700, 800, 512),
+            Some(Run {
+                start: 1700,
+                end: 2700
+            })
+        );
     }
 }

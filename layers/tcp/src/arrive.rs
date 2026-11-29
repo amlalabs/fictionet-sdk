@@ -1838,7 +1838,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.send_buffer.consume(acked as usize);
         }
-        self.owes |= self.flight.acknowledge(ack);
+        if self.flight.acknowledge(ack) {
+            self.owes = true;
+        }
         self.incarnation.send.una = ack;
         if self.incarnation.send.next < ack {
             self.incarnation.send.next = ack;
