@@ -2745,14 +2745,14 @@ theorem reaction_of_react {e : Entry Msg}
       (∃ t c, e = .congestion t c) ∨ (∃ t, e = .wire (.cwndReduced t)) ∨
       (∃ t y, e = .lossDetected t y)) : Reaction e := by
   rcases h with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, y, rfl⟩
-  · exact Or.inl ⟨Or.inl rfl, fun _ h => by cases h, fun _ _ _ h => by cases h,
-      fun _ _ h => by cases h⟩
-  · exact Or.inl ⟨Or.inl rfl, fun _ h => by cases h, fun _ _ _ h => by cases h,
-      fun _ _ h => by cases h⟩
-  · exact Or.inl ⟨Or.inl rfl, fun _ h => by cases h, fun _ _ _ h => by cases h,
-      fun _ _ h => by cases h⟩
-  · exact Or.inl ⟨Or.inr ⟨t, rfl⟩, fun _ h => by cases h, fun _ _ _ h => by cases h,
-      fun _ _ h => by cases h⟩
+  · exact Or.inl ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h)⟩
+  · exact Or.inl ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h)⟩
+  · exact Or.inl ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h)⟩
+  · exact Or.inl ⟨Or.inr ⟨t, rfl⟩, (fun _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h)⟩
   · exact Or.inr ⟨t, y, rfl⟩
 
 theorem Reaction.not_timer {e : Entry Msg} (r : Reaction e) : ∀ t, e ≠ .timerExpired t := by
@@ -2762,7 +2762,10 @@ theorem Reaction.not_timer {e : Entry Msg} (r : Reaction e) : ∀ t, e ≠ .time
 
 theorem Reaction.not_received {e : Entry Msg} (r : Reaction e) : ∀ x m, e ≠ .received x m := by
   rcases r with q | ⟨t, y, rfl⟩
-  · exact not_received q
+  · rintro x m rfl
+    rcases q.1 with ev | ⟨t, h⟩
+    · simp [Entry.event?] at ev
+    · cases h
   · intro x m h; cases h
 
 /-- A reaction entry logs no path-MTU event (the form `RowPathCong.of_append`
@@ -2905,7 +2908,83 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       (quiet_of_reaction react hl) synSent recovery karnBefore rtoEst lastSend karnAfter origin
       sinceFar flightCover resentEnd
 
+/-- **The tail frame.** The receive tail of a processed arrival (`heard`,
+`note_timestamp`, the ECN echo, `arrive_text`, the ACK and owes bits) keeps
+every row part the record reads: the send side, the congestion and cold send
+state, the retransmission, Karn and RTT state, the agreement, `last_send` and
+the ECN timer hold; the retransmission timer is kept, or set to `seq.FAR` on
+entering TIME-WAIT. A row that leaves the live states had no hand-off
+pending (`nonLive`). The log is unchanged. `RowPathCong.of_same` and
+`RowSackCong.of_same_hist` are the frames of the other two records. -/
+theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowRecovery row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (synSent : row'.state = .SynSent → row.state = .SynSent)
+    (live : row'.state ≠ .Closed → row'.state ≠ .Listen → row'.state ≠ .TimeWait →
+      row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
+    (nonLive : (row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait) →
+      row.retrans.first_handoff = .None)
+    (send : row'.send = row.send) (cong : row'.congestion = row.congestion)
+    (cold : row'.send_cold = row.send_cold) (retrans : row'.retrans = row.retrans)
+    (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt) (agreed : row'.agreed = row.agreed)
+    (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
+    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (timer : row'.timers.retransmit = row.timers.retransmit ∨
+      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
+    RowRecovery row' inc := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
+  · intro hf; rw [cold]; exact h.limited_sync (four hf)
+  · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)
+  · intro hf; rw [send, cong]; exact h.rto_sync (four hf)
+  · intro hf; rw [send, retrans]; exact h.handoff_sync (four hf)
+  · intro hst; rw [cong]; exact h.syn_resent_timeout (synSent hst)
+  · intro hf; rw [agreed, karn, send]; exact h.karn_before (four hf)
+  · intro hf; rw [rtt]; exact h.rto_est_sync (four hf)
+  · intro hf; rw [lastSend]; exact h.last_send_sync (four hf)
+  · intro hf; rw [agreed, karn, send]; exact h.karn_after (four hf)
+  · intro hf
+    have d := h.deferred_origin (four hf)
+    refine ⟨fun c l t idle armed hh => ?_, fun fl => ?_, fun nl => ?_, d.syn_prefix_sync,
+      fun hf' idle held o ho => ?_⟩
+    · obtain ⟨c0, l0, t0⟩ := live c l t
+      rw [send] at idle
+      rw [hold] at hh
+      rw [retrans]
+      have armed0 : row.timers.retransmit ≠ seq.FAR := by
+        rcases timer with e | ⟨tw, -⟩
+        · rw [← e]; exact armed
+        · exact absurd tw t
+      exact d.unheld_deferred c0 l0 t0 idle armed0 hh
+    · rw [send] at fl
+      rw [retrans]
+      exact d.flight_no_handoff fl
+    · rw [retrans]
+      exact nonLive nl
+    · rw [send] at idle
+      rw [retrans] at held
+      rcases d.idle_probe_sync (four hf') idle held o ho with typed | ⟨p, ps, far⟩
+      · left
+        rw [send, retrans]
+        exact typed
+      · right
+        refine ⟨p, by rw [retrans]; exact ps, ?_⟩
+        rcases timer with e | ⟨-, f⟩
+        · rw [e]; exact far
+        · exact f
+  · intro hf hcase hs
+    rw [send, retrans] at hcase
+    rw [retrans] at hs
+    rcases timer with e | ⟨-, f⟩
+    · rw [e]; exact h.una_since_far (four hf) hcase hs
+    · exact f
+  · exact flightCover_of_same h.flight_cover four send (by rw [cold]) rfl
+      ⟨[], (List.append_nil _).symm⟩
+  · exact h.resent_sync.of_same four (by rw [send]) (by rw [send]) (by rw [send]) (by rw [cold])
+      (by rw [cong]) (fun _ => rfl) (fun _ => rfl)
+
 #print axioms lastSendLe_of
+#print axioms RowRecovery.of_tail
 #print axioms RowRecovery.append_reaction
 #print axioms karnBefore_snoc
 #print axioms lastSendLe_of_same
