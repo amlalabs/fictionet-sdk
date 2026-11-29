@@ -1931,7 +1931,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             rs.map (reactCall (slotRecordId at_ c))))
         (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m ::
-          (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs)))) :
+          (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))))
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ u : Option Nat, (arv.segment.header.flags.urg = false → u = none) ∧
       ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now)
@@ -2209,7 +2210,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
     rw [t_rtt, rtoEq]; exact id
-  exact ⟨u, hu_none, himp hok, hrtt⟩
+  exact ⟨u, hu_none, himp hok (fun _ => hrtt (contained (by rw [hest]; trivial))), hrtt⟩
 
 /-- **Discharged quiet same-ACK `ProcOut` + `ContainsEstimate` producer** for any
 `net : Network` from `RowRecords`: discharges `alive_sync`, `ecn_off_quiet`,
@@ -2399,7 +2400,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     est_proc_alive_sync (l' := l') (x := x) (m := m) (es := rs) hR hRows hslot hcs_nm hmatch0
       hrec.2.1 env hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes rfl rfl rfl
       (fun e he => quietReact_react (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s')
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (contained := hrec.1.rto_est_sync)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hrfin hnoKept hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo
     hrun hrb.old_deadlines (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)))
@@ -2645,7 +2646,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     est_proc_alive_sync (l' := l') (x := x) (m := m) (es := rs) hR hRows hslot hcs_nm hmatch0
       hrec.2.1 env hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes rfl rfl rfl
       (fun e he => quietReact_react (lossSuffix_quiet c c' c.now.val (ecnOn c) e he))
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s')
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (contained := hrec.1.rto_est_sync)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hrfin hnoKept hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo
     hrun hrb.old_deadlines (lossSuffix_quiet c c' c.now.val (ecnOn c))
@@ -3382,7 +3383,8 @@ def DataQuietGoInputsResidual : Prop :=
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → UrgentSet c c' n) ∧
-      ProcRowOk mem laws config key s' l' at_ c' inc'
+      ProcRowOk mem laws config key s' l' at_ c' inc' ∧
+      TcpLayerTopRowRecovery.RtoEst c' inc'
 
 /-- Drop-in adapter discharging `DataQuietGoInputs` from `DataQuietGoInputsResidual` via
 `open_go_ack_lift`, `open_rtt_inputs`, and `open_go_settled_of_not_finWait1`. -/

@@ -2729,7 +2729,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr_none hest hrfin hnoKept hverd
     hrst hsyn hack hfin hnoadv hgo hrun hbytes hquietc hrecKept hncut
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := t_est
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (x := x) (rs := rs)
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hrfin hnoKept hverd hnoadv hgo
     hrun hrb.old_deadlines (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)))
@@ -4074,7 +4074,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
     rw [outstandingSegments_snoc_received_at_una inc.agreed (entries inc.log) x m
       (hak.trans env.snd_una.symm)]
     exact Nat.le_trans hb (TcpProtoSpec.recovery_budget_le_of_segment_coverage hpos hcov)
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (x := x) (rs := rs)
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hrfin hnoKept hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo
     hrun hrb.old_deadlines (lossSuffix_quiet c c' c.now.val (ecnOn c))
@@ -4797,7 +4797,15 @@ theorem est_adv_pending_fin_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
       geom hfin hverd hbytes
     rw [keep.2.2.2.2.2.1, TcpLayerTopDataGeneralGo.go_ack_now (bufLaw laws) (runsLaw laws) env hgo]
     exact hnow'
-  exact (procOut hclk finalNow hrow).2
+  have est : TcpLayerTopRowRecovery.RtoEst c' inc' := fun _ => by
+    have h0 := hrto_est.2
+    have hsp : optEntry optRtt (Entry.rtt x.t) ++ suffix = es := by
+      rw [show es = burstEs x.t optRtt (none : Option Nat) (some cv) false ++ ([] : List (Entry Msg))
+        from rfl, hes_eq]
+      simp [headEs, suffix, List.append_assoc]
+    rw [hsp] at h0
+    exact h0
+  exact (procOut hclk finalNow hrow est).2
 
 #print axioms est_adv_pending_fin_procOut
 
@@ -5058,7 +5066,11 @@ theorem other_go_procOut_of_procRowOk
       ProcRowOk mem laws config key s'
         (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
         at_ c' (procInc inc (Entry.received x m :: es)))
-    (hfour' : HasFourTuple c'.state) :
+    (hfour' : HasFourTuple c'.state)
+    (est :
+      let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)
+      let es := burstEs x.t (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed ++ rs
+      TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es))) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
@@ -5126,7 +5138,7 @@ theorem other_go_procOut_of_procRowOk
       env hst hsg_rst hm_false hpass hsg_syn hsg_ack hgo hrun hok hfour'
   exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
-    hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok
+    hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est
 
 end DischargedSubObligations
 
