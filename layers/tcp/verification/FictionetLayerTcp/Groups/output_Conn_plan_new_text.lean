@@ -61,7 +61,8 @@ def output.Conn.plan_new_text
         { seq := self.incarnation.send.next, text, flags })
   else
     let b ← seq.reached self.incarnation.timers.persist self.now
-    if (b && (unsent > 0#u64)) && (self.incarnation.agreed.send_mss > 0#u64)
+    if ((b && (self.incarnation.send.max = self.incarnation.send.una)) &&
+      (unsent > 0#u64)) && (self.incarnation.agreed.send_mss > 0#u64)
     then
       let fits ←
         output.Conn.fits coreconvertAsRefBSliceU8Inst
