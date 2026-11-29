@@ -993,7 +993,13 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         exact hnoKept
       obtain ⟨hrq, hrcv6, hbuf6, hearly6, hpost⟩ :=
         TcpLayerTopDataGeneralGoTextOpen.text_open_accept lwB lwE (c := c5) (x := x)
-          (Or.inl h5st) (by rw [h5recv]; exact hrfin) hseg hbytes hdata hsyn hfin
+          (sg := sg) (sl := sg)
+          (Or.inl h5st) (by rw [h5recv]; exact hrfin) hseg rfl rfl
+          (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+            (by rw [← hseg.flags]; exact hsyn))
+          (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
+            (by rw [← hseg.flags]; exact hfin))
+          hbytes hdata hsyn (Or.inl hfin)
           (by show rxVerd c arv.segment = .accept; exact hverd) rfl
           (by show rxRcvNxt c = _; rw [h5recv]; rfl)
           (by show rxRcvWnd c = _; rw [h5recv]; rfl) (List.append_nil _) env.peer_syn (hestAll x)
