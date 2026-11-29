@@ -1799,6 +1799,21 @@ private theorem karn_cleared_by_loss_reaction {B E : Type}
     have pointBound := (List.getElem?_eq_some_iff.mp pointEntry).1
     exact Or.inr ⟨point, .lossDetected t position, sendBefore.trans_le pointGe, pointBound, pointEntry, trivial⟩
 
+/-- The row parts an advancing ACK with a pending FIN may change (`goStep_adv_pending_fin`):
+every part but the state, the clock, ISS, SND.MAX, the send FIN, the Agreed, the ends,
+the user settings and the repair claim. -/
+def advReactChanged : List TcpLayerTopFrame.Part :=
+  [.bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow,
+    .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin, .recvBuffer,
+    .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs,
+    .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
+    .retransState, .congestion, .timersAck, .timersRetransmit, .probesUnanswered, .idle,
+    .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn,
+    .crossing]
+
+/-- The groups of log observers that step keeps: the record names and the bytes sent. -/
+def advReactKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
+
 /-- The advancing ACK whose native text stops before the retained FIN's
 backing run produces a processed host receive with the exact pending row. -/
 theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -2846,78 +2861,97 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     obtain ⟨rto, lastSendRto, retransmitFloor, _⟩ := rttSync sampleMatches noMoreSamples contained
     have synCompleted : final.send.una ≠ final.send.iss := fun equal =>
       stateFacts.syn_acked.ne (congrArg UScalar.val equal.symm)
-    apply TcpLayerTopFrame.rowMatchesInc_ofFields
-    intro field
-    cases field with
-    | in_names => exact named
-    | not_ended => exact notEnded
-    | not_awaiting_rst => exact notAwaitingRst
-    | not_pending_abort => exact notPendingAbort
-    | no_abort_call => exact noAbort
-    | no_owed_rst => exact noOwedRst
-    | no_pending_obl => exact clear
-    | sent_le_now => exact sentNow
-    | pair_eq => exact pair
-    | phase_eq => exact phaseSync
-    | listening_eq => exact listening
-    | listen_sync | syn_sent_syns | syn_recv_passive | syn_recv_reopened | syn_recv_not_resumed
-    | syn_recv_listen_carried | fin_in_closing | syn_unacked_no_text | syn_ack_peer_sync | tw_una_max
-    | syn_recv_crossing_offer =>
-      simp [Fld.holds, finalState]
-    | agreed_scaling_sync => exact scalingSync
-    | agreed_sack_sync => exact sackSync
-    | repair_sack_sync =>
-      intro _
-      rw [rowSettings.repair, rowSettings.agreed]
-      exact rowMatch.repair_sack_sync connected
-    | live_sync => exact live
-    | state_sync => exact stateSync
-    | fin_called_iff => exact finCalled
-    | fin_sent_iff => exact finSent
-    | snd_sync => exact sndSync
-    | unsent_syn_no_syns => exact fun _ same => (enough.ne same.symm).elim
-    | rcv_sync => exact fun _ _ => sync
-    | rx_ack_window_sync => exact ackWindowSync
-    | rx_urgent_sync => exact fun _ _ _ => urgent
-    | agreed_sync => exact agreedSync
-    | our_syns_ws => exact synWindows
-    | ts_sync => exact other.timestamps
-    | settings_sync => exact settingsSync
-    | cong_sync => exact other.congestion
-    | ecn_sync => exact other.ecn
-    | owed_sync => exact other.owed
-    | receive_mss_ok => exact receiveMss
-    | path_room => exact pathRoom
-    | ecn_setup_syn_ack => exact fun _ _ same => (synCompleted same).elim
-    | urgent_sync => exact urgentSync
-    | alive_sync => exact other.alive
-    | ack_allowance_sync => exact allowance
-    | ack_timer_unacked => exact unacked
-    | syn_probe_unanswered => exact fun _ same => (synCompleted same).elim
-    | tw_retransmit_clear => exact timeWaitClear
-    | settings_reads => exact settingsReads
-    | crossing_offers =>
-      intro _ e
-      have hest : established inc.agreed (inc.proto ++ [.received x] ++ proj es) =
-          established inc.agreed (inc.proto ++ [.received x]) := by
-        unfold established
-        rw [TcpLayerTopDataGeneralGoAdvRow.peerSyn_cwnd _ _ quietProtocol,
-          TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ quietProtocol]
-      rw [agreedAfter, protoAfter, hest, establishedAfter] at e
-      cases e
-    | retrans_sync => exact retransSync
-    | rto_sync => exact rto
-    | retrans_timer_ge_lastSend => exact retransmitFloor
-    | last_send_rto => exact lastSendRto
-    | karn_sync => exact karnSync sampleMatches explained
-    | sent_before => exact sentBefore
-    | written_eq => exact written
-    | send_buf_bytes => exact sendBuffer
-    | recv_buf_bytes => exact fun _ _ => buffer
-    | recv_early_bytes => exact fun _ _ => early
-    | early_above_next => exact earlyAbove
-    | kept_fin_backed => exact keptBacked
-    | rx_urgent_floor => exact fun _ _ _ => urgentFloor
+    have recordId : slotRecordId at_ final = slotRecordId at_ c := by
+      unfold slotRecordId; rw [rowSettings.generation]
+    have rowMatchFinal : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ final) c inc :=
+      recordId ▸ rowMatch
+    have userSettings := rowSettings.user_settings
+    simp only [receiveSettings, Prod.mk.injEq] at userSettings
+    obtain ⟨keptNagle, -, -, keptTimeout, keptKeepAlive, -, keptTos, keptHop, keptOpened⟩ := userSettings
+    have hrow : ∀ p, p ∉ advReactChanged → p.Same c final := by
+      intro p hp
+      cases p
+      all_goals first
+        | exact (hp (by decide)).elim
+        | simp only [TcpLayerTopFrame.Part.Same, finalState, establishedRow, rowSettings.ends,
+            rowSettings.agreed, rowSettings.repair, rowSettings.settings, keptNagle, keptTimeout,
+            keptKeepAlive, keptTos, keptHop, keptOpened, finalNow, sendIss, sendFin, finalMax,
+            Nat.le_refl, and_self]
+    have hlog : ∀ o ∈ advReactKept, o.Kept (slotRecordId at_ final) l inc l'
+        ((Entry.received x m :: es).map Ev.entry) := by
+      intro o ho
+      simp only [advReactKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
+      rcases ho with rfl | rfl
+      · intro n hn
+        rw [show l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest from rfl,
+          toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
+        exact Or.inl hn
+      · intro t
+        change bytesSent inc'.proto t = bytesSent inc.proto t
+        rw [protoAfter]; exact bytesAfter t
+    have hrest : ∀ f : Fld, f.Touched advReactChanged advReactKept = true →
+        f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+      frame_rest
+      case not_ended => exact notEnded
+      case not_awaiting_rst => exact notAwaitingRst
+      case not_pending_abort => exact notPendingAbort
+      case no_abort_call => exact noAbort
+      case no_owed_rst => exact noOwedRst
+      case no_pending_obl => exact clear
+      case phase_eq => exact phaseSync
+      case listening_eq => exact listening
+      case agreed_scaling_sync => exact scalingSync
+      case agreed_sack_sync => exact sackSync
+      case live_sync => exact live
+      case state_sync => exact stateSync
+      case fin_called_iff => exact finCalled
+      case fin_sent_iff => exact finSent
+      case snd_sync => exact sndSync
+      case unsent_syn_no_syns => exact fun _ same => (enough.ne same.symm).elim
+      case rcv_sync => exact fun _ _ => sync
+      case rx_ack_window_sync => exact ackWindowSync
+      case rx_urgent_sync => exact fun _ _ _ => urgent
+      case agreed_sync => exact agreedSync
+      case our_syns_ws => exact synWindows
+      case ts_sync => exact other.timestamps
+      case settings_sync => exact settingsSync
+      case cong_sync => exact other.congestion
+      case ecn_sync => exact other.ecn
+      case owed_sync => exact other.owed
+      case path_room => exact pathRoom
+      case ecn_setup_syn_ack => exact fun _ _ same => (synCompleted same).elim
+      case urgent_sync => exact urgentSync
+      case alive_sync => exact other.alive
+      case ack_allowance_sync => exact allowance
+      case ack_timer_unacked => exact unacked
+      case syn_probe_unanswered => exact fun _ same => (synCompleted same).elim
+      case tw_retransmit_clear => exact timeWaitClear
+      case settings_reads => exact settingsReads
+      case crossing_offers =>
+        intro _ e
+        have hest : established inc.agreed (inc.proto ++ [.received x] ++ proj es) =
+            established inc.agreed (inc.proto ++ [.received x]) := by
+          unfold established
+          rw [TcpLayerTopDataGeneralGoAdvRow.peerSyn_cwnd _ _ quietProtocol,
+            TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ quietProtocol]
+        rw [agreedAfter, protoAfter, hest, establishedAfter] at e
+        cases e
+      case retrans_sync => exact retransSync
+      case rto_sync => exact rto
+      case retrans_timer_ge_lastSend => exact retransmitFloor
+      case last_send_rto => exact lastSendRto
+      case karn_sync => exact karnSync sampleMatches explained
+      case sent_before => exact sentBefore
+      case written_eq => exact written
+      case send_buf_bytes => exact sendBuffer
+      case recv_buf_bytes => exact fun _ _ => buffer
+      case recv_early_bytes => exact fun _ _ => early
+      case early_above_next => exact earlyAbove
+      case kept_fin_backed => exact keptBacked
+      case rx_urgent_floor => exact fun _ _ _ => urgentFloor
+      all_goals simp [Fld.holds, finalState]
+    exact TcpLayerTopFrame.rowMatchesInc_frame rowMatchFinal
+      (TcpLayerTopFrame.rowBounds_of_rowsInv rows slot) advReactChanged hrow advReactKept hlog hrest
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
     ⟨sacks, sackLen, afterAck, selectedAck, ackView, sendCold, tailAgreed,
       tailHasAckWindow, tailLastAckWindow⟩,
