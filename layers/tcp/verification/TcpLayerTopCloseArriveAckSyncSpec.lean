@@ -302,7 +302,8 @@ def AckSackStageOutcome (lwE : PoolProofs.Lawful eR eM) (row next : conn.Conn B 
     row.send.una.val < row.send.max.val ∧ next.congestion.recovery = .Fast ∧
     next.resend = .First ∧ TcpProtoSpec.SackRecovery.isLost
       (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
-      row.congestion.mss.val row.send.una.val = true
+      row.congestion.mss.val row.send.una.val = true ∧
+    next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val
 
 theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.Conn B E}
     (oldUna ack : U64) (hasSack ece : Bool)
