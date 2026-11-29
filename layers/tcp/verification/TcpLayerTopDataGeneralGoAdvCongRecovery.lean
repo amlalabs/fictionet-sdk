@@ -639,7 +639,8 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
         (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry ece = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
-      (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
+      (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
+      beforeEntry.send.fin = c.send.fin := by
   obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
     c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
@@ -865,7 +866,8 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
       hmax2,
     entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1,
-    fun active => epoch2 (epoch3 (entry.2.2.2.2 (by simpa only [hrest.2.2] using active)))⟩
+    fun active => epoch2 (epoch3 (entry.2.2.2.2 (by simpa only [hrest.2.2] using active))),
+    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans ((congrArg conn.Sending.fin p2send).trans s1Fin)⟩
 
 #print axioms adv_ack_fast_cases
 
@@ -935,7 +937,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
           CubicCall c.congestion c.cc.cubic acked c2.congestion c2.cc.cubic) := by
   have nonFast : c.congestion.recovery ≠ .Fast := by
     intro fast
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
       adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
         issued go lifted advances within fast cold (sum fast)
     exact (old (epoch active)).2 fast
@@ -943,7 +945,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
   have oldAlgorithm : c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic :=
     fun epoch => (old epoch).1
   by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast echo.1 echo.2
     obtain ⟨kept, window, quiet⟩ := epoch oldAlgorithm active
@@ -955,7 +957,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
         · exact Or.inr rfl
         · exact (echo ⟨enabled, ece⟩).elim
     obtain ⟨bytes, cg, before, after, step, beforeCong, _, _, _, _, _, _, tail, _, tailCc,
-      call, reno, noEntry⟩ :=
+      call, reno, noEntry, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast noEcho cold
     have same := noEntry oldAlgorithm active
