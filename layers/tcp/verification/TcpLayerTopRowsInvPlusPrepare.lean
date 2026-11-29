@@ -2978,7 +2978,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hackm : r0.ack_owed = true → r1.ack_owed = true)
     (hred : r1.ecn.reduced_until = r0.ecn.reduced_until)
     (hisn : r1.isn = r0.isn)
-    (hrto : TcpLayerTopRowReads.RtoArmed r0 → TcpLayerTopRowReads.RtoArmed r1) :
+    (hrto : TcpLayerTopRowReads.RtoArmed r0 → TcpLayerTopRowReads.RtoArmed r1)
+    (hhold : r0.ecn.timer_hold = false → r1.ecn.timer_hold = false := by exact id) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -3117,7 +3118,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hackm (congrArg (·.una) hsend)
         seat_reads := TcpLayerTopRowReads.seatReads_of_same hrd0.seat_reads hstate
           (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hred hisn
-          (congrArg (·.first_handoff) hret)
+          (congrArg (·.first_handoff) hret) (fun _ _ _ h l => ⟨hhold h, l⟩)
         syn_recv_fresh :=
           TcpLayerTopRowReads.synRecvFresh_of_kept hrd0.syn_recv_fresh hstate hcong hag
             (congrArg (·.prev_loss_end) hscold) (congrArg (·.early_fin) hrcold)
@@ -5052,7 +5053,7 @@ theorem rowRecords_tick_calm
     rw [ite_eq_right noRto] at hstep
     subst row2
     refine ⟨i_st, i_reop, by rw [i_now]; exact hle, fun inc hr0 => ?_⟩
-    refine rowRecords_of_same_fields hr0 i_st (by rw [i_now]; exact hle)
+    refine rowRecords_of_same_fields (hhold := fun h => by rw [i_ecn]; exact h) hr0 i_st (by rw [i_now]; exact hle)
       i_send i_cong i_sc i_ret i_karn i_rtt i_ls i_ag i_ends i_ka i_pu
       (congrArg (·.enabled) i_ecn) (congrArg (·.ece_owed) i_ecn) i_chal i_pa i_recv i_rc i_sack
       (fun hss => ?_) (fun hss => ?_) i_open (congrArg (·.from_tw) i_reop)
@@ -5320,8 +5321,6 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have g_open : row1.opened = row.opened := by rw [hrow1, hr2eq]; exact i_open
   have g_la : row1.last_ack_sent = row.last_ack_sent := by rw [hrow1, hr2eq]; exact i_la
   have g_buf : row1.send_buffer = row.send_buffer := by rw [hrow1, hr2eq]; exact i_buf
-  have g_red : row1.ecn.reduced_until = row.ecn.reduced_until := by
-    rw [hrow1, hr2eq]; exact congrArg (·.reduced_until) i_ecn
   have g_ackm : row.ack_owed = true → row1.ack_owed = true :=
     TcpLayerTopRowReads.tickAck_mono (by rw [hr2eq]; exact i_ack) hack_s (by rw [hrow1])
   have g_offer : TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row := by
@@ -5525,9 +5524,13 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           (fun hold => TcpLayerTopRowReads.synAckAck_of_step hold g_st
             (fun h => by rw [hinc'_ag, hinc'_proto] at h; exact h)
             (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_ackm (congrArg (·.una) g_send))
-          (fun hold => TcpLayerTopRowReads.seatReads_of_same hold g_st
-            (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_red g_isn
-            (congrArg (·.first_handoff) g_ret))
+          (fun seat state unseated due => by
+            rw [g_st] at state
+            rw [g_send] at unseated
+            rw [g_isn] at due
+            have clear := (seat state unseated due).2.2.1
+            rw [release.2.2.2.2.2] at clear
+            cases clear)
           (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold g_st g_cong g_ag
             (congrArg (·.prev_loss_end) g_sc) (congrArg (·.early_fin) g_rc))
           (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
@@ -7394,7 +7397,7 @@ theorem offerRowPlusInputs_of_residual
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, _, inc, last, _⟩ := bounds four
-        exact ((rowsP.reads slot last).seat_reads hSt hMax hDue).2 }
+        exact ((rowsP.reads slot last).seat_reads hSt hMax hDue).2.1 }
 
 /-- **100% Unconditional** `RowRecords` preservation across `output.Conn.restart_after_idle`
 (including when quiet `.congestion` entries are appended to `inc.log`): `restart_after_idle`
@@ -7411,7 +7414,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     (hent : entries inc'.log = entries inc.log ++ es)
     (hquiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e ∧
       (∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n)) ∧
-      e.event? = none ∧ (∀ t r, e ≠ .rtt t r) ∧ (∀ t, e ≠ .rttCleared t)) :
+      e.event? = none ∧ (∀ t r, e ≠ .rtt t r) ∧ (∀ t, e ≠ .rttCleared t))
+    (hnored : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
+      row.isn = .Due → ∀ e ∈ es, TcpLayerTopRowReads.NoRedEntry e) :
     RowRecords (runsLaw laws) restarted inc' := by
   -- Extract exact field equalities from `restart_after_idle` (`idle_restart_spec` / `cubic_idle_restart_spec`).
   have hshape : ∃ c2 cc2,
@@ -7627,9 +7632,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]))
       (fun hold => TcpLayerTopRowReads.synAckAck_of_same hold (by rw [hrest_eq]) hag hproto_eq
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]))
-      (fun hold => TcpLayerTopRowReads.seatReads_of_same hold (by rw [hrest_eq])
+      (fun hold => TcpLayerTopRowReads.seatReads_of_append hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
-        (by rw [hrest_eq]))
+        (by rw [hrest_eq]) (by rw [hrest_eq]) hag es hent hnored)
       (fun hold st => by
         -- RFC 5681 section 4.1: the restart window is at most the window before it
         have st0 : row.state = .SynReceived := by rw [hrest_eq] at st; exact st

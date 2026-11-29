@@ -518,7 +518,7 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.synAckAck_of_state (by
       change ¬ TcpLayerTopRowReads.SynUnackedState row.state
       rw [hss]; rintro (e | e | e) <;> cases e))
-    (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
+    (fun o => TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl rfl hag _ hlog' (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))))
     (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv)
     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
     (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSynRecv)

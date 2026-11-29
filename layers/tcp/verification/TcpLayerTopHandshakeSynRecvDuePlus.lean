@@ -1316,7 +1316,8 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
           · rfl
           · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
-        (congrArg (·.first_handoff) hretrans))
+        (congrArg (·.first_handoff) hretrans)
+        (fun _ _ _ h _ => by rw [hbr.2.2.2.2.2] at h; cases h))
       (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow
         (congrArg (·.prev_loss_end) hsendCold)
         (by
