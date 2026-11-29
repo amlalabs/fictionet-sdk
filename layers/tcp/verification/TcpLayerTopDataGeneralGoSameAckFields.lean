@@ -267,7 +267,7 @@ theorem refresh_cold_mask_congestion {x d : conn.Conn B E}
     d.incarnation.congestion = x.incarnation.congestion := by
   obtain ⟨mask, hm, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM x
   rw [hm] at h
-  rw [← ok_inj h] <;> rfl
+  rw [← ok_inj h]
 
 theorem refresh_cold_mask_ecn {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : EcnKeep x d := by
@@ -314,7 +314,7 @@ theorem init_recovery_budget_congestion {x d : conn.Conn B E} {fl una nx : U64}
   unfold arrive.Conn.init_recovery_budget at h
   obtain ⟨⟨f, fin_len⟩, -, h⟩ := bind_ok_inv h
   iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  rw [← ok_inj h] <;> rfl
+  rw [← ok_inj h]
 
 theorem update_window_scaled_ecn {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : EcnKeep x d := by
@@ -695,7 +695,7 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
     · show d.incarnation.congestion.recovery = .Fast
       rw [c5]
       show s4.incarnation.congestion.recovery = .Fast
-      rw [c4] <;> rfl
+      rw [c4]
   · rw [← ok_inj h]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
 
 /-- The ACK check on an ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT,
