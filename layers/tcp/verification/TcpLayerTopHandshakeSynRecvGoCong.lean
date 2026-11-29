@@ -23,9 +23,9 @@ of the row and log before that ACK:
   congestion SMSS is the effective send MSS (`mss_eq`), no fast recovery
   (`not_fast`) and no previous loss window (`prev_loss_zero`).
 
-The post-RTO RecoveryPoint (an RTO of our SYN or SYN,ACK) is ISS + 1 or none:
-that follows from `RowRecovery.rto_sync` with SND.UNA = ISS and
-SND.MAX <= ISS + 1 (`synRecv_rtoRecoveryPoint`).
+The post-RTO RecoveryPoint (an RTO of our SYN or SYN,ACK) is `recover` + 1
+(`RowRecovery.rto_sync`): the ACK reaches it, or SND.UNA stays below it and the
+ACK stage keeps `recover`.
 
 What the ACK stage leaves of the congestion state is named in
 `SynRecvGoCongNative`: SMSS and the previous loss window kept, no duplicate
@@ -353,8 +353,8 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
           exact ⟨congrArg congestion.Congestion.duplicate_acks e,
             congrArg congestion.Congestion.recovery e⟩
         · unfold CubicShape at h
-          exact ⟨congrArg congestion.Congestion.duplicate_acks h,
-            congrArg congestion.Congestion.recovery h⟩
+          exact ⟨congrArg congestion.Congestion.duplicate_acks h.1,
+            congrArg congestion.Congestion.recovery h.1⟩
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · rw [hc3, cc_step_mss hcg]; exact s2Mss
       · rw [hc3]; exact hdr.1
@@ -457,8 +457,9 @@ ISS + 2). `arrive_ack_with` runs `ack_of_syn` and then `accept_ack` (RFC 9293
 section 3.10.7.4). After the advancing ACK at most the FIN octet is
 outstanding, so the scoreboard holds no run past SEG.ACK and RFC 6675's
 `IsLost(SND.UNA)` has no evidence (`accept_ack_opened_cong`): the ACK check
-leaves the row outside fast recovery. -/
-theorem fw1_iss_ack_not_fast (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+leaves the row outside fast recovery, with SMSS kept, no duplicate ACK counted and no
+previous loss window. -/
+theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ack pos : U64} {st : arrive.Step}
@@ -476,7 +477,8 @@ theorem fw1_iss_ack_not_fast (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     (hpos : seq.lift_seq c.recv.next sg.seq = ok pos)
     (hin1 : c.send.una.val - c.send.max_window.val ≤ ack.val) (hin2 : ack.val ≤ c.send.max.val)
     (hadv : c.send.una.val < ack.val) :
-    c2.congestion.recovery ≠ .Fast := by
+    c2.congestion.mss = c.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
+      c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   obtain ⟨low, lowRun, lowVal⟩ :=
     TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
@@ -498,31 +500,16 @@ theorem fw1_iss_ack_not_fast (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.agreed.send_shift hsh
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
   rw [hrun] at hgo
-  exact (accept_ack_opened_cong lwB lwE hgo hsacked
+  have h := accept_ack_opened_cong lwB lwE hgo hsacked
     (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr hst) hcms1 hring hiss_lo
     (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
     (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
-    (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev).2.2.1
+    (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 
-#print axioms fw1_iss_ack_not_fast
+#print axioms fw1_iss_ack_cong
 
 end AckStage
-
-/-- The post-RTO RecoveryPoint of a SYN-RECEIVED row before the ACK of our
-SYN,ACK is ISS + 1 (`RowRecovery.rto_sync`: SND.UNA = ISS <= `recover` and
-`recover` + 1 <= SND.MAX <= ISS + 1). -/
-theorem synRecv_rtoRecoveryPoint {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrec : TcpLayerTopRowRecovery.RowRecovery c inc) (hst : c.state = .SynReceived)
-    (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
-    (hui : c.send.una = c.send.iss) :
-    ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
-      rp = UInt32.ofNat (c.send.iss.val + 1) := by
-  intro rp hrp
-  have h4t : HasFourTuple c.state := by rw [hst]; trivial
-  obtain ⟨hrp', hle, hle2⟩ := hrec.rto_sync h4t hsent rp hrp
-  rw [hui] at hle
-  have : c.congestion.recover.val = c.send.iss.val := by omega
-  rw [hrp', this]
 
 /-- The ECN window cut's entry `optCwnd b t` is empty or one `cwndReduced`. -/
 private theorem optCwnd_cases (b : Bool) (t : Nat) :
@@ -532,25 +519,58 @@ private theorem optCwnd_cases (b : Bool) (t : Nat) :
   · exact Or.inl rfl
   · exact Or.inr rfl
 
-/-- **`cong_sync` of the processed SYN-RECEIVED row** (RFC 5681 section 3.1,
-RFC 6675 section 5.1). The ACK covers our SYN,ACK, everything sent: no
-duplicate ACK is counted, no recovery latched, no loss episode or previous
-loss window on the log, and the post-RTO RecoveryPoint (ISS + 1, if any) is
-reached. The SMSS is the send MSS the old row's `agreed_sync` bounds; the
-congestion record is the processed row's state, followed by `cwndReduced`
-when `b` (a `handle_ece` cut, RFC 3168 section 6.1.2), which no congestion
-observer reads. `hm`, `hrec` and `fresh` are
-the old row's, `noLoss` the old log's; `hk_*`, `hagreed` and `hends` are `SynRecvGoKeep`'s; `nat` is
-the ACK stage's. -/
+
+/-- The congestion-avoidance growth over the entries after `i` is zero when no congestion
+record of the log follows an earlier one (`congestionNow` of its prefix is none): every
+term needs a previous congestion state. -/
+private theorem caSum_zero_of_first (a : Agreed) (tr : List (Entry Msg)) (i : Nat)
+    (h : ∀ k, k < tr.length → ∀ t0 cv, tr[k]? = some (Entry.congestion t0 cv) →
+      congestionNow (tr.take k) = none) :
+    (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map fun k =>
+      match tr[k]?, congestionNow (tr.take k) with
+      | some (.congestion _ c), some pc =>
+        if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧ caGrowth a (tr.take k) = true
+        then c.cwnd - pc.cwnd else 0
+      | _, _ => 0).sum = 0 := by
+  apply List.sum_eq_zero
+  intro v hv
+  obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hv
+  have hkl : k < tr.length := List.mem_range.mp (List.mem_filter.mp hk).1
+  cases he : tr[k]? with
+  | none => rfl
+  | some e =>
+    cases hp : congestionNow (tr.take k) with
+    | none => cases e <;> rfl
+    | some pc =>
+      cases e <;> first
+        | rfl
+        | (rename_i t0 cv; rw [h k hkl t0 cv he] at hp; cases hp)
+
+/-- **`cong_sync` of the processed row whose ACK first acknowledges our SYN** (RFC 5681
+section 3.1, RFC 6675 section 5.1): a SYN-RECEIVED row, or a FIN-WAIT-1 row a CLOSE in
+SYN-RECEIVED left (SND.UNA = ISS, our FIN possibly still outstanding after the ACK). The old
+log is not established, so it holds no congestion record (`noCong`) and no loss (`noLoss`):
+no duplicate ACK is counted, no recovery latched, no loss episode or previous loss window, and
+no congestion record has a previous one, so no congestion-avoidance growth is recorded. The
+post-RTO RecoveryPoint, if any, is reached, or it is the old row's `recover` + 1 past the new
+SND.UNA, which the ACK stage keeps (`hk_recover`). The SMSS is the send MSS the old row's
+`agreed_sync` bounds; the congestion record is the processed row's state, followed by
+`cwndReduced` when `b` (a `handle_ece` cut, RFC 3168 section 6.1.2), which no congestion
+observer reads. `hm`, `hrec`, `hmss_eq`, `hprev0` and `hflight` are the old row's, `noLoss`
+and `noCong` the old log's; `hk_*`, `hagreed` and `hends` relate the processed row to it. -/
 theorem synRecv_go_cong_sync
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {b : Bool}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
-    (hst : c.state = .SynReceived) (fresh : TcpLayerTopRowReads.SynRecvCong c)
+    (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
+    (hmss_eq : c.congestion.mss = c.agreed.send_mss)
+    (hprev0 : c.send_cold.prev_loss_end = 0#u64)
     (noLoss : ∀ e ∈ entries inc.log, ∀ t y, e ≠ Entry.lossDetected t y)
-    (hui : c.send.una = c.send.iss) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
+    (noCong : ∀ k, congestionNow ((entries inc.log).take k) = none)
+    (hui : c.send.una = c.send.iss)
+    (hflight : c.send.max.val - c.send.una.val < 2147483648)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = true)
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
@@ -558,7 +578,12 @@ theorem synRecv_go_cong_sync
     (hk_una : c.send.una.val < c'.send.una.val) (hk_le : c'.send.una.val ≤ c'.send.max.val)
     (hk_max : c'.send.max = c.send.max) (hagreed : c'.agreed = c.agreed)
     (hends : c'.ends = c.ends)
-    (nat : SynRecvGoCongNative c c')
+    (hk_mss : c'.congestion.mss = c.congestion.mss)
+    (hk_dup : c'.congestion.duplicate_acks = 0#u64)
+    (hk_nf : c'.congestion.recovery ≠ .Fast)
+    (hk_prev : c'.send_cold.prev_loss_end = c.send_cold.prev_loss_end)
+    (hk_recover : c'.send.una.val < c'.send.max.val →
+      c'.congestion.recover = c.congestion.recover)
     (hwin : c'.has_rx_ack_window = true)
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat) :
     Fld.cong_sync.holds lwB lwE l' nm' c'
@@ -594,6 +619,12 @@ theorem synRecv_go_cong_sync
     · cases he
     · rw [List.mem_singleton] at he
       subst he; intro h'; cases h'
+  have hwsC : ∀ e ∈ ws, ∀ ti cv', e ≠ Entry.congestion ti cv' := by
+    intro e he ti cv'
+    rcases optCwnd_cases b t with h | h <;> rw [hws, h] at he
+    · cases he
+    · rw [List.mem_singleton] at he
+      subst he; intro h'; cases h'
   have hcnW : ∀ L : List (Entry Msg), congestionNow (L ++ ws) = congestionNow L := by
     intro L
     rcases optCwnd_cases b t with h | h <;> rw [hws, h]
@@ -606,16 +637,8 @@ theorem synRecv_go_cong_sync
     · rw [List.append_nil]
     · exact TcpLayerTopCloseArriveOpenFinRfc.inRecovery_snoc_nonCong_reaction _ _ _
         (Or.inr (Or.inr ⟨t, rfl⟩))
-  -- SND.UNA = SND.MAX = ISS + 1 after the ACK
   have hiss_lt : c.send.iss.val < c.send.max.val := by
     have := congrArg UScalar.val hui
-    have := congrArg UScalar.val hk_max
-    omega
-  have hu1 : c'.send.una.val = c.send.iss.val + 1 := by
-    have := congrArg UScalar.val hui
-    have := congrArg UScalar.val hk_max
-    omega
-  have hum : c'.send.una.val = c'.send.max.val := by
     have := congrArg UScalar.val hk_max
     omega
   have hent : entries (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv] ++ ws))).log =
@@ -660,30 +683,55 @@ theorem synRecv_go_cong_sync
   have hlossE1 : (lossEpisode inc.agreed (((tr ++ Entry.received x m :: hs) ++
       [Entry.congestion t cv]) ++ ws)).1 = none := by
     rw [hlossE]
-  -- the post-RTO recovery point clears
-  have hrp := synRecv_rtoRecoveryPoint hrec hst hiss_lt hmax1 hui
-  have hrp1 : rtoRecoveryPoint inc.agreed (tr ++ [Entry.received x m]) = none := by
-    apply TcpLayerTopHandshakeSynSentEstFields.rtoRecoveryPoint_snoc_received_none
-    intro rp h0
+  -- the post-RTO recovery point: reached by the ACK, or the old one past the new SND.UNA
+  have hrpOld : ∀ rp, rtoRecoveryPoint inc.agreed (((tr ++ Entry.received x m :: hs) ++
+      [Entry.congestion t cv]) ++ ws) = some rp →
+      rtoRecoveryPoint inc.agreed tr = some rp ∧ le32 rp (UInt32.ofNat c'.send.una.val) = false := by
+    intro rp h
+    rw [TcpLayerTopDataGeneralGoAdvCong.rtoRecoveryPoint_append_neutral _ _ _ hwsN, hrtoE0,
+      TcpLayerTopRowRecovery.rtoRecoveryPoint_snoc_received] at h
     have hp : proj (tr ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
       rw [TcpLayerTopDataRfc.proj_append]; rfl
     have hproj : proj tr = inc.proto := rfl
-    simp only [hp, huna', hrp rp h0, hu1, hproj, hnew, Bool.true_and,
-      TcpLayerTopHandshakeSynSentEstLog.le32_self]
-  have hrpE : rtoRecoveryPoint inc.agreed (((tr ++ Entry.received x m :: hs) ++
-      [Entry.congestion t cv]) ++ ws) = none := by
-    rw [TcpLayerTopDataGeneralGoAdvCong.rtoRecoveryPoint_append_neutral _ _ _ hwsN, hrtoE0, hrp1]
+    cases h0 : rtoRecoveryPoint inc.agreed tr with
+    | none => rw [h0] at h; simp at h
+    | some rp0 =>
+      rw [h0] at h
+      simp only [hp, huna', hproj, hnew, Bool.true_and] at h
+      split at h
+      · cases h
+      · rename_i hl
+        obtain rfl := Option.some.inj h
+        exact ⟨rfl, by simpa using hl⟩
+  have hrpE : ∀ rp, rtoRecoveryPoint inc.agreed (((tr ++ Entry.received x m :: hs) ++
+      [Entry.congestion t cv]) ++ ws) = some rp →
+      rp = UInt32.ofNat (c'.congestion.recover.val + 1) ∧
+      c'.send.una.val ≤ c'.congestion.recover.val + 1 ∧
+      c'.congestion.recover.val + 1 ≤ c'.send.max.val := by
+    intro rp h
+    obtain ⟨hold, hnle⟩ := hrpOld rp h
+    obtain ⟨hrp', hle, hle2⟩ := hrec.rto_sync hft hiss_lt rp hold
+    have hmx := congrArg UScalar.val hk_max
+    have hlt : c'.send.una.val < c.congestion.recover.val + 1 := by
+      by_contra hge
+      have htrue := TcpLayerTopDataGeneralGoAdvCongCc.le32_ofNat_of_le
+        (c.congestion.recover.val + 1) c'.send.una.val (by omega) (by omega)
+      rw [← hrp'] at htrue
+      rw [htrue] at hnle
+      cases hnle
+    have hrc := hk_recover (by omega)
+    rw [hrc]
+    exact ⟨hrp', by omega, by omega⟩
   have hdupW : dupAcks inc.agreed (((tr ++ Entry.received x m :: hs) ++
       [Entry.congestion t cv]) ++ ws) =
       dupAcks inc.agreed ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) :=
     TcpLayerTopDataGeneralGoAdvCong.dupAcks_append_neutral _ _ _ hwsN
   -- the old row's send MSS bound
-  have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hagr_old := (rowMatchesInc_field hm .agreed_sync)
   simp only [Fld.holds] at hagr_old
-  have hsm := (hagr_old hft (by rw [hst]; intro h; cases h)).1
+  have hsm := (hagr_old hft hnss).1
   have hmss' : c'.congestion.mss = c'.agreed.send_mss := by
-    rw [nat.mss, fresh.mss_eq, hagreed]
+    rw [hk_mss, hmss_eq, hagreed]
   have hrxs : (rxs (inc.proto ++ [.received x] ++ proj ws)).filter
       (fun r => r.d.action == .process && r.seg.header.flags.ack) =
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)) ++
@@ -692,17 +740,47 @@ theorem synRecv_go_cong_sync
         (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hwsR),
       TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
     simp [hact, hack]
+  -- no congestion record of the new log has a previous one
+  have hR : ∀ e ∈ Entry.received x m :: hs, (∀ ti cv', e ≠ Entry.congestion ti cv') ∧
+      ∀ ti cv', e ≠ Entry.idleRestart ti cv' := by
+    intro e he
+    rcases List.mem_cons.mp he with rfl | he
+    · exact ⟨fun _ _ h => (by cases h), fun _ _ h => (by cases h)⟩
+    · refine ⟨(headEs_quiet3 t optRtt optUrg e he).2, ?_⟩
+      intro ti cv' h
+      subst h
+      rcases (headEs_quiet3 t optRtt optUrg _ he).1 with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;>
+        cases h
+  have hfirst : ∀ k, k < (((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) ++
+      ws).length → ∀ t0 cv0,
+      (((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) ++ ws)[k]? =
+        some (Entry.congestion t0 cv0) →
+      congestionNow ((((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) ++ ws).take k)
+        = none := by
+    intro k hk t0 cv0 he
+    by_cases hkN : k ≤ (tr ++ Entry.received x m :: hs).length
+    · rw [List.take_append_of_le_length (by rw [List.length_append]; omega),
+        List.take_append_of_le_length hkN, List.take_append,
+        TcpLayerTopDataGeneralGoAdvCong.congestionNow_append_noCong _ _
+          (fun e he => (hR e (List.mem_of_mem_take he)).1)
+          (fun e he => (hR e (List.mem_of_mem_take he)).2)]
+      exact noCong k
+    · have hk1 : ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]).length ≤ k := by
+        simp only [List.length_append, List.length_singleton] at hkN ⊢; omega
+      rw [List.getElem?_append_right hk1] at he
+      exact (hwsC _ (List.mem_of_getElem? he) t0 cv0 rfl).elim
   have hrc : rowCongestionHistory c'
       (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv] ++ ws))) := by
     refine ⟨?_, ?_, ?_⟩
     · unfold rowPreviousLoss
       rw [hagr, hent, hlossE]
       show c'.send_cold.prev_loss_end = 0#u64
-      rw [nat.prev_loss, fresh.prev_loss_zero]
+      rw [hk_prev, hprev0]
     · dsimp only [rowAvoidanceHistory]
-      intro _ _ _ _ _ _ y hy hlt
-      rw [hum] at hy
-      exact absurd (Nat.lt_of_le_of_lt hy hlt) (Nat.lt_irrefl _)
+      rw [hagr, hent]
+      intro i _ _ _ _ _ y _ _ _
+      have hz := caSum_zero_of_first inc.agreed _ i hfirst
+      exact ⟨fun _ => hz, fun _ => Nat.le_trans (Nat.le_of_eq hz) (Nat.zero_le _)⟩
     · dsimp only [rowRepairHistory]
       intro i x0 _ _ _ hrep
       exfalso
@@ -717,23 +795,23 @@ theorem synRecv_go_cong_sync
       rfl, rfl, rfl⟩
   · exact Nat.le_of_eq (by rw [hmss'])
   · rw [hmss', hagreed, hends]; exact hsm
-  · rw [hdupW, hdupE, nat.dup_zero]; exact Iff.rfl
-  · intro _; rw [hdupW, hdupE, nat.dup_zero]; rfl
+  · rw [hdupW, hdupE, hk_dup]; exact Iff.rfl
+  · intro _; rw [hdupW, hdupE, hk_dup]; rfl
   · rw [hrecW, hrecE, hlossE1]
     constructor
-    · intro h; exact absurd h nat.not_fast
+    · intro h; exact absurd h hk_nf
     · intro h; simp at h
   · rw [hrecW, hrecE]; intro h; cases h
   · rw [hlossE1]; intro ep h; cases h
-  · rw [hrpE]
-    exact ⟨fun hne => absurd rfl hne, fun rp h => by cases h⟩
+  · refine ⟨fun hne => ?_, fun rp h => ⟨(hrpE rp h).1, (hrpE rp h).2.2⟩⟩
+    obtain ⟨rp, h⟩ := Option.isSome_iff_exists.mp (Option.isSome_iff_ne_none.mpr hne)
+    exact (hrpE rp h).2.1
   · rw [hwin, hrxs]; simp
   · intro r hr
     rw [hrxs] at hr
     simp at hr
     subst hr; exact hlast
 
-#print axioms synRecv_rtoRecoveryPoint
 #print axioms synRecv_go_cong_sync
 
 /-- **`SynRecvGoCongNative` of the processed SYN-RECEIVED row.** The native
@@ -764,7 +842,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -878,24 +956,23 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
       · obtain ⟨-, hs, -⟩ := (aa.2 done).1 waiting
         rw [hs]; exact Or.inr (Or.inr rfl)
   have k2recv : c2.recv = c.recv := by rw [sameNext]; exact hrecv2
-  -- The receive tail keeps the congestion and cold send state.
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, post, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+  have cms2 : ColdMaskSound c2 := by rw [sameNext]; exact afterAck.1
+  -- The receive tail, with or without <FIN>, keeps the congestion and cold send state
+  -- (`open_tail_frame`: it changes only `TailFrame`'s fields).
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, frame, -, -, -, -, hfinal⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 k2recv
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+      edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 k2recv (fun _ => cms2)
+  have keep := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame frame
+  have e_final : c'.congestion = c6.congestion ∧ c'.send_cold = c6.send_cold := by
+    rcases hfinal with ⟨_, _, _, h⟩ | ⟨_, h⟩ <;> rw [h] <;> exact ⟨rfl, rfl⟩
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-  have post' := post
-  dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at post'
-  obtain ⟨shape6, -⟩ := post'
-  have e_cong : c'.congestion = c2.congestion := by rw [hc', shape6, hc5s]
+  have e_cong : c'.congestion = c2.congestion := by
+    rw [e_final.1, keep.cong, hc5s]
   have e_prev : c'.send_cold.prev_loss_end = c2.send_cold.prev_loss_end := by
-    rw [hc', shape6, hc5s]
+    rw [e_final.2, keep.cold, hc5s]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [e_cong]; exact n2mss
   · rw [e_cong]; exact n2dup

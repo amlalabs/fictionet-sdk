@@ -1,11 +1,5 @@
-//! RFC 3168 section 6.1.2 and the reduction marker on the waiting-first
-//! timeout (`backoff_waiting_first`, output.rs). A retransmission timeout
-//! while the first SYN or SYN,ACK still waits for the link (SND.MAX = ISS)
-//! is logged as `.timerExpired`, so the endpoint log's last reduction is at
-//! stream offset 0 and the window counts as reduced until new data is sent.
-//! The row writes no marker there: `reduced_until` keeps its value from
-//! `EcnState::OFF` (0), below ISS. These runs show the state, with ECN
-//! agreed, and the ECN-Echo that follows.
+//! A timeout while the first SYN or SYN,ACK waits for the link marks that
+//! window as reduced. A later ECN-Echo for it does not request CWR.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::Layer;
@@ -101,14 +95,9 @@ fn defer_first_and_expire(a: &mut Host, now: u64) -> u64 {
     expiry
 }
 
-/// Passive open: an ECN-setup SYN turns ECN on in SYN-RECEIVED; the SYN,ACK
-/// waits for the link and its timer expires. The log has `.timerExpired`
-/// with nothing sent (`lastReductionOffset = some 0`, `sentNew = 0`, so
-/// `reducedThisWindow = true`), and the marker covers nothing:
-/// SND.UNA = ISS > 0 = reduced_until and data end = ISS > reduced_until.
-/// The ECN-Echo on the ACK of the SYN,ACK then cuts the window.
+/// A timeout before the SYN,ACK is sent covers its sequence position.
 #[test]
-fn passive_waiting_syn_ack_timeout_leaves_the_marker_below_iss() {
+fn passive_waiting_syn_ack_timeout_prevents_a_second_reduction() {
     let mut a = host(1 << 16, 11);
     let mut out = vec![0u8; 70000];
     a.listen(0, 10000, Bound::Any).unwrap();
@@ -130,13 +119,8 @@ fn passive_waiting_syn_ack_timeout_leaves_the_marker_below_iss() {
     assert_eq!(row.agreed.ecn, Ecn::On);
     assert_eq!(row.send.max, iss);
     assert_eq!(row.send.una, iss);
-    assert_eq!(
-        row.ecn.reduced_until, 0,
-        "the waiting timeout writes no marker"
-    );
-    // The marker does not cover the window the log calls reduced.
-    assert!(!(row.send.una < row.ecn.reduced_until));
-    assert!(!(row.send.max <= row.ecn.reduced_until));
+    assert_eq!(row.ecn.reduced_until, iss + 1);
+    assert!(!row.ecn.cwr_owed);
 
     // The SYN,ACK goes out; B's ACK of it carries ECN-Echo.
     a.unblocked();
@@ -147,19 +131,13 @@ fn passive_waiting_syn_ack_timeout_leaves_the_marker_below_iss() {
     from_b(&mut a, &mut out, peer_iss + 1, iss + 1, ACK | ECE, now);
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::Established);
-    assert!(
-        row.ecn.cwr_owed,
-        "the echo cuts although the log's window is still reduced"
-    );
+    assert!(!row.ecn.cwr_owed);
     assert_eq!(row.ecn.reduced_until, iss + 1);
 }
 
-/// Active open: the SYN waits for the link and its timer expires in
-/// SYN-SENT (ECN not yet agreed, marker stays 0). The ECN-setup SYN,ACK then
-/// turns ECN on with nothing new sent, so the log's window is still reduced
-/// while the marker covers nothing; an ECN-Echo before any data cuts.
+/// The timeout marker set before negotiation survives ECN setup.
 #[test]
-fn active_waiting_syn_timeout_then_ecn_setup_syn_ack_leaves_the_marker_below_iss() {
+fn active_waiting_syn_timeout_marker_survives_ecn_setup() {
     let mut a = host(1 << 16, 12);
     let mut out = vec![0u8; 70000];
     let ends = Ends {
@@ -180,10 +158,7 @@ fn active_waiting_syn_timeout_then_ecn_setup_syn_ack_leaves_the_marker_below_iss
     assert_eq!(row.state, State::SynSent);
     assert_eq!(row.agreed.ecn, Ecn::Off);
     assert_eq!(row.send.max, iss);
-    assert_eq!(
-        row.ecn.reduced_until, 0,
-        "the waiting timeout writes no marker"
-    );
+    assert_eq!(row.ecn.reduced_until, iss + 1);
 
     a.unblocked();
     while a.pull(&mut out, now).is_some() {}
@@ -197,16 +172,13 @@ fn active_waiting_syn_timeout_then_ecn_setup_syn_ack_leaves_the_marker_below_iss
     assert_eq!(row.agreed.ecn, Ecn::On);
     assert_eq!(row.send.una, iss + 1);
     assert_eq!(row.send.max, iss + 1);
-    assert_eq!(row.ecn.reduced_until, 0);
+    assert_eq!(row.ecn.reduced_until, iss + 1);
     assert!(!row.ecn.cwr_owed);
 
     // An ECN-Echo before any data is sent.
     now += 1;
     from_b(&mut a, &mut out, peer_iss + 1, iss + 1, ACK | ECE, now);
     let row = &a.rows[0].incarnation;
-    assert!(
-        row.ecn.cwr_owed,
-        "the echo cuts although the log's window is still reduced"
-    );
+    assert!(!row.ecn.cwr_owed);
     assert_eq!(row.ecn.reduced_until, iss + 1);
 }

@@ -73,9 +73,8 @@ that `RowMatchesInc` does not carry:
   SND.MAX = ISS, SYN-SENT's crossing SYN demands it and sets `ack_owed`, and the
   first segment sent answers it. The retransmission-denied branch of the offer,
   which owes no ACK, reads that no <SYN,ACK> is owed;
-* a SYN-SENT or SYN-RECEIVED row with SND.MAX = ISS has no ECN reduction in
-  force and, while its ISS is still to be chosen, no first-segment handoff
-  pending below (`seat_reads`, `SeatReads`): seating its ISS reads both.
+* a SYN-SENT or SYN-RECEIVED row waiting to choose its ISS has no ECN reduction
+  in force or pending first-segment handoff (`seat_reads`, `SeatReads`).
 * a SYN-RECEIVED row has the congestion state it entered with (`syn_recv_fresh`,
   `SynRecvCong`): the congestion SMSS is the send MSS, no fast recovery, no
   previous loss window, a window within the initial window, and no FIN kept
@@ -375,19 +374,14 @@ def SynAckAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
     Reply.synAck ∈ owedReplies inc.agreed inc.proto →
     row.send.max = row.send.iss ∨ row.ack_owed = true
 
-/-- What seating the ISS reads off a SYN-SENT or SYN-RECEIVED row whose SYN has
-not gone. No ECN reduction is in force: `start_sending` sets the ECN state off
-(`reduced_until = 0`), seating the ISS leaves it, and `reduced_until` is written
-only on an ECN-Echo ACK, at fast retransmit and at an RTO with data outstanding
-(RFC 3168 section 6.1.2), none of which a row with SND.MAX = ISS takes. And while
-the ISS is still to be chosen (`Isn::Due`) no first segment waits below TCP:
-OPEN and the accepted SYN start with `FirstHandoff::None`, and the handoff is
-armed only on a segment `prepare` just built, after `plan_row` seated the ISS. -/
+/-- The values read when choosing the ISS for an unsent SYN. The first handoff
+can be armed only after the ISS is seated. A timeout on the deferred SYN can
+then record an ECN reduction at the SYN's sequence position. -/
 def SeatReads {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   (row.state = .SynSent ∨ row.state = .SynReceived) →
     row.send.max = row.send.iss →
-    row.ecn.reduced_until.val < seq.CYCLE.val ∧
-      (row.isn = .Due → row.retrans.first_handoff = .None)
+    row.isn = .Due →
+    row.ecn.reduced_until.val < seq.CYCLE.val ∧ row.retrans.first_handoff = .None
 
 /-- Outside an ECN timer hold, a four-tuple row with data outstanding has its
 retransmission timer armed, or a clock at which arming the timer saturates at
@@ -708,7 +702,7 @@ theorem tickAck_mono {row row1 : conn.Conn Bf Rn} {now at' origAck : U64} {a' or
 theorem seatReads_of_lt {row : conn.Conn Bf Rn}
     (h : row.ecn.reduced_until.val < seq.CYCLE.val)
     (handoff : row.retrans.first_handoff = .None) : SeatReads row :=
-  fun _ _ => ⟨h, fun _ => handoff⟩
+  fun _ _ _ => ⟨h, handoff⟩
 
 /-- A row with no ECN reduction recorded (`EcnState::OFF`) and no first-segment
 handoff pending (`start_sending`). -/
@@ -736,22 +730,6 @@ theorem seatReads_of_not_four {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.s
     SeatReads row :=
   seatReads_of_state ⟨fun st => h (by rw [st]; trivial), fun st => h (by rw [st]; trivial)⟩
 
-/-- A step that keeps the state and the ECN reduction, moves SND.MAX off ISS
-only where it was off, and leaves no handoff pending on a row still to seat its
-ISS where the old row had none. -/
-theorem seatReads_of_mono {row row' : conn.Conn Bf Rn} (old : SeatReads row)
-    (state : row'.state = row.state)
-    (unsent : row'.send.max = row'.send.iss → row.send.max = row.send.iss)
-    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
-    (handoff : (row.isn = .Due → row.retrans.first_handoff = .None) →
-      row'.isn = .Due → row'.retrans.first_handoff = .None) : SeatReads row' := by
-  intro st hm
-  rw [state] at st
-  obtain ⟨hr, hh⟩ := old st (unsent hm)
-  refine ⟨?_, handoff hh⟩
-  rw [reduced]
-  exact hr
-
 /-- A step that keeps the state, the send sequence, the ECN reduction, the ISS
 choice and the first-segment handoff. -/
 theorem seatReads_of_same {row row' : conn.Conn Bf Rn} (old : SeatReads row)
@@ -759,30 +737,28 @@ theorem seatReads_of_same {row row' : conn.Conn Bf Rn} (old : SeatReads row)
     (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
     (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
     (isn : row'.isn = row.isn)
-    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff) : SeatReads row' :=
-  seatReads_of_mono old state (fun hm => by rw [max, iss] at hm; exact hm) reduced
-    (fun h hd => by
-      rw [handoff]
-      exact h (by rw [← isn]; exact hd))
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff) : SeatReads row' := by
+  intro st hm due
+  rw [state] at st
+  rw [max, iss] at hm
+  rw [isn] at due
+  rw [reduced, handoff]
+  exact old st hm due
 
 /-- The handoff armed on the segment `prepare` just built: the row's ISS is
 seated or its SYN has gone (`plan_row` seats an unsent ISS before planning), so
 the new handoff is on no row still to seat its ISS. -/
-theorem seatReads_of_armed {row row' : conn.Conn Bf Rn} (old : SeatReads row)
+theorem seatReads_of_armed {row row' : conn.Conn Bf Rn}
     (state : row'.state = row.state)
     (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
-    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
     (isn : row'.isn = row.isn)
     (seated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
       row.send.max ≠ row.send.iss) : SeatReads row' := by
-  intro st hm
+  intro st hm due
   rw [state] at st
   rw [max, iss] at hm
-  refine ⟨?_, fun hd => ?_⟩
-  · rw [reduced]
-    exact (old st hm).1
-  · rw [isn] at hd
-    exact absurd hm (seated hd st)
+  rw [isn] at due
+  exact absurd hm (seated due st)
 
 /-! ## `rto_armed` -/
 

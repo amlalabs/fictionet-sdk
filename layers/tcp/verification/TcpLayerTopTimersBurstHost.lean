@@ -760,8 +760,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
   let pending : conn.Conn B E :=
     { row with
       incarnation.rtt := rtt
-      incarnation.ecn.reduced_until := if row.send.max = row.send.iss then
-        row.ecn.reduced_until else row.send.max
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
       incarnation.timers.retransmit := core.num.U64.saturating_add now rto }
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
@@ -2132,7 +2131,7 @@ private theorem offer_after_tick_burst_le
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row))
     (hwf : BurstRowWf lwE s0.clock row)
     (heff : s0.clock.val ≤ eff.val)
-    (hwake : row.timers.wake.val < seq.FAR.val)
+    (hwake : TcpLayerTier1.offerWakeActive row = true)
     (h : Tcp.offer_after_tick mem s0 at_ now eff = ok (o, s1)) :
     retryBurst mem s1 ≤ retryBurst mem s0 ∧
     s0.clock.val ≤ s1.clock.val ∧
@@ -2171,12 +2170,14 @@ private theorem offer_after_tick_burst_le
         rw [hce] at htk
         exact tick_if_not_deferred_burst_le _ _ _ _ s0.clock row row1 _ hka_le hidle hcfg hbnd hmin (hwf.rto_cap hft) htk
       · exfalso
-        have hwf_far : row.timers.wake = seq.FAR := by
-          cases hs : row.state <;> simp [HasFourTuple, hs] at hft
-          · exact hwf.closed_wake hs
-          · exact hwf.listen_wake hs
-        rw [hwf_far] at hwake
-        exact lt_irrefl _ hwake
+        rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
+        · have far : row.timers.wake = seq.FAR := by
+            cases hs : row.state <;> simp [HasFourTuple, hs] at hft
+            · exact hwf.closed_wake hs
+            · exact hwf.listen_wake hs
+          rw [far] at finite
+          exact lt_irrefl _ finite
+        · exact hft (by rw [show row.state = .TimeWait from state]; trivial)
     · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
       exact ⟨burstRowWf_mono hwf heff, (fun _ => rowBurstLe_refl _ _), le_refl _⟩
   obtain ⟨hcnt_t, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
@@ -2257,6 +2258,7 @@ private theorem offer_burst_le
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst c s1.built len)) := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
@@ -2268,7 +2270,7 @@ private theorem offer_burst_le
     exact ⟨le_refl _, le_refl _, hcnt, fun _ _ _ => rfl, fun _ hc => by cases hc⟩
   | some row =>
     have hwf := hwf_at row hrow0
-    by_cases hwfar : row.timers.wake < seq.FAR
+    by_cases hwfar : TcpLayerTier1.offerWakeActive row = true
     · simp only [hwfar, ↓reduceIte] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heff_ge : s.clock.val ≤ eff.val := by

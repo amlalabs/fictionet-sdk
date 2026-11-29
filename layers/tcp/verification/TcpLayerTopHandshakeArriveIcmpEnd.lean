@@ -3896,7 +3896,7 @@ theorem path_reduction_ecn_window {B E : Type}
             (after.ecn.reduced_until.val - after.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val →
           sentNew next.agreed (entries next.log) ≤ off)) ∧
-    after.ecn.reduced_until.val ≤ after.send.max.val ∧
+    after.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling after.send ∧
     TcpLayerTopInv.MarkerCovers (after.agreed.ecn = .On ∨ after.state = .SynSent) next.agreed
       (entries next.log) (TcpLayerTier1.eceDataEnd after.send).val after.send.iss.val
       after.ecn.reduced_until.val := by

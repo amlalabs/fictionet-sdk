@@ -2140,3 +2140,98 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
         "T5: passive SYN-RECEIVED returns to LISTEN on R2 timeout"
     );
 }
+
+#[test]
+fn time_wait_closes_before_an_owed_ack_at_far() {
+    let mut w = World::new(4096, 4096, 10);
+    let t = FAR - 2 * 120_000;
+    w.now = t - 10_000;
+    w.open();
+    let stop = w.run(t - 9_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
+    w.now = t - 5_000;
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(t - 10, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    w.now = t - 10;
+    w.b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 70000];
+    let (n, _) = w.b.pull(&mut out, t - 10).expect("B sends its FIN");
+    let fin = out[..n].to_vec();
+    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, t);
+    let r = &w.a.rows[0];
+    assert_eq!(r.incarnation.state, State::TimeWait);
+    assert!(r.incarnation.tw_at_far);
+    assert_eq!(r.incarnation.timers.time_wait, FAR);
+    assert_eq!(r.incarnation.timers.wake, FAR);
+    assert!(r.owes);
+    assert!(w.a.pull(&mut out, FAR).is_none());
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+}
+
+/// Witness for the proposed `deferred_tw_live` clause (row-emit night pass):
+/// a TIME-WAIT row's owed ACK is chosen at `T`, one millisecond before its
+/// 2*MSL deadline, and the layer below answers `Sending::Later`
+/// (`deferred_chosen`), so the row is COLD_DEFERRED at `deferred_at = T`.
+/// The peer's FIN arrives again at the same `T` (RFC 9293 section 3.10.7.4,
+/// TIME-WAIT: acknowledge it and restart the 2 MSL timeout). A pull at `T`
+/// then skips the tick of the deferred row and sends the ACK. At every step
+/// the deferred TIME-WAIT row has `deferred_at < time_wait`, and the ACK goes
+/// with the clock below the row's deadline.
+#[test]
+fn deferred_time_wait_ack_then_fin_again_at_the_same_clock() {
+    use fictionet_layer_tcp::{COLD_DEFERRED, Prepared};
+    let mut w = World::new(4096, 4096, 10);
+    w.now = 1_000;
+    w.open();
+    let stop = w.run(2_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
+    w.now = 5_000;
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(9_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    w.now = 9_990;
+    w.b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 70000];
+    let (n, _) = w.b.pull(&mut out, 9_990).expect("B sends its FIN");
+    let fin = out[..n].to_vec();
+    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, 10_000);
+    let r = &w.a.rows[0];
+    assert_eq!(r.incarnation.state, State::TimeWait);
+    assert!(r.owes);
+    let deadline = r.incarnation.timers.time_wait;
+    assert_eq!(deadline, 10_000 + 2 * 120_000);
+    let t = deadline - 1;
+    // The ACK is chosen at T; the layer below answers Later.
+    let (len, _) = w.a.choose(t).expect("the ACK of the FIN is owed");
+    assert!(len > 0);
+    assert!(matches!(w.a.prepared, Prepared::Row(0)));
+    w.a.deferred_chosen(t);
+    let r = &w.a.rows[0];
+    assert_eq!(r.incarnation.state, State::TimeWait);
+    assert_ne!(r.incarnation.cold_mask & COLD_DEFERRED, 0);
+    assert_eq!(w.a.deferred_at, t);
+    assert!(w.a.deferred_at < r.incarnation.timers.time_wait);
+    // The peer's FIN again, at the same T.
+    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, t);
+    let r = &w.a.rows[0];
+    assert_eq!(r.incarnation.state, State::TimeWait);
+    assert_eq!(w.a.deferred_at, t);
+    assert_eq!(r.incarnation.timers.time_wait, t + 2 * 120_000);
+    // Still deferred (same clock), and owing the ACK again.
+    assert_ne!(r.incarnation.cold_mask & COLD_DEFERRED, 0);
+    assert!(r.owes);
+    assert!(w.a.deferred_at < r.incarnation.timers.time_wait);
+    // The pull at T sends the ACK, the clock below the row's deadline.
+    let sent = w.a.pull(&mut out, t);
+    let (n, _) = sent.expect("A sends the ACK at T");
+    let s = Seen::of(t, Dir::AtoB, &out[..n]);
+    assert_eq!(s.flags & 0x10, 0x10);
+    let r = &w.a.rows[0];
+    assert_eq!(r.incarnation.state, State::TimeWait);
+    assert!(t < r.incarnation.timers.time_wait);
+}

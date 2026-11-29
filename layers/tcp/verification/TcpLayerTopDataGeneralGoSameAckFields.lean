@@ -1771,6 +1771,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     (hrs : ∀ e ∈ rs, QuietEntry e)
     (hagr : c'.agreed = c.agreed) (huna : c'.send.una = c.send.una)
     (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin)
+    (sent : c.send.iss.val < c.send.max.val)
     (hece : c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
@@ -1806,8 +1807,13 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m rs
   have hagrI : (procInc inc (Entry.received x m :: rs)).agreed = inc.agreed := rfl
   have hproj : proj (entries inc.log) = inc.proto := rfl
-  rw [hent, hproto, hagrI, hagr, huna, hmax, TcpLayerTier1.eceDataEnd_congr hfin hmax]
+  rw [hent, hproto, hagrI, hagr, huna, TcpLayerTier1.eceDataEnd_congr hfin hmax]
   obtain ⟨o1, o2, o3, o4, o5, o6, o7, o9, o10⟩ := hm.ecn_sync hft
+  have ceiling : c.send.max.val ≤ TcpLayerTier1.ecnReductionCeiling c'.send := by
+    rw [← hmax]
+    exact Nat.le_max_left _ _
+  have marker : c.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling c'.send :=
+    o10.2.1.trans ((le_of_eq (TcpLayerTier1.ecnReductionCeiling_eq_max sent)).trans ceiling)
   have hws : CwndOnly (proj rs) := cwndOnly_proj (fun e he => quietEntry_react (hrs e he))
   -- the protocol observers
   have eEct : ectEver (inc.proto ++ [.received x] ++ proj rs) = ectEver inc.proto := by
@@ -1969,13 +1975,13 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
       rw [show entries inc.log ++ Entry.received x m :: rs =
         (entries inc.log ++ [Entry.received x m]) ++ rs by simp]
       rcases hl0 with hkeep | hset
-      · exact TcpLayerTopInv.reductionWindow_keep o10 (hkeep.trans hlrx) (hs0.trans hsrx) hack
+      · exact TcpLayerTopInv.reductionWindow_keep ⟨o10.1, marker, o10.2.2⟩ (hkeep.trans hlrx) (hs0.trans hsrx) hack
           rfl rfl (by rw [hc2]) rfl (fun g => g.imp id (fun h => absurd h hsyn')) (by rw [hiss])
       · have hl' : lastReductionOffset inc.agreed ((entries inc.log ++ [Entry.received x m]) ++ rs) =
             some (sentNew inc.agreed ((entries inc.log ++ [Entry.received x m]) ++ rs)) := by
           rw [hset, hs0]
         refine ⟨fun _ => ⟨_, hl', fun _ => Or.inl (Nat.le_refl _), fun _ => Nat.le_refl _⟩,
-          by rw [hc2]; exact o10.2.1, fun g off hoff => ?_⟩
+          by rw [hc2]; exact marker, fun g off hoff => ?_⟩
         -- the reduction marker at a reduction the reaction records at the data sent so far
         have g0 : c.agreed.ecn = .On ∨ c.state = .SynSent := g.imp id (fun h => absurd h hsyn')
         rw [hl'] at hoff
@@ -1993,7 +1999,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     · obtain ⟨hcv1, hcv2⟩ := hcov rs0 t hrs0
       rw [hrs0, show entries inc.log ++ Entry.received x m :: (rs0 ++ [Entry.wire (.cwndReduced t)]) =
         (entries inc.log ++ Entry.received x m :: rs0) ++ [Entry.wire (.cwndReduced t)] by simp]
-      refine TcpLayerTopInv.reductionWindow_at_sent ?_ hru2
+      refine TcpLayerTopInv.reductionWindow_at_sent ?_ (hru2.trans ceiling)
         (by rw [hiss]; exact Nat.max_le.mpr ⟨hcv2, by omega⟩)
       rw [lastReductionOffset_snoc_cut _ _ _ (Or.inl ⟨⟨t, rfl⟩, hsig⟩),
         TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent _ _ _ (fun s m h => by cases h)]
@@ -2015,6 +2021,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (hrs : ∀ e ∈ rs, QuietEntry e)
     (hagr : c'.agreed = c.agreed) (huna : c'.send.una = c.send.una)
     (hmax : c'.send.max = c.send.max) (hfin : c'.send.fin = c.send.fin) (hst : c'.state = .Established)
+    (sent : c.send.iss.val < c.send.max.val)
     (hece : c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
@@ -2043,7 +2050,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   exact same_ack_ecn_sync_open hm hft (by rw [hest]; intro h; cases h)
     (fun h => by rw [hestL] at h; cases h) (fun _ => hestL1) hact hsynx hun
-    hxt hrs hagr huna hmax hfin hece hoff hcase hhold hmono (fun _ => hfloor)
+    hxt hrs hagr huna hmax hfin sent hece hoff hcase hhold hmono (fun _ => hfloor)
     hiss (by rw [hst]; intro h; cases h) hcov hin
 
 #print axioms same_ack_ecn_sync
@@ -2186,7 +2193,7 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
         at hp
       simp at hp
   apply same_ack_ecn_sync hm hft hest hestL hestL1 hact hsyn hun hxt hes ragr runa rmax rfin rst
-    ?_ hoff ?_ r7 r11 ?_ hissK hcovS hinS
+    (hiu.trans_le env.una_le_max) ?_ hoff ?_ r7 r11 ?_ hissK hcovS hinS
   · -- ECN-Echo owed
     rw [rece, hceh, hfl]
     have hb : TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn = ecnOn c := by

@@ -452,7 +452,7 @@ def CloseGoStep : Prop :=
     m.localAddress = inc.pair.localSocket.address →
     arv.segment.header.dstPort = inc.pair.localSocket.port →
     arv.segment.header.srcPort = inc.pair.remoteSocket.port →
-    (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+    arv.returnRoute = none →
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .rejectSendAck →
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →

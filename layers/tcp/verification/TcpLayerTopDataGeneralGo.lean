@@ -3803,14 +3803,19 @@ variable {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- The Timestamps receive state the text stage keeps: when TS.Recent was
+recorded, TS.Recent itself and Last.ACK.sent (RFC 7323 section 4.3). -/
+private abbrev tsKeep (c : conn.Conn B E) :=
+  (c.recv_cold.ts_recent_at, c.ts_recent, c.last_ack_sent)
+
 private theorem refresh_ts_at {c c' : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
+    tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
   exact ⟨rfl, rfl⟩
 
 private theorem arm_idle_ts_at {c c' : conn.Conn B E} (h : alive.Conn.arm_idle iR iM eR eM c = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
+    tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
   unfold alive.Conn.arm_idle at h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -3823,7 +3828,7 @@ private theorem arm_idle_ts_at {c c' : conn.Conn B E} (h : alive.Conn.arm_idle i
 
 private theorem note_urgent_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
+    tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
   unfold arrive.Conn.note_urgent at h
   simp only [lift, bind_ok] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -3840,7 +3845,7 @@ private theorem note_urgent_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bas
 
 private theorem write_uncovered_ts_at {c c' : conn.Conn B E} {pos : U64} {data : Slice U8}
     (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
+    tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
   unfold arrive.Conn.write_uncovered at h
   simp only [lift, bind_ok] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -3856,7 +3861,7 @@ private theorem write_uncovered_ts_at {c c' : conn.Conn B E} {pos : U64} {data :
 
 private theorem record_sack_recent_ts_at {c c' : conn.Conn B E} {s e : U64}
     (h : arrive.Conn.record_sack_recent iR iM eR eM c s e = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
+    tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
   unfold arrive.Conn.record_sack_recent at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
@@ -3866,7 +3871,7 @@ private theorem record_sack_recent_ts_at {c c' : conn.Conn B E} {s e : U64}
 private theorem hold_early_ts_at {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice U8}
     {pos : U64}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
+    tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
   unfold arrive.Conn.hold_early at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -3904,8 +3909,8 @@ private theorem hold_early_ts_at {c c' : conn.Conn B E} {at_ text : Usize} {byte
       obtain ⟨⟨incarnation, settings, owes, changed, now, bound, reset, generation, reports,
           reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      have fields : incarnation.recv_cold.ts_recent_at = c1.recv_cold.ts_recent_at ∧
-          reopen = c1.reopen := by
+      have fields : (incarnation.recv_cold.ts_recent_at, incarnation.ts_recent,
+          incarnation.last_ack_sent) = tsKeep c1 ∧ reopen = c1.reopen := by
         split at hadded
         · obtain ⟨evicted, hevicted, hadded⟩ := bind_ok_inv hadded
           obtain ⟨⟨_, _⟩, -, hadded⟩ := bind_ok_inv hadded
@@ -3930,7 +3935,7 @@ private theorem hold_early_ts_at {c c' : conn.Conn B E} {at_ text : Usize} {byte
 
 private theorem text_taken_ts_at {c c' : conn.Conn B E}
     (h : arrive.Conn.text_taken iR iM eR eM c = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
+    tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
   unfold arrive.Conn.text_taken at h
   simp only [lift, bind_ok] at h
   split at h
@@ -3948,10 +3953,10 @@ private theorem text_taken_ts_at {c c' : conn.Conn B E}
 
 private theorem arrive_fin_ts_at {c c' : conn.Conn B E}
     (h : arrive.Conn.arrive_fin iR iM eR eM c = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
+    tsKeep c' = tsKeep c ∧
       c'.reopen.from_tw = c.reopen.from_tw := by
   have hetw : ∀ (x y : conn.Conn B E) (t : U64), conn.Conn.enter_time_wait iR iM eR eM x t = ok y →
-      y.recv_cold.ts_recent_at = x.recv_cold.ts_recent_at ∧ y.reopen.from_tw = x.reopen.from_tw := by
+      tsKeep y = tsKeep x ∧ y.reopen.from_tw = x.reopen.from_tw := by
     intro x y t hx
     unfold conn.Conn.enter_time_wait at hx
     obtain ⟨_, -, hx⟩ := bind_ok_inv hx
@@ -3992,12 +3997,12 @@ private theorem arrive_fin_ts_at {c c' : conn.Conn B E}
 
 private theorem join_early_held_ts_at {c c' : conn.Conn B E}
     (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+    tsKeep c' = tsKeep c := by
   unfold arrive.Conn.join_early_held at h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨row, hrow, h⟩ := bind_ok_inv h
-  have previous : row.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+  have previous : tsKeep row = tsKeep c := by
     split at hrow
     · simp only [lift, bind_ok] at hrow
       iterate 2 (obtain ⟨_, -, hrow⟩ := bind_ok_inv hrow)
@@ -4010,7 +4015,7 @@ private theorem join_early_held_ts_at {c c' : conn.Conn B E}
 private theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     {pos : U64} {w : Bool}
     (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+    tsKeep c' = tsKeep c := by
   unfold arrive.Conn.take_text at h
   split at h
   · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
@@ -4028,7 +4033,7 @@ private theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      have h1 : c1.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+      have h1 : tsKeep c1 = tsKeep c := by
         split at hc1
         · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
@@ -4043,7 +4048,7 @@ private theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : c3.recv_cold.ts_recent_at = c2.recv_cold.ts_recent_at := by
+          have h3 : tsKeep c3 = tsKeep c2 := by
             split at hc3
             · rw [← ok_inj hc3]
             · have joined := join_early_held_ts_at iR iM eR eM hc3
@@ -4056,13 +4061,9 @@ private theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes
       exact h2.1.trans h1
 
 
-/-- `arrive_text` keeps the time TS.Recent was recorded
-(`recv_cold.ts_recent_at`) unless it ends in TIME-WAIT: only the restore of
-a saved TIME-WAIT incarnation in `reset` writes it, and that restore leaves
-the row in TIME-WAIT. -/
-theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+private theorem arrive_text_tsKeep {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
-    c'.state = .TimeWait ∨ c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+    c'.state = .TimeWait ∨ tsKeep c' = tsKeep c := by
   unfold arrive.Conn.arrive_text at h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -4072,13 +4073,13 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-  have h1 : c1.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+  have h1 : tsKeep c1 = tsKeep c := by
     split at hc1
     · exact (note_urgent_ts_at iR iM eR eM hc1).1
     · rw [← ok_inj hc1]
   obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  have h2 : c2.recv_cold.ts_recent_at = c1.recv_cold.ts_recent_at := by
+  have h2 : tsKeep c2 = tsKeep c1 := by
     split at hc2
     · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
       split at hc2
@@ -4094,7 +4095,7 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
       · rw [← (Prod.mk.inj (ok_inj hc2)).1]
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-  have h3 : c3.recv_cold.ts_recent_at = c2.recv_cold.ts_recent_at := by
+  have h3 : tsKeep c3 = tsKeep c2 := by
     split at hc3
     · split at hc3
       · exact (arrive_fin_ts_at iR iM eR eM hc3).1
@@ -4118,11 +4119,11 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-      have h4 : c4.recv_cold.ts_recent_at = c3.recv_cold.ts_recent_at := by
+      have h4 : tsKeep c4 = tsKeep c3 := by
         split at hc4
         · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
           obtain ⟨listening, hListen, hc4⟩ := bind_ok_inv hc4
-          have hListenTs : listening.recv_cold.ts_recent_at = c3.recv_cold.ts_recent_at := by
+          have hListenTs : tsKeep listening = tsKeep c3 := by
             unfold arrive.Conn.listen_again at hListen
             obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
             obtain ⟨_, -, hListen⟩ := bind_ok_inv hListen
@@ -4138,7 +4139,7 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
         · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
           obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
           obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
-          have hcl : c_cl.recv_cold.ts_recent_at = c3.recv_cold.ts_recent_at := by
+          have hcl : tsKeep c_cl = tsKeep c3 := by
             unfold arrive.Conn.close_row at hc_cl
             obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
             simp only [lift, bind_ok] at hc_cl
@@ -4151,8 +4152,23 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
           rw [← ok_inj hc4]; exact hcl
       obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
       have h5 := refresh_ts_at iR iM eR eM hc5
-      rw [← ok_inj h, h5.1, h4, h3, h2, h1]
-  · right; rw [← ok_inj h, h3, h2, h1]
+      rw [← ok_inj h]
+      exact h5.1.trans (h4.trans (h3.trans (h2.trans h1)))
+  · right; rw [← ok_inj h]; exact h3.trans (h2.trans h1)
+
+/-- `arrive_text` keeps the Timestamps receive state (when TS.Recent was
+recorded, TS.Recent and Last.ACK.sent) unless it ends in TIME-WAIT: only the
+restore of a saved TIME-WAIT incarnation in `reset` writes them, and that
+restore leaves the row in TIME-WAIT. -/
+theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
+    c'.state = .TimeWait ∨ (c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
+      c'.ts_recent = c.ts_recent ∧ c'.last_ack_sent = c.last_ack_sent) := by
+  rcases arrive_text_tsKeep iR iM eR eM h with h' | h'
+  · exact Or.inl h'
+  · have hp := Prod.mk.inj h'
+    have hq := Prod.mk.inj hp.2
+    exact Or.inr ⟨hp.1, hq.1, hq.2⟩
 
 end TextTsFrame
 
@@ -4526,6 +4542,105 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       fun _ => by rw [h5recv], fun _ h => absurd h third.2.2.2, id, rfl, rfl, rfl, rfl, Or.inr rfl,
       rfl⟩
 
+/-- The text stage of the receive tail (`arrive_text` on the row `c5` the
+ECN steps left) when the in-order text reaches the backing run of a retained
+FIN (`KeptFin`, RFC 9293 section 3.10.7.4, eighth check: the FIN is taken once
+the text before it has arrived): the row moves to CLOSE-WAIT with the FIN
+taken, RCV.NXT one past the FIN, the early runs cleared, the ACK owed, the
+received octets through the FIN in the ring (`BackedFinReceiveBytes`), and
+the retransmission timer, the clock, the RTT state, the send side and the
+congestion state kept. The text stage
+does not read the ACK, so this holds for every ACK class. -/
+theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c c5 c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {position textPosition : U64}
+    (h5recv : c5.recv = c.recv) (h5st : c5.state = .Established)
+    (stageRing : c5.recv_buffer = c.recv_buffer) (stageRuns : c5.early = c.early)
+    (stageFin : c5.recv_cold.early_fin = c.recv_cold.early_fin) (mask : ColdMaskSound c5)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hedge : c.recv.edge.val < seq.LIMIT.val) (hrfin : c.recv.fin = false)
+    (kept : TcpLayerArrive.KeptFin c)
+    (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (hfin0 : (sg.flags &&& arrive.FIN) = 0#u8)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (reaches : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val ∧
+      held.1 ≤ c.recv.next.val + min
+        (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
+          (c.recv.edge.val - c.recv.next.val))
+          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+        (c.recv_cold.early_fin.val - c.recv.next.val))
+    (hc6 : arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6) :
+    c6.state = .CloseWait ∧ c6.recv.fin = true ∧
+    c6.recv.next.val = c.recv_cold.early_fin.val + 1 ∧
+    c6.early.len = 0#usize ∧ c6.recv.edge = c.recv.edge ∧ c6.recv.irs = c.recv.irs ∧
+    c6.ack_owed = true ∧
+    c6.timers.retransmit = c5.timers.retransmit ∧ c6.now = c5.now ∧ c6.rtt = c5.rtt ∧
+    c6.send = c5.send ∧ c6.congestion = c5.congestion ∧
+    ∃ beforeFin : conn.Conn B E,
+      TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes
+        textPosition ∧
+      c6.recv_buffer = beforeFin.recv_buffer ∧
+      ∃ afterFin : conn.Conn B E,
+        arrive.Conn.arrive_fin iR iM eR eM beforeFin = ok afterFin ∧
+        beforeFin.recv.next = c.recv_cold.early_fin ∧
+        ((sg.flags &&& arrive.URG) = 0#u8 →
+          beforeFin = { c5 with
+            incarnation.ack_owed := true
+            incarnation.cold_mask := beforeFin.cold_mask
+            incarnation.recv := { c5.recv with next := beforeFin.recv.next },
+            recv_buffer := beforeFin.recv_buffer, early := beforeFin.early } ∧
+          (lwE.view beforeFin.early.rows).length = (lwE.view c.early.rows).length) ∧
+        ∃ (ao : Bool) (tm : conn.Timers),
+          c6 = { afterFin with
+            changed := true, incarnation.ack_owed := ao, incarnation.timers := tm,
+            incarnation.recv := { afterFin.recv with
+              unacknowledged := core.num.U8.saturating_add afterFin.recv.unacknowledged 1#u8 } } ∧
+          tm.retransmit = afterFin.timers.retransmit ∧ tm.time_wait = afterFin.timers.time_wait ∧
+          tm.persist = afterFin.timers.persist ∧ tm.idle = afterFin.timers.idle ∧
+          (tm.wake.val = min tm.retransmit.val
+            (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
+           tm = afterFin.timers) := by
+  have keptC5 : TcpLayerArrive.KeptFin c5 := by
+    change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+      c5.recv_cold.early_fin.val < c5.recv.edge.val
+    rw [h5recv, stageFin]
+    exact kept
+  obtain ⟨beforeFin, afterFin, final, arrived, finish, atFin, _, _, _, consumed, next, received,
+    sameRing, empty, finalEdge, finalIrs, closes, shapeBefore, shapeFinal⟩ :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
+      c5 sg bytes position textPosition c.recv.next.val (Or.inl h5st) mask
+      (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv, stageRing]; exact hruns)
+      keptC5 (by rw [h5recv]; exact hedge) (by rw [h5recv]; exact hrfin)
+      (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
+      (by rw [h5recv]; exact newText) hfin0 hbytes
+      (by rw [stageRuns, h5recv, stageRing, stageFin]; exact reaches)
+  rw [hc6] at arrived
+  obtain rfl := TcpLayerArrive.ok_inj arrived
+  obtain ⟨closed, owed, sent, congested⟩ := closes h5st
+  obtain ⟨clock, rtt, _, timer⟩ :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE
+      h5st mask (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv, stageRing]; exact hruns)
+      (by rw [h5recv]; exact kept.1.trans kept.2.le) (by rw [h5recv]; exact hedge) hbytes hc6
+  have survives : c6.timers.retransmit = c5.timers.retransmit := by
+    rcases timer with same | ⟨reset, _⟩
+    · exact same
+    · rw [closed] at reset
+      cases reset
+  refine ⟨closed, consumed, by rw [next, stageFin], empty, by rw [finalEdge, h5recv],
+    by rw [finalIrs, h5recv], owed, survives, clock, rtt, sent, congested, beforeFin, ?_, sameRing,
+    afterFin, finish, atFin.trans stageFin,
+    fun noUrg => by rw [← stageRuns]; exact shapeBefore noUrg, shapeFinal⟩
+  simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, h5recv, stageRing, stageRuns,
+    stageFin] using received
+
 #print axioms go_stage_mask
 
 /-- An accepted segment (`rxVerd = .accept`) on an open row passes the
@@ -4727,7 +4842,7 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have h6at : c6.recv_cold.ts_recent_at = c5.recv_cold.ts_recent_at := by
     rcases arrive_text_ts_at iR iM eR eM hc6 with h | h
     · rw [h6st] at h; cases h
-    · exact h
+    · exact h.1
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   -- The fields of `c'`, against `c`.
   have hcagr : c6.agreed = c.agreed := by rw [heq]; exact h5agr
