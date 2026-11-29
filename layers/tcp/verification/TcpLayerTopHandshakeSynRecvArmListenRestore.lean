@@ -4,6 +4,7 @@ import TcpLayerTopHandshakeSynRecvEndNextCases
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopTimersTickCloseTw
+import TcpLayerTopHandshakeSynRecvArmOtherRx
 
 /-! # A SYN-RECEIVED row reopened from TIME-WAIT back to TIME-WAIT: the arrival's obligation
 
@@ -126,13 +127,11 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     split <;> exact nofun
   obtain ⟨presentStamp, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   have hspec := (F.take_spec hsr false presentStamp ecr hmarks hwr).2 (fun h0 => by cases h0.2)
-  let tos := c'.tos &&& 252#u8
-  have hrm : TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c' tos c'.settings.hop_limit :=
-    ⟨(fun h0 => by rcases h0 with h0 | h0 <;> cases h0),
-      fun _ => ⟨TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec _ _ _ _ _, rfl⟩⟩
-  have htk := (hspec .None c' tos _ _ hopen hrm
+  -- The restored row can close at once (expired deadline), so the reset marks follow its state.
+  obtain ⟨tos, hop, hrm⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.resetMarks_exists
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c'
+  have htk := (hspec .None c' tos hop _ hopen hrm
     ⟨(fun h0 => (notListening h0.2).elim), fun _ => rfl⟩).1 rfl
   have hn : row.now.val ≤ eff.val :=
     Nat.le_trans (hrel.clock_inv.row_now_le at_ row hslot) (by rw [F.eff_eq]; exact Nat.le_max_right _ _)
@@ -166,9 +165,10 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
   rw [restore, bind_ok, TcpLayerTopCloseSpec.time_wait_due_spec] at run
   change (do
     let elapsed ← ok (TcpLayerTopCloseSpec.isTimeWaitDue restored eff)
-    if elapsed then arrive.Conn.close_row _ _ _ _
-      { restored with reports := { restored.reports with close := .Normal, pending := true } }
-    else ok restored) = ok c' at run
+    if elapsed then
+        arrive.Conn.close_row _ _ _ _
+          { restored with reports := { restored.reports with close := .Normal, pending := true } }
+      else ok restored) = ok c' at run
   cases expired : TcpLayerTopCloseSpec.isTimeWaitDue restored eff
   · rw [expired, bind_ok] at run
     have same : c' = restored := (ok_inj run).symm

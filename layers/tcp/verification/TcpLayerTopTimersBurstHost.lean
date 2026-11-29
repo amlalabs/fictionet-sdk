@@ -978,6 +978,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
         reports := reports }
       obtain ⟨mask, run, _, refresh⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec iR iM eR eM restoring sv saved
+      unfold arrive.Conn.restore_time_wait_at at h
       erw [run, bind_ok] at h
       obtain ⟨due, _, h⟩ := bind_ok_inv h
       have savedWf := hwf.reopen_tw synState fromTw saved

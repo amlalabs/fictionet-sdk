@@ -914,7 +914,22 @@ theorem prepare_none_finished_of_rel
               rw [hsnd.2.1, hsnd.2.2.1]; exact bne_iff_ne.mpr hne_u
             unfold earliestOutstanding at heo_none
             simp [hsnd.1, hne_b] at heo_none
-          · exact hne_pers hpers_far
+          · rcases hne_pers with hne_p | hheld
+            · exact hne_p hpers_far
+            · -- Under an ECN hold the stopped retransmission timer needs the clock near its limit.
+              have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by
+                by_cases htw : row.state = .TimeWait
+                · have htw_ex := (hNB'.time_wait_exact i row inc hact htw).1
+                  rw [htw_far] at htw_ex
+                  have hanch_le : twAnchor inc.agreed inc.proto ≤ s'.clock.val :=
+                    twAnchor_le_of_all_le inc.agreed inc.proto s'.clock.val (fun e he =>
+                      Uniq.proto_event_time_le hR' hRel'.clock_inv.host_time_le hnm hinc he)
+                  have hmsl : TcpProtoSpec.mslMs = 120000 := rfl
+                  rw [far_val] at htw_ex ⊢; omega
+                · exact hRel'.clock_inv.row_ecn_hold_clock i row hslot hft htw hheld hret_far
+              have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
+                Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
+              exact hno_near hhalf hnw
           · have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
             have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
             have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
