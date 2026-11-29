@@ -86,6 +86,9 @@ package layerTcp where
 -- Loss-recovery row facts carried next to RowMatchesInc (NewReno recover, Limited Transmit, RTO origin).
 @[default_target] lean_lib TcpLayerTopRowRecovery
 
+-- The ACK-stage arms of RowRecovery for a processed open row (advancing ACK outside recovery).
+@[default_target] lean_lib TcpLayerTopRowRecoveryAck
+
 -- The deferred first-handoff record across received segments and closes.
 @[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
 
