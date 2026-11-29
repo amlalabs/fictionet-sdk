@@ -3594,6 +3594,20 @@ def twSavedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
     incarnation := { row.incarnation with state := .SynReceived },
     reopen := { saved := some twSavedInc, from_tw := true, prev_max := 200#u64 } }
 
+/-- The saved TIME-WAIT deadline (5000 ms) has not passed at the row clock (0). -/
+theorem twSaved_not_expired :
+    ¬ ((twSavedInc.timers.time_wait.val ≤ twSavedRow.now.val ∧
+        twSavedInc.timers.time_wait.val < seq.FAR.val) ∨
+      (twSavedRow.now = seq.FAR ∧ twSavedInc.tw_at_far = true)) := by
+  have hnow : twSavedRow.now.val = 0 := rfl
+  have htw : twSavedInc.timers.time_wait.val = 5000 := rfl
+  have hfar : twSavedInc.tw_at_far = false := rfl
+  rintro (⟨h, _⟩ | ⟨_, h⟩)
+  · rw [hnow, htw] at h
+    exact absurd h (by decide)
+  · rw [hfar] at h
+    cases h
+
 theorem min64_ok (a b : U64) : ∃ m, seq.min64 a b = ok m := by
   unfold seq.min64; by_cases h : a < b <;> simp [h]
 
@@ -3632,9 +3646,7 @@ theorem reset_tw_ok :
     | true =>
       have expired := (dueIff.mp rfl).2
       rw [← deadline, ← atFar] at expired
-      exact False.elim ((by decide : ¬ ((twSavedInc.timers.time_wait.val ≤ twSavedRow.now.val ∧
-        twSavedInc.timers.time_wait.val < seq.FAR.val) ∨
-        (twSavedRow.now = seq.FAR ∧ twSavedInc.tw_at_far = true))) expired)
+      exact False.elim (twSaved_not_expired expired)
   have step : arrive.Conn.restore_time_wait_at asRef asMut asRefRuns asMutRuns
       twSavedRow twSavedRow.now = ok c_rst := by
     rw [arrive.Conn.restore_time_wait_at, hrst, bind_ok, run, bind_ok, clear]
@@ -3671,8 +3683,7 @@ theorem owe_chal_tw_ok :
       reopenRow row' ackSegR (Array.repeat 32#usize 0#u8) emptyBuilt built' 0#u64 okFlag
       hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 twSavedInc rfl rfl rfl
     have hst := h.1
-    have live : TcpLayerTier1.restoredTimeWaitState twSavedInc twSavedRow.now = .TimeWait := by decide
-    rw [live] at hst
+    rw [if_neg twSaved_not_expired] at hst
     cases hst)
   (pin := 12495823744818531279)
 
