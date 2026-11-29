@@ -1103,11 +1103,13 @@ theorem slotInv_planned_nothing
           have empty : row.send_buffer.len = 0#usize :=
             UScalar.eq_of_val_eq (show row.send_buffer.len.val = 0 by omega)
           exact plan_nothing_excludes_queued_fin mem reads h live queued empty same nothing
-        exact (persistProgress inc live four (nextUna four same) buffered).imp id Or.inr
+        exact (persistProgress inc live four (nextUna four same) buffered).imp id
+          (fun armed => Or.inr (QueuedOutputTimer.of_persist armed))
       fin_queued_ready := fun inc ha queued same empty =>
         (plan_nothing_excludes_queued_fin mem reads h (hback inc ha) queued empty same nothing).elim
       unsent_progress := fun inc ha four _ buffered same =>
-        persistProgress inc (hback inc ha) four (nextUna four same) buffered
+        (persistProgress inc (hback inc ha) four (nextUna four same) buffered).imp id
+          QueuedOutputTimer.of_persist
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, closed, listen, bounds⟩ := h.slot_wf
@@ -2136,7 +2138,8 @@ theorem offer_tail_held_timers_spec
       (persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ (effNow s now).val ∧
         min (armedAt + 1) seq.FAR.val ≤ persist.val) ∧
       (row.send.next = row.send.una ∧
-        0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) →
+        0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) ∧
+        ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
         persist ≠ seq.FAR ∨ seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val) ∧
       offerTail mem s at_ now initial back = ok (none,
         { s with

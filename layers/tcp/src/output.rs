@@ -687,7 +687,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Plans output while `ecn.timer_hold` suppresses new data until RTO
     /// expires (RFC 3168 section 6.1.2, `EceTimerOk`), outlined off the fast
     /// path. Retransmissions in `[SND.UNA, SND.MAX)` and pure FINs carry zero
-    /// new data octets and are never held.
+    /// new data octets and are never held. Zero-window probes can still
+    /// use the persist timer.
     #[cold]
     #[inline(never)]
     const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
@@ -719,7 +720,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 text: 0,
             });
         }
-        if reached(self.incarnation.timers.persist, self.now)
+        if (self.incarnation.send.window == 0)
+            & reached(self.incarnation.timers.persist, self.now)
             & (unsent > 0)
             & (mss > 0)
             & (ts_room > 0)
@@ -1510,7 +1512,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// timeout).
     #[inline]
     const fn arm_persist(&mut self, now: u64) {
-        if self.incarnation.send.next != self.incarnation.send.una {
+        if (self.incarnation.send.next != self.incarnation.send.una)
+            | (self.incarnation.ecn.timer_hold & (self.incarnation.send.window != 0))
+        {
             self.incarnation.timers.persist = FAR;
             return;
         }
@@ -1613,10 +1617,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & self.incarnation.ecn.timer_hold
             {
                 self.incarnation.ecn.timer_hold = false;
-                self.incarnation.timers.retransmit = if matches!(
+                let deferred = matches!(
                     self.incarnation.retrans.first_handoff,
                     FirstHandoff::Deferred
-                ) {
+                );
+                self.incarnation.timers.retransmit = if deferred {
                     self.incarnation
                         .retrans
                         .una_since
@@ -1624,8 +1629,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 } else {
                     FAR
                 };
+                let retry_due = reached(self.incarnation.timers.retransmit, now);
+                if !deferred | retry_due {
+                    self.incarnation.ecn.reduced_until = self.incarnation.send.data_end();
+                }
                 self.refresh_cold_mask();
-                if reached(self.incarnation.timers.retransmit, now) {
+                if retry_due {
                     self.retransmit_timeout(now);
                 }
             } else {
@@ -1704,12 +1713,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & self.reopen.from_tw
                 & self.reopen.has_saved()
             {
-                self.restore_time_wait();
-                if self.time_wait_due(now) {
-                    self.reports.close = CloseReport::Normal;
-                    self.reports.pending = true;
-                    self.close_row();
-                }
+                self.restore_time_wait_at(now);
                 return;
             }
             if matches!(self.incarnation.state, State::SynReceived)
