@@ -502,7 +502,7 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     · rw [received]
     · rw [outside]
   have frame6 := keep.frame
-  unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame6
+  unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame6
   have k' : c'.reset = c2.reset ∧ c'.send = c2.send ∧ c'.retrans = c2.retrans ∧
       c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧
       c'.rtt_config = c2.rtt_config := by
