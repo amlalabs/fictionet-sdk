@@ -510,7 +510,7 @@ theorem adv_entry_budget {B E : Type}
     have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
     omega
   -- the row the SACK entry leaves: the budget against the flight SND.MAX - `ack`
-  obtain ⟨-, -, -, -, -, -, hlt, -, -, -, -, hrow⟩ :=
+  obtain ⟨-, -, -, -, -, -, hlt, -, -, -, -, hrow, -⟩ :=
     TcpLayerTopDataGeneralGoAdvCongCc.adv_entry_row (iR := iR) (iM := iM) lwE env.sacked hlim
       env.cong notSynReceived notTimeWait hiu env.next_lim env.send_shift hgo hlift hadv range.2
       env.cold hsum hent
