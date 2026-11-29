@@ -458,7 +458,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
             split at h3
             · obtain ⟨o, n, r, u, f⟩ := rto_settles bR bM eR eM
                 ({ owed row now with
-                  incarnation.ecn := TcpLayerTier1.releasedEcn (owed row now),
+                  incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn (owed row now) deadline now,
                   incarnation.timers.retransmit := deadline,
                   incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX state h3 kept2
               exact ⟨o, n, r, u hut0, fun h => hfar0 (f h)⟩

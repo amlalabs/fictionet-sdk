@@ -546,7 +546,7 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
           split at h3
           · obtain ⟨o, n, r, u, f, k⟩ := rto_settles_open bR bM eR eM
               ({ X with
-                incarnation.ecn := TcpLayerTier1.releasedEcn X,
+                incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn X deadline now,
                 incarnation.timers.retransmit := deadline,
                 incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX hns hcl h3 kept2
             exact ⟨o.trans owesX, n.trans nowX, r, u hut0, fun h => hfar0 (f h), k kaX⟩
