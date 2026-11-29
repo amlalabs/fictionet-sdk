@@ -459,7 +459,7 @@ theorem go_slice_unack {B E : Type}
     have hruns' := hruns
     rw [hmin] at hruns'
     obtain ⟨heq, -, -, -, -, -, -, -, -, -, -, -, -, -, -, unack⟩ :=
-      go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) stageRing stageRuns stageFin
+      go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
         (go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
         hwf hruns' hroom hle hedge hrfin
         (and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn')
@@ -482,7 +482,7 @@ theorem go_slice_unack {B E : Type}
         exact kept
       show c6.recv.unacknowledged.val ≤ _
       rw [← h5recv]
-      exact arrive_text_unack iR iM eR eM (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) noKept hfin' hc6 h6st
+      exact arrive_text_unack iR iM eR eM (by rw [h5st]; exact hest) noKept hfin' hc6 h6st
 
 #print axioms go_slice_unack
 

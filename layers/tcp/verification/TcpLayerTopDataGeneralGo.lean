@@ -1216,7 +1216,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have stageMask := go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs))
     (hc5a hA) hc5b
   obtain ⟨frame6, -, -, -, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -⟩ := go_text_stage lwB lwE hm hest h5recv
-    (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) stageRing stageRuns stageFin stageMask hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes
+    (by rw [h5st]; exact hest) stageRing stageRuns stageFin stageMask hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes
     hgeometry hc6
   have core :
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
@@ -1252,7 +1252,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       obtain ⟨hrq, hrcv6, hbuf6, hearly6, hpost⟩ :=
         TcpLayerTopDataGeneralGoTextOpen.text_open_accept lwB lwE (c := c5) (x := x)
           (sg := sg) (sl := sg)
-          (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) (by rw [h5recv]; exact hrfin) hseg rfl rfl
+          (by rw [h5st]; exact hest) (by rw [h5recv]; exact hrfin) hseg rfl rfl
           (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
             (by rw [← hseg.flags]; exact hsyn))
           (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
@@ -1288,7 +1288,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         (hc5a hA) hc5b
       obtain ⟨-, fin6, cold6, urgent6, reports6, -, -, backing, -⟩ :=
         TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
-          (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) mask (by rw [stageRing]; exact hwf)
+          (by rw [h5st]; exact hest) mask (by rw [stageRing]; exact hwf)
           (by rw [stageRuns, h5recv, stageRing]; exact hrunsMin)
           (by rw [h5recv]; exact hrfin) keptC5 (by rw [h5recv]; exact hedge)
           (by rw [h5recv]; exact liftedStart) textStart (by rw [h5recv]; exact inOrder)
@@ -1327,7 +1327,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           reports6⟩
     · -- A retained FIN and a segment without text at RCV.NXT: the row stays as it is and the
       -- FIN is queued with the held positions.
-      have same := kept_fin_empty_text h5recv (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) hle hedge hsyn0 hfin0 third hc6
+      have same := kept_fin_empty_text h5recv (by rw [h5st]; exact hest) hle hedge hsyn0 hfin0 third hc6
       have kept := third.1
       have someFin : keptPeerFin c = some (UInt32.ofNat c.recv_cold.early_fin.val) := by
         rw [keptPeerFin, ite_eq_left ⟨hrfin, kept.1, kept.2⟩]
@@ -1608,7 +1608,7 @@ theorem go_slice_recv_zero_window (rb : Usize) (key : Std.Array U8 32#usize) (ne
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨c6', hc6', hpost, -⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c5 sg bytes
-    (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) (by rw [h5recv]; exact hrfin) hsyn0 hfin0 (by rw [stageRing]; exact hwf)
+    (by rw [h5st]; exact Or.inl hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0 (by rw [stageRing]; exact hwf)
     (by rw [stageRuns, h5recv]; exact hruns) (by rw [stageRing, h5recv]; exact hroom)
     (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
     (by rw [stageRuns, h5recv]; exact hnot) hbytes noKept
@@ -5082,7 +5082,7 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨heq, hn_ge, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) stageRing stageRuns stageFin
+    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask lwB lwE env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
@@ -5497,7 +5497,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨heq, -, -, -, -, -, -, h6rt, h6tw, h6per, h6idl, h6wake, -, -⟩ :=
-    go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) stageRing stageRuns stageFin stageMask hwf hruns hroom
+    go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin stageMask hwf hruns hroom
       hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
   have h6st : c6.state = c.state := by rw [heq]; exact h5st
   have v56 : IdleView c5 c6 := by
@@ -5659,7 +5659,7 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     rw [hpc] at hp
     rw [huna, hnxt, hagr, hpc]
     exact hNB.persist_at_una at_ c inc hact hp
-  · intro htw; rw [hst] at htw; rcases hest with e | e | e <;> rw [e] at htw <;> cases htw
+  · intro htw; rw [hst, hest] at htw; cases htw
   · rw [hrtt]; exact hNB.rtt_min_floor at_ c hslot
 
 end SliceTimers
@@ -6504,7 +6504,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         rw [h5recv, stageFin]
         exact hnoKept
       obtain ⟨c6', hc6', hpost⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
-        (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
+        (by rw [h5st]; exact hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
         (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
         (by rw [stageRing, h5recv]; exact hroom)
         (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
@@ -6514,7 +6514,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       dsimp only [ArriveTextOpenPost] at hpost
       obtain ⟨heq, -⟩ := hpost
       have h6st : c6.state = c.state := by rw [heq]; exact h5st
-      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) (Or.inl noKept) hfin' hU5 hc6 (h6st.trans h5st.symm)
+      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (by rw [h5st]; exact hest) (Or.inl noKept) hfin' hU5 hc6 (h6st.trans h5st.symm)
       exact ⟨h6st, a3, a4, a5, a6⟩
     · -- A retained FIN and in-order text that stops before the FIN's run: the row stays
       -- ESTABLISHED (`arrive_text_inorder_keeps_pending_fin`), so the held runs do not join the FIN.
@@ -6532,16 +6532,16 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         (hc5a hA) hc5b
       obtain ⟨h6st, -⟩ :=
         TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
-          (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) mask (by rw [stageRing]; exact hwf)
+          (by rw [h5st]; exact hest) mask (by rw [stageRing]; exact hwf)
           (by rw [stageRuns, h5recv, stageRing]; exact hrunsMin)
           (by rw [h5recv]; exact hrfin) keptC5 (by rw [h5recv]; exact hedge)
           (by rw [h5recv]; exact liftedStart) textStart (by rw [h5recv]; exact inOrder)
           (by rw [h5recv]; exact hasText) hfin0 noUrg hbytes hc6 (Or.inr stops)
-      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl)
+      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (by rw [h5st]; exact hest)
         (Or.inr ⟨by rw [h5recv]; exact hrfin, by rw [h5recv]; exact Nat.le_of_lt hedge⟩)
         hfin' hU5 hc6 h6st
       exact ⟨h6st.trans h5st, a3, a4, a5, a6⟩
-    · obtain rfl := kept_fin_empty_text h5recv (by rw [h5st]; first | exact hest | exact Or.inl hest | exact Or.inl rfl) hle hedge hsyn0 hfin0 third hc6
+    · obtain rfl := kept_fin_empty_text h5recv (by rw [h5st]; exact hest) hle hedge hsyn0 hfin0 third hc6
       exact ⟨h5st, id, Or.inl rfl, hU5, fun h => absurd rfl h⟩
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
   have howes : c6.ack_owed = true → (c6.owes || tailOwes c6 u) = true := by
