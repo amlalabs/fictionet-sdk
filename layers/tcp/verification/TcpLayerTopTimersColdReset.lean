@@ -222,14 +222,15 @@ private theorem offer_some_reset_readback {M Bf Rn Rw Ow : Type}
       Slice.index_usize ((owedLaw laws).view s1.owed) s1.owed_start = ok head ∧
       len = owedHdrLen head := by
   unfold Tcp.offer at h
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := laws.rows.1 s.rows at_
   rw [hmut0, bind_ok] at h
   simp only [uncurry_apply_pair] at h
   cases o0 with
   | none => cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    by_cases hwf : row.timers.wake < seq.FAR
-    · simp only [hwf, ↓reduceIte] at h
+    by_cases hwf : TcpLayerTier1.offerWakeActive row = true
+    · simp only [hwf] at h
       obtain ⟨eff, heff, h⟩ := bind_ok_inv h
       have heff_eq : eff = effNow s now := by
         apply UScalar.eq_of_val_eq
@@ -292,7 +293,7 @@ private theorem offer_some_reset_readback {M Bf Rn Rw Ow : Type}
             hda.trans hself1_fields.2.2, head⟩
       · simp only [hle, ↓reduceIte] at h
         exact offer_tail_reset_readback mem laws s s1 at_ now len row back0 h hreset
-    · simp only [hwf, ↓reduceIte] at h
+    · simp only [hwf] at h
       exact offer_tail_reset_readback mem laws s s1 at_ now len row back0 h hreset
 
 private theorem choose_rows_cold_loop_none_readback {M Bf Rn Rw Ow : Type}

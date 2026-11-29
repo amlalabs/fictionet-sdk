@@ -618,7 +618,7 @@ theorem closing_due_kept_plus
         rel1 reads1 rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
         (fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net) (decoded := decoded)
           rel1 reads1 rows1 nb1 due1 curSlot (IsCloseOrOpenState.of_closing state1) hcs_eq hmatch oldRec
-          env hgo hrun hout)
+          env hgo hrun hsr hflags hverd hact (by omega) hout)
         (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
         rfl rfl rfl ecount' hother' hat'
       exact finish (TcpTopInvPlus mem laws config key) afterP esP htake
