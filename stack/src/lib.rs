@@ -14,10 +14,9 @@ use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{
-    ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
-    Config as IpConfig, FREE, Ip, Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message,
-    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES,
-    Refusal as IpRefusal, Route4, Route6, Slot, pages_for, reassembly_bytes,
+    Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
+    Limits as IpLimits, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4,
+    NO_ROUTE6, Refusal as IpRefusal, Route4, Route6, Slot,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -35,43 +34,48 @@ pub use tx::{
 /// sockets in a single comparison.
 pub const AUX_GEN_BIT: u64 = 1 << 63;
 
-/// The most data octets of a datagram the stack reassembles.
+/// The default data capacity of an inline reassembly arena.
 ///
 /// That is `EMTU_R` less the header: a full 1500-octet Ethernet frame's
 /// datagram, and the 1500-octet IPv6 packet a node must reassemble (RFC
 /// 8200 section 5); RFC 1122 section 3.3.2 asks at least 576 octets.
 pub const REASSEMBLY_DATA: usize = 1504;
 
+/// Storage supplied by the default inline stack, before caller limits are applied.
+pub const INLINE_IP_LAYOUT: fictionet_layer_ip::Layout = fictionet_layer_ip::layout(
+    &IpLimits::new(fictionet_layer_ip::MESSAGE_MAX, REASSEMBLY_DATA),
+);
+
 /// The IP layer's reassembly slots: one per page, so the memory the
 /// fragments hold bounds reassembly, not the count of datagrams.
-pub const REASSEMBLY_SLOTS: usize = pages_for(REASSEMBLY_DATA);
+pub const REASSEMBLY_SLOTS: usize = INLINE_IP_LAYOUT.slots;
 
 /// Fixed byte capacity of the IP layer's reassembly arena.
-pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
+pub const REASSEMBLY_BYTES: usize = INLINE_IP_LAYOUT.reassembly_bytes;
 
 /// Fixed byte capacity of the IP layer's queued ICMP message arena.
-pub const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
+pub const MESSAGE_BYTES: usize = INLINE_IP_LAYOUT.messages_bytes;
 
 /// Combined IPv4 and IPv6 address capacity of the inline IP layer.
-pub const IFACE_MAX_ADDR_COUNT: usize = 2 * IP_ADDRESSES;
+pub const IFACE_MAX_ADDR_COUNT: usize = INLINE_IP_LAYOUT.addresses4 + INLINE_IP_LAYOUT.addresses6;
 
 /// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
 /// and byte arena, requiring no heap allocation.
 pub struct IpArena;
 
 impl IpMemory for IpArena {
-    type Addresses4 = [Cidr4; IP_ADDRESSES];
-    type Addresses6 = [Cidr6; IP_ADDRESSES];
-    type Routes4 = [Route4; IP_ROUTES];
-    type Routes6 = [Route6; IP_ROUTES];
+    type Addresses4 = [Cidr4; INLINE_IP_LAYOUT.addresses4];
+    type Addresses6 = [Cidr6; INLINE_IP_LAYOUT.addresses6];
+    type Routes4 = [Route4; INLINE_IP_LAYOUT.routes4];
+    type Routes6 = [Route6; INLINE_IP_LAYOUT.routes6];
     type Slots = [Slot; REASSEMBLY_SLOTS];
     type Reassembly = [u8; REASSEMBLY_BYTES];
-    type Messages = [Message; QUEUE];
+    type Messages = [Message; INLINE_IP_LAYOUT.messages];
     type MessageBytes = [u8; MESSAGE_BYTES];
-    type PathMtu4 = [fictionet_layer_ip::PathMtu4; fictionet_layer_ip::PMTU4_SLOTS];
-    type PathMtu6 = [fictionet_layer_ip::Pmtu6; fictionet_layer_ip::PMTU6_SLOTS];
-    type Groups4 = [u32; fictionet_layer_ip::GROUPS];
-    type Groups6 = [u128; fictionet_layer_ip::GROUPS];
+    type PathMtu4 = [fictionet_layer_ip::PathMtu4; INLINE_IP_LAYOUT.path_mtu_entries.0];
+    type PathMtu6 = [fictionet_layer_ip::Pmtu6; INLINE_IP_LAYOUT.path_mtu_entries.1];
+    type Groups4 = [u32; INLINE_IP_LAYOUT.multicast_groups.0];
+    type Groups6 = [u128; INLINE_IP_LAYOUT.multicast_groups.1];
 }
 
 /// An ephemeral port for an active open that names none (RFC 6056 section
@@ -177,18 +181,18 @@ fn link_layer(
 /// Builds the stack's IP layer on fixed-size arrays with zero heap allocation.
 fn ip_layer(mtu: usize, limits: &IpLimits) -> Option<Ip<IpArena>> {
     let arenas = IpArenas {
-        addresses4: [NO_CIDR4; IP_ADDRESSES],
-        addresses6: [NO_CIDR6; IP_ADDRESSES],
-        routes4: [NO_ROUTE4; IP_ROUTES],
-        routes6: [NO_ROUTE6; IP_ROUTES],
+        addresses4: [NO_CIDR4; INLINE_IP_LAYOUT.addresses4],
+        addresses6: [NO_CIDR6; INLINE_IP_LAYOUT.addresses6],
+        routes4: [NO_ROUTE4; INLINE_IP_LAYOUT.routes4],
+        routes6: [NO_ROUTE6; INLINE_IP_LAYOUT.routes6],
         slots: [FREE; REASSEMBLY_SLOTS],
         reassembly: [0; REASSEMBLY_BYTES],
-        messages: [NO_MESSAGE; QUEUE],
+        messages: [NO_MESSAGE; INLINE_IP_LAYOUT.messages],
         message_bytes: [0; MESSAGE_BYTES],
-        path_mtu4: [fictionet_layer_ip::NO_PMTU4; fictionet_layer_ip::PMTU4_SLOTS],
-        path_mtu6: [fictionet_layer_ip::NO_PMTU6; fictionet_layer_ip::PMTU6_SLOTS],
-        groups4: [fictionet_layer_ip::NO_GROUP4; fictionet_layer_ip::GROUPS],
-        groups6: [fictionet_layer_ip::NO_GROUP6; fictionet_layer_ip::GROUPS],
+        path_mtu4: [fictionet_layer_ip::NO_PMTU4; INLINE_IP_LAYOUT.path_mtu_entries.0],
+        path_mtu6: [fictionet_layer_ip::NO_PMTU6; INLINE_IP_LAYOUT.path_mtu_entries.1],
+        groups4: [fictionet_layer_ip::NO_GROUP4; INLINE_IP_LAYOUT.multicast_groups.0],
+        groups6: [fictionet_layer_ip::NO_GROUP6; INLINE_IP_LAYOUT.multicast_groups.1],
     };
     Ip::new(IpConfig::new(mtu), limits, arenas)
 }
@@ -287,10 +291,10 @@ impl Stack {
         initial_now_ms: u64,
         data_max: usize,
     ) -> Option<Self> {
-        if data_max > REASSEMBLY_DATA {
+        if data_max > INLINE_IP_LAYOUT.data_max {
             return None;
         }
-        let limits = IpLimits::new(mtu.min(MESSAGE_MAX), data_max);
+        let limits = IpLimits::new(mtu.min(INLINE_IP_LAYOUT.message_bytes), data_max);
         Self::new_with_ip_limits(medium, address, mtu, nd, initial_now_ms, &limits)
     }
 
@@ -305,13 +309,6 @@ impl Stack {
         initial_now_ms: u64,
         limits: &IpLimits,
     ) -> Option<Self> {
-        if limits.data_max > REASSEMBLY_DATA
-            || limits.pages > REASSEMBLY_SLOTS
-            || limits.messages > QUEUE
-            || limits.message_bytes > MESSAGE_BYTES
-        {
-            return None;
-        }
         Self::with_ip(medium, address, nd, initial_now_ms, ip_layer(mtu, limits)?)
     }
 }

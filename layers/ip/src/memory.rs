@@ -161,7 +161,7 @@ pub const fn layout(limits: &Limits) -> Layout {
         reassembly_bytes: arena_bytes(data_max, limits.pages),
         messages: limits.messages,
         message_bytes: limits.message_bytes,
-        messages_bytes: limits.messages * limits.message_bytes,
+        messages_bytes: limits.messages.saturating_mul(limits.message_bytes),
     }
 }
 

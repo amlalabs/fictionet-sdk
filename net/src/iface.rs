@@ -52,9 +52,12 @@ pub use fictionet_layer_ip::{ErrorRate as IcmpErrorRate, Limits as IpLimits};
 pub use fictionet_layer_link::Config as LinkLimits;
 
 #[cfg(feature = "alloc")]
-type UdpAddresses = Addresses<alloc::vec::Vec<u32>, alloc::vec::Vec<u128>>;
+type UdpAddresses<'a> = Addresses<alloc::vec::Vec<u32>, alloc::vec::Vec<u128>>;
 #[cfg(not(feature = "alloc"))]
-type UdpAddresses = Addresses;
+type UdpAddresses<'a> = Addresses<
+    Table<'a, u32, { fictionet_layer_udp::ADDRESSES }>,
+    Table<'a, u128, { fictionet_layer_udp::ADDRESSES }>,
+>;
 
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
@@ -64,9 +67,11 @@ pub use types::{
 /// The default inline reassembly capacity, in data octets per datagram.
 pub const REASSEMBLY_DATA: usize = fictionet_stack::REASSEMBLY_DATA;
 
-type Stack = fictionet_stack::Stack<InterfaceIpArena, InterfaceLinkArena>;
+type Stack<I = InterfaceIpArena, L = InterfaceLinkArena> = fictionet_stack::Stack<I, L>;
 
-pub(crate) struct Arena<T, const INLINE: usize> {
+/// Storage used by the default interface and socket set.
+#[doc(hidden)]
+pub struct Arena<T, const INLINE: usize> {
     #[cfg(feature = "alloc")]
     values: alloc::boxed::Box<[T]>,
     #[cfg(not(feature = "alloc"))]
@@ -124,40 +129,44 @@ impl<T, const INLINE: usize> AsMut<[T]> for Arena<T, INLINE> {
     }
 }
 
-struct InterfaceIpArena;
+use fictionet_stack::INLINE_IP_LAYOUT;
+const INLINE_LINK_LAYOUT: fictionet_layer_link::Layout =
+    fictionet_layer_link::layout(&LinkLimits::DEFAULT);
+
+/// Storage for the default interface IP layer.
+#[doc(hidden)]
+pub struct InterfaceIpArena;
 
 impl fictionet_layer_ip::Memory for InterfaceIpArena {
-    type Addresses4 = Arena<fictionet_layer_ip::Cidr4, { fictionet_layer_ip::ADDRESSES }>;
-    type Addresses6 = Arena<fictionet_layer_ip::Cidr6, { fictionet_layer_ip::ADDRESSES }>;
-    type Routes4 = Arena<fictionet_layer_ip::Route4, { fictionet_layer_ip::ROUTES }>;
-    type Routes6 = Arena<fictionet_layer_ip::Route6, { fictionet_layer_ip::ROUTES }>;
+    type Addresses4 = Arena<fictionet_layer_ip::Cidr4, { INLINE_IP_LAYOUT.addresses4 }>;
+    type Addresses6 = Arena<fictionet_layer_ip::Cidr6, { INLINE_IP_LAYOUT.addresses6 }>;
+    type Routes4 = Arena<fictionet_layer_ip::Route4, { INLINE_IP_LAYOUT.routes4 }>;
+    type Routes6 = Arena<fictionet_layer_ip::Route6, { INLINE_IP_LAYOUT.routes6 }>;
     type Slots = Arena<fictionet_layer_ip::Slot, { fictionet_stack::REASSEMBLY_SLOTS }>;
     type Reassembly = Arena<u8, { fictionet_stack::REASSEMBLY_BYTES }>;
-    type Messages = Arena<fictionet_layer_ip::Message, { fictionet_layer_ip::QUEUE }>;
+    type Messages = Arena<fictionet_layer_ip::Message, { INLINE_IP_LAYOUT.messages }>;
     type MessageBytes = Arena<u8, { fictionet_stack::MESSAGE_BYTES }>;
-    type PathMtu4 = Arena<fictionet_layer_ip::PathMtu4, { fictionet_layer_ip::PMTU4_SLOTS }>;
-    type PathMtu6 = Arena<fictionet_layer_ip::Pmtu6, { fictionet_layer_ip::PMTU6_SLOTS }>;
-    type Groups4 = Arena<u32, { fictionet_layer_ip::GROUPS }>;
-    type Groups6 = Arena<u128, { fictionet_layer_ip::GROUPS }>;
+    type PathMtu4 = Arena<fictionet_layer_ip::PathMtu4, { INLINE_IP_LAYOUT.path_mtu_entries.0 }>;
+    type PathMtu6 = Arena<fictionet_layer_ip::Pmtu6, { INLINE_IP_LAYOUT.path_mtu_entries.1 }>;
+    type Groups4 = Arena<u32, { INLINE_IP_LAYOUT.multicast_groups.0 }>;
+    type Groups6 = Arena<u128, { INLINE_IP_LAYOUT.multicast_groups.1 }>;
 }
 
-struct InterfaceLinkArena;
+/// Storage for the default interface link layer.
+#[doc(hidden)]
+pub struct InterfaceLinkArena;
 
 impl fictionet_layer_link::Memory for InterfaceLinkArena {
-    type Addresses = Arena<u32, { fictionet_layer_link::ADDRESSES }>;
-    type Neighbours = Arena<fictionet_layer_link::Neighbour, { fictionet_layer_link::NEIGHBOURS }>;
-    type Own = Arena<fictionet_layer_link::nd::Own, { fictionet_layer_link::nd::ADDRESSES6 }>;
+    type Addresses = Arena<u32, { INLINE_LINK_LAYOUT.addresses }>;
+    type Neighbours = Arena<fictionet_layer_link::Neighbour, { INLINE_LINK_LAYOUT.neighbours }>;
+    type Own = Arena<fictionet_layer_link::nd::Own, { INLINE_LINK_LAYOUT.addresses6 }>;
     type Neighbours6 =
-        Arena<fictionet_layer_link::nd::Neighbour6, { fictionet_layer_link::nd::NEIGHBOURS6 }>;
-    type Routers6 =
-        Arena<fictionet_layer_link::nd::Router6, { fictionet_layer_link::nd::ROUTERS6 }>;
+        Arena<fictionet_layer_link::nd::Neighbour6, { INLINE_LINK_LAYOUT.neighbours6 }>;
+    type Routers6 = Arena<fictionet_layer_link::nd::Router6, { INLINE_LINK_LAYOUT.routers6 }>;
     type Destinations6 =
-        Arena<fictionet_layer_link::nd::Dest6, { fictionet_layer_link::nd::DESTS6 }>;
-    type Owed = Arena<fictionet_layer_link::Owed, { fictionet_layer_link::OWED }>;
-    type OwedUp = Arena<
-        fictionet_layer_link::OwedUp,
-        { fictionet_layer_link::layout(&LinkLimits::DEFAULT).owed_up },
-    >;
+        Arena<fictionet_layer_link::nd::Dest6, { INLINE_LINK_LAYOUT.destinations6 }>;
+    type Owed = Arena<fictionet_layer_link::Owed, { INLINE_LINK_LAYOUT.owed }>;
+    type OwedUp = Arena<fictionet_layer_link::OwedUp, { INLINE_LINK_LAYOUT.owed_up }>;
 }
 
 fn interface_ip(
@@ -228,6 +237,27 @@ fn interface_stack(
     Stack::with_layers(link, ip, pending6, now)
 }
 
+fn interface_configs(
+    config: &Config,
+    caps: &crate::phy::DeviceCapabilities,
+) -> (LinkMedium, [u8; 6], fictionet_layer_ip::Config, IpLimits) {
+    let (medium, address, mtu) = match (caps.medium, config.hardware_addr) {
+        (Medium::Ethernet, HardwareAddress::Ethernet(a)) => (
+            LinkMedium::Ethernet,
+            a.0,
+            caps.max_transmission_unit
+                .saturating_sub(fictionet_layer_link::HEADER),
+        ),
+        _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
+    };
+    let limits = config
+        .ip_limits
+        .unwrap_or_else(|| config.default_ip_limits(mtu));
+    let mut ip_config = fictionet_layer_ip::Config::new(mtu);
+    ip_config.ipv4_path_mtu_floor = config.ipv4_path_mtu_floor;
+    (medium, address, ip_config, limits)
+}
+
 /// Converts an `Instant` to whole non-negative milliseconds via
 /// [`fictionet_stack::facade::micros_to_ms`].
 #[inline]
@@ -251,10 +281,14 @@ const fn ms_to_instant(ms: u64) -> Instant {
 pub const RECEIVE_BUDGET: usize = 64;
 
 /// A network interface backed by [`fictionet_stack::Stack`].
-pub struct Interface {
-    inner: Context,
+pub struct Interface<
+    I: fictionet_layer_ip::Memory = InterfaceIpArena,
+    L: fictionet_layer_link::Memory = InterfaceLinkArena,
+    const ADDRESSES: usize = IFACE_MAX_ADDR_COUNT,
+> {
+    inner: Context<ADDRESSES>,
     hardware: HardwareAddress,
-    stack: Stack,
+    stack: Stack<I, L>,
     /// The most frames one poll takes from the device.
     receive_budget: usize,
     /// Whether the last poll stopped reading at its budget, so the device
@@ -262,7 +296,9 @@ pub struct Interface {
     receive_more: bool,
 }
 
-impl core::fmt::Debug for Interface {
+impl<I: fictionet_layer_ip::Memory, L: fictionet_layer_link::Memory, const ADDRESSES: usize>
+    core::fmt::Debug for Interface<I, L, ADDRESSES>
+{
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Interface")
             .field("inner", &self.inner)
@@ -278,41 +314,78 @@ impl Interface {
     /// Panics if the requested settings do not fit the stack arenas.
     pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {
         let caps = device.capabilities();
-        let (medium, address, mtu) = match (caps.medium, config.hardware_addr) {
-            (Medium::Ethernet, HardwareAddress::Ethernet(a)) => (
-                LinkMedium::Ethernet,
-                a.0,
-                caps.max_transmission_unit
-                    .saturating_sub(fictionet_layer_link::HEADER),
-            ),
-            _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
-        };
-        let limits = config
-            .ip_limits
-            .unwrap_or_else(|| config.default_ip_limits(mtu));
-        let mut ip_config = fictionet_layer_ip::Config::new(mtu);
-        ip_config.ipv4_path_mtu_floor = config.ipv4_path_mtu_floor;
-        let mut stack = interface_stack(
-            medium,
-            address,
-            ip_config,
-            config.nd,
-            instant_to_ms(now),
-            &limits,
-            &config.link_limits,
-        )
-        .expect("interface configuration fits the stack arenas");
-        stack.set_loopback(caps.loopback);
+        let (medium, address, ip_config, limits) = interface_configs(&config, &caps);
+        let link_limits = config.link_limits;
+        Self::with_stack(config, now, caps.loopback, &limits, ip_config.mtu, |nd| {
+            interface_stack(
+                medium,
+                address,
+                ip_config,
+                nd,
+                instant_to_ms(now),
+                &limits,
+                &link_limits,
+            )
+        })
+        .expect("interface configuration fits the stack arenas")
+    }
+}
+
+impl<I: fictionet_layer_ip::Memory, L: fictionet_layer_link::Memory, const ADDRESSES: usize>
+    Interface<I, L, ADDRESSES>
+{
+    /// Constructs an interface directly on caller-provided IP and link arenas.
+    /// With no heap, `ADDRESSES` is the combined size of the address list.
+    /// Returns `None` if the configured limits and arenas do not fit.
+    #[must_use]
+    pub fn with_arenas<D: Device + ?Sized>(
+        config: Config,
+        device: &mut D,
+        now: Instant,
+        ip_arenas: fictionet_layer_ip::Arenas<I>,
+        link_arenas: fictionet_layer_link::Arenas<L>,
+        pending_ipv6: I::Addresses6,
+    ) -> Option<Self> {
+        let caps = device.capabilities();
+        let (medium, address, ip_config, limits) = interface_configs(&config, &caps);
+        let link_limits = config.link_limits;
+        Self::with_stack(config, now, caps.loopback, &limits, ip_config.mtu, |nd| {
+            let link = fictionet_layer_link::Link::new_with_mtu(
+                &link_limits,
+                link_arenas,
+                medium,
+                address,
+                nd,
+                u32::try_from(ip_config.mtu).ok()?,
+            )?;
+            let ip = fictionet_layer_ip::Ip::new(ip_config, &limits, ip_arenas)?;
+            Stack::with_layers(link, ip, pending_ipv6, instant_to_ms(now))
+        })
+    }
+
+    fn with_stack(
+        config: Config,
+        now: Instant,
+        loopback: bool,
+        limits: &IpLimits,
+        mtu: usize,
+        build: impl FnOnce(fictionet_core::NdSource) -> Option<Stack<I, L>>,
+    ) -> Option<Self> {
+        let addresses4 = limits.addresses4.min(config.link_limits.addresses);
+        let addresses6 = limits.addresses6.min(config.link_limits.addresses6);
+        #[cfg(not(feature = "alloc"))]
+        if addresses4.checked_add(addresses6)? > ADDRESSES {
+            return None;
+        }
+        let mut stack = build(config.nd)?;
+        stack.set_loopback(loopback);
         stack.set_receive_limit(config.receive_limit);
         stack.set_icmp_error_rate(config.icmp_error_rate);
-        Self {
+        Some(Self {
             inner: Context {
                 now,
                 device_ip_mtu: mtu as u32,
-                addrs: IpAddrs::with_limits(
-                    limits.addresses4.min(config.link_limits.addresses),
-                    limits.addresses6.min(config.link_limits.addresses6),
-                ),
+                addrs: IpAddrs::with_limits(addresses4, addresses6),
                 routes: Routes::default(),
                 tcp_key: config.isn_key.into_key(),
                 cookie_key: config.cookie_key.into_key(),
@@ -327,7 +400,7 @@ impl Interface {
             stack,
             receive_budget: RECEIVE_BUDGET,
             receive_more: false,
-        }
+        })
     }
 
     /// The maximum receive length including any link header and excluding
@@ -354,7 +427,7 @@ impl Interface {
     }
 
     /// What the sockets read of the interface.
-    pub const fn context(&mut self) -> &mut Context {
+    pub const fn context(&mut self) -> &mut Context<ADDRESSES> {
         &mut self.inner
     }
 
@@ -452,7 +525,7 @@ impl Interface {
     }
 
     /// Changes the addresses with `f`.
-    pub fn update_ip_addrs<F: FnOnce(&mut IpAddrs)>(&mut self, f: F) {
+    pub fn update_ip_addrs<F: FnOnce(&mut IpAddrs<ADDRESSES>)>(&mut self, f: F) {
         f(&mut self.inner.addrs);
         self.configure();
     }
@@ -581,7 +654,16 @@ impl Interface {
         }
         #[cfg(not(feature = "alloc"))]
         {
-            sockets.udp_addresses = self.stack.addresses();
+            let v4 = sockets.udp_addresses.v4.as_mut();
+            v4.fill(0);
+            for (at, cidr) in v4.iter_mut().zip(self.stack.addresses4()) {
+                *at = cidr.address;
+            }
+            let v6 = sockets.udp_addresses.v6.as_mut();
+            v6.fill(0);
+            for (at, cidr) in v6.iter_mut().zip(self.stack.addresses6()) {
+                *at = cidr.address;
+            }
         }
         sockets.set_udp_sizes(s4, s6, self.stack.last_now());
         let mtu = self.inner.device_ip_mtu;
@@ -706,7 +788,7 @@ impl Interface {
     #[cold]
     #[inline(never)]
     fn drain_link<D: Device + ?Sized>(
-        stack: &mut Stack,
+        stack: &mut Stack<I, L>,
         timestamp: Instant,
         device: &mut D,
     ) -> bool {
@@ -724,7 +806,11 @@ impl Interface {
     /// Emits any packets owed by the IP layer (ICMP echo / errors).
     #[cold]
     #[inline(never)]
-    fn drain_ip<D: Device + ?Sized>(stack: &mut Stack, timestamp: Instant, device: &mut D) -> bool {
+    fn drain_ip<D: Device + ?Sized>(
+        stack: &mut Stack<I, L>,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> bool {
         let mut sent = false;
         while let Some(step) = stack.prepare_ip() {
             match step {
@@ -1426,16 +1512,21 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>, RunTable<'a>>> for SocketRows<'a> {
     clippy::large_enum_variant,
     reason = "default socket sets keep TCP tables inline"
 )]
-pub(crate) enum TcpTable<T, const INLINE: usize> {
+pub(crate) enum Table<'a, T, const INLINE: usize> {
     Inline {
         values: [T; INLINE],
         len: usize,
     },
     #[cfg(feature = "alloc")]
-    Heap(alloc::boxed::Box<[T]>),
+    Heap(
+        alloc::boxed::Box<[T]>,
+        core::marker::PhantomData<&'a mut [T]>,
+    ),
+    #[cfg(not(feature = "alloc"))]
+    Borrowed(&'a mut [T]),
 }
 
-impl<T: Copy, const INLINE: usize> TcpTable<T, INLINE> {
+impl<T: Copy, const INLINE: usize> Table<'_, T, INLINE> {
     const fn inline(value: T) -> Self {
         Self::Inline {
             values: [value; INLINE],
@@ -1455,8 +1546,12 @@ impl<T: Copy, const INLINE: usize> TcpTable<T, INLINE> {
 
     #[cfg(feature = "alloc")]
     fn filled(value: T, len: usize) -> Option<Self> {
-        Self::try_inline(value, len)
-            .or_else(|| Some(Self::Heap(Arena::<T, INLINE>::filled(value, len)?.values)))
+        Self::try_inline(value, len).or_else(|| {
+            Some(Self::Heap(
+                Arena::<T, INLINE>::filled(value, len)?.values,
+                core::marker::PhantomData,
+            ))
+        })
     }
 
     #[cfg(not(feature = "alloc"))]
@@ -1465,34 +1560,44 @@ impl<T: Copy, const INLINE: usize> TcpTable<T, INLINE> {
     }
 }
 
-impl<T: Copy + Default, const INLINE: usize> Default for TcpTable<T, INLINE> {
+impl<T: Copy + Default, const INLINE: usize> Default for Table<'_, T, INLINE> {
     fn default() -> Self {
         Self::inline(T::default())
     }
 }
 
-impl<T, const INLINE: usize> AsRef<[T]> for TcpTable<T, INLINE> {
+impl<T, const INLINE: usize> AsRef<[T]> for Table<'_, T, INLINE> {
     fn as_ref(&self) -> &[T] {
         match self {
             Self::Inline { values, len } => &values[..*len],
             #[cfg(feature = "alloc")]
-            Self::Heap(values) => values.as_ref(),
+            Self::Heap(values, _) => values.as_ref(),
+            #[cfg(not(feature = "alloc"))]
+            Self::Borrowed(values) => values,
         }
     }
 }
 
-impl<T, const INLINE: usize> AsMut<[T]> for TcpTable<T, INLINE> {
+impl<T, const INLINE: usize> AsMut<[T]> for Table<'_, T, INLINE> {
     fn as_mut(&mut self) -> &mut [T] {
         match self {
             Self::Inline { values, len } => &mut values[..*len],
             #[cfg(feature = "alloc")]
-            Self::Heap(values) => values.as_mut(),
+            Self::Heap(values, _) => values.as_mut(),
+            #[cfg(not(feature = "alloc"))]
+            Self::Borrowed(values) => values,
         }
     }
 }
 
-type TcpResets = Arena<TcpOwed, RESETS>;
-type TcpListeners = TcpTable<fictionet_layer_tcp::Listener, { fictionet_layer_tcp::LISTENERS }>;
+const DEFAULT_RESET_CAPACITY: usize = RESETS;
+const DEFAULT_LISTENER_CAPACITY: usize = fictionet_layer_tcp::LISTENERS;
+
+#[cfg(feature = "alloc")]
+type TcpResets<'a> = Arena<TcpOwed, DEFAULT_RESET_CAPACITY>;
+#[cfg(not(feature = "alloc"))]
+type TcpResets<'a> = Table<'a, TcpOwed, DEFAULT_RESET_CAPACITY>;
+type TcpListeners<'a> = Table<'a, fictionet_layer_tcp::Listener, DEFAULT_LISTENER_CAPACITY>;
 
 /// The TCP layer's memory in a [`SocketSet`]: in-place storage over the
 /// caller's [`SocketStorage`] slice and its reset ring. Each socket's two
@@ -1503,8 +1608,8 @@ impl<'a> TcpMemory for TcpArena<'a> {
     type Buffer = ManagedSlice<'a, u8>;
     type Runs = RunTable<'a>;
     type Rows = SocketRows<'a>;
-    type Owed = TcpResets;
-    type Listeners = TcpListeners;
+    type Owed = TcpResets<'a>;
+    type Listeners = TcpListeners<'a>;
 }
 
 /// A UDP row of the set.
@@ -1721,7 +1826,7 @@ impl<'b, 'a, const REV: bool, const AUX: bool> UdpMemory for UdpView<'b, 'a, REV
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
     type Rows = UdpRowsMut<'b, 'a, REV, AUX>;
-    type Addresses = &'b UdpAddresses;
+    type Addresses = &'b UdpAddresses<'a>;
     const BOOTSTRAP: fictionet_layer_udp::Bootstrap = bootstrap_of(AUX);
 }
 
@@ -1734,7 +1839,7 @@ impl<'b, 'a, const REV: bool, const AUX: bool> UdpMemory for UdpRefView<'b, 'a, 
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
     type Rows = UdpRowsRef<'b, 'a, REV, AUX>;
-    type Addresses = &'b UdpAddresses;
+    type Addresses = &'b UdpAddresses<'a>;
     const BOOTSTRAP: fictionet_layer_udp::Bootstrap = bootstrap_of(AUX);
 }
 
@@ -1781,7 +1886,11 @@ impl UdpState {
     /// interface's MTU, and checks its bound address and the sources of
     /// the datagrams it queued against the host's `addresses` (RFC 1122
     /// section 3.3.4.2), so a send never looks them up.
-    fn sync_socket(&self, socket: &mut crate::socket::udp::Socket<'_>, addresses: &UdpAddresses) {
+    fn sync_socket(
+        &self,
+        socket: &mut crate::socket::udp::Socket<'_>,
+        addresses: &UdpAddresses<'_>,
+    ) {
         socket.payload4_max = udp_payload_max(self.size4_max, fictionet_layer_udp::LENGTH4_MAX);
         socket.payload6_max = udp_payload_max(self.size6_max, fictionet_layer_udp::LENGTH6_MAX);
         socket
@@ -1813,7 +1922,7 @@ impl UdpState {
         &self,
         slice: &'b mut [SocketStorage<'a>],
         kept: &'b mut [ServiceSocket<'a>],
-        addresses: &'b UdpAddresses,
+        addresses: &'b UdpAddresses<'a>,
         turn: usize,
     ) -> Udp<UdpView<'b, 'a, REV, AUX>> {
         Udp {
@@ -1858,7 +1967,7 @@ impl UdpState {
         &self,
         slice: &'b mut [SocketStorage<'a>],
         kept: &'b mut [ServiceSocket<'a>],
-        addresses: &'b UdpAddresses,
+        addresses: &'b UdpAddresses<'a>,
     ) -> Udp<UdpView<'b, 'a, REV, true>> {
         Udp {
             rows: UdpRowsMut(slice, kept),
@@ -1899,7 +2008,7 @@ impl UdpState {
         &self,
         slice: &'b [SocketStorage<'a>],
         kept: &'b [ServiceSocket<'a>],
-        addresses: &'b UdpAddresses,
+        addresses: &'b UdpAddresses<'a>,
     ) -> Udp<UdpRefView<'b, 'a, REV, true>> {
         Udp {
             rows: UdpRowsRef(slice, kept),
@@ -1954,7 +2063,7 @@ pub struct SocketSet<'a> {
     tcp: Tcp<TcpArena<'a>>,
     udp: UdpState,
     /// The host's addresses UDP may send from (RFC 1122 section 3.3.4.2).
-    udp_addresses: UdpAddresses,
+    udp_addresses: UdpAddresses<'a>,
     /// The UDP sockets the set keeps for its `DHCPv4` and DNS sockets, rows
     /// of the UDP table after the caller's.
     kept: ServiceSockets<'a>,
@@ -2006,7 +2115,7 @@ impl<'a> SocketSet<'a> {
     pub fn new<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(sockets: S) -> Self {
         Self::with_tcp_tables(
             sockets.into(),
-            TcpResets::filled(NO_RESET, RESETS).expect("default TCP reset queue"),
+            TcpResets::filled(NO_RESET, DEFAULT_RESET_CAPACITY).expect("default TCP reset queue"),
             TcpListeners::inline(fictionet_layer_tcp::NO_LISTENER),
         )
     }
@@ -2021,13 +2130,13 @@ impl<'a> SocketSet<'a> {
         sockets: S,
         resets: usize,
     ) -> Option<Self> {
-        Self::with_tcp_capacities(sockets, resets, fictionet_layer_tcp::LISTENERS)
+        Self::with_tcp_capacities(sockets, resets, DEFAULT_LISTENER_CAPACITY)
     }
 
     /// Creates a set with the requested TCP reset and listener capacities.
     /// Each listener record holds one passive bind, even when its connection
-    /// slots are busy. Capacities above the defaults require `alloc`.
-    /// In that build the reset queue is allocated once when the set is made.
+    /// slots are busy. With allocation, the reset queue is allocated once.
+    /// Heap-free callers can use `with_tcp_storage` for larger capacities.
     ///
     /// Returns `None` if the reset capacity is zero or the requested storage
     /// cannot be provisioned.
@@ -2045,10 +2154,46 @@ impl<'a> SocketSet<'a> {
         Some(Self::with_tcp_tables(sockets.into(), owed, listeners))
     }
 
+    /// A heap-free socket set with caller-provided reset and listener storage.
+    /// Returns `None` if the reset queue is empty or too large for ring indexing.
+    #[cfg(not(feature = "alloc"))]
+    #[must_use]
+    pub fn with_tcp_storage<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(
+        sockets: S,
+        resets: &'a mut [TcpOwed],
+        listeners: &'a mut [fictionet_layer_tcp::Listener],
+    ) -> Option<Self> {
+        if resets.is_empty() || resets.len() > fictionet_layer_tcp::MAX_HALF {
+            return None;
+        }
+        resets.fill(NO_RESET);
+        listeners.fill(fictionet_layer_tcp::NO_LISTENER);
+        Some(Self::with_tcp_tables(
+            sockets.into(),
+            TcpResets::Borrowed(resets),
+            TcpListeners::Borrowed(listeners),
+        ))
+    }
+
+    /// Uses caller storage for the addresses to which UDP sockets may bind.
+    /// Supply at least one entry per configured address in each family.
+    #[cfg(not(feature = "alloc"))]
+    #[must_use]
+    pub fn with_udp_address_storage(mut self, ipv4: &'a mut [u32], ipv6: &'a mut [u128]) -> Self {
+        ipv4.fill(0);
+        ipv6.fill(0);
+        self.udp_addresses = UdpAddresses {
+            v4: Table::Borrowed(ipv4),
+            v6: Table::Borrowed(ipv6),
+        };
+        self.config_gen = 0;
+        self
+    }
+
     fn with_tcp_tables(
         storage: ManagedSlice<'a, SocketStorage<'a>>,
-        owed: TcpResets,
-        listeners: TcpListeners,
+        owed: TcpResets<'a>,
+        listeners: TcpListeners<'a>,
     ) -> Self {
         let udp_layout = match &storage {
             ManagedSlice::Borrowed(_) => UdpLayout::Reverse,
@@ -2088,7 +2233,10 @@ impl<'a> SocketSet<'a> {
                 v6: alloc::vec::Vec::new(),
             },
             #[cfg(not(feature = "alloc"))]
-            udp_addresses: UdpAddresses::NONE,
+            udp_addresses: UdpAddresses {
+                v4: Table::inline(0),
+                v6: Table::inline(0),
+            },
             bounds,
             released_tcp: 0,
             seeded: false,
@@ -2569,9 +2717,9 @@ impl<'a> SocketSet<'a> {
     #[cfg(feature = "socket-dhcpv4")]
     #[cold]
     #[inline(never)]
-    fn serve_dhcp(
+    fn serve_dhcp<I: fictionet_layer_ip::Memory, L: fictionet_layer_link::Memory>(
         &mut self,
-        stack: &mut Stack,
+        stack: &mut Stack<I, L>,
         now: Instant,
         hardware: HardwareAddress,
         random: &mut Stream,
@@ -2775,7 +2923,11 @@ impl<'a> SocketSet<'a> {
     #[cfg(feature = "socket-dns")]
     #[cold]
     #[inline(never)]
-    fn drive_dns(&mut self, cx: &mut Context, now_ms: u64) -> bool {
+    fn drive_dns<const ADDRESSES: usize>(
+        &mut self,
+        cx: &mut Context<ADDRESSES>,
+        now_ms: u64,
+    ) -> bool {
         let Some(runtime) = self.dns_runtime.as_deref_mut() else {
             return false;
         };

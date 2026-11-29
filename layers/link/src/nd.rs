@@ -777,7 +777,7 @@ pub const NO_ROUTER6: Router6 = Router6 {
     until: 0,
 };
 
-/// How many Destination Cache entries the link keeps.
+/// The default size of the IPv6 Destination Cache.
 pub const DESTS6: usize = 8;
 
 /// One Destination Cache entry (RFC 4861 section 5.1): a destination and

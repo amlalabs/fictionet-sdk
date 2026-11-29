@@ -1129,14 +1129,29 @@ fn socket_set_holds_configured_tcp_resets() {
     assert!(SocketSet::with_reset_capacity(&mut [][..], 5).is_none());
 }
 
-fn exercise_reset_capacity(capacity: u32) {
-    use fictionet_layer_tcp::{ACK, Arrived, Syns};
-    use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
+#[cfg(not(feature = "alloc"))]
+#[test]
+fn a_heap_free_socket_set_uses_borrowed_reset_and_listener_storage() {
+    let mut storage = [];
+    let mut resets = [fictionet_layer_tcp::NO_RESET; 5];
+    let mut listeners = [fictionet_layer_tcp::NO_LISTENER; 34];
+    let mut sockets =
+        SocketSet::with_tcp_storage(&mut storage[..], &mut resets, &mut listeners).unwrap();
+    check_reset_capacity(&mut sockets, 5, 34);
+}
 
+fn exercise_reset_capacity(capacity: u32) {
     let mut storage = [];
     let listeners = if capacity > 1 { 34 } else { 1 };
     let mut sockets =
         SocketSet::with_tcp_capacities(&mut storage[..], capacity as usize, listeners).unwrap();
+    check_reset_capacity(&mut sockets, capacity, listeners);
+}
+
+fn check_reset_capacity(sockets: &mut SocketSet<'_>, capacity: u32, listeners: usize) {
+    use fictionet_layer_tcp::{ACK, Arrived, Syns};
+    use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
+
     assert_eq!(sockets.tcp.listeners.as_ref().len(), listeners);
     let network = Network::V4 {
         source: 0x0a00_0001,
@@ -1243,4 +1258,127 @@ fn tcp_socket_uses_the_requested_receive_run_capacity() {
     assert!(socket.conn.early.add(2, 3));
     assert!(socket.conn.early.add(4, 5));
     assert!(!socket.conn.early.add(6, 7));
+}
+
+#[cfg(not(feature = "alloc"))]
+#[test]
+fn caller_arenas_support_more_addresses_and_groups_than_the_inline_interface() {
+    use fictionet_layer_ip as ip;
+    use fictionet_layer_link as link;
+    use fictionet_layer_udp::AddressList;
+
+    const IP_LIMITS: ip::Limits = {
+        let mut limits = ip::Limits::new(1500, 2048);
+        limits.addresses4 = 6;
+        limits.multicast_groups.0 = 10;
+        limits
+    };
+    const IP: ip::Layout = ip::layout(&IP_LIMITS);
+    const LINK_LIMITS: link::Config = link::Config {
+        addresses: IP.addresses4,
+        ..link::Config::DEFAULT
+    };
+    const LINK: link::Layout = link::layout(&LINK_LIMITS);
+
+    struct IpMemory;
+    impl ip::Memory for IpMemory {
+        type Addresses4 = [ip::Cidr4; IP.addresses4];
+        type Addresses6 = [ip::Cidr6; IP.addresses6];
+        type Routes4 = [ip::Route4; IP.routes4];
+        type Routes6 = [ip::Route6; IP.routes6];
+        type Slots = [ip::Slot; IP.slots];
+        type Reassembly = [u8; IP.reassembly_bytes];
+        type Messages = [ip::Message; IP.messages];
+        type MessageBytes = [u8; IP.messages_bytes];
+        type PathMtu4 = [ip::PathMtu4; IP.path_mtu_entries.0];
+        type PathMtu6 = [ip::Pmtu6; IP.path_mtu_entries.1];
+        type Groups4 = [u32; IP.multicast_groups.0];
+        type Groups6 = [u128; IP.multicast_groups.1];
+    }
+
+    struct LinkMemory;
+    impl link::Memory for LinkMemory {
+        type Addresses = [u32; LINK.addresses];
+        type Neighbours = [link::Neighbour; LINK.neighbours];
+        type Own = [link::nd::Own; LINK.addresses6];
+        type Neighbours6 = [link::nd::Neighbour6; LINK.neighbours6];
+        type Routers6 = [link::nd::Router6; LINK.routers6];
+        type Destinations6 = [link::nd::Dest6; LINK.destinations6];
+        type Owed = [link::Owed; LINK.owed];
+        type OwedUp = [link::OwedUp; LINK.owed_up];
+    }
+
+    let ip_arenas = ip::Arenas::<IpMemory> {
+        addresses4: [ip::NO_CIDR4; IP.addresses4],
+        addresses6: [ip::NO_CIDR6; IP.addresses6],
+        routes4: [ip::NO_ROUTE4; IP.routes4],
+        routes6: [ip::NO_ROUTE6; IP.routes6],
+        slots: [ip::FREE; IP.slots],
+        reassembly: [0; IP.reassembly_bytes],
+        messages: [ip::NO_MESSAGE; IP.messages],
+        message_bytes: [0; IP.messages_bytes],
+        path_mtu4: [ip::NO_PMTU4; IP.path_mtu_entries.0],
+        path_mtu6: [ip::NO_PMTU6; IP.path_mtu_entries.1],
+        groups4: [ip::NO_GROUP4; IP.multicast_groups.0],
+        groups6: [ip::NO_GROUP6; IP.multicast_groups.1],
+    };
+    let link_arenas = link::Arenas::<LinkMemory> {
+        addresses: [0; LINK.addresses],
+        broadcasts: [0; LINK.addresses],
+        neighbours: [link::NO_NEIGHBOUR; LINK.neighbours],
+        own: [link::nd::NO_OWN; LINK.addresses6],
+        neighbours6: [link::nd::NO_NEIGHBOUR6; LINK.neighbours6],
+        routers6: [link::nd::NO_ROUTER6; LINK.routers6],
+        destinations6: [link::nd::NO_DEST6; LINK.destinations6],
+        owed: [link::NOTHING_OWED; LINK.owed],
+        owed_up: [link::NOTHING_UP; LINK.owed_up],
+    };
+    let mut config = Config::for_test(HardwareAddress::Ip, 0);
+    config.ip_limits = Some(IP_LIMITS);
+    config.link_limits = LINK_LIMITS;
+    let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
+    let mut iface =
+        Interface::<IpMemory, LinkMemory, { IP.addresses4 + IP.addresses6 }>::with_arenas(
+            config,
+            &mut device,
+            Instant::ZERO,
+            ip_arenas,
+            link_arenas,
+            [ip::NO_CIDR6; IP.addresses6],
+        )
+        .unwrap();
+
+    iface.update_ip_addrs(|addresses| {
+        for host in 1..=6 {
+            assert_eq!(
+                addresses.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24)),
+                Ok(())
+            );
+        }
+        let overflow = IpCidr::new(IpAddress::v4(10, 0, 0, 7), 24);
+        assert_eq!(addresses.push(overflow), Err(overflow));
+    });
+    assert_eq!(iface.stack.addresses4().len(), IP.addresses4);
+    for group in 1..=10 {
+        assert!(iface.join_multicast_group(IpAddress::v4(239, 0, 0, group)));
+    }
+    assert!(!iface.join_multicast_group(IpAddress::v4(239, 0, 0, 11)));
+
+    let mut sockets = [];
+    let mut ipv4 = [0; IP.addresses4];
+    let mut ipv6 = [0; IP.addresses6];
+    let mut sockets =
+        SocketSet::new(&mut sockets[..]).with_udp_address_storage(&mut ipv4, &mut ipv6);
+    iface.sync_sockets_slow(&mut sockets);
+    assert_eq!(
+        sockets.udp_addresses.ipv4(),
+        &[
+            0x0a00_0001,
+            0x0a00_0002,
+            0x0a00_0003,
+            0x0a00_0004,
+            0x0a00_0005,
+            0x0a00_0006
+        ]
+    );
 }

@@ -271,10 +271,10 @@ const fn tcp_of<'s, 'a>(
 /// on an ephemeral port, to `remote`. With none free, or when the TCP
 /// socket refuses the open, the open fails at once
 /// (`Input::ConnectFailed`).
-pub(super) fn connect(
+pub(super) fn connect<const ADDRESSES: usize>(
     engine: &mut DnsEngine,
     sockets: &mut [SocketStorage<'_>],
-    cx: &mut Context,
+    cx: &mut Context<ADDRESSES>,
     local: EngineEndpoint,
     remote: EngineEndpoint,
 ) {
@@ -287,8 +287,8 @@ pub(super) fn connect(
                 addr: Some(ip_from_engine(&local)),
                 port,
             };
-            let started =
-                tcp_at(sockets, handle).is_some_and(|sock| sock.connect(cx, to, from).is_ok());
+            let started = tcp_at(sockets, handle)
+                .is_some_and(|sock| sock.connect_with_context(cx, to, from).is_ok());
             if started && let Some(tcp) = tcp_of(sockets, at) {
                 tcp.held = 0;
                 tcp.link = Link::Opening { local, remote };

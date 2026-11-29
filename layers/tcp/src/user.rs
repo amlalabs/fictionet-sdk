@@ -307,16 +307,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub(crate) const fn reset_settings(&mut self) {
         self.settings = crate::conn::Settings::DEFAULT;
-        self.incarnation.soft_error = None;
-        self.incarnation.idle = Idle::Off;
-        self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
-        self.incarnation.keep_alive_at = FAR;
-        self.incarnation.user_timeout_at = FAR;
         self.incarnation.retrans = RetransLimits::DEFAULT;
         self.incarnation.challenge = ChallengeLimit::DEFAULT;
         self.incarnation.ecn = EcnState::OFF;
         self.incarnation.cc = Cc::DEFAULT;
-        self.refresh_cold_mask();
     }
 
     /// An active OPEN to `ends` at `now` (section 3.10.1): SYN-SENT; the
@@ -405,6 +399,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.orphaned = false;
         self.reset_settings();
+        self.incarnation.soft_error = None;
+        self.incarnation.idle = Idle::Off;
+        self.refresh_cold_mask();
         self.incarnation.ends.local_port = port;
         self.incarnation.ends.remote_port = 0;
         self.bound = bound;

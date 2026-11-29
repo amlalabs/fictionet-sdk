@@ -121,7 +121,10 @@ impl Config {
             super::REASSEMBLY_DATA.max(mtu.saturating_sub(ip::HEADER4)),
         );
         #[cfg(not(feature = "alloc"))]
-        let (message_bytes, reassembly) = (mtu.min(ip::MESSAGE_MAX), super::REASSEMBLY_DATA);
+        let (message_bytes, reassembly) = (
+            mtu.min(fictionet_stack::INLINE_IP_LAYOUT.message_bytes),
+            super::REASSEMBLY_DATA,
+        );
         super::IpLimits {
             messages: self.icmp_queue_capacity,
             ..super::IpLimits::new(
@@ -180,22 +183,22 @@ fn os_seed() -> [u8; 32] {
 /// The interface's address list, with one limit per address family.
 #[derive(Debug, Clone)]
 #[cfg_attr(not(feature = "alloc"), derive(Copy))]
-pub struct IpAddrs {
+pub struct IpAddrs<const CAPACITY: usize = IFACE_MAX_ADDR_COUNT> {
     limits: (usize, usize),
     #[cfg(feature = "alloc")]
     view: alloc::vec::Vec<IpCidr>,
     #[cfg(not(feature = "alloc"))]
     len: usize,
     #[cfg(not(feature = "alloc"))]
-    view: [IpCidr; IFACE_MAX_ADDR_COUNT],
+    view: [IpCidr; CAPACITY],
 }
 
 #[cfg(feature = "alloc")]
-type CidrList<T> = alloc::vec::Vec<T>;
+type CidrList<T, const CAPACITY: usize> = alloc::vec::Vec<T>;
 #[cfg(not(feature = "alloc"))]
-type CidrList<T> = [T; IFACE_MAX_ADDR_COUNT];
+type CidrList<T, const CAPACITY: usize> = [T; CAPACITY];
 
-impl IpAddrs {
+impl<const CAPACITY: usize> IpAddrs<CAPACITY> {
     #[cfg(all(test, any(feature = "std", feature = "socket-dns")))]
     pub(crate) const fn new() -> Self {
         Self::with_limits(fictionet_layer_ip::ADDRESSES, fictionet_layer_ip::ADDRESSES)
@@ -209,7 +212,7 @@ impl IpAddrs {
             #[cfg(not(feature = "alloc"))]
             len: 0,
             #[cfg(not(feature = "alloc"))]
-            view: [IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0); IFACE_MAX_ADDR_COUNT],
+            view: [IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0); CAPACITY],
         }
     }
 
@@ -277,13 +280,20 @@ impl IpAddrs {
     }
 
     /// Packs configured addresses into one list per IP family.
-    pub(crate) fn split_cidrs(&self) -> (CidrList<Cidr4>, usize, CidrList<Cidr6>, usize) {
+    pub(crate) fn split_cidrs(
+        &self,
+    ) -> (
+        CidrList<Cidr4, CAPACITY>,
+        usize,
+        CidrList<Cidr6, CAPACITY>,
+        usize,
+    ) {
         #[cfg(feature = "alloc")]
         let (mut v4, mut v6) = (alloc::vec::Vec::new(), alloc::vec::Vec::new());
         #[cfg(not(feature = "alloc"))]
         let (mut v4, mut v6) = (
-            [fictionet_layer_ip::NO_CIDR4; IFACE_MAX_ADDR_COUNT],
-            [fictionet_layer_ip::NO_CIDR6; IFACE_MAX_ADDR_COUNT],
+            [fictionet_layer_ip::NO_CIDR4; CAPACITY],
+            [fictionet_layer_ip::NO_CIDR6; CAPACITY],
         );
         let (mut n4, mut n6) = (0, 0);
         for cidr in self.iter() {
@@ -321,7 +331,7 @@ impl IpAddrs {
     }
 }
 
-impl core::ops::Deref for IpAddrs {
+impl<const CAPACITY: usize> core::ops::Deref for IpAddrs<CAPACITY> {
     type Target = [IpCidr];
     #[inline]
     fn deref(&self) -> &[IpCidr] {
@@ -329,7 +339,7 @@ impl core::ops::Deref for IpAddrs {
     }
 }
 
-impl core::ops::DerefMut for IpAddrs {
+impl<const CAPACITY: usize> core::ops::DerefMut for IpAddrs<CAPACITY> {
     #[inline]
     fn deref_mut(&mut self) -> &mut [IpCidr] {
         #[cfg(feature = "alloc")]
@@ -418,10 +428,10 @@ impl Routes {
 /// What the sockets read of the interface: its time, addresses and
 /// secrets. smoltcp names it `InterfaceInner`.
 #[derive(Debug)]
-pub struct Context {
+pub struct Context<const CAPACITY: usize = IFACE_MAX_ADDR_COUNT> {
     pub(crate) now: Instant,
     pub(crate) device_ip_mtu: u32,
-    pub(crate) addrs: IpAddrs,
+    pub(crate) addrs: IpAddrs<CAPACITY>,
     pub(crate) routes: Routes,
     /// The secret key of TCP's ISNs (RFC 6528 section 3), from
     /// [`Config::isn_key`].
@@ -446,7 +456,7 @@ pub struct Context {
     pub(crate) dhcp_stream: Stream,
 }
 
-impl Context {
+impl<const CAPACITY: usize> Context<CAPACITY> {
     /// The time of the last poll.
     #[inline]
     #[must_use]

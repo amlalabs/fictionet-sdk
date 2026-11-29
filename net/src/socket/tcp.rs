@@ -309,7 +309,10 @@ const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Optio
 
 /// Whether an interface prefix makes `remote` a directed broadcast.
 #[inline]
-fn is_directed_broadcast(cx: &Context, remote: Ipv4Address) -> bool {
+fn is_directed_broadcast<const ADDRESSES: usize>(
+    cx: &Context<ADDRESSES>,
+    remote: Ipv4Address,
+) -> bool {
     let addresses = cx.ip_addrs();
     let mut at = 0;
     while at < addresses.len() {
@@ -932,6 +935,25 @@ impl<'a> Socket<'a> {
     pub fn connect<T, U>(
         &mut self,
         cx: &mut Context,
+        remote_endpoint: T,
+        local_endpoint: U,
+    ) -> Result<(), ConnectError>
+    where
+        T: Into<IpEndpoint>,
+        U: Into<IpListenEndpoint>,
+    {
+        self.connect_with_context(cx, remote_endpoint, local_endpoint)
+    }
+
+    /// Opens a connection using an interface with a custom address capacity.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::connect`].
+    #[inline]
+    pub fn connect_with_context<T, U, const ADDRESSES: usize>(
+        &mut self,
+        cx: &mut Context<ADDRESSES>,
         remote_endpoint: T,
         local_endpoint: U,
     ) -> Result<(), ConnectError>

@@ -280,11 +280,11 @@ impl DnsRuntime {
     /// what it still held.
     ///
     /// Returns `true` if any query state changed.
-    pub(crate) fn drive(
+    pub(crate) fn drive<const ADDRESSES: usize>(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
         now_ms: u64,
     ) -> bool {
         let changed = self.drive_engine(sockets, kept, cx, now_ms);
@@ -293,11 +293,11 @@ impl DnsRuntime {
     }
 
     /// [`Self::drive`] up to closing the UDP sockets no query uses.
-    fn drive_engine(
+    fn drive_engine<const ADDRESSES: usize>(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
         now_ms: u64,
     ) -> bool {
         let mut changed = self.take_replies(sockets, kept, now_ms);
@@ -417,11 +417,11 @@ impl DnsRuntime {
     /// their queries (which frees the room they held), and hands it every
     /// pending query it has not seen, each under a new handle. True if a
     /// query changed or a datagram was queued.
-    fn submit(
+    fn submit<const ADDRESSES: usize>(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
         now_ms: u64,
     ) -> bool {
         let Some(engine) = self.engine.as_mut() else {
@@ -437,11 +437,11 @@ impl DnsRuntime {
 
     /// Drains the engine's outputs to the queries they belong to and
     /// gives it entropy draws while a lookup is due now.
-    fn service(
+    fn service<const ADDRESSES: usize>(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
     ) -> bool {
         let Some(engine) = self.engine.as_mut() else {
             return false;
@@ -592,10 +592,10 @@ const DRAWS_MAX: usize = 64;
 /// ports "from the range of available ports"). Ports a socket holds are
 /// drawn again, which keeps the free ports equally likely. None when no
 /// free port came up.
-fn free_draw(
+fn free_draw<const ADDRESSES: usize>(
     sockets: &[SocketStorage<'_>],
     kept: &ServiceSockets<'_>,
-    cx: &mut Context,
+    cx: &mut Context<ADDRESSES>,
 ) -> Option<(u16, u16)> {
     let mut tries = 0;
     while tries < DRAWS_MAX {
@@ -633,12 +633,12 @@ fn owner_of(sockets: &[SocketStorage<'_>], handle: u64) -> Option<(usize, usize)
 
 /// Gives every queued engine output to the query it belongs to. True if a
 /// query changed or a datagram was queued.
-fn drain(
+fn drain<const ADDRESSES: usize>(
     engine: &mut DnsEngine,
     sockets: &mut [SocketStorage<'_>],
     kept: &mut ServiceSockets<'_>,
     scratch: &mut Scratch,
-    cx: &mut Context,
+    cx: &mut Context<ADDRESSES>,
 ) -> bool {
     let mut changed = false;
     while let Some(out) = engine.step(EngineInput::Drain) {
@@ -1233,9 +1233,9 @@ impl<'a> Socket<'a> {
     ///   label exceeding 63 octets.
     /// - [`StartQueryError::NameTooLong`] when the wire form exceeds 255 octets.
     /// - [`StartQueryError::NoFreeSlot`] when all query slots are occupied.
-    pub fn start_query(
+    pub fn start_query<const ADDRESSES: usize>(
         &mut self,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
         name: &str,
         query_type: DnsQueryType,
     ) -> Result<QueryHandle, StartQueryError> {
@@ -1253,9 +1253,9 @@ impl<'a> Socket<'a> {
     /// - [`StartQueryError::InvalidName`] if `raw_name` fails verified
     ///   `fictionet_engine_dns::Name::valid()`.
     /// - [`StartQueryError::NoFreeSlot`] when all query slots are occupied.
-    pub fn start_query_raw(
+    pub fn start_query_raw<const ADDRESSES: usize>(
         &mut self,
-        _cx: &mut Context,
+        _cx: &mut Context<ADDRESSES>,
         raw_name: &[u8],
         query_type: DnsQueryType,
     ) -> Result<QueryHandle, StartQueryError> {
@@ -1507,10 +1507,10 @@ impl<'a> Socket<'a> {
     /// the handle `next_handle` names, which then moves on. A query the
     /// engine has no room for waits for a later poll, and fails once its
     /// deadline has passed. True if a query failed.
-    fn submit(
+    fn submit<const ADDRESSES: usize>(
         &mut self,
         engine: &mut DnsEngine,
-        cx: &Context,
+        cx: &Context<ADDRESSES>,
         next_handle: &mut u64,
         epoch_ms: u64,
         now_ms: u64,
@@ -1981,8 +1981,8 @@ pub(crate) const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
 /// to it from (`Context::get_source_address`: RFC 6724 section 5 for IPv6,
 /// the address on the server's subnet for IPv4), or the unspecified address
 /// when it names none.
-fn chosen_sources(
-    cx: &Context,
+fn chosen_sources<const ADDRESSES: usize>(
+    cx: &Context<ADDRESSES>,
     servers: &[EngineEndpoint; DNS_MAX_SERVER_COUNT],
     count: usize,
 ) -> [EngineAddress; DNS_MAX_SERVER_COUNT] {
@@ -1997,8 +1997,8 @@ fn chosen_sources(
     sources
 }
 
-fn collect_sources(
-    cx: &Context,
+fn collect_sources<const ADDRESSES: usize>(
+    cx: &Context<ADDRESSES>,
 ) -> (
     [EngineEndpoint; MAX_SOURCES],
     [EngineAddress; MAX_SOURCES],

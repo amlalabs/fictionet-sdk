@@ -59,6 +59,8 @@ pub struct Config {
     /// How many frames of its own the link keeps owed at once. One more
     /// is not sent, as one lost on the way.
     pub owed: usize,
+    /// Capacity for ordinary notices sent to the layer above.
+    pub upward_notices: usize,
     /// How long to retain a failed neighbour entry, in milliseconds.
     pub unreachable_ms: u64,
 }
@@ -76,6 +78,7 @@ impl Config {
         routers6: ROUTERS6,
         destinations6: DESTS6,
         owed: OWED,
+        upward_notices: OWED_UP,
         unreachable_ms: crate::UNREACHABLE_DEFAULT_MS,
     };
 }
@@ -100,6 +103,8 @@ pub struct Layout {
     pub owed: usize,
     /// Places for ordinary notices and one failure notice per neighbour.
     pub owed_up: usize,
+    /// Places used by ordinary notices.
+    pub upward_notices: usize,
 }
 
 /// `n`, or one when it is zero.
@@ -110,7 +115,11 @@ const fn at_least_one(n: usize) -> usize {
 /// Storage for ordinary upward notices and one per neighbour cache entry.
 #[must_use]
 pub const fn owed_up_places(neighbours: usize, neighbours6: usize) -> usize {
-    OWED_UP
+    upward_places(Config::DEFAULT.upward_notices, neighbours, neighbours6)
+}
+
+const fn upward_places(ordinary: usize, neighbours: usize, neighbours6: usize) -> usize {
+    ordinary
         .saturating_add(neighbours)
         .saturating_add(neighbours6)
 }
@@ -128,7 +137,9 @@ pub const fn layout(config: &Config) -> Layout {
         routers6: at_least_one(config.routers6),
         destinations6: config.destinations6,
         owed: at_least_one(config.owed),
-        owed_up: owed_up_places(
+        upward_notices: config.upward_notices,
+        owed_up: upward_places(
+            config.upward_notices,
             at_least_one(config.neighbours),
             at_least_one(config.neighbours6),
         ),
@@ -185,25 +196,28 @@ impl<M: Memory> Arenas<M> {
         (self.owed.as_ref().len() >= layout.owed)
             & (self.owed_up.as_ref().len() >= layout.owed_up)
             & (self.owed_up.as_ref().len()
-                >= owed_up_places(
+                >= upward_places(
+                    layout.upward_notices,
                     self.neighbours.as_ref().len(),
                     self.neighbours6.as_ref().len(),
                 ))
     }
 }
 
+const INLINE_LAYOUT: Layout = layout(&Config::DEFAULT);
+
 /// A memory of arrays, each of [`Config::DEFAULT`]'s size.
 pub struct Arrays;
 
 impl Memory for Arrays {
-    type Addresses = [u32; ADDRESSES];
-    type Neighbours = [Neighbour; NEIGHBOURS];
-    type Own = [Own; ADDRESSES6];
-    type Neighbours6 = [Neighbour6; NEIGHBOURS6];
-    type Routers6 = [Router6; ROUTERS6];
-    type Destinations6 = [Dest6; DESTS6];
-    type Owed = [Owed; OWED];
-    type OwedUp = [OwedUp; layout(&Config::DEFAULT).owed_up];
+    type Addresses = [u32; INLINE_LAYOUT.addresses];
+    type Neighbours = [Neighbour; INLINE_LAYOUT.neighbours];
+    type Own = [Own; INLINE_LAYOUT.addresses6];
+    type Neighbours6 = [Neighbour6; INLINE_LAYOUT.neighbours6];
+    type Routers6 = [Router6; INLINE_LAYOUT.routers6];
+    type Destinations6 = [Dest6; INLINE_LAYOUT.destinations6];
+    type Owed = [Owed; INLINE_LAYOUT.owed];
+    type OwedUp = [OwedUp; INLINE_LAYOUT.owed_up];
 }
 
 impl Arenas<Arrays> {
@@ -211,15 +225,15 @@ impl Arenas<Arrays> {
     #[must_use]
     pub const fn arrays() -> Self {
         Self {
-            addresses: [0; ADDRESSES],
-            broadcasts: [0; ADDRESSES],
-            neighbours: [NO_NEIGHBOUR; NEIGHBOURS],
-            own: [NO_OWN; ADDRESSES6],
-            neighbours6: [NO_NEIGHBOUR6; NEIGHBOURS6],
-            routers6: [NO_ROUTER6; ROUTERS6],
-            destinations6: [NO_DEST6; DESTS6],
-            owed: [NOTHING_OWED; OWED],
-            owed_up: [NOTHING_UP; layout(&Config::DEFAULT).owed_up],
+            addresses: [0; INLINE_LAYOUT.addresses],
+            broadcasts: [0; INLINE_LAYOUT.addresses],
+            neighbours: [NO_NEIGHBOUR; INLINE_LAYOUT.neighbours],
+            own: [NO_OWN; INLINE_LAYOUT.addresses6],
+            neighbours6: [NO_NEIGHBOUR6; INLINE_LAYOUT.neighbours6],
+            routers6: [NO_ROUTER6; INLINE_LAYOUT.routers6],
+            destinations6: [NO_DEST6; INLINE_LAYOUT.destinations6],
+            owed: [NOTHING_OWED; INLINE_LAYOUT.owed],
+            owed_up: [NOTHING_UP; INLINE_LAYOUT.owed_up],
         }
     }
 }

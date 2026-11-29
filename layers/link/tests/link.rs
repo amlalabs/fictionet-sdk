@@ -898,3 +898,25 @@ fn a_failed_arp_entry_honors_the_configured_hold_time() {
     assert!(drain(&mut link, failed).is_empty());
     assert_eq!(link.neighbours()[0].until, expires);
 }
+
+#[test]
+fn ordinary_upward_notices_honor_the_configured_capacity() {
+    for capacity in [0, 20] {
+        let config = Config {
+            upward_notices: capacity,
+            ..Config::DEFAULT
+        };
+        let mut link = Link::new(
+            &config,
+            heap(&config, None),
+            Medium::Ethernet,
+            OURS,
+            source(1),
+        )
+        .unwrap();
+        for address in 0..capacity {
+            assert!(link.owe_up(fictionet_layer_link::OwedUp::Unreachable(address as u128)));
+        }
+        assert!(!link.owe_up(fictionet_layer_link::OwedUp::Unreachable(100)));
+    }
+}

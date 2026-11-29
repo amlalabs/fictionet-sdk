@@ -261,6 +261,7 @@ pub struct Link<M: Memory> {
     pub owed_up_start: usize,
     /// How many.
     pub owed_up_len: usize,
+    upward_notices: usize,
     /// The latest time the link was called at: the time its caches are
     /// read at when asked for a header.
     pub now: u64,
@@ -428,6 +429,7 @@ impl<M: Memory> Link<M> {
             owed_up,
             owed_up_start: 0,
             owed_up_len: 0,
+            upward_notices: config.upward_notices,
             now: 0,
             due: u64::MAX,
             unheld_since: When::Never,
@@ -1363,7 +1365,7 @@ impl<M: Memory> Link<M> {
 
     /// Queues a record owed up to IP while ordinary admission has space.
     pub fn owe_up(&mut self, item: OwedUp) -> bool {
-        self.queue_up(item, OWED_UP)
+        self.queue_up(item, self.upward_notices)
     }
 
     fn queue_up(&mut self, item: OwedUp, limit: usize) -> bool {

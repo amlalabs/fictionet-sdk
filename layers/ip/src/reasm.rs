@@ -52,7 +52,8 @@ pub const fn pages_for(data_max: usize) -> usize {
 /// pages.
 #[must_use]
 pub const fn arena_bytes(data_max: usize, pages: usize) -> usize {
-    HEAD + data_max + pages * PAGE_BYTES
+    HEAD.saturating_add(data_max)
+        .saturating_add(pages.saturating_mul(PAGE_BYTES))
 }
 
 /// The memory the layer needs to reassemble datagrams of up to `data_max`
