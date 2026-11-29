@@ -2503,27 +2503,30 @@ theorem rtoEst_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : I
   rw [rtt, rto]
   exact old (four f)
 
-/-- Appending an entry that is no send keeps which earlier sends were sent once. -/
-theorem sentOnce_snoc_iff {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
-    (he : ∀ z m, e ≠ .sent z m) {i : Nat} (hi : i < tr.length) {s : Tx} :
-    sentOnce a (tr ++ [e]) i s ↔ sentOnce a tr i s := by
+/-- A send in a log with entries that are no sends appended is a send of the old log. -/
+theorem lt_of_sent_append {tr es : List (Entry Msg)} (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
+    {j : Nat} {z : Tx} {m : SendMore} (h : (tr ++ es)[j]? = some (.sent z m)) :
+    j < tr.length := by
+  by_contra hge
+  rw [List.getElem?_append_right (by omega)] at h
+  exact hes _ (List.mem_of_getElem? h) z m rfl
+
+/-- Appending entries that are no sends keeps which earlier sends were sent once
+(`sentOnce_snoc_iff` for a list). -/
+theorem sentOnce_append_iff {a : Agreed} {tr es : List (Entry Msg)}
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) {i : Nat} (hi : i < tr.length) {s : Tx} :
+    sentOnce a (tr ++ es) i s ↔ sentOnce a tr i s := by
   constructor
   · intro h j hj hji z m hzj hss y hocc hout
-    apply h j (by simp only [List.length_append, List.length_singleton]; omega) hji z m (by rwa [List.getElem?_append_left hj])
+    apply h j (by simp only [List.length_append]; omega) hji z m
+      (by rwa [List.getElem?_append_left hj])
       (by rwa [List.take_append_of_le_length (Nat.le_of_lt hj)]) y hocc
     intro l hl1 hl2
     have hle : l ≤ tr.length := by omega
     rw [List.take_append_of_le_length hle]
     exact hout l hl1 hl2
   · intro h j hj hji z m hzj hss y hocc hout
-    have hjlt : j < tr.length := by
-      simp only [List.length_append, List.length_singleton] at hj
-      by_contra hge
-      have hjeq : j = tr.length := by omega
-      subst hjeq
-      have last : (tr ++ [e])[tr.length]? = some e := by simp
-      rw [last] at hzj
-      exact he z m (Option.some.inj hzj)
+    have hjlt : j < tr.length := lt_of_sent_append hes hzj
     rw [List.getElem?_append_left hjlt] at hzj
     rw [List.take_append_of_le_length (Nat.le_of_lt hjlt)] at hss
     apply h j hjlt hji z m hzj hss y hocc
@@ -2532,48 +2535,69 @@ theorem sentOnce_snoc_iff {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
     have h0 := hout l hl1 hl2
     rwa [List.take_append_of_le_length hle] at h0
 
+/-- Appending an entry that is no send keeps which earlier sends were sent once. -/
+theorem sentOnce_snoc_iff {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
+    (he : ∀ z m, e ≠ .sent z m) {i : Nat} (hi : i < tr.length) {s : Tx} :
+    sentOnce a (tr ++ [e]) i s ↔ sentOnce a tr i s :=
+  sentOnce_append_iff (fun e' he' => by
+    rw [List.mem_singleton] at he'
+    rw [he']
+    exact he) hi
+
+/-- **The frame of Karn's clause.** A step whose marker, while active, is the old one,
+that does not lower SND.UNA, does not raise SND.MAX, keeps the timestamp option and
+appends entries that are no sends: every position the new row reads is one the old
+row read, and every send and witness of the old log is in the new one. -/
+theorem karnBefore_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (old : KarnBefore row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (stamps : row'.agreed.stamps = row.agreed.stamps)
+    (karn : row'.karn.active = true → row'.karn = row.karn)
+    (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' := by
+  intro f off act j sk nk hj hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
+  have hk := karn act
+  rw [stamps] at off
+  rw [hk] at act hskt hocc
+  rw [log] at hj hjs hso his hss hsoi ⊢
+  rw [agreed] at hso hss hsoi ⊢
+  have hjlt : j < (entries inc.log).length := lt_of_sent_append hes hjs
+  have hilt : i < (entries inc.log).length := by omega
+  rw [List.getElem?_append_left hjlt] at hjs
+  rw [List.getElem?_append_left hilt] at his
+  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+  rw [sentOnce_append_iff hes hjlt] at hso
+  rw [sentOnce_append_iff hes hilt] at hsoi
+  rcases old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hij his hss hsoi y
+      (Nat.le_trans una hy1) (Nat.lt_of_lt_of_le hy2 smax) hyocc
+    with ⟨k, t, r, hik, hkl, hkr⟩ | ⟨k, e', hik, hkl, hke, hm⟩
+  · left
+    refine ⟨k, t, r, hik, by simp only [List.length_append]; omega, ?_⟩
+    rw [List.getElem?_append_left hkl]
+    exact hkr
+  · right
+    refine ⟨k, e', hik, by simp only [List.length_append]; omega,
+      by rw [List.getElem?_append_left hkl]; exact hke, ?_⟩
+    rw [List.take_append_of_le_length (Nat.le_of_lt hkl)]
+    exact hm
+
+#print axioms karnBefore_frame
+
 /-- Karn's clause over a step that keeps the marker, SND.UNA, SND.MAX and the
-timestamp option, and appends one entry that is no send. -/
+timestamp option, and appends one entry that is no send (`karnBefore_frame`). -/
 theorem karnBefore_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {e : Entry Msg} (old : KarnBefore row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
-    (he : ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' := by
-  intro f off act j sk nk hj hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
-  rw [stamps] at off
-  rw [karn] at act hskt hocc
-  rw [una] at hy1
-  rw [smax] at hy2
-  rw [log] at hj hjs hso his hss hsoi ⊢
-  rw [agreed] at hso hss hsoi ⊢
-  have hjlt : j < (entries inc.log).length := by
-    simp only [List.length_append, List.length_singleton] at hj
-    by_contra hge
-    have hjeq : j = (entries inc.log).length := by omega
-    subst hjeq
-    have last : (entries inc.log ++ [e])[(entries inc.log).length]? = some e := by simp
-    rw [last] at hjs
-    exact he sk nk (Option.some.inj hjs)
-  have hilt : i < (entries inc.log).length := by omega
-  rw [List.getElem?_append_left hjlt] at hjs
-  rw [List.getElem?_append_left hilt] at his
-  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  rw [sentOnce_snoc_iff he hjlt] at hso
-  rw [sentOnce_snoc_iff he hilt] at hsoi
-  rcases old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
-    with ⟨k, t, r, hik, hk, hkr⟩ | ⟨k, e', hik, hk, hke, hm⟩
-  · left
-    refine ⟨k, t, r, hik, by simp only [List.length_append, List.length_singleton]; omega, ?_⟩
-    rw [List.getElem?_append_left hk]
-    exact hkr
-  · right
-    refine ⟨k, e', hik, by simp only [List.length_append, List.length_singleton]; omega, by rw [List.getElem?_append_left hk]; exact hke, ?_⟩
-    have key : (entries inc.log ++ [e]).take k = (entries inc.log).take k :=
-      List.take_append_of_le_length (Nat.le_of_lt hk)
-    rw [key]
-    exact hm
+    (he : ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' :=
+  karnBefore_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
+    (Nat.le_of_eq (by rw [smax])) agreed log (fun e' he' => by
+      rw [List.mem_singleton] at he'
+      rw [he']
+      exact he)
 
 /-! ## `karn_after` producers -/
 
@@ -2590,38 +2614,47 @@ theorem karnAfter_of_stamps {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
 theorem karnAfter_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : KarnAfter row inc := fun four => absurd four h
 
+/-- **The frame of Karn's after-clause** (`karnBefore_frame`'s premises). -/
+theorem karnAfter_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (old : KarnAfter row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (stamps : row'.agreed.stamps = row.agreed.stamps)
+    (karn : row'.karn.active = true → row'.karn = row.karn)
+    (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnAfter row' inc' := by
+  intro f off act j sk nk hj hjs hskt hso hocc i s n hji his hss hsoi y hy1 hy2 hyocc
+  have hk := karn act
+  rw [stamps] at off
+  rw [hk] at act hskt hocc ⊢
+  rw [log] at hj hjs hso his hss hsoi
+  rw [agreed] at hso hss hsoi
+  have hilt : i < (entries inc.log).length := lt_of_sent_append hes his
+  have hjlt : j < (entries inc.log).length := by omega
+  rw [List.getElem?_append_left hjlt] at hjs
+  rw [List.getElem?_append_left hilt] at his
+  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+  rw [sentOnce_append_iff hes hjlt] at hso
+  rw [sentOnce_append_iff hes hilt] at hsoi
+  exact old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hji his hss hsoi y
+    (Nat.le_trans una hy1) (Nat.lt_of_lt_of_le hy2 smax) hyocc
+
+#print axioms karnAfter_frame
+
 /-- Karn's after-clause over a step that keeps the marker, SND.UNA, SND.MAX and the
-timestamp option, and appends one entry that is no send. -/
+timestamp option, and appends one entry that is no send (`karnAfter_frame`). -/
 theorem karnAfter_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {e : Entry Msg} (old : KarnAfter row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
-    (he : ∀ z m, e ≠ .sent z m) : KarnAfter row' inc' := by
-  intro f off act j sk nk hj hjs hskt hso hocc i s n hji his hss hsoi y hy1 hy2 hyocc
-  rw [stamps] at off
-  rw [karn] at act hskt hocc ⊢
-  rw [una] at hy1
-  rw [smax] at hy2
-  rw [log] at hj hjs hso his hss hsoi
-  rw [agreed] at hso hss hsoi
-  have hilt : i < (entries inc.log).length := by
-    have hlt : i < (entries inc.log ++ [e]).length := (List.getElem?_eq_some_iff.mp his).1
-    simp only [List.length_append, List.length_singleton] at hlt
-    by_contra hge
-    have hieq : i = (entries inc.log).length := by omega
-    subst hieq
-    have last : (entries inc.log ++ [e])[(entries inc.log).length]? = some e := by simp
-    rw [last] at his
-    exact he s n (Option.some.inj his)
-  have hjlt : j < (entries inc.log).length := by omega
-  rw [List.getElem?_append_left hjlt] at hjs
-  rw [List.getElem?_append_left hilt] at his
-  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  rw [sentOnce_snoc_iff he hjlt] at hso
-  rw [sentOnce_snoc_iff he hilt] at hsoi
-  exact old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hji his hss hsoi y hy1 hy2 hyocc
+    (he : ∀ z m, e ≠ .sent z m) : KarnAfter row' inc' :=
+  karnAfter_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
+    (Nat.le_of_eq (by rw [smax])) agreed log (fun e' he' => by
+      rw [List.mem_singleton] at he'
+      rw [he']
+      exact he)
 
 #print axioms karnAfter_snoc
 
