@@ -133,7 +133,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack.val ∧
       ack.val ≤ opened.send.max.val :=
     ⟨le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hin2⟩
-  obtain ⟨step', next', run', core, -, -, window⟩ :=
+  obtain ⟨step', next', run', core, -, -, window, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.accept_ack_sync_retransmit_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -214,6 +214,7 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
   last_rx_ack_window : c'.last_rx_ack_window = sg.window
   /-- No negative-advice reply is raised or cleared by the ACK. -/
   negative_advice_owed : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
+  repair : c'.congestion.repair = c.congestion.repair
 
 /-- **What the processed SYN-RECEIVED row keeps** (`SynRecvGoKeep`). The
 receive premises are `open_tail_shape`'s. -/
@@ -298,7 +299,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack0.val ∧
       ack0.val ≤ opened.send.max.val :=
     ⟨le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hin2⟩
-  obtain ⟨step', next', run', core, -⟩ :=
+  obtain ⟨step', next', run', core, _, _, _, ackRepair⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.accept_ack_sync_retransmit_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -397,7 +398,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       generation := hgen'
       tos := kTos.trans htos2, hop_limit := kHop.trans hhop2, settings := kSet.trans hset2
       has_rx_ack_window := kHas.trans hhas2, last_rx_ack_window := kLast.trans hlast2
-      negative_advice_owed := kNao.trans hnao2 }
+      negative_advice_owed := kNao.trans hnao2
+      repair := by rw [hc', shape6, hc5s]; exact ackRepair }
 
 #print axioms synRecv_go_keep
 
@@ -585,6 +587,7 @@ structure SynRecvGoLogFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
   state_sync : Fld.state_sync.holds lwB lwE l nm row inc
   agreed_scaling_sync : Fld.agreed_scaling_sync.holds lwB lwE l nm row inc
   agreed_sack_sync : Fld.agreed_sack_sync.holds lwB lwE l nm row inc
+  repair_sack_sync : Fld.repair_sack_sync.holds lwB lwE l nm row inc
   agreed_sync : Fld.agreed_sync.holds lwB lwE l nm row inc
   rx_ack_window_sync : Fld.rx_ack_window_sync.holds lwB lwE l nm row inc
   fin_in_closing : Fld.fin_in_closing.holds lwB lwE l nm row inc
@@ -729,6 +732,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
             (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
           TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hps, hours]
         exact hm.agreed_sack_sync hft hnss (by rw [hst]; intro h; cases h),
+      repair_sack_sync := fun _ => by rw [k.repair, k.agreed]; exact hm.repair_sack_sync hft,
       agreed_sync := ?_, rx_ack_window_sync := ?_, fin_in_closing := ?_,
       listen_sync := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       syn_sent_syns := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
@@ -3597,7 +3601,10 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg
     hact hxt hes
   refine rowMatchesInc_step hm synRecvGoChanged
-    (fun p hp => (hp (by cases p <;> decide)).elim) ⟨rfl, rfl⟩
+    (by
+      intro p hp
+      cases p <;> try exact (hp (by decide)).elim
+      case repair => exact k.repair) ⟨rfl, rfl⟩
     [] (fun _ h => absurd h List.not_mem_nil) [] (fun _ h => absurd h List.not_mem_nil)
     true (fun _ => hacked) ?_
   intro f _
@@ -3621,6 +3628,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | syn_recv_listen_carried => exact logf.syn_recv_listen_carried
   | agreed_scaling_sync => exact logf.agreed_scaling_sync
   | agreed_sack_sync => exact logf.agreed_sack_sync
+  | repair_sack_sync => exact logf.repair_sack_sync
   | live_sync => exact logf.live_sync
   | state_sync => exact logf.state_sync
   | fin_called_iff => exact logf.fin_called_iff

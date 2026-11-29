@@ -346,7 +346,7 @@ theorem reopenBody_now_mono {inc prev : Inc Msg} {sv : conn.Incarnation} {settin
       repeat (refine ⟨h.1, ?_⟩; replace h := h.2)
       exact ⟨h.rtt_config, h.r2_syn_ms, h.tx_checksum_mtu,
         h.una_since.trans hle, h.outstanding_since.trans hle,
-        h.probe_since.imp_right (fun ht => ht.trans hle), h.probe_clear⟩
+        h.probe_since.imp_right (fun ht => ht.trans hle), h.probe_clear, h.repair_sack_sync⟩
 
 end
 
