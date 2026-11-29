@@ -4781,6 +4781,9 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
     (sacked : x.sacked = c.sacked) (una : x.send.una = c.send.una) (smax : x.send.max = c.send.max)
     (agreed : x.agreed = c.agreed) (xstate : x.state = c.state) (xfin : x.send.fin = c.send.fin)
     (rstate : r.state = x.state) (rfin : r.send.fin = x.send.fin)
+    (xprobe : x.retrans.probe_since = c.retrans.probe_since)
+    (probeKept : ¬ x.send.una.val < ack.val →
+      r.retrans.probe_since = x.retrans.probe_since ∨ r.retrans.probe_since = seq.FAR)
     (stage : (x.ecn.timer_hold = true → r.ecn.timer_hold = true) ∧
       (r.send.window = 0#u64 → r.retrans.probe_since = seq.FAR) ∧
       (¬ x.send.una.val < ack.val →
@@ -4809,6 +4812,8 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
       c'.timers.retransmit = seq.FAR ∨ c'.ecn.timer_hold = true) ∧
     (c.send.una.val < ack.val → ack = c.send.max → c'.ecn.timer_hold = false →
       c'.timers.retransmit = seq.FAR) ∧
+    (¬ c.send.una.val < ack.val →
+      c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
     (∃ (row : conn.Conn B E) (sk1 : assemble.Runs E),
       row.sacked = c.sacked ∧ row.send.una = c.send.una ∧ row.send.max = c.send.max ∧
       ((((sack_len > 0#u8) && (match c.agreed.sack with | .Off => false | .On => true)) = false ∧
@@ -4823,6 +4828,12 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
           (c'.sacked = sk1 ∧ sk1.len.val = 0))) := by
   obtain ⟨sameEcn, sameSack, sameTimer, sameWindow, sameProbe, sameUna, sameState⟩ :=
     after_ack_hold_sack iR iM eR eM after
+  have probeAfter : ¬ c.send.una.val < ack.val →
+      c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR := by
+    intro notAdv
+    rcases probeKept (by rw [una]; exact notAdv) with kept | far
+    · exact Or.inl (sameProbe.trans (kept.trans xprobe))
+    · exact Or.inr (sameProbe.trans far)
   obtain ⟨mono, probe, rearm, stop, mw, sk1, -, source, keep, prune⟩ := stage
   have hold : c'.ecn.timer_hold = r.ecn.timer_hold := congrArg conn.EcnState.timer_hold sameEcn
   rw [ecn] at mono
@@ -4831,7 +4842,7 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
   rw [una] at keep prune
   refine ⟨fun held => hold.trans (mono held),
     fun zero => sameProbe.trans (probe (sameWindow.symm.trans zero)), ?_, fun notAdv => ?_,
-    fun adv full free => ?_,
+    fun adv full free => ?_, probeAfter,
     ⟨{ x with incarnation.send := { x.send with max_window := mw } }, sk1, sacked, una, smax,
       ?_, fun notAdv => sameSack.trans (keep notAdv), fun adv => ?_⟩⟩
   · rcases sameState with same | ⟨at', sent, above⟩
@@ -4855,7 +4866,8 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
 /-- **The ECN hold and the SACK scoreboard after an in-range ACK** (arrive.rs `accept_ack`,
 `handle_ece`, `advance_una_inner`, `advance_una_cold`, `after_ack`). The RFC 3168 hold is never
 lowered. An ACK that acknowledges nothing new keeps the retransmission deadline, stops it, or
-holds it (`handle_ece` re-arms it only while setting the hold). A full ACK without the hold
+holds it (`handle_ece` re-arms it only while setting the hold), and keeps the probe clock or
+clears it (`zwp_acked`). A full ACK without the hold
 stops it. The scoreboard is the old one or the one `ingest_sack_blocks` leaves on a row with
 the old SND.UNA, SND.MAX and scoreboard (`sk1`); a non-advancing ACK keeps `sk1`, an advancing
 one prunes it below the new SND.UNA (`prune_below`), or keeps it when it is empty (the hot
@@ -4889,6 +4901,8 @@ theorem arrive_ack_with_hold_sack
       c'.timers.retransmit = seq.FAR ∨ c'.ecn.timer_hold = true) ∧
     (c.send.una.val < ack.val → ack = c.send.max → c'.ecn.timer_hold = false →
       c'.timers.retransmit = seq.FAR) ∧
+    (¬ c.send.una.val < ack.val →
+      c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
     (∃ (row : conn.Conn B E) (sk1 : assemble.Runs E),
       row.sacked = c.sacked ∧ row.send.una = c.send.una ∧ row.send.max = c.send.max ∧
       ((((sack_len > 0#u8) && (match c.agreed.sack with | .Off => false | .On => true)) = false ∧
@@ -4926,7 +4940,7 @@ theorem arrive_ack_with_hold_sack
     have hir1 : c.send.una.val - mw.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
       have := hir.1
       omega
-    obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage⟩ :=
+    obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE
         { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
@@ -4934,13 +4948,14 @@ theorem arrive_ack_with_hold_sack
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans (hrun.trans acc)))
     exact ack_hold_sack_of_stage iR iM eR eM
       (x := { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } })
-      rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin stage after
-  · obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage⟩ :=
+      rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin rfl (fun a => (nonadv a).2.2.2.2.2.1) stage after
+  · obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
         hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
         hvalid hbound hflight_usize
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans ((wrapper synAck).trans acc)))
-    exact ack_hold_sack_of_stage iR iM eR eM (x := c) rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin stage after
+    exact ack_hold_sack_of_stage iR iM eR eM (x := c) rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin rfl
+      (fun a => (nonadv a).2.2.2.2.2.1) stage after
 
 #print axioms arrive_ack_with_hold_sack
 
