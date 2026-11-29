@@ -702,3 +702,34 @@ fn a_fast_retransmission_of_the_first_segment_rearms_the_retransmission_timer() 
         a.rows[0].incarnation.timers.retransmit
     );
 }
+
+/// DST round 7, stress seed 6104473 (ours>ours, conn 0): a Packet Too Big
+/// that lowers the SMSS rewinds SND.NXT to the quoted segment, so every
+/// segment from it is sent again at once, also those that fit the new
+/// SMSS (here a 123-octet segment: resent at the instant of a Fragmentation
+/// Needed naming 1492, between two timer resends). Linux sends again only
+/// what no longer fits: `tcp_simple_retransmit` marks lost the skbs whose
+/// length is above the new MSS; a segment that fits waits for its timer or
+/// its ACK.
+#[test]
+fn too_big_does_not_resend_a_segment_that_fits_the_new_size() {
+    let (mut a, _b) = pair(false, 16384);
+    a.rows[0].send(&[5; 123]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(n, 20 + 123);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(576), false, seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
+    let mut sent = Vec::new();
+    while let Some((n, _)) = a.pull(&mut out, 3) {
+        sent.push((seq_of(&out[..n]), n));
+    }
+    assert!(
+        sent.is_empty(),
+        "segments sent 1 ms after the Packet Too Big (seq, octets): {sent:?}"
+    );
+}
