@@ -568,6 +568,32 @@ fn now(answer: Sending<Frame<u32>, SendRefusal>) -> Header<Frame<u32>> {
 }
 
 #[test]
+fn an_ipv4_cached_route_does_not_accept_a_removed_source() {
+    let mut ip = layer();
+    let request = send(ME, YOU);
+    let header = now(ip.header(&request));
+    let mut packet = vec![0; header.requested.bytes as usize];
+    ip.wrap(0, &request, &mut packet);
+    assert_eq!(ip.host.last4, (YOU, Some(YOU)));
+    assert_eq!(
+        now(ip.header(&request)).requested.next_hop,
+        Address::v4(YOU)
+    );
+
+    let replacement = ME + 10;
+    ip.host.v4[0].address = replacement;
+    ip.configured();
+    assert!(matches!(
+        ip.header(&request),
+        Sending::Never(SendRefusal::Arguments)
+    ));
+    assert_eq!(
+        now(ip.header(&send(replacement, YOU))).requested.next_hop,
+        Address::v4(YOU)
+    );
+}
+
+#[test]
 fn an_ipv4_send_uses_the_learned_path_limit() {
     let mut ip = layer();
     let mut request = send(ME, YOU);

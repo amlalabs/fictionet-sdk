@@ -374,6 +374,8 @@ pub struct Host<M: Memory> {
     /// The last IPv4 destination routed, and its next hop: most datagrams
     /// go where the last one went.
     pub last4: (u32, Option<u32>),
+    // The sole assigned source when the cached route was created.
+    last4_source: u32,
     /// The last IPv6 `(source, destination)` pair routed, and its next hop.
     pub last6: (u128, u128, Option<u128>),
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
@@ -496,6 +498,7 @@ impl<M: Memory> Host<M> {
             v6_len: 0,
             address_limits,
             last4: (0, None),
+            last4_source: 0,
             last6: (0, 0, None),
             limit: Limit::with_burst(config.icmp_error_rate.burst),
             icmp: owed,
@@ -1130,6 +1133,7 @@ impl<M: Memory> Host<M> {
             & ((source >> 24) != 0)
             & ((source >> 16) != 0xa9fe);
         if simple {
+            self.last4_source = self.v4.as_ref()[0].address;
             self.last4 = (
                 destination,
                 self.next_hop4_for_at(source, destination, tos, self.now),
@@ -1371,25 +1375,32 @@ impl<M: Memory> Host<M> {
                 }
                 let source = u32::from_be_bytes(s);
                 let destination = u32::from_be_bytes(d);
-                let init_src = source >> 24 == 0;
-                if init_src {
-                    if !initialization4(send, source, destination) {
-                        return Sending::Never(SendRefusal::Arguments);
-                    }
-                } else if !self.holds4(source) {
-                    return Sending::Never(SendRefusal::Arguments);
-                }
                 if (destination >> 24 == 0) | (destination >> 24 == 127) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                let hop = if init_src {
-                    self.next_hop4_for_at(source, destination, send.tos, self.now)
-                } else if let Some(nh) = self.last4.1
-                    && self.last4.0 == destination
-                {
-                    Some(nh)
+                let cached_hop = if self.last4.0 == destination {
+                    self.last4.1
                 } else {
+                    None
+                };
+                let hop = if source >> 24 == 0 {
+                    if !initialization4(send, source, destination) {
+                        return Sending::Never(SendRefusal::Arguments);
+                    }
                     self.next_hop4_for_at(source, destination, send.tos, self.now)
+                } else if let Some(hop) = cached_hop
+                    && self.last4_source == source
+                {
+                    Some(hop)
+                } else {
+                    if !self.holds4(source) {
+                        return Sending::Never(SendRefusal::Arguments);
+                    }
+                    if cached_hop.is_some() {
+                        cached_hop
+                    } else {
+                        self.next_hop4_for_at(source, destination, send.tos, self.now)
+                    }
                 };
                 let hop = match hop {
                     Some(nh) => Some(Address::v4(nh)),
