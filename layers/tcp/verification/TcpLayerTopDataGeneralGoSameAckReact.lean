@@ -570,7 +570,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, _⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hnoadv hbytes o_kam o_utm o_iff o_os
+      (Or.inl hnoKept) hfin hverd hnoadv hbytes o_kam o_utm o_iff o_os
   -- SND.UNA is past the ISS: an ESTABLISHED row has its SYN acknowledged.
   have hsa : c.send.iss.val < c.send.una.val := by
     have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
@@ -1078,9 +1078,15 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     TcpLayerTopDataArrivePrep.targetsRow_dispatch_tcb hR hactive (by rw [hest]; trivial) arv hingress
   obtain ⟨c5, c6, -, -, hearly, hout⟩ := TcpLayerTopDataGeneralGoReact.goStep_slice_react (s' := s')
+    (Secret := Unit) (cfgOf := fun _ => tcpLocalConfigOf config.receive_bytes key) (secret := ())
+    (traceNet := TcpSegmentRfc.netOf netR) (tolPpm := 0)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow_t hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
-    hest hrfin hnoKept hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp
+    hest hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin hverd hurgp hnoadv hce_back hbytes
+    hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch hfresh rs (fun e he => ⟨quietReact_reaction (hrs e he), hrt e he⟩) hstep
+  have noFinKept : keptPeerFin c = none :=
+    (keptPeerFin_none_iff c).mpr (fun h => hnoKept ⟨h.2.1, h.2.2⟩)
+  simp only [noFinKept, Option.toList, List.append_nil] at hout
   have mask : (sg.flags &&& arrive.URG) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
       (by rw [← hseg.flags]; exact hurg)

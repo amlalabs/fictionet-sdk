@@ -1629,91 +1629,85 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) hag ⟨_, hlog⟩)
       (by rw [hshape])
-  · exact reads.of_same (row' := row') (inc' := inc') (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-      (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-      hag [.icmp t ie] hlog
-      (TcpLayerTopRowReads.ecnMayMarkReady_of_same (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
-      (by rw [hproto]; exact id)
-      (fun old st => TcpLayerTopRowReads.synSent_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
-        (by rw [hshape]) (by rw [hshape])
-        (fun ourSyn => TcpLayerTopRowReads.ourSynIss_of_same ourSyn
-          (by rw [hshape]) (by rw [hshape]) htx)
-        (by rw [hshape]) (by rw [hshape])
-        (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h)
-        (fun _ h => by rw [hshape]; exact h) st)
-      (fun hold => TcpLayerTopRowReads.probeSync_of_same hold (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by unfold TcpLayerTopRowReads.effProbeAny; rw [hag, hproto]))
-      (fun old => TcpLayerTopRowReads.crossingTaken_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hproto]) (by rw [hproto]; exact id))
-      (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hproto]) (by rw [hproto]; exact id))
-      (fun old => TcpLayerTopRowReads.unsentWnd_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.unsentCrossing_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.awaitedSyns_of_same old (by rw [hshape]) (by rw [hshape]) passive
-        (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1 (by rw [hshape]) hrx,
-          TcpLayerTopRowReads.ourSynIss_of_same syns.2 (by rw [hshape]) (by rw [hshape]) htx⟩))
-      (fun old => TcpLayerTopRowReads.reopenedSettled_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.finAckOwed_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (fun h => by rw [hshape]; exact h))
-      (fun old => TcpLayerTopRowReads.awaitedFresh_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]; rfl) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) passive
-        (fun t => by rw [hproto]) (by rw [hag, hproto]) (by rw [hproto]))
-      (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.awaitedOpen_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx))
-      (fun old => TcpLayerTopRowReads.awaitedQuiet_of_same old (by rw [hshape]) (by rw [hshape]) passive
-        (by rw [hshape]) (by rw [hproto]))
-      (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]))
-      (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hag hproto)
-      (fun old => TcpLayerTopRowReads.shiftOff_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.closingNoText_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.synAckAck_of_same old (by rw [hshape]) hag hproto
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.seatReads_of_append old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag _ hlog
-        (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)))
-      (fun old st => by
-        have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
-        have h0 := old st0
-        have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
-        subst hshape
-        exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩)
-      (fun old => TcpLayerTopRowReads.rtoArmed_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (Nat.le_of_eq (by rw [hshape])))
-      (fun old st => by
-        -- RFC 5681 section 3.1: `lowered_before_data` keeps a one-SMSS window at one SMSS
-        have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
-        have h0 := old st0
-        have cap := hwin.synRecv_cap hcmle (Or.inl st0) (reads.syn_recv_fresh st0).iw_cap
-        rw [hproto]
-        subst hshape
-        exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩)
-      (fun old st hu => by
-        -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
-        -- window together (`icmp.rs` `path_mtu`)
-        have st0 : row.state = .FinWait1 ∨ row.state = .Closing := by rw [hshape] at st; exact st
-        have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
-        obtain ⟨h0, hl0⟩ := old st0 hu0
-        have cap := hwin.synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
-        rw [hproto]
-        subst hshape
-        exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
-          fun hl => cap.2 (hl0 hl)⟩)
-      (by rw [hshape])
-      (fun o => by rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl)
-      (fun o => by rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl)
+  · refine TcpLayerTopRowReads.RowReads.frame reads ([.agreed, .congestion] ++ TcpLayerTopRowReads.unreadParts)
+      (by parts_by [hshape, TcpLayerUser.connSynTimestampOffer])
+      []
+      (by xparts_by [hshape])
+      TcpLayerTopRowReads.RObs.all
+      (TcpLayerTopRowReads.RObs.kept_of_quiet hag _ hlog hproto (fun x hx => by
+        obtain rfl := List.mem_singleton.mp hx
+        exact True.intro))
+      TcpLayerTopRowReads.allStates
+      (TcpLayerTopRowReads.mem_allStates _) ?_
+    reads_rest
+    case ecn_off_quiet =>
+      exact TcpLayerTopRowReads.ecnOffQuiet_of_same reads.ecn_off_quiet (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+    case ecn_may_mark =>
+      exact TcpLayerTopRowReads.ecnMayMark_of_mono reads.ecn_may_mark (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.ecnMayMarkReady_of_same (by rw [hshape]) (by rw [hshape]) (by rw [hshape])) (by rw [hproto]; exact id)
+    case syn_sent =>
+      have old := reads.syn_sent
+      intro st
+      exact TcpLayerTopRowReads.synSent_of_same old (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+          (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
+          (by rw [hshape]) (by rw [hshape])
+          (fun ourSyn => TcpLayerTopRowReads.ourSynIss_of_same ourSyn
+            (by rw [hshape]) (by rw [hshape]) htx)
+          (by rw [hshape]) (by rw [hshape])
+          (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h)
+          (fun _ h => by rw [hshape]; exact h) st
+    case awaited_fresh =>
+      have old := reads.awaited_fresh
+      exact TcpLayerTopRowReads.awaitedFresh_of_same old (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]; rfl) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) passive
+          (fun t => by rw [hproto]) (by rw [hag, hproto]) (by rw [hproto])
+    case awaited_open =>
+      have old := reads.awaited_open
+      exact TcpLayerTopRowReads.awaitedOpen_of_same old (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx)
+    case shift_off =>
+      have old := reads.shift_off
+      exact TcpLayerTopRowReads.shiftOff_of_same old (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape])
+    case syn_recv_fresh =>
+      have old := reads.syn_recv_fresh
+      intro st
+      have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
+      have h0 := old st0
+      have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
+      subst hshape
+      exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩
+    case syn_recv_lost =>
+      have old := reads.syn_recv_lost
+      intro st
+      -- RFC 5681 section 3.1: `lowered_before_data` keeps a one-SMSS window at one SMSS
+      have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
+      have h0 := old st0
+      have cap := hwin.synRecv_cap hcmle (Or.inl st0) (reads.syn_recv_fresh st0).iw_cap
+      rw [hproto]
+      subst hshape
+      exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩
+    case fw1_syn_cong =>
+      have old := reads.fw1_syn_cong
+      intro st hu
+      -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
+      -- window together (`icmp.rs` `path_mtu`)
+      have st0 : row.state = .FinWait1 ∨ row.state = .Closing := by rw [hshape] at st; exact st
+      have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
+      obtain ⟨h0, hl0⟩ := old st0 hu0
+      have cap := hwin.synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
+      rw [hproto]
+      subst hshape
+      exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
+        fun hl => cap.2 (hl0 hl)⟩
+    case fast_una_le =>
+      have o := reads.fast_una_le
+      rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl
+    case cwnd_le_largest =>
+      have o := reads.cwnd_le_largest
+      rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
