@@ -926,7 +926,10 @@ theorem advancing_ack_without_text {B E : Type}
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
       go liftAck advancing sent
   have same := TcpLayerTopDataGeneralPredictedSpec.arrive_text_empty_eq iR iM eR eM input sg bytes
-    state flags (by rw [recv]; exact position) empty
+    state (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).1
+    (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).2.2.1
+    (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).2.2.2.1
+    (by rw [recv]; exact position) empty
   have bounded : ¬ input.recv.next ≥ seq.LIMIT := by
     change ¬ seq.LIMIT.val ≤ input.recv.next.val
     rw [recv]

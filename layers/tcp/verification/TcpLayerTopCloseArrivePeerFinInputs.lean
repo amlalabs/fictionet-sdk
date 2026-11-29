@@ -118,7 +118,8 @@ open TcpLayerTopCloseArrivePeerFin
    fin_bit_u8_of_nat flags_fin_of_u8 peer_fin_returns peer_fin_acks_new
    peerFin_arrival_quiet peerFin_arrival)
 open TcpLayerTopCloseArrivePeerFinGoRow (peerFin_go_row_fields)
-open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
+open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
+open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopCloseArriveFinLog (FinInOrder bare_fin_in_order)
 open TcpLayerTopCloseArriveFinStep
   (StateSyncAt RcvFinAt TwExactAt TwEntered FinTaken
@@ -2144,7 +2145,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
       (hest.imp id (fun h => Or.inr (Or.inl h))) hgo hlift hle hkept
   obtain ⟨heq_c2, hcw_le⟩ := hnodup (fun _ _ => hnodup_cond)
-  obtain ⟨hre_eq, hkeep_c2⟩ := hq2 hnodup_short
+  obtain ⟨hre_eq, hkeep_c2⟩ := hq2 (fun duplicate => hnodup_short duplicate.2)
   have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl
   have hnew : acksNew inc.agreed inc.proto x = false := by
     rw [peerFin_go_acks_new (mem := mem) (laws := laws) env hiss_some hseg hack hgo hlift]

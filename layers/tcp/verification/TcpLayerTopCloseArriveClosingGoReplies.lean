@@ -179,7 +179,7 @@ theorem close_tail_heard (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   obtain ⟨-, -, hm', hpass⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hrst hsyn hverd
   obtain ⟨_, _, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    TcpLayerTopCloseArriveClosingGoTailAny.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len
+    TcpLayerTopDataGeneralGo.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len
       ce reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
   obtain ⟨-, hst2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
