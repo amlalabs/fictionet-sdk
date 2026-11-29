@@ -15,6 +15,7 @@ import TcpLayerTopDataGeneralGoProcAnswer
 import TcpLayerTopHandshakeSynRecvGoCong
 import TcpLayerTopOpenGoTail
 import TcpLayerTopDataGeneralGoSameAckEntry
+import TcpLayerTopCloseArrivePeerFinQueue
 
 /-! # Discharging `PeerFinGoInputsResidual` for open-data peer-`<FIN>` arrivals
 
@@ -10980,8 +10981,9 @@ structure PeerFinGoLeafResidual : Prop where
         x m optRtt none optCong emitCwndRed
   /-- Remaining non-bare / non-`CloseWait`-dup peer-`<FIN>` `.Go` sub-cases. The urgent
   report is the run's (`urgentReport c c' sg`); the reports it leaves (kept, or `UrgentSet`),
-  both urgent clauses (`go_urgent_report_log`: the log after the receive is synchronized) and
-  the reactions at `now` of the pinned reaction list (`pin_facts`) are proved in
+  both urgent clauses (`go_urgent_report_log`: the log after the receive is synchronized),
+  the reactions at `now` of the pinned reaction list (`pin_facts`) and the decision's queue
+  (`ReceiveQueueOk`, `TcpLayerTopCloseArrivePeerFinQueue.peerFin_other_queue`) are proved in
   `peerFinGoInputsResidual_of_leaf`. -/
   other_fin :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -11072,7 +11074,6 @@ structure PeerFinGoLeafResidual : Prop where
           advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
         let inc' := procInc inc (Entry.received x m :: es)
         let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        ReceiveQueueOk inc.agreed inc.proto x ∧
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
           x m optRtt optUrg optCong emitCwndRed ∧
         ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -11247,7 +11248,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
       hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey hturn
       hrepo hadvo hdm hda hcnt hother hat
-    obtain ⟨hrq, hreact, hstep, hok⟩ :=
+    obtain ⟨hreact, hstep, hok⟩ :=
       leaf.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
         hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
         hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
@@ -11291,6 +11292,17 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     have hout := TcpLayerTopOpenGoTail.openTailOut (bufLaw laws) (runsLaw laws) env hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg hrst hsyn hack hverdG hpre.1 hbytes hgo
       hrun h2st'
+    -- The decision's queue (`peerFin_other_queue`): no FIN kept, let through at a zero window,
+    -- or a FIN kept beyond RCV.NXT, with the log's queue history (`queue_history_of_reads`).
+    have hrq : ReceiveQueueOk inc.agreed inc.proto (openRx c c.now.val bts arv .process
+        (arv.ce && ecnOn c)
+        (TcpLayerTopDataRunsMem.boardSeqs
+          (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
+          (keptPeerFin c').toList) (sampOf c sg.stamps ack tv)) :=
+      TcpLayerTopCloseArrivePeerFinQueue.peerFin_other_queue (c2 := c2) (c' := c') env hmatch0
+        (TcpLayerTopCloseArrivePeerFinQueue.queue_history_of_reads hR hmatch0.in_names hcs_nm)
+        hpre.1 hpre.2 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hfin hverdG
+        hbytes hgo hrun h2st' rfl rfl rfl rfl rfl rfl
     have htkT : TcpLayerTopRowRecovery.TailKeep c2 c' :=
       (TcpLayerTopOpenGoTail.open_tail_facts (bufLaw laws) (runsLaw laws) env hgo h2st' hout).1
     have hfour' : HasFourTuple c'.state := by

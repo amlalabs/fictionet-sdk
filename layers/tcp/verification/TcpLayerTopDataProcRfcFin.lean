@@ -46,7 +46,7 @@ theorem arrival_fin_kept (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveSta
     (F N' : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
     (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
     (hoffers : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
-    (hrfin : rs.fin = none) (hest : established a (p ++ [.received r]) = true)
+    (hrfin : rs.fin = none) (hest : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hcons : consumePositions
       ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)).length
       rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)) =
@@ -70,7 +70,7 @@ theorem arrival_fin_discarded (a : Agreed) (p : List Event) (r : Rx) (rs : Recei
     (F N' : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
     (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
     (hoffers : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
-    (hrfin : rs.fin = none) (hest : established a (p ++ [.received r]) = true)
+    (hrfin : rs.fin = none) (hest : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hcons : consumePositions
       ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)).length
       rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)) =
@@ -99,7 +99,7 @@ theorem receiveQueueOk_open_fin_offered (a : Agreed) (p : List Event) (r : Rx)
     (hnosyn : r.seg.header.flags.syn = false)
     (hfin : r.seg.header.flags.fin = true)
     (hpeer : (peerSyn p).isSome = true)
-    (hest : established a (p ++ [.received r]) = true)
+    (hest : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hrs : receiveState a p = some rs)
     (hrn : rs.next = UInt32.ofNat nxt)
     (hrfd : rs.finDone = false)
@@ -227,6 +227,332 @@ theorem receiveQueueOk_open_fin_offered (a : Agreed) (p : List Event) (r : Rx)
     · show (le32 rs.next (UInt32.ofNat q) && true) = true
       rw [hrn, Bool.and_true]
       exact le32_ofNat_true (by omega) (by omega)
+
+/-! ## A FIN segment on a row keeping the peer's FIN, RCV.NXT not moved -/
+
+private theorem lt32_ofNat_true_lt' {a b : Nat} (hab : a < b) (hd : b - a < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+  rw [TcpLayerArrive.lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
+/-- RCV.NXT stays where no position of the list is RCV.NXT. -/
+private theorem consume_stays (l : List UInt32) (n : UInt32) (h : n ∉ l) :
+    ∀ k, consumePositions k n l = n
+  | 0 => rfl
+  | k + 1 => by
+    have hc : l.contains n = false := by
+      cases e : l.contains n with
+      | false => rfl
+      | true => exact absurd (List.contains_iff_mem.mp e) h
+    simp only [consumePositions, hc, Bool.false_eq_true, ↓reduceIte]
+
+/-- `receiveArrival` on a row keeping the peer's FIN `K` when the segment's
+FIN is not offered: RCV.NXT stays (`hcons`), `K` stays the candidate, the
+queue is the eligible positions up to `K`. -/
+theorem arrival_kept_not_offered (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (F K : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
+    (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
+    (hoff : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = false)
+    (hrfin : rs.fin = some K)
+    (hcons : consumePositions
+      ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y K)).length
+      rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y K)) =
+        rs.next)
+    (hnotDone : lt32 K rs.next = false) :
+    receiveArrival a p (some rs) r =
+      some {
+        next := rs.next
+        queued := ((rs.queued ++ receivePositions a p r).filter
+          (fun y => le32 rs.next y && le32 y K)).filter (le32 rs.next)
+        fin := some K
+        finDone := false } := by
+  unfold receiveArrival
+  simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd,
+    hfp, hoff, hrfin, hcons, ite_self, Option.any_some, hnotDone, Bool.false_and]
+
+/-- `receiveArrival` on a row keeping the peer's FIN `K` when the segment's
+FIN `F` is offered at or past `K`: `K` stays the candidate. -/
+theorem arrival_kept_offered_past (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (F K : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
+    (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
+    (hoff : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
+    (hrfin : rs.fin = some K) (hlt : lt32 F K = false)
+    (hcons : consumePositions
+      ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y K)).length
+      rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y K)) =
+        rs.next)
+    (hnotDone : lt32 K rs.next = false) :
+    receiveArrival a p (some rs) r =
+      some {
+        next := rs.next
+        queued := ((rs.queued ++ receivePositions a p r).filter
+          (fun y => le32 rs.next y && le32 y K)).filter (le32 rs.next)
+        fin := some K
+        finDone := false } := by
+  unfold receiveArrival
+  simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd,
+    hfp, hoff, hrfin, hlt, hcons, ite_self, Option.any_some, hnotDone, bne_self_eq_false,
+    Bool.and_false, Bool.false_and]
+
+/-- `receiveArrival` on a row keeping the peer's FIN `K` when the segment's
+FIN `F` is offered below `K` and the decision queues it: `F` is the
+candidate, the queue is the eligible positions up to `F`. -/
+theorem arrival_kept_offered_held (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (F K : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
+    (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
+    (hoff : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
+    (hrfin : rs.fin = some K) (hlt : lt32 F K = true)
+    (hcons : consumePositions
+      ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)).length
+      rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)) =
+        rs.next)
+    (hnotDone : lt32 F rs.next = false) (held : r.d.queued.contains F = true) :
+    receiveArrival a p (some rs) r =
+      some {
+        next := rs.next
+        queued := ((rs.queued ++ receivePositions a p r).filter
+          (fun y => le32 rs.next y && le32 y F)).filter (le32 rs.next)
+        fin := some F
+        finDone := false } := by
+  unfold receiveArrival
+  simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd,
+    hfp, hoff, hrfin, hlt, hcons, ite_self, Option.any_some, hnotDone, held, Bool.not_true,
+    Bool.and_false]
+
+/-- `receiveArrival` on a row keeping the peer's FIN `K` when the segment's
+FIN `F` is offered below `K` and the decision does not queue it: `F` is
+discarded, `K` stays, the queue is the eligible positions up to `K` without
+`F`. -/
+theorem arrival_kept_offered_discarded (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (F K : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
+    (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
+    (hoff : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
+    (hrfin : rs.fin = some K) (hlt : lt32 F K = true) (hne : (some F != some K) = true)
+    (hcons : consumePositions
+      ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)).length
+      rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)) =
+        rs.next)
+    (hnotDone : lt32 F rs.next = false) (notHeld : r.d.queued.contains F = false) :
+    receiveArrival a p (some rs) r =
+      some {
+        next := rs.next
+        queued := ((rs.queued ++ (receivePositions a p r).filter (· != F)).filter
+          (fun y => le32 rs.next y && le32 y K)).filter (le32 rs.next)
+        fin := (some K).filter (le32 rs.next)
+        finDone := false } := by
+  unfold receiveArrival
+  simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd,
+    hfp, hoff, hrfin, hlt, hcons, ite_self, Option.any_some, hnotDone, notHeld, hne,
+    Bool.not_false, Bool.true_and, Bool.and_true]
+
+/-- **`ReceiveQueueOk` for a FIN segment on a row that keeps the peer's FIN
+at `kf` beyond RCV.NXT, when the arrival brings no position at RCV.NXT**
+(`hgap`: the segment starts past RCV.NXT, or ends with its FIN below it).
+RCV.NXT stays (no queued or brought position is RCV.NXT). The candidate FIN
+is the kept one, or the segment's FIN at `fp` when it is offered below `kf`
+(RFC 9293 section 3.10.7.4: the earliest FIN ends the stream); it is
+discarded when the decision does not queue it. A decision queuing positions
+past RCV.NXT, at or before `kf`, held, the kept FIN or brought (at or before
+`fp` once the decision keeps `fp` below `kf`) meets `ReceiveQueueOk`. -/
+theorem receiveQueueOk_kept_fin_untaken (a : Agreed) (p : List Event) (r : Rx)
+    (rs : ReceiveState) (b0 : Board) (nxt edge kf : Nat)
+    (hverd : r.d.verdict = .accept) (hact : r.d.action = .process)
+    (hnosyn : r.seg.header.flags.syn = false) (hfin : r.seg.header.flags.fin = true)
+    (hpeer : (peerSyn p).isSome = true)
+    (hrs : receiveState a p = some rs) (hrn : rs.next = UInt32.ofNat nxt)
+    (hrfd : rs.finDone = false) (hrfin : rs.fin = some (UInt32.ofNat kf))
+    (hb0_win : ∀ seg ∈ b0, nxt ≤ seg.1 ∧ seg.2 ≤ edge)
+    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0 ∨ rs.fin = some y)
+    (hnxt : r.d.rcvNxt = UInt32.ofNat nxt) (hwnd : r.d.rcvWnd = edge - nxt)
+    (hnxt_ge : 4294967296 ≤ nxt) (hle : nxt ≤ edge) (hspan : edge - nxt ≤ 1073741824)
+    (hdlen : r.seg.data.length ≤ 1073741824)
+    (hsa : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true)
+    (hkf_lo : nxt < kf) (hkf_hi : kf < edge)
+    (hnot : ¬ inBoard b0 nxt)
+    (hgap : nxt < lifted nxt r.seg.header.seq.toNat ∨
+      lifted nxt r.seg.header.seq.toNat + r.seg.data.length < nxt)
+    (hq : ∀ y ∈ r.d.queued, ∃ q, y = UInt32.ofNat q ∧ nxt < q ∧ q ≤ kf ∧
+      (inBoard b0 q ∨ q = kf ∨ (lifted nxt r.seg.header.seq.toNat ≤ q ∧
+        q ≤ lifted nxt r.seg.header.seq.toNat + r.seg.data.length ∧ q < edge)) ∧
+      (nxt < lifted nxt r.seg.header.seq.toNat + r.seg.data.length →
+        lifted nxt r.seg.header.seq.toNat + r.seg.data.length < kf →
+        UInt32.ofNat (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) ∈ r.d.queued →
+        q ≤ lifted nxt r.seg.header.seq.toNat + r.seg.data.length)) :
+    ReceiveQueueOk a p r := by
+  have htak : r.taken = true := by unfold Rx.taken; rw [hverd, hact]; rfl
+  have hadd := (receivePositions_open a p r nxt edge hpeer hnosyn hnxt hwnd hnxt_ge hle hspan
+    hdlen hsa).2
+  have hsl : r.seg.segLen = r.seg.data.length + 1 := by simp [Segment.segLen, hnosyn, hfin]
+  have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
+    ofNat32_lifted_eq nxt r.seg.header.seq hnxt_ge
+  have hpos_bd := lifted_bounds nxt r.seg.header.seq.toNat hnxt_ge r.seg.header.seq.toBitVec.isLt
+  generalize lifted nxt r.seg.header.seq.toNat = pos at hadd hpos_mod hpos_bd hgap hq
+  have hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) =
+      UInt32.ofNat (pos + r.seg.data.length) := by
+    rw [hsl, Nat.add_sub_cancel, ← hpos_mod, ofNat32_add_eq]
+  have inA : ∀ q, nxt ≤ q → q < edge → pos ≤ q → q ≤ pos + r.seg.data.length →
+      UInt32.ofNat q ∈ receivePositions a p r := fun q h1 h2 h3 h4 =>
+    (hadd _).mpr ⟨q, Nat.max_le.mpr ⟨h3, h1⟩, Nat.lt_min.mpr ⟨by rw [hsl]; omega, h2⟩, rfl⟩
+  have inQ : ∀ q, nxt ≤ q → q < edge → (inBoard b0 q ∨ q = kf) → UInt32.ofNat q ∈ rs.queued := by
+    intro q h1 h2 h
+    rcases h with hb | rfl
+    · exact (hq0 _).mpr (Or.inl ((mem_boardSeqs_iff hb0_win (by omega) h1 h2).mpr hb))
+    · exact (hq0 _).mpr (Or.inr hrfin)
+  have notQ : rs.next ∉ rs.queued := by
+    rw [hrn]
+    intro hm
+    rcases (hq0 _).mp hm with hb | hf
+    · exact hnot ((mem_boardSeqs_iff hb0_win (by omega) (Nat.le_refl _) (by omega)).mp hb)
+    · rw [hrfin] at hf
+      have hmod : kf % 4294967296 = nxt % 4294967296 := by
+        have := congrArg UInt32.toNat (Option.some.inj hf); simpa [ofNat32] using this
+      omega
+  have notA : rs.next ∉ receivePositions a p r := by
+    rw [hrn]
+    intro hm
+    obtain ⟨q, hq1, hq2, heq⟩ := (hadd _).mp hm
+    have hmod : nxt % 4294967296 = q % 4294967296 := by
+      have := congrArg UInt32.toNat heq; simpa [ofNat32] using this
+    have hq1' := Nat.max_le.mp hq1
+    have hq2' := Nat.lt_min.mp hq2
+    rw [hsl] at hq2'
+    have hqn : q = nxt := by omega
+    omega
+  have stay : ∀ l : List UInt32, (∀ y ∈ l, y ∈ rs.queued ∨ y ∈ receivePositions a p r) →
+      consumePositions l.length rs.next l = rs.next := by
+    intro l hl
+    apply consume_stays
+    intro hm
+    rcases hl _ hm with h | h
+    · exact notQ h
+    · exact notA h
+  have fromBoth : ∀ (f : UInt32 → Bool) (l : List UInt32), (∀ y ∈ l, y ∈ receivePositions a p r) →
+      ∀ y ∈ (rs.queued ++ l).filter f, y ∈ rs.queued ∨ y ∈ receivePositions a p r := by
+    intro f l hl y hy
+    rcases List.mem_append.mp (List.mem_filter.mp hy).1 with h | h
+    · exact Or.inl h
+    · exact Or.inr (hl y h)
+  have notDoneK : lt32 (UInt32.ofNat kf) rs.next = false := by
+    rw [hrn]; exact lt32_ofNat_false_le (Nat.le_of_lt hkf_lo) (by omega)
+  -- The positions the decision queues: held, the kept FIN, or brought.
+  have src : ∀ q, nxt < q → q ≤ kf →
+      (inBoard b0 q ∨ q = kf ∨ (pos ≤ q ∧ q ≤ pos + r.seg.data.length ∧ q < edge)) →
+      UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p r := by
+    intro q h1 h2 h
+    rcases h with hb | hk | ⟨s1, s2, s3⟩
+    · exact Or.inl (inQ q (by omega) (by omega) (Or.inl hb))
+    · exact Or.inl (inQ q (by omega) (by omega) (Or.inr hk))
+    · exact Or.inr (inA q (by omega) s3 s1 s2)
+  unfold ReceiveQueueOk
+  rw [hrs]
+  -- The candidate FIN is the kept one: the queue is the eligible positions up to it.
+  have viaKept : receiveArrival a p (some rs) r = some {
+        next := rs.next
+        queued := ((rs.queued ++ receivePositions a p r).filter
+          (fun y => le32 rs.next y && le32 y (UInt32.ofNat kf))).filter (le32 rs.next)
+        fin := some (UInt32.ofNat kf)
+        finDone := false } →
+      match receiveArrival a p (some rs) r with
+      | none => r.d.queued = []
+      | some q => ∀ y ∈ r.d.queued, y ∈ q.queued := by
+    intro harr
+    rw [harr]
+    intro y hy
+    obtain ⟨q, rfl, h1, h2, hs, -⟩ := hq y hy
+    refine List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨?_, ?_⟩, ?_⟩
+    · rcases src q h1 h2 hs with h | h
+      · exact List.mem_append_left _ h
+      · exact List.mem_append_right _ h
+    · exact (Bool.and_eq_true _ _).mpr ⟨by rw [hrn]; exact le32_ofNat_true (by omega) (by omega),
+            le32_ofNat_true h2 (by omega)⟩
+    · rw [hrn]; exact le32_ofNat_true (by omega) (by omega)
+  let qsK := (rs.queued ++ receivePositions a p r).filter
+    (fun y => le32 rs.next y && le32 y (UInt32.ofNat kf))
+  have consumedK : consumePositions qsK.length rs.next qsK = rs.next :=
+    stay qsK (fromBoth _ _ (fun _ h => h))
+  by_cases hoff : (r.seg.header.flags.fin &&
+      (receivePositions a p r).contains (UInt32.ofNat (pos + r.seg.data.length))) = true
+  · -- The segment's FIN offered: its place is past RCV.NXT and below the edge.
+    have hFR : UInt32.ofNat (pos + r.seg.data.length) ∈ receivePositions a p r := by
+      rw [hfin, Bool.true_and] at hoff
+      exact List.contains_iff_mem.mp hoff
+    obtain ⟨qe, hqe1, hqe2, hqe⟩ := (hadd _).mp hFR
+    have hqe1' := Nat.max_le.mp hqe1
+    have hqe2' := Nat.lt_min.mp hqe2
+    rw [hsl] at hqe2'
+    have hmod : (pos + r.seg.data.length) % 4294967296 = qe % 4294967296 := by
+      have := congrArg UInt32.toNat hqe; simpa [ofNat32] using this
+    have hqe_eq : qe = pos + r.seg.data.length := by omega
+    subst hqe_eq
+    have hfe_lo : nxt < pos + r.seg.data.length := by omega
+    have hfe_hi : pos + r.seg.data.length < edge := hqe2'.2
+    have notDoneF : lt32 (UInt32.ofNat (pos + r.seg.data.length)) rs.next = false := by
+      rw [hrn]; exact lt32_ofNat_false_le (Nat.le_of_lt hfe_lo) (by omega)
+    by_cases hlt : pos + r.seg.data.length < kf
+    · have hltb : lt32 (UInt32.ofNat (pos + r.seg.data.length)) (UInt32.ofNat kf) = true :=
+        lt32_ofNat_true_lt' hlt (by omega)
+      have hne : (some (UInt32.ofNat (pos + r.seg.data.length)) != some (UInt32.ofNat kf)) = true := by
+        apply bne_iff_ne.mpr
+        intro heq
+        have hmod' : (pos + r.seg.data.length) % 4294967296 = kf % 4294967296 := by
+          have := congrArg UInt32.toNat (Option.some.inj heq); simpa [ofNat32] using this
+        omega
+      let qsE := (rs.queued ++ receivePositions a p r).filter
+        (fun y => le32 rs.next y && le32 y (UInt32.ofNat (pos + r.seg.data.length)))
+      have consumedE : consumePositions qsE.length rs.next qsE = rs.next :=
+        stay qsE (fromBoth _ _ (fun _ h => h))
+      by_cases hkeep : UInt32.ofNat (pos + r.seg.data.length) ∈ r.d.queued
+      · -- Kept: the queue lies at or before the segment's FIN.
+        have held : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) = true :=
+          List.contains_iff_mem.mpr hkeep
+        rw [arrival_kept_offered_held a p r rs _ _ htak hrfd hfp hoff hrfin hltb consumedE notDoneF
+          held]
+        intro y hy
+        obtain ⟨q, rfl, h1, h2, hs, hcut⟩ := hq y hy
+        have hqe : q ≤ pos + r.seg.data.length := hcut hfe_lo hlt hkeep
+        refine List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨?_, ?_⟩, ?_⟩
+        · rcases src q h1 h2 hs with h | h
+          · exact List.mem_append_left _ h
+          · exact List.mem_append_right _ h
+        · exact (Bool.and_eq_true _ _).mpr ⟨by rw [hrn]; exact le32_ofNat_true (by omega) (by omega),
+            le32_ofNat_true hqe (by omega)⟩
+        · rw [hrn]; exact le32_ofNat_true (by omega) (by omega)
+      · -- Discarded: the kept FIN stays the candidate, the brought FIN dropped.
+        have notHeld : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) = false := by
+          cases h : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) with
+          | false => rfl
+          | true => exact absurd (List.contains_iff_mem.mp h) hkeep
+        rw [arrival_kept_offered_discarded a p r rs _ _ htak hrfd hfp hoff hrfin hltb hne consumedE
+          notDoneF notHeld]
+        intro y hy
+        obtain ⟨q, rfl, h1, h2, hs, -⟩ := hq y hy
+        refine List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨?_, ?_⟩, ?_⟩
+        · rcases src q h1 h2 hs with h | h
+          · exact List.mem_append_left _ h
+          · refine List.mem_append_right _ (List.mem_filter.mpr ⟨h, ?_⟩)
+            apply bne_iff_ne.mpr
+            intro heq
+            exact hkeep (heq ▸ hy)
+        · exact (Bool.and_eq_true _ _).mpr ⟨by rw [hrn]; exact le32_ofNat_true (by omega) (by omega),
+            le32_ofNat_true h2 (by omega)⟩
+        · rw [hrn]; exact le32_ofNat_true (by omega) (by omega)
+    · -- At or past the kept FIN: the kept FIN stays the candidate.
+      have hltb : lt32 (UInt32.ofNat (pos + r.seg.data.length)) (UInt32.ofNat kf) = false :=
+        lt32_ofNat_false_le (by omega) (by omega)
+      exact viaKept (arrival_kept_offered_past a p r rs _ _ htak hrfd hfp hoff hrfin hltb consumedK
+        notDoneK)
+  · -- The segment's FIN not offered: the kept FIN stays the candidate.
+    have hoff' : (r.seg.header.flags.fin &&
+        (receivePositions a p r).contains (UInt32.ofNat (pos + r.seg.data.length))) = false :=
+      Bool.eq_false_iff.mpr hoff
+    exact viaKept (arrival_kept_not_offered a p r rs _ _ htak hrfd hfp hoff' hrfin consumedK
+      notDoneK)
 
 /-! ## The FIN taken in order -/
 
@@ -546,12 +872,12 @@ theorem receiveArrival_open_fin_held (a : Agreed) (p : List Event) (r : Rx)
     rw [hstep, hrs]
     cases hc : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) with
     | true =>
-      have arrived := arrival_fin_kept a p r rs _ _ htak hrfd hfp hoffers hrfin hest hcons
+      have arrived := arrival_fin_kept a p r rs _ _ htak hrfd hfp hoffers hrfin (Bool.or_eq_true_iff.mpr (Or.inl hest)) hcons
         hnotDone hc
       simp only [receiveStep, arrived, Option.map_some, Option.filter_some, Bool.false_or, hc,
         ↓reduceIte]
     | false =>
-      have arrived := arrival_fin_discarded a p r rs _ _ htak hrfd hfp hoffers hrfin hest hcons
+      have arrived := arrival_fin_discarded a p r rs _ _ htak hrfd hfp hoffers hrfin (Bool.or_eq_true_iff.mpr (Or.inl hest)) hcons
         hnotDone hc
       simp only [receiveStep, arrived, Option.map_some, Option.filter_none, Bool.false_eq_true,
         ↓reduceIte]
@@ -566,6 +892,11 @@ theorem receiveArrival_open_fin_held (a : Agreed) (p : List Event) (r : Rx)
 end TcpLayerTopDataProcRfcFin
 
 #print axioms TcpLayerTopDataProcRfcFin.receiveQueueOk_open_fin_offered
+#print axioms TcpLayerTopDataProcRfcFin.receiveQueueOk_kept_fin_untaken
+#print axioms TcpLayerTopDataProcRfcFin.arrival_kept_offered_discarded
+#print axioms TcpLayerTopDataProcRfcFin.arrival_kept_offered_held
+#print axioms TcpLayerTopDataProcRfcFin.arrival_kept_offered_past
+#print axioms TcpLayerTopDataProcRfcFin.arrival_kept_not_offered
 #print axioms TcpLayerTopDataProcRfcFin.fin_in_order_open
 #print axioms TcpLayerTopDataProcRfcFin.receiveArrival_open_fin_taken
 #print axioms TcpLayerTopDataProcRfcFin.recvOctets_and_acceptedBytes_snoc_process_fin_taken

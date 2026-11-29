@@ -528,7 +528,7 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
     · exact TcpLayerTopDataGeneralGoTextFin.text_fin_queue (bufLaw laws) (runsLaw laws)
         (c := c5) (c' := c6) (x := x) hst5 hfin5 hseg' hbytes hsyn' hF'
         (hacc.trans h0) hact (by rw [h5recv]; exact hnxt) (by rw [h5recv]; exact hrwnd) hq6
-        hpeer hest1 hcms5 hring5 hruns5 hroom5 (by rw [h5recv]; exact hlo)
+        hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest1)) hcms5 hring5 hruns5 hroom5 (by rw [h5recv]; exact hlo)
         (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact hwnd) (by rw [h5recv]; exact edge)
         hnot5 hrcv5 hearly5 noKept5 hc6
     · -- Let through by the zero-window allowance.
