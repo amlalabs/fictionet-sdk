@@ -7144,7 +7144,6 @@ structure EmitTouchedResidual {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l' : List (CallsEv Msg)) (nm : Nat) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   our_syns_ws : Fld.holds lwB lwE l' nm row' inc2 .our_syns_ws
-  snd_sync : Fld.holds lwB lwE l' nm row' inc2 .snd_sync
   cong_sync : Fld.holds lwB lwE l' nm row' inc2 .cong_sync
   ts_sync : Fld.holds lwB lwE l' nm row' inc2 .ts_sync
   alive_sync : Fld.holds lwB lwE l' nm row' inc2 .alive_sync
@@ -7836,7 +7835,55 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case state_sync =>
     exact emit_touched_state_sync hRows hslot ready hfinOk hcur hpost hff hrm0 hloc hno_rst hseq hdlen
       hsyn_bit hfin_bit hbit0_iff hend_span htr0 f_iss_una f_una_nxt f_nxt_max hfin_cur2 hfw2 hrfs
-  case snd_sync => exact htr_res.snd_sync
+  case snd_sync =>
+    -- At SND.MAX = ISS the step's segment is our first SYN (text needs ISS < SND.UNA; a FIN
+    -- needs SND.UNA past ISS or text after ISS; an empty bare segment ends at or before
+    -- SND.MAX), and the log has no SYN of ours: the spec's send variables are `init`.
+    have hseq_le : s'.built.plan.seq.val ≤ row.incarnation.send.max.val :=
+      ready.plan_facts.seq_le_max
+    have hfirst : row.incarnation.send.max.val = row.incarnation.send.iss.val →
+        row.incarnation.send.iss.val < row'.incarnation.send.max.val →
+        tx.seg.isSyn = true ∧ s'.built.plan.seq = row.incarnation.send.iss ∧
+        row.incarnation.send.max_window.val =
+          (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
+        (sndState inc.agreed inc.proto).maxWnd = 0 ∧ (sndState inc.agreed inc.proto).wnd = none ∧
+        WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss
+          (peerSyn inc.proto) (sndState inc.agreed inc.proto).wnd := by
+      intro hmi hlt'
+      obtain ⟨hno, hmw, h3⟩ := hrm0.unsent_syn_no_syns hft hmi
+      have hinit := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil inc.agreed inc.proto hno
+      have hbit1 : s'.built.plan.flags.val.testBit 1 = true := by
+        cases hb : s'.built.plan.flags.val.testBit 1 with
+        | true => rfl
+        | false =>
+          exfalso
+          have htext0 : s'.built.plan.text.val = 0 := by
+            rcases Nat.eq_zero_or_pos s'.built.plan.text.val with h0 | hpos
+            · exact h0
+            · have := htext_acked hpos; omega
+          have hfin0 : s'.built.plan.flags.val.testBit 0 = false := by
+            cases hf : s'.built.plan.flags.val.testBit 0 with
+            | false => rfl
+            | true =>
+              have hf' : tx.seg.header.flags.fin = true := by rw [hfin_bit, hf]
+              rcases hfin_cur2 hf' with h | ⟨_, _, hts, hsm⟩
+              · omega
+              · have hts' : row.incarnation.send.iss.val + 1 ≤ s'.built.plan.seq.val :=
+                  le_trans (le_max_right _ _) hts
+                omega
+          have hend := hcur.end_val
+          rw [hbit1_iff] at hb
+          rw [hbit0_iff] at hfin0
+          simp only [hb, hfin0, htext0, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hend
+          have hmax' := hcur.max_val
+          have hiss' := congrArg UScalar.val hcore.send_iss_eq
+          omega
+      refine ⟨?_, (hff.syn_at_iss hbit1).1, hmw, by rw [hinit]; rfl, by rw [hinit]; rfl, ?_⟩
+      · simp [Segment.isSyn, hsyn_bit, hbit1]
+      · rw [hinit]; exact h3
+    exact TcpLayerTopTimersRowEmitActive.snd_sync_after_emit (more := more) hft hrm0 hcore hcur
+      hno_rst hseq hdlen hsyn_bit hfin_bit f_iss_una f_una_nxt (by omega) f_max_span hseq_ge
+      hseq_le (fun _ => hend_span) hfirst
   case sent_before =>
     exact (emit_touched_stream ready hfinOk hspan hcore hcur hff hft hrm0 hno_rst hseq hdlen hsyn_bit hfin_bit
       hbit0_iff hbit1_iff hend_span f_iss_una f_max_span htext_acked hfin_cur2).1
@@ -8040,10 +8087,14 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       omega
     rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn_f,
       TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]
-    obtain ⟨hns0, hmw0⟩ := hrm0.unsent_syn_no_syns hft hmeq0
-    refine ⟨by simpa using hns0, ?_⟩
-    show row'.incarnation.send.max_window.val = _
-    rw [hcore.send_max_window_eq]; exact hmw0
+    obtain ⟨hns0, hmw0, hwu0⟩ := hrm0.unsent_syn_no_syns hft hmeq0
+    refine ⟨by simpa using hns0, ?_, ?_⟩
+    · show row'.incarnation.send.max_window.val = _
+      rw [hcore.send_max_window_eq]; exact hmw0
+    · show WndUnsetSync row'.incarnation.send.wl1 row'.incarnation.recv.irs
+        row'.incarnation.send.wl2 row'.incarnation.send.iss _ none
+      rw [hcore.send_wl1_eq, hcore.recv_irs_eq, hcore.send_wl2_eq, hcore.send_iss_eq]
+      exact hwu0
   case rcv_sync =>
     exact rcv_sync_after_emit hrm0 hcore hpost hloc hno_rst hack_iff hack_val hwin_le hedge_lt' hearly_fin
   case rx_ack_window_sync =>

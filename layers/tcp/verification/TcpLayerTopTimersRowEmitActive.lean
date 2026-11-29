@@ -1227,11 +1227,11 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     (hsyn : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
     (hfin : tx.seg.header.flags.fin = pl.flags.val.testBit 0)
     (hiss_le : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
-    (huna_next : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (_huna_next : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (huna_le : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
     (hmax_span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (hseq_ge : row.incarnation.send.una.val ≤ pl.seq.val ∨
-      pl.seq.val + 1 = row.incarnation.send.next.val)
+      pl.seq.val + 1 = row.incarnation.send.una.val)
     (hseq_le : pl.seq.val ≤ row.incarnation.send.max.val)
     (hmax_bound : row.incarnation.send.max.val < end1.val →
       end1.val - row.incarnation.send.una.val ≤ 1073741826)
@@ -5408,6 +5408,26 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       recv_fin_state := hrecv_fin_state
       fast_una_le := hfast_una_le
       cwnd_le_largest := hcwnd_le
+      isn_due_passive := fun hsr' hmax' hdue' => by
+        -- Sending keeps ISS, the ISS choice and how the row was opened; SND.MAX only grows,
+        -- so a SYN-RECEIVED row at SND.MAX = ISS after the send was there before it.
+        have hsr0 := hst_synRecv hsr'
+        have hm' := hcur.max_val
+        have hi' := congrArg UScalar.val hcore.send_iss_eq
+        have h0 : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := hiss_le_max
+        have h1 := congrArg UScalar.val hmax'
+        change row'.incarnation.send.max.val = row'.incarnation.send.iss.val at h1
+        have hmi : row.send.max = row.send.iss := by
+          apply UScalar.eq_of_val_eq
+          change row.incarnation.send.max.val = row.incarnation.send.iss.val
+          omega
+        have hdue0 : row.isn = .Due := by
+          change row'.incarnation.isn = .Due at hdue'
+          change row.incarnation.isn = .Due
+          rw [← hcore.isn_eq]; exact hdue'
+        have hop : row'.opened = row.opened := hcore.opened_eq
+        rw [hop, hreopen_from_tw_sr hsr']
+        exact hrr0.isn_due_passive hsr0 hmi hdue0
       synack_ack := fun st _ hm => by
         have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
         have ntw' : row'.state ≠ .TimeWait := by
