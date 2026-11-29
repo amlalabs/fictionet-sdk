@@ -999,7 +999,16 @@ structure CloseGoOpenFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   last_send_rto : Fld.last_send_rto.holds lwB lwE l nm row inc
   karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
 
-open TcpLayerTopCloseArriveClosingGoMatch TcpLayerTopFrame in
+/-- The row parts a CLOSING or LAST-ACK ACK arrival may change (`close_go_rowMatchesInc`):
+every part but those `CloseGoKeep` keeps. -/
+def closeGoChanged : List TcpLayerTopFrame.Part :=
+  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing]
+
+/-- The groups of log observers a CLOSING or LAST-ACK ACK arrival keeps: the record
+names and the bytes sent (an arrival and its reactions send nothing). -/
+def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
+
+open TcpLayerTopCloseArriveClosingGoMatch in
 /-- **`RowMatchesInc` of the processed CLOSING or LAST-ACK row** against the
 record's new last log, for any segment the ACK check takes (acceptable, or outside the
 window with the zero-window allowance; `hacc`: the log's verdict is the row's), with or without
@@ -1094,69 +1103,44 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     hno_syn hes
   have sb := close_go_sent_before lwB lwE htr env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
     hes hiss_max hsmb hfinpos hsnd
-  let changed : List Part :=
-    [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext,
-     .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss,
-     .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState,
-     .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
-     .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing]
-  have rowsKept : ∀ p, p ∉ changed → p.Same c c' := by
-    intro p untouched
-    cases p <;> try exact (untouched (by decide)).elim
-    all_goals
-      dsimp only [Part.Same]
-      first
-      | exact k.ends
-      | exact (congrArg UScalar.val k.now).ge
-      | exact k.opened
-      | exact k.agreed
-      | exact k.iss
-      | exact k.max
-      | exact k.fin
-      | exact k.recv_buffer
-      | exact k.early
-      | exact k.nagle
-      | exact k.user_timeout_ms
-      | exact k.keep_alive_ms
-      | exact k.tos
-      | exact k.hop_limit
-      | exact k.repair
-      | exact k.idle
-      | rw [k.recv]
-      | exact congrArg (·.early_fin) k.recv_cold
-      | exact ⟨congrArg (·.urgent_signaled) k.recv_cold, congrArg (·.consumed) k.recv_cold⟩
-      | exact congrArg (·.algorithm) k.settings
-      | exact congrArg (·.r2_ms) k.settings
-      | exact congrArg (·.reports) k.settings
-      | exact ⟨congrArg (·.offer_timestamps) k.settings, congrArg (·.challenge_limit) k.settings,
-          congrArg (·.challenge_interval_ms) k.settings⟩
-  have logsKept : Obs.Kept .settingsRead nm l inc (l ++ r)
+  have hb : HasFourTuple c.state → TcpLayerTopFrame.RowBounds c :=
+    fun _ => ⟨env.iss_le_una, env.una_le_max, env.flight_le⟩
+  have hws := cwndOnly_proj hes
+  have hproto : (procInc inc (Entry.received x m :: es)).proto =
+      inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es
+  obtain ⟨-, -, -, o_bytes, -⟩ :=
+    TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
+  have e_cu : c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
+      c'.recv_cold.consumed = c.recv_cold.consumed := by rw [k.recv_cold]; exact ⟨rfl, rfl⟩
+  have e_cf : c'.recv_cold.early_fin = c.recv_cold.early_fin := by rw [k.recv_cold]
+  have hrow : ∀ p, p ∉ closeGoChanged → p.Same c c' := by
+    intro p hp
+    cases p
+    all_goals first
+      | exact (hp (by decide)).elim
+      | simp only [TcpLayerTopFrame.Part.Same, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
+          k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, k.nagle, k.settings,
+          k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle,
+          Nat.le_refl, and_self]
+  have hlog : ∀ o ∈ closeGoKept, o.Kept nm l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
-    dsimp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf]
-    rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
-    apply settingsReads_append_noSettings
-    intro e member
-    rcases List.mem_cons.mp member with rfl | reaction
-    · rfl
-    · rcases hes e reaction with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
-        rfl
-  refine TcpLayerTopFrame.rowMatchesInc_frame
-    (sfx := (Entry.received x m :: es).map Ev.entry) hm
-    (fun _ => ⟨env.iss_le_una, env.una_le_max, env.flight_le⟩)
-    changed rowsKept [.settingsRead] ?_ ?_
-  · intro obs member
-    simp only [List.mem_singleton] at member
-    subst obs
-    exact logsKept
+    intro o ho
+    simp only [closeGoKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
+    rcases ho with rfl | rfl
+    · intro n hn
+      rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
+      exact Or.inl hn
+    · intro t
+      change bytesSent (procInc inc (Entry.received x m :: es)).proto t = bytesSent inc.proto t
+      rw [hproto]; exact o_bytes t
+  refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
   frame_rest
-  case in_names => exact lf.in_names
   case not_ended => exact lf.not_ended
   case not_awaiting_rst => exact lf.not_awaiting_rst
   case not_pending_abort => exact lf.not_pending_abort
   case no_abort_call => exact lf.no_abort_call
   case no_owed_rst => exact lf.no_owed_rst
   case no_pending_obl => exact named.no_pending_obl
-  case sent_le_now => exact lf.sent_le_now
   case pair_eq => exact lf.pair_eq
   case phase_eq => exact lf.phase_eq
   case listening_eq => exact lf.listening_eq
@@ -1201,6 +1185,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_probe_unanswered => exact named.syn_probe_unanswered
   case tw_una_max => exact sf2
   case tw_retransmit_clear => exact sf3
+  case settings_reads => exact sr
   case retrans_sync => exact named.retrans_sync
   case rto_sync => exact named.rto_sync
   case retrans_timer_ge_lastSend => exact named.retrans_timer_ge_lastSend
