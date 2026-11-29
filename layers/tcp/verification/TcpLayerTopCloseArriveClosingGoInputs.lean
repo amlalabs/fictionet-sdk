@@ -319,7 +319,8 @@ theorem ctx_verd (H : CTX) :
 
 theorem ctx_recv_fin (H : CTX) : c.recv.fin = true := by
   rcases H.st with h0 | h0 | h0
-  · exact (H.rowsP.reads H.slot (by rw [H.cs_nm]; simp)).recv_fin_state.1 h0
+  · exact (H.rowsP.reads H.slot (show (cs (slotRecordId at_ c)).getLast? = some inc by
+      rw [H.cs_nm]; simp)).recv_fin_state.1 h0
   · exact TcpLayerTopCloseArriveClosingHost.closing_recv_fin H.match0 h0
   · exact TcpLayerTopCloseArriveClosingGoStep.lastAck_recv_fin H.match0 h0
 
@@ -327,7 +328,9 @@ theorem ctx_recv_fin (H : CTX) : c.recv.fin = true := by
 /-- A CLOSE-WAIT row has not sent our FIN (`closeWait_fin_not_sent`). -/
 theorem ctx_cw_fin (H : CTX) : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at' :=
   fun hcw => TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_not_sent H.match0 hcw
-    (ctx_recv_fin H) on a CLOSING or LAST-ACK row with ISS <
+    (ctx_recv_fin H)
+
+/-- **The third duplicate ACK enters fast recovery** on a CLOSING or LAST-ACK row with ISS <
 SND.UNA: the ACK stage's duplicate outcome (`close_go_stage`, `AckDuplicateOutcome`) under
 `DuplicateFirstGuard`, which the ACK check's row keeps. -/
 theorem close_go_third_fast (H : CTX) (hiu : c.send.iss.val < c.send.una.val) {ack0 : U64}
@@ -818,7 +821,7 @@ theorem classA_reaction (H : CTX) (hA : ClassA c c2 sg ack) :
     (key := key) hRows H.slot H.match0 H.env hseg H.rst H.syn H.ackf H.net_eq H.dst H.src H.go
     H.lift H.tsval
   have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
-    (arv := arv) (m := m) (sg := sg) H.rel H.reads hRows H.slot (H.st) H.cs_nm H.match0
+    (arv := arv) (m := m) (sg := sg) H.rel H.reads hRows H.slot (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm H.match0
     hrec H.net_eq H.syn
   have hcap := fun optUrg => hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
     (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) optUrg []
@@ -936,7 +939,7 @@ theorem adv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
   obtain ⟨-, hunaq, -, -, -, -, hsend, hagr, -⟩ := adv_tail H hiu hadv
   have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
-    (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rowsP.rows H.slot (H.st) H.cs_nm
+    (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rowsP.rows H.slot (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm
     H.match0 hrec H.net_eq H.syn
   -- the closing tail's ECN state is the CE and `<CWR>` steps on the ACK check's
   have hecn' : c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg
@@ -1602,7 +1605,7 @@ theorem classB_adv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (key := key) hRows H.slot H.match0 H.env hseg H.rst H.syn H.ackf H.net_eq H.dst H.src H.go
     H.lift H.tsval
   have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
-    (arv := arv) (m := m) (sg := sg) H.rel H.reads hRows H.slot (H.st) H.cs_nm H.match0
+    (arv := arv) (m := m) (sg := sg) H.rel H.reads hRows H.slot (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm H.match0
     hrec H.net_eq H.syn
   have hcap := fun optUrg => hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
     (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) optUrg []
@@ -1958,7 +1961,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hrec : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c inc :=
     (H.rowsP.2 at_ c H.slot).last inc hlast
   have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
-    (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rowsP.rows H.slot (H.st) H.cs_nm
+    (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rowsP.rows H.slot (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm
     H.match0 hrec H.net_eq H.syn
   have hnewreno := hrb.newreno (Nat.lt_trans hiu hfl)
   obtain ⟨_, -, -, _, hdup_eq, hfast_iff, -⟩ := H.match0.cong_sync hft hestL
@@ -2124,7 +2127,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
       c.send.una.val ≤ c.congestion.recover.val + 1 :=
     (TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
-      (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rowsP.rows H.slot (H.st) H.cs_nm
+      (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rowsP.rows H.slot (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm
       H.match0 hrec H.net_eq H.syn).newreno (Nat.lt_trans hiu hfl)
   have henters := TcpLayerTopDataGeneralGo.third_duplicate_enters_fast (bufLaw laws) (runsLaw laws)
     H.env H.match0 hft hestL hfl g2 rfl H.ackf H.syn hfinS hempty hak gh hwindow g1 g3 hnewreno
