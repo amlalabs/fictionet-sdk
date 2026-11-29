@@ -765,7 +765,7 @@ private theorem plan_syn_flag_facts {B E : Type}
   split at h
   · obtain rfl := Option.some.inj (ok_inj h)
     exact ⟨hfl2, fun _ => ⟨rfl, rfl, hfl0⟩, rfl, hfl0, fun _ => rfl,
-      fun h1 => by rw [hfl1] at h1; cases h1, fun _ => hfl1⟩
+      (fun h1 => by rw [hfl1] at h1; cases h1), fun _ => hfl1⟩
   · have hf := plan_ack_flag_facts bR bM eR eM c p h
     unfold output.Conn.plan_ack at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -7456,7 +7456,8 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
           true := by
         rw [← hbit1_iff]; exact hb1
       have hend : s'.built.plan.seq.val + 1 ≤ end1.val := by
-        rw [hcur.end_val, hsynterm, if_pos (rfl : true = true)]
+        have hone : (if true = true then (1 : Nat) else 0) = 1 := rfl
+        rw [hcur.end_val, hsynterm, hone]
         split <;> omega
       rw [hseq0] at hend
       have hmax' := hcur.max_val
