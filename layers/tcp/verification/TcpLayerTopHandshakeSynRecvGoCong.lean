@@ -745,7 +745,7 @@ theorem synRecv_go_cong_sync
       ∀ ti cv', e ≠ Entry.idleRestart ti cv' := by
     intro e he
     rcases List.mem_cons.mp he with rfl | he
-    · exact ⟨fun _ _ h => by cases h, fun _ _ h => by cases h⟩
+    · exact ⟨fun _ _ h => (by cases h), fun _ _ h => (by cases h)⟩
     · refine ⟨(headEs_quiet3 t optRtt optUrg e he).2, ?_⟩
       intro ti cv' h
       subst h
@@ -760,7 +760,7 @@ theorem synRecv_go_cong_sync
     intro k hk t0 cv0 he
     by_cases hkN : k ≤ (tr ++ Entry.received x m :: hs).length
     · rw [List.take_append_of_le_length (by rw [List.length_append]; omega),
-        List.take_append_of_le_length hkN, List.take_append_eq_append_take,
+        List.take_append_of_le_length hkN, List.take_append,
         TcpLayerTopDataGeneralGoAdvCong.congestionNow_append_noCong _ _
           (fun e he => (hR e (List.mem_of_mem_take he)).1)
           (fun e he => (hR e (List.mem_of_mem_take he)).2)]
@@ -780,7 +780,7 @@ theorem synRecv_go_cong_sync
       rw [hagr, hent]
       intro i _ _ _ _ _ y _ _ _
       have hz := caSum_zero_of_first inc.agreed _ i hfirst
-      exact ⟨fun _ => hz, fun _ => by rw [hz]; exact Nat.zero_le _⟩
+      exact ⟨fun _ => hz, fun _ => Nat.le_trans (Nat.le_of_eq hz) (Nat.zero_le _)⟩
     · dsimp only [rowRepairHistory]
       intro i x0 _ _ _ hrep
       exfalso
