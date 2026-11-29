@@ -877,7 +877,8 @@ theorem state_sync_after_emit {Bf Rn : Type}
     (hfin_has_iss : tx.seg.header.flags.fin = true → row.send.iss.val < row.send.max.val)
     (hfin_seq_ge : tx.seg.header.flags.fin = true → row.send.una.val ≤ pl.seq.val)
     (hfin_span_lt : tx.seg.header.flags.fin = true → pl.seq.val + pl.text.val - row.send.una.val < 2147483648)
-    (hsyn_no_fin : tx.seg.isSyn = true → row.send.fin = conn.Fin.None ∨ row.send.fin = conn.Fin.Queued)
+    (hsyn_fin_iss : tx.seg.isSyn = true → (ourFinSeq inc.proto).isSome = true →
+      (sndState inc.agreed inc.proto).iss.isSome = true)
     (hfin_not_tw : tx.seg.header.flags.fin = true → row.state ≠ .TimeWait ∧ row.state ≠ .FinWait2)
     (hfin_not_synSent : tx.seg.header.flags.fin = true → row.state ≠ .SynSent)
     (hfin_called : tx.seg.header.flags.fin = true → row.send.fin ≠ conn.Fin.None)
@@ -917,9 +918,7 @@ theorem state_sync_after_emit {Bf Rn : Type}
       exact lt32_false_of_nat_le (by have := hfin_seq_ge hfin; omega) (hfin_span_lt hfin)
     · intro hof
       by_cases hs : tx.seg.isSyn = true
-      · exfalso
-        have hno := (hrm0.fin_sent_iff hft).2 (hsyn_no_fin hs)
-        rw [hno] at hof; cases hof
+      · exact Or.inl (hsyn_fin_iss hs hof)
       · exact Or.inr (Bool.eq_false_iff.mpr hs)
   -- When `tx.seg.header.flags.fin = false`, `activeClose` and `ourFinSeq` and `row'.state` are all unchanged!
   by_cases hfin : tx.seg.header.flags.fin = true

@@ -1704,6 +1704,24 @@ def effProbeAny (a : Agreed) (p : List Event) : Bool :=
   (withPrefix p).any fun pe => match pe.2 with
     | .sent x => isEffProbe a pe.1 x.seg | _ => false
 
+/-- Appending non-`.sent` protocol events preserves `effProbeAny`. -/
+theorem effProbeAny_append_no_sent (a : Agreed) (p es : List Event)
+    (hno : ∀ e ∈ es, match e with | .sent _ => False | _ => True) :
+    effProbeAny a (p ++ es) = effProbeAny a p := by
+  induction es using List.reverseRecOn with
+  | nil => simp
+  | append_singleton rest e ih =>
+    have hrest : ∀ x ∈ rest, match x with | .sent _ => False | _ => True :=
+      fun x hx => hno x (List.mem_append_left _ hx)
+    have he : ∀ x, e ≠ .sent x := fun x hx => by
+      subst hx; exact hno (.sent x) (List.mem_append_right _ (List.mem_singleton_self _))
+    rw [← List.append_assoc, ← ih hrest]
+    unfold effProbeAny
+    rw [TcpProtoSpec.Progress.withPrefix_append, List.any_append]
+    cases e with
+    | sent x => exact absurd rfl (he x)
+    | _ => simp
+
 /-- `probe_sync` of a row whose probe marks and effective probes are kept. -/
 theorem probeSync_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : HasFourTuple row.state →
