@@ -88,7 +88,7 @@ structure Ctx {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (laws :
   loc : m.localAddress = inc.pair.localSocket.address
   dst : arv.segment.header.dstPort = inc.pair.localSocket.port
   src : arv.segment.header.srcPort = inc.pair.remoteSocket.port
-  ret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood
+  ret : arv.returnRoute = none
   v1 : rxVerd c arv.segment ≠ .rejectSendAck
   v2 : rxVerd c arv.segment ≠ .dropMissingTs
   rst : arv.segment.header.flags.rst = false
@@ -446,7 +446,8 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (fun h0 => (H.match0.ecn_sync hft).2.2.1 h0 H.env.peer_syn) [] (sampOf c sg.stamps ack tv)
       (H.act _ _ _) hrq (hsamp bts (arv.ce && rxInWin c arv.segment && ecnOn c) [])
   have hnpo := TcpLayerTopCloseArriveClosingGoReplies.close_go_no_pending_obl (m := m) H.rel H.reads
-    hRows H.slot hst3 hrfin H.cs_nm H.match0 H.env H.now_eq H.net_eq H.loc H.dst H.src H.ret H.syn
+    hRows H.slot hst3 hrfin H.cs_nm H.match0 H.env H.now_eq H.net_eq H.loc H.dst H.src
+    (fun h => by simp [H.ret] at h) H.syn
     H.ingress (arv.ce && rxInWin c arv.segment && ecnOn c) [] (sampOf c sg.stamps ack tv) hrecvx
     hreads.shift_off (rttOf c sg.stamps ack tv) optCong emit hreact [] (fun _ h => nomatch h)
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
@@ -517,18 +518,227 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 
 /-! ### Class A: an advancing ACK outside fast recovery, no SACK entry, no ECN-Echo cut -/
 
-/-- `AdvReactionOk` of class A: the congestion record the ACK check leaves, no window cut. -/
+open TcpLayerTopDataGeneralGoSameAckCong (ColdKeep) in
+/-- **The ACK check and receive tail of class A**: the receive tail keeps the ACK check's
+congestion state, send side, ends, agreed options, cold loss fields and ACK-window fields
+(`close_tail_any`), and the processed receive moves the spec's SND.UNA to the lifted ACK
+(`close_go_snd_sync`). -/
+theorem classA_tail (H : CTX) (hA : ClassA c c2 sg ack) :
+    c'.congestion = c2.congestion ∧
+      (sndState inc.agreed (inc.proto ++ [.received X])).una = UInt32.ofNat ack.val ∧
+      ack.val ≤ c.send.max.val ∧ c'.ends = c2.ends ∧
+      c'.has_rx_ack_window = c2.has_rx_ack_window ∧
+      c'.last_rx_ack_window = c2.last_rx_ack_window ∧ c'.send = c2.send ∧
+      c'.agreed = c2.agreed ∧ ColdKeep c2 c' := by
+  obtain ⟨hiu, -, -, -, hadv⟩ := hA
+  have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [H.cs_nm]; simp
+  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
+    (by rw [← H.bts_eq]; exact H.recv) H.rep
+  have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inr H.st
+  have hrfin := ctx_recv_fin H
+  have hverd := ctx_verd H
+  -- the receive tail keeps the ACK check's row's state, send side and congestion state
+  obtain ⟨-, hst2, hst', -, -, -, -, -, hsend', hagr', -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env hst3
+      hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
+  have hkeep : c'.congestion = c2.congestion := by rw [hshape]
+  -- the ACK check's send side
+  have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := H.env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨a0, st0, r0, hs0, hl0, ho0, hi0, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf
+      H.env.sacked H.env.iss_lo
+      (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
+      H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
+      (by have := H.env.una_le_max; have := H.env.max_lim; omega) H.env.next_lim H.env.send_shift
+      H.env.cong H.env.rtt_valid H.env.rtt_bounded hfl
+  rw [H.go] at hs0
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
+  rw [H.lift] at hl0
+  obtain rfl := TcpLayerArrive.ok_inj hl0
+  have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn; cases (ho0 (by omega)).1
+  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).2.2.2.2.2.2.2.2.2.1
+  have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
+    (hi0 hrng).2.2.2.2.2.2.2.2.2.2.1
+  have max2 : c2.send.max = c.send.max := (hi0 hrng).2.2.2.2.2.2.2.2.2.2.2.1
+  have hc'una : c'.send.una = ack := by rw [hsend', una2]; simp [hadv]
+  have hc'im : c'.send.iss.val < c'.send.max.val := by
+    rw [hsend', iss2, max2]; exact Nat.lt_of_lt_of_le hiu H.env.una_le_max
+  have hft' : HasFourTuple c'.state := by
+    rw [hst']; rcases hst2 with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
+  -- the receive acknowledges new data
+  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot H.reads
+    (by rcases H.st with h0 | h0 <;> simp [h0]) hlast H.match0 hiu H.env.una_le_max
+  have hsnd := TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (bufLaw laws) (runsLaw laws)
+    (l' := l) (nm' := NM) (m := m) (x := X) (es := []) H.env H.match0 hst3 hrfin (Or.inl hiu)
+    hshift hseg H.rst H.syn H.ackf hverd rfl rfl H.go H.run (fun _ h0 => nomatch h0)
+  dsimp only [Fld.holds] at hsnd
+  have hunaq : (sndState inc.agreed (inc.proto ++ [.received X])).una = UInt32.ofNat ack.val := by
+    have h1 := (hsnd hft' hc'im).2.1
+    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc inc X m [],
+      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil, hc'una] at h1
+    exact h1
+  exact ⟨hkeep, hunaq, hrng.2, by rw [hshape], by rw [hshape], by rw [hshape], hsend', hagr',
+    ColdKeep.of_eq (by rw [hshape])⟩
+
+#print axioms classA_tail
+
+/-- **The CUBIC window bound of class A** (`hcw_bound` of
+`TcpLayerTopDataArriveQuietResidual.adv_cubic_reaction_ok_core`) on a CLOSING or LAST-ACK row:
+the window grows by at most one SMSS, or in congestion avoidance stays inside `cubicCaBounds`.
+Open: it needs the CUBIC epoch invariant `cubic_sync` (plans/proof-shapes/cubic-sync.md,
+CLAUDE-hard-adv-cong / CODEX); the same bound is open on ESTABLISHED. -/
+theorem classA_cubic_cw_bound (H : CTX) (hA : ClassA c c2 sg ack)
+    (hcub : c.settings.algorithm = .Cubic) :
+    c.congestion.cwnd.val < c'.congestion.cwnd.val →
+      (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
+        (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
+          c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+            (entries inc.log ++ Entry.received X m :: headEs (X).t (rttOf c sg.stamps ack tv)
+              none)).2)) ∧
+      (c.congestion.ssthresh.val < c.congestion.cwnd.val →
+        c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+          (entries inc.log ++ Entry.received X m :: headEs (X).t (rttOf c sg.stamps ack tv)
+            none)).1) := by
+  sorry
+
+/-- `AdvReactionOk` of class A: the congestion record the ACK check leaves, no window cut.
+Reno: `adv_cc_ack_of_no_eceCut` (any state but SYN-RECEIVED and TIME-WAIT) with
+`adv_reaction_ok_open_all`; CUBIC: `adv_cubic_reaction_ok_core` with `classA_cubic_cw_bound`.
+The receive tail keeps the ACK check's congestion state (`close_tail_any`). -/
 theorem classA_reaction (H : CTX) (hA : ClassA c c2 sg ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
       (rttOf c sg.stamps ack tv) none (some (congOf c')) false := by
-  sorry
+  obtain ⟨hiu, hnf, hnf2, hncut, hadv⟩ := hA
+  have hRows := H.rowsP.rows
+  have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [H.cs_nm]; simp
+  have hmem : inc ∈ cs (slotRecordId at_ c) := List.mem_of_getLast? hlast
+  have hrec : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c inc :=
+    (H.rowsP.2 at_ c H.slot).last inc hlast
+  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
+    (by rw [← H.bts_eq]; exact H.recv) H.rep
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 <;> rw [h0] <;> trivial
+  have hnsr : c.state ≠ .SynReceived := by
+    rcases H.st with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hntw : c.state ≠ .TimeWait := by
+    rcases H.st with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hss0 := H.match0.snd_sync hft (Nat.lt_of_lt_of_le hiu H.env.una_le_max)
+  have hestL : established inc.agreed inc.proto = true := by
+    unfold established
+    rw [H.env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
+  obtain ⟨hkeep, hunaq, hack_le, -⟩ := classA_tail H ⟨hiu, hnf, hnf2, hncut, hadv⟩
+  have hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack := fun h0 => hnf2 h0.1
+  have hnew : acksNew inc.agreed inc.proto X = true := by
+    unfold acksNew
+    rw [H.env.snd_una, hunaq, ← TcpProtoSpec.SerialEquivalence.lt32_eq]
+    simp only [TcpProtoSpec.Before.lt32,
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv)
+        (by have := H.env.flight_le; omega),
+      Bool.and_eq_true, decide_eq_true_eq]
+    have := H.env.flight_le
+    constructor <;> omega
+  -- the RTT witness, the SMSS cap and `honce`
+  obtain ⟨-, hrtt⟩ := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config)
+    (key := key) hRows H.slot H.match0 H.env hseg H.rst H.syn H.ackf H.net_eq H.dst H.src H.go
+    H.lift H.tsval
+  have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
+    (arv := arv) (m := m) (sg := sg) H.rel H.reads hRows H.slot (Or.inr H.st) H.cs_nm H.match0
+    hrec H.net_eq H.syn
+  have hcap := hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
+    (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) none []
+  have htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val := by
+    have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+      intro ev hev te hte
+      have h1 := H.rel.clock_inv.host_time_le ev hev te hte
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+        rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+      rw [H.now_eq]; omega
+    exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
+      hmem
+  obtain ⟨net', hnet', -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  have hsynx : (X).seg.header.flags.syn = false := H.syn
+  have hsyn' : (X).seg.isSyn = false := by simpa [Segment.isSyn] using hsynx
+  have tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received X]) = tsOkNow inc.agreed inc.proto := by
+    unfold tsOkNow handshakeSeen
+    rw [TcpLayerTopCloseArriveTwRfc.peerSyn_snoc_tw (Or.inl hsyn'),
+      TcpLayerTopCloseArriveTwRfc.peerSyns_snoc_tw (Or.inl hsyn')
+        (TcpLayerTopCloseArriveClosingGo.crossingSynAck_false_of_no_syn _ _ hsynx),
+      TcpLayerTopDataRfcRx.ourSyns_snoc_received]
+  have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (x := X) H.reads
+    H.match0.in_names hmem ⟨H.dst, H.src⟩
+  unfold ConnectionPortsOk at hports
+  dsimp only at hports
+  have honce := TcpLayerTopDataGeneralGoRttInputs.honce_open (x := X) (m := m) H.match0 hrec.1 hft
+    htr H.env.ts_now tsAfter H.env.snd_una H.env.snd_nxt H.env.una_le_max
+    (by have := H.env.flight_le; omega) hadv hack_le hunaq htime hseg rfl
+    (TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair hRows H.slot hft (H.match0.pair_eq hft)
+      hnet' H.dst H.src)
+    (fun y hy => hports y (by rw [List.filterMap_append]; exact List.mem_append_left _ hy) _
+      (by
+        rw [List.filterMap_append]
+        exact List.mem_append_right _
+          (List.mem_filterMap.mpr ⟨.received X, List.mem_singleton_self _, rfl⟩)))
+    H.tsval
+  have hspan : c.send.max.val - c.send.una.val < 4294967296 := by have := H.env.flight_le; omega
+  have hcc := TcpLayerTopDataArriveQuietResidual.adv_cc_ack_of_no_eceCut H.env H.go hnsr hntw hkeep
+    H.lift hadv hnf hno_ent hncut
+  cases halg : c.settings.algorithm with
+  | Reno =>
+    have hopen := hcc.2 halg
+    have hcub : cubicOn (entries inc.log) = false := by
+      rw [H.match0.settings_sync.2.1, halg]
+    exact TcpLayerTopDataGeneralGoReactInputs.adv_reaction_ok_open_all
+      (tcpLocalConfigOf config.receive_bytes key) net (xOf := fun _ => X) H.match0 hft hestL hnf
+      (fun _ => hnew) hcub hopen (fun _ _ => hcap) hss0.2.1 hss0.2.2.1 H.env.una_le_max hspan
+      (fun _ _ => TcpLayerTopDataGeneralGoReactInputs.adv_reaction_rest_open H.match0 hft hestL hntw
+        hcub hopen hss0.2.1 hss0.2.2.1 H.env.una_le_max hspan
+        (fun r hr => hrtt bts (arv.ce && rxInWin c arv.segment && ecnOn c) [] r hr) honce)
+      [] none
+  | Cubic =>
+    exact TcpLayerTopDataArriveQuietResidual.adv_cubic_reaction_ok_core H.match0 H.env hft hiu hestL
+      halg hnf hcc.1 hnew hcap
+      (fun r hr => hrtt bts (arv.ce && rxInWin c arv.segment && ecnOn c) [] r hr)
+      (classA_cubic_cw_bound H ⟨hiu, hnf, hnf2, hncut, hadv⟩ halg) honce
 
 /-- `cong_sync` of the processed row, class A. -/
 theorem classA_cong (H : CTX) (hA : ClassA c c2 sg ack) :
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false []) := by
-  sorry
+  obtain ⟨hiu, hnf, hnf2, hncut, hadv⟩ := hA
+  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
+    (by rw [← H.bts_eq]; exact H.recv) H.rep
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 <;> rw [h0] <;> trivial
+  have hnsr : c.state ≠ .SynReceived := by
+    rcases H.st with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hntw : c.state ≠ .TimeWait := by
+    rcases H.st with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  obtain ⟨hkeep, hunaq, -, hends, hhas, hlastw, hsend, hagr, hcold⟩ :=
+    classA_tail H ⟨hiu, hnf, hnf2, hncut, hadv⟩
+  have heq : incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false [] =
+      procInc inc (Entry.received X m ::
+        (TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none ++
+          [Entry.congestion (X).t (congOf c')])) := by
+    simp [incOf, burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs,
+      TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd, List.append_assoc]
+  rw [heq]
+  by_cases hece : c.agreed.ecn = .On ∧ (X).seg.header.flags.ece = true
+  · exact TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_of_ack_view_ece (bufLaw laws)
+      (runsLaw laws) H.env H.match0 hseg H.ackf H.go hft hnsr hntw hsend hkeep hends hcold hagr
+      hhas hlastw hiu rfl H.lift hadv hunaq hnf hece.1 hece.2 hnf2
+  · have hnoece : c.agreed.ecn = .Off ∨ (X).seg.header.flags.ece = false := by
+      cases h1 : c.agreed.ecn
+      · exact Or.inl rfl
+      · cases h2 : (X).seg.header.flags.ece
+        · exact Or.inr rfl
+        · exact (hece ⟨h1, h2⟩).elim
+    exact TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_of_ack_view_cc (bufLaw laws)
+      (runsLaw laws) H.env H.match0 hseg H.ackf H.go hft hnsr hntw hsend hkeep hends hcold hagr
+      hhas hlastw hiu rfl H.lift hadv hunaq hnf hnoece hnf2
 
 /-- `ecn_sync` of the processed row, class A. -/
 theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack) :

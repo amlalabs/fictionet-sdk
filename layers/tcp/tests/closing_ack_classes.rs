@@ -13,7 +13,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run, State, Syns,
+    Algorithm, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run, State, Syns,
     Tcp, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
@@ -252,4 +252,27 @@ fn class_a_karn_marker_cleared_only_when_covered() {
     assert_eq!(r.state, State::Closing);
     assert_eq!(r.send.una, ack);
     assert!(r.karn.active, "the marker was cleared by an ACK below it");
+}
+
+/// Witness of `classA_cubic_cw_bound`: a CUBIC CLOSING row that takes an
+/// advancing ACK outside fast recovery grows cwnd by at most one SMSS, and
+/// neither cuts it nor enters fast recovery (slow start here; the
+/// congestion-avoidance arm is bounded by `cubicCaBounds`, open with
+/// `cubic_sync`).
+#[test]
+fn class_a_cubic_advancing_ack_grows_at_most_one_smss() {
+    let (mut a, _b, _segs, t) = closing_pair();
+    a.rows[0].set_congestion_control(Algorithm::Cubic);
+    let (cwnd, ssthresh, _) = cong(&a);
+    let mss = u64::from(a.rows[0].incarnation.congestion.mss);
+    let una = a.rows[0].incarnation.send.una;
+    let adv = ack_from_b(&a, una + 1460);
+    let _ = a.take(&B_TO_A, &adv, Syns::Taken, t);
+    let r = &a.rows[0].incarnation;
+    assert_eq!(r.state, State::Closing);
+    assert_eq!(r.congestion.recovery, Recovery::None);
+    let after = u64::from(r.congestion.cwnd);
+    assert!(after >= cwnd, "cwnd cut on an advancing ACK");
+    assert!(after <= cwnd + mss, "cwnd grew by more than one SMSS");
+    assert_eq!(u64::from(r.congestion.ssthresh), ssthresh);
 }
