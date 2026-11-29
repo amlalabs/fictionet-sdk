@@ -402,3 +402,89 @@ fn ipv4_tcp_fits_the_path_after_fragmentation_needed() {
         assert_eq!(received, payload);
     }
 }
+
+/// Sends `len` octets from `host` to `peer` after the path to it was
+/// lowered, carries what leaves to `peer`, and returns the packet lengths
+/// and what `peer`'s socket received.
+fn datagram_over_the_path(
+    host: &mut Host,
+    peer: &mut Host,
+    to: IpEndpoint,
+    len: usize,
+) -> (Vec<usize>, Option<Vec<u8>>) {
+    let payload: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+    host.socket().send_slice(&payload, to).unwrap();
+    host.poll();
+    let packets: Vec<Vec<u8>> = host.outbound.borrow_mut().drain(..).collect();
+    let lengths = packets.iter().map(Vec::len).collect();
+    peer.inbound.borrow_mut().extend(packets);
+    peer.poll();
+    let got = peer.socket().recv().ok().map(|(data, _)| data.to_vec());
+    assert!(
+        got.as_ref().is_none_or(|g| *g == payload),
+        "the octets sent"
+    );
+    (lengths, got)
+}
+
+/// DST round 6 (seed 1009656, a Fragmentation Needed of 296, then a
+/// 1,402-octet datagram with nothing on the wire): a UDP datagram longer
+/// than the IPv4 path MTU but within the device MTU is accepted by the
+/// socket and then lost. Linux sends it in fragments that fit the path
+/// (IP_PMTUDISC_WANT, the UDP default: __ip_make_skb sets DF only when the
+/// datagram fits dst_mtu, and ip_fragment splits it).
+#[test]
+fn a_udp_datagram_over_the_ipv4_path_mtu_goes_in_fragments() {
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
+    let mut peer = Host::new(IpCidr::new(remote, 24));
+    peer.socket().close();
+    peer.socket().bind(REMOTE_PORT).unwrap();
+    let to = IpEndpoint::new(remote, REMOTE_PORT);
+    let sent = host.send(to, 1400);
+    host.arrive(frag_needed(&sent, 1000));
+    let (lengths, got) = datagram_over_the_path(&mut host, &mut peer, to, 1400);
+    assert!(
+        got.is_some() && lengths.iter().all(|&n| n <= 1000),
+        "packets {lengths:?} on a 1000-octet path; delivered {:?} octets",
+        got.map(|g| g.len())
+    );
+}
+
+/// Control for the two tests above: a datagram that fits the lowered path
+/// crosses in one packet.
+#[test]
+fn a_udp_datagram_within_the_lowered_path_crosses() {
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
+    let mut peer = Host::new(IpCidr::new(remote, 24));
+    peer.socket().close();
+    peer.socket().bind(REMOTE_PORT).unwrap();
+    let to = IpEndpoint::new(remote, REMOTE_PORT);
+    let sent = host.send(to, 1400);
+    host.arrive(frag_needed(&sent, 1000));
+    let (lengths, got) = datagram_over_the_path(&mut host, &mut peer, to, 900);
+    assert_eq!(lengths, [928]);
+    assert_eq!(got.map(|g| g.len()), Some(900));
+}
+
+/// The same over IPv6 after a Packet Too Big of 1280: Linux fragments at
+/// the source (RFC 8200 section 4.5; IPV6_PMTUDISC_WANT, ip6_fragment).
+#[test]
+fn a_udp_datagram_over_the_ipv6_path_mtu_goes_in_fragments() {
+    let remote = IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6));
+    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
+    let mut host = Host::new(IpCidr::new(local, 64));
+    let mut peer = Host::new(IpCidr::new(remote, 64));
+    peer.socket().close();
+    peer.socket().bind(REMOTE_PORT).unwrap();
+    let to = IpEndpoint::new(remote, REMOTE_PORT);
+    let sent = host.send(to, 1400);
+    host.arrive(too_big(&sent, 1280));
+    let (lengths, got) = datagram_over_the_path(&mut host, &mut peer, to, 1400);
+    assert!(
+        got.is_some() && lengths.iter().all(|&n| n <= 1280),
+        "packets {lengths:?} on a 1280-octet path; delivered {:?} octets",
+        got.map(|g| g.len())
+    );
+}
