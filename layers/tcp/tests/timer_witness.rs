@@ -340,3 +340,65 @@ fn the_other_sends_of_snd_una_keep_the_retransmission_deadline_a_full_rto_out() 
         assert!(s.holds(), "{s:?}");
     }
 }
+
+#[test]
+fn a_deferred_first_fin_waits_for_the_ecn_hold_and_gets_a_full_rto() {
+    let window = 8 * 536;
+    let mut r = Rig::new(true, window);
+    let mut t = 10;
+    r.a.rows[0].set_nagle_off();
+    while r.row().incarnation.congestion.cwnd / 2 > MSS {
+        r.a.rows[0].send(&[7]).unwrap();
+        r.drain(t);
+        r.ack(r.max(), ECE, window, t + 5);
+        r.drain(t + 5);
+        t += 10;
+        assert!(!r.row().incarnation.ecn.timer_hold);
+    }
+
+    // Cut to one segment, then acknowledge another octet without increasing cwnd.
+    let una = r.una();
+    r.a.rows[0].send(&[7]).unwrap();
+    r.drain(t);
+    r.ack(una, ECE, window, t + 5);
+    r.drain(t + 5);
+    assert_eq!(r.row().incarnation.congestion.cwnd, MSS);
+    r.a.rows[0].send(&[7]).unwrap();
+    r.drain(t + 6);
+    assert_eq!(r.max(), una + 2);
+    r.ack(una + 2, ECE, window, t + 8);
+    r.drain(t + 8);
+    assert_eq!(r.una(), r.max());
+
+    r.a.rows[0].close().unwrap();
+    let deferred = t + 10;
+    assert!(r.a.choose(deferred).is_some());
+    r.a.deferred_chosen(deferred);
+    let una = r.una();
+    let held = deferred + 100;
+    r.ack(una, ECE, window, held);
+    assert!(r.row().incarnation.ecn.timer_hold);
+    let old_deadline = r.deadline();
+    let before_deadline = held + 500;
+    assert!(before_deadline < old_deadline);
+
+    while let Some((len, net)) = r.a.pull(&mut r.out, before_deadline) {
+        let segment = segment::decode(&net, &r.out[..len]).expect("segment");
+        assert_eq!(
+            segment.fields.flags & fictionet_layer_tcp::FIN,
+            0,
+            "a new FIN went before the ECN hold expired"
+        );
+    }
+    assert_eq!(r.max(), una);
+    assert!(r.row().incarnation.ecn.timer_hold);
+    assert_eq!(r.deadline(), old_deadline);
+
+    let (len, net) = r.a.pull(&mut r.out, old_deadline).expect("first FIN");
+    let fin = segment::decode(&net, &r.out[..len]).expect("first FIN");
+    assert_ne!(fin.fields.flags & fictionet_layer_tcp::FIN, 0);
+    assert_eq!(fin.fields.sequence, wire(una));
+    assert_eq!(r.max(), una + 1);
+    assert!(!r.row().incarnation.ecn.timer_hold);
+    assert_eq!(r.deadline(), old_deadline.saturating_add(r.row().rto_ms()));
+}
