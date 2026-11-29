@@ -5558,7 +5558,6 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed) := by
     rw [tc4, hcex, hon2, hb, hce2, hece2, ← hfl]
-    try rfl
   have hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := fun h => by
     rw [tc3, hho2]; exact hhold2 h
   have hmono : c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c'.timers.retransmit.val := by
