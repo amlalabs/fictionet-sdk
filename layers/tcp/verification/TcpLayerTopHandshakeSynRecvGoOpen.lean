@@ -363,7 +363,7 @@ theorem synRecv_go_ecn_native
     have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 :=
       (TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo).1
     -- The receive tail, with or without <FIN>.
-    obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, keep, -, -, -, -, hfinal⟩ :=
+    obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, keep, -, -, -, -, hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot
         hseg hrst hsyn hack ownFin hverd hrfin hnoKept hbytes hgo hrun
     have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
