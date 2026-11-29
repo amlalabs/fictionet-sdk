@@ -1197,11 +1197,8 @@ fn sync<M: Memory>(t: &mut Tcp<M>) {
                 c.trace.slot = at;
                 let (rx, tx, early, sacked) = row_shape(c);
                 t.trace.seen[at] = Some(addr);
-                let mut line = format!("seat {at} {rx} {tx} {early} {sacked}");
-                if let Some(flight) = c.flight.arena_len() {
-                    use std::fmt::Write;
-                    let _ = write!(line, " {flight}");
-                }
+                let flight = c.flight.arena_len();
+                let line = format!("seat {at} {rx} {tx} {early} {sacked} {flight}");
                 t.trace.push(line);
             }
         }

@@ -39,11 +39,12 @@ fn made(bytes: usize, seed: u32) -> Host {
     let need = layout(&config);
     let rows = (0..need.rows)
         .map(|_| {
-            Conn::closed(
+            Conn::closed_with_flight(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
                 vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; fictionet_layer_tcp::flight_runs_for(need.send_bytes)],
             )
         })
         .collect();

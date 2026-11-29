@@ -3,16 +3,59 @@
 use crate::Run;
 use crate::seq::{max64, min64};
 
-// The smallest supported PMTU, less the IPv4, TCP, and timestamp headers.
-// Shorter packets fit even after the largest supported reduction.
-const SMALLEST_MSS: u64 = crate::MTU_MIN_V4 as u64 - 20 - 20 - 12;
-const INLINE_PACKETS: usize = 16;
+// IPv4 can lose two fixed headers and timestamps from its ICMP MTU floor.
+// Packets at or below this length fit every supported ICMP estimate.
+const SMALLEST_MSS: u64 = crate::icmp::PATH_MTU_FLOOR_V4 - 20 - 20 - 12;
+
+#[derive(Clone, Copy)]
+struct PacketRun {
+    start: u64,
+    end: u64,
+    packet_len: u64,
+}
+
+impl PacketRun {
+    const EMPTY: Self = Self {
+        start: 0,
+        end: 0,
+        packet_len: 0,
+    };
+
+    const fn packet(self, position: u64) -> Run {
+        let start =
+            self.start + position.saturating_sub(self.start) / self.packet_len * self.packet_len;
+        Run {
+            start,
+            end: start + self.packet_len,
+        }
+    }
+
+    // Use one caller slot per group. The sequence base is unwrapped, but the
+    // flight spans less than one sequence cycle and a packet fits in 32 bits.
+    const fn pack(self) -> Run {
+        Run {
+            start: self.start,
+            end: ((self.end - self.start) << 32) | self.packet_len,
+        }
+    }
+
+    fn unpack(slot: Run) -> Self {
+        Self {
+            start: slot.start,
+            end: slot.start + (slot.end >> 32),
+            packet_len: slot.end & u64::from(u32::MAX),
+        }
+    }
+}
 
 pub struct Flight<E> {
     arena: Option<E>,
-    inline: [Run; INLINE_PACKETS],
+    capacity: usize,
     head: usize,
     len: usize,
+    // Sending equal-sized adjacent packets extends this group without
+    // indexing the arena. Flush it only when a different group starts.
+    tail: PacketRun,
     retry_at: u64,
     retry_end: u64,
     pending_packet_end: u64,
@@ -20,11 +63,13 @@ pub struct Flight<E> {
 
 impl<E> Flight<E> {
     pub const fn new(arena: Option<E>) -> Self {
+        let capacity = if arena.is_some() { usize::MAX } else { 0 };
         Self {
             arena,
-            inline: [Run::EMPTY; INLINE_PACKETS],
+            capacity,
             head: 0,
             len: 0,
+            tail: PacketRun::EMPTY,
             retry_at: 0,
             retry_end: 0,
             pending_packet_end: 0,
@@ -38,7 +83,7 @@ impl<E> Flight<E> {
     }
 
     pub const fn has_retry(&self) -> bool {
-        self.retry_at < self.retry_end
+        self.retry_end != 0
     }
 
     pub const fn retry_at(&self) -> u64 {
@@ -46,60 +91,99 @@ impl<E> Flight<E> {
     }
 
     pub const fn cancel_retry(&mut self) {
-        self.retry_at = self.retry_end;
+        self.retry_end = 0;
         self.pending_packet_end = 0;
     }
 }
 
+const fn index(head: usize, capacity: usize, offset: usize) -> usize {
+    let at = head + offset;
+    if at < capacity { at } else { at - capacity }
+}
+
 impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     #[cfg(feature = "trace")]
-    pub fn arena_len(&self) -> Option<usize> {
-        match &self.arena {
-            Some(arena) => Some(arena.as_ref().len()),
-            None => None,
+    pub fn arena_len(&self) -> usize {
+        self.arena.as_ref().map_or(0, |arena| arena.as_ref().len())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn initialize_capacity(&mut self) {
+        if let Some(arena) = &self.arena {
+            self.capacity = arena.as_ref().len();
         }
     }
 
-    fn entries(&self) -> &[Run] {
-        match &self.arena {
-            Some(arena) => arena.as_ref(),
-            None => &self.inline,
-        }
-    }
-
-    fn entries_mut(&mut self) -> &mut [Run] {
-        match &mut self.arena {
-            Some(arena) => arena.as_mut(),
-            None => &mut self.inline,
-        }
-    }
-
-    fn index(&self, offset: usize) -> usize {
-        let index = self.head + offset;
-        let cap = self.entries().len();
-        if index < cap { index } else { index - cap }
-    }
-
-    pub fn acknowledge(&mut self, una: u64) {
-        while self.len != 0 && self.entries()[self.head].end <= una {
-            self.head = self.index(1);
-            self.len -= 1;
-        }
-        if self.has_retry() {
-            self.retry_at = max64(self.retry_at, una);
-        }
-        if self.pending_packet_end <= una {
-            self.pending_packet_end = 0;
-        }
-    }
-
-    pub fn record(&mut self, start: u64, end: u64) {
-        if end.saturating_sub(start) <= SMALLEST_MSS || self.len == self.entries().len() {
+    #[inline]
+    pub fn record(&mut self, sequence: u64, text: u64, previous_max: u64) {
+        if text <= SMALLEST_MSS {
             return;
         }
-        let index = self.index(self.len);
-        self.entries_mut()[index] = Run { start, end };
+        let end = sequence + text;
+        let start = max64(previous_max, sequence);
+        let packet_len = end.saturating_sub(start);
+        if packet_len <= SMALLEST_MSS {
+            return;
+        }
+        if self.len != 0 {
+            if self.tail.end == start
+                && self.tail.packet_len == packet_len
+                && end - self.tail.start <= u64::from(u32::MAX)
+            {
+                self.tail.end = end;
+                return;
+            }
+        } else if self.capacity == usize::MAX {
+            self.initialize_capacity();
+        }
+        if self.len == self.capacity {
+            return;
+        }
+        if self.len != 0
+            && let Some(arena) = &mut self.arena
+        {
+            arena.as_mut()[index(self.head, self.capacity, self.len - 1)] = self.tail.pack();
+        }
+        self.tail = PacketRun {
+            start,
+            end,
+            packet_len,
+        };
         self.len += 1;
+    }
+
+    #[inline]
+    pub fn acknowledge(&mut self, una: u64) -> bool {
+        if self.len != 0 {
+            if self.tail.end <= una {
+                self.len = 0;
+            } else if self.len > 1 {
+                self.discard_acked_groups(una);
+            }
+        }
+        if self.has_retry() {
+            if una >= self.retry_end {
+                self.cancel_retry();
+            } else {
+                self.retry_at = max64(self.retry_at, una);
+                if self.pending_packet_end <= una {
+                    self.pending_packet_end = 0;
+                }
+                return true;
+            }
+        }
+        false
+    }
+
+    fn discard_acked_groups(&mut self, una: u64) {
+        if let Some(arena) = &self.arena {
+            let groups = arena.as_ref();
+            while self.len > 1 && PacketRun::unpack(groups[self.head]).end <= una {
+                self.head = index(self.head, self.capacity, 1);
+                self.len -= 1;
+            }
+        }
     }
 
     pub fn begin_retry(&mut self, una: u64, max: u64, mss: u64) {
@@ -110,12 +194,22 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
     }
 
+    fn group(&self, offset: usize) -> PacketRun {
+        if offset + 1 == self.len {
+            self.tail
+        } else if let Some(arena) = &self.arena {
+            PacketRun::unpack(arena.as_ref()[index(self.head, self.capacity, offset)])
+        } else {
+            PacketRun::EMPTY
+        }
+    }
+
     fn first_after(&self, position: u64) -> usize {
         let mut low = 0;
         let mut high = self.len;
         while low < high {
             let mid = low + (high - low) / 2;
-            if self.entries()[self.index(mid)].end <= position {
+            if self.group(mid).end <= position {
                 low = mid + 1;
             } else {
                 high = mid;
@@ -125,18 +219,34 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     }
 
     pub fn oversized(&self, from: u64, una: u64, mss: u64) -> Option<Run> {
-        let mut offset = self.first_after(from);
+        let cursor = max64(from, una);
+        let mut offset = self.first_after(cursor);
         while offset < self.len {
-            let packet = self.entries()[self.index(offset)];
+            let group = self.group(offset);
+            let packet = group.packet(cursor);
             let end = min64(packet.end, self.retry_end);
             let start = max64(packet.start, una);
-            let needs_retry =
-                end.saturating_sub(start) > mss || packet.end == self.pending_packet_end;
-            if needs_retry && end > from && end > start {
+            if end <= cursor {
+                break;
+            }
+            if end - start > mss || packet.end == self.pending_packet_end {
                 return Some(Run {
-                    start: max64(start, from),
+                    start: max64(start, cursor),
                     end,
                 });
+            }
+            // A partial ACK can make the first packet fit, while the next
+            // full packet in the same group still needs retransmission.
+            if packet.end < group.end {
+                let next_end = min64(packet.end + group.packet_len, self.retry_end);
+                if next_end.saturating_sub(packet.end) > mss
+                    || (next_end > packet.end && next_end == self.pending_packet_end)
+                {
+                    return Some(Run {
+                        start: packet.end,
+                        end: next_end,
+                    });
+                }
             }
             offset += 1;
         }
@@ -147,19 +257,14 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         self.retry_at = end;
         let offset = self.first_after(start);
         if offset < self.len {
-            let packet = self.entries()[self.index(offset)];
+            let group = self.group(offset);
+            let packet = group.packet(start);
             if packet.start <= start && end <= packet.end {
-                let starts_packet = start == max64(packet.start, una);
-                if end == packet.end {
-                    self.pending_packet_end = 0;
-                    if end - start <= SMALLEST_MSS && starts_packet {
-                        self.remove(offset);
-                    }
-                } else {
-                    self.pending_packet_end = packet.end;
-                    if starts_packet {
-                        self.split_repaired(offset, start, end);
-                    }
+                self.pending_packet_end = if end == packet.end { 0 } else { packet.end };
+                if start == max64(packet.start, una)
+                    && (end < packet.end || end - start <= SMALLEST_MSS)
+                {
+                    self.replace_packet(offset, group, packet, Run { start, end });
                 }
             }
         }
@@ -168,45 +273,121 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
     }
 
-    fn remove(&mut self, offset: usize) {
-        let mut at = offset;
-        while at + 1 < self.len {
-            let index = self.index(at);
-            let next = self.index(at + 1);
-            self.entries_mut()[index] = self.entries()[next];
-            at += 1;
+    // Keep the original boundaries on either side of the repaired packet. A
+    // new packet that fits the minimum need not be kept. Its unsent suffix
+    // stays pending, even when the suffix now fits.
+    fn replace_packet(&mut self, offset: usize, group: PacketRun, packet: Run, repaired: Run) {
+        let prefix = PacketRun {
+            end: packet.start,
+            ..group
+        };
+        let repaired_len = repaired.end - repaired.start;
+        let sent = if repaired_len > SMALLEST_MSS {
+            PacketRun {
+                start: repaired.start,
+                end: repaired.end,
+                packet_len: repaired_len,
+            }
+        } else {
+            PacketRun::EMPTY
+        };
+        let pending = PacketRun {
+            start: repaired.end,
+            end: packet.end,
+            packet_len: packet.end - repaired.end,
+        };
+        let suffix = PacketRun {
+            start: packet.end,
+            ..group
+        };
+        let mut replacement = [PacketRun::EMPTY; 4];
+        let mut count = 0;
+        for part in [prefix, sent, pending, suffix] {
+            if part.start < part.end {
+                replacement[count] = part;
+                count += 1;
+            }
         }
-        self.len -= 1;
-    }
-
-    // The retransmitted prefix becomes a real packet of its own. Keep the
-    // suffix until it too has gone, even if it now fits the reduced MSS.
-    fn split_repaired(&mut self, offset: usize, start: u64, end: u64) {
-        let index = self.index(offset);
-        if end - start <= SMALLEST_MSS {
-            self.entries_mut()[index].start = end;
+        let new_len = self.len - 1 + count;
+        if new_len > self.capacity {
             return;
         }
-        if self.len == self.entries().len() {
-            return;
+        if let Some(arena) = &mut self.arena {
+            let groups = arena.as_mut();
+            let place = |at| index(self.head, self.capacity, at);
+            groups[place(self.len - 1)] = self.tail.pack();
+            if count == 0 {
+                for at in offset + 1..self.len {
+                    groups[place(at - 1)] = groups[place(at)];
+                }
+            } else {
+                for at in (offset + 1..self.len).rev() {
+                    groups[place(at + count - 1)] = groups[place(at)];
+                }
+                for (at, part) in replacement[..count].iter().enumerate() {
+                    groups[place(offset + at)] = part.pack();
+                }
+            }
+            self.len = new_len;
+            if new_len != 0 {
+                self.tail = PacketRun::unpack(groups[place(new_len - 1)]);
+            }
         }
-        let mut at = self.len;
-        while at > offset {
-            let to = self.index(at);
-            let from = self.index(at - 1);
-            self.entries_mut()[to] = self.entries()[from];
-            at -= 1;
-        }
-        let suffix = self.index(offset + 1);
-        self.entries_mut()[suffix].start = end;
-        self.entries_mut()[index] = Run { start, end };
-        self.len += 1;
     }
 }
 
-/// Places required for a flight table that can track every potentially
-/// oversized packet in a send buffer of `bytes` octets.
+/// Slots for the flight of a send buffer of `bytes` octets, including a
+/// partially acknowledged first packet and a pending retransmission suffix.
 #[must_use]
 pub const fn flight_runs_for(bytes: usize) -> usize {
-    bytes / (SMALLEST_MSS as usize + 1) + 1
+    bytes / (SMALLEST_MSS as usize + 1) + 2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_ack_skips_the_fitting_packet_inside_a_run() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
+        for start in [100, 1100, 2100] {
+            flight.record(start, 1000, start);
+        }
+        assert_eq!(flight.len, 1);
+
+        flight.acknowledge(700);
+        flight.begin_retry(700, 3100, 512);
+        assert_eq!(
+            flight.oversized(700, 700, 512),
+            Some(Run {
+                start: 1100,
+                end: 2100
+            })
+        );
+        flight.repaired(700, 1100, 1612, 512);
+        assert_eq!(
+            flight.oversized(1612, 700, 512),
+            Some(Run {
+                start: 1612,
+                end: 2100
+            })
+        );
+        flight.repaired(700, 1612, 2100, 512);
+        assert_eq!(
+            flight.oversized(2100, 700, 512),
+            Some(Run {
+                start: 2100,
+                end: 3100
+            })
+        );
+
+        flight.begin_retry(700, 3100, 500);
+        assert_eq!(
+            flight.oversized(700, 700, 500),
+            Some(Run {
+                start: 1100,
+                end: 1612
+            })
+        );
+    }
 }

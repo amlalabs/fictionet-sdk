@@ -218,16 +218,30 @@ pub(crate) type RunTable<'a> = alloc::vec::Vec<Run>;
 const RUNS_INLINE: usize = 4;
 
 #[cfg(not(feature = "alloc"))]
+const FLIGHT_INLINE: usize = 16;
+
+#[cfg(not(feature = "alloc"))]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "heap-free sockets can own the flight table or borrow a caller's run storage"
+)]
 pub(crate) enum RunTable<'a> {
-    Inline([Run; RUNS_INLINE]),
+    Inline([Run; FLIGHT_INLINE], usize),
     Borrowed(&'a mut [Run]),
+}
+
+#[cfg(not(feature = "alloc"))]
+impl RunTable<'_> {
+    const fn inline(len: usize) -> Self {
+        Self::Inline([Run::EMPTY; FLIGHT_INLINE], len)
+    }
 }
 
 #[cfg(not(feature = "alloc"))]
 impl AsRef<[Run]> for RunTable<'_> {
     fn as_ref(&self) -> &[Run] {
         match self {
-            Self::Inline(runs) => runs,
+            Self::Inline(runs, len) => &runs[..*len],
             Self::Borrowed(runs) => runs,
         }
     }
@@ -237,7 +251,7 @@ impl AsRef<[Run]> for RunTable<'_> {
 impl AsMut<[Run]> for RunTable<'_> {
     fn as_mut(&mut self) -> &mut [Run] {
         match self {
-            Self::Inline(runs) => runs,
+            Self::Inline(runs, len) => &mut runs[..*len],
             Self::Borrowed(runs) => runs,
         }
     }
@@ -371,11 +385,12 @@ impl<'a> Socket<'a> {
             Conn::closed_with_flight(rx.storage, tx.storage, early, sacked, flight)
         };
         #[cfg(not(feature = "alloc"))]
-        let conn = Conn::closed(
+        let conn = Conn::closed_with_flight(
             rx.storage,
             tx.storage,
-            RunTable::Inline([Run::EMPTY; RUNS_INLINE]),
-            RunTable::Inline([Run::EMPTY; RUNS_INLINE]),
+            RunTable::inline(RUNS_INLINE),
+            RunTable::inline(RUNS_INLINE),
+            RunTable::inline(FLIGHT_INLINE),
         );
         Self::from_conn(conn)
     }
@@ -392,11 +407,12 @@ impl<'a> Socket<'a> {
         early: &'a mut [Run],
         sacked: &'a mut [Run],
     ) -> Self {
-        Self::from_conn(Conn::closed(
+        Self::from_conn(Conn::closed_with_flight(
             rx_buffer.into().storage,
             tx_buffer.into().storage,
             RunTable::Borrowed(early),
             RunTable::Borrowed(sacked),
+            RunTable::inline(FLIGHT_INLINE),
         ))
     }
 

@@ -1227,7 +1227,8 @@ impl Incarnation {
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A closed row on the buffers `rx` and `tx` and the run tables
-    /// `early` (the early text held) and `sacked` (the scoreboard).
+    /// `early` (the early text held) and `sacked` (the scoreboard). Use
+    /// [`Self::closed_with_flight`] to track packets for selective PMTU repair.
     #[must_use]
     pub const fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
         Self::with_flight_arena(rx, tx, early, sacked, None)
@@ -1235,6 +1236,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// A closed row with caller-provided storage for sent packet boundaries.
     /// [`crate::flight_runs_for`] sizes the storage for its send buffer.
+    /// An empty flight table disables selective PMTU retransmissions.
     #[must_use]
     pub const fn closed_with_flight(rx: B, tx: B, early: E, sacked: E, flight: E) -> Self {
         Self::with_flight_arena(rx, tx, early, sacked, Some(flight))

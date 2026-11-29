@@ -70,7 +70,7 @@ pub enum Effect {
 /// fragmentation"): a smaller one reported is not believed.
 pub const MTU_MIN_V4: u32 = 68;
 // The IPv4 path MTU floor used by the IP layer.
-const PATH_MTU_FLOOR_V4: u64 = 552;
+pub const PATH_MTU_FLOOR_V4: u64 = 552;
 /// The IPv6 minimum link MTU (RFC 8200 section 5).
 ///
 /// A Packet Too Big reporting less than 1280 is discarded (RFC 8201

@@ -1390,12 +1390,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.incarnation.send.max;
-        let path_retry = self.flight.has_retry()
-            & (self.incarnation.send.next == prev_max)
-            & (plan.seq < prev_max)
-            & (plan.text > 0)
-            & matches!(self.incarnation.resend, Resend::No);
-        if path_retry {
+        if self.flight.has_retry()
+            && self.incarnation.send.next == prev_max
+            && plan.seq < prev_max
+            && plan.text > 0
+            && matches!(self.incarnation.resend, Resend::No)
+        {
             self.flight.repaired(
                 self.incarnation.send.una,
                 plan.seq,
@@ -1466,8 +1466,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (plan.text > 0) | rearm | fast_retransmit {
             let rto = self.rto_ms();
             if plan.text > 0 {
-                self.flight
-                    .record(max64(prev_max, plan.seq), plan.seq + plan.text);
+                self.flight.record(plan.seq, plan.text, prev_max);
                 self.incarnation.send_cold.largest_flight_segment =
                     max64(self.incarnation.send_cold.largest_flight_segment, plan.text);
                 if (self.incarnation.cold_mask & (COLD_TX | COLD_IW | COLD_LIMITED)) != 0 {
