@@ -1446,7 +1446,7 @@ theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (c'.send_cold.ep_seg_sent = 0#u64 ∧
         (sackAgreed inc.proto = true ∨ c.send.una = c.send.max)) := by
     rw [vcold]
-    rcases quietRound hnf hkept with same | ⟨reset, on⟩
+    rcases quietRound.1 hnf hkept with same | ⟨reset, on⟩
     · exact Or.inl same
     · exact Or.inr ⟨reset, Or.inl (hagreedOn on)⟩
   -- the log: SND.UNA kept
@@ -2019,7 +2019,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   obtain ⟨gh, gl, g1, g2, g3⟩ := hgd
   have hguard2 : TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
     refine ⟨by rw [frecov]; exact g1, by rw [fdup]; exact g2, by rw [frec, huna2]; exact g3⟩
-  obtain ⟨d1, d2, d3, d5, d6, d7, d8⟩ :=
+  obtain ⟨d1, d2, d3, d5, d6, d7, d8, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.duplicate_first_cold (by rw [fmss]; exact H.env.cong.1)
       (by rw [hhas2]; exact gh) (by rw [hlast2]; exact gl) hguard2 (hdupC ⟨ht, hfinB, hfl⟩)
   -- the log
@@ -2037,7 +2037,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
     · exact h
     · rw [d7] at enone; cases enone
   subst h43
-  have hc'cong : c'.congestion = self4.congestion := vcong.trans hc2cong
+  have hc'cong : c'.congestion = self4.congestion := vcong.trans hc2cong.1
   have hc'cold : c'.send_cold = self4.send_cold := vcold.trans hc2cold
   have hempty : (X).seg.data.isEmpty = true := by
     have h := hseg.text
@@ -2250,10 +2250,7 @@ theorem classE3_third_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
   ⟨_, _, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))
     (lossSuffix_reaction c c2 c.now.val (ecnOn c)) (lossSuffix_nortt c c2 c.now.val (ecnOn c))
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, by
-      cases ecnOn c <;> first
-        | exact Nat.le_refl _
-        | simp [lossSuffix, TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd,
-            Entry.isCongestion]⟩))
+      cases ecnOn c <;> exact Nat.le_refl _⟩))
     (classE3_third_step H hE3 hT) (fun _ _ _ _ => ⟨none, ecnOn c, rfl⟩)
     (nonadv_reaction H hE3.1 (Nat.le_of_eq (congrArg UScalar.val hT.1))) (classE3_third_cong H hE3 hT)
     (fun _ => classE3_third_ecn H hE3 hT)⟩
