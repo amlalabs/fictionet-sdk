@@ -2957,6 +2957,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
     (nonLive : (row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait) →
       row.retrans.first_handoff = .None)
+    (finAcked : row'.state = .FinWait2 → row.retrans.first_handoff = .None)
     (k : TailKeep row row')
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
@@ -2975,8 +2976,8 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
   · intro hf; rw [agreed, karn, send]; exact h.karn_after (four hf)
   · intro hf
     have d := h.deferred_origin (four hf)
-    refine ⟨fun c l t idle armed hh => ?_, fun fl => ?_, fun nl => ?_, d.syn_prefix_sync,
-      fun hf' idle held o ho => ?_⟩
+    refine ⟨fun c l t idle armed hh => ?_, fun fl => ?_, fun nl => ?_, fun fw => ?_,
+      d.syn_prefix_sync, fun hf' idle held o ho => ?_⟩
     · obtain ⟨c0, l0, t0⟩ := live c l t
       rw [send] at idle
       rw [hold] at hh
@@ -2991,6 +2992,8 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       exact d.flight_no_handoff fl
     · rw [retrans]
       exact nonLive nl
+    · rw [retrans]
+      exact finAcked fw
     · rw [send] at idle
       rw [retrans] at held
       rcases d.idle_probe_sync (four hf') idle held o ho with typed | ⟨p, ps, far⟩
@@ -3026,6 +3029,7 @@ theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
   h.of_tail (fun _ => four) (fun hs => by rw [← state]; exact hs)
     (fun c l t => by rw [state] at c l t; exact ⟨c, l, t⟩)
     (fun nl => by rw [state] at nl; exact (h.deferred_origin four).non_live_no_handoff nl)
+    (fun fw => by rw [state] at fw; exact (h.deferred_origin four).fin_acked_no_handoff fw)
     k timer
 
 #print axioms lastSendLe_of
