@@ -404,7 +404,7 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
 
 /-- Common timer/clock/idle/reopen readback directly from `arrive_ack_with` (`c2`) on any
 open-data state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`). -/
-private theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -734,7 +734,7 @@ private theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
 `idle = .On` and `keep_alive_at`/`user_timeout_at`/`timers.idle` were recomputed via
 `keepAliveVal`/`userTimeoutVal` after `heard` set `keep_alive_owed = .No`,
 `keep_alive_from = c.now`, `last_heard = c.now`, `probes_unanswered = 0#u8`. -/
-private theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
+theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
     (hid : c'.idle = .On)
     (hfour : HasFourTuple c'.state)
     (hkam : c'.keep_alive_ms = seq.FAR ∨ (1 ≤ c'.keep_alive_ms.val ∧ c'.keep_alive_ms.val ≤ seq.FAR.val / 4))
@@ -878,7 +878,7 @@ private theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
         have := c'.user_timeout_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
       exact ⟨c'.outstanding_since.val, hos, by rw [hidl_eq, hka_far]; omega⟩
 
-private theorem alive_heard_probes_unanswered {c c' : conn.Conn Bf Rn} {now : U64}
+theorem alive_heard_probes_unanswered {c c' : conn.Conn Bf Rn} {now : U64}
     (h : alive.Conn.heard mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c now = ok c') :
@@ -2494,7 +2494,7 @@ theorem burstEs_react {t : Nat} {optRtt : Option Nat} {optCong : Option Congesti
         (fun h => h.elim (fun h => Or.inr (Or.inr (Or.inr (Or.inl h))))
           (fun h => Or.inr (Or.inr (Or.inr (Or.inr h))))))
 
-private theorem burstEs_nortt {t : Nat} {optCong : Option CongestionVars}
+theorem burstEs_nortt {t : Nat} {optCong : Option CongestionVars}
     {emitCwndRed : Bool} {rs : List (Entry Msg)} (hrs_nortt : ∀ e ∈ rs, e.isRtt = false) :
     ∀ e ∈ burstEs t none none optCong emitCwndRed ++ rs, e.isRtt = false := by
   intro e he
@@ -2966,7 +2966,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   | rx_urgent_floor => intro _ _ h; rw [hrfin'] at h; cases h
   | crossing_offers => exact hco'
 
-private theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -4922,7 +4922,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (fun hntw => absurd htw_st hntw) hut_v hidle_pos hidle_ex hwake_eq hftw hkam_wf hutm_wf
     hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch' (EcnHoldClock.of_time_wait htw_st)
 
-private theorem inRange32_shrinks_of_adv {u a m : Nat} (z : UInt32)
+theorem inRange32_shrinks_of_adv {u a m : Nat} (z : UInt32)
     (hadv : u < a) (hle : a ≤ m) (hfl : m - u ≤ 1073741826)
     (hin : TcpProtoSpec.inRange32 (UInt32.ofNat a) (UInt32.ofNat m - UInt32.ofNat a).toNat z = true) :
     TcpProtoSpec.inRange32 (UInt32.ofNat u) (UInt32.ofNat m - UInt32.ofNat u).toNat z = true := by
@@ -4948,7 +4948,7 @@ private theorem inRange32_shrinks_of_adv {u a m : Nat} (z : UInt32)
   rw [← hz_u, ← hadd_eq, hda, hdu, Nat.mod_eq_of_lt (by omega)]
   omega
 
-private theorem inRange32_of_lt_of_le {u a m : Nat}
+theorem inRange32_of_lt_of_le {u a m : Nat}
     (hadv : u < a) (hlt : a < m) (hfl : m - u ≤ 1073741826) :
     TcpProtoSpec.inRange32 (UInt32.ofNat u) (UInt32.ofNat m - UInt32.ofNat u).toNat (UInt32.ofNat a) = true := by
   rw [TcpLayerAcceptable.inRange32_eq, decide_eq_true_eq]
@@ -4961,7 +4961,7 @@ private theorem inRange32_of_lt_of_le {u a m : Nat}
     have := (UInt32.ofNat u).toNat_lt; rw [UInt32.toNat_sub]; change _ % 4294967296 = _; congr 1; omega
   rw [← hz, h1, h2]; omega
 
-private theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
+theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
     {agreed : Agreed} {proto : List Event} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sackLen : U8} {ack : U64}
