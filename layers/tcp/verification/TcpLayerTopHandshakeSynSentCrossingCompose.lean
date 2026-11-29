@@ -119,7 +119,7 @@ theorem crossing_congestion_opened {B E : Type}
   rw [hagree] at ha
   obtain rfl := ok_inj ha
   have repair := TcpLayerTopHandshakeConnOps.agree_repair_sack_sync bR bM eR eM hshift hagree
-  refine ⟨?_, ?_, hcw.1, fun hst hto => hcw.2 (hst1.trans hst)
+  refine ⟨?_, ?_, hcw.1, fun hst hto => hcw.2.1 (hst1.trans hst)
     ((congrArg (·.recovery) hcg1).trans hto), ?_, ?_, ?_⟩
   · show c2.incarnation.congestion.mss =
       (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true then
