@@ -160,7 +160,7 @@ fn drain_udp_pulls<M: UdpMemory>(udp: &mut Udp<M>, now: u64) {
     }
 }
 
-impl<A: IpMemory> Stack<A> {
+impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
     /// Whether the link layer currently owes one or more ready frames.
     #[must_use]
     #[cold]

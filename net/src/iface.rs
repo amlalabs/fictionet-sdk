@@ -31,9 +31,7 @@ use fictionet_layer_link::Medium as LinkMedium;
 use fictionet_layer_tcp::{
     Built, Conn, Cookies, Memory as TcpMemory, NO_RESET, Owed as TcpOwed, Prepared, RESETS, Tcp,
 };
-use fictionet_layer_udp::{
-    Addresses as UdpAddresses, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
-};
+use fictionet_layer_udp::{Addresses, Memory as UdpMemory, Meta, Socket as UdpRow, Udp};
 use fictionet_stack::facade::{
     ScanBounds, SlotBounds, UdpLayout, aux_gen_set, clamp_micros, effective_micros, has_aux_flag,
     micros_to_ms, ms_to_micros, needs_config_sync, poll_at_micros, poll_delay_micros,
@@ -50,7 +48,13 @@ use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
-pub use fictionet_layer_ip::ErrorRate as IcmpErrorRate;
+pub use fictionet_layer_ip::{ErrorRate as IcmpErrorRate, Limits as IpLimits};
+pub use fictionet_layer_link::Config as LinkLimits;
+
+#[cfg(feature = "alloc")]
+type UdpAddresses = Addresses<alloc::vec::Vec<u32>, alloc::vec::Vec<u128>>;
+#[cfg(not(feature = "alloc"))]
+type UdpAddresses = Addresses;
 
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
@@ -60,98 +64,165 @@ pub use types::{
 /// The default inline reassembly capacity, in data octets per datagram.
 pub const REASSEMBLY_DATA: usize = fictionet_stack::REASSEMBLY_DATA;
 
-#[cfg(feature = "alloc")]
-type Stack = fictionet_stack::Stack<InterfaceIpArena>;
-#[cfg(not(feature = "alloc"))]
-type Stack = fictionet_stack::Stack;
+type Stack = fictionet_stack::Stack<InterfaceIpArena, InterfaceLinkArena>;
 
-#[cfg(feature = "alloc")]
+struct Arena<T, const INLINE: usize> {
+    #[cfg(feature = "alloc")]
+    values: alloc::boxed::Box<[T]>,
+    #[cfg(not(feature = "alloc"))]
+    values: [T; INLINE],
+    #[cfg(not(feature = "alloc"))]
+    len: usize,
+}
+
+impl<T: Copy, const INLINE: usize> Arena<T, INLINE> {
+    #[cfg(feature = "alloc")]
+    fn filled(value: T, len: usize) -> Option<Self> {
+        let mut values = alloc::vec::Vec::new();
+        values.try_reserve_exact(len).ok()?;
+        values.resize(len, value);
+        Some(Self {
+            values: values.into_boxed_slice(),
+        })
+    }
+
+    #[cfg(not(feature = "alloc"))]
+    const fn filled(value: T, len: usize) -> Option<Self> {
+        if len > INLINE {
+            return None;
+        }
+        Some(Self {
+            values: [value; INLINE],
+            len,
+        })
+    }
+}
+
+impl<T, const INLINE: usize> AsRef<[T]> for Arena<T, INLINE> {
+    fn as_ref(&self) -> &[T] {
+        #[cfg(feature = "alloc")]
+        {
+            &self.values
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            &self.values[..self.len]
+        }
+    }
+}
+
+impl<T, const INLINE: usize> AsMut<[T]> for Arena<T, INLINE> {
+    fn as_mut(&mut self) -> &mut [T] {
+        #[cfg(feature = "alloc")]
+        {
+            &mut self.values
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            &mut self.values[..self.len]
+        }
+    }
+}
+
 struct InterfaceIpArena;
 
-#[cfg(feature = "alloc")]
 impl fictionet_layer_ip::Memory for InterfaceIpArena {
-    type Addresses4 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Addresses4;
-    type Addresses6 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Addresses6;
-    type Routes4 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Routes4;
-    type Routes6 = <fictionet_stack::IpArena as fictionet_layer_ip::Memory>::Routes6;
-    type Slots = alloc::boxed::Box<[fictionet_layer_ip::Slot]>;
-    type Reassembly = alloc::boxed::Box<[u8]>;
-    type Messages = alloc::boxed::Box<[fictionet_layer_ip::Message]>;
-    type MessageBytes = alloc::boxed::Box<[u8]>;
-    type PathMtu4 = alloc::boxed::Box<[fictionet_layer_ip::PathMtu4]>;
-    type PathMtu6 = alloc::boxed::Box<[fictionet_layer_ip::Pmtu6]>;
-    type Groups4 = alloc::boxed::Box<[u32]>;
-    type Groups6 = alloc::boxed::Box<[u128]>;
+    type Addresses4 = Arena<fictionet_layer_ip::Cidr4, { fictionet_layer_ip::ADDRESSES }>;
+    type Addresses6 = Arena<fictionet_layer_ip::Cidr6, { fictionet_layer_ip::ADDRESSES }>;
+    type Routes4 = Arena<fictionet_layer_ip::Route4, { fictionet_layer_ip::ROUTES }>;
+    type Routes6 = Arena<fictionet_layer_ip::Route6, { fictionet_layer_ip::ROUTES }>;
+    type Slots = Arena<fictionet_layer_ip::Slot, { fictionet_stack::REASSEMBLY_SLOTS }>;
+    type Reassembly = Arena<u8, { fictionet_stack::REASSEMBLY_BYTES }>;
+    type Messages = Arena<fictionet_layer_ip::Message, { fictionet_layer_ip::QUEUE }>;
+    type MessageBytes = Arena<u8, { fictionet_stack::MESSAGE_BYTES }>;
+    type PathMtu4 = Arena<fictionet_layer_ip::PathMtu4, { fictionet_layer_ip::PMTU4_SLOTS }>;
+    type PathMtu6 = Arena<fictionet_layer_ip::Pmtu6, { fictionet_layer_ip::PMTU6_SLOTS }>;
+    type Groups4 = Arena<u32, { fictionet_layer_ip::GROUPS }>;
+    type Groups6 = Arena<u128, { fictionet_layer_ip::GROUPS }>;
 }
 
-#[cfg(feature = "alloc")]
+struct InterfaceLinkArena;
+
+impl fictionet_layer_link::Memory for InterfaceLinkArena {
+    type Addresses = Arena<u32, { fictionet_layer_link::ADDRESSES }>;
+    type Neighbours = Arena<fictionet_layer_link::Neighbour, { fictionet_layer_link::NEIGHBOURS }>;
+    type Own = Arena<fictionet_layer_link::nd::Own, { fictionet_layer_link::nd::ADDRESSES6 }>;
+    type Neighbours6 =
+        Arena<fictionet_layer_link::nd::Neighbour6, { fictionet_layer_link::nd::NEIGHBOURS6 }>;
+    type Routers6 =
+        Arena<fictionet_layer_link::nd::Router6, { fictionet_layer_link::nd::ROUTERS6 }>;
+    type Destinations6 =
+        Arena<fictionet_layer_link::nd::Dest6, { fictionet_layer_link::nd::DESTS6 }>;
+    type Owed = Arena<fictionet_layer_link::Owed, { fictionet_layer_link::OWED }>;
+    type OwedUp = Arena<
+        fictionet_layer_link::OwedUp,
+        { fictionet_layer_link::layout(&LinkLimits::DEFAULT).owed_up },
+    >;
+}
+
+fn interface_ip(mtu: usize, limits: &IpLimits) -> Option<fictionet_layer_ip::Ip<InterfaceIpArena>> {
+    use fictionet_layer_ip as ip;
+
+    limits.messages.checked_mul(limits.message_bytes)?;
+    limits
+        .pages
+        .checked_mul(ip::PAGE_BYTES)?
+        .checked_add(ip::HEAD + limits.data_max.min(ip::DATA_MAX))?;
+    let need = ip::layout(limits);
+    let arenas = ip::Arenas {
+        addresses4: Arena::filled(ip::NO_CIDR4, need.addresses4)?,
+        addresses6: Arena::filled(ip::NO_CIDR6, need.addresses6)?,
+        routes4: Arena::filled(ip::NO_ROUTE4, need.routes4)?,
+        routes6: Arena::filled(ip::NO_ROUTE6, need.routes6)?,
+        slots: Arena::filled(ip::FREE, need.slots)?,
+        reassembly: Arena::filled(0, need.reassembly_bytes)?,
+        messages: Arena::filled(ip::NO_MESSAGE, need.messages)?,
+        message_bytes: Arena::filled(0, need.messages_bytes)?,
+        path_mtu4: Arena::filled(ip::NO_PMTU4, need.path_mtu_entries.0)?,
+        path_mtu6: Arena::filled(ip::NO_PMTU6, need.path_mtu_entries.1)?,
+        groups4: Arena::filled(ip::NO_GROUP4, need.multicast_groups.0)?,
+        groups6: Arena::filled(ip::NO_GROUP6, need.multicast_groups.1)?,
+    };
+    ip::Ip::new(ip::Config::new(mtu), limits, arenas)
+}
+
 fn interface_stack(
     medium: LinkMedium,
     address: [u8; 6],
     mtu: usize,
     nd: fictionet_core::NdSource,
     now: u64,
-    reassembly_limit: Option<usize>,
-    icmp_queue_capacity: usize,
+    limits: &IpLimits,
+    link_limits: &LinkLimits,
 ) -> Option<Stack> {
-    use fictionet_layer_ip::{
-        ADDRESSES, Arenas, DATA_MAX, FREE, HEADER4, HEADER6, Ip, Limits, NO_CIDR4, NO_CIDR6,
-        NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, ROUTES, layout,
-    };
+    use fictionet_layer_link as link;
 
-    let data_max = reassembly_limit
-        .unwrap_or_else(|| REASSEMBLY_DATA.max(mtu.saturating_sub(HEADER4)))
-        .min(DATA_MAX);
-    let message_bytes = mtu.min(u16::MAX as usize + HEADER6);
-    message_bytes.checked_mul(icmp_queue_capacity)?;
-    let limits = Limits {
-        messages: icmp_queue_capacity,
-        ..Limits::new(message_bytes, data_max)
+    let need = link::layout(link_limits);
+    let arenas = link::Arenas {
+        addresses: Arena::filled(0, need.addresses)?,
+        broadcasts: Arena::filled(0, need.addresses)?,
+        neighbours: Arena::filled(link::NO_NEIGHBOUR, need.neighbours)?,
+        own: Arena::filled(link::nd::NO_OWN, need.addresses6)?,
+        neighbours6: Arena::filled(link::nd::NO_NEIGHBOUR6, need.neighbours6)?,
+        routers6: Arena::filled(link::nd::NO_ROUTER6, need.routers6)?,
+        destinations6: Arena::filled(link::nd::NO_DEST6, need.destinations6)?,
+        owed: Arena::filled(link::NOTHING_OWED, need.owed)?,
+        owed_up: Arena::filled(link::NOTHING_UP, need.owed_up)?,
     };
-    let need = layout(&limits);
-    let arenas = Arenas {
-        addresses4: [NO_CIDR4; ADDRESSES],
-        addresses6: [NO_CIDR6; ADDRESSES],
-        routes4: [NO_ROUTE4; ROUTES],
-        routes6: [NO_ROUTE6; ROUTES],
-        slots: alloc::vec![FREE; need.slots].into_boxed_slice(),
-        reassembly: alloc::vec![0; need.reassembly_bytes].into_boxed_slice(),
-        messages: alloc::vec![NO_MESSAGE; need.messages].into_boxed_slice(),
-        message_bytes: alloc::vec![0; need.messages_bytes].into_boxed_slice(),
-        path_mtu4: alloc::vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0]
-            .into_boxed_slice(),
-        path_mtu6: alloc::vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1]
-            .into_boxed_slice(),
-        groups4: alloc::vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0]
-            .into_boxed_slice(),
-        groups6: alloc::vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1]
-            .into_boxed_slice(),
-    };
-    let ip = Ip::new(fictionet_layer_ip::Config::new(mtu), &limits, arenas)?;
-    Stack::with_ip(medium, address, nd, now, ip)
-}
-
-#[cfg(not(feature = "alloc"))]
-fn interface_stack(
-    medium: LinkMedium,
-    address: [u8; 6],
-    mtu: usize,
-    nd: fictionet_core::NdSource,
-    now: u64,
-    reassembly_limit: Option<usize>,
-    icmp_queue_capacity: usize,
-) -> Option<Stack> {
-    use fictionet_layer_ip::{Limits, MESSAGE_MAX};
-
-    let data_max = reassembly_limit.unwrap_or(REASSEMBLY_DATA);
-    if data_max > REASSEMBLY_DATA {
-        return None;
-    }
-    let limits = Limits {
-        messages: icmp_queue_capacity,
-        ..Limits::new(mtu.min(MESSAGE_MAX), data_max)
-    };
-    Stack::new_with_ip_limits(medium, address, mtu, nd, now, &limits)
+    let link = link::Link::new_with_mtu(
+        link_limits,
+        arenas,
+        medium,
+        address,
+        nd,
+        u32::try_from(mtu).ok()?,
+    )?;
+    let ip = interface_ip(mtu, limits)?;
+    let pending6 = Arena::filled(
+        fictionet_layer_ip::NO_CIDR6,
+        limits.addresses6.min(need.addresses6),
+    )?;
+    Stack::with_layers(link, ip, pending6, now)
 }
 
 /// Converts an `Instant` to whole non-negative milliseconds via
@@ -213,14 +284,17 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
+        let limits = config
+            .ip_limits
+            .unwrap_or_else(|| config.default_ip_limits(mtu));
         let mut stack = interface_stack(
             medium,
             address,
             mtu,
             config.nd,
             instant_to_ms(now),
-            config.reassembly_limit,
-            config.icmp_queue_capacity,
+            &limits,
+            &config.link_limits,
         )
         .expect("interface configuration fits the stack arenas");
         stack.set_loopback(caps.loopback);
@@ -230,7 +304,10 @@ impl Interface {
             inner: Context {
                 now,
                 device_ip_mtu: mtu as u32,
-                addrs: IpAddrs::new(),
+                addrs: IpAddrs::with_limits(
+                    limits.addresses4.min(config.link_limits.addresses),
+                    limits.addresses6.min(config.link_limits.addresses6),
+                ),
                 routes: Routes::default(),
                 tcp_key: config.isn_key.into_key(),
                 cookie_key: config.cookie_key.into_key(),
@@ -484,7 +561,23 @@ impl Interface {
         let (s4, s6) = self.stack.sizes();
         sockets.udp.source4 = v4;
         sockets.udp.source6 = v6;
-        sockets.udp_addresses = self.stack.addresses();
+        #[cfg(feature = "alloc")]
+        {
+            sockets.udp_addresses.v4.clear();
+            sockets
+                .udp_addresses
+                .v4
+                .extend(self.stack.addresses4().iter().map(|cidr| cidr.address));
+            sockets.udp_addresses.v6.clear();
+            sockets
+                .udp_addresses
+                .v6
+                .extend(self.stack.addresses6().iter().map(|cidr| cidr.address));
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            sockets.udp_addresses = self.stack.addresses();
+        }
         sockets.set_udp_sizes(s4, s6, self.stack.last_now());
         let mtu = self.inner.device_ip_mtu;
         sockets.tcp.link_mtu = (mtu, mtu);
@@ -1860,6 +1953,12 @@ impl<'a> SocketSet<'a> {
                 trace: fictionet_layer_tcp::trace::HostTrace::net(),
             },
             udp: UdpState::new(),
+            #[cfg(feature = "alloc")]
+            udp_addresses: UdpAddresses {
+                v4: alloc::vec::Vec::new(),
+                v6: alloc::vec::Vec::new(),
+            },
+            #[cfg(not(feature = "alloc"))]
             udp_addresses: UdpAddresses::NONE,
             bounds,
             released_tcp: 0,

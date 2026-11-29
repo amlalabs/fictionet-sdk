@@ -22,7 +22,7 @@ pub trait Memory: Sized {
     /// its receive and send queues.
     type Rows: Rows<Socket<Self::Meta, Self::Payload>>;
     /// The host's addresses: [`Addresses`], held or borrowed.
-    type Addresses: AsRef<Addresses>;
+    type Addresses: AddressList;
     /// The most a socket in this memory may hold of the permission to send
     /// from the unspecified address while the host acquires its address
     /// ([`Bootstrap`]): with `Off`, none may, [`Udp::permit_bootstrap`]
@@ -41,11 +41,11 @@ pub const ADDRESSES: usize = 4;
 /// 1122 section 3.3.4.2: "An application MUST be able to explicitly specify
 /// the source address"); `0` marks an empty place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Addresses {
+pub struct Addresses<V4 = [u32; ADDRESSES], V6 = [u128; ADDRESSES]> {
     /// The IPv4 addresses.
-    pub v4: [u32; ADDRESSES],
+    pub v4: V4,
     /// The IPv6 addresses.
-    pub v6: [u128; ADDRESSES],
+    pub v6: V6,
 }
 
 impl Addresses {
@@ -59,6 +59,35 @@ impl Addresses {
 impl AsRef<Self> for Addresses {
     fn as_ref(&self) -> &Self {
         self
+    }
+}
+
+/// The interface address tables as slices, with zero marking an unused place.
+pub trait AddressList {
+    /// The IPv4 addresses.
+    fn ipv4(&self) -> &[u32];
+
+    /// The IPv6 addresses.
+    fn ipv6(&self) -> &[u128];
+}
+
+impl<V4: AsRef<[u32]>, V6: AsRef<[u128]>> AddressList for Addresses<V4, V6> {
+    fn ipv4(&self) -> &[u32] {
+        self.v4.as_ref()
+    }
+
+    fn ipv6(&self) -> &[u128] {
+        self.v6.as_ref()
+    }
+}
+
+impl<A: AddressList> AddressList for &A {
+    fn ipv4(&self) -> &[u32] {
+        (*self).ipv4()
+    }
+
+    fn ipv6(&self) -> &[u128] {
+        (*self).ipv6()
     }
 }
 

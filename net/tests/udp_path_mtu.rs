@@ -98,6 +98,11 @@ impl Host {
     }
 
     fn on(address: IpCidr, hardware: HardwareAddress) -> Self {
+        Self::with_config(address, Config::new(hardware))
+    }
+
+    fn with_config(address: IpCidr, config: Config) -> Self {
+        let hardware = config.hardware_addr;
         let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut wire = Wire {
@@ -109,7 +114,7 @@ impl Host {
                 _ => Medium::Ip,
             },
         };
-        let mut iface = Interface::new(Config::new(hardware), &mut wire, Instant::from_millis(0));
+        let mut iface = Interface::new(config, &mut wire, Instant::from_millis(0));
         iface.update_ip_addrs(|a| a.push(address).unwrap());
         let meta = || vec![PacketMetadata::EMPTY; 4];
         let mut socket = Socket::new(
@@ -554,4 +559,40 @@ fn an_ethernet_udp_datagram_resumes_fragmenting_after_transmit_stalls() {
             assert!(peer.socket().recv().is_err());
         }
     }
+}
+
+#[test]
+fn udp_can_send_from_a_fifth_configured_address() {
+    use fictionet_net::socket::udp::UdpMetadata;
+
+    let mut config = Config::new(HardwareAddress::Ip);
+    config.link_limits.addresses = 5;
+    config.ip_limits = Some(fictionet_net::iface::IpLimits {
+        addresses4: 5,
+        ..fictionet_net::iface::IpLimits::new(1500, fictionet_net::iface::REASSEMBLY_DATA)
+    });
+    let mut host = Host::with_config(IpCidr::new(LOCAL4.into(), 24), config);
+    let explicit = Ipv4Address::new(192, 168, 1, 6);
+    host.iface.update_ip_addrs(|addresses| {
+        for octet in 3..=6 {
+            addresses
+                .push(IpCidr::new(Ipv4Address::new(192, 168, 1, octet).into(), 24))
+                .unwrap();
+        }
+        let excess = IpCidr::new(Ipv4Address::new(192, 168, 1, 7).into(), 24);
+        assert_eq!(addresses.push(excess), Err(excess));
+    });
+    let mut metadata = UdpMetadata::from(IpEndpoint::new(REMOTE4.into(), REMOTE_PORT));
+    metadata.local_address = Some(explicit.into());
+    host.socket().send_slice(&[1, 2, 3], metadata).unwrap();
+    host.poll();
+    let packet = host.outbound.borrow_mut().pop_front().expect("UDP packet");
+    assert_eq!(&packet[12..16], &explicit.octets());
+
+    host.iface.update_ip_addrs(|addresses| {
+        assert_eq!(addresses.pop().unwrap().address(), explicit.into());
+    });
+    host.socket().send_slice(&[4, 5, 6], metadata).unwrap();
+    host.poll();
+    assert!(host.outbound.borrow().is_empty());
 }

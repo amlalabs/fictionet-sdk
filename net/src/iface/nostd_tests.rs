@@ -21,6 +21,28 @@ use crate::wire::{
 };
 
 #[test]
+fn interface_uses_configured_inline_table_limits() {
+    let mut config = Config::for_test(HardwareAddress::Ip, 0);
+    let limits = config.default_ip_limits(1500);
+    config.ip_limits = Some(crate::iface::IpLimits {
+        addresses4: 2,
+        multicast_groups: (1, 0),
+        ..limits
+    });
+    config.link_limits.addresses = 1;
+    let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
+    let mut iface = Interface::new(config, &mut device, Instant::ZERO);
+    iface.update_ip_addrs(|addresses| {
+        let local = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24);
+        let overflow = IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24);
+        assert_eq!(addresses.push(local), Ok(()));
+        assert_eq!(addresses.push(overflow), Err(overflow));
+    });
+    assert!(iface.join_multicast_group(IpAddress::v4(239, 1, 0, 1)));
+    assert!(!iface.join_multicast_group(IpAddress::v4(239, 1, 0, 2)));
+}
+
+#[test]
 fn a_deferred_datagram_retries_at_the_link_failure_time() {
     use fictionet_stack::UdpEthStep;
 

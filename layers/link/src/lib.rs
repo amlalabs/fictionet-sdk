@@ -460,9 +460,17 @@ impl<M: Memory> Link<M> {
     /// or pending resolution of these addresses is discarded. The configured
     /// IPv4 address count bounds the number of entries accepted.
     pub fn set_ipv4_broadcasts(&mut self, broadcasts: &[u32]) {
-        let limit = broadcasts.len().min(self.broadcasts_capacity);
-        self.ipv4_broadcasts.as_mut()[..limit].copy_from_slice(&broadcasts[..limit]);
-        self.broadcasts_len = limit;
+        self.set_ipv4_broadcasts_from(broadcasts.iter().copied());
+    }
+
+    /// Replaces the directed broadcast addresses from a stream of subnets.
+    pub fn set_ipv4_broadcasts_from(&mut self, broadcasts: impl IntoIterator<Item = u32>) {
+        self.broadcasts_len = 0;
+        let places = &mut self.ipv4_broadcasts.as_mut()[..self.broadcasts_capacity];
+        for (place, address) in places.iter_mut().zip(broadcasts) {
+            *place = address;
+            self.broadcasts_len += 1;
+        }
         let mut at = 0;
         while at < self.neighbours_len() {
             if self.broadcast4(self.neighbours.as_ref()[at].address) {

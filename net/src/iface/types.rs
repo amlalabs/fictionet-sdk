@@ -3,14 +3,14 @@
 //! `SocketStorage`, `SocketHandle`).
 
 use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream};
-use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
+use fictionet_layer_ip::{Cidr4, Cidr6};
 use fictionet_stack::facade::micros_to_ms;
 
 use crate::socket::Socket;
 use crate::time::Instant;
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
-/// The most addresses an interface holds, as smoltcp's default.
+/// The default combined IPv4 and IPv6 address capacity.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 
 /// An interface's settings.
@@ -34,6 +34,12 @@ pub struct Config {
     /// IPv4 header. Without allocation, the inline arena provides up to
     /// [`super::REASSEMBLY_DATA`] octets.
     pub reassembly_limit: Option<usize>,
+    /// The complete IP table and queue limits. When set, these replace the
+    /// MTU-derived defaults including `reassembly_limit` and
+    /// `icmp_queue_capacity`.
+    pub ip_limits: Option<super::IpLimits>,
+    /// The link address, neighbour, router, and frame queue limits.
+    pub link_limits: super::LinkLimits,
     /// Maximum number of outbound ICMP messages waiting to be sent.
     pub icmp_queue_capacity: usize,
     /// Burst and refill rate for ICMP errors in each IP family.
@@ -89,6 +95,8 @@ impl Config {
             hardware_addr,
             receive_limit: usize::MAX,
             reassembly_limit: None,
+            ip_limits: None,
+            link_limits: super::LinkLimits::DEFAULT,
             icmp_queue_capacity: fictionet_layer_ip::QUEUE,
             icmp_error_rate: super::IcmpErrorRate::DEFAULT,
             isn_key,
@@ -97,6 +105,27 @@ impl Config {
             nd,
             dhcp,
             dns,
+        }
+    }
+
+    pub(crate) fn default_ip_limits(&self, mtu: usize) -> super::IpLimits {
+        use fictionet_layer_ip as ip;
+
+        #[cfg(feature = "alloc")]
+        let (message_bytes, reassembly) = (
+            mtu.min(u16::MAX as usize + ip::HEADER6),
+            super::REASSEMBLY_DATA.max(mtu.saturating_sub(ip::HEADER4)),
+        );
+        #[cfg(not(feature = "alloc"))]
+        let (message_bytes, reassembly) = (mtu.min(ip::MESSAGE_MAX), super::REASSEMBLY_DATA);
+        super::IpLimits {
+            messages: self.icmp_queue_capacity,
+            ..super::IpLimits::new(
+                message_bytes,
+                self.reassembly_limit
+                    .unwrap_or(reassembly)
+                    .min(ip::DATA_MAX),
+            )
         }
     }
 }
@@ -144,84 +173,145 @@ fn os_seed() -> [u8; 32] {
     seed
 }
 
-/// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.
-#[derive(Debug, Clone, Copy)]
+/// The interface's address list, with one limit per address family.
+#[derive(Debug, Clone)]
+#[cfg_attr(not(feature = "alloc"), derive(Copy))]
 pub struct IpAddrs {
+    limits: (usize, usize),
+    #[cfg(feature = "alloc")]
+    view: alloc::vec::Vec<IpCidr>,
+    #[cfg(not(feature = "alloc"))]
     len: usize,
+    #[cfg(not(feature = "alloc"))]
     view: [IpCidr; IFACE_MAX_ADDR_COUNT],
 }
 
+#[cfg(feature = "alloc")]
+type CidrList<T> = alloc::vec::Vec<T>;
+#[cfg(not(feature = "alloc"))]
+type CidrList<T> = [T; IFACE_MAX_ADDR_COUNT];
+
 impl IpAddrs {
+    #[cfg(all(test, any(feature = "std", feature = "socket-dns")))]
     pub(crate) const fn new() -> Self {
-        let none = IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0);
+        Self::with_limits(fictionet_layer_ip::ADDRESSES, fictionet_layer_ip::ADDRESSES)
+    }
+
+    pub(crate) const fn with_limits(v4: usize, v6: usize) -> Self {
         Self {
+            limits: (v4, v6),
+            #[cfg(feature = "alloc")]
+            view: alloc::vec::Vec::new(),
+            #[cfg(not(feature = "alloc"))]
             len: 0,
-            view: [none; IFACE_MAX_ADDR_COUNT],
+            #[cfg(not(feature = "alloc"))]
+            view: [IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0); IFACE_MAX_ADDR_COUNT],
+        }
+    }
+
+    const fn as_slice(&self) -> &[IpCidr] {
+        #[cfg(feature = "alloc")]
+        {
+            self.view.as_slice()
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            self.view.split_at(self.len).0
         }
     }
 
     /// Adds `cidr` at the end.
-    ///
     /// # Errors
     ///
-    /// `cidr` back when the list is full.
-    pub const fn push(&mut self, cidr: IpCidr) -> Result<(), IpCidr> {
-        if self.len == IFACE_MAX_ADDR_COUNT {
+    /// Returns `cidr` when the list is full for its address family.
+    pub fn push(&mut self, cidr: IpCidr) -> Result<(), IpCidr> {
+        let v4 = matches!(cidr.address(), IpAddress::Ipv4(_));
+        let limit = if v4 { self.limits.0 } else { self.limits.1 };
+        let count = self
+            .iter()
+            .filter(|entry| matches!(entry.address(), IpAddress::Ipv4(_)) == v4)
+            .count();
+        if count >= limit {
             return Err(cidr);
         }
-        self.view[self.len] = cidr;
-        self.len += 1;
+        #[cfg(feature = "alloc")]
+        self.view.push(cidr);
+        #[cfg(not(feature = "alloc"))]
+        {
+            if self.len == self.view.len() {
+                return Err(cidr);
+            }
+            self.view[self.len] = cidr;
+            self.len += 1;
+        }
         Ok(())
     }
 
     /// Removes every address.
+    #[cfg(feature = "alloc")]
+    pub fn clear(&mut self) {
+        self.view.clear();
+    }
+
+    /// Removes every address.
+    #[cfg(not(feature = "alloc"))]
     pub const fn clear(&mut self) {
-        *self = Self::new();
+        self.len = 0;
     }
 
     /// Removes and gives the last address.
-    pub const fn pop(&mut self) -> Option<IpCidr> {
-        if self.len == 0 {
-            return None;
+    pub fn pop(&mut self) -> Option<IpCidr> {
+        #[cfg(feature = "alloc")]
+        {
+            self.view.pop()
         }
-        self.len -= 1;
-        Some(self.view[self.len])
+        #[cfg(not(feature = "alloc"))]
+        {
+            self.len = self.len.checked_sub(1)?;
+            Some(self.view[self.len])
+        }
     }
 
-    /// Packs configured IPv4 and IPv6 addresses into fixed CIDR arrays for
-    /// [`fictionet_stack`].
-    pub(crate) const fn split_cidrs(
-        &self,
-    ) -> (
-        [Cidr4; IFACE_MAX_ADDR_COUNT],
-        usize,
-        [Cidr6; IFACE_MAX_ADDR_COUNT],
-        usize,
-    ) {
-        let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
-        let mut n4 = 0;
-        let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
-        let mut n6 = 0;
-        let mut i = 0;
-        while i < self.len {
-            let cidr = self.view[i];
+    /// Packs configured addresses into one list per IP family.
+    pub(crate) fn split_cidrs(&self) -> (CidrList<Cidr4>, usize, CidrList<Cidr6>, usize) {
+        #[cfg(feature = "alloc")]
+        let (mut v4, mut v6) = (alloc::vec::Vec::new(), alloc::vec::Vec::new());
+        #[cfg(not(feature = "alloc"))]
+        let (mut v4, mut v6) = (
+            [fictionet_layer_ip::NO_CIDR4; IFACE_MAX_ADDR_COUNT],
+            [fictionet_layer_ip::NO_CIDR6; IFACE_MAX_ADDR_COUNT],
+        );
+        let (mut n4, mut n6) = (0, 0);
+        for cidr in self.iter() {
             match cidr.address() {
-                IpAddress::Ipv4(a) => {
-                    v4[n4] = Cidr4 {
-                        address: a.to_bits(),
+                IpAddress::Ipv4(address) if n4 < self.limits.0 => {
+                    let entry = Cidr4 {
+                        address: address.to_bits(),
                         prefix: cidr.prefix_len(),
                     };
+                    #[cfg(feature = "alloc")]
+                    v4.push(entry);
+                    #[cfg(not(feature = "alloc"))]
+                    {
+                        v4[n4] = entry;
+                    }
                     n4 += 1;
                 }
-                IpAddress::Ipv6(a) => {
-                    v6[n6] = Cidr6 {
-                        address: a.to_bits(),
+                IpAddress::Ipv6(address) if n6 < self.limits.1 => {
+                    let entry = Cidr6 {
+                        address: address.to_bits(),
                         prefix: cidr.prefix_len(),
                     };
+                    #[cfg(feature = "alloc")]
+                    v6.push(entry);
+                    #[cfg(not(feature = "alloc"))]
+                    {
+                        v6[n6] = entry;
+                    }
                     n6 += 1;
                 }
+                _ => {}
             }
-            i += 1;
         }
         (v4, n4, v6, n6)
     }
@@ -231,14 +321,21 @@ impl core::ops::Deref for IpAddrs {
     type Target = [IpCidr];
     #[inline]
     fn deref(&self) -> &[IpCidr] {
-        &self.view[..self.len]
+        self.as_slice()
     }
 }
 
 impl core::ops::DerefMut for IpAddrs {
     #[inline]
     fn deref_mut(&mut self) -> &mut [IpCidr] {
-        &mut self.view[..self.len]
+        #[cfg(feature = "alloc")]
+        {
+            &mut self.view
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            &mut self.view[..self.len]
+        }
     }
 }
 
@@ -394,8 +491,9 @@ impl Context {
         let dst = dst_addr.to_bits();
         let mut first = None;
         let mut i = 0;
-        while i < self.addrs.len {
-            let cidr = self.addrs.view[i];
+        let addrs = self.addrs.as_slice();
+        while i < addrs.len() {
+            let cidr = addrs[i];
             if let IpAddress::Ipv4(a) = cidr.address() {
                 if first.is_none() {
                     first = Some(a);
@@ -430,8 +528,28 @@ impl Context {
     /// Internal RFC 6724 IPv6 source selection returning `None` when the
     /// interface has no eligible IPv6 address.
     fn select_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Option<Ipv6Address> {
-        let (_, _, v6, n6) = self.addrs.split_cidrs();
-        fictionet_stack::select_source6(&v6, n6, dst_addr.to_bits()).map(Ipv6Address::from_bits)
+        let destination = dst_addr.to_bits();
+        let mut best = None;
+        for (address, prefix) in self
+            .addrs
+            .iter()
+            .filter_map(|cidr| match cidr.address() {
+                IpAddress::Ipv6(a) => Some((a, cidr.prefix_len())),
+                IpAddress::Ipv4(_) => None,
+            })
+            .take(self.addrs.limits.1)
+        {
+            if !address.is_unspecified() && !address.is_multicast() {
+                let candidate = Cidr6 {
+                    address: address.to_bits(),
+                    prefix,
+                };
+                if best.is_none_or(|old| fictionet_layer_ip::prefer6(candidate, old, destination)) {
+                    best = Some(candidate);
+                }
+            }
+        }
+        best.map(|cidr| Ipv6Address::from_bits(cidr.address))
     }
 
     /// The source for `destination`: an address on its network, else the

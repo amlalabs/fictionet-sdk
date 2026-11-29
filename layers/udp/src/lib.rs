@@ -19,7 +19,8 @@
 mod memory;
 
 pub use memory::{
-    ADDRESSES, Addresses, Arenas, Config, HostConfig, Layout, Memory, layout, queues_fit,
+    ADDRESSES, AddressList, Addresses, Arenas, Config, HostConfig, Layout, Memory, layout,
+    queues_fit,
 };
 
 use fictionet_core::Address;
@@ -470,7 +471,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Checks the source of every datagram queued to send against the
     /// host's addresses (`Entry::Outbound`'s `source`).
-    pub fn check_sources(&mut self, source4: u32, source6: u128, addresses: &Addresses) {
+    pub fn check_sources(&mut self, source4: u32, source6: u128, addresses: &impl AddressList) {
         let entries = self.meta.as_ref().len();
         let mut seen = 0;
         while seen < self.len {
@@ -652,7 +653,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     /// `source4` and `source6` and `addresses` (RFC 1122 section 3.3.4.2).
     /// Called at bind and whenever the host's addresses change, so a send
     /// never looks them up.
-    pub fn check_source(&mut self, source4: u32, source6: u128, addresses: &Addresses) {
+    pub fn check_source(&mut self, source4: u32, source6: u128, addresses: &impl AddressList) {
         let (checked4, checked6) = match self.address {
             Some(a) => match a {
                 Address::V4(_) => (
@@ -898,7 +899,7 @@ impl<M: Memory> Udp<M> {
         if (host.source6 != 0) & group6(host.source6) {
             return None;
         }
-        if any_group(arenas.addresses.as_ref()) {
+        if any_group(&arenas.addresses) {
             return None;
         }
         let need = layout(config);
@@ -924,7 +925,7 @@ impl<M: Memory> Udp<M> {
             rows,
             turn: 0,
             chosen: usize::MAX,
-            source4: source4_of(host.source4, addresses.as_ref()),
+            source4: source4_of(host.source4, &addresses),
             source6: host.source6,
             addresses,
             size4_max: host.size4_max,
@@ -985,28 +986,22 @@ const fn group6(a: u128) -> bool {
 }
 
 /// Whether any of `addresses` is a group address.
-const fn any_group(addresses: &Addresses) -> bool {
-    let mut at = 0;
-    while at < ADDRESSES {
-        if group4(addresses.v4[at]) | group6(addresses.v6[at]) {
-            return true;
-        }
-        at += 1;
-    }
-    false
+fn any_group(addresses: &impl AddressList) -> bool {
+    addresses.ipv4().iter().copied().any(group4) || addresses.ipv6().iter().copied().any(group6)
 }
 
 /// The interface's IPv4 source address: `source4`, or while that is `0`
 /// the first of `addresses` that is not a group address, so a host that
 /// holds an IPv4 address never sends as one that does not know its address
 /// yet (RFC 1122 section 3.2.1.3 (a)).
-const fn source4_of(source4: u32, addresses: &Addresses) -> u32 {
+fn source4_of(source4: u32, addresses: &impl AddressList) -> u32 {
     if source4 != 0 {
         return source4;
     }
+    let v4 = addresses.ipv4();
     let mut at = 0;
-    while at < ADDRESSES {
-        let a = addresses.v4[at];
+    while at < v4.len() {
+        let a = v4[at];
         if (a != 0) & !group4(a) {
             return a;
         }
@@ -1017,9 +1012,9 @@ const fn source4_of(source4: u32, addresses: &Addresses) -> u32 {
 
 /// Whether `a` is one of `addresses`, `0` never.
 #[inline]
-const fn held4(addresses: &[u32; ADDRESSES], a: u32) -> bool {
+const fn held4(addresses: &[u32], a: u32) -> bool {
     let mut at = 0;
-    while at < ADDRESSES {
+    while at < addresses.len() {
         if (a != 0) & (addresses[at] == a) {
             return true;
         }
@@ -1030,9 +1025,9 @@ const fn held4(addresses: &[u32; ADDRESSES], a: u32) -> bool {
 
 /// The same for IPv6.
 #[inline]
-const fn held6(addresses: &[u128; ADDRESSES], a: u128) -> bool {
+const fn held6(addresses: &[u128], a: u128) -> bool {
     let mut at = 0;
-    while at < ADDRESSES {
+    while at < addresses.len() {
         if (a != 0) & (addresses[at] == a) {
             return true;
         }
@@ -1045,15 +1040,15 @@ const fn held6(addresses: &[u128; ADDRESSES], a: u128) -> bool {
 /// a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2, 4.1.3.6):
 /// the interface's source address `source4` or `source6`, or another of
 /// `addresses`.
-const fn holds(source4: u32, source6: u128, addresses: &Addresses, a: &Address) -> bool {
+fn holds(source4: u32, source6: u128, addresses: &impl AddressList, a: &Address) -> bool {
     match *a {
         Address::V4(o) => {
             let n = u32::from_be_bytes(o);
-            ((source4 != 0) & !group4(source4) & (n == source4)) | held4(&addresses.v4, n)
+            ((source4 != 0) & !group4(source4) & (n == source4)) | held4(addresses.ipv4(), n)
         }
         Address::V6(o) => {
             let n = u128::from_be_bytes(o);
-            ((source6 != 0) & !group6(source6) & (n == source6)) | held6(&addresses.v6, n)
+            ((source6 != 0) & !group6(source6) & (n == source6)) | held6(addresses.ipv6(), n)
         }
     }
 }
@@ -1071,7 +1066,7 @@ const fn unspecified(a: &Address) -> bool {
 /// (`holds`), or for an unspecified `a`, whether the interface has a valid
 /// address of its family, `source4` or `source6`, to send it from (RFC
 /// 1122 sections 3.2.1.3, 3.3.4.2, 4.1.3.6).
-const fn check(source4: u32, source6: u128, addresses: &Addresses, a: &Address) -> SourceCheck {
+fn check(source4: u32, source6: u128, addresses: &impl AddressList, a: &Address) -> SourceCheck {
     let held = match *a {
         Address::V4(o) => {
             if u32::from_be_bytes(o) == 0 {
@@ -1738,7 +1733,7 @@ impl<M: Memory> Udp<M> {
     /// not a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2,
     /// 4.1.3.6): the interface's source address or another of the host's.
     fn own(&self, a: &Address) -> bool {
-        holds(self.source4, self.source6, self.addresses.as_ref(), a)
+        holds(self.source4, self.source6, &self.addresses, a)
     }
 
     /// Takes the first held IPv4 address as the source while there is none
@@ -1748,12 +1743,12 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     pub fn check_sources(&mut self) {
-        self.source4 = source4_of(self.source4, self.addresses.as_ref());
+        self.source4 = source4_of(self.source4, &self.addresses);
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row_mut(at) {
-                s.check_source(self.source4, self.source6, self.addresses.as_ref());
+                s.check_source(self.source4, self.source6, &self.addresses);
             }
             at += 1;
         }
@@ -2022,12 +2017,7 @@ impl<M: Memory> Udp<M> {
     fn held_source(&self, m: &Meta) -> bool {
         same_family(&m.local, &m.remote)
             & matches!(
-                check(
-                    self.source4,
-                    self.source6,
-                    self.addresses.as_ref(),
-                    &m.local
-                ),
+                check(self.source4, self.source6, &self.addresses, &m.local),
                 SourceCheck::Held
             )
             & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
@@ -2079,7 +2069,7 @@ impl<M: Memory> Udp<M> {
             self.refuse(at);
         }
         if let Some(s) = self.rows.row_mut(at) {
-            s.check_source(self.source4, self.source6, self.addresses.as_ref());
+            s.check_source(self.source4, self.source6, &self.addresses);
         }
         if held {
             Pulled::Nothing
@@ -2234,7 +2224,7 @@ impl<M: Memory> Udp<M> {
             };
         };
         let outcome = s.bind(&chosen_req);
-        s.check_source(self.source4, self.source6, self.addresses.as_ref());
+        s.check_source(self.source4, self.source6, &self.addresses);
         FromUdp::Bound {
             outcome,
             handle: Some(free),
@@ -2301,7 +2291,7 @@ impl<M: Memory> Udp<M> {
             };
         };
         let outcome = s.bind(req);
-        s.check_source(self.source4, self.source6, self.addresses.as_ref());
+        s.check_source(self.source4, self.source6, &self.addresses);
         FromUdp::Bound {
             outcome,
             handle: Some(free),
@@ -2474,7 +2464,7 @@ impl<M: Memory> Udp<M> {
             dont_fragment: req.dont_fragment,
             source: match acquiring {
                 Some(_) => SourceCheck::Unspecified,
-                None => check(self.source4, self.source6, self.addresses.as_ref(), &local),
+                None => check(self.source4, self.source6, &self.addresses, &local),
             },
         };
         let queued = match acquiring {
