@@ -1438,7 +1438,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if end > self.incarnation.send.max {
             self.incarnation.send.max = end;
             if plan.text > crate::flight::SMALLEST_MSS {
-                self.flight.record(max64(prev_max, plan.seq), data_end);
+                self.flight.record(
+                    max64(prev_max, plan.seq),
+                    data_end,
+                    self.incarnation.send.una,
+                );
             }
         }
         if plan.flags & ACK != 0 {

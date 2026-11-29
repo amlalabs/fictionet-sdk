@@ -30,12 +30,18 @@ impl PacketRun {
         }
     }
 
-    // Use one caller slot per group. The sequence base is unwrapped, but the
-    // flight spans less than one sequence cycle and a packet fits in 32 bits.
-    const fn pack(self) -> Run {
+    // Use one caller slot per group. An equal-sized run can span several
+    // sequence cycles as ACKs advance. Drop its acknowledged prefix when
+    // necessary to pack the remaining flight, which is less than a cycle.
+    const fn pack(self, una: u64) -> Run {
+        let start = if self.end - self.start > u32::MAX as u64 {
+            self.packet(min64(una, self.end - 1)).start
+        } else {
+            self.start
+        };
         Run {
-            start: self.start,
-            end: ((self.end - self.start) << 32) | self.packet_len,
+            start,
+            end: ((self.end - start) << 32) | self.packet_len,
         }
     }
 
@@ -116,7 +122,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     }
 
     #[inline]
-    pub fn record(&mut self, start: u64, end: u64) {
+    pub fn record(&mut self, start: u64, end: u64, una: u64) {
         let packet_len = end.saturating_sub(start);
         if packet_len <= SMALLEST_MSS {
             return;
@@ -133,23 +139,20 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
                 };
                 self.len = 1;
             }
-        } else if self.tail.end == start
-            && self.tail.packet_len == packet_len
-            && end - self.tail.start <= u64::from(u32::MAX)
-        {
+        } else if self.tail.end == start && self.tail.packet_len == packet_len {
             self.tail.end = end;
         } else {
-            self.append_group(start, end, packet_len);
+            self.append_group(start, end, packet_len, una);
         }
     }
 
     #[cold]
     #[inline(never)]
-    fn append_group(&mut self, start: u64, end: u64, packet_len: u64) {
+    fn append_group(&mut self, start: u64, end: u64, packet_len: u64, una: u64) {
         if self.len < self.capacity
             && let Some(arena) = &mut self.arena
         {
-            arena.as_mut()[index(self.head, self.capacity, self.len - 1)] = self.tail.pack();
+            arena.as_mut()[index(self.head, self.capacity, self.len - 1)] = self.tail.pack(una);
             self.tail = PacketRun {
                 start,
                 end,
@@ -276,7 +279,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
                 if start == max64(packet.start, una)
                     && (end < packet.end || end - start <= SMALLEST_MSS)
                 {
-                    self.replace_packet(offset, group, packet, Run { start, end });
+                    self.replace_packet(offset, group, packet, Run { start, end }, una);
                 }
             }
         }
@@ -288,7 +291,14 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     // Keep the original boundaries on either side of the repaired packet. A
     // new packet that fits the minimum need not be kept. Its unsent suffix
     // stays pending, even when the suffix now fits.
-    fn replace_packet(&mut self, offset: usize, group: PacketRun, packet: Run, repaired: Run) {
+    fn replace_packet(
+        &mut self,
+        offset: usize,
+        group: PacketRun,
+        packet: Run,
+        repaired: Run,
+        una: u64,
+    ) {
         let prefix = PacketRun {
             end: packet.start,
             ..group
@@ -312,13 +322,17 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             start: packet.end,
             ..group
         };
+        let parts = [prefix, sent, pending, suffix];
         let mut replacement = [PacketRun::EMPTY; 4];
         let mut count = 0;
-        for part in [prefix, sent, pending, suffix] {
+        let mut at = 0;
+        while at < parts.len() {
+            let part = parts[at];
             if part.start < part.end {
                 replacement[count] = part;
                 count += 1;
             }
+            at += 1;
         }
         let new_len = self.len - 1 + count;
         if new_len > self.capacity {
@@ -326,23 +340,31 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
         if let Some(arena) = &mut self.arena {
             let groups = arena.as_mut();
-            let place = |at| index(self.head, self.capacity, at);
-            groups[place(self.len - 1)] = self.tail.pack();
+            let head = self.head;
+            let capacity = self.capacity;
+            groups[index(head, capacity, self.len - 1)] = self.tail.pack(una);
             if count == 0 {
-                for at in offset + 1..self.len {
-                    groups[place(at - 1)] = groups[place(at)];
+                let mut at = offset + 1;
+                while at < self.len {
+                    groups[index(head, capacity, at - 1)] = groups[index(head, capacity, at)];
+                    at += 1;
                 }
             } else {
-                for at in (offset + 1..self.len).rev() {
-                    groups[place(at + count - 1)] = groups[place(at)];
+                let mut at = self.len;
+                while at > offset + 1 {
+                    at -= 1;
+                    groups[index(head, capacity, at + count - 1)] =
+                        groups[index(head, capacity, at)];
                 }
-                for (at, part) in replacement[..count].iter().enumerate() {
-                    groups[place(offset + at)] = part.pack();
+                let mut at = 0;
+                while at < count {
+                    groups[index(head, capacity, offset + at)] = replacement[at].pack(una);
+                    at += 1;
                 }
             }
             self.len = new_len;
             if new_len != 0 {
-                self.tail = PacketRun::unpack(groups[place(new_len - 1)]);
+                self.tail = PacketRun::unpack(groups[index(head, capacity, new_len - 1)]);
             }
         }
     }
@@ -363,7 +385,7 @@ mod tests {
     fn partial_ack_skips_the_fitting_packet_inside_a_run() {
         let mut flight = Flight::new(Some([Run::EMPTY; 8]));
         for start in [100, 1100, 2100] {
-            flight.record(start, start + 1000);
+            flight.record(start, start + 1000, 100);
         }
         assert_eq!(flight.len, 1);
 
@@ -401,5 +423,27 @@ mod tests {
                 end: 1612
             })
         );
+    }
+
+    #[test]
+    fn spilling_a_long_run_keeps_its_partially_acked_packet() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 2]));
+        let start = 1 << 32;
+        let end = start + (1 << 33);
+        flight.record(start, start + 1024, start);
+        flight.tail.end = end;
+        let una = end - 2000;
+        flight.record(end, end + 1024, una);
+        flight.record(end + 1024, end + 2048 + 1024, una);
+
+        flight.begin_retry(una, end + 2048 + 1024, 512);
+        assert_eq!(
+            flight.oversized(una, una, 512),
+            Some(Run {
+                start: una,
+                end: end - 1024,
+            })
+        );
+        assert_eq!(flight.group(1).start, end + 1024);
     }
 }
