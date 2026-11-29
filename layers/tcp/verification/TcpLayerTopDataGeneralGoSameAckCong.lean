@@ -190,7 +190,7 @@ theorem go_slice_cold_kept {B E : Type}
       (TcpLayerTopDataGeneralGo.go_stage_mask lwB lwE env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
-  have h6st : c6.state = .Established := by rw [heq]; exact h5st
+  have h6st : c6.state = c.state := by rw [heq]; exact h5st
   have v6 : view c6 = view c5 := by
     dsimp only [view]
     rw [heq]
@@ -1302,12 +1302,12 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
   -- the congestion state
   obtain ⟨cg, hframe, -, hdupq, hnodup, -⟩ :=
     same_ack_quiet_cong lwE env.sacked hlim env.cong env.cold
-      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo lifted
+      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted
       unadvanced hkept
   obtain ⟨fmss, frec, frecov, fdup, fcw, fss, -⟩ := hframe
   obtain ⟨cg', hframe', hround', hq1, hq2⟩ :=
     same_ack_round_cold lwE env.sacked hlim env.cong env.cold
-      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo lifted
+      (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted
       unadvanced hkept
   obtain ⟨fmss', frec', frecov', fdup', -, -, -⟩ := hframe'
   let duplicateTest := sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
@@ -2836,7 +2836,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, hround2, hcold2, huna2, hmax2, -, hhas2,
     hlast2, hdupC, -, hentry4, hc2cold, hc2cong, _⟩ :=
     same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
-      (Nat.le_of_lt env.max_lim) (Or.inl hest) hiu hgo lifted
+      (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hiu hgo lifted
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe2
   obtain ⟨gh, gl, g1, g2, g3⟩ := hgd
   have hguard2 : TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
@@ -2940,7 +2940,7 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, -, -, huna2, hmax2, hkeep2, hhas2,
     hlast2, hdupC, -, hentry4, hc2cold, hc2cong, _⟩ :=
     same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
-      (Nat.le_of_lt env.max_lim) (Or.inl hest) hiu hgo lifted
+      (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hiu hgo lifted
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe2
   obtain ⟨gh, gl, g1, g2, g3⟩ := hgd
   have hguard2 : TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
