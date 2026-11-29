@@ -80,6 +80,8 @@ impl fictionet_layer_ip::Memory for InterfaceIpArena {
     type MessageBytes = alloc::boxed::Box<[u8]>;
     type PathMtu4 = alloc::boxed::Box<[fictionet_layer_ip::PathMtu4]>;
     type PathMtu6 = alloc::boxed::Box<[fictionet_layer_ip::Pmtu6]>;
+    type Groups4 = alloc::boxed::Box<[u32]>;
+    type Groups6 = alloc::boxed::Box<[u128]>;
 }
 
 #[cfg(feature = "alloc")]
@@ -119,6 +121,10 @@ fn interface_stack(
         path_mtu4: alloc::vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0]
             .into_boxed_slice(),
         path_mtu6: alloc::vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1]
+            .into_boxed_slice(),
+        groups4: alloc::vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0]
+            .into_boxed_slice(),
+        groups6: alloc::vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1]
             .into_boxed_slice(),
     };
     let ip = Ip::new(fictionet_layer_ip::Config::new(mtu), &limits, arenas)?;

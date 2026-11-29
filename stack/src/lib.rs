@@ -69,6 +69,8 @@ impl IpMemory for IpArena {
     type MessageBytes = [u8; MESSAGE_BYTES];
     type PathMtu4 = [fictionet_layer_ip::PathMtu4; fictionet_layer_ip::PMTU4_SLOTS];
     type PathMtu6 = [fictionet_layer_ip::Pmtu6; fictionet_layer_ip::PMTU6_SLOTS];
+    type Groups4 = [u32; fictionet_layer_ip::GROUPS];
+    type Groups6 = [u128; fictionet_layer_ip::GROUPS];
 }
 
 /// An ephemeral port for an active open that names none (RFC 6056 section
@@ -187,6 +189,8 @@ fn ip_layer(mtu: usize, limits: &IpLimits) -> Option<Ip<IpArena>> {
         message_bytes: [0; MESSAGE_BYTES],
         path_mtu4: [fictionet_layer_ip::NO_PMTU4; fictionet_layer_ip::PMTU4_SLOTS],
         path_mtu6: [fictionet_layer_ip::NO_PMTU6; fictionet_layer_ip::PMTU6_SLOTS],
+        groups4: [fictionet_layer_ip::NO_GROUP4; fictionet_layer_ip::GROUPS],
+        groups6: [fictionet_layer_ip::NO_GROUP6; fictionet_layer_ip::GROUPS],
     };
     Ip::new(IpConfig::new(mtu), limits, arenas)
 }
@@ -771,7 +775,7 @@ impl<A: IpMemory> Stack<A> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn has_group4(&self, group: u32) -> bool {
+    pub fn has_group4(&self, group: u32) -> bool {
         self.ip.host.has_group4(group)
     }
 
@@ -779,7 +783,7 @@ impl<A: IpMemory> Stack<A> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn has_group6(&self, group: u128) -> bool {
+    pub fn has_group6(&self, group: u128) -> bool {
         self.ip.host.has_group6(group)
     }
 

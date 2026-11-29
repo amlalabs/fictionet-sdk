@@ -34,6 +34,8 @@
 //!     type MessageBytes = Vec<u8>;
 //!     type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
 //!     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+//!     type Groups4 = Vec<u32>;
+//!     type Groups6 = Vec<u128>;
 //! }
 //! struct Streams;
 //! impl Memory for Streams {
@@ -74,6 +76,8 @@
 //!     type MessageBytes = Vec<u8>;
 //!     type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
 //!     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+//!     type Groups4 = Vec<u32>;
+//!     type Groups6 = Vec<u128>;
 //! }
 //! struct Heap;
 //! impl Memory for Heap {

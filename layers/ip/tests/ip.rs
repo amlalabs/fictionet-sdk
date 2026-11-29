@@ -55,6 +55,8 @@ impl Memory for Heap {
     type MessageBytes = Vec<u8>;
     type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+    type Groups4 = Vec<u32>;
+    type Groups6 = Vec<u128>;
 }
 
 /// Arenas of vectors with what `layout` says `limits` need.
@@ -71,6 +73,8 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         message_bytes: vec![0; need.messages_bytes],
         path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
         path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
+        groups4: vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0],
+        groups6: vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1],
     }
 }
 
@@ -780,6 +784,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         routes4: 2,
         routes6: 2,
         path_mtu_entries: (2, 2),
+        multicast_groups: (2, 2),
         slots: 3,
         pages: 5,
         data_max: 1001,

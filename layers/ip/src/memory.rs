@@ -42,6 +42,10 @@ pub trait Memory: Sized {
     type PathMtu4: AsRef<[PathMtu4]> + AsMut<[PathMtu4]>;
     /// Storage for IPv6 path MTU estimates.
     type PathMtu6: AsRef<[Pmtu6]> + AsMut<[Pmtu6]>;
+    /// IPv4 dynamic multicast memberships.
+    type Groups4: AsRef<[u32]> + AsMut<[u32]>;
+    /// IPv6 dynamic multicast memberships.
+    type Groups6: AsRef<[u128]> + AsMut<[u128]>;
 }
 
 /// The limits the user sets.
@@ -57,6 +61,8 @@ pub struct Limits {
     pub routes6: usize,
     /// Places for learned IPv4 and IPv6 path MTUs.
     pub path_mtu_entries: (usize, usize),
+    /// Dynamic multicast membership places for IPv4 and IPv6.
+    pub multicast_groups: (usize, usize),
     /// How many datagrams are reassembled at once, at most.
     pub slots: usize,
     /// How many pages of [`PAGE`](crate::PAGE) data octets reassembly holds at once:
@@ -88,6 +94,7 @@ impl Limits {
             routes4: ROUTES,
             routes6: ROUTES,
             path_mtu_entries: (crate::PMTU4_SLOTS, crate::PMTU6_SLOTS),
+            multicast_groups: (crate::GROUPS, crate::GROUPS),
             slots: pages_for(data_max),
             pages: pages_for(data_max),
             data_max,
@@ -111,6 +118,8 @@ pub struct Layout {
     pub routes6: usize,
     /// Places for learned IPv4 and IPv6 path MTUs.
     pub path_mtu_entries: (usize, usize),
+    /// Places for IPv4 and IPv6 multicast memberships.
+    pub multicast_groups: (usize, usize),
     /// Reassembly slots.
     pub slots: usize,
     /// Reassembly pages.
@@ -145,6 +154,7 @@ pub const fn layout(limits: &Limits) -> Layout {
         routes4: limits.routes4,
         routes6: limits.routes6,
         path_mtu_entries: limits.path_mtu_entries,
+        multicast_groups: limits.multicast_groups,
         slots: limits.slots,
         pages: limits.pages,
         data_max,
@@ -178,6 +188,10 @@ pub struct Arenas<M: Memory> {
     pub path_mtu4: M::PathMtu4,
     /// The IPv6 path MTU cache.
     pub path_mtu6: M::PathMtu6,
+    /// The IPv4 membership table.
+    pub groups4: M::Groups4,
+    /// The IPv6 membership table.
+    pub groups6: M::Groups6,
 }
 
 impl<M: Memory> Arenas<M> {
@@ -187,6 +201,8 @@ impl<M: Memory> Arenas<M> {
     pub fn fit(&self, layout: &Layout) -> bool {
         if self.path_mtu4.as_ref().len() < layout.path_mtu_entries.0
             || self.path_mtu6.as_ref().len() < layout.path_mtu_entries.1
+            || self.groups4.as_ref().len() < layout.multicast_groups.0
+            || self.groups6.as_ref().len() < layout.multicast_groups.1
         {
             return false;
         }

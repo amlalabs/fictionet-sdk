@@ -423,9 +423,10 @@ pub struct Host<M: Memory> {
     /// How many dynamically joined IPv6 multicast groups are active (cold tail).
     pub groups6_len: usize,
     /// Dynamically joined IPv4 multicast groups, first `groups4_len` (cold tail).
-    pub groups4: [u32; GROUPS],
+    pub groups4: M::Groups4,
+    multicast_groups: (usize, usize),
     /// Dynamically joined IPv6 multicast groups, first `groups6_len` (cold tail).
-    pub groups6: [u128; GROUPS],
+    pub groups6: M::Groups6,
     /// The IPv6 Path MTU entries, one per [`pmtu6_slot`] (RFC 8201 section
     /// 5.2) (cold tail).
     pub pmtu6: M::PathMtu6,
@@ -464,7 +465,7 @@ pub enum Acquiring {
 
 impl<M: Memory> Host<M> {
     /// The host on `config`, with no addresses and no static routes, in the
-    /// address arenas `v4` and `v6`, route arenas `rt4` and `rt6`, owing the
+    /// address arenas `v4` and `v6`, the route and membership arenas, owing the
     /// ICMP messages of `owed`. (Parameters are not named like modules so they
     /// never shadow module namespaces in the Lean translation.)
     #[must_use]
@@ -472,11 +473,14 @@ impl<M: Memory> Host<M> {
         config: Config,
         v4: M::Addresses4,
         v6: M::Addresses6,
-        rt4: M::Routes4,
-        rt6: M::Routes6,
+        routes: (M::Routes4, M::Routes6),
         owed: Icmp<M>,
         path_mtus: (M::PathMtu4, M::PathMtu6),
+        groups: (M::Groups4, M::Groups6),
     ) -> Self {
+        let (rt4, rt6) = routes;
+        let (groups4, groups6) = groups;
+        let multicast_groups = (groups4.as_ref().len(), groups6.as_ref().len());
         let (pmtu4, pmtu6) = path_mtus;
         let path_mtu_entries = (pmtu4.as_ref().len(), pmtu6.as_ref().len());
         let mut host = Self {
@@ -506,8 +510,9 @@ impl<M: Memory> Host<M> {
             redirect4_gw: 0,
             groups4_len: 0,
             groups6_len: 0,
-            groups4: [NO_GROUP4; GROUPS],
-            groups6: [NO_GROUP6; GROUPS],
+            groups4,
+            groups6,
+            multicast_groups,
             pmtu6,
             path_mtu_entries,
             link_mtu6: 0,
@@ -520,6 +525,8 @@ impl<M: Memory> Host<M> {
         host.routes6.as_mut().fill(NO_ROUTE6);
         host.pmtu4.as_mut().fill(NO_PMTU4);
         host.pmtu6.as_mut().fill(NO_PMTU6);
+        host.groups4.as_mut().fill(NO_GROUP4);
+        host.groups6.as_mut().fill(NO_GROUP6);
         host
     }
 
@@ -699,48 +706,56 @@ impl<M: Memory> Host<M> {
     /// permanently joined and never dynamically added).
     #[cold]
     #[inline(never)]
-    pub const fn join_group4(&mut self, group: u32) -> bool {
-        join_group4(&mut self.groups4, &mut self.groups4_len, group)
+    pub fn join_group4(&mut self, group: u32) -> bool {
+        join_group4(
+            &mut self.groups4.as_mut()[..self.multicast_groups.0],
+            &mut self.groups4_len,
+            group,
+        )
     }
 
     /// Leaves a dynamically joined IPv4 multicast group (RFC 2236 sections 3
     /// and 6). Returns `true` if removed.
     #[cold]
     #[inline(never)]
-    pub const fn leave_group4(&mut self, group: u32) -> bool {
-        leave_group4(&mut self.groups4, &mut self.groups4_len, group)
+    pub fn leave_group4(&mut self, group: u32) -> bool {
+        leave_group4(self.groups4.as_mut(), &mut self.groups4_len, group)
     }
 
     /// Whether `group` is in the dynamic IPv4 multicast group table.
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn has_group4(&self, group: u32) -> bool {
-        has_group4(&self.groups4, self.groups4_len, group)
+    pub fn has_group4(&self, group: u32) -> bool {
+        has_group4(self.groups4.as_ref(), self.groups4_len, group)
     }
 
     /// Joins an IPv6 multicast group (RFC 3810 sections 3 and 6). Returns
     /// `true` if `group` is now joined (excluding `ff02::1` and scopes 0/1).
     #[cold]
     #[inline(never)]
-    pub const fn join_group6(&mut self, group: u128) -> bool {
-        join_group6(&mut self.groups6, &mut self.groups6_len, group)
+    pub fn join_group6(&mut self, group: u128) -> bool {
+        join_group6(
+            &mut self.groups6.as_mut()[..self.multicast_groups.1],
+            &mut self.groups6_len,
+            group,
+        )
     }
 
     /// Leaves a dynamically joined IPv6 multicast group (RFC 3810 sections 3
     /// and 6). Returns `true` if removed.
     #[cold]
     #[inline(never)]
-    pub const fn leave_group6(&mut self, group: u128) -> bool {
-        leave_group6(&mut self.groups6, &mut self.groups6_len, group)
+    pub fn leave_group6(&mut self, group: u128) -> bool {
+        leave_group6(self.groups6.as_mut(), &mut self.groups6_len, group)
     }
 
     /// Whether `group` is in the dynamic IPv6 multicast group table.
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn has_group6(&self, group: u128) -> bool {
-        has_group6(&self.groups6, self.groups6_len, group)
+    pub fn has_group6(&self, group: u128) -> bool {
+        has_group6(self.groups6.as_ref(), self.groups6_len, group)
     }
 
     /// Queues an `IGMPv2` Membership Report for `group` into the control
@@ -1431,18 +1446,21 @@ impl<M: Memory> Ip<M> {
             message_bytes,
             path_mtu4,
             path_mtu6,
+            groups4,
+            groups6,
         } = arenas;
         let owed = Icmp::new(messages, message_bytes, &need);
         let mut host = Host::new(
             config,
             addresses4,
             addresses6,
-            routes4,
-            routes6,
+            (routes4, routes6),
             owed,
             (path_mtu4, path_mtu6),
+            (groups4, groups6),
         );
         host.path_mtu_entries = need.path_mtu_entries;
+        host.multicast_groups = need.multicast_groups;
         Some(Self {
             host,
             reasm: Reasm::new(reassembly, slots, &need),
