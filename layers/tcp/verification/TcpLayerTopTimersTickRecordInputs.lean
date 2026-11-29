@@ -232,7 +232,7 @@ theorem zeroWindowRegime_eq_rtoZwp {Bf Rn : Type}
     cases window : (sndState inc.agreed inc.proto).wnd with
     | none => rw [window] at hasWindow; cases hasWindow
     | some w =>
-      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2 noTimeWait
+      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2.1 noTimeWait
         w.1 w.2.1 w.2.2 window).2.2
       unfold zeroWindowRegime adoptedZero effectiveWindow
       dsimp only

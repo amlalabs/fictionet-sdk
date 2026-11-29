@@ -5417,7 +5417,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
             rw [hcore.send_iss_eq, hcore.send_una_eq]
             exact ((hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
           have hmi : row'.send.max.val = row'.send.iss.val := by omega
-          have hns := hrm'.unsent_syn_no_syns hft' hmi
+          have hns := (hrm'.unsent_syn_no_syns hft' hmi).1
           have hnone := (sndState_iss_none_of_ourSyns_nil inc2.agreed inc2.proto hns).1
           rw [hnone] at his; cases his
       · cases heo
@@ -6114,7 +6114,7 @@ theorem last_send_rto_after_emit {Bf Rn : Type}
         have hsyn_lt : row.incarnation.send.iss.val < row.incarnation.send.max.val := by
           by_contra hge
           have heq : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
-          have hnil := hrm0.unsent_syn_no_syns hft heq
+          have hnil := (hrm0.unsent_syn_no_syns hft heq).1
           have hsf0 := (sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil).2
           unfold established at hest'
           simp only [Bool.and_eq_true] at hest'
@@ -8022,8 +8022,12 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       have hev := hcur.end_val
       rw [hseq_iss, hs_b] at hev; simp only [↓reduceIte] at hev
       omega
-    rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn_f]
-    simpa using hrm0.unsent_syn_no_syns hft hmeq0
+    rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn_f,
+      TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]
+    obtain ⟨hns0, hmw0⟩ := hrm0.unsent_syn_no_syns hft hmeq0
+    refine ⟨by simpa using hns0, ?_⟩
+    show row'.incarnation.send.max_window.val = _
+    rw [hcore.send_max_window_eq]; exact hmw0
   case rcv_sync =>
     exact rcv_sync_after_emit hrm0 hcore hpost hloc hno_rst hack_iff hack_val hwin_le hedge_lt' hearly_fin
   case rx_ack_window_sync =>
@@ -8077,7 +8081,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
           have hlt_max : row.incarnation.send.iss.val < row.incarnation.send.max.val := by
             by_contra hge
             have heq : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
-            have hnil := hrm0.unsent_syn_no_syns hft heq
+            have hnil := (hrm0.unsent_syn_no_syns hft heq).1
             have hsf0 := (sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil).2
             rw [hsf0] at hest; cases hest.2
           have hsa := (hrm0.snd_sync hft hlt_max).2.2.2.1
@@ -9720,7 +9724,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       · have h1 := ready.iss_una
         have h2 := ready.una_max
         omega
-    have hnoSyns : ourSyns inc.proto = [] := hrm0.unsent_syn_no_syns hft hmaxiss
+    have hnoSyns : ourSyns inc.proto = [] := (hrm0.unsent_syn_no_syns hft hmaxiss).1
     have hnotAcked := sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto hnoSyns
     have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
         (rowNet row.ends.network) 0 inc.agreed inc.proto := htr0.2.2.2.2.1

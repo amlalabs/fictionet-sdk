@@ -2202,7 +2202,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             · rfl
         syn_sent_syns := fun hss s0 hs0 => by
           by_cases hmx : row'.send.max = row'.send.iss
-          · have hnil := hrm.unsent_syn_no_syns (by rw [← hst_eq, hss]; trivial) (by rw [← hpres.send, hmx])
+          · have hnil := (hrm.unsent_syn_no_syns (by rw [← hst_eq, hss]; trivial) (by rw [← hpres.send, hmx])).1
             rw [hinc'_proto, hnil] at hs0; cases hs0
           · have beforeWf := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
               (by simp [HasFourTuple, ← hst_eq, hss])
@@ -2308,9 +2308,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         fin_sent_iff := fun hft => by
           rw [hinc'_proto, hpres.send]; exact hrm.fin_sent_iff (hst_eq ▸ hft)
         snd_sync := fun hft hlt => by
-          rw [hinc'_proto, hpres.send, hst_eq]; exact hrm.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
+          rw [hinc'_proto, hpres.send, hst_eq, hpres.recv]; exact hrm.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
         unsent_syn_no_syns := fun hft heq => by
-          rw [hinc'_proto]; exact hrm.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
+          rw [hinc'_proto, hpres.send]; exact hrm.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
         rcv_sync := fun hft hns => by
           rw [hinc'_proto]
           simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using
@@ -3387,7 +3387,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           exact ⟨a1, a2, a3, by rw [hpres.bound, hpres.ends]; exact a4, by rw [hpres.bound]; exact a5, a6⟩
         syn_sent_syns := fun hss s0 hs0 => by
           by_cases hmx : row'.send.max = row'.send.iss
-          · have hnil := hm0.unsent_syn_no_syns (by rw [← hst_eq, hss]; trivial) (by rw [← hpres.send, hmx])
+          · have hnil := (hm0.unsent_syn_no_syns (by rw [← hst_eq, hss]; trivial) (by rw [← hpres.send, hmx])).1
             rw [hnil] at hs0; cases hs0
           · have beforeWf := (hrows.slot_wf nm.row row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
               (by simp [HasFourTuple, ← hst_eq, hss])
@@ -3435,8 +3435,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         fin_called_iff := fun hft => by rw [hpres.send]; exact hm0.fin_called_iff (hst_eq ▸ hft)
         fin_in_closing := fun hcl => by rw [hpres.send]; exact hm0.fin_in_closing (hst_eq ▸ hcl)
         fin_sent_iff := fun hft => by rw [hpres.send]; exact hm0.fin_sent_iff (hst_eq ▸ hft)
-        snd_sync := fun hft hlt => by rw [hpres.send, hst_eq]; exact hm0.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
-        unsent_syn_no_syns := fun hft heq => hm0.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
+        snd_sync := fun hft hlt => by
+          rw [hpres.send, hst_eq, hpres.recv]; exact hm0.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
+        unsent_syn_no_syns := fun hft heq => by
+          rw [hpres.send]; exact hm0.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
         rcv_sync := fun hft hns => by
           simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using
             hm0.rcv_sync (hst_eq ▸ hft) (hst_eq ▸ hns)

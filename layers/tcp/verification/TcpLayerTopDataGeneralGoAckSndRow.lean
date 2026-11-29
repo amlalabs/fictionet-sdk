@@ -373,7 +373,7 @@ theorem zeroWindowRegime_nonadvancing_go
   have notWait : c.state ≠ .TimeWait := by
     rcases env.state with state | state | state | state | state | state <;>
       rw [state] <;> intro equal <;> cases equal
-  obtain ⟨logIss, _, _, logSyn, _, logWnd⟩ := hm.snd_sync four synSent
+  obtain ⟨logIss, _, _, logSyn, _, logWnd, -⟩ := hm.snd_sync four synSent
   have hasIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [logIss]; rfl
   have staysAcked : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked =
       (sndState inc.agreed inc.proto).synAcked := by
@@ -563,7 +563,7 @@ theorem go_peerAckWindow (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   intro newer w st
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
-  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, -, hs_wnd⟩ := hm.snd_sync hft hiss_max
+  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, -, hs_wnd, -⟩ := hm.snd_sync hft hiss_max
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una; omega

@@ -4,6 +4,7 @@ import TcpLayerTopCloseArriveClosingGoRow
 import TcpLayerTopCloseArriveFinAckRfc
 import TcpLayerTopRowReads
 import TcpLayerTopRowPeerFinSynAcked
+import TcpLayerTopDataGeneralEnvTraceSyn
 
 /-! # The rest of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRest`)
 
@@ -809,6 +810,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have hno_syn : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have lf := close_go_log_fields (r := r) (m := m) lwB lwE env hm hst hrfin hseg hrst hsyn hack
     hverd hxa hact hacc hgo hrun hes
+    (TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized htr.2.2.2.2.1 hm.not_ended env.phase)
   obtain ⟨rf1, rf2, rf3, rf4, rf5⟩ := close_go_recv_fields (l' := l ++ r) (nm' := nm) (m := m)
     lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hes hnxt hq hle
   have hsnd : Fld.snd_sync.holds lwB lwE (l ++ r) nm c'

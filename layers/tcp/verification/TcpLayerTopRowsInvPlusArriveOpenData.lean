@@ -953,7 +953,7 @@ theorem arrive_nonProcess_step_records
       simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
       omega
     · have heq_im : row.send.max.val = row.send.iss.val := by omega
-      have hnil := hmatch0.unsent_syn_no_syns hft heq_im
+      have hnil := (hmatch0.unsent_syn_no_syns hft heq_im).1
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
       rw [hnone] at hiss_some; cases hiss_some
   -- 1. `inc'.Ok` and `HostReads`:

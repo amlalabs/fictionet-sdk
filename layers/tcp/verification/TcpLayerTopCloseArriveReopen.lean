@@ -1308,6 +1308,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     (hflags : segSpec.header.flags = Flags.ofNat seg.flags.val)
     (hrep : TcpSegmentRfc.Rep decoded.options segSpec.options)
     (hseq_eq : segSpec.header.seq = UInt32.ofNat seg.seq.val)
+    (hwin_eq : segSpec.header.window = UInt16.ofNat seg.window.val)
     (hno_new : NoPendingEndpointObligations (Message := Msg) tcpEndpointConfig aNew
       (entries (reopenCarried inc.log y_syn m)) true)
     (howed_new : owedReplies aNew [.received y_syn] = [.synAck])
@@ -1461,7 +1462,20 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       fin_sent_iff := fun _ => ⟨(fun _ h => by rw [hrf.send_fin] at h; cases h),
         (fun _ => by rw [hproto_eq]; simp [ourFinSeq, txs, Event.tx?])⟩
       snd_sync := fun _ hlt => by rw [hrf.send_iss, hrf.send_max] at hlt; omega
-      unsent_syn_no_syns := fun _ _ => by rw [hproto_eq]; exact hos_new
+      unsent_syn_no_syns := fun _ _ => by
+        rw [hproto_eq, hps_new]
+        refine ⟨hos_new, ?_⟩
+        show c'.send.max_window.val = peerWindow y_syn.seg 0
+        have hsyn_y : y_syn.seg.isSyn = true := by
+          have h := hy_initial
+          unfold Segment.isInitialSyn at h
+          simp only [Bool.and_eq_true] at h
+          exact h.1
+        unfold peerWindow
+        simp only [hsyn_y, ↓reduceIte]
+        rw [hrf.send_max_window, hy_seg, hwin_eq, UInt16.toNat_ofNat']
+        have hwin_lt : seg.window.val < 65536 := seg.window.hBounds
+        omega
       rcv_sync := fun _ _ => by
         rw [hproto_eq, hrcv_new, hrf.recv_fin]
         refine ⟨{ next := y_syn.seg.header.seq + 1, queued := [], fin := none, finDone := false },
@@ -2038,7 +2052,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨hcan, room⟩ :=
     hcan_all decoded seg ⟨proto, dg, src, dst, net, bytes, sy, hb_eq, haddr, hnet, hbytes, hdec, hseg, hsy, hign, hfind⟩
   obtain ⟨segSpec, hrec_net, _, hrep, _, hfl_d, hseq_d, _, _, _, hstmp_d,
-    hfl_s, hseq_s, _, _, hsrcp_s, hdstp_s⟩ := decode_received_ok_spec_facts hdec hseg
+    hfl_s, hseq_s, _, hwin_s, hsrcp_s, hdstp_s⟩ := decode_received_ok_spec_facts hdec hseg
   have hign_seg : syn_ignored seg.flags sy net = ok false := by rw [hseg_fl]; exact hign
   obtain ⟨hdis_f, hloc_f⟩ := syn_ignored_false_facts hsy hign_seg hfl_s
   obtain ⟨incomingSyn, _, _, _, _, _⟩ := canReopenTw_flags_facts hcan hfl_s
@@ -2356,7 +2370,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
     rw [hid_c', hcs'_nm]; simp
   have hrmi_new : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' cNew :=
     rmi_reopen_new hRows hact htw htp02 hreop_ok hnm_in' hnet_ver rfl rfl rfl rfl rfl hisInit_s
-      rfl rfl hstmp_d hfl_s hrep hseq_s
+      rfl rfl hstmp_d hfl_s hrep hseq_s hwin_s
       hno_new howed_new hend_new hnrst_new hpab_new hph_new hest_new hos_new hps_new hrcv_new
   have hslotWf_new : SlotWf laws config cs' l' i c' :=
     slotWf_reopen_new hRows hact htw htp02 hreop_ok hlast_c' hrmi_new

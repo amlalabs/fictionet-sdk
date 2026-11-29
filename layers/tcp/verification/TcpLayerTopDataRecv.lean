@@ -786,9 +786,11 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hlog_eq, hlog0, hr_send, hmeta.2.2.2.2.2.2.2.2.2.1]; exact hmatch0.fin_called_iff (hr_state ▸ hft)
               fin_in_closing := fun hc => by rw [hr_send]; exact hmatch0.fin_in_closing (hr_state ▸ hc)
               fin_sent_iff := fun hft => by rw [hproto_eq, hr_send]; exact hmatch0.fin_sent_iff (hr_state ▸ hft)
-              snd_sync := fun hft hlt => by rw [hproto_eq, hr_send, hr_state]; exact hmatch0.snd_sync (hr_state ▸ hft) (hr_send ▸ hlt)
+              snd_sync := fun hft hlt => by
+                rw [hproto_eq, hr_send, hr_state, show row1.recv.irs = row.recv.irs from by rw [hrow'_eq]]
+                exact hmatch0.snd_sync (hr_state ▸ hft) (hr_send ▸ hlt)
               unsent_syn_no_syns := fun hft heq => by
-                rw [hproto_eq]; exact hmatch0.unsent_syn_no_syns (hr_state ▸ hft) (hr_send ▸ heq)
+                rw [hproto_eq, hr_send]; exact hmatch0.unsent_syn_no_syns (hr_state ▸ hft) (hr_send ▸ heq)
               rcv_sync := fun hft hne => by
                 rw [hproto_eq]
                 simpa only [keptPeerFin, hr_rnext, hr_rfin, hr_redge, hr_rearly, marker] using

@@ -1316,7 +1316,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     rw [UInt32.toNat_add, UInt32.toNat_ofNat', UInt32.toNat_ofNat', UInt32.toNat_ofNat', ← Nat.add_mod]
     congr 1; omega
   by_cases hlt0 : row.incarnation.send.iss.val < row.incarnation.send.max.val
-  · obtain ⟨hiss0, huna0, hnxt0, hsa0, hmw0, hwnd0⟩ := hrm0.snd_sync hft hlt0
+  · obtain ⟨hiss0, huna0, hnxt0, hsa0, hmw0, hwnd0, -⟩ := hrm0.snd_sync hft hlt0
     dsimp only [conn.Conn.send] at hiss0 huna0 hnxt0
     unfold sndStep; dsimp only
     rw [hno_rst, Bool.false_or]
@@ -1411,7 +1411,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
             · simp [hi, hns_t, hsa]
           | received r => unfold sndStep; dsimp only; simp [hi, hsa]
           | _ => exact ⟨hi, hsa⟩
-      exact hgen inc.proto hns
+      exact hgen inc.proto hns.1
     have hkf : keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false := by
       unfold keepAliveForm; simp [hiss_none.2]
     unfold sndStep; dsimp only
@@ -3508,7 +3508,7 @@ theorem karn_sync_after_emit {Bf Rn : Type}
     have hlt_iss : row.send.iss.val < row.send.max.val := by
       by_contra hle_i
       have hmi : row.send.max.val = row.send.iss.val := by omega
-      have hns := hrm0.unsent_syn_no_syns hft hmi
+      have hns := (hrm0.unsent_syn_no_syns hft hmi).1
       have hgen : ∀ (p : List Event), ourSyns p = [] →
           (sndState inc.agreed p).iss = none ∧ (sndState inc.agreed p).synAcked = false := by
         intro p hp; induction p using List.reverseRecOn with
@@ -4085,7 +4085,7 @@ theorem isProbe_false_of_window_pos {Bf Rn : Type}
     (hntw : row.state ≠ .TimeWait)
     (hwin : 0 < row.send.window.val) (s : Segment) :
     isProbe inc.agreed inc.proto s = false := by
-  obtain ⟨_, _, _, _, _, hwnd⟩ := hrm0.snd_sync hft hiss_max
+  obtain ⟨_, _, _, _, _, hwnd, -⟩ := hrm0.snd_sync hft hiss_max
   unfold isProbe effectiveWindow
   dsimp only
   cases hwd : (sndState inc.agreed inc.proto).wnd with
@@ -4146,7 +4146,7 @@ theorem isProbe_iff_zero_window_of_synAcked {Bf Rn : Type}
     (hissUna : row.send.iss.val < row.send.una.val) (hntw : row.state ≠ .TimeWait)
     (s : Segment) (text : s.data ≠ []) :
     isProbe inc.agreed inc.proto s = true ↔ row.send.window.val = 0 := by
-  obtain ⟨_, _, _, acked, _, window⟩ := hrm0.snd_sync hft hissMax
+  obtain ⟨_, _, _, acked, _, window, -⟩ := hrm0.snd_sync hft hissMax
   have synAcked : (sndState inc.agreed inc.proto).synAcked = true :=
     acked.trans (decide_eq_true hissUna)
   have someWindow := TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked

@@ -52,7 +52,7 @@ theorem unsent_syn_no_syns_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.C
       ourSyns (procInc inc (.received x m :: es)).proto = [] := by
   intro _ h
   rw [proto_procInc, (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).2.1]
-  exact hm.unsent_syn_no_syns hft (by rw [← hmax, ← hiss]; exact h)
+  exact (hm.unsent_syn_no_syns hft (by rw [← hmax, ← hiss]; exact h)).1
 
 theorem fin_sent_iff_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
@@ -205,7 +205,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
       wl1 = UInt32.ofNat c'.send.wl1.val ∧
       wl2 = UInt32.ofNat c'.send.wl2.val ∧
       st.effWnd = c'.send.window.val) := by
-  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, hs_wnd⟩ := hm.snd_sync hft hsyn
+  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, hs_wnd, -⟩ := hm.snd_sync hft hsyn
   set U := c.send.una.val with hU
   set N := c.send.max.val with hN
   set A := lifted U aw with hA

@@ -815,7 +815,7 @@ theorem listener_accept_after_timeout
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept wireSegment) := by
     cases net <;> exact received
-  obtain ⟨sequence, _, flags, _, _, _, _, stamps⟩ :=
+  obtain ⟨sequence, _, flags, window, _, _, _, stamps⟩ :=
     TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
   have decodedFlags : wireSegment.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
   have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
@@ -988,7 +988,7 @@ theorem listener_accept_after_timeout
       wireSyn receivedWire header mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal
       ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read
-      clock offset final accepted seg ends effective sequence flags stamps endsLocal endsRemote
+      clock offset final accepted seg ends effective sequence flags stamps window endsLocal endsRemote
       (by cases net <;> exact endsNet) offsetRun acceptRun rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
       sameCount (by rw [rowReads index, ite_eq_left rfl])
       (fun j other => by rw [rowReads j, ite_eq_right other])

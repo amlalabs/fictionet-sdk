@@ -85,7 +85,7 @@ private theorem unsent_synSent_log_facts {Bf Rn : Type}
       activeOpen inc.log = true ∧ activeOpening (entries inc.log) = true := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   have noSyns : ourSyns inc.proto = [] :=
-    matched.unsent_syn_no_syns four (congrArg UScalar.val maxIss)
+    (matched.unsent_syn_no_syns four (congrArg UScalar.val maxIss)).1
   have noPeer : peerSyn inc.proto = none :=
     TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched
   have phaseStart : phase inc.agreed inc.proto = .start := by
@@ -220,7 +220,7 @@ private theorem fin_not_sent_of_unsent_synSent {Bf Rn : Type}
     · exfalso
       cases hest : established inc.agreed inc.proto <;> simp [hps, hest, hof] at hph
   have hNoSyns : ourSyns inc.proto = [] :=
-    hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)
+    (hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)).1
   unfold ourFinSeq at hof
   obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
   have htxMem : tx ∈ txs inc.proto := List.mem_of_find?_eq_some hfind
@@ -1851,7 +1851,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
         2147483648 := by
     intro presentIss
     have absent := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-      (matchedSeat.unsent_syn_no_syns fourSeat (congrArg UScalar.val sb.max_iss))
+      (matchedSeat.unsent_syn_no_syns fourSeat (congrArg UScalar.val sb.max_iss)).1
     rw [absent] at presentIss; cases presentIss
   have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ t := by
     intro e member te recorded

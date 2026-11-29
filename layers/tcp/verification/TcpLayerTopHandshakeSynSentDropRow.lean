@@ -290,7 +290,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       fin_called_iff := fun h => by rw [hent, any_closeCall_snoc_rx]; exact hm.fin_called_iff h
       fin_in_closing := fun h => hm.fin_in_closing h
       fin_sent_iff := fun h => by rw [hproto, ourFinSeq_snoc_rx]; exact hm.fin_sent_iff h
-      snd_sync := fun h hiss => by rw [hproto, hsnd]; exact hm.snd_sync h hiss
+      snd_sync := fun h hiss => by rw [hproto, hsnd, peerSyn_snoc_np hne]; exact hm.snd_sync h hiss
       unsent_syn_no_syns := fun h hmax => by
         rw [hproto, ourSyns_snoc_rx,
           peerSyn_snoc_rx_keep _ _ (Or.inr (by rw [hact]; intro he; cases he))]
