@@ -3790,6 +3790,28 @@ theorem path_reduction_cong_sync {B E : Type}
 
 #print axioms path_reduction_cong_sync
 
+private theorem cubic_bounds_after_path_report {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (icmpAt reportAt : Nat) (err : IcmpError M)
+    (path : Event) (prior recorded : CongestionVars)
+    (read : congestionNow tr = some prior) (cwnd : recorded.cwnd = prior.cwnd) :
+    cubicCaBounds a (((tr ++ [.icmp icmpAt err]) ++ [.wire path]) ++
+      [.congestion reportAt recorded]) = cubicCaBounds a tr := by
+  have pathRead : congestionNow ((tr ++ [.icmp icmpAt err]) ++ [.wire path]) = some prior := by
+    rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong
+        (tr ++ [.icmp icmpAt err]) (.wire path) (fun _ _ => nofun) (fun _ _ => nofun),
+      TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong
+        tr (.icmp icmpAt err) (fun _ _ => nofun) (fun _ _ => nofun)]
+    exact read
+  have reportKept : cubicCaBounds a (((tr ++ [.icmp icmpAt err]) ++ [.wire path]) ++
+      [.congestion reportAt recorded]) = cubicCaBounds a ((tr ++ [.icmp icmpAt err]) ++ [.wire path]) := by
+    unfold cubicCaBounds
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp only [pathRead, cwnd, Nat.lt_irrefl, ↓reduceIte]
+  rw [reportKept, cubicCaBounds_snoc_quiet a (tr ++ [.icmp icmpAt err]) (.wire path)
+      (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun),
+    cubicCaBounds_snoc_quiet a tr (.icmp icmpAt err)
+      (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun)]
+
 /-- Path feedback is neither a new send nor a congestion signal. Even when it
 shrinks the native congestion window, it leaves ECN's last reduction alone. -/
 theorem path_reduction_ecn_observers {M : Type}
@@ -7187,33 +7209,11 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               change entries incPath.log ++ ([icmpEntry, pathEntry] ++ congestionTail current) = _
                               rw [selectedRecord]
                               simp [priorEntries, congestionTail, List.append_assoc]
-                            have prior : congestionNow priorEntries = some previous := by
-                              unfold priorEntries
-                              rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
-                                  (by dsimp only [pathEntry]; exact nofun)
-                                  (by dsimp only [pathEntry]; exact nofun),
-                                TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
-                                  (by dsimp only [icmpEntry]; exact nofun)
-                                  (by dsimp only [icmpEntry]; exact nofun)]
-                              exact prevRecord
-                            have recorded :
-                                cubicCaBounds incPath.agreed (priorEntries ++ [.congestion t record]) =
-                                  cubicCaBounds incPath.agreed priorEntries := by
-                              unfold cubicCaBounds
-                              rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-                              simp only [prior, recordCwnd, Nat.lt_irrefl, ↓reduceIte]
                             have bounds : cubicCaBounds next.agreed (entries next.log) =
                                 cubicCaBounds incPath.agreed (entries incPath.log) := by
-                              rw [agreementRead, appended, recorded]
-                              unfold priorEntries
-                              rw [cubicCaBounds_snoc_quiet _ _ pathEntry
-                                  (by dsimp only [pathEntry]; exact nofun)
-                                  (by dsimp only [pathEntry]; exact nofun)
-                                  (by dsimp only [pathEntry]; exact nofun),
-                                cubicCaBounds_snoc_quiet _ _ icmpEntry
-                                  (by dsimp only [icmpEntry]; exact nofun)
-                                  (by dsimp only [icmpEntry]; exact nofun)
-                                  (by dsimp only [icmpEntry]; exact nofun)]
+                              rw [agreementRead, appended]
+                              exact cubic_bounds_after_path_report incPath.agreed (entries incPath.log)
+                                t t (tcpErroredOf e) pathEvent previous record prevRecord recordCwnd
                             rw [establishedRead, bounds, rowShape]
                             have oldWindow : congestionWindow = row.congestion.cwnd := by
                               rw [rowShape] at cwndKept
