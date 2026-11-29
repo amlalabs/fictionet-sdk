@@ -4063,6 +4063,31 @@ theorem tx_tos_ect_iff {B E : Type}
       have h0 := hmod0 row.settings.tos
       exact ⟨fun h2 => by omega, fun ⟨_, hc⟩ => absurd hc hcond⟩
 
+/-- No segment is a window probe (`isProbe`, RFC 3168 §6.1.6) while the
+native send window is open: `isProbe` reads the effective window, which
+`snd_sync` ties to `send.window` once a window is adopted, and before that
+nothing is a probe. -/
+theorem isProbe_false_of_window_pos {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hiss_max : row.send.iss.val < row.send.max.val)
+    (hntw : row.state ≠ .TimeWait)
+    (hwin : 0 < row.send.window.val) (s : Segment) :
+    isProbe inc.agreed inc.proto s = false := by
+  obtain ⟨_, _, _, _, _, hwnd⟩ := hrm0.snd_sync hft hiss_max
+  unfold isProbe effectiveWindow
+  dsimp only
+  cases hwd : (sndState inc.agreed inc.proto).wnd with
+  | none => simp
+  | some w =>
+    obtain ⟨_, _, heff⟩ := hwnd hntw w.1 w.2.1 w.2.2 hwd
+    have hne : row.send.window.val ≠ 0 := by omega
+    simp [heff, hne]
+
 /-- `RowMatchesInc.ecn_sync` across `Layer.emit`. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -5337,6 +5362,7 @@ end OwedCongSendRulesAndRowReads
 #print axioms retrans_sync_after_emit
 #print axioms retrans_timer_ge_lastSend_after_emit
 #print axioms tx_tos_ect_iff
+#print axioms isProbe_false_of_window_pos
 #print axioms ecn_sync_after_emit
 #print axioms owed_sync_after_emit
 #print axioms cong_sync_preserved_after_emit
