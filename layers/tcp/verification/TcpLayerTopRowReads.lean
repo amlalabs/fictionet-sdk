@@ -467,6 +467,13 @@ def SynSentTimeoutCwnd {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynSent → row.congestion.recovery = .Timeout → row.send.una = row.send.iss →
     row.congestion.cwnd.val ≤ row.congestion.mss.val
 
+/-- SMSS is positive on every row with a four-tuple (RFC 9293 section 3.7.1: a SYN or
+SYN,ACK leaving Eff.snd.MSS = 0, no room for text, is answered with a reset: LISTEN,
+TIME-WAIT reopen, SYN-SENT and the crossed SYN,ACK (`crossing_syn_ack_no_send_room`);
+OPEN starts at the default MSS; a path MTU cut keeps it positive). -/
+def MssPos {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → 0 < row.congestion.mss.val
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -515,6 +522,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   iss_guard : IssGuard row
   isn_due_passive : IsnDuePassive row
   syn_sent_timeout : SynSentTimeoutCwnd row
+  mss_pos : MssPos row
 
 section
 variable {Bf Rn : Type}
@@ -567,6 +575,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   iss_guard st := absurd (show HasFourTuple row.state by
     rcases st with st | st | st | st <;> rw [st] <;> trivial) h
   syn_sent_timeout st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  mss_pos four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1600,6 +1609,25 @@ theorem synSentTimeoutCwnd_of_same {row row' : conn.Conn Bf Rn} (old : SynSentTi
   rw [una, iss] at hu
   exact old (state ▸ st) hr hu
 
+/-! ## `mss_pos` -/
+
+/-- A row with a positive SMSS. -/
+theorem mssPos_of_pos {row : conn.Conn Bf Rn} (h : 0 < row.congestion.mss.val) : MssPos row :=
+  fun _ => h
+
+/-- A step that keeps SMSS and does not give a row without a four-tuple one. -/
+theorem mssPos_of_kept {row row' : conn.Conn Bf Rn} (old : MssPos row)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (mss : row'.congestion.mss = row.congestion.mss) : MssPos row' := by
+  intro h
+  rw [mss]
+  exact old (four h)
+
+/-- A step that keeps the state and the congestion state. -/
+theorem mssPos_of_same {row row' : conn.Conn Bf Rn} (old : MssPos row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion) : MssPos row' :=
+  mssPos_of_kept old (fun h => state ▸ h) (by rw [cong])
+
 /-! ## `cwnd_le_largest` -/
 
 /-- A row with cwnd and ssthresh within the largest window. -/
@@ -2582,3 +2610,6 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_past
 #print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_le
 #print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_same
+#print axioms TcpLayerTopRowReads.mssPos_of_pos
+#print axioms TcpLayerTopRowReads.mssPos_of_kept
+#print axioms TcpLayerTopRowReads.mssPos_of_same

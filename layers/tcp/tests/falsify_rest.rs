@@ -2219,7 +2219,8 @@ fn mss_pos_search() {
 /// crossing SYN without Timestamps whose MSS option is `peer` (accepted:
 /// Eff.snd.MSS = peer > 0), then the crossed SYN,ACK carrying Timestamps:
 /// `crossing_syn_ack` takes Timestamps and lowers send MSS and SMSS by 12
-/// with `sub0`. Prints SMSS after each step; asserts 0 < SMSS.
+/// with `sub0`. A peer MSS of at most 12 leaves no room: the row resets
+/// (ruling 12:47:38); otherwise 0 < SMSS.
 #[test]
 fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
     for peer in [1u16, 12, 13, 536] {
@@ -2287,7 +2288,12 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
             data_end(&r),
             r.ecn.reduced_until
         );
-        if four_tuple(r.state) {
+        // RULING 12:47:38 (CODEX df48efac28): no send room after Timestamps
+        // (peer MSS <= 12) resets the row; otherwise SMSS stays positive.
+        if peer <= 12 {
+            assert_eq!(r.state, State::Closed, "peer {peer}: no-room crossing not reset");
+        } else {
+            assert!(four_tuple(r.state), "peer {peer}: row lost in {:?}", r.state);
             assert!(r.congestion.mss > 0, "peer {peer}: SMSS 0 in {:?}", r.state);
         }
     }
@@ -2356,6 +2362,12 @@ fn crossing_smss_zero_then_ece_at_iss() {
             r.send.una - r.send.iss,
             r.send.max - r.send.iss
         );
+        // RULING 12:47:38 (CODEX df48efac28): the crossed SYN,ACK that leaves no
+        // send room after Timestamps resets the row (RFC 9293 section 3.7.1).
+        assert_eq!(r.state, State::Closed, "close {close}: SMSS-0 crossing not reset");
+        if r.state == State::Closed {
+            continue;
+        }
         if close {
             a.rows[0].close().unwrap();
             let _ = drain(&mut a, 6);
