@@ -796,7 +796,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         exact bound
       · rw [← ok_inj h2]
         refine ⟨(show self1.incarnation.congestion = c.congestion from congestionKept) ▸
-            ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩,
+            ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩,
           unaKept, maxKept, stateKept,
           hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
         intro _
@@ -1185,7 +1185,7 @@ theorem same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hk3 : EcnKeep s3 c2 := hk30.resolve_right fun hcl => by
     have h1 := hest.symm.trans hcl.1
     cases h1
-  obtain ⟨fmss, frec, frecov, fdup, -, -⟩ := hframe
+  obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hfin0 : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by
     have := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
@@ -1962,7 +1962,7 @@ theorem same_ack_ecn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {reply : arrive.Reply}
+    {reply : arrive.Reply} {u : Option Nat}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
@@ -1991,15 +1991,19 @@ theorem same_ack_ecn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hthird : SameAckFirst c sg) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m ::
-        TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t (ecnOn c))) := by
+        (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t (ecnOn c)))) := by
   refine same_ack_ecn_sync_slice lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo
     hrun hest hrfin hnoKept hfin hverd hbytes hak hiu hact hceh hxt hestL1
-    (fun e he => Or.inl (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c' x.t _ e he)) ?_ hoff
+    (TcpLayerTopDataGeneralGoSameAckReact.urgent_quiet_entries x.t u _
+      (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c' x.t _)) ?_ hoff
   cases hon : ecnOn c
   · left
     have hoff' : c.agreed.ecn = .Off := by
       unfold ecnOn at hon; cases h : c.agreed.ecn <;> simp_all
-    refine ⟨rfl, fun hc => ?_, fun _ => hoff'⟩
+    refine ⟨?_, fun hc => ?_, fun _ => hoff'⟩
+    · rw [TcpLayerTopDataRfc.proj_append, TcpLayerTopDataGeneralGoReact.urgent_proj, List.nil_append]
+      rfl
     have := hc.1
     unfold eceBlock at this
     rw [hon] at this; cases this
@@ -2007,23 +2011,27 @@ theorem same_ack_ecn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     have hon' : c.agreed.ecn = .On := by
       unfold ecnOn at hon; cases h : c.agreed.ecn <;> simp_all
     have hsig : congestionSignal inc.agreed (entries inc.log ++ Entry.received x m ::
-        [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val),
-          Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-            c'.congestion.mss.val⟩]) = true := by
-      unfold congestionSignal
-      rw [show entries inc.log ++ Entry.received x m ::
+        (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val),
             Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-              c'.congestion.mss.val⟩] =
-          (entries inc.log ++ [Entry.received x m]) ++
+              c'.congestion.mss.val⟩])) = true := by
+      unfold congestionSignal
+      rw [show entries inc.log ++ Entry.received x m ::
+          (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+            [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val),
+              Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
+                c'.congestion.mss.val⟩]) =
+          (entries inc.log ++ Entry.received x m ::
+            TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n))) ++
             Entry.lossDetected x.t (UInt32.ofNat c.send.una.val) ::
               [Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
                 c'.congestion.mss.val⟩] by simp,
         TcpLayerTopDataProcTail.lastTrigger_append_head_react _ _ _ rfl
           (fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)]
-    exact ⟨[Entry.lossDetected x.t (UInt32.ofNat c.send.una.val),
-      Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-        c'.congestion.mss.val⟩], x.t, rfl, Or.inr ⟨hthird, hon'⟩, hsig⟩
+    exact ⟨TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+      [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val),
+        Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
+          c'.congestion.mss.val⟩], x.t, by cases u <;> rfl, Or.inr ⟨hthird, hon'⟩, hsig⟩
 
 #print axioms same_ack_ecn_sync_third
 
@@ -2720,7 +2728,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
-    exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_third (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+    exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_third (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes
       oldSynAcked rfl hak hthird (ecnOn c) hnewreno hbudget
@@ -2738,7 +2746,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
-    exact same_ack_ecn_sync_third (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+    exact same_ack_ecn_sync_third (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff ⟨hthird.1, hthird.2.1, hthird.2.2, oldSynAcked⟩
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by

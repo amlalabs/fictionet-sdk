@@ -1252,6 +1252,9 @@ lean_lib TcpLayerTopDataArriveDuePlus
 lean_lib TcpLayerTopRowsInvPlusArriveOpenData
 
 @[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveClosing
+
+@[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynSentSteps
 
 @[default_target]
