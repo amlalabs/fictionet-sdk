@@ -1752,7 +1752,7 @@ theorem openData_classified_step_records
           change segSpec.header.flags.fin = true; rw [hfl]; exact flags_fin_of_u8 sg.flags hfin_u8
         exact peerFinGo (m := m) hrel hR hRows hNB hDue hslot hopen hcs_eq hmatch hrec0 env hco hnow0
           hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm hloc_port hrem_port
-          (fun hr => absurd hr (by simp [arv, dgArrival]))
+          (by simp [arv, dgArrival])
           hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact hgo hrun
           hclk_eq' rfl rfl rfl rfl rfl hrep_s' rfl rfl rfl ecount hother' hat'
     have hb_read : tcpReading.below (downs h) (.record b) =
