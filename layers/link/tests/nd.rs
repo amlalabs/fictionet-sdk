@@ -555,6 +555,7 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
         },
         Arenas {
             addresses: defaults.addresses,
+            broadcasts: defaults.broadcasts,
             neighbours: defaults.neighbours,
             own: defaults.own,
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; 9],
@@ -1763,6 +1764,7 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
         },
         Arenas {
             addresses: defaults.addresses,
+            broadcasts: defaults.broadcasts,
             neighbours: [fictionet_layer_link::NO_NEIGHBOUR; ARP],
             own: defaults.own,
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; ND],

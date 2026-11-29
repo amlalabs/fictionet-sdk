@@ -252,7 +252,7 @@ fn an_ip_link_passes_packets_as_they_are() {
 fn group_and_broadcast_hops_need_no_resolution() {
     let mut l = link();
     let directed = 0x0a00_00ff;
-    l.set_ipv4_broadcasts([directed, 0, 0, 0, 0]);
+    l.set_ipv4_broadcasts(&[directed]);
     assert_eq!(l.destination(&Address::v4(u32::MAX)), Some(BROADCAST));
     assert_eq!(l.destination(&Address::v4(directed)), Some(BROADCAST));
     assert_eq!(
@@ -555,6 +555,7 @@ fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
     let less = |n: usize, i: usize| if short == Some(i) { n - 1 } else { n };
     Arenas {
         addresses: vec![0; less(need.addresses, 0)],
+        broadcasts: vec![0; less(need.addresses, 8)],
         neighbours: vec![fictionet_layer_link::NO_NEIGHBOUR; less(need.neighbours, 1)],
         own: vec![fictionet_layer_link::nd::NO_OWN; less(need.addresses6, 2)],
         neighbours6: vec![fictionet_layer_link::nd::NO_NEIGHBOUR6; less(need.neighbours6, 3)],
@@ -562,6 +563,48 @@ fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
         owed: vec![fictionet_layer_link::NOTHING_OWED; less(need.owed, 5)],
         owed_up: vec![fictionet_layer_link::NOTHING_UP; less(need.owed_up, 6)],
         destinations6: vec![fictionet_layer_link::nd::NO_DEST6; less(need.destinations6, 7)],
+    }
+}
+
+#[test]
+fn directed_broadcasts_follow_the_configured_address_count() {
+    let config = Config {
+        addresses: 2,
+        ..Config::DEFAULT
+    };
+    let mut l = Link::new(
+        &config,
+        heap(&config, None),
+        Medium::Ethernet,
+        OURS,
+        source(1),
+    )
+    .expect("configured layout");
+    let broadcasts = [0x0a00_00ff, 0x0a00_01ff, 0x0a00_02ff, 0, 0];
+    l.set_ipv4_broadcasts(&broadcasts);
+    assert_eq!(l.destination(&Address::v4(broadcasts[0])), Some(BROADCAST));
+    assert_eq!(l.destination(&Address::v4(broadcasts[1])), Some(BROADCAST));
+    assert_eq!(l.destination(&Address::v4(broadcasts[2])), None);
+    l.set_ipv4_broadcasts(&broadcasts[2..3]);
+    assert_eq!(l.destination(&Address::v4(broadcasts[0])), None);
+    assert_eq!(l.destination(&Address::v4(broadcasts[2])), Some(BROADCAST));
+
+    let config = Config {
+        addresses: 6,
+        ..Config::DEFAULT
+    };
+    let mut l = Link::new(
+        &config,
+        heap(&config, None),
+        Medium::Ethernet,
+        OURS,
+        source(1),
+    )
+    .expect("configured layout");
+    let broadcasts = core::array::from_fn::<_, 6, _>(|at| 0x0a00_00ff + (at as u32) * 256);
+    l.set_ipv4_broadcasts(&broadcasts);
+    for address in broadcasts {
+        assert_eq!(l.destination(&Address::v4(address)), Some(BROADCAST));
     }
 }
 
@@ -581,7 +624,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
     };
     let make = |a: Arenas<Heap>| Link::new(&config, a, Medium::Ethernet, OURS, source(1)).is_some();
     assert!(make(heap(&config, None)));
-    for arena in 0..8 {
+    for arena in 0..9 {
         assert!(!make(heap(&config, Some(arena))), "arena {arena} short");
     }
     let none = Config {

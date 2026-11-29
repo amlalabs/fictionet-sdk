@@ -137,6 +137,8 @@ pub const fn layout(config: &Config) -> Layout {
 pub struct Arenas<M: Memory> {
     /// The IPv4 addresses.
     pub addresses: M::Addresses,
+    /// One directed broadcast place for every configured IPv4 address.
+    pub broadcasts: M::Addresses,
     /// The ARP cache.
     pub neighbours: M::Neighbours,
     /// The IPv6 addresses.
@@ -157,7 +159,9 @@ impl<M: Memory> Arenas<M> {
     /// Whether every arena has at least the places `layout` says.
     #[must_use]
     pub fn fit(&self, layout: &Layout) -> bool {
-        if self.addresses.as_ref().len() < layout.addresses {
+        if (self.addresses.as_ref().len() < layout.addresses)
+            | (self.broadcasts.as_ref().len() < layout.addresses)
+        {
             return false;
         }
         if self.neighbours.as_ref().len() < layout.neighbours {
@@ -205,6 +209,7 @@ impl Arenas<Arrays> {
     pub const fn arrays() -> Self {
         Self {
             addresses: [0; ADDRESSES],
+            broadcasts: [0; ADDRESSES],
             neighbours: [NO_NEIGHBOUR; NEIGHBOURS],
             own: [NO_OWN; ADDRESSES6],
             neighbours6: [NO_NEIGHBOUR6; NEIGHBOURS6],
