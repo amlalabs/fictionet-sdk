@@ -899,7 +899,7 @@ theorem kept_urg_adv_reaction_ok
         (c.settings.algorithm = .Cubic ∧
           (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
             (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-              c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val))))) :
+              c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))))) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -1266,7 +1266,7 @@ theorem kept_urg_adv_procRowOk
         (c.settings.algorithm = .Cubic ∧
           (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
             (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-              c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val))))) :
+              c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val)))))) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)
     let cv : CongestionVars :=
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
