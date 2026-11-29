@@ -1617,11 +1617,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & self.incarnation.ecn.timer_hold
             {
                 self.incarnation.ecn.timer_hold = false;
-                self.incarnation.ecn.reduced_until = self.incarnation.send.data_end();
-                self.incarnation.timers.retransmit = if matches!(
+                let deferred = matches!(
                     self.incarnation.retrans.first_handoff,
                     FirstHandoff::Deferred
-                ) {
+                );
+                self.incarnation.timers.retransmit = if deferred {
                     self.incarnation
                         .retrans
                         .una_since
@@ -1629,8 +1629,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 } else {
                     FAR
                 };
+                let retry_due = reached(self.incarnation.timers.retransmit, now);
+                if !deferred | retry_due {
+                    self.incarnation.ecn.reduced_until = self.incarnation.send.data_end();
+                }
                 self.refresh_cold_mask();
-                if reached(self.incarnation.timers.retransmit, now) {
+                if retry_due {
                     self.retransmit_timeout(now);
                 }
             } else {

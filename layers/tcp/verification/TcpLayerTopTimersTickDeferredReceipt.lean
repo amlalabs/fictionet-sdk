@@ -1738,11 +1738,12 @@ private theorem tick_deferred_heldExpiry_shape_exact
   have hreached : deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val := by
     rw [hdead]; exact hdue
   rw [ite_eq_left hreached, hrelRun] at hrelStep
+  simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, hreached, ↓reduceIte] at hrelStep hrefRun
   obtain ⟨maskSpec, hrefSpec, hbitSpec⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowI with
-      incarnation.ecn.timer_hold := false,
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI,
       incarnation.timers.retransmit := deadline }
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound _ _ _ _ _ _ hrefRun).2
   have hmaskEq : mask = maskSpec := by

@@ -47,7 +47,7 @@ theorem slotInv_ecn_release
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w : U64}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w reducedUntil : U64}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hmax : row.send.una = row.send.max) (owes : row.owes = true)
@@ -56,7 +56,7 @@ theorem slotInv_ecn_release
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
       { row with
         incarnation.timers := { row.timers with retransmit := deadline },
-        incarnation.ecn := TcpLayerTier1.releasedEcn row } = ok r)
+        incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } = ok r)
     (hw : w.val = min r.timers.retransmit.val
       (min r.timers.ack.val (min r.timers.time_wait.val
         (min r.timers.persist.val r.timers.idle.val))))
@@ -72,19 +72,19 @@ theorem slotInv_ecn_release
       r = { row with
         incarnation.cold_mask := mask,
         incarnation.timers := { row.timers with retransmit := deadline },
-        incarnation.ecn := TcpLayerTier1.releasedEcn row } →
+        incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row)
         { r with incarnation.timers := { r.timers with wake := w } } inc') :
     SlotInv laws config key cs' (l ++ es) clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
     r = { row with
       incarnation.cold_mask := r.cold_mask,
       incarnation.timers := { row.timers with retransmit := deadline },
-      incarnation.ecn := TcpLayerTier1.releasedEcn row } ∧
+      incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } ∧
     (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { row with
       incarnation.timers := { row.timers with retransmit := deadline },
-      incarnation.ecn := TcpLayerTier1.releasedEcn row }
+      incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } }
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hm).2
   rw [hm] at hr
   obtain rfl := ok_inj hr
@@ -94,7 +94,7 @@ theorem slotInv_ecn_release
     { row with
       incarnation.cold_mask := mask,
       incarnation.timers := { row.timers with retransmit := deadline, wake := w },
-      incarnation.ecn := TcpLayerTier1.releasedEcn row } with hrow'
+      incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } with hrow'
   have hbit' : (mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := hbit
   have hsound' : ColdMaskSound row' := hsound

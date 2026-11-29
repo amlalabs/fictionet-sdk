@@ -472,7 +472,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
             split at h3
             · obtain ⟨o, n, r, u, f⟩ := rto_settles bR bM eR eM
                 ({ owed row now with
-                  incarnation.ecn := TcpLayerTier1.releasedEcn (owed row now),
+                  incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn (owed row now) deadline now,
                   incarnation.timers.retransmit := deadline,
                   incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX state h3 kept2
               exact ⟨o, n, r, u hut0, fun h => hfar0 (f h)⟩
@@ -1396,7 +1396,7 @@ theorem closing_tick_closes_of_closed
             rowI eff hfhI
         rw [hrel] at hrow2_spec
         let ready : conn.Conn Bf Rn := { rowI with
-          incarnation.ecn := TcpLayerTier1.releasedEcn rowI,
+          incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn rowI deadline eff,
           incarnation.timers.retransmit := deadline,
           incarnation.cold_mask := mask }
         have dueDead : deadline.val ≤ eff.val ∧ deadline.val < seq.FAR.val := by

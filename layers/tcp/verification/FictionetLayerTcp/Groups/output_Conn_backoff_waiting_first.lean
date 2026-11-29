@@ -616,17 +616,16 @@ def output.Conn.tick
               self1.incarnation.ecn.timer_hold
             then
               do
-              let i1 ← conn.Sending.data_end self1.incarnation.send
-              let (fh, b3) ←
+              let (fh, deferred) ←
                 match self1.incarnation.retrans.first_handoff with
                 | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
                 | conn.FirstHandoff.Deferred =>
                   ok (conn.FirstHandoff.Deferred, true)
-              let i2 ←
-                if b3
+              let i1 ←
+                if deferred
                 then
                   do
-                  let i3 ←
+                  let i2 ←
                     conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst
                       coreconvertAsRefESliceRunInst
@@ -648,13 +647,18 @@ def output.Conn.tick
                                   {
                                     self1.incarnation.ecn
                                       with
-                                      reduced_until := i1, timer_hold := false
+                                      timer_hold := false
                                   }
                             }
                       }
                   ok (core.num.U64.saturating_add
-                    self1.incarnation.retrans.una_since i3)
+                    self1.incarnation.retrans.una_since i2)
                 else ok seq.FAR
+              let retry_due ← seq.reached i1 now
+              let i2 ←
+                if (¬ deferred) || retry_due
+                then conn.Sending.data_end self1.incarnation.send
+                else ok self1.incarnation.ecn.reduced_until
               let self3 ←
                 conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -667,7 +671,7 @@ def output.Conn.tick
                           self1.incarnation
                             with
                             timers :=
-                              { self1.incarnation.timers with retransmit := i2
+                              { self1.incarnation.timers with retransmit := i1
                               },
                             retrans :=
                               {
@@ -679,12 +683,11 @@ def output.Conn.tick
                               {
                                 self1.incarnation.ecn
                                   with
-                                  reduced_until := i1, timer_hold := false
+                                  reduced_until := i2, timer_hold := false
                               }
                         }
                   }
-              let b4 ← seq.reached self3.incarnation.timers.retransmit now
-              if b4
+              if retry_due
               then
                 output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -785,18 +788,17 @@ def output.Conn.tick
                 self1.incarnation.ecn.timer_hold
               then
                 do
-                let i1 ← conn.Sending.data_end self1.incarnation.send
-                let (fh, b3) ←
+                let (fh, deferred) ←
                   match self1.incarnation.retrans.first_handoff with
                   | conn.FirstHandoff.None =>
                     ok (conn.FirstHandoff.None, false)
                   | conn.FirstHandoff.Deferred =>
                     ok (conn.FirstHandoff.Deferred, true)
-                let i2 ←
-                  if b3
+                let i1 ←
+                  if deferred
                   then
                     do
-                    let i3 ←
+                    let i2 ←
                       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
                         coreconvertAsMutBSliceU8Inst
                         coreconvertAsRefESliceRunInst
@@ -818,14 +820,18 @@ def output.Conn.tick
                                     {
                                       self1.incarnation.ecn
                                         with
-                                        reduced_until := i1,
                                         timer_hold := false
                                     }
                               }
                         }
                     ok (core.num.U64.saturating_add
-                      self1.incarnation.retrans.una_since i3)
+                      self1.incarnation.retrans.una_since i2)
                   else ok seq.FAR
+                let retry_due ← seq.reached i1 now
+                let i2 ←
+                  if (¬ deferred) || retry_due
+                  then conn.Sending.data_end self1.incarnation.send
+                  else ok self1.incarnation.ecn.reduced_until
                 let self3 ←
                   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -841,7 +847,7 @@ def output.Conn.tick
                                 {
                                   self1.incarnation.timers
                                     with
-                                    retransmit := i2
+                                    retransmit := i1
                                 },
                               retrans :=
                                 {
@@ -853,12 +859,11 @@ def output.Conn.tick
                                 {
                                   self1.incarnation.ecn
                                     with
-                                    reduced_until := i1, timer_hold := false
+                                    reduced_until := i2, timer_hold := false
                                 }
                           }
                     }
-                let b4 ← seq.reached self3.incarnation.timers.retransmit now
-                if b4
+                if retry_due
                 then
                   output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

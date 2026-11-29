@@ -280,8 +280,8 @@ theorem synRecv_ecn_release_quiet_fields
   obtain ⟨idleState, _, idleEnds, _, _, _, idleRet, _, _, idleSend, _, _, _, idleNow,
     _, _, _, _, _, idleRtt, _⟩ := idleKept_fields kept
   have prepared :
-      ∃ deadline mask, ready = { idleRow with
-        incarnation.ecn := TcpLayerTier1.releasedEcn idleRow,
+      ∃ deadline mask ecn, ready = { idleRow with
+        incarnation.ecn := ecn,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask } ∧
         ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by
@@ -292,7 +292,7 @@ theorem synRecv_ecn_release_quiet_fields
         { idleRow with
           incarnation.timers.retransmit := seq.FAR,
           incarnation.ecn := TcpLayerTier1.releasedEcn idleRow }
-      exact ⟨seq.FAR, mask, ok_inj (released.symm.trans refreshed),
+      exact ⟨seq.FAR, mask, _, ok_inj (released.symm.trans refreshed),
         fun reached => (Nat.lt_irrefl _) reached.2⟩
     · have idlePending : idleRow.retrans.first_handoff = .Deferred := by rw [idleRet, pending]
       obtain ⟨mask, deadline, exactAt, _, observed⟩ :=
@@ -306,8 +306,8 @@ theorem synRecv_ecn_release_quiet_fields
         · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
           exact fun reached => (Nat.lt_irrefl _) reached.2
       rw [ite_eq_right deadlineFuture, released] at observed
-      exact ⟨deadline, mask, ok_inj observed, deadlineFuture⟩
-  obtain ⟨deadline, mask, prepared, future⟩ := prepared
+      exact ⟨deadline, mask, _, ok_inj observed, deadlineFuture⟩
+  obtain ⟨deadline, mask, ecn, prepared, future⟩ := prepared
   have readyState : ready.state = .SynReceived := by rw [prepared]; exact idleState.trans state
   have rtoAt : row1.timers.retransmit = deadline := by rw [settled, prepared]
   have ackAtEq : row1.timers.ack = ackAt := by rw [settled]
@@ -417,6 +417,7 @@ theorem tick_ecn_deferred_due
     rw [exactAt]
     exact due
   rw [ite_eq_left reached, released] at observed
+  simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, reached, ↓reduceIte] at observed
   exact ⟨rowI, rowRto, mask, deadline, ack, ackAt, persist, wake,
     kept, exactAt, send, retrans, observed.symm, tail⟩
 
@@ -438,7 +439,7 @@ theorem tick_ecn_deferred_not_due
     ∃ (idleRow : conn.Conn Bf Rn) (mask : U8) (deadline : U64)
       (ack : Bool) (ackAt persist wake : U64),
       let ready : conn.Conn Bf Rn := { idleRow with
-        incarnation.ecn := TcpLayerTier1.releasedEcn idleRow,
+        incarnation.ecn.timer_hold := false,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
       IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now ∧
@@ -472,6 +473,7 @@ theorem tick_ecn_deferred_not_due
     · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
       exact fun h => (Nat.lt_irrefl _) h.2
   rw [ite_eq_right notReached, released] at observed
+  simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, notReached, ↓reduceIte] at observed
   obtain rfl := ok_inj observed
   exact ⟨idleRow, mask, deadline, ack, ackAt, persist, wake, kept, exactAt, send, retrans, tail⟩
 
@@ -492,7 +494,7 @@ theorem tick_ecn_pacing_only_fields
     after.state = row.state ∧ after.send = row.send ∧ after.retrans = row.retrans ∧
     after.rtt = row.rtt ∧ after.karn = row.karn ∧ after.resend = row.resend ∧
     after.send_cold = row.send_cold ∧ after.reports = row.reports ∧
-    after.ecn = TcpLayerTier1.releasedEcn row ∧
+    after.ecn = { row.ecn with timer_hold := false } ∧
     after.timers.retransmit.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val := by
   obtain ⟨idleRow, mask, deadline, ack, ackAt, persist, wake, kept, exactAt, send,
     retrans, _, _, _, tail⟩ :=
@@ -502,7 +504,7 @@ theorem tick_ecn_pacing_only_fields
   obtain ⟨_, _, _, sendCold, _, karn, resend, _⟩ := TcpLayerTopTimersTickRtoShape.idleKept_more kept
   rw [tail]
   exact ⟨state, send, retrans, rtt, karn, resend, sendCold, reports,
-    (by unfold TcpLayerTier1.releasedEcn; rw [ecn, send]), exactAt⟩
+    (by rw [ecn]), exactAt⟩
 
 
 end

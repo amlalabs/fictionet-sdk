@@ -795,7 +795,7 @@ theorem open_tick_closes {M Bf Rn Rw Ow : Type}
             rowI eff hfhI
         rw [hrel] at hrow2_spec
         let ready : conn.Conn Bf Rn := { rowI with
-          incarnation.ecn := TcpLayerTier1.releasedEcn rowI,
+          incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn rowI deadline eff,
           incarnation.timers.retransmit := deadline,
           incarnation.cold_mask := mask }
         have dueDead : deadline.val ≤ eff.val ∧ deadline.val < seq.FAR.val := by
