@@ -79,11 +79,14 @@ private theorem ece_of_tail {c2 : conn.Conn B E} {sg : arrive.Seg} {b : Bool} {e
     | On => rfl
     | Off => rw [he] at hon; exact absurd hon (by decide)
   · left
-    simp only [hb, ↓reduceIte] at h
-    unfold tailEcn at h
-    split at h
-    · simp at h
-    · exact h.symm
+    simp only [hb] at h
+    have ht : (tailEcn c2 sg).ece_owed = true → c2.ecn.ece_owed = true := by
+      unfold tailEcn
+      split
+      · intro h'
+        exact absurd h' (by simp)
+      · exact id
+    exact ht h.symm
 
 /-- **What the ACK stage keeps** (RFC 9293 section 3.10.7.4, fifth check;
 `arrive_ack_with_sync_total_spec` for an in-range ACK, which `Go` implies, and
