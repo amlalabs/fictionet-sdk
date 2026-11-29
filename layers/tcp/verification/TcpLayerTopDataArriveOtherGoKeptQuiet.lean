@@ -221,7 +221,7 @@ theorem kept_quiet_reaction_step
     omega
   obtain ⟨hstep, -⟩ :=
     TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
-      (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest)
+      (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
       hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn sameTimer (Or.inl est2)
       (fun _ hq => htext0 hq.1) hrecKept hncut
   have hq := hstep [] none
@@ -628,7 +628,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     intro hne hfr
     obtain ⟨-, hl⟩ :=
       TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
-        (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest)
+        (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
         hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k (Or.inl hc2est) hquietc
         hrecKept hncut
     simp only [decide_eq_false hncut] at hl
@@ -651,7 +651,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     have h0 := TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_quiet_tail (u := u)
       (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (bufLaw laws) (runsLaw laws)
       env hmatch0
-      hseg hsyn hgo (Or.inl hest) hfin hnoadv htk.send htk.agreed tecn hrt_k (Or.inl hc2est) hiu rfl rfl rfl hready
+      hseg hsyn hgo (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hfin hnoadv htk.send htk.agreed tecn hrt_k (Or.inl hc2est) hiu rfl rfl rfl hready
       hrb.ecn_off_quiet (fun _ first => htext0 first.1) (fun cut => (hncut cut).elim) hrecKept
     rw [decide_eq_false hncut] at h0
     rw [hes_u]
@@ -1027,7 +1027,7 @@ theorem kept_urg_quiet_reaction_step
     omega
   obtain ⟨hstep, -⟩ :=
     TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
-      (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest)
+      (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
       hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn sameTimer (Or.inl est2)
       (fun _ hq => htext0 hq.1) hrecKept hncut
   have hq := hstep [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)

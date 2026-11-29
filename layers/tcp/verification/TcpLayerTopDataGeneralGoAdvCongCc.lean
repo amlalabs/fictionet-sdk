@@ -3076,12 +3076,12 @@ theorem adv_cong_sync_slice_cc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           c'.congestion.mss.val⟩]))) := by
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_cc lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
     (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends
     (ColdKeep.of_eq cold) agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hnoece quiet
@@ -3128,12 +3128,12 @@ theorem adv_cong_sync_slice_ece (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
           c'.congestion.mss.val⟩]))) := by
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.KeepsFinWait1.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_ece lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
     (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) vsend vcong vends
     (ColdKeep.of_eq cold) agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hon hece quiet
