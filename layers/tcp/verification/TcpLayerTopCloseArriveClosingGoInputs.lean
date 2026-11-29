@@ -182,11 +182,46 @@ theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
   sorry
 
+/-! ### The case split -/
+
+/-- **`Out` by ACK class** on a CLOSE-WAIT, CLOSING or LAST-ACK row (see the module comment). -/
+theorem out_holds (H : CTX) : ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+  by_cases hS : c.send.una = c.send.iss
+  · exact classS_out H hS
+  have hiu : c.send.iss.val < c.send.una.val := by
+    have h0 := H.env.iss_le_una
+    have h1 : c.send.una.val ≠ c.send.iss.val := fun h2 => hS (UScalar.eq_of_val_eq h2)
+    omega
+  by_cases hB : c.congestion.recovery = .Fast
+  · exact classB_out H ⟨hiu, hB⟩
+  by_cases hent : c2.congestion.recovery = .Fast
+  · by_cases hadv : c.send.una.val < ack.val
+    · exact classC_out H ⟨hiu, hB, hent, hadv⟩
+    · exact classE3_out H ⟨hiu, hB, hent, hadv⟩
+  by_cases hD : eceCut c sg
+  · exact classD_out H ⟨hiu, hB, hent, hD⟩
+  rcases Nat.lt_trichotomy c.send.una.val ack.val with hlt | heq | hgt
+  · exact classA_out H ⟨hiu, hB, hent, hD, hlt⟩ (close_go_retransmit_armed H)
+      (classA_cubic_cw_bound_ca H ⟨hiu, hB, hent, hD, hlt⟩)
+  · exact classE_out H ⟨hiu, hB, hent, hD, heq.symm⟩ (close_go_retransmit_armed H)
+  · exact classF_out H ⟨hiu, hB, hent, hD, hgt⟩ (close_go_retransmit_armed H)
+
+/-- **The whole CLOSE-WAIT arm of `other_go`** (the part `CloseWaitClassSlice` leaves: SND.UNA =
+ISS, the SACK entries, the ECN-Echo cut, fast recovery on an ACK of nothing new or with a cut,
+CUBIC congestion-avoidance growth): `ProcOut` from `out_holds` by `procOut_of_out`. -/
+theorem closeWait_procOut_all (H : CTX) :
+    ∃ ceHon q samp rest inc' urg,
+      TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
+        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+        (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
+  obtain ⟨_, _, _, _, hout⟩ := out_holds H
+  exact procOut_of_out H hout
+
 end Classes
 
-/-! ## The case split -/
+/-! ## `CloseGoInputs` -/
 
-/-- **`CloseGoInputs`** by ACK class (see the module comment). -/
+/-- **`CloseGoInputs`** by ACK class (`out_holds`). -/
 theorem closeGoInputs_holds : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg
     bytes netR decoded sack sack_len ce
@@ -195,32 +230,12 @@ theorem closeGoInputs_holds : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs 
     hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat ack tv hlift htv
   have H : Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg bytes
       netR decoded sack sack_len ce ack tv :=
-    ⟨hrel, hR, hRowsP, hNB, hDue, hslot, Or.inr hst, hcs_nm, hmatch0, env, hnow, hrecv, hdec, hsg, hbts,
+    ⟨hrel, hR, hRowsP.1, hNB, hDue, hslot, Or.inr hst, hcs_nm, hmatch0,
+      (hRowsP.2 at_ c hslot).last inc (by rw [hcs_nm]; simp), env, hnow, hrecv, hdec, hsg, hbts,
       hrep, hdisc, hnc, hce, hce_back, hnet, hloc, hdst, hsrc, hret, hv1, hv2, hrst, hsyn, hack, hingress,
       hact, hgo, hrun, hclk, howed, hstart, hlen, hkey, hturn, hrepo, hadvo, hdm, hda, hcnt, hother,
       hat, hlift, htv⟩
-  have hout : ∃ optRtt optCong emit rr,
-      Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv optRtt optCong emit rr := by
-    by_cases hS : c.send.una = c.send.iss
-    · exact classS_out H hS
-    have hiu : c.send.iss.val < c.send.una.val := by
-      have h0 := env.iss_le_una
-      have h1 : c.send.una.val ≠ c.send.iss.val := fun h2 => hS (UScalar.eq_of_val_eq h2)
-      omega
-    by_cases hB : c.congestion.recovery = .Fast
-    · exact classB_out H ⟨hiu, hB⟩
-    by_cases hent : c2.congestion.recovery = .Fast
-    · by_cases hadv : c.send.una.val < ack.val
-      · exact classC_out H ⟨hiu, hB, hent, hadv⟩
-      · exact classE3_out H ⟨hiu, hB, hent, hadv⟩
-    by_cases hD : eceCut c sg
-    · exact classD_out H ⟨hiu, hB, hent, hD⟩
-    rcases Nat.lt_trichotomy c.send.una.val ack.val with hlt | heq | hgt
-    · exact classA_out H ⟨hiu, hB, hent, hD, hlt⟩ (close_go_retransmit_armed H)
-        (classA_cubic_cw_bound_ca H ⟨hiu, hB, hent, hD, hlt⟩)
-    · exact classE_out H ⟨hiu, hB, hent, hD, heq.symm⟩ (close_go_retransmit_armed H)
-    · exact classF_out H ⟨hiu, hB, hent, hD, hgt⟩ (close_go_retransmit_armed H)
-  obtain ⟨optRtt, optCong, emit, rr, hrr, hstep, hreact, hok⟩ := hout
+  obtain ⟨optRtt, optCong, emit, rr, hrr, hstep, hreact, hok⟩ := out_holds H
   exact ⟨optRtt, optCong, emit, rr, hrr, hstep, hreact, hok⟩
 
 end TcpLayerTopCloseArriveClosingGoInputs
