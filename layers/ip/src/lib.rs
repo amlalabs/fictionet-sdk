@@ -370,6 +370,7 @@ pub struct Host<M: Memory> {
     pub v6: M::Addresses6,
     /// How many.
     pub v6_len: usize,
+    address_limits: (usize, usize),
     /// The last IPv4 destination routed, and its next hop: most datagrams
     /// go where the last one went.
     pub last4: (u32, Option<u32>),
@@ -393,6 +394,7 @@ pub struct Host<M: Memory> {
     pub routes4_len: usize,
     /// How many static IPv6 routes are active in the table.
     pub routes6_len: usize,
+    route_limits: (usize, usize),
     /// Current time in milliseconds used for route expiry checks.
     pub now: u64,
     /// Expiry bound for `last4` when static IPv4 routes are installed.
@@ -479,6 +481,8 @@ impl<M: Memory> Host<M> {
         groups: (M::Groups4, M::Groups6),
     ) -> Self {
         let (rt4, rt6) = routes;
+        let address_limits = (v4.as_ref().len(), v6.as_ref().len());
+        let route_limits = (rt4.as_ref().len(), rt6.as_ref().len());
         let (groups4, groups6) = groups;
         let multicast_groups = (groups4.as_ref().len(), groups6.as_ref().len());
         let (pmtu4, pmtu6) = path_mtus;
@@ -489,6 +493,7 @@ impl<M: Memory> Host<M> {
             v4_len: 0,
             v6,
             v6_len: 0,
+            address_limits,
             last4: (0, None),
             last6: (0, 0, None),
             limit: Limit::with_burst(config.icmp_error_rate.burst),
@@ -496,6 +501,7 @@ impl<M: Memory> Host<M> {
             payload_max: payload_limits(config.mtu),
             routes4_len: 0,
             routes6_len: 0,
+            route_limits,
             now: 0,
             last4_until: u64::MAX,
             last6_until: u64::MAX,
@@ -878,11 +884,17 @@ impl<M: Memory> Host<M> {
         &self.routes6.as_ref()[..self.routes6_len]
     }
 
+    /// Maximum numbers of IPv4 and IPv6 addresses accepted.
+    #[must_use]
+    pub const fn address_limits(&self) -> (usize, usize) {
+        self.address_limits
+    }
+
     /// Adds `cidr` to the IPv4 addresses; answers whether its arena had
     /// room.
     pub fn add4(&mut self, cidr: Cidr4) -> bool {
         let places = self.v4.as_mut();
-        if self.v4_len >= places.len() {
+        if self.v4_len >= places.len().min(self.address_limits.0) {
             return false;
         }
         places[self.v4_len] = cidr;
@@ -894,7 +906,7 @@ impl<M: Memory> Host<M> {
     /// room.
     pub fn add6(&mut self, cidr: Cidr6) -> bool {
         let places = self.v6.as_mut();
-        if self.v6_len >= places.len() {
+        if self.v6_len >= places.len().min(self.address_limits.1) {
             return false;
         }
         places[self.v6_len] = cidr;
@@ -905,7 +917,7 @@ impl<M: Memory> Host<M> {
     /// Adds a static IPv4 route; answers whether its arena had room.
     pub fn add_route4(&mut self, route: Route4) -> bool {
         let places = self.routes4.as_mut();
-        if self.routes4_len >= places.len() {
+        if self.routes4_len >= places.len().min(self.route_limits.0) {
             return false;
         }
         places[self.routes4_len] = route;
@@ -925,7 +937,7 @@ impl<M: Memory> Host<M> {
     /// Adds a static IPv6 route; answers whether its arena had room.
     pub fn add_route6(&mut self, route: Route6) -> bool {
         let places = self.routes6.as_mut();
-        if self.routes6_len >= places.len() {
+        if self.routes6_len >= places.len().min(self.route_limits.1) {
             return false;
         }
         places[self.routes6_len] = route;
@@ -1459,6 +1471,8 @@ impl<M: Memory> Ip<M> {
             (path_mtu4, path_mtu6),
             (groups4, groups6),
         );
+        host.address_limits = (need.addresses4, need.addresses6);
+        host.route_limits = (need.routes4, need.routes6);
         host.path_mtu_entries = need.path_mtu_entries;
         host.multicast_groups = need.multicast_groups;
         Some(Self {

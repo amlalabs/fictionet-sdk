@@ -348,7 +348,7 @@ impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
         addrs6: A::Addresses6,
         initial_now_ms: u64,
     ) -> Option<Self> {
-        let v6_capacity = link.nd.own_capacity().min(ip.host.v6.as_ref().len());
+        let v6_capacity = link.nd.own_capacity().min(ip.host.address_limits().1);
         if addrs6.as_ref().len() < v6_capacity {
             return None;
         }
@@ -582,13 +582,15 @@ impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
         gateway6: u128,
     ) {
         let now = self.last_now;
+        let (limit4, limit6) = self.ip.host.address_limits();
         let len4 = addrs4_len
             .min(addrs4.len())
+            .min(limit4)
             .min(self.link.addresses.as_ref().len());
         let len6 = addrs6_len
             .min(addrs6.len())
             .min(self.link.nd.own_capacity())
-            .min(self.ip.host.v6.as_ref().len())
+            .min(limit6)
             .min(self.addrs6.as_ref().len());
         self.addrs6.as_mut()[..len6].copy_from_slice(&addrs6[..len6]);
         self.addrs6_len = len6;
@@ -1230,6 +1232,56 @@ impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_stack_honors_address_and_route_limits() {
+        let limits = IpLimits {
+            addresses4: 1,
+            addresses6: 1,
+            routes4: 1,
+            routes6: 0,
+            ..IpLimits::new(1500, REASSEMBLY_DATA)
+        };
+        let mut stack = Stack::new_with_ip_limits(
+            LinkMedium::Ip,
+            [0; 6],
+            1500,
+            fictionet_core::NdSource::new([1; 32]),
+            0,
+            &limits,
+        )
+        .unwrap();
+        let ipv4 = [
+            Cidr4 {
+                address: 0x0a00_0001,
+                prefix: 24,
+            },
+            Cidr4 {
+                address: 0x0a00_0101,
+                prefix: 24,
+            },
+        ];
+        let ipv6 = [
+            Cidr6 {
+                address: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
+                prefix: 64,
+            },
+            Cidr6 {
+                address: 0xfe80_0000_0000_0000_0000_0000_0000_0002,
+                prefix: 64,
+            },
+        ];
+        stack.configure(&ipv4, ipv4.len(), &ipv6, ipv6.len(), 0, 0);
+
+        assert_eq!(stack.addresses4(), &ipv4[..1]);
+        assert_eq!(stack.addresses6(), &ipv6[..1]);
+        assert_eq!(stack.link.nd.owned().len(), 1);
+        assert!(stack.ip.host.add_route4(NO_ROUTE4));
+        assert!(!stack.ip.host.add_route4(NO_ROUTE4));
+        assert!(!stack.ip.host.add_route6(NO_ROUTE6));
+        stack.ip.host.clear_routes4();
+        assert!(stack.ip.host.add_route4(NO_ROUTE4));
+    }
 
     #[test]
     fn ipv6_sync_preserves_ipv4_redirect() {
