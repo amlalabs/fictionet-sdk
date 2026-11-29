@@ -595,16 +595,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
           hstay.opened, hstay.settings]
         exact hrmi.settings_sync
       cong_sync := ?cong
-      cubic_sync := by
-        unfold rowCubicSync
-        intro _ active
-        rw [hstay.cc] at active
-        have noAdvance : acksNew inc.agreed (proj (entries inc.log)) x = false :=
-          acksNew_tw_false hiss_some huna_nxt_p hnsyn_i
-        rw [hag', hproto', hst_tw.2.2.2.2.1, hent',
-          cubicCaBounds_snoc_no_new_ack _ _ _ _ noAdvance,
-          hstay.settings, hstay.congestion, hstay.cc, hstay.send_iss, hstay.send_una]
-        exact hrmi.cubic_sync h4t active
+      cubic_sync := fun _ notTimeWait => (notTimeWait hstay.state).elim
       ecn_sync := ?ecn
       owed_sync := ?owed
       receive_mss_ok := fun _ => by rw [hstay.agreed]; exact hrmi.receive_mss_ok h4t

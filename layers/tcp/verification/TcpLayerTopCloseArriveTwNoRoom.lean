@@ -665,20 +665,7 @@ theorem rowMatchesInc_noRoom
       rw [hunamax] at low
       exact (Nat.not_lt.mpr low high).elim
   case cubic_sync =>
-    dsimp only [Fld.holds, rowCubicSync, appendOwn_agreed]
-    intro _ active
-    rw [same .cubic] at active
-    have noAdvance : acksNew inc.agreed (proj (entries inc.log)) x = false := by
-      unfold acksNew
-      rw [TcpLayerTopDataArriveRfcCore.sndState_snoc_nonProcess _ _ _ hne]
-      simp [TcpProtoSpec.SendStream.lt32_self]
-    rw [hp2, TcpLayerTopHandshakeSynRecvRstObs.established_snoc_quiet (hq := hqr),
-      TcpLayerTopDataArriveRfcCore.established_snoc_nonProcess _ _ _ hne, hent2,
-      cubicCaBounds_snoc_quiet _ _ (.sent tx more)
-        (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h),
-      cubicCaBounds_snoc_no_new_ack _ _ _ _ noAdvance, same .ccAlgorithm,
-      e_cong, same .cubic, e_iss, e_una]
-    exact hm.cubic_sync hft active
+    exact fun _ notTimeWait => (notTimeWait cst).elim
 
 /-- What an eligible TIME-WAIT row has (`timeWaitSynScope`): no ACK owed or
 timed, and all four buffers empty. -/

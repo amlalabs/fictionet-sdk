@@ -168,20 +168,21 @@ theorem crossing_rowMatchesInc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   intro f hf
   by_cases cubic : f = .cubic_sync
   · subst f
-    intro _ active
+    intro _ _ active
     have kept : row'.cc.cubic = row.cc.cubic := hrow .cubic (by decide)
     rw [kept] at active
     have four : HasFourTuple row.state := by rw [hst]; trivial
-    have established := (hm.cubic_sync four active).1
+    have established := (hm.cubic_sync four (by rw [hst]; decide) active).1
     have phased := hm.phase_eq
     unfold phase at phased
     simp only [established, Bool.true_or, ↓reduceIte] at phased
     unfold rowPhase at phased
     rw [hst] at phased
-    split at phased <;> cases phased
+    by_cases sent : row.send.iss.val < row.send.max.val <;> simp [sent] at phased
   · refine hrest f ?_
     rw [crossingNeeds, List.mem_filter]
-    refine ⟨Fld.mem_all f, Bool.and_eq_true.mpr ⟨decide_eq_true cubic, ?_⟩⟩
+    refine ⟨Fld.mem_all f, ?_⟩
+    simp only [Bool.and_eq_true, decide_eq_true_eq, cubic, true_and]
     rwa [hst, hst'] at hf
 
 end

@@ -592,7 +592,7 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax,
       hs, hft, htw, ne_eq] using h
   case cubic_sync =>
-    exact cubicSync_of_same hft (hs .cubic (by decide) (by decide))
+    exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
       (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
   all_goals
@@ -636,7 +636,7 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax,
       hs, hft, htw, ne_eq] using h
   case cubic_sync =>
-    exact cubicSync_of_same hft (hs .cubic (by decide) (by decide))
+    exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
       (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
   all_goals

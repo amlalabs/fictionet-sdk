@@ -172,7 +172,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     have oldEpoch : c.cc.cubic.epoch_active = true := by
       change row.incarnation.cc.cubic.epoch_active = true at active
       rwa [h.cc] at active
-    have previous := (hm.cubic_sync hft oldEpoch).2.2.2.1
+    have previous := (hm.cubic_sync hft (by rw [hst]; decide) oldEpoch).2.2.2.1
     rw [huna0] at previous
     exfalso
     omega

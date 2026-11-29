@@ -3183,14 +3183,14 @@ private theorem rmi_snoc_status_or_setting
       crossing_offers := fun hft hest hcr hns => by
         rw [hproto] at hest hcr hns ⊢; rw [hpres.agreed]
         exact hrm.crossing_offers (hst ▸ hft) hest hcr hns
-      cubic_sync := fun four active => by
+      cubic_sync := fun four notTimeWait active => by
         obtain ⟨epoch, algorithm⟩ := hpres.active_cubic active
         rw [epoch] at active
         rw [show inc'.agreed = inc.agreed from rfl, hproto, hent,
           cubicCaBounds_snoc_quiet _ _ (.user t uc)
             (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq),
           epoch, algorithm, hpres.congestion, hpres.send]
-        exact hrm.cubic_sync (hst ▸ four) active
+        exact hrm.cubic_sync (hst ▸ four) (hst ▸ notTimeWait) active
       cong_sync := fun hft hest => by
         have hhist := rmi_snoc_status_or_setting_cong hrm hstep huc hft hest
         rw [hproto] at hest

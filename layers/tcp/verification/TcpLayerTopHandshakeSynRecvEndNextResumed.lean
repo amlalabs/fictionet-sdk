@@ -260,6 +260,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         · exact (congrArg Settings.reports hCurrent).trans reports
         · exact (congrArg Settings.diffserv hCurrent).trans tos
         · exact (congrArg Settings.ttl hCurrent).trans ttl
+      cubic_sync := fun _ notTimeWait => (notTimeWait hRst).elim
       cong_sync := fun _ _ => ?_
       ecn_sync := fun _ => ?_
       owed_sync := fun _ => by rw [hP, hA, howed]; intro r hr; cases hr
