@@ -396,8 +396,8 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
   · exact h0 rfl
   · exact h1 rfl
 
-/-- What the steps of the `Go` tail before the text keep of an ESTABLISHED
-row: the receiving side, the urgent bookkeeping the text stage reads, the
+/-- What the steps of the `Go` tail before the text keep of a row that takes
+text (the ACK check not acknowledging a FIN-WAIT-1 row's FIN): the receiving side, the urgent bookkeeping the text stage reads, the
 state, the agreement, the generation, the ends, the clock, the reports, the
 deferred bit, the negative advice owed, `owes`, the reset owed, the
 retransmission limits and the timestamp offset. -/
@@ -405,7 +405,7 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.recv = c.recv ∧
   c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
   c'.recv_cold.consumed = c.recv_cold.consumed ∧
-  c'.state = .Established ∧ c'.agreed = c.agreed ∧
+  c'.state = c.state ∧ c'.agreed = c.agreed ∧
   c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now ∧ c'.reports = c.reports ∧
   (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
   c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
@@ -450,7 +450,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', _, hout, hin, _, _, _, _, _, _, _, _, _, repair⟩ :=
+  obtain ⟨ack, step', c2', hstep', hlift, hout, hin, _, _, _, _, _, _, _, _, _, repair⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
       c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -470,19 +470,21 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     hr2s_2, -, hadv2, -, -, -, -, htso2, -, -, hhas2, hwindow2, hfa⟩ := hin hrange
   have hfa' : c2.state = c.state ∧ c2.reports = c.reports ∧ c2.owes = c.owes :=
     bool_cases (fun h => ⟨(hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1, (hfa.1 h).2.2.1⟩) (fun h =>
-      have hh := (hfa.2 h).2.2.2 (by rw [hest]; intro hh; cases hh)
-        (by rw [hest]; intro hh; cases hh) (by rw [hest]; intro hh; cases hh)
+      have hh := (hfa.2 h).2.2.2 (hkf1.not_finWait1 hlift h)
+        (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest)
+        (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_lastAck hest)
       ⟨hh.2.1, hh.2.2.2.2.1, hh.2.2.1⟩)
   have hst2 := hfa'.1
   have hdef2' : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    rw [hdef2, hst2, hest]
+    rw [hdef2, hst2]
+    rcases hest with e | e | e <;> rw [e]
   -- `heard`.
   have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM c c2 sg sack sack_len hgo
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
-  have h3 : c3.recv = c.recv ∧ c3.recv_cold = c.recv_cold ∧ c3.state = .Established ∧
+  have h3 : c3.recv = c.recv ∧ c3.recv_cold = c.recv_cold ∧ c3.state = c.state ∧
       c3.agreed = c.agreed ∧ c3.generation = c.generation ∧ c3.ends = c.ends ∧ c3.now = c.now ∧
       c3.reports = c.reports ∧
       (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -491,7 +493,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       c3.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
       c3.send_cold.ts_offset = c.send_cold.ts_offset := by
     rw [hc3eq]
-    exact ⟨hrecv2, hrc2, by rw [← hest]; exact hst2, hagr2, hgen2, hends2, hnow2, hfa'.2.1, hdef2',
+    exact ⟨hrecv2, hrc2, hst2, hagr2, hgen2, hends2, hnow2, hfa'.2.1, hdef2',
       hadv2, hfa'.2.2, hreset2, hsettings2, hr2_2, hr2s_2, htso2⟩
   have hk3 : StageKeep c c3 ∧ c3.has_rx_ack_window = true ∧ c3.last_rx_ack_window = sg.window ∧
       receiveSettings c3 = receiveSettings c ∧ c3.karn = c2.karn := by
