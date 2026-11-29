@@ -1462,65 +1462,61 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let rearm = occupies
             & ((self.incarnation.timers.retransmit == FAR)
                 | (prev_max == self.incarnation.send.una));
-        let fast_retransmit = occupies
-            & (plan.seq == self.incarnation.send.una)
-            & (plan.seq < prev_max)
-            & (self.incarnation.send.window > 0)
-            & !self.incarnation.ecn.timer_hold
-            & matches!(
+        if plan.text > 0 {
+            self.incarnation.send_cold.largest_flight_segment =
+                max64(self.incarnation.send_cold.largest_flight_segment, plan.text);
+            if (self.incarnation.cold_mask & (COLD_TX | COLD_IW | COLD_LIMITED)) != 0 {
+                self.sent_cold(plan, prev_max, end, now);
+            }
+            self.incarnation.last_send = now;
+            if self.incarnation.timers.persist != FAR {
+                self.incarnation.timers.persist = FAR;
+                timer_changed = true;
+            }
+        }
+        if rearm {
+            // The lower-layer handoff already started this stall.
+            let first_deferred = matches!(
+                self.incarnation.retrans.first_handoff,
+                FirstHandoff::Deferred
+            );
+            if first_deferred {
+                if end > prev_max {
+                    self.incarnation.retrans.first_handoff = FirstHandoff::None;
+                }
+            } else if (self.incarnation.timers.retransmit == FAR) | self.incarnation.ecn.timer_hold
+            {
+                self.incarnation.retrans.una_since = now;
+                self.incarnation.retrans.r1_advised = false;
+                self.incarnation.retrans.retransmissions = 0;
+            }
+            let at = if first_deferred && self.incarnation.ecn.timer_hold {
+                self.incarnation.timers.retransmit
+            } else {
+                now.saturating_add(self.rto_ms())
+            };
+            // Under the ECN hold a FAR deadline is the saturated one: kept.
+            if ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
+                | (at > self.incarnation.timers.retransmit)
+            {
+                self.incarnation.timers.retransmit = at;
+                timer_changed = true;
+            }
+        } else if plan.seq < prev_max
+            && occupies
+            && plan.seq == self.incarnation.send.una
+            && self.incarnation.send.window > 0
+            && !self.incarnation.ecn.timer_hold
+            && matches!(
                 self.incarnation.congestion.recovery,
                 congestion::Recovery::Fast
-            );
-        if (plan.text > 0) | rearm | fast_retransmit {
-            let rto = self.rto_ms();
-            if plan.text > 0 {
-                self.incarnation.send_cold.largest_flight_segment =
-                    max64(self.incarnation.send_cold.largest_flight_segment, plan.text);
-                if (self.incarnation.cold_mask & (COLD_TX | COLD_IW | COLD_LIMITED)) != 0 {
-                    self.sent_cold(plan, prev_max, end, now);
-                }
-                self.incarnation.last_send = now;
-                if self.incarnation.timers.persist != FAR {
-                    self.incarnation.timers.persist = FAR;
-                    timer_changed = true;
-                }
-            }
-            if rearm {
-                // The lower-layer handoff already started this stall.
-                let first_deferred = matches!(
-                    self.incarnation.retrans.first_handoff,
-                    FirstHandoff::Deferred
-                );
-                if first_deferred {
-                    if end > prev_max {
-                        self.incarnation.retrans.first_handoff = FirstHandoff::None;
-                    }
-                } else if (self.incarnation.timers.retransmit == FAR)
-                    | self.incarnation.ecn.timer_hold
-                {
-                    self.incarnation.retrans.una_since = now;
-                    self.incarnation.retrans.r1_advised = false;
-                    self.incarnation.retrans.retransmissions = 0;
-                }
-                let at = if first_deferred && self.incarnation.ecn.timer_hold {
-                    self.incarnation.timers.retransmit
-                } else {
-                    now.saturating_add(rto)
-                };
-                // Under the ECN hold a FAR deadline is the saturated one: kept.
-                if ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
-                    | (at > self.incarnation.timers.retransmit)
-                {
-                    self.incarnation.timers.retransmit = at;
-                    timer_changed = true;
-                }
-            } else if fast_retransmit {
-                // A fast retransmission of the oldest octet starts a new RTO interval.
-                let at = now.saturating_add(rto);
-                if at > self.incarnation.timers.retransmit {
-                    self.incarnation.timers.retransmit = at;
-                    timer_changed = true;
-                }
+            )
+        {
+            // A fast retransmission of the oldest octet starts a new RTO interval.
+            let at = now.saturating_add(self.rto_ms());
+            if at > self.incarnation.timers.retransmit {
+                self.incarnation.timers.retransmit = at;
+                timer_changed = true;
             }
         }
         if (syn_fin != 0) && (plan.text == 0) && ((self.incarnation.cold_mask & COLD_TX) != 0) {
