@@ -115,11 +115,11 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { rowI with
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } }
+      incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn rowI }
   have hr2eq : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } } := ok_inj (hr2.symm.trans hm)
+      incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn rowI } := ok_inj (hr2.symm.trans hm)
   -- the fields of the released row
   have k1 : r2.state = row.state := by rw [hr2eq]; exact f1
   have k2 : r2.generation = row.generation := by rw [hr2eq]; exact f2
@@ -169,54 +169,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     refine ⟨hB, pre, inc, hcs, hmI, hm, by rw [f10]; exact a2, ?_, by rw [f10]; exact a8⟩
     rw [f10]; exact UScalar.eq_of_val_eq huv
   by_cases htw : row.state = .TimeWait
-  · -- TIME-WAIT: nothing is logged (Frame A)
-    have htwI : rowI.state = .TimeWait := by rw [f1]; exact htw
-    have hrmi_tw : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) rowI inc →
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) r2 inc := by
-      intro inc hmI
-      rw [hr2eq]
-      exact TcpLayerTopTimersTickEcnSlot.rmi_ecn_release_tw hmI htwI
-    have kept : let after := raiseFlags row1 { s with rows := back (some row1) }
-        TcpTopRel mem laws config key after l h ∧ RowsInv mem laws config key after cs l ∧
-        NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l := by
-      refine rel_of_slot_update_with_records hRel hR hRows oldNotBefore oldDue
-        hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 g1 g5
-        (by rw [g6]) (by unfold rowPendingReports; rw [g6]) gbit ?_ ?_
-      · intro inc hm
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hold0.slot_wf
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a21, _⟩ := hfr hft
-        have hmI : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) rowI inc :=
-          rmi_idle_kept
-            (TcpLayerTopTimersTickRfc.rmi_owes_true
-              (TcpLayerTopTimersTickRfc.rmi_now_bump (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle) hle0))
-            (Nat.le_refl _) (fun _ => Nat.le_trans a21 (Nat.le_trans hle hle0)) hk
-        rw [hrow1]
-        exact rmi_tick_tail_of (hrmi_tw inc hmI) (tick_ack_cases hack_s)
-      · intro hold
-        obtain ⟨hB, pre, inc, hcs, hmI, _, hissI, hunaI, _⟩ := hrow_of cs hold
-        obtain ⟨w, _, hw⟩ := TcpLayerTopTimersTickRow.timers_settle_spec r2.timers
-        have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := []) (cs' := cs)
-          (inc' := inc) bR bM eR eM hB hftI
-          hunaI f9 (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs) (by rw [hid]; exact hcs) rfl rfl rfl rfl
-          (fun _ => rfl) hmI.no_pending_obl
-          (fun mask' heq => by
-            rw [List.append_nil, hid]
-            rw [heq]
-            exact rmi_wake_set w (TcpLayerTopTimersTickEcnSlot.rmi_ecn_release_tw hmI htwI))).1
-        rw [List.append_nil] at hC
-        have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
-          (tick_ack_cases hack_s) hpers hwt
-        have hT1 : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row1 := by
-          rw [hrow1]; exact hT
-        exact slotInv_host hT1 hup.clock raiseFlags_ro raiseFlags_ao
-    refine ⟨[], (fun e he => by cases he), (fun e he => by cases he), ?_, ?_, ?_⟩
-    · intro recoverable
-      simpa only [List.append_nil] using recoverable
-    · simpa only [List.append_nil] using kept.1
-    · rw [List.append_nil]
-      obtain ⟨_, pre, inc, hcs, _⟩ := hrow_of cs hold0
-      exact ⟨cs, hR, kept.2.1, kept.2.2.1, kept.2.2.2, fun _ _ => rfl,
-        pre, inc, hcs, Or.inl ⟨htw, hcs⟩⟩
+  · obtain ⟨_, _, _, _, _, matched, _⟩ := hrow_of cs hold0
+    have stopped := matched.tw_retransmit_clear htw
+    exact False.elim ((Nat.ne_of_lt hbr.2.2.2.1.2) (congrArg UScalar.val stopped))
   · -- outside TIME-WAIT: the expiry is logged (Frame B)
     set nm := slotRecordId at_ row with hnm_def
     set p := endsToPair row.ends with hp_def
@@ -335,7 +290,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           r2 = { rowI with
             incarnation.cold_mask := mask',
             incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-            incarnation.ecn := { rowI.ecn with timer_hold := false } } →
+            incarnation.ecn := TcpLayerTopTimersTickRto.releasedEcn rowI } →
           ∀ w : U64, RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [e0]) nm
             { r2 with incarnation.timers := { r2.timers with wake := w } } inc' := by
         intro mask' heq w
