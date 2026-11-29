@@ -133,32 +133,6 @@ theorem waitingFirstReducedUntil_le_ceiling (send : conn.Sending) (syn : Bool) :
     · exact Nat.le_max_left _ _
   · exact Nat.le_max_left _ _
 
-/-- A finite wake or an exact TIME-WAIT deadline can trigger a tick in offer. -/
-def offerWakeActive {B E : Type} (row : conn.Conn B E) : Bool :=
-  decide (row.incarnation.timers.wake < seq.FAR) ||
-    (row.incarnation.tw_at_far &&
-      (match row.incarnation.state with | .TimeWait => true | _ => false))
-
-theorem offer_time_wait_read (state : conn.State) :
-    conn.State.Insts.CoreCmpPartialEqState.eq state .TimeWait =
-      ok (match state with | .TimeWait => true | _ => false) := by
-  cases state <;> simp [conn.State.Insts.CoreCmpPartialEqState.eq, conn.State.read_discriminant]
-
-theorem offer_wake_active_read {B E : Type} (row : conn.Conn B E) :
-    (decide (row.incarnation.timers.wake < seq.FAR) ||
-      (row.incarnation.tw_at_far &&
-        (match row.incarnation.state with | .TimeWait => true | _ => false))) =
-      offerWakeActive row := rfl
-
-theorem offerWakeActive_of_finite {B E : Type} {row : conn.Conn B E}
-    (finite : row.incarnation.timers.wake < seq.FAR) : offerWakeActive row = true := by
-  simp [offerWakeActive, finite]
-
-theorem offerWakeActive_iff {B E : Type} {row : conn.Conn B E} :
-    offerWakeActive row = true ↔ row.incarnation.timers.wake < seq.FAR ∨
-      (row.incarnation.state = .TimeWait ∧ row.incarnation.tw_at_far = true) := by
-  cases state : row.incarnation.state <;> simp [offerWakeActive, state]
-
 open TcpLayerUser (connSynTimestampOffer syn_timestamp_offer_readback)
 
 /-! ## Basic Aeneas and arithmetic helpers -/
@@ -3525,6 +3499,32 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
     | false => simp [cold rfl]
     | true => rfl
 
+
+/-- A finite wake or an exact TIME-WAIT deadline can trigger a tick in offer. -/
+def offerWakeActive {B E : Type} (row : conn.Conn B E) : Bool :=
+  decide (row.incarnation.timers.wake < seq.FAR) ||
+    (row.incarnation.tw_at_far &&
+      (match row.incarnation.state with | .TimeWait => true | _ => false))
+
+theorem offer_time_wait_read (state : conn.State) :
+    conn.State.Insts.CoreCmpPartialEqState.eq state .TimeWait =
+      ok (match state with | .TimeWait => true | _ => false) := by
+  cases state <;> simp [conn.State.Insts.CoreCmpPartialEqState.eq, conn.State.read_discriminant]
+
+theorem offer_wake_active_read {B E : Type} (row : conn.Conn B E) :
+    (decide (row.incarnation.timers.wake < seq.FAR) ||
+      (row.incarnation.tw_at_far &&
+        (match row.incarnation.state with | .TimeWait => true | _ => false))) =
+      offerWakeActive row := rfl
+
+theorem offerWakeActive_of_finite {B E : Type} {row : conn.Conn B E}
+    (finite : row.incarnation.timers.wake < seq.FAR) : offerWakeActive row = true := by
+  simp [offerWakeActive, finite]
+
+theorem offerWakeActive_iff {B E : Type} {row : conn.Conn B E} :
+    offerWakeActive row = true ↔ row.incarnation.timers.wake < seq.FAR ∨
+      (row.incarnation.state = .TimeWait ∧ row.incarnation.tw_at_far = true) := by
+  cases state : row.incarnation.state <;> simp [offerWakeActive, state]
 
 #print axioms timeWaitSynFresh_eq_honor
 #print axioms opening_syn_would_owe_reset_spec
