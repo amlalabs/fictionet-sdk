@@ -28,7 +28,6 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
-	"runtime/metrics"
 	"sort"
 	"sync"
 	"time"
@@ -45,6 +44,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"fictionet.dev/difftest/gvisor-peer/simclock"
 )
 
 // Operations; the numbers are difftest/src/gvisor.rs's.
@@ -122,7 +123,7 @@ type udpSocket struct {
 }
 
 type host struct {
-	clock *simClock
+	clock *simclock.Clock
 	s     *stack.Stack
 	link  *channel.Endpoint
 	tcp   []*tcpSocket
@@ -164,21 +165,8 @@ func (s *seededReader) Read(p []byte) (int, error) {
 	return s.r.Read(p)
 }
 
-var runnable = []metrics.Sample{{Name: "/sched/goroutines/runnable:goroutines"}}
-
-// settle yields until no goroutine is ready to run: the stack has done
-// everything the last request set off.
-func settle() {
-	for quiet := 0; quiet < 3; {
-		runtime.Gosched()
-		metrics.Read(runnable)
-		if runnable[0].Value.Uint64() == 0 {
-			quiet++
-		} else {
-			quiet = 0
-		}
-	}
-}
+// settle waits until the stack has finished what the last call set off.
+func settle() { simclock.Settle() }
 
 func must(err tcpip.Error) {
 	if err != nil {
@@ -187,7 +175,7 @@ func must(err tcpip.Error) {
 }
 
 func newHost(mac []byte, seed uint64, mtu uint32, addrs []tcpip.ProtocolAddress, router4 *tcpip.Address) *host {
-	clock := &simClock{}
+	clock := &simclock.Clock{}
 	src := &lockedSource{src: rand.NewSource(int64(seed)).(rand.Source64)}
 	secure := &seededReader{r: rand.New(rand.NewSource(int64(seed ^ 0x5ec2e7)))}
 	s := stack.New(stack.Options{
@@ -222,18 +210,8 @@ func newHost(mac []byte, seed uint64, mtu uint32, addrs []tcpip.ProtocolAddress,
 	return &host{clock: clock, s: s, link: ch, ports: map[uint16]*listener{}}
 }
 
-// advance runs every timer due by `to` (ns), each at its own time.
-func (h *host) advance(to int64) {
-	for {
-		t := h.clock.fireOne(to)
-		if t == nil {
-			break
-		}
-		go t.f()
-		settle()
-	}
-	settle()
-}
+// advance runs every timer due by `to` (ns).
+func (h *host) advance(to int64) { h.clock.Advance(to) }
 
 func (h *host) inject(frame []byte) {
 	pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(frame)})
@@ -559,7 +537,7 @@ func (h *host) handle(op uint8, r *reader, w *writer) {
 			w.u64(uint64(now))
 			return
 		}
-		next, ok := h.clock.next()
+		next, ok := h.clock.Next()
 		if !ok {
 			w.u64(^uint64(0))
 			return

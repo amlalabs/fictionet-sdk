@@ -1,12 +1,14 @@
-package main
-
-// The simulated clock: gVisor's stack reads time and arms timers only
-// through tcpip.Clock, so the harness owns time. Timers fire when the
-// harness advances the clock past them, in deadline order, each at its
-// own deadline.
+// Package simclock is a tcpip.Clock on time its user moves: gVisor's
+// stack reads time and arms timers only through tcpip.Clock, so the
+// harness owns time. Timers fire when the harness advances the clock past
+// them, in deadline order, each at its own deadline. Settle waits for the
+// stack's goroutines to finish what a call set off.
+package simclock
 
 import (
 	"container/heap"
+	"runtime"
+	"runtime/metrics"
 	"sync"
 	"time"
 
@@ -18,7 +20,7 @@ import (
 var epoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 type simTimer struct {
-	clock *simClock
+	clock *Clock
 	f     func()
 	when  int64 // ns since the clock's start
 	seq   uint64
@@ -53,29 +55,29 @@ func (h *timerHeap) Pop() any {
 	return t
 }
 
-// simClock implements tcpip.Clock on time the harness moves.
-type simClock struct {
+// Clock implements tcpip.Clock on time the harness moves.
+type Clock struct {
 	mu     sync.Mutex
 	now    int64
 	seq    uint64
 	timers timerHeap
 }
 
-var _ tcpip.Clock = (*simClock)(nil)
+var _ tcpip.Clock = (*Clock)(nil)
 
-func (c *simClock) Now() time.Time {
+func (c *Clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return epoch.Add(time.Duration(c.now))
 }
 
-func (c *simClock) NowMonotonic() tcpip.MonotonicTime {
+func (c *Clock) NowMonotonic() tcpip.MonotonicTime {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return tcpip.MonotonicTime{}.Add(time.Duration(c.now))
 }
 
-func (c *simClock) AfterFunc(d time.Duration, f func()) tcpip.Timer {
+func (c *Clock) AfterFunc(d time.Duration, f func()) tcpip.Timer {
 	t := &simTimer{clock: c, f: f, index: -1}
 	c.mu.Lock()
 	c.armLocked(t, d)
@@ -83,7 +85,7 @@ func (c *simClock) AfterFunc(d time.Duration, f func()) tcpip.Timer {
 	return t
 }
 
-func (c *simClock) armLocked(t *simTimer, d time.Duration) {
+func (c *Clock) armLocked(t *simTimer, d time.Duration) {
 	if d < 0 {
 		d = 0
 	}
@@ -114,8 +116,9 @@ func (t *simTimer) Reset(d time.Duration) {
 	c.mu.Unlock()
 }
 
-// next gives the earliest deadline, if any timer is armed.
-func (c *simClock) next() (int64, bool) {
+// Next gives the earliest deadline (ns from the start), if any timer is
+// armed.
+func (c *Clock) Next() (int64, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.timers) == 0 {
@@ -127,7 +130,7 @@ func (c *simClock) next() (int64, bool) {
 // fireOne moves the clock to the earliest deadline at or before `to` and
 // takes that timer off; with none, it moves the clock to `to` and gives
 // nil.
-func (c *simClock) fireOne(to int64) *simTimer {
+func (c *Clock) fireOne(to int64) *simTimer {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.timers) > 0 && c.timers[0].when <= to {
@@ -141,4 +144,42 @@ func (c *simClock) fireOne(to int64) *simTimer {
 		c.now = to
 	}
 	return nil
+}
+
+// Advance runs every timer due by `to` (ns from the start), each at its
+// own time, each in its own goroutine as tcpip.Clock asks, settling after
+// each.
+func (c *Clock) Advance(to int64) {
+	for {
+		t := c.fireOne(to)
+		if t == nil {
+			break
+		}
+		go t.f()
+		Settle()
+	}
+	Settle()
+}
+
+// NowNanos is the clock's time, ns from the start.
+func (c *Clock) NowNanos() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+var runnable = []metrics.Sample{{Name: "/sched/goroutines/runnable:goroutines"}}
+
+// Settle yields until no goroutine is ready to run: on one P (GOMAXPROCS
+// 1), the stack has then done everything the last call set off.
+func Settle() {
+	for quiet := 0; quiet < 3; {
+		runtime.Gosched()
+		metrics.Read(runnable)
+		if runnable[0].Value.Uint64() == 0 {
+			quiet++
+		} else {
+			quiet = 0
+		}
+	}
 }

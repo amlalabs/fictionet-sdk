@@ -31,7 +31,39 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 
 fn main() {
+    if let Ok(spec) = std::env::var("FICTIONET_LOOP") {
+        run_loop(&spec);
+        return;
+    }
     fictionet_bench_support::main();
+}
+
+/// `FICTIONET_LOOP="<row> <stack> <calls>"`: builds the row's world and makes
+/// that many calls, nothing else, for counters taken around the whole
+/// process (`perf stat`), the same way for every stack. Rows: `many16`,
+/// `many256` (`many N=16`, `many N=256`).
+fn run_loop(spec: &str) {
+    let parts: Vec<&str> = spec.split_whitespace().collect();
+    let [row, stack, calls] = parts[..] else {
+        panic!("FICTIONET_LOOP is \"<row> <stack> <calls>\"");
+    };
+    let calls: usize = calls.parse().expect("calls is a number");
+    let n = match row {
+        "many16" => 16,
+        "many256" => 256,
+        _ => panic!("no row {row}"),
+    };
+    match stack {
+        "smoltcp" => {
+            let mut w = smol::World::new(n, smoltcp::phy::Medium::Ip);
+            (0..calls).for_each(|_| assert_eq!(w.segment(64), 64));
+        }
+        "fictionet" => {
+            let mut w = ours::World::new(n, fictionet_net::phy::Medium::Ip);
+            (0..calls).for_each(|_| assert_eq!(w.segment(64), 64));
+        }
+        _ => panic!("no stack {stack}"),
+    }
 }
 
 macro_rules! program {
