@@ -79,7 +79,7 @@ private theorem ece_of_tail {c2 : conn.Conn B E} {sg : arrive.Seg} {b : Bool} {e
     | On => rfl
     | Off => rw [he] at hon; exact absurd hon (by decide)
   · left
-    rw [ite_cond_eq_false _ _ (eq_false hb)] at h
+    simp only [hb, ↓reduceIte] at h
     unfold tailEcn at h
     split at h
     · simp at h
@@ -522,6 +522,6 @@ theorem eff_received_cwnd {a : Agreed} {p : List Event} {x : Rx} {ws : List Even
     effProbeAny a (p ++ [.received x] ++ ws) = effProbeAny a p := by
   exact (TcpLayerTopRowReads.effProbeAny_append_no_sent a (p ++ [Event.received x]) ws
       (fun e he => by obtain ⟨t, rfl⟩ := hcw e he; trivial)).trans
-    (TcpLayerTopRowsInvPlusTwRecords.effProbeAny_snoc_received a p x)
+    (TcpLayerTopRowsInvPlusClose.effProbeAny_snoc_received a p x)
 
 end TcpLayerTopOpenGoReads
