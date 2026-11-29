@@ -754,7 +754,7 @@ theorem ack_stage_established_timer
   have recv : textInput.recv = c.recv := inputRecv.trans afterRecv
   obtain ⟨textClock, textRtt, _, effect⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame
-      bR bM rR rM (bufLaw laws) (runsLaw laws) (inputState.trans afterState) (inputSound afterSound)
+      bR bM rR rM (bufLaw laws) (runsLaw laws) (Or.inl (inputState.trans afterState)) (inputSound afterSound)
       (by rw [ringFrame]; exact ring) (by rw [recv, ringFrame, earlyFrame]; exact early)
       (by rw [recv]; exact nextEdge) (by rw [recv]; exact edgeLimit) fits textRun
   rw [finalState]

@@ -373,7 +373,7 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
   have hpos4 : seq.lift_seq (tsAfter y seg.stamps).recv.next seg.seq =
       ok (tsAfter y seg.stamps).recv.next := by
     rw [hx4recv, hyrecv]; exact hpos
-  have htext := arrive_text_empty_eq iR iM eR eM (tsAfter y seg.stamps) seg bytes hx4st
+  have htext := arrive_text_empty_eq iR iM eR eM (tsAfter y seg.stamps) seg bytes (Or.inl hx4st)
     (pred_has seg.flags hflg).1 (pred_has seg.flags hflg).2.2.1 (pred_has seg.flags hflg).2.2.2.1
     hpos4 htz
   have hx4fin : (tsAfter y seg.stamps).send.fin = .None := by rw [hx4send]; exact hyfin
