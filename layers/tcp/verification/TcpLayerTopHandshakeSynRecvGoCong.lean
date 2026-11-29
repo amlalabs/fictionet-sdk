@@ -122,12 +122,12 @@ theorem after_ack_opened_cc {x d : conn.Conn Bf Rn} {st : arrive.Step}
       exact ⟨TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x, rfl⟩
     · obtain ⟨-, hoff, hon⟩ := hfw hst
       cases hidle : x.incarnation.idle with
-      | Off => rw [hoff hidle]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      | Off => rw [hoff hidle]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
       | On =>
         obtain ⟨idl, w, heq, -⟩ := hon hidle
-        rw [heq]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        rw [heq]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
     · obtain ⟨-, tm, heq, -⟩ := hcl hst
-      rw [heq]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      rw [heq]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
   · rw [(hnot hf).2]; exact ⟨TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x, rfl⟩
 
 #print axioms after_ack_opened_cc
@@ -444,16 +444,16 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     split at h5
     · obtain ⟨_, _, h5⟩ := TcpLayerArrive.bind_ok_inv h5
       have frame := take_window_cc h5
-      exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
+      exact ⟨frame,
         (TcpLayerArrive.take_window_frame bR bM eR eM _ _ _ _ _ _ h5).2.1,
         congrArg (·.cubic) (TcpLayerTopDataGeneralGoReactCong.take_window_cong_with_epoch h5).2.2.2⟩
-    · rw [← TcpLayerArrive.ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨self6, h6, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.cc.cubic = self5.cc.cubic := by
     split at h6
     · exact ⟨zwp_acked_cc h6, (TcpLayerArrive.zwp_acked_frame bR bM eR eM _ _ h6).2.1,
         congrArg (·.cubic) (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong_with_epoch h6).2.2.2⟩
-    · rw [← TcpLayerArrive.ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨b4, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨self7, h7, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have e7 : CcKeep self6 self7 ∧ self7.state = self6.state ∧ self7.cc.cubic = self6.cc.cubic := by
@@ -461,8 +461,8 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     · obtain ⟨idl, w, hrun, -⟩ :=
         TcpLayerTopCloseArriveSpec.arm_idle_general_spec bR bM eR eM self6
       rw [hrun] at h7
-      rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-    · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   have s7State : self7.state = .Established ∨ self7.state = .FinWait1 := by
     rw [e7.2.1, e6.2.1, e5.2.1, s3State]; exact hst
   have e8 := after_ack_opened_cc hgo (s7State.imp_right Or.inl)
@@ -746,14 +746,14 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     split at h5
     · obtain ⟨_, _, h5⟩ := TcpLayerArrive.bind_ok_inv h5
       have frame := take_window_cc h5
-      exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
+      exact ⟨frame,
         (TcpLayerArrive.take_window_frame bR bM eR eM _ _ _ _ _ _ h5).2.1⟩
-    · rw [← TcpLayerArrive.ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
   obtain ⟨self6, h6, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have e6 : CcKeep self5 self6 ∧ self6.state = self5.state := by
     split at h6
     · exact ⟨zwp_acked_cc h6, (TcpLayerArrive.zwp_acked_frame bR bM eR eM _ _ h6).2.1⟩
-    · rw [← TcpLayerArrive.ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
   obtain ⟨b5, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨self7, h7, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have e7 : CcKeep self6 self7 ∧ self7.state = self6.state := by
@@ -761,8 +761,8 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     · obtain ⟨idl, w, hrun, -⟩ :=
         TcpLayerTopCloseArriveSpec.arm_idle_general_spec bR bM eR eM self6
       rw [hrun] at h7
-      rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
   have s7State : self7.state = .Established ∨ self7.state = .FinWait1 ∨ self7.state = .Closing := by
     rw [e7.2, e6.2, e5.2, s2State]; exact hst
   have e8 := after_ack_opened_cc hgo s7State
