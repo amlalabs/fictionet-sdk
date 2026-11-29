@@ -1035,7 +1035,7 @@ theorem est_tail_alive_fields {B E : Type}
       (TcpLayerTopDataGeneralGo.go_stage_mask lwB lwE env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
-  have h6st : c6.state = .Established := by rw [shape]; exact h5st
+  have h6st : c6.state = c.state := by rw [shape]; exact h5st
   have v56 : IdleView c5 c6 := by
     rw [shape]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

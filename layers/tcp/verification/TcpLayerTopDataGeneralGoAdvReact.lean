@@ -2121,6 +2121,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         newText, gap⟩))
       noFin verdict fit
   -- a partial ACK keeps the retransmission timer armed (RFC 6298 5.3)
+  rw [establishedRow] at ackState
   have armedOf : ack.val < c.send.max.val → TcpLayerTopCloseArriveAckSpec.AckRtoArmed c final :=
     fun remaining => TcpLayerTopDataGeneralGoHost.go_slice_advancing_retransmit_armed_geometry
       (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
