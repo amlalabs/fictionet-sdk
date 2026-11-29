@@ -151,7 +151,7 @@ def crossingNeeds : List Fld :=
 theorem crossingNeeds_eq :
     crossingNeeds =
       [.no_owed_rst, .syn_recv_passive, .syn_recv_listen_carried, .agreed_scaling_sync,
-        .agreed_sack_sync, .repair_sack_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
+        .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
@@ -239,6 +239,16 @@ theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatche
       rw [hs] at old
       rw [hws, Bool.or_false]
       exact old
+
+/-- `snd_sync`: the arrival is not processed, so the send state and the
+peer's initial SYN are as before, and the row's send side is untouched. -/
+theorem f_snd_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
+    Fld.snd_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) := by
+  have hsnd := (crossingKept_keptTo (nm := nm) (l := l) (m := m) L .snd (by decide)).1
+  simp only [Fld.holds]
+  rw [hsnd, crossingInc_proto, peerSyn_snoc_nonProcess _ _ L.ne]
+  exact hm.snd_sync
 
 theorem f_unsent_syn_no_syns (F : RowFacts lwB row x eff k) :
     Fld.unsent_syn_no_syns.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
@@ -757,13 +767,14 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
   · exact f_agreed_scaling_sync L hm F
   · exact f_agreed_sack_sync (eff := eff) (k := k) L hm
   · exact hm.repair_sack_sync
+  · exact f_snd_sync L hm
   · exact f_unsent_syn_no_syns F
   · exact f_agreed_sync L hm F ha_mss ha_r ha_s ha_ts ha_paws hest
   · exact f_our_syns_ws L hm
