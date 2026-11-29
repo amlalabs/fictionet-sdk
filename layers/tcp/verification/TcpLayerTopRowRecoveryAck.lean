@@ -68,6 +68,32 @@ theorem lossEpisode_isSome_of_lossDetected (a : Agreed) (tr es : List (Entry Msg
       cases h
     · cases h
 
+/-- A processed row in fast recovery needs a loss detection in its receive
+reactions when the log had no episode immediately after the receive. -/
+theorem lossDetected_of_fast_after_receive {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (matched : RowMatchesInc lwB lwE l nm row inc') (four : HasFourTuple row.state)
+    (establishedRow : established inc'.agreed inc'.proto = true)
+    (fast : row.congestion.recovery = .Fast)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (noEpisode : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none) :
+    ∃ t y, Entry.lossDetected t y ∈ es := by
+  obtain ⟨_, _, _, _, _, fastSync, inRecoveryEpisode, _⟩ := matched.cong_sync four establishedRow
+  have finalOpen := (fastSync.mp fast).elim inRecoveryEpisode id
+  by_contra missing
+  have kept := lossEpisode_none_append inc.agreed (entries inc.log ++ [.received x m]) es
+    noEpisode (fun e member t y equal => missing ⟨t, y, equal ▸ member⟩)
+  have finalLog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  rw [agreed, finalLog, kept] at finalOpen
+  cases finalOpen
+
 /-- NewReno's recovery end over reaction entries while a loss episode is open:
 a loss detection inside an episode does not move it. -/
 theorem newRenoRecoveryEnd_append_reaction_open (a : Agreed) (tr es : List (Entry Msg))
