@@ -174,6 +174,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           non_live_no_handoff := fun hnl => by
             exfalso
             rcases st' with e | e <;> rcases hnl with h | h | h <;> rw [e] at h <;> cases h
+          fin_acked_no_handoff := fun hfw => by
+            exfalso
+            rcases st' with e | e <;> rw [e] at hfw <;> cases hfw
           syn_prefix_sync := old.syn_prefix_sync
           idle_probe_sync := fun _ huna hdef o ho => by
             rw [send] at huna ⊢; rw [hfh] at hdef
@@ -548,6 +551,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
             ⟨(fx.recovery.deferred_origin f).unheld_deferred,
               (fx.recovery.deferred_origin f).flight_no_handoff,
               (fx.recovery.deferred_origin f).non_live_no_handoff,
+              (fx.recovery.deferred_origin f).fin_acked_no_handoff,
               (fx.recovery.deferred_origin f).syn_prefix_sync,
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far

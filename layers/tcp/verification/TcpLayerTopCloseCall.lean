@@ -654,6 +654,7 @@ private theorem deferredOrigin_snoc_close {row row' : conn.Conn Bf Rn} {inc inc'
     { unheld_deferred := fun _ _ _ idle armed hold0 => ?_
       flight_no_handoff := fun hfl => ?_
       non_live_no_handoff := fun hnl => ?_
+      fin_acked_no_handoff := fun hfw => ?_
       syn_prefix_sync := ?_
       idle_probe_sync := fun _ idle held o ho => ?_ }
   · rw [una, smax] at idle
@@ -668,6 +669,10 @@ private theorem deferredOrigin_snoc_close {row row' : conn.Conn Bf Rn} {inc inc'
     rw [state] at hnl
     rcases sync with hs | hs | hs <;> rw [hs] at hnl <;>
       simp [TcpLayerTopCloseSpec.finQueuedState] at hnl
+  · exfalso
+    rw [state] at hfw
+    rcases sync with hs | hs | hs <;> rw [hs] at hfw <;>
+      simp [TcpLayerTopCloseSpec.finQueuedState] at hfw
   · rw [agreed, log]
     intro pre hpre o ho
     rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
