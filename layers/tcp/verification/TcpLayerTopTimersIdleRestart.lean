@@ -2834,7 +2834,8 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
           hframe.rtt, RtoProgressClock, hframe.ecn] using hold.unacked_rto_armed inc t0 ha_old heo
       unacked_retransmit_armed := fun inc0 ha hlt => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        simpa only [hframe.send, hframe.timers, hframe.rtt, RtoProgressClock, hframe.ecn] using
+        simpa only [hframe.send, hframe.timers, hframe.rtt, RtoProgressClock, hframe.ecn,
+          RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.state] using
           hold.unacked_retransmit_armed inc ha_old (by rw [← hframe.send]; exact hlt)
       zwp_armed := fun inc0 b ha hpaw hlen => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
