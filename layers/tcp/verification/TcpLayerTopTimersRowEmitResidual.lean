@@ -7025,7 +7025,7 @@ theorem eceDataEnd_after_emit_le {B E : Type}
         conn.Fin.Sent (UScalar.mk (BitVec.ofNat 64 (b.plan.seq.val + b.plan.text.val))) := by
       change row'.incarnation.send.fin = _; rw [hpost.fin_eq, hfb]; rfl
     rw [TcpLayerTier1.eceDataEnd_val_of_sent hs', hmax', hiss']
-    rw [if_pos hfb] at hendS hendN
+    rw [ite_eq_left hfb] at hendS hendN
     cases hf : row.send.fin with
     | Sent at0 =>
       have h0 := hafter at0 hf
@@ -7040,9 +7040,8 @@ theorem eceDataEnd_after_emit_le {B E : Type}
         omega
   · have hs' : row'.send.fin = row.send.fin := by
       change row'.incarnation.send.fin = _
-      rw [hpost.fin_eq, if_neg hfb]
-      rfl
-    rw [if_neg hfb] at hendS hendN
+      rw [hpost.fin_eq, ite_eq_right hfb]
+    rw [ite_eq_right hfb] at hendS hendN
     cases hf : row.send.fin with
     | Sent at0 =>
       have h0 := hafter at0 hf
@@ -7215,19 +7214,19 @@ private theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
           omega
       have atMax := TcpLayerTopTimersRowEmitResidual.finSent_lt_max matched events four issMax
         ready.una_max fin ((finPosition at0 fin).1 unaAt) (bufBound at0 fin unaAt)
-      rw [endVal, noSyn, if_pos finB]
+      rw [endVal, noSyn, ite_eq_left finB]
       simp only [Bool.false_eq_true, ↓reduceIte]
       omega
-    · rw [endVal, if_neg finB]
+    · rw [endVal, ite_eq_right finB]
       by_cases synB : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true
       · obtain ⟨e1, e2, -⟩ := flags.syn_at_iss (planSyn_bit1 synB)
         have v1 := congrArg UScalar.val e1
         have v2 : s'.built.plan.text.val = 0 := by rw [e2]; rfl
-        rw [if_pos synB]
+        rw [ite_eq_left synB]
         change s'.built.plan.seq.val + s'.built.plan.text.val + 1 + 0 ≤
           max row.incarnation.send.max.val (row.incarnation.send.iss.val + 1)
         omega
-      · rw [if_neg synB]
+      · rw [ite_eq_right synB]
         have seqLe := ready.plan_facts.seq_le_max
         rcases Nat.eq_zero_or_pos s'.built.plan.text.val with noText | positive
         · change s'.built.plan.seq.val + s'.built.plan.text.val + 0 + 0 ≤
