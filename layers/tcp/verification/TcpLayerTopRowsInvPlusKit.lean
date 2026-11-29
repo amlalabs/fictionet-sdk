@@ -270,7 +270,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (isnDue : TcpLayerTopRowReads.IsnDuePassive row → TcpLayerTopRowReads.IsnDuePassive row' := by
       exact fun o => TcpLayerTopRowReads.isnDuePassive_of_same o rfl rfl rfl rfl rfl rfl)
     (fastRu : TcpLayerTopRowReads.FastRecoverLtRu row → TcpLayerTopRowReads.FastRecoverLtRu row' := by
-      exact fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o state agreedRow congestion rfl) :
+      exact fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o rfl rfl rfl rfl) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
