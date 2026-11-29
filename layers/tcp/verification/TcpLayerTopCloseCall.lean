@@ -1666,10 +1666,14 @@ private theorem call_close_sync
             obtain ⟨e10a, e10b, e10c⟩ := e10
             -- CLOSE keeps the agreed ECN and moves the state to SYN-RECEIVED, FIN-WAIT-1 or
             -- CLOSE-WAIT, never SYN-SENT: the old guard covers the new one.
-            refine ⟨e10a, e10b, fun g => e10c (g.imp_right (fun h => ?_))⟩
-            exfalso
-            rcases hsync_st with hst | hst | hst <;>
-              simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h⟩
+            refine ⟨e10a, e10b, fun g off hoff => ?_⟩
+            have hg : r.agreed.ecn = .On ∨ r.state = .SynSent := g.imp_right (fun h => by
+              exfalso
+              rcases hsync_st with hst | hst | hst <;>
+                simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h)
+            rw [lastReductionOffset_snoc_close] at hoff
+            rw [sentNew_snoc_close]
+            exact e10c hg off hoff⟩
         rw [hinc1_ent] at hi hmay hred hc hno_tim ⊢
         have hilt : i < (entries inc.log).length := by
           have hlt' := (List.getElem?_eq_some_iff.mp hi).1
