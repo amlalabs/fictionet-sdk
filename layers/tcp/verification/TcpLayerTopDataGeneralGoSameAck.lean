@@ -265,7 +265,7 @@ theorem take_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
                 rw [cold, edge] at upper
                 exact ⟨nextLower.trans lower, upper⟩
               exact TcpLayerTopDataGeneralGo.AckKeep.trans a
-                (join_early_held_ack iR iM eR eM hc3 noJoin).1
+                (join_early_held_ack iR iM eR eM hc3 (Or.inl noJoin)).1
           rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact h3
       obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
       rw [← (Prod.mk.inj (ok_inj h)).2]

@@ -1743,6 +1743,7 @@ theorem openData_classified_step_records
         exact quietGo (m := m) hrel hR hRows hNB hDue hslot hopen hcs_eq hmatch hrec0 env hnow0
           hrecv hdec hseg rfl rfl hrep hdisc hce' hce_back' hnet_pair hloc_a.symm hloc_port hrem_port
           rfl hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hnd hact hgo hrun
+          (TcpLayerTopDataArriveQuietInputs.runSack_arg_of_take _ _ hdec hseg hflags.2.2)
           hclk_eq' rfl rfl rfl rfl rfl hrep_s' rfl rfl rfl ecount hother' hat'
       | true =>
         have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
