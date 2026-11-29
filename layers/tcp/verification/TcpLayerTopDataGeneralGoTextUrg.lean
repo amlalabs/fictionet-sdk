@@ -50,6 +50,51 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoTextUrg
 
+/-- The urgent part of `ArriveTextOpenPost`: `note_urgent`'s effect on RCV.UP,
+the consumed count, the signal and the reports (RFC 9293 section 3.10.7.4,
+sixth check), with the state and IRS kept. It holds for every text stage on
+an ESTABLISHED row, a retained FIN or not. -/
+def ArriveTextUrgentPost {B E : Type} (c c' : conn.Conn B E) (seg : arrive.Seg) : Prop :=
+  let urg_on := ((seg.flags &&& arrive.URG) != 0#u8)
+  let cons := c.recv.next.val - c.recv_buffer.len.val
+  let up := lifted c.recv.next.val ((seg.seq.val + seg.urgent.val) % 4294967296)
+  let newUrg := if urg_on then max c.recv.urgent.val up else c.recv.urgent.val
+  let notify := urg_on && decide (cons < up) &&
+    ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))
+  c'.state = c.state ∧ c'.recv.irs = c.recv.irs ∧
+  c'.recv.urgent.val = newUrg ∧
+  c'.recv_cold.urgent_signaled = (notify || c.recv_cold.urgent_signaled) ∧
+  (notify = true →
+    c'.reports = { c.reports with urgent := true, urgent_remaining := c'.reports.urgent_remaining, pending := true } ∧
+    c'.reports.urgent_remaining.val = newUrg - cons) ∧
+  (notify = false → c'.reports = c.reports)
+
+/-- `ArriveTextOpenPost` carries its urgent part. -/
+theorem urgentPost_of_open {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (hpost : ArriveTextOpenPost lwB lwE c c' seg bytes) : ArriveTextUrgentPost c c' seg := by
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨heq, hU, -, -, hS, hN1, hN2, -⟩ := hpost
+  exact ⟨by rw [heq], by rw [heq], hU, hS, hN1, hN2⟩
+
+/-- A text stage on a segment with URG clear that keeps RCV.UP, the cold
+receive state, the reports, the state and IRS meets `ArriveTextUrgentPost`. -/
+theorem urgentPost_of_kept {B E : Type} {c c' : conn.Conn B E} {seg : arrive.Seg}
+    (noUrg : (seg.flags &&& arrive.URG) = 0#u8)
+    (state : c'.state = c.state) (irs : c'.recv.irs = c.recv.irs)
+    (urgent : c'.recv.urgent = c.recv.urgent) (cold : c'.recv_cold = c.recv_cold)
+    (reports : c'.reports = c.reports) : ArriveTextUrgentPost c c' seg := by
+  have off : ((seg.flags &&& arrive.URG) != 0#u8) = false := by rw [noUrg]; rfl
+  dsimp only [ArriveTextUrgentPost]
+  rw [off]
+  refine ⟨state, irs, ?_, ?_, fun h => ?_, fun _ => reports⟩
+  · rw [urgent]; rfl
+  · rw [cold]; rfl
+  · simp at h
+
 /-- A control bit as `arrive.has` reads it is the octet test the run makes. -/
 theorem bne_zero_eq_flag {f b : U8} {v : Bool} (hh : arrive.has f b = ok v) :
     ((f &&& b) != 0#u8) = v := by
@@ -232,12 +277,9 @@ theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
 #print axioms urgent_report_log
 
 theorem text_urgent_open {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {c c6 : conn.Conn B E} {sg sl : arrive.Seg} {bytes : Slice U8}
+    {c c6 : conn.Conn B E} {sg sl : arrive.Seg}
     {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
-    (hpost : ArriveTextOpenPost lwB lwE c c6 sg bytes)
+    (hpost : ArriveTextUrgentPost c c6 sg)
     (hseg : SegRel sl x.seg) (hslq : sl.seq = sg.seq)
     (hslu : ((sl.flags &&& arrive.URG) != 0#u8) = ((sg.flags &&& arrive.URG) != 0#u8))
     (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
@@ -263,9 +305,8 @@ theorem text_urgent_open {B E : Type}
     c6.recv.irs.val + 1 ≤ c6.recv.urgent.val ∧
     (c6.recv_cold.urgent_signaled = false →
       ∀ v, rcvUpOffset a (p ++ [.received x]) = some v → v ≤ dl) := by
-  dsimp only [ArriveTextOpenPost] at hpost
-  obtain ⟨heq, hU6, -, -, hS6, hN1, hN2, -⟩ := hpost
-  have hirs6 : c6.recv.irs = c.recv.irs := by rw [heq]
+  dsimp only [ArriveTextUrgentPost] at hpost
+  obtain ⟨-, hirs6, hU6, hS6, hN1, hN2⟩ := hpost
   -- The remaining count `note_urgent` reports, when it signals.
   have hrem : urgentNotify c sg = true → c6.reports.urgent_remaining.val =
       max c.recv.urgent.val (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -

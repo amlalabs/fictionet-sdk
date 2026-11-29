@@ -193,6 +193,10 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         rw [congestion] at fast
         rw [send, congestion]
         exact rd.fast_una_le four fast
+    case cwnd_le_largest =>
+      exact fun _ => by
+        rw [congestion]
+        exact rd.cwnd_le_largest four
     case ka_off_probes =>
       exact fun _ hka => by
         rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
