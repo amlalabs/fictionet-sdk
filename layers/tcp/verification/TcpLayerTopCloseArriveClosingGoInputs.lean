@@ -238,12 +238,21 @@ theorem lossSuffix_nortt (c c2 : conn.Conn B E) (t : Nat) (reduced : Bool) :
     ∀ e ∈ TcpLayerTopDataGeneralGoReact.lossSuffix c c2 t reduced, e.isRtt = false := by
   intro e he
   unfold TcpLayerTopDataGeneralGoReact.lossSuffix at he
-  cases reduced <;>
-    simp [TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd] at he <;>
-    first
-    | (subst he; rfl)
-    | (rcases he with rfl | rfl <;> rfl)
-    | (rcases he with rfl | rfl | rfl <;> rfl)
+  rcases List.mem_cons.mp he with rfl | he
+  · rfl
+  rcases List.mem_append.mp he with he | he
+  · rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
+    rw [he]
+    rfl
+  · cases reduced
+    · rw [TcpLayerTopDataProcBurst.optCwnd_false] at he; cases he
+    · rw [TcpLayerTopDataProcBurst.optCwnd_true, List.mem_singleton] at he
+      rw [he]
+      rfl
+
+/-- A 32-bit value is below 2 ^ 32. -/
+theorem u32_val_lt (x : U32) : x.val < 4294967296 := by
+  have := x.hBounds; scalar_tac
 
 /-- A FIN bit clear in the flag octet is a clear FIN flag on the wire segment. -/
 theorem fin_flag_false {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
@@ -1495,7 +1504,7 @@ theorem ack_wire_una (H : CTX) (hak0 : ack = c.send.una) :
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hlt)
   have hsame : ack' = ack := TcpLayerArrive.ok_inj (lifted'.symm.trans H.lift)
   rw [hsame, hak0] at value
-  have hb : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; scalar_tac
+  have hb : sg.ack.val < 4294967296 := u32_val_lt sg.ack
   rw [hseg.ack, TcpLayerArrive.ofNat32_eq, Nat.mod_eq_of_lt hb]
   exact (TcpLayerAcceptable.at_next _ _ hge hb).mp value.symm
 
@@ -1699,7 +1708,8 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have vhas : c'.has_rx_ack_window = c2.has_rx_ack_window := by rw [hshape]
   have vlast : c'.last_rx_ack_window = c2.last_rx_ack_window := by rw [hshape]
   -- the ACK check's row
-  have hlift : seq.lift_seq c.send.una sg.ack = ok c.send.una := by rw [← hak0]; exact H.lift
+  have hlift : seq.lift_seq c.send.una sg.ack = ok c.send.una := by
+    have h := H.lift; rw [hak0] at h; exact h
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := H.env.flight_le
