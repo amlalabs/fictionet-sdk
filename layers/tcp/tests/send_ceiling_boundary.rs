@@ -271,3 +271,65 @@ fn probe_then_fin_into_a_zero_window_stays_under_the_ceiling() {
     assert_eq!(max - una, 2);
     assert!(max - una <= CEILING);
 }
+
+/// The window is filled to the largest there is with more queued, then the
+/// peer closes it without acknowledging anything and stays silent: across
+/// the retransmission and persist timers that follow (every probe position,
+/// RFC 9293 section 3.8.6.1), SND.MAX never runs more than one octet past
+/// SND.UNA + MAX.SND.WND, and the FIN after a close one more.
+#[test]
+fn probes_into_a_closed_largest_window_stay_one_octet_past_it() {
+    let (mut a, peer, mut out) = opened(CAP as usize + 16);
+    let mut now = 1;
+    grow_cwnd(&mut a, peer, &mut out, &mut now);
+    let una = a.rows[0].incarnation.send.una;
+    let data = vec![6u8; CAP as usize + 16];
+    assert_eq!(a.rows[0].send(&data).unwrap(), CAP as usize + 16);
+    now += 1;
+    let _ = drain(&mut a, now, &mut out);
+    let filled = a.rows[0].incarnation.send.max - una;
+    assert!(CAP - 65535 < filled && filled <= CAP, "{filled}");
+    let zero = from_peer(peer, una as u32, ACK, 0, Summary::absent());
+    let _ = a.take(&DOWN, &zero, Syns::Taken, now);
+    assert_eq!(a.rows[0].incarnation.send.window, 0);
+    let check = |a: &Host, extra: u64| {
+        let r = &a.rows[0].incarnation;
+        assert_eq!(r.send.una, una, "nothing is acknowledged");
+        assert!(
+            r.send.max - r.send.una <= r.send.max_window + extra,
+            "SND.MAX - SND.UNA = {} past MAX.SND.WND {} + {extra}",
+            r.send.max - r.send.una,
+            r.send.max_window
+        );
+    };
+    let mut probes_past_max = 0;
+    for round in 0..12 {
+        if round == 6 {
+            a.rows[0].close().unwrap();
+        }
+        let r = &a.rows[0].incarnation;
+        let wake = r.timers.retransmit.min(r.timers.persist);
+        eprintln!(
+            "round {round}: state {:?} max - una {} retransmit {} persist {} now {now}",
+            r.state,
+            r.send.max - r.send.una,
+            r.timers.retransmit,
+            r.timers.persist
+        );
+        if wake == fictionet_layer_tcp::FAR {
+            break;
+        }
+        now = now.max(wake);
+        let before = a.rows[0].incarnation.send.max;
+        let _ = drain(&mut a, now, &mut out);
+        if a.rows[0].incarnation.send.max > before {
+            probes_past_max += 1;
+        }
+        check(&a, if round >= 6 { 2 } else { 1 });
+    }
+    eprintln!(
+        "SND.MAX - SND.UNA = {}, MAX.SND.WND = {}, moves past SND.MAX = {probes_past_max}",
+        a.rows[0].incarnation.send.max - una,
+        a.rows[0].incarnation.send.max_window
+    );
+}
