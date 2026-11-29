@@ -1074,7 +1074,7 @@ theorem ccAck_frame {alg : congestion.Algorithm} {od nw : congestion.Congestion}
     rcases hround with ⟨hre, -⟩ | ⟨hre, -⟩
     · exact Or.inl hre
     · exact Or.inr (UScalar.eq_of_val_eq hre)
-  · exact ⟨by rw [hshape], by rw [hshape], Or.inl (by rw [hshape])⟩
+  · exact ⟨by rw [hshape.1], by rw [hshape.1], Or.inl (by rw [hshape.1])⟩
 
 open TcpLayerTopDataGeneralGoAdvCongCc (adv_avoid_quiet) in
 open TcpLayerTopDataGeneralGoAdvCong (RecordCaClause headEs_quiet3 reactionEnd_le_last

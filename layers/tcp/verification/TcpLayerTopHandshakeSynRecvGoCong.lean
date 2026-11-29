@@ -353,8 +353,8 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
           exact ⟨congrArg congestion.Congestion.duplicate_acks e,
             congrArg congestion.Congestion.recovery e⟩
         · unfold CubicShape at h
-          exact ⟨congrArg congestion.Congestion.duplicate_acks h,
-            congrArg congestion.Congestion.recovery h⟩
+          exact ⟨congrArg congestion.Congestion.duplicate_acks h.1,
+            congrArg congestion.Congestion.recovery h.1⟩
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · rw [hc3, cc_step_mss hcg]; exact s2Mss
       · rw [hc3]; exact hdr.1
