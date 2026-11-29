@@ -41,6 +41,9 @@ private theorem largest_window_spec : ∃ lw : U64, congestion.LARGEST_WINDOW = 
   unfold congestion.LARGEST_WINDOW
   exact ⟨1073725440#u64, rfl⟩
 
+private theorem largest_window_eq : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
+  unfold congestion.LARGEST_WINDOW; rfl
+
 private theorem seq_min64_total (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a.val b.val :=
   seq_min64_spec a b
 
@@ -60,21 +63,25 @@ theorem open_ack_total_spec (c : congestion.Congestion) (bytes una next : U64) :
       by simp [hb0], rfl, rfl, rfl, rfl, rfl, rfl⟩
   · by_cases hlt : c.cwnd < c.ssthresh
     · obtain ⟨i, hi, _⟩ := seq_min64_total bytes c.mss
+      obtain ⟨v, hv, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
       exact ⟨{ c with
-          cwnd := core.num.U64.saturating_add c.cwnd i,
+          cwnd := v,
           duplicate_acks := 0#u64,
           recovery := congestion.Recovery.None },
-        by simp only [hb0, ↓reduceIte, hlt, hi, bind_ok, lift], rfl, rfl, rfl, rfl, rfl, rfl⟩
+        by simp only [hb0, ↓reduceIte, hlt, hi, bind_ok, lift, largest_window_eq, hv],
+        rfl, rfl, rfl, rfl, rfl, rfl⟩
     · by_cases hru : una < c.round_end
       · exact ⟨{ c with duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
           by simp only [hb0, ↓reduceIte, hlt, hru], rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain ⟨i, hi, _⟩ := seq_min64_total bytes c.mss
+        obtain ⟨v, hv, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
         exact ⟨{ c with
-            cwnd := core.num.U64.saturating_add c.cwnd i,
+            cwnd := v,
             duplicate_acks := 0#u64,
             recovery := congestion.Recovery.None,
             round_end := next },
-          by simp only [hb0, ↓reduceIte, hlt, hru, hi, bind_ok, lift], rfl, rfl, rfl, rfl, rfl, rfl⟩
+          by simp only [hb0, ↓reduceIte, hlt, hru, hi, bind_ok, lift, largest_window_eq, hv],
+          rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem recovery_ack_total_spec (c : congestion.Congestion) (bytes ack : U64) :
     ∃ c', congestion.recovery_ack c bytes ack = ok c' ∧
@@ -91,12 +98,13 @@ theorem recovery_ack_total_spec (c : congestion.Congestion) (bytes ack : U64) :
   · have hlev : ack.val ≤ c.recover.val := by have : ¬ (c.recover.val < ack.val) := hgt; omega
     cases hr : c.repair with
     | Sack =>
+      obtain ⟨v, hv, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64
       exact ⟨{ c with
-          cwnd := core.num.U64.saturating_add c.cwnd c.mss,
+          cwnd := v,
           duplicate_acks := 0#u64,
           repair := congestion.Repair.Sack },
-        by simp only [hgt, ↓reduceIte, hr, bind_ok, lift], rfl, rfl, rfl, rfl, rfl, rfl,
-        fun h => by omega, fun _ => rfl⟩
+        by simp only [hgt, ↓reduceIte, hr, bind_ok, lift, largest_window_eq, hv],
+        rfl, rfl, rfl, rfl, rfl, rfl, fun h => by omega, fun _ => rfl⟩
     | Partial =>
       set back := if bytes >= c.mss then c.mss else 0#u64
       have hback : (if bytes >= c.mss then ok c.mss else ok 0#u64) = ok back := by
@@ -451,9 +459,6 @@ theorem sat_add_one_eq_three (x : U64) :
     rw [core.num.U64.saturating_add_val_eq, u64_max_eq, h1, h3]
     omega
 
-private theorem largest_window_eq : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-  unfold congestion.LARGEST_WINDOW; rfl
-
 theorem duplicate_ack_total_spec (c : congestion.Congestion) (flight una next : U64)
     (hmss : c.mss.val ≤ 65535) :
     ∃ c' res, congestion.duplicate_ack c flight una next = ok (c', res) ∧
@@ -472,11 +477,12 @@ theorem duplicate_ack_total_spec (c : congestion.Congestion) (flight una next : 
   unfold congestion.duplicate_ack
   cases hrec : c.recovery with
   | Fast =>
+    obtain ⟨v, hv, _⟩ := seq_min64_total (core.num.U64.saturating_add c.cwnd c.mss) 1073725440#u64
     exact ⟨{ c with
-        cwnd := core.num.U64.saturating_add c.cwnd c.mss,
+        cwnd := v,
         duplicate_acks := core.num.U64.saturating_add c.duplicate_acks 1#u64,
         recovery := congestion.Recovery.Fast }, conn.Resend.No,
-      by simp [lift], rfl, Or.inl rfl, rfl, fun _ => Or.inr rfl, (by intro h; cases h),
+      by simp only [lift, bind_ok, ↓reduceIte, largest_window_eq, hv], rfl, Or.inl rfl, rfl, fun _ => Or.inr rfl, (by intro h; cases h),
       ⟨(fun h => by cases h), fun h => absurd hrec h.1⟩, (fun h => by cases h), fun _ => ⟨rfl, rfl⟩⟩
   | None | Timeout =>
     have hnf : c.recovery ≠ congestion.Recovery.Fast := by rw [hrec]; intro h; cases h

@@ -184,7 +184,7 @@ theorem recovery_ack_partial_cwnd {c c' : congestion.Congestion} {bytes ack : U6
   cases hr : c.repair with
   | Sack =>
     obtain ⟨hcw, -⟩ := TcpLayerNewReno.recovery_ack_sack_rfc c c' bytes ack hr hng h
-    exact ⟨by rw [hcw]; exact Nat.min_le_right _ _, fun hp => by cases hp⟩
+    exact ⟨by rw [hcw]; omega, fun hp => by cases hp⟩
   | Partial =>
     obtain ⟨hok, -⟩ := TcpLayerNewReno.recovery_ack_rfc c c' bytes ack 0 hfast hr h
     have hcw : c'.cwnd.val = c.cwnd.val - bytes.val +

@@ -271,8 +271,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have hissA : after.send.iss = c.send.iss := by rw [hsendA]
   have heqA : after.send.una.val = after.send.max.val := by rw [hunaA, hmaxA]; omega
   -- the congestion state `opened` gives (RFC 5681 section 3.1, RFC 6582 section 3.2)
-  obtain ⟨c0, hc0, hc0m, -, -, hc0r, hc0rec, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
-    c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) (by omega)
+  have hsm : smss.val ≤ 65535 := by omega
+  obtain ⟨c0, hc0, hc0m, -, hc0s, hc0r, hc0rec, -, -, hc0cw⟩ :=
+    TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
+      c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) hsm
   obtain rfl := TcpLayerArrive.ok_inj (h.opened.symm.trans hc0)
   have hcgA : after.congestion.mss = smss ∧ after.congestion.recover = c.send.iss := by
     show after.incarnation.congestion.mss = smss ∧
@@ -456,6 +458,16 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     states_rest
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by rw [hrecA]; intro e; cases e)
+    case cwnd_le_largest =>
+      intro _
+      have hiw := TcpLayerTopRowReads.initialWindow_le_four smss.val
+      have hss : cg'.ssthresh.val ≤ 1073725440 := by rw [hc0s]; decide
+      show after.incarnation.congestion.cwnd.val ≤ 1073725440 ∧
+        after.incarnation.congestion.ssthresh.val ≤ 1073725440
+      rw [h.congestion]
+      split
+      · exact ⟨by show smss.val ≤ _; omega, hss⟩
+      · exact ⟨by rw [hc0cw]; omega, hss⟩
     case ka_off_probes =>
       intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
