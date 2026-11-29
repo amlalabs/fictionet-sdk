@@ -401,8 +401,8 @@ theorem kept_join_timers
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt none (some cv) false ++ ([] : List (Entry Msg))
     let rest := advRest (slotRecordId at_ c) x.t optRtt none (some cv) false []
-    let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-    let inc' := procInc inc (Entry.received x m :: es)
+    let _l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+    let _inc' := procInc inc (Entry.received x m :: es)
     ColdMaskSound c' ∧ c'.owes = true ∧ c'.generation = c.generation ∧
     c'.timers.retransmit = c2.timers.retransmit ∧
     (c'.timers.ack = c.timers.ack ∨ 0 < c'.recv.unacknowledged.val) ∧
