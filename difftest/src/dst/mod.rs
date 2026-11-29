@@ -151,6 +151,10 @@ fn in_process_stacks() -> Vec<Kind> {
 /// The in-process peer seed `seed` draws, or the one `DST_PEER` names
 /// (`ours`, `smol`, `lwip`, `gvisor`; a stack this build has), so one
 /// scenario can be replayed against every peer.
+///
+/// # Panics
+///
+/// When `DST_PEER` names a stack this build does not have.
 #[must_use]
 pub fn peer_of(seed: u64) -> Kind {
     let stacks = in_process_stacks();
