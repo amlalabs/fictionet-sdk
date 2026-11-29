@@ -1143,6 +1143,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
     (huna_max : c'.send.una = c'.send.max)
     (hiss : c'.send.iss = row.send.iss) (hfin : c'.send.fin = row.send.fin)
+    (hsmax : c'.send.max = row.send.max)
     (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
@@ -1155,7 +1156,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
   refine RowReads.of_states [.TimeWait] (state_mem_single htw) ?_
   states_rest
   case fin_past_iss =>
-    exact finPastIss_of_same old.fin_past_iss (fun _ => h4t) hfin hiss
+    exact finPastIss_of_same old.fin_past_iss (fun _ => h4t) hfin hiss hsmax
   case fast_una_le =>
     exact hfast
   case cwnd_le_largest =>
@@ -1262,7 +1263,7 @@ theorem rowRecords_closing_to_timeWait
       hresentEnd hrecovery,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
-      (huna_max'.trans hsmax.symm) hiss hfin hfast hcwnd,
+      (huna_max'.trans hsmax.symm) hiss hfin hsmax hfast hcwnd,
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
       (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩

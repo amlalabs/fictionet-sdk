@@ -3140,7 +3140,10 @@ private theorem crossing_row_reads_unsent {B E : Type}
   refine TcpLayerTopRowReads.RowReads.of_states [.SynReceived] (TcpLayerTopRowReads.state_mem_single stSR) ?_
   states_rest
   case fin_past_iss =>
-    exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss
+    exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss maxRead
+  case iss_guard =>
+    exact TcpLayerTopHandshakeSynSentCrossingCompose.issGuard_of_crossing old.iss_guard
+      fresh.hold_clear ece.2.2.2 ece.2.2.1
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)

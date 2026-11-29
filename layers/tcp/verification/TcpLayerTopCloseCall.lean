@@ -798,6 +798,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (sendNext : row'.send.next = row.send.next)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (estFin : row.state = .Established → row.recv.fin = false)
+    (finNone : row.send.fin = conn.Fin.None)
     (finQ : row'.send.fin = conn.Fin.Queued) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
@@ -805,7 +806,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -985,6 +986,24 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     intro _
     rw [congestion]
     exact old.cwnd_le_largest four0
+  · -- CLOSE keeps SND.UNA, ISS, SND.MAX, the congestion and ECN state; the queued FIN keeps
+    -- the data end at SND.MAX, as the unsent FIN before it
+    intro st hu
+    rw [una, iss] at hu
+    have st0 : row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨
+        row.state = .Closing := by
+      rcases sync with h | h | h
+      · exact Or.inr (Or.inl h)
+      · exact absurd hu (estUna h)
+      · rw [state, h] at st
+        simp [TcpLayerTopCloseSpec.finQueuedState] at st
+    obtain ⟨h1, h2⟩ := old.iss_guard st0 hu
+    refine ⟨by rw [ecn]; exact h1, fun hc => ?_⟩
+    rw [congestion] at hc
+    have h3 := h2 hc
+    rw [TcpLayerTier1.eceDataEnd_of_fin_none finNone] at h3
+    rw [ecn, TcpLayerTier1.eceDataEnd_of_fin_queued finQ, smax]
+    exact h3
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -1039,7 +1058,7 @@ private theorem rowRecords_snoc_close
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
-      estFin finQ
+      estFin finNone finQ
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by

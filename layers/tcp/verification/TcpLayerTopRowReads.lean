@@ -408,7 +408,23 @@ never carries the SYN and goes at SND.NXT > ISS (`plan_syn_received`, `plan_open
 SND.NXT = ISS is the SYN's), or again at the FIN's own position (`plan_resend`). -/
 abbrev FinPastIss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-    row.send.iss.val < at'.val
+    row.send.iss.val < at'.val ∧ at'.val < row.send.max.val
+
+/-- While our SYN is unacknowledged (SND.UNA = ISS, in SYN-SENT, SYN-RECEIVED,
+FIN-WAIT-1 or CLOSING) no ECN timer hold is set, and a window of at most one SMSS
+has its reduction marker at the data end. `handle_ece` (arrive.rs) runs before
+`advance_una` and sets the hold only when cwnd <= SMSS and the data end passes
+`reduced_until`; an RTO that cuts cwnd to one SMSS sets `reduced_until := SND.MAX`
+(`retransmit_timeout`, output.rs), `backoff_waiting_first` sets it to ISS + 1 or
+SND.MAX, an ECE cut sets it to the data end, `lowered_before_data` keeps cwnd above
+SMSS when it was, and no data goes before the SYN is acknowledged. -/
+def IssGuard {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  (row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨
+      row.state = .Closing) →
+    row.send.una = row.send.iss →
+    row.ecn.timer_hold = false ∧
+      (row.congestion.cwnd.val ≤ row.congestion.mss.val →
+        (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val)
 
 /-- In fast recovery SND.UNA is at most `recover` (RFC 6582 section 3.2): fast
 recovery starts with `recover` at SND.MAX - 1 and SND.UNA below SND.MAX
@@ -473,6 +489,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   fin_past_iss : FinPastIss row
   fast_una_le : FastUnaLe row
   cwnd_le_largest : CwndLeLargest row
+  iss_guard : IssGuard row
 
 section
 variable {Bf Rn : Type}
@@ -521,6 +538,8 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fin_past_iss four := absurd four h
   fast_una_le four := absurd four h
   cwnd_le_largest four := absurd four h
+  iss_guard st := absurd (show HasFourTuple row.state by
+    rcases st with st | st | st | st <;> rw [st] <;> trivial) h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1081,6 +1100,13 @@ theorem le_initialWindow (m : Nat) : m ≤ initialWindow m := by
   · omega
   · split <;> omega
 
+/-- The initial window of a positive SMSS holds more than one segment (RFC 5681 section 3.1). -/
+theorem lt_initialWindow {m : Nat} (h : 0 < m) : m < initialWindow m := by
+  unfold initialWindow initialWindowSegments
+  split
+  · omega
+  · split <;> omega
+
 /-- The initial window is at most four segments (RFC 5681 section 3.1). -/
 theorem initialWindow_le_four (m : Nat) : initialWindow m ≤ 4 * m := by
   unfold initialWindow initialWindowSegments
@@ -1281,20 +1307,125 @@ theorem finPastIss_of_not_sent {row : conn.Conn Bf Rn}
     (h : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at') : FinPastIss row :=
   fun _ at' hs => absurd hs (h at')
 
-/-- A step that keeps the FIN and ISS. -/
-theorem finPastIss_of_same {row row' : conn.Conn Bf Rn} (old : FinPastIss row)
+/-- A step that keeps the FIN and ISS and does not lower SND.MAX. -/
+theorem finPastIss_of_le {row row' : conn.Conn Bf Rn} (old : FinPastIss row)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
-    (fin : row'.send.fin = row.send.fin) (iss : row'.send.iss = row.send.iss) :
+    (fin : row'.send.fin = row.send.fin) (iss : row'.send.iss = row.send.iss)
+    (max : row.send.max.val ≤ row'.send.max.val) :
     FinPastIss row' := by
   intro h4 at' hs
   rw [iss]
-  exact old (four h4) at' (fin.symm.trans hs)
+  obtain ⟨h1, h2⟩ := old (four h4) at' (fin.symm.trans hs)
+  exact ⟨h1, Nat.lt_of_lt_of_le h2 max⟩
+
+/-- A step that keeps the FIN, ISS and SND.MAX. -/
+theorem finPastIss_of_same {row row' : conn.Conn Bf Rn} (old : FinPastIss row)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (fin : row'.send.fin = row.send.fin) (iss : row'.send.iss = row.send.iss)
+    (max : row'.send.max = row.send.max) :
+    FinPastIss row' :=
+  finPastIss_of_le old four fin iss (by rw [max])
 
 /-- A step that keeps the send state. -/
 theorem finPastIss_of_send {row row' : conn.Conn Bf Rn} (old : FinPastIss row)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (send : row'.send = row.send) : FinPastIss row' :=
-  finPastIss_of_same old four (by rw [send]) (by rw [send])
+  finPastIss_of_same old four (by rw [send]) (by rw [send]) (by rw [send])
+
+/-! ## `iss_guard` -/
+
+/-- A row outside SYN-SENT, SYN-RECEIVED, FIN-WAIT-1 and CLOSING. -/
+theorem issGuard_of_state {row : conn.Conn Bf Rn} (h1 : row.state ≠ .SynSent)
+    (h2 : row.state ≠ .SynReceived) (h3 : row.state ≠ .FinWait1) (h4 : row.state ≠ .Closing) :
+    IssGuard row := by
+  intro st
+  rcases st with st | st | st | st
+  exacts [absurd st h1, absurd st h2, absurd st h3, absurd st h4]
+
+/-- A row past its ISS. -/
+theorem issGuard_of_past {row : conn.Conn Bf Rn} (h : row.send.una ≠ row.send.iss) :
+    IssGuard row :=
+  fun _ hu => absurd hu h
+
+/-- A row with no hold and the reduction marker at or past the data end. -/
+theorem issGuard_of_marker {row : conn.Conn Bf Rn} (hold : row.ecn.timer_hold = false)
+    (red : (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val) :
+    IssGuard row :=
+  fun _ _ => ⟨hold, fun _ => red⟩
+
+/-- A row with no hold and the reduction marker at or past SND.MAX (an RTO,
+`retransmit_timeout`: `reduced_until := SND.MAX`). -/
+theorem issGuard_of_max {row : conn.Conn Bf Rn} (hold : row.ecn.timer_hold = false)
+    (red : row.send.max.val ≤ row.ecn.reduced_until.val) : IssGuard row :=
+  issGuard_of_marker hold (Nat.le_trans (TcpLayerTier1.eceDataEnd_le_max row.send) red)
+
+/-- SND.MAX is at most the marker a waiting first segment's RTO writes (`backoff_waiting_first`). -/
+theorem max_le_waitingFirst (send : conn.Sending) (syn : Bool) :
+    send.max.val ≤ (TcpLayerTier1.waitingFirstReducedUntil send syn).val := by
+  unfold TcpLayerTier1.waitingFirstReducedUntil
+  split
+  · split
+    · rename_i h
+      rw [h, core.num.U64.saturating_add_val_eq]
+      have hb : send.iss.val ≤ UScalar.max .U64 := by scalar_tac
+      have h1 : (1#u64).val = 1 := rfl
+      omega
+    · exact Nat.le_refl _
+  · exact Nat.le_refl _
+
+/-- A row with no hold and the initial window of a positive SMSS. -/
+theorem issGuard_of_iw {row : conn.Conn Bf Rn} (hold : row.ecn.timer_hold = false)
+    (pos : 0 < row.congestion.mss.val)
+    (iw : row.congestion.cwnd.val = initialWindow row.congestion.mss.val) : IssGuard row :=
+  fun _ _ => ⟨hold, fun h => absurd h (Nat.not_le.mpr (iw ▸ lt_initialWindow pos))⟩
+
+/-- A row with no hold and a window above one SMSS. -/
+theorem issGuard_of_wide {row : conn.Conn Bf Rn} (hold : row.ecn.timer_hold = false)
+    (wide : row.congestion.mss.val < row.congestion.cwnd.val) : IssGuard row :=
+  fun _ _ => ⟨hold, fun h => absurd h (Nat.not_le.mpr wide)⟩
+
+/-- A step that keeps what the clause reads. -/
+theorem issGuard_of_same {row row' : conn.Conn Bf Rn} (old : IssGuard row)
+    (state : row'.state = row.state) (una : row'.send.una = row.send.una)
+    (iss : row'.send.iss = row.send.iss) (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (cong : row'.congestion = row.congestion) (max : row'.send.max = row.send.max)
+    (fin : row'.send.fin = row.send.fin)
+    (red : row'.ecn.reduced_until = row.ecn.reduced_until) : IssGuard row' := by
+  intro st hu
+  rw [state] at st
+  rw [una, iss] at hu
+  obtain ⟨h1, h2⟩ := old st hu
+  refine ⟨by rw [hold]; exact h1, fun hc => ?_⟩
+  rw [cong] at hc
+  rw [red, TcpLayerTier1.eceDataEnd_val_congr fin max]
+  exact h2 hc
+
+/-- A step that keeps what the clause reads, except that it clears the hold. -/
+theorem issGuard_of_clear {row row' : conn.Conn Bf Rn} (old : IssGuard row)
+    (state : row'.state = row.state) (una : row'.send.una = row.send.una)
+    (iss : row'.send.iss = row.send.iss) (hold : row'.ecn.timer_hold = false)
+    (cong : row'.congestion = row.congestion) (max : row'.send.max = row.send.max)
+    (fin : row'.send.fin = row.send.fin)
+    (red : row'.ecn.reduced_until = row.ecn.reduced_until) : IssGuard row' := by
+  intro st hu
+  rw [state] at st
+  rw [una, iss] at hu
+  refine ⟨hold, fun hc => ?_⟩
+  rw [cong] at hc
+  rw [red, TcpLayerTier1.eceDataEnd_val_congr fin max]
+  exact (old st hu).2 hc
+
+/-- TIME-WAIT reads nothing of the clause. -/
+theorem issGuard_of_tw {row : conn.Conn Bf Rn} (h : row.state = .TimeWait) : IssGuard row :=
+  issGuard_of_state (by rw [h]; exact conn.State.noConfusion) (by rw [h]; exact conn.State.noConfusion)
+    (by rw [h]; exact conn.State.noConfusion) (by rw [h]; exact conn.State.noConfusion)
+
+/-- A step that keeps the state, the send state, the congestion state and the ECN state. -/
+theorem issGuard_of_send {row row' : conn.Conn Bf Rn} (old : IssGuard row)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (cong : row'.congestion = row.congestion) (ecn : row'.ecn = row.ecn) : IssGuard row' :=
+  issGuard_of_same old state (by rw [send]) (by rw [send]) (by rw [ecn]) cong (by rw [send])
+    (by rw [send]) (by rw [ecn])
 
 /-! ## `fast_una_le` -/
 

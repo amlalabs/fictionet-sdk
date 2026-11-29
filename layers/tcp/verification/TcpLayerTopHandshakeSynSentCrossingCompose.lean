@@ -56,6 +56,22 @@ namespace TcpLayerTopHandshakeSynSentCrossingCompose
 
 /-! ## The native row -/
 
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across the crossing SYN
+(SYN-SENT -> SYN-RECEIVED, `agree`). The hold and the marker are kept (`ecnState`), the SYN-SENT
+row holds no hold (`SynSentFresh.hold_clear`); `agree` opens the window at `initialWindow v` with
+`v ≠ 0` (`positive`), above one SMSS, or at one SMSS after a SYN RTO, whose marker is SND.MAX.
+NEEDS the window facts (`crossing_congestion_opened` gives only `cwnd <= initialWindow mss`;
+strengthen it to `recovery ≠ Timeout → cwnd = initialWindow mss` with `0 < mss`, and for the
+Timeout case the SYN-SENT clause's marker): false as stated. Witness: tests/falsify_rest.rs
+`iss_guard` (crossing SYNs, SYN-RECEIVED at SND.UNA = ISS). -/
+theorem issGuard_of_crossing {B E : Type} {row after : conn.Conn B E}
+    (old : TcpLayerTopRowReads.IssGuard row) (clear : row.ecn.timer_hold = false)
+    (hold : after.ecn.timer_hold = row.ecn.timer_hold)
+    (red : after.ecn.reduced_until = row.ecn.reduced_until) :
+    TcpLayerTopRowReads.IssGuard after := by
+  sorry
+
 /-- **The crossing row's congestion state.** `agree` opens it with the send MSS and
 at most the initial window (RFC 5681 section 3.1). When the SYN-SENT row's
 SYN was resent, the crossing retains timeout recovery and uses one SMSS. -/
@@ -1318,7 +1334,11 @@ theorem selected_crossing_row_reads {B E : Type}
   refine TcpLayerTopRowReads.RowReads.of_states [.SynReceived] (TcpLayerTopRowReads.state_mem_single (show after.state = .SynReceived from st)) ?_
   states_rest
   case fin_past_iss =>
-    exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss
+    exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss maxRead
+  case iss_guard =>
+    have ece' : TcpLayerTopFrame.Part.Same .ecnState row after := kept .ecnState (by decide)
+    simp only [TcpLayerTopFrame.Part.Same] at ece'
+    exact issGuard_of_crossing old.iss_guard fresh.hold_clear ece'.2.2.2 ece'.2.2.1
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)

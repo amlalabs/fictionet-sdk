@@ -754,7 +754,11 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
     states_rest
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
-        (keptParts .sendFin (by decide)) hiss
+        (keptParts .sendFin (by decide)) hiss hsmax
+    case iss_guard =>
+      -- the RTO clears the hold and puts the reduction marker at SND.MAX
+      exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
@@ -1326,6 +1330,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       rw [hsend] at unseated
       rw [hisn1] at due
       have clear := (seat st unseated due).2.2.1
+      rw [hbr.2.2.2.2.2] at clear
+      cases clear
+    case iss_guard =>
+      -- SYN-RECEIVED at SND.UNA = ISS holds no ECN hold (`IssGuard`): the release does not reach it.
+      have clear := (old.2.1.iss_guard (Or.inr (Or.inl hsr)) hunaEqIss).1
       rw [hbr.2.2.2.2.2] at clear
       cases clear
     case syn_recv_fresh =>
@@ -2398,7 +2407,10 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
         obtain ⟨out, events, kept, atNow, _, onTime', frame, cs', reads', rows', nb', due',
           off, gen, slot1, pre, inc, lastOld, cases⟩ :=
           TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_last
-            hRel hR hRows hNB hDue rfl hslot hmut hecnBr hhf hnoRto hrun_bumped htick
+            hRel hR hRows hNB hDue rfl hslot hmut hecnBr hhf hnoRto
+            (TcpLayerTopTimersTickRecordInputs.ecnRelease_reads_of_rowsInvPlus hRowsPlus hslot hecnBr hhf).1
+            (TcpLayerTopTimersTickRecordInputs.ecnRelease_reads_of_rowsInvPlus hRowsPlus hslot hecnBr hhf).2
+            hrun_bumped htick
         have hlastInc : (cs (slotRecordId slot row)).getLast? = some inc := by
           rw [lastOld]; simp
         obtain ⟨_, _, _, hmInc⟩ :=

@@ -4730,6 +4730,25 @@ private theorem path_reduction_not_before_checks {M Bf Rn Rw Ow : Type}
   · rw [rowShape]; exact pathNotBefore.rtt_min_floor at_ row selectedPath
   · rw [rowShape]; exact pathNotBefore.timers_wake_eq at_ row selectedPath
 
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across a path MTU cut. At
+SND.UNA = ISS the cut follows `PathMtuWindow` (at most one SMSS stays so; above one SMSS becomes
+`min cwnd (initialWindow cmss)`), the data end and marker are kept. NEEDS `0 < cmss` (icmp.rs
+`room > ip + 20 + options`): false as stated for `cmss = 0`.
+Witness: tests/falsify_rest.rs `iss_guard`. -/
+theorem issGuard_of_path_cut {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {pmss smss cmss cwnd : U64} {owes : Bool}
+    (old : TcpLayerTopRowReads.IssGuard row)
+    (ha_shape : after = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := smss },
+      incarnation.send_cold := { row.send_cold with path_mss := pmss },
+      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+    (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
+    (hcmle : cmss.val ≤ row.congestion.mss.val) :
+    TcpLayerTopRowReads.IssGuard after := by
+  sorry
+
 /-- The row records across the native path-MTU cut of a matched ICMP `TooBig`: the
 row's path MSS, send MSS, congestion window and congestion MSS change, `owes` may be
 set, and the log gains `.wire (.pathMtuReduced t n)`, given the learned path of the
@@ -5072,6 +5091,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [ha_shape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcwle rfl
+    case iss_guard =>
+      exact issGuard_of_path_cut hrd0.iss_guard ha_shape hwin hcmle
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
