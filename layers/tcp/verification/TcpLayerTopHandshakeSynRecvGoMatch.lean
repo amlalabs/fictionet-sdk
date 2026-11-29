@@ -699,10 +699,10 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hst : c.state = .SynReceived) (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
-    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hrfin : c.recv.fin = false)
     (hact : x.d.action = .process)
     (hacc : x.d.verdict = .accept ∨ x.d.verdict = .outsideWindow)
-    (hsynx : x.seg.header.flags.syn = false) (hfinx : x.seg.header.flags.fin = b)
+    (hsynx : x.seg.header.flags.syn = false)
     (hackx : x.seg.header.flags.ack = true)
     (hwinx : x.seg.header.window = UInt16.ofNat sg.window.val)
     (hes : ∀ e ∈ es, ReactEntry e)
@@ -3933,9 +3933,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   obtain ⟨-, hrcv, hbuf, hearly⟩ := synRecv_go_recv_fields (l' := l ++ r) (nm' := nm) (m := m)
     state wf hm hph hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hdata
     hact hacc hnxt hrwnd hq hes hest1
-  have logf := synRecv_go_log_fields k hm hst hph hui hfin0 hrfin hnoKept hact
+  have logf := synRecv_go_log_fields k hm hst hph hui hfin0 hrfin hact
     (hverd.imp (fun h => hacc.trans h) (fun h => hacc.trans h.1)) hsynx
-    (by rw [hxseg]) (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hseg.window) hes
+    (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hseg.window) hes
     hsnd hrcv hwire
   have hsr := synRecv_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) k hm hes
   obtain ⟨hearlyA, hkept⟩ := synRecv_go_early_fields (l' := l ++ r) (nm' := nm)
