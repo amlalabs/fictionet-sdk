@@ -2484,7 +2484,8 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨-, -, una, -, now, -, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept
-      hfin hverd hak hbytes hwf.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.1
+      hfin hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hbytes hwf.2.2.2.2.2.2.2.2.2.2.1
+      hwf.2.2.2.2.2.2.2.2.2.2.2.1
       hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 outstanding
   exact ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
     capacity, finOwes, textOwes, unaNext, nextMax, now, fin, hasWindow, window,
@@ -2669,7 +2670,7 @@ private theorem same_ack_send_fields {M Bf Rn Rw Ow : Type} {mem : memory.Memory
   have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] :=
     TcpLayerTopDataGeneralGoLog.procInc_entries inc _
   have hagreed : inc'.agreed = inc.agreed := rfl
-  have hsame_una := sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack
+  have hsame_una := sndState_una_snoc_rx_at_una inc.agreed inc.proto x (TcpLayerTopDataGeneralGo.not_lt32_of_eq hack)
   have htext_start : textStart c' = textStart c := by unfold textStart; rw [t_iss, t_una]
   obtain ⟨hsend_stream, hsent_new⟩ := TcpLayerTopDataGeneralGoAckBuf.stream_after_burst
     inc.agreed (entries inc.log) x m [] (fun _ h => by cases h)
@@ -2783,7 +2784,7 @@ theorem same_ack_last_send_rto {Bf Rn : Type}
     trivial]
   rw [hproto, hagreed] at hout
   obtain ⟨hiss, hnxt⟩ := sndState_snoc_rx_iss_nxt inc.agreed inc.proto x
-  have huna := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hak
+  have huna := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
   unfold outstanding at hout
   rw [hiss, hnxt, huna] at hout
   exact hm.last_send_rto hft hest y t0 r0 hout hls
@@ -2964,7 +2965,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   have haccept : x.d.verdict = .accept := by rw [hx]; exact hverd
   have hno_syn : x.seg.header.flags.syn = false := by rw [hx]; exact hsyn
   have hsame_una := sndState_una_snoc_rx_at_una inc.agreed inc.proto x
-    (by rw [hx, env.snd_una]; exact hak)
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq (by rw [hx, env.snd_una]; exact hak))
   obtain ⟨hpeer1, hpeer_syns, hcrossing, hours, hfin_seq, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
   obtain ⟨-, -, -, -, -, -, -, -, -, hlistening, hclose_call, habort_call⟩ :=
