@@ -2351,7 +2351,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         rw [same, hpcw]; exact hg3
   · -- the SACK entry: a loss reaction
     obtain ⟨enone, ecover, eflight, eedge, efast, emss, erecover, ess, ecw, ecap⟩ := entered
-    rw [pcong] at enone ecover eedge emss ess ecw ecap
+    rw [pcong] at enone ecover eedge emss ess ecap
     rw [pu] at ecover eflight eedge ess
     rw [pm] at eflight erecover ess
     rw [pset] at ess ecap
