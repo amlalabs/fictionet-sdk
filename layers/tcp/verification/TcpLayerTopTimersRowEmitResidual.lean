@@ -1569,6 +1569,64 @@ theorem ready_text_no_rst_bit {B E : Type}
   obtain ⟨src, _, hp⟩ := ready.plan_origin hpos
   exact plan_no_rst_bit bR bM eR eM src b.plan hp
 
+/-- **Once our FIN is acknowledged no first hand-off can be armed.** A planned segment
+(`PlanFlagFacts`, `PlanTextSpan`) on a row whose FIN went at `at' < SND.UNA`, with an empty
+send buffer, SND.UNA ≤ SND.NXT and SND.UNA ≠ ISS, carries no text, SYN or FIN at SND.UNA:
+text needs a queued octet past SND.UNA, a SYN starts at ISS, and a FIN goes at or after
+SND.NXT or at its own place `at'`. So `canArmDeferredFirst` (`output.rs`
+`arm_deferred_first`) is false there (FIN-WAIT-2). -/
+theorem finAcked_cannot_arm {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
+    (flags : PlanFlagFacts row plan) (span : TcpLayerSegmentFin.PlanTextSpan row plan)
+    {at' : U64} (sent : row.incarnation.send.fin = conn.Fin.Sent at')
+    (acked : at'.val < row.incarnation.send.una.val)
+    (empty : row.send_buffer.len = 0#usize)
+    (unaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (synAcked : row.incarnation.send.una ≠ row.incarnation.send.iss) :
+    TcpLayerTopTimersChosen.canArmDeferredFirst row plan = false := by
+  cases h : TcpLayerTopTimersChosen.canArmDeferredFirst row plan with
+  | false => rfl
+  | true =>
+    exfalso
+    simp only [TcpLayerTopTimersChosen.canArmDeferredFirst, Bool.and_eq_true,
+      decide_eq_true_eq] at h
+    have hseq : plan.seq = row.incarnation.send.una := h.1.1.2
+    have hseqv : plan.seq.val = row.incarnation.send.una.val := congrArg UScalar.val hseq
+    have hlen : row.send_buffer.len.val = 0 := by simp [empty]
+    have hocc := h.2
+    simp only [Bool.or_eq_true, bne_iff_ne] at hocc
+    rcases hocc with htext | hmask
+    · have hpos : 0 < plan.text.val :=
+        Nat.pos_of_ne_zero (fun h0 => htext (UScalar.eq_of_val_eq (by simpa using h0)))
+      obtain ⟨hsp1, hsp2, -⟩ := span hpos
+      omega
+    · cases hb1 : plan.flags.val.testBit 1 with
+      | true =>
+        exact synAcked (hseq.symm.trans (flags.syn_at_iss hb1).1)
+      | false =>
+        cases hb0 : plan.flags.val.testBit 0 with
+        | true =>
+          rcases flags.fin_sent_at_ge hb0 at' sent with hat | hat <;> omega
+        | false =>
+          apply hmask
+          apply UScalar.eq_of_val_eq
+          have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
+          have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+          have hmask0 : plan.flags.val &&& 3 = 0 := by
+            apply Nat.eq_of_testBit_eq; intro k
+            rw [Nat.testBit_and, Nat.zero_testBit]
+            cases k with
+            | zero => simp [hb0]
+            | succ k =>
+              cases k with
+              | zero => simp [hb1]
+              | succ k =>
+                have hlt : 3 < 2 ^ (k + 1 + 1) := by
+                  have := Nat.pow_le_pow_right (by decide : 0 < 2) (show 2 ≤ k + 1 + 1 by omega)
+                  omega
+                rw [Nat.testBit_lt_two_pow hlt]; simp
+          rw [UScalar.val_and, UScalar.val_or, hs, hf, show (2 : Nat) ||| 1 = 3 from rfl, hmask0]
+          simp
+
 end PlanNoRst
 
 /-! ## Section 2: Extended `output.Conn.sent` Post-State Specification (`SentPostSpec`) -/
@@ -9078,6 +9136,7 @@ end ValidSentAndMinimalResidual
 #print axioms plan_row_flag_facts
 #print axioms plan_row_no_rst_bit
 #print axioms prepare_row_flag_facts
+#print axioms finAcked_cannot_arm
 #print axioms prepare_row_no_rst_bit
 #print axioms ready_text_no_rst_bit
 #print axioms sent_post_spec

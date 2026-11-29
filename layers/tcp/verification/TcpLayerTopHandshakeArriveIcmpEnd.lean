@@ -4885,6 +4885,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             { unheld_deferred := fun h1 h2 h3 h4 h5 h6 => o0.unheld_deferred h1 h2 h3 h4 h5 h6
               flight_no_handoff := fun hfl => o0.flight_no_handoff hfl
               non_live_no_handoff := fun hnl => o0.non_live_no_handoff hnl
+              fin_acked_no_handoff := fun hfw => o0.fin_acked_no_handoff hfw
               syn_prefix_sync := ?_
               idle_probe_sync := fun h4 huna hd o ho => by
                 rw [hag', hdef_eq] at ho
