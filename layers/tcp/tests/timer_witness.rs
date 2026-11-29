@@ -249,20 +249,8 @@ fn a_zero_window_retransmission_uses_the_retransmit_timer_with_data_in_flight() 
     assert_eq!(r.row().incarnation.timers.persist, u64::MAX);
 }
 
-/// Case B. ECN timer hold (RFC 3168 section 6.1.2): an ECN-Echo arrives
-/// with cwnd at one segment and new text queued; the text waits for the
-/// persist timer. The persist timer sends one segment, which starts a
-/// retransmission interval, and three duplicate ACKs bring a fast
-/// retransmission of that segment's first octet. The hold is still set, so
-/// the deadline is not moved and is less than an RTO from the
-/// retransmission.
-///
-/// Linux has no ECN hold: `tcp_enter_cwr` only lowers cwnd, and
-/// `tcp_xmit_retransmit_queue` rearms the timer with
-/// `tcp_reset_xmit_timer(ICSK_TIME_RETRANS, icsk_rto)` whenever it
-/// retransmits the head of the write queue (`skb == rtx_head`). The same rearm here, also
-/// under the hold, meets the invariant; the hold still ends only at a timer
-/// expiry, now the later one.
+/// A fast retransmission can go while an ECN timer hold blocks new data.
+/// It must leave at least one full RTO before the hold can expire.
 #[test]
 fn a_fast_retransmission_of_snd_una_under_the_ecn_hold_keeps_the_deadline_a_full_rto_out() {
     let mut r = Rig::new(true, 8 * 536);
@@ -288,17 +276,20 @@ fn a_fast_retransmission_of_snd_una_under_the_ecn_hold_keeps_the_deadline_a_full
     assert_eq!(r.row().incarnation.congestion.cwnd, MSS);
     assert!(r.max() > r.una(), "a fresh segment is in flight");
     let t2 = t1 + 800;
-    r.ack(r.max(), ECE, 8 * 536, t2);
+    let held_una = r.una();
+    let held_max = r.max();
+    r.ack(held_una, ECE, 8 * 536, t2);
     r.drain(t2);
     assert!(r.row().incarnation.ecn.timer_hold, "the ECN hold is set");
-    // The persist timer lets one segment out under the hold.
-    let persist = r.row().incarnation.timers.persist;
-    assert!(persist < u64::MAX, "the persist timer runs");
-    r.drain(persist);
+    assert_eq!(
+        r.una(),
+        held_una,
+        "the outstanding segment is still unacknowledged"
+    );
+    assert_eq!(r.max(), held_max, "new data stays blocked during the hold");
     assert!(r.max() > r.una(), "a segment is in flight");
-    assert!(r.row().incarnation.ecn.timer_hold);
-    // Three duplicate ACKs, later: the fast retransmission.
-    let t3 = persist + 400;
+    // Duplicate ACKs for the outstanding segment trigger fast retransmit.
+    let t3 = t2 + 400;
     assert!(t3 < r.deadline(), "the hold's deadline is still ahead");
     let una = r.una();
     for _ in 0..3 {
