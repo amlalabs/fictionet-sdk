@@ -509,6 +509,7 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         (by rw [stay.agreed]) (by rw [stay.agreed])
       recv_fin_state := recvFinState_of_state (by rw [stay.state]; exact conn.State.noConfusion)
         (by rw [stay.state]; exact conn.State.noConfusion)
+      fin_past_iss := finPastIss_of_same old.fin_past_iss (fun _ => four_of_timeWait htw) stay.send_fin stay.send_iss
       closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion)
       fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [stay.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw stay.state
@@ -1157,6 +1158,7 @@ theorem rowReads_tw_reopen
         cases decoded.options.window_scale <;> simp
       recv_fin_state := recvFinState_of_state (by rw [facts.state]; exact conn.State.noConfusion)
         (by rw [facts.state]; exact conn.State.noConfusion)
+      fin_past_iss := finPastIss_of_not_sent (fun at' h => by rw [facts.send_fin] at h; cases h)
       closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion)
       fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [facts.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
