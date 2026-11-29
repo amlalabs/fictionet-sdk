@@ -431,7 +431,7 @@ theorem go_slice_unack {B E : Type}
   obtain ⟨-, hclosed, hopen⟩ := htail hA
   have hst' : c'.state = .Established :=
     (go_slice_arm lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest
-      hrfin hnoKept hfin hverd hbytes).1
+      hrfin (Or.inl hnoKept) hfin hverd hbytes).1
   by_cases hcl : c6.state = .Closed
   · rw [hclosed hcl, hcl] at hst'; cases hst'
   · obtain ⟨u, -, rfl⟩ := hopen hcl

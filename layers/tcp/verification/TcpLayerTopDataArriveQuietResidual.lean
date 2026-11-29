@@ -4145,7 +4145,8 @@ theorem est_adv_pending_fin_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
       (hseg.flags ▸ hurgA)
   have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
-    Or.inr ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder, newText, gap⟩
+    Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
+      newText, gap⟩)
   have hkarn := est_adv_karn_covered env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin geom hfin hverd hbytes hiu hlift hadv hhi
   have hes_eq : burstEs x.t optRtt (none : Option Nat) (some cv) false ++ ([] : List (Entry Msg)) =
@@ -5067,7 +5068,8 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
         TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
           (hseg.flags ▸ hurgA)
       have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
-        Or.inr ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder, newText, gap⟩
+        Or.inr (Or.inl ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder,
+          newText, gap⟩)
       have hreact_leaf :=
         leaf.established_adv_accept (m := m) hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hseg
           hnet hrr hest hrfin geom hverd hrst hsyn hack hfin hgo hrun hlift hadv htv
