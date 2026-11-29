@@ -862,7 +862,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -878,7 +878,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       rw [hA]
       show offered.incarnation.retrans.negative_advice_owed = _
       rw [hf.retrans])
-    rowClauses
+    rowClauses est
   have repEq : afterHost.reports_owed =
       (base.reports_owed || row.reports.pending || after.reports.pending) := by
     show (after.reports.pending || (row.reports.pending || base.reports_owed)) = _
@@ -891,7 +891,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     · simp
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
-      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading out
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
@@ -1510,7 +1510,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -1526,7 +1526,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       rw [hretA]
       show offered.incarnation.retrans.negative_advice_owed = _
       rw [hf.retrans])
-    rowClauses
+    rowClauses est
   have repEq : afterHost.reports_owed =
       (base.reports_owed || row.reports.pending || after.reports.pending) := by
     show (after.reports.pending || (row.reports.pending || base.reports_owed)) = _
@@ -1539,7 +1539,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     · simp
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
-      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading out
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck

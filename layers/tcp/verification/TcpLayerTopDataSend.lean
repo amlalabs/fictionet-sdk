@@ -821,6 +821,13 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact ⟨t1, t2, t3, fun hf => Nat.lt_of_lt_of_le (t4 hf) (Nat.sub_le_sub_right hnow_mono _), t5, t6⟩
               settings_sync := hsync_set
               cong_sync := hsync_cong
+              cubic_sync := by
+                unfold rowCubicSync
+                rw [hproto_eq, hent_eq, cubicCaBounds_snoc_quiet _ _ ent
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.cubic_sync
               ecn_sync := hsync_ecn
               owed_sync := fun hft => by rw [hproto_eq]; exact hmatch0.owed_sync hft
               syn_ack_peer_sync := fun hft hst huna => by rw [hproto_eq]; exact hmatch0.syn_ack_peer_sync hft hst huna
@@ -1168,6 +1175,13 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact ⟨t1, t2, t3, fun hf => Nat.lt_of_lt_of_le (t4 hf) (Nat.sub_le_sub_right hnow_mono _), t5, t6⟩
               settings_sync := hsync_set
               cong_sync := hsync_cong
+              cubic_sync := by
+                unfold rowCubicSync
+                rw [hrow'_eq, hproto_eq, hent_eq, cubicCaBounds_snoc_quiet _ _ ent
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.cubic_sync
               ecn_sync := hsync_ecn
               owed_sync := fun _ => by
                 rw [hproto_eq, hr_ack, hr_recv, hr_next, hr_iss]

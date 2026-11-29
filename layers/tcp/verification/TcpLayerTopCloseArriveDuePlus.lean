@@ -398,7 +398,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     (hr2 : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } })
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI })
     (hack_s : if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
       then a' = true ∧ at' = seq.FAR
       else a' = r2.ack_owed ∧ at' = r2.timers.ack)
@@ -510,6 +510,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       exact TcpLayerTopRowReads.mem_syncedStates hco.ne_closed hco.ne_timeWait hco.ne_listen
         hco.ne_synReceived hco.ne_synSent) ?_
     states_rest
+    case fast_una_le =>
+      exact TcpLayerTopRowReads.fastUnaLe_of_same old.2.1.fast_una_le hstate hcong
+        (congrArg (·.una) hsend)
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes
         hstate hka hprobes
@@ -598,7 +601,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     (hr2 : r2 = { rowI with
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := { rowI.ecn with timer_hold := false } })
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI })
     (hack_s : if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
       then a' = true ∧ at' = seq.FAR
       else a' = r2.ack_owed ∧ at' = r2.timers.ack)
@@ -842,6 +845,9 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       exact TcpLayerTopRowReads.mem_syncedStates hco.ne_closed hco.ne_timeWait hco.ne_listen
         hco.ne_synReceived hco.ne_synSent) ?_
     states_rest
+    case fast_una_le =>
+      exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -885,7 +891,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     case fw1_syn_cong =>
       exact fun hfw hu => by
         have hu0 : row.send.una = row.send.iss := by rw [← huna, ← hiss]; exact hu
-        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (hstate.symm.trans hfw) hu0
+        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (by rw [← hstate]; exact hfw) hu0
         have hle := TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hu0
         exact ⟨⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
           TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
@@ -1382,11 +1388,11 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               { rowI with
                 incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-                incarnation.ecn := { rowI.ecn with timer_hold := false } }
+                incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
             have hr2_eq : r2 = { rowI with
                 incarnation.cold_mask := mask,
                 incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-                incarnation.ecn := { rowI.ecn with timer_hold := false } } :=
+                incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
               ok_inj (hr2_call.symm.trans hmask)
             have hstate1 : row1.state = row.state := by
               rw [hrow1_eq, hr2_eq]

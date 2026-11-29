@@ -431,7 +431,8 @@ private theorem plan_ecn_hold_facts {B E : Type}
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
         else do
           let b1 ← seq.reached c.incarnation.timers.persist c.now
-          if ((b1 && (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64) then do
+          if ((((c.incarnation.send.window = 0#u64) && b1) && (u > 0#u64)) &&
+              (mss > 0#u64)) && (ts_room > 0#u64) then do
             let i2 ← output.Conn.fits iR iM eR eM c u mss
             let fits ← seq.min64 i2 ts_room
             let i3 ← lift (arrive.ACK ||| arrive.PSH)
@@ -467,8 +468,9 @@ private theorem plan_ecn_hold_facts {B E : Type}
       dsimp only; rw [hfinb]; simp
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h0
-      exact plan_persist_tail_facts iR iM eR eM c c u mss ts_room true pl ⟨rfl, rfl, rfl⟩
-        hiss_una huna_max hiss_next hnext_max hntw (by simpa [Bool.true_and] using h0)
+      exact plan_persist_tail_facts iR iM eR eM c c u mss ts_room
+        (decide (c.incarnation.send.window = 0#u64)) pl ⟨rfl, rfl, rfl⟩
+        hiss_una huna_max hiss_next hnext_max hntw h0
   split at h
   · obtain ⟨i, hi, h⟩ := bind_ok_inv h
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h

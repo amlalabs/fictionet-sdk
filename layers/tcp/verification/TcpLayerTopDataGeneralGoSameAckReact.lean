@@ -532,8 +532,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (h_fin_queued_progress : c'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred c' ∨
     c'.send.una.val < c'.send.max.val ∨
-    c'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
+    TcpLayerTopInv.QueuedOutputTimer c' s'.clock)
     (h_fin_queued_ready : c'.send.fin = conn.Fin.Queued →
     c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
     RowReadyOrDeferred c')
@@ -542,8 +541,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     0 < c'.send_buffer.len.val →
     c'.send.una = c'.send.max →
     RowReadyOrDeferred c' ∨
-    c'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
+    TcpLayerTopInv.QueuedOutputTimer c' s'.clock)
     (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened →
@@ -875,7 +873,7 @@ theorem procInc_cons_split (inc : Inc Msg) (e : Entry Msg) (es : List (Entry Msg
 groups `react_kept` keeps. -/
 theorem reads_kept (f : Fld) (h1 : f ≠ .cong_sync) (h2 : f ≠ .ecn_sync) (h3 : f ≠ .karn_sync)
     (h4 : f ≠ .retrans_sync) (h5 : f ≠ .listen_sync) (h6 : f ≠ .syn_recv_listen_carried)
-    (h7 : f ≠ .no_pending_obl) : ∀ o ∈ f.logReads, o ∈ reactKept := by
+    (h7 : f ≠ .no_pending_obl) (hcubic : f ≠ .cubic_sync) : ∀ o ∈ f.logReads, o ∈ reactKept := by
   cases f <;> first | contradiction | decide
 
 open TcpLayerTopDataGeneralGoHost
@@ -1019,7 +1017,8 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
+      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
@@ -1181,9 +1180,12 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       cases state
     simp only [not_or] at hopen
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hopen
+    by_cases hcubic : f = .cubic_sync
+    · subst f
+      apply hfields <;> intro impossible <;> cases impossible
     rw [hsplit, hl1]
-    exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho o hor))
-      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8)
+    exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic o hor))
+      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic)
   -- `gen_mono`: the arrival and the reaction are the record's own events
   have h_gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
       g.val ≤ c'.generation.val := by
@@ -1309,7 +1311,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
     rw [t_rtt, rtoEq]; exact id
   subst hx6 hinc' hl'
-  have hout := himp hok
+  have hout := himp hok (fun _ => hrtt (contained hft))
   -- The row produced no new negative advice.
   have hadv : s'.advice_owed = s.advice_owed := by
     show (s.advice_owed || c.retrans.negative_advice_owed) = s.advice_owed

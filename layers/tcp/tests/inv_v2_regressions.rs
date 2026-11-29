@@ -8250,3 +8250,74 @@ fn reg_crossing_syn_after_syn_timeout_keeps_timeout_recovery() {
         "the SYN,ACK after the timeout left no resend mark at ISS"
     );
 }
+
+/// A TIME-WAIT row with 2*MSL deadline `D` is reopened by a SYN
+/// at `D - 1000` (RFC 9293 section 3.6.1). Its SYN,ACK retransmission is
+/// chosen at `T >= D` and the layer below answers `Sending::Later`
+/// (`deferred_chosen`), so the row is COLD_DEFERRED at `deferred_at = T`. An
+/// in-window RST at `T` (SEG.SEQ = RCV.NXT) resets the reopened
+/// incarnation. Its saved TIME-WAIT has run out, so the arrival-path restore
+/// must close the row, as the tick-path restore does at R2, and not revive
+/// TIME-WAIT with an expired deadline.
+#[test]
+fn reg_arrival_restore_of_expired_time_wait_closes_the_row() {
+    use fictionet_layer_tcp::{COLD_DEFERRED, Prepared};
+
+    let mut a = make_host(1, RESETS, 47);
+    let mut b = make_host(1, RESETS, 48);
+    establish_pair(&mut a, &mut b, 0, 19010, 80, 100);
+    a.rows[0].enter_time_wait(200);
+    let deadline = a.rows[0].incarnation.timers.time_wait;
+    assert_eq!(deadline, 200 + 2 * MSL_MS);
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let syn_seq = wire(a.rows[0].incarnation.recv.next).wrapping_add(1000);
+    let syn = build_seg(&peer_net, 80, 19010, syn_seq, 0, SYN, 4096, &[]);
+    let t0 = deadline - 1_000;
+    let _ = a.take(&peer_net, &syn, Syns::Taken, t0);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+    assert!(a.rows[0].reopen.from_tw);
+    assert!(a.rows[0].reopen.saved.is_some());
+
+    // The first SYN,ACK goes at T0.
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, t0).expect("A sends its SYN,ACK");
+    assert!(n > 0);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+
+    // The SYN,ACK retransmission is chosen at T >= D; the layer below
+    // answers Later.
+    let t = a.rows[0].incarnation.timers.retransmit.max(deadline);
+    assert!(t >= deadline);
+    let (len, _) = a.choose(t).expect("the SYN,ACK retransmission is due");
+    assert!(len > 0);
+    assert!(matches!(a.prepared, Prepared::Row(0)));
+    a.deferred_chosen(t);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+    assert_ne!(a.rows[0].incarnation.cold_mask & COLD_DEFERRED, 0);
+    assert_eq!(a.deferred_at, t);
+
+    // An in-window RST at T resets the reopened incarnation.
+    let rcv_nxt = wire(a.rows[0].incarnation.recv.next);
+    let rst = build_seg(
+        &peer_net,
+        80,
+        19010,
+        rcv_nxt,
+        0,
+        fictionet_layer_tcp::RST,
+        0,
+        &[],
+    );
+    let _ = a.take(&peer_net, &rst, Syns::Taken, t);
+    assert_eq!(
+        a.rows[0].incarnation.state,
+        State::Closed,
+        "an expired TIME-WAIT was revived by the arrival-path restore (time_wait {} <= now {})",
+        a.rows[0].incarnation.timers.time_wait,
+        t
+    );
+}

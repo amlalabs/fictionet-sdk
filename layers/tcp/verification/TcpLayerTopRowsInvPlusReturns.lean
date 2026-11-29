@@ -630,6 +630,11 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.TimeWait]
       (TcpLayerTopRowReads.state_mem_single htw1) ?_
     states_rest
+    case fast_una_le =>
+      intro _ fast
+      rw [hcong1] at fast
+      rw [hsend1, hcong1]
+      exact savedRec.fast_una_le fast
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
     case tw_probes_zero =>

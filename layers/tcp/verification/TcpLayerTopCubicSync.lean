@@ -59,20 +59,6 @@ theorem cubic_new_ack_fast_epoch (c c' : congestion.Congestion) (cb cb' : conges
 
 /-! ## The log -/
 
-/-- An entry other than a received segment, a congestion record or a timer expiry
-leaves `cubicCaBounds`. -/
-theorem cubicCaBounds_snoc_quiet {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
-    (h1 : ∀ x m, e ≠ .received x m) (h2 : ∀ k c, e ≠ .congestion k c)
-    (h3 : ∀ t, e ≠ .timerExpired t) :
-    cubicCaBounds a (tr ++ [e]) = cubicCaBounds a tr := by
-  unfold cubicCaBounds
-  rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
-  cases e <;> first
-    | rfl
-    | exact absurd rfl (h1 _ _)
-    | exact absurd rfl (h2 _ _)
-    | exact absurd rfl (h3 _)
-
 /-- `cubicCaBounds_snoc_quiet` for a list. -/
 theorem cubicCaBounds_append_quiet {M : Type} (a : Agreed) (tr es : List (Entry M))
     (hes : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ (∀ k c, e ≠ .congestion k c) ∧
@@ -120,6 +106,24 @@ theorem cubicCaBounds_snoc_received_other {M : Type} (a : Agreed) (tr : List (En
   cases hc : congestionNow tr with
   | none => rfl
   | some pc => simp only [hnot pc hc, Bool.false_eq_true, ↓reduceIte]
+
+/-- A receive never lowers the recorded estimate bound. -/
+theorem cubicCaBounds_snoc_received_mono {M : Type} (a : Agreed) (tr : List (Entry M))
+    (x : Rx) (m : RecvMore) :
+    (cubicCaBounds a tr).2 ≤ (cubicCaBounds a (tr ++ [.received x m])).2 := by
+  conv_rhs =>
+    unfold cubicCaBounds
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+  simp only [List.foldl_cons, List.foldl_nil]
+  cases hpc : congestionNow tr with
+  | none => exact Nat.le_refl _
+  | some pc =>
+    cases step : (cubicOn tr && acksNew a (proj tr) x && !inRecovery a tr &&
+        (lossEpisode a tr).1.isNone && decide (pc.ssthresh < pc.cwnd))
+    · simp only [step, Bool.false_eq_true, ↓reduceIte]
+      exact Nat.le_refl _
+    · simp only [step, ↓reduceIte]
+      exact (le_max_left _ _).trans (Nat.le_add_right _ _)
 
 /-- A congestion record that does not lower cwnd leaves both bounds. -/
 theorem cubicCaBounds_snoc_congestion_ge {M : Type} (a : Agreed) (tr : List (Entry M))
@@ -173,7 +177,7 @@ congestion record, and the native ACKed count is at most the log's. -/
 theorem cubic_hcw_bound {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {cg : congestion.Congestion}
     {cb' : congestion.Cubic} {acked ack rtt_ms now : U64} {app : Bool} {pc : CongestionVars}
-    (hcs : rowCubicSync c inc) (hft : HasFourTuple c.state)
+    (hcs : rowCubicSync c inc) (hft : HasFourTuple c.state) (hntw : c.state ≠ .TimeWait)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hpc : congestionNow (entries inc.log) = some pc) (hpcw : pc.cwnd = c.congestion.cwnd.val)
     (hpss : pc.ssthresh = c.congestion.ssthresh.val) (hpsm : pc.smss = c.congestion.mss.val)
@@ -213,7 +217,7 @@ theorem cubic_hcw_bound {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     obtain ⟨-, hgr, -, -, -, -⟩ := TcpLayerCubic.cubic_new_ack_ca_bounds _ _ _ _ _ _ _ _ run hnf
       hss' hpos (cubicCaBounds inc.agreed (entries inc.log)).2
       (fun hep => by
-        obtain ⟨-, -, -, -, h1, h2, h3⟩ := hcs hft hep
+        obtain ⟨-, -, -, -, h1, h2, h3⟩ := hcs hft hntw hep
         exact ⟨h1, h2, h3⟩)
     obtain ⟨hb1, hb2, hb12⟩ := cubicCaBounds_ack_ge inc.agreed (entries inc.log) es x m pc
       acked.val hpc hcub hnew hnorec hnoep (by omega) hes hacked
@@ -233,7 +237,7 @@ theorem cubic_hcw_bound {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
 /-- A row with no active epoch meets `rowCubicSync`. -/
 theorem rowCubicSync_of_epoch_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.cc.cubic.epoch_active = false) : rowCubicSync row inc := by
-  intro _ hep
+  intro _ _ hep
   rw [h] at hep
   cases hep
 
@@ -244,6 +248,7 @@ recovery while an epoch is active, and does not lower the log's `W_est` bound ke
 theorem rowCubicSync_keep {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : rowCubicSync row inc) (hcub : row'.cc.cubic = row.cc.cubic)
     (hft : HasFourTuple row'.state → HasFourTuple row.state)
+    (hntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hkeep : HasFourTuple row.state → row.cc.cubic.epoch_active = true →
       established inc'.agreed inc'.proto = true ∧
       row'.settings.algorithm = row.settings.algorithm ∧
@@ -253,10 +258,10 @@ theorem rowCubicSync_keep {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
       (cubicCaBounds inc.agreed (entries inc.log)).2 ≤
         (cubicCaBounds inc'.agreed (entries inc'.log)).2) :
     rowCubicSync row' inc' := by
-  intro hft' hep'
+  intro hft' hntw' hep'
   have hft0 := hft hft'
   rw [hcub] at hep' ⊢
-  obtain ⟨_, halg, _, hiss, hw, hr, hn⟩ := h hft0 hep'
+  obtain ⟨_, halg, _, hiss, hw, hr, hn⟩ := h hft0 (hntw hntw') hep'
   obtain ⟨hest', halg', hnf', hiss', huna, hcw, hb⟩ := hkeep hft0 hep'
   refine ⟨hest', halg'.trans halg, hnf', ?_, ?_, ?_, ?_⟩
   · rw [hiss']; omega
@@ -271,7 +276,7 @@ against a log `inc'` whose `W_est` bound is at least that of `tr ++ .received x 
 theorem rowCubicSync_ca_ack {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {acked ack rtt_ms now : U64} {app : Bool} {pc : CongestionVars}
-    (hcs : rowCubicSync c inc) (hft : HasFourTuple c.state)
+    (hcs : rowCubicSync c inc) (hft : HasFourTuple c.state) (hntw : c.state ≠ .TimeWait)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hpc : congestionNow (entries inc.log) = some pc) (hpcw : pc.cwnd = c.congestion.cwnd.val)
     (hpss : pc.ssthresh = c.congestion.ssthresh.val) (hpsm : pc.smss = c.congestion.mss.val)
@@ -292,7 +297,7 @@ theorem rowCubicSync_ca_ack {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : 
     (halg' : c'.settings.algorithm = c.settings.algorithm)
     (hiss : c'.send.iss = c.send.iss) (huna : c.send.iss.val + 1 < c'.send.una.val) :
     rowCubicSync c' inc' := by
-  intro _ hep'
+  intro _ _ hep'
   obtain ⟨h0, happ, hslow, -, -, hrec'⟩ :=
     TcpLayerCubic.cubic_new_ack_other_arms _ _ _ _ _ _ _ _ _ run hnf
   have hrecF : c'.congestion.recovery ≠ .Fast := by
@@ -307,13 +312,7 @@ theorem rowCubicSync_ca_ack {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : 
     rw [show entries inc.log ++ Entry.received x m :: es =
         (entries inc.log ++ [Entry.received x m]) ++ es by simp,
       cubicCaBounds_append_quiet _ _ es hes]
-    by_cases hss : pc.ssthresh < pc.cwnd
-    · rw [cubicCaBounds_snoc_received_ca _ _ x m pc hpc hcub hnew hnorec hnoep hss]
-      exact le_trans (le_max_left _ _) (Nat.le_add_right _ _)
-    · exact (congrArg Prod.snd (cubicCaBounds_snoc_received_other _ _ x m (fun pc' hpc' => by
-        rw [hpc] at hpc'
-        obtain rfl := Option.some.inj hpc'
-        simp [hcub, hnew, hnorec, hnoep, hss]))).ge
+    exact cubicCaBounds_snoc_received_mono _ _ _ _
   have htail' : (cubicCaBounds inc.agreed (entries inc.log ++ Entry.received x m :: es)).2 ≤
       (cubicCaBounds inc'.agreed (entries inc'.log)).2 := by
     rw [hagreed]
@@ -323,7 +322,7 @@ theorem rowCubicSync_ca_ack {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : 
   · obtain ⟨hcw, hcb⟩ := h0 hz
     rw [hcb] at hep' ⊢
     rw [hcw]
-    obtain ⟨-, -, -, -, hw, hr, hn⟩ := hcs hft hep'
+    obtain ⟨-, -, -, -, hw, hr, hn⟩ := hcs hft hntw hep'
     refine ⟨hest', halg'.trans halg, hrecF, hissU, ?_, hr, hn⟩
     omega
   have hpos : 0 < acked.val := Nat.pos_of_ne_zero hz
@@ -341,7 +340,7 @@ theorem rowCubicSync_ca_ack {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : 
     obtain ⟨hge, -, -, hwe, hrem, hcnt⟩ := TcpLayerCubic.cubic_new_ack_ca_bounds _ _ _ _ _ _ _ _
       run hnf hss' hpos (cubicCaBounds inc.agreed (entries inc.log)).2
       (fun hep => by
-        obtain ⟨-, -, -, -, h1, h2, h3⟩ := hcs hft hep
+        obtain ⟨-, -, -, -, h1, h2, h3⟩ := hcs hft hntw hep
         exact ⟨h1, h2, h3⟩)
     obtain ⟨-, hb2, -⟩ := cubicCaBounds_ack_ge inc.agreed (entries inc.log) es x m pc
       acked.val hpc hcub hnew hnorec hnoep (by omega) hes hacked
@@ -350,5 +349,64 @@ theorem rowCubicSync_ca_ack {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : 
     · omega
     · omega
     · omega
+
+/-- The congestion record after an advancing ACK carries the new window.
+An active epoch can survive the record only when that window did not decrease. -/
+theorem rowCubicSync_ack_record {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    {pc : CongestionVars} {t : Nat}
+    (hcs : rowCubicSync c inc) (four : HasFourTuple c.state) (live : c.state ≠ .TimeWait)
+    (nonFast : c.congestion.recovery ≠ .Fast) (stillNonFast : c'.congestion.recovery ≠ .Fast)
+    (hpc : congestionNow (entries inc.log) = some pc) (hpcw : pc.cwnd = c.congestion.cwnd.val)
+    (hpss : pc.ssthresh = c.congestion.ssthresh.val) (hpsm : pc.smss = c.congestion.mss.val)
+    (hcubic : c.settings.algorithm = .Cubic → cubicOn (entries inc.log) = true)
+    (hnew : acksNew inc.agreed inc.proto x = true)
+    (hnorec : inRecovery inc.agreed (entries inc.log) = false)
+    (hnoep : (lossEpisode inc.agreed (entries inc.log)).1 = none)
+    (quiet : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ (∀ k c, e ≠ .congestion k c) ∧
+      (∀ t, e ≠ .timerExpired t))
+    (beforeRecord : congestionNow (entries inc.log ++ Entry.received x m :: es) = some pc)
+    (hagreed : inc'.agreed = inc.agreed)
+    (hlog : entries inc'.log = (entries inc.log ++ Entry.received x m :: es) ++
+      [.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩])
+    (established' : established inc'.agreed inc'.proto = true)
+    (algorithm : c'.settings.algorithm = c.settings.algorithm)
+    (iss : c'.send.iss = c.send.iss) (una : c.send.una.val ≤ c'.send.una.val)
+    (issued : c.send.iss.val + 1 < c'.send.una.val)
+    (native : (c'.cc.cubic = c.cc.cubic ∧ c'.congestion.cwnd = c.congestion.cwnd) ∨
+      (c.settings.algorithm = .Reno ∧ c'.cc.cubic = c.cc.cubic) ∨
+      ∃ (acked ack rtt now : U64) (app : Bool), c.settings.algorithm = .Cubic ∧
+        congestion.cubic_new_ack c.congestion c.cc.cubic acked ack rtt now app =
+          ok (c'.congestion, c'.cc.cubic) ∧
+        acked.val ≤ ((sndState inc.agreed (inc.proto ++ [.received x])).una -
+          (sndState inc.agreed inc.proto).una).toNat) :
+    rowCubicSync c' inc' := by
+  have tail (window : c.congestion.cwnd.val ≤ c'.congestion.cwnd.val) :
+      (cubicCaBounds inc.agreed (entries inc.log ++ Entry.received x m :: es)).2 ≤
+        (cubicCaBounds inc.agreed (entries inc'.log)).2 := by
+    have grows : pc.cwnd ≤ c'.congestion.cwnd.val := by rwa [hpcw]
+    rw [hlog, cubicCaBounds_snoc_congestion_ge _ _ t _ pc beforeRecord grows]
+  rcases native with ⟨epoch, window⟩ | ⟨reno, epoch⟩ | ⟨acked, ack, rtt, now, app, alg, run, count⟩
+  · apply rowCubicSync_keep hcs epoch (fun _ => four) (fun _ => live)
+    intro _ _
+    have bounds := tail (by rw [window])
+    refine ⟨established', algorithm, stillNonFast, iss, una, by rw [window], ?_⟩
+    rw [hagreed]
+    apply (cubicCaBounds_snoc_received_mono inc.agreed (entries inc.log) x m).trans
+    rw [show entries inc.log ++ Entry.received x m :: es =
+        (entries inc.log ++ [Entry.received x m]) ++ es by simp,
+      cubicCaBounds_append_quiet _ _ es quiet] at bounds
+    exact bounds
+  · intro _ _ active
+    rw [epoch] at active
+    have cubic := (hcs four live active).2.1
+    rw [reno] at cubic
+    cases cubic
+  · intro four' live' active
+    have retained := tail (TcpLayerCubic.cubic_new_ack_active_window_mono _ _ _ _ _ _ _ _ _
+      run nonFast active)
+    exact rowCubicSync_ca_ack hcs four live nonFast hpc hpcw hpss hpsm (hcubic alg) alg
+      hnew hnorec hnoep quiet run count hagreed retained established' algorithm iss issued
+      four' live' active
 
 end TcpLayerTopCubicSync
