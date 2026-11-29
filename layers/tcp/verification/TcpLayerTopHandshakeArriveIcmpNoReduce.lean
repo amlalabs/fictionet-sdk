@@ -1712,6 +1712,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
           fun hl => cap.2 (hl0 hl)⟩)
       (by rw [hshape])
+      (fun o => by rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl)
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
