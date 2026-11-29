@@ -163,6 +163,9 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     (hcw_rto : c.state = .CloseWait → c'.send.una.val < c'.send.max.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
+    (hretx : c'.send.una.val < c'.send.max.val →
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (hnpo : Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
@@ -209,7 +212,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     hmatch0 hst hrfin hseg hrst hsyn hack hverd hxa hact hgo hrun hes hiss_max hshift (hRows.send_max_le_buf at_ c hslot hft)
     hfinpos hfin_flight
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
-    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hcw_rto hreads
+    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hcw_rto hretx hreads
     { no_pending_obl := hnpo
       ts_sync := rest.ts_sync
       cong_sync := rest.cong_sync
