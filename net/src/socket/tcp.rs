@@ -61,6 +61,7 @@
 #[cfg(feature = "async")]
 use core::task::Waker;
 
+pub use fictionet_core::rtt::TcpConfig;
 use fictionet_layer_tcp::{
     Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, Run, State as Row,
 };
@@ -397,6 +398,11 @@ impl<'a> Socket<'a> {
         };
         socket.set_ack_delay(Some(Duration::from_millis(10)));
         socket
+    }
+
+    /// Configures the retransmission timer for the next handshake.
+    pub const fn set_rtt_config(&mut self, config: TcpConfig) {
+        self.conn.set_rtt_config(config);
     }
 
     /// Sets the TCP timestamp generator (RFC 7323).

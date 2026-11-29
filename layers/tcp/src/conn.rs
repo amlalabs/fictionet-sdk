@@ -990,6 +990,7 @@ pub struct Conn<B, E> {
     pub incarnation: Incarnation,
     /// Settings for this application connection.
     pub settings: Settings,
+    pub(crate) next_rtt_config: TcpConfig,
     /// The application released this connection for background closing.
     pub(crate) orphaned: bool,
     /// The row may owe a segment: set by every call that can make one owed
@@ -1243,6 +1244,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         Self {
             incarnation: Incarnation::EMPTY,
             settings: Settings::DEFAULT,
+            next_rtt_config: TcpConfig::DEFAULT,
             orphaned: false,
             owes: false,
             changed: false,
@@ -1681,6 +1683,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn unsent(&self) -> u64 {
         let sent = sub0(self.incarnation.send.next, self.incarnation.send.una);
         sub0(self.send_buffer.len as u64, sent)
+    }
+
+    /// Sets the retransmission timer configuration for the next connection.
+    #[cfg_attr(feature = "trace", traced(conn::rtt_config))]
+    pub const fn set_rtt_config(&mut self, config: TcpConfig) {
+        self.next_rtt_config = config;
     }
 
     /// The retransmission timeout in milliseconds.

@@ -3,7 +3,7 @@
 //! in place in the row's buffers, each answered with the RFC's own error
 //! where the RFC refuses it.
 
-use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
+use fictionet_core::rtt::Tcp as Estimator;
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
 use fictionet_proto_tcp::segment::{self, Network};
@@ -236,7 +236,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.incarnation.cc.cubic = crate::congestion::Cubic::INITIAL;
         }
-        self.incarnation.rtt_config = TcpConfig::default();
+        self.incarnation.rtt_config = self.next_rtt_config;
         self.incarnation.rtt = Estimator::new(&self.incarnation.rtt_config);
         self.incarnation.congestion = Congestion::opened(
             DEFAULT_MSS_V4,

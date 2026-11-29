@@ -791,6 +791,19 @@ fn row_step(row: &mut Row, w: &mut Words<'_>) -> Result<String, String> {
                 row.set_user_timeout(v);
                 Const::UserTimeout(v)
             }
+            "rtt" => {
+                let clock = w.num()?;
+                let initial = w.num()?;
+                let floor = w.num()?;
+                let ceiling = match w.word()? {
+                    "-" => None,
+                    text => Some(text.parse().map_err(|_| "invalid RTT ceiling")?),
+                };
+                let config = fictionet_core::rtt::TcpConfig::new(clock, initial, floor, ceiling)
+                    .ok_or("invalid RTT configuration")?;
+                row.set_rtt_config(config);
+                Const::RttConfig(config)
+            }
             "ts" => {
                 let v = w.flag()?;
                 row.set_timestamps(v);

@@ -182,16 +182,23 @@ impl TcpConfig {
             maximum: ceiling,
         })
     }
+
+    /// The clock granularity, initial timeout, floor, and ceiling, in
+    /// milliseconds.
+    #[must_use]
+    pub const fn parameters(&self) -> (u64, u64, u64, Option<u64>) {
+        (
+            self.granularity,
+            self.initial_rto,
+            self.minimum,
+            self.maximum,
+        )
+    }
 }
 
 impl Default for TcpConfig {
     fn default() -> Self {
-        Self {
-            granularity: 1,
-            initial_rto: 1000,
-            minimum: 1000,
-            maximum: Some(60000),
-        }
+        Self::DEFAULT
     }
 }
 
