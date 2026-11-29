@@ -1354,7 +1354,7 @@ theorem cubic_duplicate_ack_epoch {c d : congestion.Congestion} {cb db : congest
     TcpLayerCubic.cubic_duplicate_ack_rfc c d cb db flight una next resend run
   by_cases third : c.duplicate_acks.val + 1 = 3
   · by_cases starts : c.recover.val < una.val - 1
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, stopped⟩ := entry notFast third starts
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, stopped⟩ := entry notFast third starts
       exact Or.inl stopped
     · obtain ⟨_, cwnd, _, recovery, _, epoch⟩ := covered notFast third starts
       exact Or.inr ⟨epoch, cwnd, recovery⟩

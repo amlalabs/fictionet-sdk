@@ -45,7 +45,7 @@ open TcpLayerTopDataRunsMem (inBoard boardSeqs)
 /-- The receive tail after the ACK check (`heard`, `note_timestamp`, the ECN
 steps and the text stage) never writes the cold send state: the processed
 row's `send_cold` is the one `arrive_ack_with` returned. -/
-theorem go_slice_cold_kept {B E : Type}
+theorem go_slice_cold_epoch_kept {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -74,9 +74,9 @@ theorem go_slice_cold_kept {B E : Type}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.send_cold = c2.send_cold ∧ c'.agreed = c2.agreed ∧
       c'.has_rx_ack_window = c2.has_rx_ack_window ∧
-      c'.last_rx_ack_window = c2.last_rx_ack_window := by
+      c'.last_rx_ack_window = c2.last_rx_ack_window ∧ c'.cc.cubic = c2.cc.cubic := by
   let view := fun x : conn.Conn B E =>
-    (x.send_cold, x.agreed, x.has_rx_ack_window, x.last_rx_ack_window)
+    (x.send_cold, x.agreed, x.has_rx_ack_window, x.last_rx_ack_window, x.cc.cubic)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -199,7 +199,43 @@ theorem go_slice_cold_kept {B E : Type}
     rw [v7, v6, v5, v4, v3]
   obtain ⟨cold, rest⟩ := Prod.mk.inj retained
   obtain ⟨agreed, rest⟩ := Prod.mk.inj rest
-  obtain ⟨has, last⟩ := Prod.mk.inj rest
+  obtain ⟨has, rest⟩ := Prod.mk.inj rest
+  obtain ⟨last, epoch⟩ := Prod.mk.inj rest
+  exact ⟨cold, agreed, has, last, epoch⟩
+
+theorem go_slice_cold_kept {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
+    c'.send_cold = c2.send_cold ∧ c'.agreed = c2.agreed ∧
+      c'.has_rx_ack_window = c2.has_rx_ack_window ∧
+      c'.last_rx_ack_window = c2.last_rx_ack_window := by
+  obtain ⟨cold, agreed, has, last, _⟩ :=
+    go_slice_cold_epoch_kept lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
+      hgo hrun hest hrfin hgeometry hfin hverd hbytes
   exact ⟨cold, agreed, has, last⟩
 
 #print axioms go_slice_cold_kept
