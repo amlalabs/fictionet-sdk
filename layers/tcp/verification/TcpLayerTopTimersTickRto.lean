@@ -90,12 +90,15 @@ theorem tickEcnRelease_native_eq {B E : Type}
     tickEcnReleaseNative bR bM eR eM row now = tickEcnRelease bR bM eR eM row now := by
   have read (fh : conn.FirstHandoff) (eq : row.retrans.first_handoff = fh)
       (deadline : U64) (ecn : conn.EcnState) :
-      ({ row with incarnation.timers.retransmit := deadline,
-          incarnation.retrans.first_handoff := fh, incarnation.ecn := ecn } : conn.Conn B E) =
+      ({ row with
+          incarnation.timers.retransmit := deadline,
+          incarnation.retrans.first_handoff := fh,
+          incarnation.ecn := ecn } : conn.Conn B E) =
         { row with incarnation.timers.retransmit := deadline, incarnation.ecn := ecn } := by
     rw [← eq]
   have clear (fh : conn.FirstHandoff) (eq : row.retrans.first_handoff = fh) :
-      ({ row with incarnation.retrans.first_handoff := fh,
+      ({ row with
+          incarnation.retrans.first_handoff := fh,
           incarnation.ecn.timer_hold := false } : conn.Conn B E) =
         { row with incarnation.ecn.timer_hold := false } := by rw [← eq]
   unfold tickEcnReleaseNative tickEcnRelease
@@ -125,8 +128,9 @@ theorem tickEcnRelease_no_handoff {B E : Type}
     fun h => Nat.lt_irrefl _ h.2
   simp only [tickEcnRelease, none, Bool.false_eq_true, ↓reduceIte, bind_ok,
     seq_reached_eq, decide_eq_false finite, Bool.not_false, Bool.true_or]
-  cases conn.Conn.refresh_cold_mask bR bM eR eM
-    { row with incarnation.timers.retransmit := seq.FAR, incarnation.ecn := releasedEcn row } <;> rfl
+  obtain ⟨_, refreshed, _⟩ := refresh_cold_mask_spec bR bM eR eM
+    { row with incarnation.timers.retransmit := seq.FAR, incarnation.ecn := releasedEcn row }
+  rw [refreshed, bind_ok]
 
 /-- A deferred release records a reduction only when the retained retry is due. -/
 def deferredReleaseEcn {B E : Type} (row : conn.Conn B E) (deadline now : U64) : conn.EcnState :=
@@ -179,11 +183,11 @@ theorem tickEcnRelease_deferred_step {B E : Type}
     dsimp only [pre] at hMask
     by_cases due : deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val
     · rw [ite_eq_left due]
-      simp only [deferredReleaseEcn, due, ↓reduceIte] at hMask ⊢
+      simp only [deferredReleaseEcn, ite_eq_left due] at hMask ⊢
       simp only [tickEcnRelease, pending, ↓reduceIte, hRto', bind_ok, ← deadlineEq, read,
         decide_eq_true due, Bool.not_true, Bool.false_or, hMask]
     · rw [ite_eq_right due]
-      simp only [deferredReleaseEcn, due, ↓reduceIte] at hMask ⊢
+      simp only [deferredReleaseEcn, ite_eq_right due] at hMask ⊢
       simp only [tickEcnRelease, pending, ↓reduceIte, hRto', bind_ok, ← deadlineEq, read,
         decide_eq_false due, Bool.not_true, Bool.false_or, Bool.false_eq_true, hMask]
 
@@ -360,7 +364,8 @@ theorem output_tick_spec {B E : Type}
         cases mark : row1.incarnation.retrans.first_handoff
         · rw [tickEcnRelease_no_handoff bR bM eR eM row1 now mark]
           obtain ⟨_, refreshed, _⟩ := refresh_cold_mask_spec bR bM eR eM
-            { row1 with incarnation.timers.retransmit := seq.FAR,
+            { row1 with
+              incarnation.timers.retransmit := seq.FAR,
               incarnation.ecn := releasedEcn row1 }
           exact ⟨_, refreshed⟩
         · obtain ⟨mask, deadline, _, run⟩ :=
