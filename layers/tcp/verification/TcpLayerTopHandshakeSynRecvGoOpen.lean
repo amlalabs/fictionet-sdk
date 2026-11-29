@@ -374,7 +374,7 @@ theorem synRecv_go_ecn_native
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
         (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
     have shape6 := keep.frame
-    unfold TcpLayerTopCloseArriveFinTake.TailFrame at shape6
+    unfold TcpLayerTopCloseArriveTextSpec.TailFrame at shape6
     have t_rt := keep.retransmit
     -- `heard` and `note_timestamp` keep the agreement and the ECN state.
     obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec

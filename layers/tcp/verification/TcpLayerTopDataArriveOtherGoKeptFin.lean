@@ -84,7 +84,7 @@ abbrev KeptJoinText (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (arv : Arr
 
 theorem keptJoinText_of_slice {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
     {ack : U64} (h : KeptJoinSlice laws c c2 c' arv sg ack) : KeptJoinText laws c arv sg :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2.2.2.2⟩
 
 theorem keptJoinText_of_quiet
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64}
@@ -143,8 +143,8 @@ theorem kept_join_tail_keep
   exact ⟨congested, sent, closed⟩
 
 /-- **`AdvReactionOk` of a `KeptJoinSlice` receive**: the ACK stage's
-congestion reaction (Reno, or CUBIC without growth past slow start, outside
-fast recovery, no SACK entry, no ECN-Echo cut), as
+congestion reaction (in fast recovery, `est_adv_fast_reaction_ok`; outside it,
+Reno or CUBIC without growth past slow start; no SACK entry, no ECN-Echo cut), as
 `TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok` for the tails
 that keep the row ESTABLISHED; the text stage that takes the retained FIN
 keeps the congestion state the ACK stage left. -/
@@ -194,11 +194,16 @@ theorem est_adv_kept_join_reaction_ok
         false := by
   obtain ⟨tailCong, tailSend, tailState⟩ :=
     kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
-  obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, hnf, hcc, -⟩ := hslice
+  obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, hcc, -⟩ := hslice
+  by_cases hf : c.congestion.recovery = .Fast
+  · exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
+      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
+      (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
+      hverd hbytes hlift hadv htv hf hno_ent
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    hverd hbytes hlift hadv htv hnf hno_ent hncut hcc
+    hverd hbytes hlift hadv htv hf hno_ent hncut (hcc hf)
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
 private theorem sat_unack_bounds (x : U8) :
@@ -1293,8 +1298,7 @@ theorem peerFin_est_kept_adv_procRowOk
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinText laws c arv sg)
-    (hcls : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg ∧
-      c.congestion.recovery ≠ .Fast)
+    (hcls : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg)
     (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (hurg_ok : ∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
       established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv))]) = true ∧
@@ -1336,7 +1340,7 @@ theorem peerFin_est_kept_adv_procRowOk
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1
   have hverd : rxVerd c arv.segment = .accept := hslice.2.2.1
-  obtain ⟨hadv, hno_ent, hncut, hnf⟩ := hcls
+  obtain ⟨hadv, hno_ent, hncut⟩ := hcls
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
@@ -1680,12 +1684,26 @@ theorem peerFin_est_kept_adv_procRowOk
     have hes_c : es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt u ++
         [Entry.congestion x.t cv] := by
       rw [hes_eq, decide_eq_false hncut]; simp [TcpLayerTopDataProcBurst.optCwnd]
+    rw [hes_c]
+    by_cases hf : c.congestion.recovery = .Fast
+    · have quietF : c2.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val := by
+        intro h2
+        by_contra hgt
+        exact hno_ent ⟨h2, fun h0 => hgt h0.2⟩
+      have hvalid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+        (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
+      exact TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_of_ack_view_fast (bufLaw laws)
+        (runsLaw laws) (x := x) (m := m) env hmatch0 hseg hack hgo hft
+        (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) tailSend tailCong
+        htk.ends htk.send_cold htk.agreed htk.has_rx_ack_window htk.last_rx_ack_window hiu rfl
+        hlift hadv huna_rx hf quietF
+        (TcpLayerTopTimersTickRtoOk.saved_flight_from_log hmatch0 hvalid hft hestL hf)
+    have hnf : c.congestion.recovery ≠ .Fast := hf
     have quiet : c2.congestion.recovery ≠ .Fast := by
       intro h2
       by_cases hq : c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val
       · exact hnf hq.1
       · exact hno_ent ⟨h2, hq⟩
-    rw [hes_c]
     by_cases hE : c.agreed.ecn = .On ∧ x.seg.header.flags.ece = true
     · exact TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_of_ack_view_ece (bufLaw laws)
         (runsLaw laws) (x := x) (m := m) env hmatch0 hseg hack hgo hft
@@ -1783,7 +1801,7 @@ theorem otherGoKeptJoinAdv : OtherGoKeptStepOf @KeptJoinSlice := by
   obtain ⟨hcw', hok⟩ := peerFin_est_kept_adv_procRowOk (s' := s') hrel hR hRows hNB hDue
     hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
     hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv (keptJoinText_of_slice hslice)
-    ⟨hslice.2.2.2.2.1, hslice.2.2.2.2.2.1, hslice.2.2.2.2.2.2.1, hslice.2.2.2.2.2.2.2.1⟩ hclk
+    ⟨hslice.2.2.2.2.1, hslice.2.2.2.2.2.1, hslice.2.2.2.2.2.2.1⟩ hclk
     (fun n hn => by rw [hu0] at hn; cases hn)
     (fun _ _ uOff hu _ _ => by
       rw [TcpLayerTopCloseArrivePeerFinInputs.rxUrgentOffset_none_of_no_urg _ _ _ hurg] at hu; cases hu)
