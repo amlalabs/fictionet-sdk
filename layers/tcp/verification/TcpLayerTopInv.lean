@@ -2340,7 +2340,7 @@ recorded, nothing sent since: RFC 3168 section 6.1.2). -/
 theorem reductionWindow_at_sent {M : Type} {una de max ru iss : Nat} {G : Prop} {a : Agreed}
     {tr : List (Entry M)} {p : List Event}
     (hl : lastReductionOffset a tr = some (sentNew a tr)) (hru : ru ≤ max)
-    (hcov : max de (iss + 1) ≤ ru) :
+    (hcov : _root_.max de (iss + 1) ≤ ru) :
     ((una < ru ∨ de ≤ ru) →
       ∃ off, lastReductionOffset a tr = some off ∧
         (una < ru → sentNew a tr ≤ off ∨ ackedStreamOffset a p + (ru - una) ≤ off) ∧
@@ -2371,7 +2371,7 @@ theorem reductionWindow_send {M : Type} {una de max ru de' max' iss : Nat} {G G'
     (hrel : sentNew a tr < sentNew a tr' →
       ackedStreamOffset a p + (max - una) ≤ sentNew a tr)
     (hG : G' → G) (hmono : sentNew a tr ≤ sentNew a tr')
-    (hdN : max de' (iss + 1) ≤ max de (iss + 1) + (sentNew a tr' - sentNew a tr)) :
+    (hdN : _root_.max de' (iss + 1) ≤ _root_.max de (iss + 1) + (sentNew a tr' - sentNew a tr)) :
     ((una < ru ∨ de' ≤ ru) →
       ∃ off, lastReductionOffset a tr' = some off ∧
         (una < ru → sentNew a tr' ≤ off ∨ ackedStreamOffset a p' + (ru - una) ≤ off) ∧
@@ -2381,8 +2381,8 @@ theorem reductionWindow_send {M : Type} {una de max ru de' max' iss : Nat} {G G'
   rotate_left
   · rw [hl] at hoff
     have := h11 (hG g) off hoff
-    generalize max de (iss + 1) = X at this hdN
-    generalize max de' (iss + 1) = X' at hdN ⊢
+    generalize _root_.max de (iss + 1) = X at this hdN
+    generalize _root_.max de' (iss + 1) = X' at hdN ⊢
     omega
   obtain ⟨off, hoff, h1, h2⟩ := h (hg.imp id (fun hm => Nat.le_trans hde hm))
   refine ⟨off, by rw [hl]; exact hoff, fun hu => ?_, fun hm => ?_⟩
@@ -2448,7 +2448,7 @@ theorem RowMatchesInc.reduced_window_guard {Bf Rn : Type}
   have hp : proj (entries inc.log) = inc.proto := rfl
   unfold reducedThisWindow at hred
   rw [hp] at hred
-  exact reduced_window_guard h11 (Or.inl hon) hsent hred
+  exact TcpLayerTopInv.reduced_window_guard h11 (Or.inl hon) hsent hred
 
 end TcpLayerTopInv
 
