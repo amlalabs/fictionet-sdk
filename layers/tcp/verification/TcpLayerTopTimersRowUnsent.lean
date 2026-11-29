@@ -3718,7 +3718,8 @@ private theorem plan_text_le_unsent {B E : Type}
                 recovery := source.incarnation.congestion.recovery, repair := r1 } } }
           (do
             let b ← seq.reached source.incarnation.timers.persist source.now
-            if (((((¬ (in_fast && hold)) && b) &&
+            if ((((((¬ (in_fast && hold)) && b) &&
+                (source.incarnation.send.max = source.incarnation.send.una)) &&
                 (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)) then
               let i0 ← output.Conn.fits iR iM eR eM c1 u mss
               let fits ← seq.min64 i0 ts_room
