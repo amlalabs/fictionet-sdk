@@ -353,7 +353,8 @@ theorem cubicCaBounds_eqA : cubicCaBounds a tr = cubicCaBounds a' tr := by
   case received =>
     simp only [acksNew_eqA a a' hpre, inRecovery_eqA a a' hpre, lossEpisode_eqA a a' hpre,
       sndState_agreed_same a a' _ hpre, sndState_snoc_eqA a a' hpre]
-  case timerExpired => simp only [earliestOutstanding_eqA a a' hpre]
+  case timerExpired =>
+    simp only [earliestOutstanding_eqA a a' hpre, zeroWindowRegime_agreed_same a a' hpre]
 
 theorem lastReductionOffset_eqA : lastReductionOffset a tr = lastReductionOffset a' tr := by
   unfold lastReductionOffset
