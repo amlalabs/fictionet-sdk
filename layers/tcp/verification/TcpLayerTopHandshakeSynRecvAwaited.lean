@@ -54,7 +54,7 @@ theorem arrive_open_with_awaited_run (c : conn.Conn B E)
           let (reply, row) ← arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce'
           let next ← arrive.Conn.crossing_syn_ack iR iM eR eM row sg decoded.options.window_scale
           ok (reply, next)) ∧
-      (ce' = true → ce = true) := by
+      (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
   obtain ⟨sack, len, mark, run, readMark⟩ :=
     TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_run iR iM eR eM c decoded sg bytes ends
       ce now hsr
