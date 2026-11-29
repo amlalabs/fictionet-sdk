@@ -436,8 +436,10 @@ theorem arm_persist_spec {B E : Type}
   have hblocks : blocks = true ↔ row.send.next ≠ row.send.una ∨ EcnHoldBlocksPersist row := by
     simp [blocks, EcnHoldBlocksPersist]
   by_cases blocked : blocks = true
-  · exact ⟨seq.FAR, by rw [show _ = true from blocked]; rfl, fun _ => rfl, fun h =>
-      (hblocks.mp blocked).elim (fun ne => absurd h.1 ne) (fun held => absurd held h.2.2)⟩
+  · have enabled := hblocks.mp blocked
+    dsimp only [blocks] at blocked
+    exact ⟨seq.FAR, by simp only [blocked, ↓reduceIte], fun _ => rfl, fun h =>
+      enabled.elim (fun ne => absurd h.1 ne) (fun held => absurd held h.2.2)⟩
   · have inactive : ¬(row.send.next ≠ row.send.una ∨ EcnHoldBlocksPersist row) :=
       fun h => blocked (hblocks.mpr h)
     have heq : row.send.next = row.send.una := by
@@ -445,7 +447,8 @@ theorem arm_persist_spec {B E : Type}
       exact inactive (Or.inl ne)
     have notHeld : ¬ EcnHoldBlocksPersist row := fun held => inactive (Or.inr held)
     have hb : blocks = false := Bool.eq_false_iff.mpr blocked
-    simp only [show _ = false from hb, Bool.false_eq_true, ↓reduceIte]
+    dsimp only [blocks] at hb
+    simp only [hb, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨u, hu, huv⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
     rw [hu, bind_ok]
     by_cases hu0 : row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0
