@@ -86,7 +86,7 @@ theorem sentOnce_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc 
 
 theorem isProbe_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
     isProbe a p s = isProbe a' p s := by
-  unfold isProbe; rw [peerAckWindow_noProc a a' h]
+  unfold isProbe effectiveWindow; rw [sndState_agreed_noProc a a' p h]
 
 theorem probesAnswered_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     probesAnswered a p = probesAnswered a' p := by

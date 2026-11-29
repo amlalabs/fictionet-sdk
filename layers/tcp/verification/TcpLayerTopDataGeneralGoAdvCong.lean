@@ -708,7 +708,7 @@ theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
     exact TcpLayerTopDataProcTail.congestionStepOk_of_open_ack (headEs_react _ _ _)
       (headEs_noCong _ _ _) hnew hep hrec
       (by show nw.ssthresh.val ≤ pc.ssthresh; rw [hss, hpss])
-      hcw (by simp [hcubic_off])
+      (Or.inl hcw) (by simp [hcubic_off])
   · change nw.mss.val ≤ _
     rwa [hms]
   · intro prior seen
