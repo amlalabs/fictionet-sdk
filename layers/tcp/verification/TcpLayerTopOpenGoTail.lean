@@ -186,7 +186,9 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       ok (arrive.Reply.None, c')) :
     TailKeep c2 c' ∧ c'.sacked = c2.sacked ∧ HasFourTuple c2.state ∧
       (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) ∧
-      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
+      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived ∧
+      (c'.state ≠ .TimeWait →
+        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
   obtain ⟨-, h2st, hst', -, -, -, -, -, -, -, -, -, -, -, -, htm, -, hshape, -, hecn, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
       hack hverd hgo hrun
@@ -203,7 +205,11 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
     rw [hst']
     rcases h2st with e | e | e | e <;> rw [e] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
-  exact ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer, st'⟩
+  refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer, st'.1,
+    st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩⟩
+  rcases timer with e | ⟨tw, -⟩
+  · exact e
+  · exact absurd tw ntw
 
 #print axioms close_tail_facts
 
@@ -391,7 +397,9 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (out : OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
     TailKeep c2 c' ∧ c'.sacked = c2.sacked ∧ HasFourTuple c2.state ∧
       (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) ∧
-      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
+      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived ∧
+      (c'.state ≠ .TimeWait →
+        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
   obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
   obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, timer6, -, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
@@ -417,7 +425,18 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     · rw [g.state]
       rcases h2st with e2 | e2 | e2 <;> rw [e2] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
     all_goals exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
-  refine ⟨g.keep.trans (k6.trans last.1), last.2.1.trans (sack6.trans sack5), four2, ?_, st'⟩
+  refine ⟨g.keep.trans (k6.trans last.1), last.2.1.trans (sack6.trans sack5), four2, ?_, st'.1,
+    st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => by rcases h2st with e | e | e <;> rw [e] at h2 <;> cases h2⟩⟩
+  rotate_left
+  · have t5 : c5.timers.retransmit = c2.timers.retransmit := by
+      rcases g.timer with e | ⟨tw, -⟩
+      · exact e
+      · rw [g.state] at tw
+        rcases h2st with e | e | e <;> rw [e] at tw <;> cases tw
+    rw [last.2.2.2, ← t5]
+    rcases timer6 with e | ⟨tw, -⟩
+    · exact e
+    · exact absurd (last.2.2.1.trans tw) ntw
   intro inc h2
   have four5 : HasFourTuple c5.state := by rw [g.state]; exact four2
   have r5 : RowRecovery c5 inc := h2.of_tail_state four2 g.state g.keep g.timer
