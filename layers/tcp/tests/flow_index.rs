@@ -29,7 +29,7 @@ fn closed_row(need: &fictionet_layer_tcp::Layout) -> Conn<Vec<u8>, Vec<Run>> {
     Conn::closed(
         vec![0; need.receive_bytes],
         vec![0; need.send_bytes],
-        vec![Run::EMPTY; need.runs],
+        vec![Run::EMPTY; need.early],
         vec![Run::EMPTY; need.runs],
     )
 }
@@ -40,6 +40,7 @@ fn config(connections: usize) -> Config {
         receive_bytes: 8192,
         send_bytes: 8192,
         runs: runs_for(8192),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     }
 }

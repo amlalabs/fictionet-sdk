@@ -316,7 +316,6 @@ fn the_senders_retransmissions_fill_what_the_cap_refused() {
     assert!(got == data, "the stream is whole and in order");
 }
 
-
 /// Held runs stay held however long nothing is heard: no timer drops the
 /// out-of-order store (Linux never times out its ofo queue; it prunes
 /// only under memory pressure), and the run cap bounds it.
