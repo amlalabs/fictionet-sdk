@@ -1,4 +1,4 @@
-/* lwIP 2.1.3 built for the difftest: one host in-process, no OS (NO_SYS=1,
+/* lwIP (upstream master a33328d0ee) built for the difftest: one host in-process, no OS (NO_SYS=1,
  * the raw callback API), frames handed to and from the harness in memory.
  * Everything not set here is lwIP's own default (src/include/lwip/opt.h). */
 #ifndef LWIPOPTS_H
@@ -53,7 +53,7 @@
 
 /* TCP: an MSS for 1500-octet Ethernet, a 64 KiB window (the harness's
  * default socket buffer) with window scaling negotiated (shift 0), and every
- * TCP extension lwIP 2.1 has: timestamps, sending SACK, keep-alive. */
+ * TCP extension lwIP has: timestamps, sending SACK, keep-alive. */
 #define TCP_MSS 1460
 #define LWIP_WND_SCALE 1
 #define TCP_RCV_SCALE 0
@@ -79,7 +79,7 @@
 unsigned int lwip_difftest_rand(void);
 #define LWIP_RAND() ((u32_t)lwip_difftest_rand())
 
-/* The ISN hook (src/core/tcp.c tcp_next_iss): without it lwIP 2.1.3 takes
+/* The ISN hook (src/core/tcp.c tcp_next_iss): without it lwIP takes
  * a counter advanced by tcp_ticks; with it, the harness's RFC 6528
  * generator, seeded per host so runs repeat. */
 #define LWIP_HOOK_FILENAME "difftest_hooks.h"
