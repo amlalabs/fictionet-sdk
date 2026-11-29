@@ -291,10 +291,9 @@ theorem crossing_more_native {B E : Type}
 theorem rcvUpOffset_crossing {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
     (hest : established a' (p ++ [.received x]) = false) (hfin : ourFinSeq p = none) :
     rcvUpOffset a' (p ++ [.received x]) = none := by
-  have hph : (phase a' (p ++ [.received x]) == .synchronized) = false := by
-    rw [phase_synchronized_beq_of_no_fin (by simpa [ourFinSeq, txs, List.filterMap_append,
-      Event.tx?] using hfin)]
-    exact hest
+  have hph : phase a' (p ++ [.received x]) ≠ .synchronized :=
+    phase_ne_synchronized_of_no_fin hest (by simpa [ourFinSeq, txs, List.filterMap_append,
+      Event.tx?] using hfin)
   unfold rcvUpOffset
   apply TcpLayerTopHandshakeSynSentEstKept.foldl_keep
   intro pe hpe acc
