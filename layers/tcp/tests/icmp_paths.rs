@@ -834,3 +834,58 @@ fn fragmentation_needed_below_552_lowers_the_smss_only_to_512() {
         "segments sent 1 ms after the notice (octets with the TCP header): {sent:?}"
     );
 }
+
+/// DST round 10 (seed 9106399, round 9 no-v6 stress batch, ours>lwip):
+/// after a retransmission timeout the stack resent its unacknowledged
+/// octets cut differently from their first send (an 8-octet segment and a
+/// 940-octet one went first; the timeout resent 940 from SND.UNA, then 8;
+/// here 948 in one segment). The link refused the resend from SND.UNA and
+/// sent a Fragmentation Needed quoting it; the stack then resent at once
+/// only the 940-octet packet of the first send (from SND.UNA + 8), whose
+/// boundaries it recorded, not the refused one, so the 8 octets at SND.UNA
+/// wait for the next timeout. Linux resends what it last sent:
+/// `tcp_simple_retransmit` marks lost every skb in the retransmit queue
+/// longer than the new MSS, and the queue holds the octets as last sent
+/// (`tcp_retrans_try_collapse` joins skbs at a retransmission), so the
+/// refused octets go again from SND.UNA.
+#[test]
+fn too_big_for_a_timer_resend_resends_the_refused_octets_from_snd_una() {
+    let (mut a, mut b) = pair(false, 16384);
+    a.rows[0].send(&[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    a.rows[0].set_nagle_off();
+    let una = a.rows[0].incarnation.send.una;
+    assert_eq!(una, a.rows[0].incarnation.send.max);
+    let mut out = [0; 1600];
+    for len in [8, 940] {
+        a.rows[0].send(&[5; 940][..len]).unwrap();
+        let (n, _) = a.pull(&mut out, 251).unwrap();
+        assert_eq!(n, 20 + len);
+    }
+    // No ACK: the retransmission timer resends from SND.UNA.
+    let mut timer_resend = None;
+    for t in (300..10_000).step_by(10) {
+        a.tick(t);
+        if let Some((n, _)) = a.pull(&mut out, t) {
+            timer_resend = Some((t, seq_of(&out[..n]), n - 20));
+            while a.pull(&mut out, t).is_some() {}
+            break;
+        }
+    }
+    let (t, seq, len) = timer_resend.expect("the retransmission timer resent");
+    assert!(len > 536, "the timer resent {len} octets at once");
+    // The link refuses that resend: a Fragmentation Needed of 576 quoting it.
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(576), false, seq),
+        Effect::Kept
+    );
+    let mut resent = Vec::new();
+    while let Some((n, _)) = a.pull(&mut out, t + 1) {
+        resent.push((seq_of(&out[..n]), n - 20));
+    }
+    assert!(
+        resent.first().is_some_and(|&(s, _)| s == seq),
+        "the timer resent {len} octets at {seq} (refused); sent at once after the notice (seq, octets): {resent:?}"
+    );
+}
