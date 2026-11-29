@@ -1414,7 +1414,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
           deferred_origin := fun h4 =>
             let d := fx.recovery.deferred_origin h4
-            ⟨d.unheld_deferred, d.flight_no_handoff, d.non_live_no_handoff, d.syn_prefix_sync,
+            ⟨d.unheld_deferred, d.flight_no_handoff, d.non_live_no_handoff, d.fin_acked_no_handoff,
+              d.syn_prefix_sync,
               d.idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover

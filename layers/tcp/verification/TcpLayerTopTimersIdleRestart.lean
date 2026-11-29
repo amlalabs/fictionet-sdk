@@ -2487,6 +2487,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     intro p hp
     cases p
     case congestion => exact absurd (by decide : Part.congestion ∈ idleRestartChangedParts) hp
+    case repair => exact hframe.repair
     all_goals
       dsimp only [Part.Same]
       try rw [hframe.eq]
@@ -2831,6 +2832,11 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
         rw [hagr', hproto'] at heo
         simpa only [hframe.send, RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.timers,
           hframe.rtt, RtoProgressClock, hframe.ecn] using hold.unacked_rto_armed inc t0 ha_old heo
+      unacked_retransmit_armed := fun inc0 ha hlt => by
+        obtain ⟨rfl, ha_old⟩ := hback inc0 ha
+        simpa only [hframe.send, hframe.timers, hframe.rtt, RtoProgressClock, hframe.ecn,
+          RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.state] using
+          hold.unacked_retransmit_armed inc ha_old (by rw [← hframe.send]; exact hlt)
       zwp_armed := fun inc0 b ha hpaw hlen => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         rw [hagr', hproto'] at hpaw
@@ -3291,9 +3297,8 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.send_buffer]))
           (fun old => TcpLayerTopRowReads.synAckAck_of_same old hframe.state hagr' hproto'
             (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq]) (by rw [hframe.send]))
-          (fun old => TcpLayerTopRowReads.seatReads_of_same old hframe.state
-            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.ecn]) (by rw [hframe.eq])
-            (by rw [hframe.retrans]))
+          (fun _ => TcpLayerTopRowReads.seatReads_of_state
+            ⟨by rw [hframe.state]; exact noSs, by rw [hframe.state]; exact noSr⟩)
           (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
           (fun old => TcpLayerTopRowReads.rtoArmed_of_frame old hframe.state hframe.send
             hframe.ecn hframe.timers hframe.rtt (by rw [hframe.now]))

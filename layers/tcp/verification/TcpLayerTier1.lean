@@ -90,14 +90,48 @@ theorem eceDataEnd_val_of_sent {send : conn.Sending} {x : U64} (h : send.fin = c
   rw [RttProofs.saturating_sub_u64_val]
   all_goals rfl
 
-/-- A deferred retry covers the transmitted end once the SYN has gone. -/
-theorem waiting_first_ecn_read {B E : Type} (row : conn.Conn B E) :
-    (if row.incarnation.send.max != row.incarnation.send.iss then
-      ok { row.ecn with reduced_until := row.send.max }
-    else ok row.ecn) =
-    ok { row.ecn with reduced_until := if row.send.max = row.send.iss then
-      row.ecn.reduced_until else row.send.max } := by
-  by_cases unsent : row.send.max = row.send.iss <;> simp [unsent]
+/-- A waiting retry covers the transmitted end or the pending SYN. -/
+def waitingFirstReducedUntil (send : conn.Sending) (syn : Bool) : U64 :=
+  if syn then
+    if send.max = send.iss then core.num.U64.saturating_add send.iss 1#u64 else send.max
+  else send.max
+
+theorem waiting_first_ecn_read (send : conn.Sending) (syn : Bool) :
+    (if syn then
+      if send.max = send.iss then ok (core.num.U64.saturating_add send.iss 1#u64)
+      else ok send.max
+    else ok send.max) = ok (waitingFirstReducedUntil send syn) := by
+  cases syn <;> by_cases unsent : send.max = send.iss <;> simp [waitingFirstReducedUntil, unsent]
+
+/-- The reduction marker can cover a pending SYN before it occupies sequence space. -/
+def ecnReductionCeiling (send : conn.Sending) : Nat :=
+  max send.max.val (send.iss.val + 1)
+
+theorem ecnReductionCeiling_eq_max {send : conn.Sending} (sent : send.iss.val < send.max.val) :
+    ecnReductionCeiling send = send.max.val :=
+  Nat.max_eq_left sent
+
+theorem ecnReductionCeiling_mono {a b : conn.Sending}
+    (iss : a.iss = b.iss) (sendMax : a.max.val ≤ b.max.val) :
+    ecnReductionCeiling a ≤ ecnReductionCeiling b := by
+  unfold ecnReductionCeiling
+  rw [iss]
+  exact max_le_max_right _ sendMax
+
+theorem ecnReductionCeiling_congr {a b : conn.Sending}
+    (iss : a.iss = b.iss) (sendMax : a.max = b.max) :
+    ecnReductionCeiling a = ecnReductionCeiling b := by
+  simp only [ecnReductionCeiling, iss, sendMax]
+
+theorem waitingFirstReducedUntil_le_ceiling (send : conn.Sending) (syn : Bool) :
+    (waitingFirstReducedUntil send syn).val ≤ ecnReductionCeiling send := by
+  unfold waitingFirstReducedUntil ecnReductionCeiling
+  split
+  · split
+    · rw [core.num.U64.saturating_add_val_eq]
+      exact (Nat.min_le_right _ _).trans (Nat.le_max_right _ _)
+    · exact Nat.le_max_left _ _
+  · exact Nat.le_max_left _ _
 
 open TcpLayerUser (connSynTimestampOffer syn_timestamp_offer_readback)
 
@@ -3465,6 +3499,32 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
     | false => simp [cold rfl]
     | true => rfl
 
+
+/-- A finite wake or an exact TIME-WAIT deadline can trigger a tick in offer. -/
+def offerWakeActive {B E : Type} (row : conn.Conn B E) : Bool :=
+  decide (row.incarnation.timers.wake < seq.FAR) ||
+    (row.incarnation.tw_at_far &&
+      (match row.incarnation.state with | .TimeWait => true | _ => false))
+
+theorem offer_time_wait_read (state : conn.State) :
+    conn.State.Insts.CoreCmpPartialEqState.eq state .TimeWait =
+      ok (match state with | .TimeWait => true | _ => false) := by
+  cases state <;> simp [conn.State.Insts.CoreCmpPartialEqState.eq, conn.State.read_discriminant]
+
+theorem offer_wake_active_read {B E : Type} (row : conn.Conn B E) :
+    (decide (row.incarnation.timers.wake < seq.FAR) ||
+      (row.incarnation.tw_at_far &&
+        (match row.incarnation.state with | .TimeWait => true | _ => false))) =
+      offerWakeActive row := rfl
+
+theorem offerWakeActive_of_finite {B E : Type} {row : conn.Conn B E}
+    (finite : row.incarnation.timers.wake < seq.FAR) : offerWakeActive row = true := by
+  simp [offerWakeActive, finite]
+
+theorem offerWakeActive_iff {B E : Type} {row : conn.Conn B E} :
+    offerWakeActive row = true ↔ row.incarnation.timers.wake < seq.FAR ∨
+      (row.incarnation.state = .TimeWait ∧ row.incarnation.tw_at_far = true) := by
+  cases state : row.incarnation.state <;> simp [offerWakeActive, state]
 
 #print axioms timeWaitSynFresh_eq_honor
 #print axioms opening_syn_would_owe_reset_spec

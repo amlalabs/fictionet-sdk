@@ -239,6 +239,7 @@ theorem rowRecovery_synRecv_nonProc
         { unheld_deferred := (old.deferred_origin four).unheld_deferred
           flight_no_handoff := (old.deferred_origin four).flight_no_handoff
           non_live_no_handoff := (old.deferred_origin four).non_live_no_handoff
+          fin_acked_no_handoff := (old.deferred_origin four).fin_acked_no_handoff
           syn_prefix_sync := by
             rw [hag, hlog]
             exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m
@@ -343,7 +344,7 @@ theorem rowReads_synRecv_nonProc
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hak_mono rfl
-      seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
+      seat_reads := seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
       syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl
       rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle
       syn_recv_lost := synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
@@ -618,6 +619,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         { unheld_deferred := (hrec1.1.deferred_origin four).unheld_deferred
           flight_no_handoff := (hrec1.1.deferred_origin four).flight_no_handoff
           non_live_no_handoff := (hrec1.1.deferred_origin four).non_live_no_handoff
+          fin_acked_no_handoff := (hrec1.1.deferred_origin four).fin_acked_no_handoff
           syn_prefix_sync := by
             intro pre hpre o ho
             rw [hent2] at hpre
@@ -705,7 +707,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         (fun hm => by
           rw [hag2, hproto2] at hm
           exact TcpLayerTopRowSynUnacked.mem_snoc_sent hm) rfl rfl id rfl)
-      (fun h => seatReads_of_same h rfl rfl rfl rfl rfl rfl)
+      (fun h => seatReads_of_append h rfl rfl rfl rfl rfl rfl rfl hag2 _ hent2 (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)))
       id
       (fun o => rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _))
       (fun h => synRecvLost_of_log h rfl rfl rfl rfl rfl rfl hours2
@@ -1979,13 +1981,13 @@ theorem synRecv_nonProcess_step_plus
           f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp hle),
           inc', TcpLayerTopFrameHost.getLast_at H, hmatch', hg⟩⟩
     · intro _ hftw
-      obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody⟩ :=
+      obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody, oldBodySeat⟩ :=
         hRows.reopen_saved_sync at_ row inc (TcpLayerTopFrameHost.active_before H hne_cl) hftw
       have hinit : init = pre ++ [prev] :=
         List.append_cancel_right (by rw [← hcs_nm, hcs_pre]; simp)
       have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono oldBody hle
       refine ⟨state, start, saved, pre, prev, found,
-        by rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm, hinit]; simp, ?_⟩
+        by rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm, hinit]; simp, ?_, by reopen_seat oldBodySeat⟩
       obtain ⟨nag, cub, r2, user, alive, interval, reports, tos, ttl, _⟩ := hmatch'.settings_sync
       obtain ⟨nag0, cub0, r20, user0, alive0, interval0, reports0, tos0, ttl0, _⟩ := hmatch0.settings_sync
       unfold TcpLayerTopTimersTickSlot.ReopenBody at retimed ⊢
@@ -2065,6 +2067,10 @@ theorem synRecv_nonProcess_step_plus
           obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed at_ row inc t0 hact0 heo
           exact ⟨hlt, hdisj.imp hrdy_mono (fun h2 => h2.imp id
             (fun hsat => hsat.of_frame le_rfl id H.clk_le))⟩
+        unacked_retransmit_armed := fun _ hlt =>
+          (hDue.unacked_retransmit_armed at_ row inc hact0 hlt).imp id
+            (fun h2 => h2.imp (fun hsat => hsat.of_frame le_rfl id H.clk_le)
+              (fun h3 => h3.imp (fun h => ⟨h.1, hrdy_mono h.2⟩) id))
         zwp_armed := fun b0 _ hpw hbuf => by
           rw [hpw_eq] at hpw
           obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0 hpw hbuf

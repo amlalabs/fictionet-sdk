@@ -404,6 +404,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         { unheld_deferred := od.unheld_deferred
           flight_no_handoff := od.flight_no_handoff
           non_live_no_handoff := od.non_live_no_handoff
+          fin_acked_no_handoff := od.fin_acked_no_handoff
           syn_prefix_sync := by
             rw [hag, hlog]
             intro pre hpre o ho
@@ -517,7 +518,7 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.synAckAck_of_state (by
       change ¬ TcpLayerTopRowReads.SynUnackedState row.state
       rw [hss]; rintro (e | e | e) <;> cases e))
-    (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
+    (fun o => TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl rfl hag _ hlog' (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))))
     (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv)
     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
     (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSynRecv)
@@ -1273,6 +1274,7 @@ theorem synSent_reset_step_records
       active_open_syn_due := fun ha => (ha.2.1 rfl).elim
       ack_deadline_armed := fun _ _ ha => (ha.2.1 rfl).elim
       unacked_rto_armed := fun _ ha => (ha.2.1 rfl).elim
+      unacked_retransmit_armed := fun ha => (ha.2.1 rfl).elim
       zwp_armed := fun _ ha => (ha.2.1 rfl).elim
       fin_queued_progress := fun ha => (ha.2.1 rfl).elim
       fin_queued_ready := fun ha => (ha.2.1 rfl).elim

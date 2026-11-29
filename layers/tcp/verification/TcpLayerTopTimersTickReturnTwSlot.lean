@@ -194,6 +194,10 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
       unacked_rto_armed := fun inc' t0 ha => by
         obtain rfl := hact inc' ha
         exact fun h => let ⟨a, b⟩ := dRto t0 h; ⟨a, b.imp id (fun c => c.imp id Or.inl)⟩
+      unacked_retransmit_armed := fun _ _ h => by
+        change saved.send.una.val < saved.send.max.val at h
+        rw [saved_una_eq_max hsv] at h
+        exact absurd h (Nat.lt_irrefl _)
       zwp_armed := fun _ _ _ _ h => absurd h rLen
       fin_queued_progress := fun inc' ha => by
         obtain rfl := hact inc' ha

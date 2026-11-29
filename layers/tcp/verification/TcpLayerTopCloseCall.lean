@@ -654,6 +654,7 @@ private theorem deferredOrigin_snoc_close {row row' : conn.Conn Bf Rn} {inc inc'
     { unheld_deferred := fun _ _ _ idle armed hold0 => ?_
       flight_no_handoff := fun hfl => ?_
       non_live_no_handoff := fun hnl => ?_
+      fin_acked_no_handoff := fun hfw => ?_
       syn_prefix_sync := ?_
       idle_probe_sync := fun _ idle held o ho => ?_ }
   · rw [una, smax] at idle
@@ -668,6 +669,10 @@ private theorem deferredOrigin_snoc_close {row row' : conn.Conn Bf Rn} {inc inc'
     rw [state] at hnl
     rcases sync with hs | hs | hs <;> rw [hs] at hnl <;>
       simp [TcpLayerTopCloseSpec.finQueuedState] at hnl
+  · exfalso
+    rw [state] at hfw
+    rcases sync with hs | hs | hs <;> rw [hs] at hfw <;>
+      simp [TcpLayerTopCloseSpec.finQueuedState] at hfw
   · rw [agreed, log]
     intro pre hpre o ho
     rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
@@ -913,11 +918,12 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       rcases st with e | e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
-  · intro st hmax
-    rw [ecn, retrans, isnEq]
+  · intro st hmax due
+    rw [ecn, retrans]
     rw [smax, iss] at hmax
     rcases sync with h | h | h
-    · exact old.seat_reads (Or.inr h) hmax
+    · obtain ⟨s1, s2, s3, s4⟩ := old.seat_reads (Or.inr h) hmax (by rwa [isnEq] at due)
+      exact ⟨s1, s2, s3, by rw [agreed, log, lastReductionOffset_snoc_close]; exact s4⟩
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
@@ -1437,6 +1443,7 @@ private theorem call_close_sync
           TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h), hr1_eq']
         exact hm.agreed_sack_sync hft_r hr_ne_ss
           (by rcases hsync_st with h | h | h <;> rw [h] <;> intro h' <;> cases h')
+      repair_sack_sync := fun _ => by rw [hr1_eq']; exact hm.repair_sack_sync hft_r
       live_sync := fun _ => ⟨by rw [hinc1_ent, connectionLive_snoc_close]; exact (hm.live_sync hft_r).1,
         fun hss1 => by
           exfalso; rcases hsync_st with hst | hst | hst <;> simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst] at hss1⟩
@@ -2180,7 +2187,7 @@ private theorem call_close_sync
     reopen_saved_sync := fun j r' c hact hftw => by
       rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨hji, ha0⟩
       · rw [hr1_eq'] at hftw
-        obtain ⟨hst_sr, hact_sv, sv, pre0, prev, hsaved, hcs_prev, body⟩ :=
+        obtain ⟨hst_sr, hact_sv, sv, pre0, prev, hsaved, hcs_prev, body, bodySeat⟩ :=
           hrows.reopen_saved_sync nm.row r inc ha0 hftw
         have hpre_eq : pre = pre0 ++ [prev] := by
           have h1 : pre ++ [inc] = (pre0 ++ [prev]) ++ [inc] := by
@@ -2190,12 +2197,12 @@ private theorem call_close_sync
           show slotRecordId nm.row r' = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1]
         rw [hrid1, hcs'_nm, hpre_eq, hr1_eq']
         refine ⟨by simp [TcpLayerTopCloseSpec.finQueuedState, hst_sr],
-          hact_sv, sv, pre0, prev, hsaved, by simp [List.append_assoc], ?_⟩
+          hact_sv, sv, pre0, prev, hsaved, by simp [List.append_assoc], ?_, by reopen_seat bodySeat⟩
         exact reopenBody_snoc_close
           (TcpLayerTopTimersTickSlot.reopenBody_now_mono body hX.1) rfl hinc1_ent
       · have hnid := hne_nmId j r' hji
-        obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-        exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
+        obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+        exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ }
   have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
     constructor
     · exact {
@@ -2359,6 +2366,13 @@ private theorem call_close_sync
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (h.clock_mono hle))
+        unacked_retransmit_armed := fun j r' c hact hlt => by
+          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
+          · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr1_eq'], Or.inl (by rw [hr1_eq'])⟩))
+          · rcases hdue.unacked_retransmit_armed j r' c ha0 hlt with h | h | h
+            · exact Or.inl h
+            · exact Or.inr (Or.inl (h.clock_mono hle))
+            · exact Or.inr (Or.inr h)
         zwp_armed := fun j r' c b0 hact hpw hlen0 => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · exact ⟨fun _ => Or.inl (Or.inl (by rw [hr1_eq'])), fun _ => Or.inl (Or.inl (by rw [hr1_eq']))⟩
@@ -3315,8 +3329,8 @@ theorem call_close_records
             reopen_saved_sync := fun j r' c hact hftw => by
               obtain ⟨hji, ha0⟩ := hactBack j r' c hact
               have hnid := hne_nmId j r' hji
-              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
+              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ }
           have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
             constructor
             · exact {
@@ -3369,6 +3383,11 @@ theorem call_close_records
                   · exact Or.inl h
                   · exact Or.inr (Or.inl h)
                   · exact Or.inr (Or.inr (h.clock_mono hle))
+                unacked_retransmit_armed := fun j r' c hact hlt => by
+                  rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h | h | h
+                  · exact Or.inl h
+                  · exact Or.inr (Or.inl (h.clock_mono hle))
+                  · exact Or.inr (Or.inr h)
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩
@@ -3878,8 +3897,8 @@ theorem call_close_records
             reopen_saved_sync := fun j r' c hact hftw => by
               obtain ⟨hji, ha0⟩ := hactBack j r' c hact
               have hnid := hne_nmId j r' hji
-              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
+              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ }
           have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
             constructor
             · exact {
@@ -3932,6 +3951,11 @@ theorem call_close_records
                   · exact Or.inl h
                   · exact Or.inr (Or.inl h)
                   · exact Or.inr (Or.inr (h.clock_mono hle))
+                unacked_retransmit_armed := fun j r' c hact hlt => by
+                  rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h | h | h
+                  · exact Or.inl h
+                  · exact Or.inr (Or.inl (h.clock_mono hle))
+                  · exact Or.inr (Or.inr h)
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩

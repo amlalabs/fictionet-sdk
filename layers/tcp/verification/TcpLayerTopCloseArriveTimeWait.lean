@@ -475,6 +475,9 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         rw [hstay.agreed, hproto', (peerSyns_snoc_tw_settled hnsyn hsettled).1]
         exact hrmi.agreed_scaling_sync h4t hnsr
       agreed_sack_sync := fun _ _ h => absurd hstay.state h
+      repair_sack_sync := fun _ => by
+        rw [hstay.congestion, hstay.agreed]
+        exact hrmi.repair_sack_sync h4t
       live_sync := fun _ =>
         ⟨by rw [hag', hent']; exact connectionLive_snoc_received inc.agreed (entries inc.log)
               inc.start.isReopened x m (hrmi.live_sync h4t).1 hact_stay
@@ -771,7 +774,8 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       unfold ecnRequired
       rw [TcpLayerTopDataRfcRx.txs_snoc_received, (peerSyns_snoc_tw_settled hnsyn hsettled).1]
     rw [hag', hproto', hent', hstay.agreed, hstay.ecn_cwr, hstay.ecn_red, hstay.send_una,
-      TcpLayerTier1.eceDataEnd_congr hstay.send_fin hstay.send_max, hstay.send_max]
+      TcpLayerTier1.eceDataEnd_congr hstay.send_fin hstay.send_max,
+      TcpLayerTier1.ecnReductionCeiling_congr hstay.send_iss hstay.send_max]
     refine ⟨by rw [ectEver_snoc_received]; exact he1,
       by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled]; exact he2,
       by rw [hreq, peerSyn_snoc_tw hnsyn]; exact he3, ⟨hstay.ecn_ece_imp, fun hece => ?_⟩,
@@ -1505,6 +1509,12 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
           dsimp only at heo; rw [hun] at heo; simp at heo
         · obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 hact0 heo
           exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => h3.clock_mono (by change _ ≤ now1.val; omega)))⟩
+      unacked_retransmit_armed := fun j r' c0 hact' hlt => by
+        rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
+        · rw [hstay.send_una, hstay.send_max, (timeWait_send_clean hR hRows hNb hact htw).1] at hlt
+          exact absurd hlt (Nat.lt_irrefl _)
+        · exact (hDue.unacked_retransmit_armed j r' c0 hact0 hlt).imp id
+            (fun h2 => h2.imp (fun h3 => h3.clock_mono (by change _ ≤ now1.val; omega)) id)
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hstay.send_buf_len] at hbuf
@@ -2287,6 +2297,9 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       unacked_rto_armed := fun j r' c0 t0 hact' heo => by
         obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 (hact_back j r' c0 hact').2.2 heo
         exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => h3.clock_mono (by change _ ≤ now1.val; omega)))⟩
+      unacked_retransmit_armed := fun j r' c0 hact' hlt =>
+        (hDue.unacked_retransmit_armed j r' c0 (hact_back j r' c0 hact').2.2 hlt).imp id
+          (fun h2 => h2.imp (fun h3 => h3.clock_mono (by change _ ≤ now1.val; omega)) id)
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 (hact_back j r' c0 hact').2.2 hpw hbuf
         exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => h''.clock_mono (by change _ ≤ now1.val; omega)))),

@@ -852,6 +852,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   | syn_recv_listen_carried => exact lf.syn_recv_listen_carried
   | agreed_scaling_sync => exact lf.agreed_scaling_sync
   | agreed_sack_sync => exact lf.agreed_sack_sync
+  | repair_sack_sync => exact lf.repair_sack_sync
   | live_sync => exact lf.live_sync
   | state_sync => exact sf1
   | fin_called_iff => exact lf.fin_called_iff
@@ -1323,6 +1324,11 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     -- (`TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_rto_armed` with `close_go_old_rto`)
     (hcw_rto : c.state = .CloseWait → c'.send.una.val < c'.send.max.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
+    -- the retransmission timer of the processed row with data outstanding (RFC 6298 5.1;
+    -- `TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_retransmit_armed`)
+    (hretx : c'.send.una.val < c'.send.max.val →
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen)
     -- named inputs
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (named : CloseGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -1497,6 +1503,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       active_open_syn_due := fun state next => Or.inl (r_aos state next)
       ack_deadline_armed := by rw [hrid]; exact hreact
       unacked_rto_armed := fun t0 ht0 => ?_
+      unacked_retransmit_armed := hretx
       zwp_armed := fun b peer buffered => by
         by_cases hcw : c.state = .CloseWait
         · obtain ⟨-, hu, -⟩ := hcw_ready hcw

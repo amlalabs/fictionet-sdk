@@ -333,6 +333,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         { unheld_deferred := fun _ _ _ _ hr _ => absurd h.retransmit hr
           flight_no_handoff := fun _ => hfh
           non_live_no_handoff := fun _ => hfh
+          fin_acked_no_handoff := fun _ => hfh
           syn_prefix_sync := ?_
           idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd }
       rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE']

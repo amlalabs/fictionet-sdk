@@ -711,6 +711,7 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       reports_some := hsome
       advice := adv
       ok := hok
+      agreed := fun _ => rfl
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
         (reactEntry_urgent_react optUrg x.t fun e he => (hrsx e he).1) }
   · intro e he
@@ -1178,7 +1179,7 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
     hempty_x hak hguard.1 hwindow hbu hbm hbs hba hframe hdup (hiff.mpr hguard) hout
     hnewreno hlimited hsmssCap htr hnp htime'
     (by rw [hproj]; exact hended) (by rw [hproj]; exact hawait) (by rw [hproj]; exact habort)
-    (by rw [hproj]; exact hla) (by rw [hproj]; exact htw)
+    (by rw [hproj]; exact fun h => by rw [hla] at h; cases h) (by rw [hproj]; exact htw)
   exact h
 
 #print axioms go_slice_third_duplicate_step

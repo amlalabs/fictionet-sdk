@@ -389,6 +389,96 @@ theorem after_ack_cc {x d : conn.Conn B E} {step : arrive.Step}
 
 #print axioms after_ack_cc
 
+/-! ### CUBIC's state kept (`CcKeep` leaves out `cc`) -/
+
+theorem set_retransmit_cubic {x d : conn.Conn B E} {t : U64}
+    (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : d.cc = x.cc := by
+  obtain ⟨tm, hrun, -⟩ := TcpLayerTopDataArriveAck.conn_set_retransmit_spec iR iM eR eM x t
+  rw [hrun] at h
+  rw [← ok_inj h]
+
+theorem refresh_cold_mask_cubic {x d : conn.Conn B E}
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : d.cc = x.cc := by
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
+  rfl
+
+theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : d.cc = x.cc := by
+  unfold arrive.Conn.sample_from_ack at h
+  obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  cases on
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h
+    split at h
+    · unfold arrive.Conn.sample_karn at h
+      split at h
+      · rw [← ok_inj h]
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        rw [← ok_inj h]
+    · rw [← ok_inj h]
+  · simp only [↓reduceIte] at h
+    cases hs : stamps with
+    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]
+    | some p =>
+      obtain ⟨v, echo⟩ := p
+      rw [hs] at h; dsimp only at h
+      unfold arrive.Conn.sample at h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      split at h
+      · rw [← ok_inj h]
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        rw [← ok_inj h]
+
+theorem update_window_scaled_cubic {x d : conn.Conn B E} {p a w : U64}
+    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : d.cc = x.cc := by
+  unfold arrive.Conn.update_window_scaled at h
+  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  split at h <;> (rw [← ok_inj h])
+
+theorem zwp_acked_cubic {x d : conn.Conn B E}
+    (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : d.cc = x.cc := by
+  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
+  rw [hrun] at h
+  rw [← ok_inj h, fields]
+
+theorem take_window_cubic {x d : conn.Conn B E} {p u a w : U64}
+    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : d.cc = x.cc := by
+  unfold arrive.Conn.take_window at h
+  obtain ⟨y, hy, h⟩ := bind_ok_inv h
+  have a1 := update_window_scaled_cubic (iR := iR) (iM := iM) (eR := eR) (eM := eM) hy
+  split at h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · exact (zwp_acked_cubic (iR := iR) (iM := iM) (eR := eR) (eM := eM) h).trans a1
+    · rw [← ok_inj h]; exact a1
+  · rw [← ok_inj h]; exact a1
+
+theorem after_ack_cubic {x d : conn.Conn B E} {step : arrive.Step}
+    (run : arrive.Conn.after_ack iR iM eR eM x = ok (step, d)) : d.cc = x.cc := by
+  obtain ⟨nextStep, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
+  rw [run] at eqRun
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
+  by_cases acked : (match x.send.fin with | .Sent at' => x.send.una.val > at'.val | _ => false)
+  · obtain ⟨finWait, closing, lastAck, other⟩ := fin acked
+    by_cases isFinWait : x.state = .FinWait1
+    · obtain ⟨_, off, on⟩ := finWait isFinWait
+      cases idle : x.incarnation.idle with
+      | Off => rw [off idle]
+      | On =>
+        obtain ⟨_, _, rfl, _, _⟩ := on idle
+        rfl
+    · by_cases isClosing : x.state = .Closing
+      · obtain ⟨_, _, rfl, _⟩ := closing isClosing
+        rfl
+      · by_cases isLastAck : x.state = .LastAck
+        · rw [(lastAck isLastAck).2]
+        · rw [(other isFinWait isClosing isLastAck).2]
+  · rw [(noFin acked).2]
+
+#print axioms after_ack_cubic
+
 theorem after_ack_est {x d : conn.Conn B E} {st : arrive.Step}
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) (hst : x.state = .Established) :
     d = x := by
@@ -1335,7 +1425,7 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       inc.agreed := rfl
   have hproj : proj tr = inc.proto := rfl
   rw [hent, hproto, hagrI, hagr, hecnK]
-  obtain ⟨o1, o2, o3, o4, o5, o6, -, o9, -, o11⟩ := hm.ecn_sync hft
+  obtain ⟨o1, o2, o3, o4, o5, o6, -, o9, -, -⟩ := hm.ecn_sync hft
   have hece0 : eceOn inc.proto = false := by
     cases h : eceOn inc.proto
     · rfl
@@ -1382,12 +1472,16 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         obtain ⟨j, rfl⟩ : ∃ j, i = tr.length + 1 + j := ⟨i - tr.length - 1, by omega⟩
         rw [TcpLayerTopDataGeneralGoSameAckCong.get_after_arrival] at hi
         rcases hq3 _ (List.mem_of_getElem? hi) with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
-  · refine ⟨fun hg => ?_, by rw [hmax]; exact o11⟩
-    exfalso; apply hru
-    rw [TcpLayerTier1.eceDataEnd_congr hfin hmax] at hg
-    rcases hg with h | h
-    · left; omega
-    · right; exact h
+  · have marker : c.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd c.send).val :=
+      Nat.lt_of_not_ge (fun bound => hru (Or.inr bound))
+    refine ⟨fun hg => ?_, marker.le.trans ((TcpLayerTier1.eceDataEnd_le_max c.send).trans ?_)⟩
+    · exfalso; apply hru
+      rw [TcpLayerTier1.eceDataEnd_congr hfin hmax] at hg
+      rcases hg with h | h
+      · left; omega
+      · right; exact h
+    · rw [← hmax]
+      exact Nat.le_max_left _ _
 
 #print axioms adv_ecn_sync_open
 

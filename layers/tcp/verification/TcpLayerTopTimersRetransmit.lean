@@ -478,8 +478,7 @@ def WaitingBackoff {B E : Type}
       (marked.rtt.short_syn_timeout || decide (marked.send.una = marked.send.iss)) ∧
     deadline.val = min (now.val + rtt.rto.val) seq.FAR.val ∧
     let backed := { marked with
-      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-        marked.ecn.reduced_until else marked.send.max,
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
     (marked.incarnation.idle = .On ∧ ∃ ka ut idle wake,
@@ -510,8 +509,7 @@ private theorem retransmit_rto_waiting {B E : Type}
   obtain ⟨rto, rtoRead, rtoValue⟩ := conn_rto_ms_spec bR bM eR eM
     { marked with
       incarnation.rtt := rtt
-      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-        marked.ecn.reduced_until else marked.send.max }
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
   change rto.val = min rtt.rto.val seq.FAR.val at rtoValue
   have far : 60000 ≤ seq.FAR.val := by rw [seq_FAR_nat]; decide
   rw [Nat.min_eq_left (le_trans rttCap far)] at rtoValue
@@ -525,8 +523,7 @@ private theorem retransmit_rto_waiting {B E : Type}
   subst actual
   let backed : conn.Conn B E :=
     { marked with
-      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-        marked.ecn.reduced_until else marked.send.max,
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]

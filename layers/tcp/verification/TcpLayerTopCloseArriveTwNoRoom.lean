@@ -603,7 +603,8 @@ theorem rowMatchesInc_noRoom
     obtain ⟨se1, se2, se3⟩ := hecs
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
-      e_agreed, se1, se2, se3, e_una, TcpLayerTier1.eceDataEnd_congr e_fin e_max, e_max,
+      e_agreed, se1, se2, se3, e_una, TcpLayerTier1.eceDataEnd_congr e_fin e_max,
+      TcpLayerTier1.ecnReductionCeiling_congr e_iss e_max,
       TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
       TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
     exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h,
@@ -779,6 +780,7 @@ theorem restore_same {B E : Type}
   case tos => exact congrArg conn.Settings.tos eSettings
   case hopLimit => exact congrArg conn.Settings.hop_limit eSettings
   case congestion => exact pres.congestion
+  case repair => exact congrArg congestion.Congestion.repair pres.congestion
   case timersAck =>
     show conn.Timers.NONE.ack = row.timers.ack
     rw [ack0]; unfold conn.Timers.NONE; rfl
@@ -1025,7 +1027,7 @@ theorem changedDue_restore
     (owed0 : row.ack_owed = false) (ack0 : row.timers.ack = seq.FAR)
     (hack : NoNewAck inc inc2)
     (hsnd : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto)
-    (hunamax : row.send.una = row.send.max) :
+    (hunamax : row.send.una = row.send.max) (eSend : c.send = row.send) :
     ChangedDue mem laws s' cs' (l ++ evs) at_ c inc2 where
   owed_conn_replies := fun _ _ => Or.inl owes
   active_open_syn_due := fun _ _ _ => Or.inl (Or.inl owes)
@@ -1043,6 +1045,9 @@ theorem changedDue_restore
     rw [earliestOutstanding_congr hsnd] at heo
     have hlt := (hDue.unacked_rto_armed at_ row inc t0 (active_before H hlive) heo).1
     rw [hunamax] at hlt
+    exact absurd hlt (Nat.lt_irrefl _)
+  unacked_retransmit_armed := fun _ hlt => by
+    rw [eSend, hunamax] at hlt
     exact absurd hlt (Nat.lt_irrefl _)
   zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
   fin_queued_progress := fun _ _ => Or.inl (Or.inl owes)
@@ -1488,7 +1493,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
     (changedDue_restore H hDue hst R.owes R.ack_owed0 R.ack0
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
         (by rw [hproto2']; simp) hne)
-      (by rw [hproto2']; exact hsnd2.trans hsnd1) (hmatch0.tw_una_max hst))
+      (by rw [hproto2']; exact hsnd2.trans hsnd1) (hmatch0.tw_una_max hst) R.send)
   -- `Allowed` and `Kept`.
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (l ++ [ev]) := by

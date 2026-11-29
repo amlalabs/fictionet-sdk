@@ -2547,7 +2547,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   · -- `agree` opens the congestion state with the send MSS and the initial window; the
     -- writes after it touch neither the congestion state nor the send MSS
     obtain ⟨s2', ⟨agreeRun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-        congMss, -, congRecovery, -, -, -, -⟩, -, congWindow, -⟩ :=
+        congMss, -, congRecovery, -, -, -, -⟩, -, ⟨congWindow, -⟩, -⟩ :=
       TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM s1_pre mss ws seg.stamps sack_perm
         shift shiftBound
     have same : s2' = s2 := ok_inj (agreeRun.symm.trans hs2)
@@ -2639,8 +2639,9 @@ theorem accept_syn_full_spec {B E : Type}
        | .No => conn.Sack.Off) := by
   exact (accept_syn_with_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now hlis h).1
 
-/-- Accepting a SYN clears the probe mark and starts without a first handoff. -/
-theorem accept_syn_probe_seen_clear {B E : Type}
+/-- An accepted SYN starts without a probe mark or first handoff and uses
+SACK repair only when SACK was negotiated. -/
+theorem accept_syn_retrans_and_repair {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
@@ -2648,7 +2649,8 @@ theorem accept_syn_probe_seen_clear {B E : Type}
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
     (now : U64) (listen : c.state = .Listen)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
-    c'.retrans.probe_seen = false ∧ c'.retrans.first_handoff = .None := by
+    c'.retrans.probe_seen = false ∧ c'.retrans.first_handoff = .None ∧
+    (c'.congestion.repair = .Sack → c'.agreed.sack = .On) := by
   unfold user.Conn.accept_syn at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
@@ -2672,15 +2674,29 @@ theorem accept_syn_probe_seen_clear {B E : Type}
       incarnation.recv_cold := { initial.recv_cold with consumed := next } }
   obtain ⟨_, _, _, _, _, _, retrans, _⟩ :=
     agree_full_spec bR bM eR eM beforeAgree agreed mss ws seg.stamps sack shift iss shiftBound karn urgent agreeRun
-  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  have repair := TcpLayerTopHandshakeConnOps.agree_repair_sack_sync bR bM eR eM shiftBound agreeRun
+  obtain ⟨ecn, _, run⟩ := bind_ok_inv run
+  obtain ⟨ece, _, run⟩ := bind_ok_inv run
+  obtain ⟨cwr, _, run⟩ := bind_ok_inv run
+  let negotiated : conn.Agreed :=
+    if (ecn && ece) && cwr then { agreed.agreed with ecn := .On } else agreed.agreed
+  have hnegotiated :
+      (if (ecn && ece) && cwr then ok { agreed.agreed with ecn := .On } else ok agreed.agreed) =
+        ok negotiated := by
+    dsimp only [negotiated]; split <;> rfl
+  rw [hnegotiated, bind_ok] at run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
   obtain ⟨masked, maskRun, run⟩ := bind_ok_inv run
   obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
   obtain rfl := ok_inj run
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ masked maskRun
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ offered offerRun
-  change agreed.retrans.probe_seen = false ∧ agreed.retrans.first_handoff = .None
-  rw [retrans]
-  exact ⟨cleared, rfl⟩
+  change agreed.retrans.probe_seen = false ∧ agreed.retrans.first_handoff = .None ∧
+    (agreed.congestion.repair = .Sack → negotiated.sack = .On)
+  have sackKept : negotiated.sack = agreed.agreed.sack := by
+    dsimp only [negotiated]; split <;> rfl
+  rw [sackKept]
+  exact ⟨by rw [retrans]; exact cleared, by rw [retrans], repair⟩
 
 /-- The native accepted row has zero send MSS when its incoming MSS cannot
 cover the header and the listener's negotiated Timestamp options. -/
@@ -2804,7 +2820,7 @@ theorem listen_zero_mss_readback {B E : Type}
   all_goals first | exact ordinaryAfter | exact noSaved
 
 #print axioms accept_syn_with_estimator_spec
-#print axioms accept_syn_probe_seen_clear
+#print axioms accept_syn_retrans_and_repair
 #print axioms accept_syn_zero_of_header
 #print axioms listen_zero_mss_readback
 

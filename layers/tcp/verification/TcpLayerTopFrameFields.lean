@@ -48,6 +48,7 @@ inductive Fld where
   | syn_recv_listen_carried
   | agreed_scaling_sync
   | agreed_sack_sync
+  | repair_sack_sync
   | live_sync
   | state_sync
   | fin_called_iff
@@ -185,6 +186,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       (TcpProtoSpec.peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
     (row.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns inc.proto ≠ [] →
       (TcpProtoSpec.ourSyns inc.proto).any (·.hasSackPermitted) = true)
+  | .repair_sack_sync => HasFourTuple row.state → row.congestion.repair = .Sack →
+    row.agreed.sack = .On
   | .live_sync => HasFourTuple row.state →
     connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true ∧
     (row.state = .SynSent → listens inc.log = false)
@@ -366,7 +369,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off)) ∧
-    row.ecn.reduced_until.val ≤ row.send.max.val
+    row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send
   | .owed_sync => HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧
@@ -548,7 +551,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.in_names, h.not_ended, h.not_awaiting_rst, h.not_pending_abort, h.no_abort_call,
       h.no_owed_rst, h.no_pending_obl, h.sent_le_now, h.pair_eq, h.phase_eq, h.listening_eq,
       h.listen_sync, h.syn_sent_syns, h.syn_recv_passive, h.syn_recv_reopened,
-      h.syn_recv_not_resumed, h.syn_recv_listen_carried, h.agreed_scaling_sync, h.agreed_sack_sync, h.live_sync,
+      h.syn_recv_not_resumed, h.syn_recv_listen_carried, h.agreed_scaling_sync, h.agreed_sack_sync,
+      h.repair_sack_sync, h.live_sync,
       h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync,
       h.unsent_syn_no_syns, h.rcv_sync, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.ecn_sync, h.owed_sync,
@@ -567,7 +571,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.pair_eq, h Fld.phase_eq, h Fld.listening_eq, h Fld.listen_sync, h Fld.syn_sent_syns,
       h Fld.syn_recv_passive, h Fld.syn_recv_reopened, h Fld.syn_recv_not_resumed,
       h Fld.syn_recv_listen_carried, h Fld.agreed_scaling_sync, h Fld.agreed_sack_sync,
-      h Fld.live_sync,
+      h Fld.repair_sack_sync, h Fld.live_sync,
       h Fld.state_sync, h Fld.fin_called_iff, h Fld.fin_in_closing, h Fld.fin_sent_iff,
       h Fld.snd_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.rx_ack_window_sync,
       h Fld.rx_urgent_sync, h Fld.agreed_sync, h Fld.our_syns_ws, h Fld.ts_sync,

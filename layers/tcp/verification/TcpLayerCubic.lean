@@ -2091,6 +2091,374 @@ theorem cubic_new_ack_ca_window_mono
   · simp only [↓reduceIte] at run
     rw [← (Prod.mk.inj (ok_inj run)).1]
 
+/-! ### Congestion-avoidance bounds without a window premise (`TcpLayerTopCubicSync`) -/
+
+/-- One concave or convex avoidance increment `floor((cwnd_cnt + delta * SMSS) / cwnd)`,
+with `cwnd_cnt < cwnd` and `delta = target - cwnd <= cwnd / 2`, is at most
+`(SMSS + 1) / 2`. -/
+theorem ca_inc_le_half {cnt delta mss cwnd : Nat} (hc : cnt < cwnd) (hd : delta ≤ cwnd / 2) :
+    (cnt + delta * mss) / cwnd ≤ (mss + 1) / 2 := by
+  have h0 : 0 < cwnd := by omega
+  have h1 : delta * mss ≤ cwnd * ((mss + 1) / 2) := by
+    calc delta * mss ≤ (cwnd / 2) * mss := Nat.mul_le_mul_right _ hd
+      _ ≤ (cwnd / 2) * (2 * ((mss + 1) / 2)) := Nat.mul_le_mul_left _ (by omega)
+      _ = (cwnd / 2 * 2) * ((mss + 1) / 2) := by ring
+      _ ≤ cwnd * ((mss + 1) / 2) := Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
+  have h2 : cnt + delta * mss < ((mss + 1) / 2 + 1) * cwnd := by
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm ((mss + 1) / 2)]
+    omega
+  have h3 := (Nat.div_lt_iff_lt_mul h0).mpr h2
+  omega
+
+/-- One `W_est` step `floor((est_rem + alpha * acked * SMSS) / (17 * cwnd))`, with
+`est_rem < 17 * cwnd` and `alpha <= 17`, is at most `ceil(acked * SMSS / cwnd)`. -/
+theorem est_inc_le_ceil {rem alpha acked mss cwnd : Nat} (hc : 0 < cwnd)
+    (hr : rem < 17 * cwnd) (ha : alpha ≤ 17) :
+    (rem + alpha * acked * mss) / (17 * cwnd) ≤ (acked * mss + cwnd - 1) / cwnd := by
+  have hq := Nat.lt_mul_div_succ (acked * mss + cwnd - 1) hc
+  have hceil : acked * mss ≤ cwnd * ((acked * mss + cwnd - 1) / cwnd) := by
+    rw [Nat.mul_add, Nat.mul_one] at hq
+    omega
+  have hal : alpha * acked * mss ≤ 17 * (acked * mss) := by
+    rw [Nat.mul_assoc]
+    exact Nat.mul_le_mul_right _ ha
+  have h2 : rem + alpha * acked * mss <
+      ((acked * mss + cwnd - 1) / cwnd + 1) * (17 * cwnd) := by
+    have : 17 * (acked * mss) ≤ 17 * (cwnd * ((acked * mss + cwnd - 1) / cwnd)) :=
+      Nat.mul_le_mul_left _ hceil
+    rw [Nat.add_mul, Nat.one_mul]
+    have e : (acked * mss + cwnd - 1) / cwnd * (17 * cwnd) =
+        17 * (cwnd * ((acked * mss + cwnd - 1) / cwnd)) := by
+      ring
+    omega
+  have h3 := (Nat.div_lt_iff_lt_mul (by omega)).mpr h2
+  omega
+
+/-- `cubic_update_est` with a remainder below `17 * cwnd`: `W_est` rises by at most
+`ceil(acked * SMSS / cwnd)` and the new remainder is below `17 * cwnd`. -/
+theorem cubic_update_est_le (cb cb' : congestion.Cubic) (cwnd mss acked : U64)
+    (h : congestion.cubic_update_est cb cwnd mss acked = ok cb') (hpos : 0 < cwnd.val)
+    (hrem : cb.est_rem.val < 17 * cwnd.val) :
+    cb'.w_est.val ≤ cb.w_est.val + (acked.val * mss.val + cwnd.val - 1) / cwnd.val ∧
+    cb'.est_rem.val < 17 * cwnd.val := by
+  unfold congestion.cubic_update_est at h
+  have hcz : ¬ cwnd.val = 0 := by omega
+  have hcnz' : cwnd ≠ 0#u64 := fun hz => hcz (by rw [hz]; rfl)
+  simp only [hcnz', ↓reduceIte] at h
+  obtain ⟨alpha_num, halpha, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨den, hden, h⟩ := bind_ok_inv h
+  obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
+  obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
+  obtain ⟨num, hnum, h⟩ := bind_ok_inv h
+  obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
+  obtain ⟨i8, -, h⟩ := bind_ok_inv h
+  obtain ⟨i9, hi9, h⟩ := bind_ok_inv h
+  obtain ⟨i10, hi10, h⟩ := bind_ok_inv h
+  have hcb_eq : cb' = { cb with w_est := i9, est_rem := UScalar.cast .U64 i10 } :=
+    (ok_inj h).symm
+  subst hcb_eq
+  have halpha_le : alpha_num.val ≤ 17 := by
+    split at halpha
+    · rw [← ok_inj halpha]
+      have e : (9#u128).val = 9 := rfl
+      omega
+    · rw [← ok_inj halpha]
+      have e : (17#u128).val = 17 := rfl
+      omega
+  have hden_val : den.val = 17 * cwnd.val := by
+    rw [mul_ok_val hden, cast_u64_to_u128_val]; rfl
+  have hi3_val : i3.val = alpha_num.val * acked.val := by
+    rw [mul_ok_val hi3, cast_u64_to_u128_val]
+  have hi5_val : i5.val = alpha_num.val * acked.val * mss.val := by
+    rw [mul_ok_val hi5, hi3_val, cast_u64_to_u128_val]
+  have hnum_val : num.val = alpha_num.val * acked.val * mss.val + cb.est_rem.val := by
+    rw [add_ok_val hnum, cast_u64_to_u128_val, hi5_val, Nat.add_comm]
+  have hi6_val : i6.val = num.val / den.val := (div_ok_val hi6).2
+  have hi10_val : i10.val = num.val % den.val := (rem_ok_val hi10).2
+  have hden_pos : 0 < den.val := by omega
+  have hinc_le : (UScalar.cast .U64 i6).val ≤ num.val / den.val := by
+    rw [UScalar.cast_val_eq, ← hi6_val]; exact Nat.mod_le _ _
+  have hrem_le : (UScalar.cast .U64 i10).val ≤ num.val % den.val := by
+    rw [UScalar.cast_val_eq, ← hi10_val]; exact Nat.mod_le _ _
+  have hi9_le : i9.val ≤ cb.w_est.val + (UScalar.cast .U64 i6).val := by
+    rw [min64_val hi9, sat_add_u64_val]; omega
+  have hdiv : num.val / den.val ≤ (acked.val * mss.val + cwnd.val - 1) / cwnd.val := by
+    rw [hnum_val, hden_val, Nat.add_comm (alpha_num.val * acked.val * mss.val)]
+    exact est_inc_le_ceil hpos hrem halpha_le
+  have hmod := Nat.mod_lt num.val hden_pos
+  refine ⟨?_, ?_⟩
+  · show i9.val ≤ _
+    omega
+  · show (UScalar.cast .U64 i10).val < 17 * cwnd.val
+    omega
+
+/-- A target above the current window is at most `cwnd + cwnd / 2`. -/
+theorem cubic_target_increase_le_half (cwnd w_max k_ms mss t_ms rtt_ms target : U64)
+    (h : congestion.cubic_target cwnd w_max k_ms mss t_ms rtt_ms = ok target)
+    (hgrow : cwnd.val < target.val) : target.val ≤ cwnd.val + cwnd.val / 2 := by
+  unfold congestion.cubic_target at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨w_next, -, h⟩ := bind_ok_inv h
+  obtain ⟨half, hhalf, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨upper, hupper, h⟩ := bind_ok_inv h
+  have hhv : half.val = cwnd.val / 2 := by
+    rw [(div_ok_val hhalf).2]; rfl
+  have hup : upper.val ≤ cwnd.val + cwnd.val / 2 := by
+    rw [min64_val hupper, sat_add_u64_val, hhv]; omega
+  split at h
+  · rw [← ok_inj h] at hgrow
+    exact False.elim (Nat.lt_irrefl _ hgrow)
+  · split at h
+    · rw [← ok_inj h]
+      exact hup
+    · rename_i hle
+      rw [← ok_inj h]
+      have hn : ¬ upper.val < w_next.val := hle
+      omega
+
+/-- **The avoidance arm of `congestion::cubic_new_ack`** (outside fast recovery,
+`ssthresh < cwnd`, octets ACKed, not application-limited), given bounds on an
+active epoch with `W` a bound on `W_est`: cwnd does not fall; it rises by at
+most `(SMSS + 1) / 2` (concave and convex regions, `ca_inc_le_half`) or to at
+most the next `W_est` bound (Reno-friendly region, `est_inc_le_ceil`); and the
+epoch it leaves is active with the bounds again. No window premise. -/
+theorem cubic_new_ack_ca_bounds (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
+    (acked ack rtt_ms now : U64)
+    (run : congestion.cubic_new_ack c cb acked ack rtt_ms now false = ok (c', cb'))
+    (nonFast : c.recovery ≠ .Fast) (avoidance : c.ssthresh < c.cwnd) (pos : 0 < acked.val)
+    (W : Nat)
+    (hw : cb.epoch_active = true → cb.w_est.val ≤ max W c.cwnd.val ∧
+      cb.est_rem.val < 17 * c.cwnd.val ∧ cb.cwnd_cnt.val < c.cwnd.val) :
+    c.cwnd.val ≤ c'.cwnd.val ∧
+    (c'.cwnd.val ≤ c.cwnd.val + (c.mss.val + 1) / 2 ∨
+      c'.cwnd.val ≤ max W c.cwnd.val + (3 * acked.val * c.mss.val + c.cwnd.val - 1) / c.cwnd.val) ∧
+    cb'.epoch_active = true ∧
+    cb'.w_est.val ≤ max W c.cwnd.val + (3 * acked.val * c.mss.val + c.cwnd.val - 1) / c.cwnd.val ∧
+    cb'.est_rem.val < 17 * c.cwnd.val ∧ cb'.cwnd_cnt.val < c.cwnd.val := by
+  unfold congestion.cubic_new_ack at run
+  obtain ⟨⟨mode, fast⟩, hmode, run⟩ := bind_ok_inv run
+  have notFast : fast = false := by
+    cases he : c.recovery with
+    | None => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
+    | Fast => exact absurd he nonFast
+    | Timeout => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
+  subst fast
+  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+  have hne : ¬ acked = 0#u64 := by
+    intro hz
+    have : acked.val = 0 := by rw [hz]; rfl
+    omega
+  simp only [hne, ↓reduceIte, not_le_of_gt avoidance] at run
+  have hcpos : 0 < c.cwnd.val := by
+    have : c.ssthresh.val < c.cwnd.val := avoidance
+    omega
+  obtain ⟨⟨i, i1, i2, i3, i4, b1, i5, i6⟩, hinit, run⟩ := bind_ok_inv run
+  obtain ⟨t_ms, -, run⟩ := bind_ok_inv run
+  obtain ⟨cb_out, hcb_out, run⟩ := bind_ok_inv run
+  obtain ⟨w_now, -, run⟩ := bind_ok_inv run
+  have hinit_props : b1 = true ∧ i2.val ≤ max W c.cwnd.val ∧ i6.val < 17 * c.cwnd.val ∧
+      i5.val < c.cwnd.val := by
+    cases hact : cb.epoch_active
+    · simp only [hact, Bool.false_eq_true, ↓reduceIte] at hinit
+      obtain ⟨⟨i7, i8⟩, -, hinit⟩ := bind_ok_inv hinit
+      have heq := ok_inj hinit
+      have e0 := congrArg Prod.fst heq
+      have e1 := congrArg (fun p => p.2.1) heq
+      have e2 := congrArg (fun p => p.2.2.1) heq
+      have e3 := congrArg (fun p => p.2.2.2.1) heq
+      have e4 := congrArg (fun p => p.2.2.2.2.1) heq
+      have e5 := congrArg (fun p => p.2.2.2.2.2.1) heq
+      have e6 := congrArg (fun p => p.2.2.2.2.2.2.1) heq
+      have e7 := congrArg (fun p => p.2.2.2.2.2.2.2) heq
+      subst e0; subst e1; subst e2; subst e3; subst e4; subst e5; subst e6; subst e7
+      have z : (0#u64).val = 0 := rfl
+      exact ⟨rfl, le_max_right _ _, show (0#u64).val < 17 * c.cwnd.val by omega,
+        show (0#u64).val < c.cwnd.val by omega⟩
+    · simp only [hact, ↓reduceIte] at hinit
+      have heq := ok_inj hinit
+      have e0 := congrArg Prod.fst heq
+      have e1 := congrArg (fun p => p.2.1) heq
+      have e2 := congrArg (fun p => p.2.2.1) heq
+      have e3 := congrArg (fun p => p.2.2.2.1) heq
+      have e4 := congrArg (fun p => p.2.2.2.2.1) heq
+      have e5 := congrArg (fun p => p.2.2.2.2.2.1) heq
+      have e6 := congrArg (fun p => p.2.2.2.2.2.2.1) heq
+      have e7 := congrArg (fun p => p.2.2.2.2.2.2.2) heq
+      subst e0; subst e1; subst e2; subst e3; subst e4; subst e5; subst e6; subst e7
+      obtain ⟨h1, h2, h3⟩ := hw hact
+      exact ⟨rfl, h1, h2, h3⟩
+  obtain ⟨hb1, hi2, hi6, hi5⟩ := hinit_props
+  obtain ⟨-, -, -, -, hcb_act, hcb_cnt⟩ :=
+    cubic_update_est_fields _ cb_out c.cwnd c.mss acked hcb_out
+  obtain ⟨hwe, hrem⟩ := cubic_update_est_le _ cb_out c.cwnd c.mss acked hcb_out hcpos hi6
+  have hwe' : cb_out.w_est.val ≤ i2.val + (acked.val * c.mss.val + c.cwnd.val - 1) / c.cwnd.val :=
+    hwe
+  have hceil : (acked.val * c.mss.val + c.cwnd.val - 1) / c.cwnd.val ≤
+      (3 * acked.val * c.mss.val + c.cwnd.val - 1) / c.cwnd.val := by
+    apply Nat.div_le_div_right
+    rw [Nat.mul_assoc 3]
+    omega
+  have hwest : cb_out.w_est.val ≤
+      max W c.cwnd.val + (3 * acked.val * c.mss.val + c.cwnd.val - 1) / c.cwnd.val := by
+    omega
+  have hcnt : cb_out.cwnd_cnt.val < c.cwnd.val := by rw [hcb_cnt]; exact hi5
+  have hact' : cb_out.epoch_active = true := by rw [hcb_act]; exact hb1
+  by_cases reno : w_now < cb_out.w_est
+  · simp only [reno, ↓reduceIte] at run
+    obtain ⟨w, hw7, run⟩ := bind_ok_inv run
+    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
+    subst hc'; subst hcb'
+    have hwv := max64_val hw7
+    refine ⟨?_, Or.inr ?_, hact', hwest, hrem, hcnt⟩
+    · show c.cwnd.val ≤ w.val
+      omega
+    · show w.val ≤ _
+      rw [hwv]
+      exact max_le (le_trans (le_max_right W _) (Nat.le_add_right _ _)) hwest
+  · simp only [reno, ↓reduceIte] at run
+    obtain ⟨target, targetRun, run⟩ := bind_ok_inv run
+    obtain ⟨delta, deltaRun, run⟩ := bind_ok_inv run
+    have positive : c.cwnd > 0#u64 := by
+      change 0 < c.cwnd.val
+      omega
+    by_cases grow : delta > 0#u64
+    · simp only [grow, positive, decide_true, Bool.and_self, ↓reduceIte, lift, bind_ok] at run
+      have hdv : delta.val = target.val - c.cwnd.val := sub0_val deltaRun
+      have increases : c.cwnd.val < target.val := by
+        have h : 0 < delta.val := grow
+        omega
+      have bounded := cubic_target_increase_le_largest_window c.cwnd cb_out.w_max
+        cb_out.k_ms c.mss t_ms rtt_ms target targetRun increases
+      have halfb := cubic_target_increase_le_half c.cwnd cb_out.w_max
+        cb_out.k_ms c.mss t_ms rtt_ms target targetRun increases
+      obtain ⟨i10, hi10, run⟩ := bind_ok_inv run
+      obtain ⟨num, hnum, run⟩ := bind_ok_inv run
+      obtain ⟨i11, hi11, run⟩ := bind_ok_inv run
+      obtain ⟨inc, hinc, run⟩ := bind_ok_inv run
+      obtain ⟨cap, capRun, run⟩ := bind_ok_inv run
+      obtain ⟨window, windowRun, run⟩ := bind_ok_inv run
+      obtain ⟨i16, hi16, run⟩ := bind_ok_inv run
+      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
+      subst hc'; subst hcb'
+      have hi10v : i10.val = delta.val * c.mss.val := by
+        rw [mul_ok_val hi10, cast_u64_to_u128_val, cast_u64_to_u128_val]
+      have hnumv : num.val = cb_out.cwnd_cnt.val + delta.val * c.mss.val := by
+        rw [add_ok_val hnum, cast_u64_to_u128_val, hi10v]
+      have hi11v : i11.val = num.val / c.cwnd.val := by
+        rw [(div_ok_val hi11).2, cast_u64_to_u128_val]
+      have hi16v : i16.val = num.val % c.cwnd.val := by
+        rw [(rem_ok_val hi16).2, cast_u64_to_u128_val]
+      have hcast11 : (UScalar.cast .U64 i11).val ≤ i11.val := by
+        rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
+      have hincle : inc.val ≤ num.val / c.cwnd.val := by
+        rw [min64_val hinc]
+        omega
+      have hhalf' : num.val / c.cwnd.val ≤ (c.mss.val + 1) / 2 := by
+        rw [hnumv]
+        exact ca_inc_le_half hcnt (by omega)
+      have hcw64 : c.cwnd.val ≤ 18446744073709551615 := by
+        have := u64_val_lt c.cwnd
+        omega
+      have hmw : maxWindow = 65535 * 2 ^ 14 := rfl
+      have hw1 : window.val ≤ c.cwnd.val + inc.val := by
+        rw [min64_val windowRun, sat_add_u64_val]
+        omega
+      have hw2 : c.cwnd.val ≤ window.val := by
+        rw [min64_val windowRun, largest_window_val capRun, sat_add_u64_val, hmw]
+        omega
+      have hcnt' : (UScalar.cast .U64 i16).val < c.cwnd.val := by
+        have hm : (UScalar.cast .U64 i16).val ≤ i16.val := by
+          rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
+        have := Nat.mod_lt num.val hcpos
+        omega
+      refine ⟨hw2, Or.inl ?_, hact', hwest, hrem, hcnt'⟩
+      show window.val ≤ _
+      omega
+    · simp only [grow, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
+      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
+      subst hc'; subst hcb'
+      refine ⟨Nat.le_refl _, Or.inl ?_, hact', hwest, hrem, hcnt⟩
+      show c.cwnd.val ≤ _
+      omega
+
+/-- **The other arms of `congestion::cubic_new_ack` outside fast recovery**: no octets
+ACKed keeps cwnd and CUBIC's state; an application-limited ACK keeps cwnd and ends
+the epoch; slow start (`cwnd <= ssthresh`) raises cwnd by at most SMSS and ends the
+epoch. Every arm keeps SMSS and ssthresh and leaves recovery. -/
+theorem cubic_new_ack_other_arms (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
+    (acked ack rtt_ms now : U64) (app : Bool)
+    (run : congestion.cubic_new_ack c cb acked ack rtt_ms now app = ok (c', cb'))
+    (nonFast : c.recovery ≠ .Fast) :
+    (acked.val = 0 → c'.cwnd = c.cwnd ∧ cb' = cb) ∧
+    (0 < acked.val → app = true → c'.cwnd = c.cwnd ∧ cb'.epoch_active = false) ∧
+    (0 < acked.val → c.cwnd.val ≤ c.ssthresh.val →
+      c'.cwnd.val ≤ c.cwnd.val + c.mss.val ∧ cb'.epoch_active = false) ∧
+    c'.mss = c.mss ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = .None := by
+  unfold congestion.cubic_new_ack at run
+  obtain ⟨⟨mode, fast⟩, hmode, run⟩ := bind_ok_inv run
+  have notFast : fast = false := by
+    cases he : c.recovery with
+    | None => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
+    | Fast => exact absurd he nonFast
+    | Timeout => rw [he] at hmode; exact (Prod.mk.inj (ok_inj hmode)).2.symm
+  subst fast
+  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+  by_cases empty : acked = 0#u64
+  · have h0 : acked.val = 0 := by rw [empty]; rfl
+    simp only [empty, ↓reduceIte] at run
+    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
+    subst hc'; subst hcb'
+    exact ⟨fun _ => ⟨rfl, rfl⟩, fun hp => absurd h0 (by omega),
+      fun hp => absurd h0 (by omega), rfl, rfl, rfl⟩
+  have hnz : ¬ acked.val = 0 := fun h0 => empty (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+  simp only [empty, ↓reduceIte] at run
+  cases app with
+  | true =>
+    simp only [↓reduceIte] at run
+    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
+    subst hc'; subst hcb'
+    exact ⟨fun h0 => absurd h0 hnz, fun _ _ => ⟨rfl, rfl⟩,
+      fun _ _ => ⟨Nat.le_add_right _ _, rfl⟩, rfl, rfl, rfl⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    by_cases hss : c.cwnd ≤ c.ssthresh
+    · simp only [hss, ↓reduceIte] at run
+      obtain ⟨i, hi, run⟩ := bind_ok_inv run
+      simp only [lift, bind_ok] at run
+      obtain ⟨i2, -, run⟩ := bind_ok_inv run
+      obtain ⟨i3, hi3, run⟩ := bind_ok_inv run
+      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj run)
+      subst hc'; subst hcb'
+      have hi3v : i3.val ≤ c.cwnd.val + c.mss.val := by
+        rw [min64_val hi3, sat_add_u64_val, min64_val hi]
+        omega
+      exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
+        fun _ _ => ⟨hi3v, rfl⟩, rfl, rfl, rfl⟩
+    · simp only [hss, ↓reduceIte] at run
+      have hnss : ¬ c.cwnd.val ≤ c.ssthresh.val := hss
+      obtain ⟨⟨_, _, _, _, _, _, _, _⟩, -, run⟩ := bind_ok_inv run
+      obtain ⟨_, -, run⟩ := bind_ok_inv run
+      obtain ⟨_, -, run⟩ := bind_ok_inv run
+      obtain ⟨_, -, run⟩ := bind_ok_inv run
+      split at run
+      · obtain ⟨_, -, run⟩ := bind_ok_inv run
+        rw [← (Prod.mk.inj (ok_inj run)).1]
+        exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
+          fun _ h => absurd h hnss, rfl, rfl, rfl⟩
+      · obtain ⟨_, -, run⟩ := bind_ok_inv run
+        obtain ⟨_, -, run⟩ := bind_ok_inv run
+        split at run
+        · simp only [lift, bind_ok] at run
+          iterate 7 (obtain ⟨_, -, run⟩ := bind_ok_inv run)
+          rw [← (Prod.mk.inj (ok_inj run)).1]
+          exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
+            fun _ h => absurd h hnss, rfl, rfl, rfl⟩
+        · rw [← (Prod.mk.inj (ok_inj run)).1]
+          exact ⟨fun h0 => absurd h0 hnz, fun _ hf => absurd hf (by decide),
+            fun _ h => absurd h hnss, rfl, rfl, rfl⟩
+
 /-- RFC 9438 §§4.2–4.5, 4.10, and 5.8: `congestion.cubic_new_ack` refines the
 real-arithmetic RFC 9438 specification across all phases:
 - fast recovery exit (`cwnd := ssthresh`, `epoch_active := false`);
@@ -2224,6 +2592,55 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
   · obtain ⟨r1, r2, -, r4⟩ := cubic_new_ack_nonfast c c' cb cb' acked ack rtt_ms now app_limited
       h hfast hcwnd hmss hacked ht
     exact ⟨fun _ => r1, r2, fun hf => absurd hf hfast, r4⟩
+
+/-- RFC 9438 section 4.10 with RFC 5681 section 3.1 (slow start): outside fast recovery, with
+`cwnd ≤ ssthresh`, `congestion.cubic_new_ack` grows `cwnd` by at most one SMSS: by
+`min(acked, SMSS)` (capped at the largest window), and not at all when no octet is acknowledged
+or the sender is application-limited. -/
+theorem cubic_new_ack_slow_start_le (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
+    (acked ack rtt_ms now : U64) (app_limited : Bool)
+    (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb'))
+    (hnf : c.recovery ≠ congestion.Recovery.Fast) (hle : c.cwnd.val ≤ c.ssthresh.val) :
+    c'.cwnd.val ≤ c.cwnd.val + c.mss.val := by
+  unfold congestion.cubic_new_ack at h
+  obtain ⟨⟨r_rec, b_rec⟩, hb_rec, h⟩ := bind_ok_inv h
+  have hb_false : b_rec = false := by
+    cases hr : c.recovery with
+    | None => rw [hr] at hb_rec; exact (Prod.mk.inj (ok_inj hb_rec)).2.symm
+    | Fast => exact absurd hr hnf
+    | Timeout => rw [hr] at hb_rec; exact (Prod.mk.inj (ok_inj hb_rec)).2.symm
+  subst hb_false
+  simp only [uncurry_apply_pair] at h
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
+  by_cases hack0 : acked = 0#u64
+  · simp only [hack0, ↓reduceIte] at h
+    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
+    subst hc'; subst hcb'
+    exact Nat.le_add_right _ _
+  · simp only [hack0, ↓reduceIte] at h
+    by_cases happ : app_limited = true
+    · simp only [happ, ↓reduceIte] at h
+      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
+      subst hc'; subst hcb'
+      exact Nat.le_add_right _ _
+    · have happf : app_limited = false := by cases app_limited <;> simp_all
+      simp only [happf, Bool.false_eq_true, ↓reduceIte] at h
+      have hss : c.cwnd ≤ c.ssthresh := hle
+      simp only [hss, ↓reduceIte] at h
+      obtain ⟨i, hi, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+      obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
+      obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
+      subst hc'; subst hcb'
+      have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
+      have hi3_val : i3.val =
+          min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) := by
+        rw [min64_val hi3, sat_add_u64_val, min64_val hi, largest_window_val hi2, hmw_def]
+        omega
+      show i3.val ≤ c.cwnd.val + c.mss.val
+      rw [hi3_val]
+      omega
 
 /-! ## 14. `cubic_duplicate_ack` (RFC 9438 §§4.2, 4.6) -/
 
