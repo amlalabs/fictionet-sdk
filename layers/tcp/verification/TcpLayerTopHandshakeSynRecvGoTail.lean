@@ -1027,7 +1027,14 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       (lwB.view c.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 ∧
     ((c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val) →
-      c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) := by
+      c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) ∧
+    ((c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val) →
+      (c.ack_owed = true → c'.ack_owed = true) ∧
+      (c'.ack_owed = true ∨
+        ((c'.timers.ack = c.timers.ack ∨
+            (c.timers.ack = seq.FAR ∧ c'.timers.ack ≠ seq.FAR ∧
+              c'.timers.ack.val = min (c.now.val + c.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+          (c'.recv.next ≠ c.recv.next → c'.timers.ack ≠ c.timers.ack)))) := by
   have hp := hpost0
   dsimp only [ArriveTextOpenPost] at hp
   have heq0 := hp.1
@@ -1049,6 +1056,28 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       c0.timers.ack ≠ seq.FAR → 0 < c0.recv.unacknowledged.val := fun hU =>
     (TcpLayerTopDataGeneralGo.arrive_text_arm_open iR iM eR eM hst3 noKept hfF hU hrun0
       h0open).2.2.2.2.1
+  -- The ACK owed, or the delayed-ACK timer of the FIN-free row, for a row that is `c0`
+  -- up to its ACK bit (raised only) and fields other than its timers and receive side.
+  have held_arm : ∀ (y : conn.Conn B E) (ao : Bool), (c0.ack_owed = true → ao = true) →
+      y.ack_owed = ao → y.timers = c0.timers → y.recv = c0.recv →
+      (c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val) →
+      (c.ack_owed = true → y.ack_owed = true) ∧
+        (y.ack_owed = true ∨
+          ((y.timers.ack = c.timers.ack ∨
+              (c.timers.ack = seq.FAR ∧ y.timers.ack ≠ seq.FAR ∧
+                y.timers.ack.val = min (c.now.val + c.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+            (y.recv.next ≠ c.recv.next → y.timers.ack ≠ c.timers.ack))) := by
+    intro y ao hao hya hyt hyr hU
+    obtain ⟨-, -, t3, t4, -, t6⟩ :=
+      TcpLayerTopDataGeneralGo.arrive_text_arm_open iR iM eR eM hst3 noKept hfF hU hrun0 h0open
+    rw [hya, hyt, hyr]
+    refine ⟨fun h => hao (t3 h), ?_⟩
+    cases hb : ao
+    · refine Or.inr ⟨t4, fun hn => ?_⟩
+      rcases t6 hn with e | e
+      · exact absurd (hao e) (by rw [hb]; exact Bool.false_ne_true)
+      · exact e
+    · exact Or.inl rfl
   rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, -, -, hxT, hxB, -, hshape⟩ | ⟨-, -, rfl⟩ |
     ⟨-, -, held⟩
   · have hxsend : x.send = c.send := (TcpLayerTopCloseArriveFinTake.textFrame_state hxT).2
@@ -1070,14 +1099,26 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     have hbuf : c'.recv_buffer = x.recv_buffer :=
       (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame
         (hxst.elim Or.inl (fun h => Or.inr (Or.inl h.1))) hfresh hxl hx).1
-    rw [hu, ha]
-    refine ⟨by omega, by rw [hbuf]; omega, ?_⟩
-    rcases hshape with ⟨er, et⟩ | ⟨p0, p1⟩
-    · rw [er, et]; exact ⟨u0, a0⟩
-    · exact ⟨p1, fun _ _ => p0⟩
-  · exact ⟨hn0, room0, u0, a0⟩
-  · obtain ⟨ao, -, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ :=
-      held <;> exact ⟨hn0, room0, u0, a0⟩
+    have howed : c'.ack_owed = true := TcpLayerArrive.arrive_fin_ack_owed iR iM eR eM x c' hx
+    have hextra := fun (_ : c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val) =>
+      (⟨fun _ => howed, Or.inl howed⟩ : (c.ack_owed = true → c'.ack_owed = true) ∧
+        (c'.ack_owed = true ∨
+          ((c'.timers.ack = c.timers.ack ∨
+              (c.timers.ack = seq.FAR ∧ c'.timers.ack ≠ seq.FAR ∧
+                c'.timers.ack.val = min (c.now.val + c.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+            (c'.recv.next ≠ c.recv.next → c'.timers.ack ≠ c.timers.ack))))
+    refine ⟨by omega, by rw [hbuf]; omega, ?_, ?_, hextra⟩
+    · rw [hu]
+      rcases hshape with ⟨er, -⟩ | ⟨-, p1⟩
+      · rw [er]; exact u0
+      · exact p1
+    · rw [hu, ha]
+      rcases hshape with ⟨er, et⟩ | ⟨p0, -⟩
+      · rw [er, et]; exact a0
+      · exact fun _ _ => p0
+  · exact ⟨hn0, room0, u0, a0, fun _ => ⟨fun _ => rfl, Or.inl rfl⟩⟩
+  · obtain ⟨ao, hao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ :=
+      held <;> (refine ⟨hn0, room0, u0, a0, held_arm _ ao hao ?_ ?_ ?_⟩ <;> rfl)
 
 #print axioms fin_tail_ack
 
