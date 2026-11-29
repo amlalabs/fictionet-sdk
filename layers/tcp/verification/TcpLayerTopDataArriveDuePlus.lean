@@ -1286,6 +1286,19 @@ private theorem waiting_rowMatchesInc
       (.timerExpired now.val)
       (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb_def, rtoBackoffEntries_eq]; rfl)
     simp [Entry.ecnHoldExpiry?] at hne
+  case cubic_sync =>
+    have noOutstanding : earliestOutstanding inc.agreed inc.proto = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
+    have bounds := TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff
+      inc.agreed (entries inc.log) now.val na rep (by
+        change ((earliestOutstanding inc.agreed inc.proto).isSome && _) = false
+        rw [noOutstanding]
+        rfl)
+    intro four live active
+    have hprotoEq : inc'.proto = inc.proto := hproto'
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, hwb_def, bounds, hprotoEq,
+      hwf.settings, hwf.congestion, hwf.send, hwf.cc] at active ⊢
+    exact hm.cubic_sync (hwf.state ▸ four) (hwf.state ▸ live) active
   case owed_sync =>
     simp only [Fld.holds, hwf.state, hwf.send, hwf.recv]
     intro four r0 hr0
