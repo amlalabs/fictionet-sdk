@@ -642,11 +642,10 @@ fn udp(r: &mut Rng, until: i64, linux: bool) -> UdpItem {
     UdpItem { at, udp }
 }
 
-/// The scenario of `seed`; `linux_every` is how often (one seed in so many)
-/// a seed is drawn to run against Linux too.
-#[must_use]
+/// The scenario of `seed` as the round 9 generator drew it (the stress
+/// profile included); `linux_every` as for [`generate`].
 #[allow(clippy::too_many_lines, reason = "the whole draw in its fixed order")]
-pub fn generate(seed: u64, linux_every: u64) -> Scenario {
+fn draw_round9(seed: u64, linux_every: u64) -> Scenario {
     let linux = linux_every > 0 && seed.is_multiple_of(linux_every);
     let mut r = Rng::new(seed);
     let until = if linux {
@@ -754,16 +753,180 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         };
         fit_inbound_udp(&mut r, &mut scenario);
     }
-    let scenario = if stress() {
+    if stress() {
         stressed(scenario)
     } else {
         scenario
+    }
+}
+
+/// The scenario of `seed`; `linux_every` is how often (one seed in so many)
+/// a seed is drawn to run against Linux too.
+#[must_use]
+pub fn generate(seed: u64, linux_every: u64) -> Scenario {
+    let scenario = draw_round9(seed, linux_every);
+    let scenario = if round9_draw() {
+        scenario
+    } else {
+        aimed(scenario)
     };
     if no_v6_smaller_path() {
         ipv4_when_the_path_shrinks(scenario)
     } else {
         scenario
     }
+}
+
+/// Whether `DST_ROUND9_DRAW=1` is set: seeds then draw as the round 9
+/// generator did, without [`aimed`] (reruns of round 5-9 seeds).
+fn round9_draw() -> bool {
+    static R9: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *R9.get_or_init(|| std::env::var("DST_ROUND9_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// Round 10: the scenario with more of what rounds 5-9 drew least, from a
+/// draw of its own after every other (so the rest of the scenario is as the
+/// round 9 generator drew it), each per connection: CLOSE or ABORT on entering
+/// a state drawn evenly from all ten; a simultaneous close (the peer closes
+/// after an idle time and the stack under test closes within a one-way delay
+/// of it); a half-close with data both ways (the stack under test writes,
+/// then closes while the peer keeps sending, and reads on); keep-alives on an
+/// idle connection; a long zero window (in-process: the stack under test stops
+/// reading for 5 to 60 s while the peer sends, and the scripts run that long);
+/// a receive buffer of 2 to 16 MiB (window scale 5 to 8; in-process, one
+/// connection a seed); the peer ending with a reset. And in-process default
+/// seeds: a burst of 8 to 24 short connections (a few writes, then CLOSE).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the round 10 draws in their fixed order"
+)]
+fn aimed(mut s: Scenario) -> Scenario {
+    let mut r = Rng::new(s.seed ^ 0x0a1e_d0a1_2026_1129);
+    let linux = s.linux;
+    let delay = s.chaos.delay_us.max(1) as u64;
+    let mut big_rx = false;
+    let mut finish_at = s.finish_at;
+    // The burst first, so the per-connection draws below cover it too.
+    if !linux && !stress() && r.chance(6) {
+        let base = s
+            .conns
+            .iter()
+            .map(|c| c.subject_port.max(c.peer_port))
+            .max()
+            .map_or_else(
+                || 20_000 + (s.seed.wrapping_mul(97) % 2000) as u16 * 16,
+                |p| p + 1,
+            );
+        let start = s.conns.len();
+        for k in 0..r.range(8, 24) as usize {
+            let open_at = r.log(1, s.finish_at.max(2) as u64) as i64;
+            let open = if r.chance(60) {
+                Open::SubjectConnects
+            } else {
+                Open::SubjectListens
+            };
+            let mut c = conn(&mut r, start + k, base, s.finish_at, false);
+            // The device MTU was drawn for the connections before.
+            c.v6 &= s.mtu >= 1280;
+            c.subject_port = base + 2 * k as u16;
+            c.peer_port = base + 2 * k as u16 + 1;
+            c.open = open;
+            c.open_at = open_at;
+            c.peer_at = if open == Open::SubjectListens {
+                open_at + r.log(1, 5000) as i64
+            } else {
+                0
+            };
+            c.peer.mode = r.pick(&[Mode::Sink, Mode::Echo, Mode::Shut]);
+            c.peer.close_rst = false;
+            c.actions = vec![
+                Action {
+                    when: When::OnState(TcpState::Established, 0),
+                    act: Act::Send(r.log(1, 4000)),
+                },
+                Action {
+                    when: When::OnState(TcpState::Established, r.log(1, 50_000) as i64),
+                    act: Act::Close,
+                },
+            ];
+            s.conns.push(c);
+        }
+    }
+    for c in &mut s.conns {
+        if r.chance(25) {
+            let act = if r.chance(60) { Act::Close } else { Act::Abort };
+            c.actions.push(Action {
+                when: When::OnState(r.pick(&STATES), r.log(1, 5000) as i64 - 1),
+                act,
+            });
+        }
+        // One of: a simultaneous close (10 %), a half-close (9 %), a long
+        // zero window (7 %, in-process).
+        let kind = if c.open == Open::ClosedPort {
+            100
+        } else {
+            r.range(0, 99)
+        };
+        if kind < 10 {
+            // Simultaneous close (RFC 9293 3.6, figure 13).
+            let idle_ms = r.log(1, if linux { 1500 } else { 2000 });
+            let skew = r.range(0, 2 * delay) as i64 - delay as i64;
+            c.peer.mode = Mode::Idle(idle_ms);
+            c.peer.close_rst = false;
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, (idle_ms as i64 * 1000 + skew).max(0)),
+                act: Act::Close,
+            });
+        } else if kind < 19 {
+            // Half-close with data both ways.
+            let bytes = r.log(1000, if linux { 200_000 } else { 2_000_000 });
+            c.peer.mode = Mode::Duplex(bytes);
+            c.peer.close_rst = false;
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, 0),
+                act: Act::Send(r.log(1, if linux { 100_000 } else { 1_000_000 })),
+            });
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, r.log(1, 20_000) as i64),
+                act: Act::Close,
+            });
+        } else if kind < 26 && !linux {
+            // A long zero window: the peer sends, the stack under test
+            // stops reading; the scripts run past the pause.
+            let pause_ms = r.log(5_000, 60_000);
+            let after = r.log(1, 20_000) as i64;
+            c.peer.mode = Mode::Source(r.log(100_000, 2_000_000));
+            c.peer.close_rst = false;
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, after),
+                act: Act::PauseRead(pause_ms),
+            });
+            let open = c.open_at.max(c.peer_at);
+            finish_at = finish_at.max(open + after + pause_ms as i64 * 1000 + 5_000_000);
+        }
+        if r.chance(20) {
+            // Keep-alives on a connection the peer leaves idle.
+            c.tcp.keep_alive_ms = Some(r.log(50, if linux { 2000 } else { 20_000 }));
+            if c.open != Open::ClosedPort && r.chance(50) && !matches!(c.peer.mode, Mode::Idle(_)) {
+                c.peer.mode = Mode::Hold(r.log(1000, if linux { 1500 } else { 15_000 }));
+            }
+        }
+        if !linux && !big_rx && r.chance(5) {
+            big_rx = true;
+            c.tcp.rx_bytes = r.log(2 << 20, 16 << 20) as usize;
+            if r.chance(50) {
+                c.peer.tcp.rx_bytes = r.log(2 << 20, 16 << 20) as usize;
+            }
+        }
+        if r.chance(5) {
+            c.peer.close_rst = true;
+        }
+    }
+    if finish_at > s.finish_at {
+        s.limit += finish_at - s.finish_at;
+        s.finish_at = finish_at;
+    }
+    s
 }
 
 /// Whether `DST_NO_V6_SMALLER_PATH=1` is set: a scenario with a smaller
@@ -1082,6 +1245,161 @@ mod tests {
             }
         }
         assert!(kept_out > 0);
+    }
+
+    /// What round 10 aims at, counted over `scenarios`: [close by state,
+    /// abort by state] (index of [`STATES`]), simultaneous closes,
+    /// half-closes, long zero windows, keep-alives, big receive buffers,
+    /// seeds with 8 or more connections, peers ending with a reset.
+    fn aimed_counts(scenarios: &[Scenario]) -> ([[usize; 10]; 2], [usize; 7]) {
+        let mut by_state = [[0; 10]; 2];
+        let mut n = [0; 7];
+        for s in scenarios {
+            n[5] += usize::from(s.conns.len() >= 8);
+            for c in &s.conns {
+                for a in &c.actions {
+                    if let When::OnState(st, _) = a.when {
+                        let i = STATES.iter().position(|x| *x == st).unwrap();
+                        match a.act {
+                            Act::Close => by_state[0][i] += 1,
+                            Act::Abort => by_state[1][i] += 1,
+                            _ => {}
+                        }
+                    }
+                }
+                let close_on_established = c.actions.iter().find_map(|a| match a {
+                    Action {
+                        when: When::OnState(TcpState::Established, d),
+                        act: Act::Close,
+                    } => Some(*d),
+                    _ => None,
+                });
+                let delay = s.chaos.delay_us.max(1);
+                match (c.peer.mode, close_on_established) {
+                    (Mode::Idle(ms), Some(d)) if (d - ms as i64 * 1000).abs() <= delay => {
+                        n[0] += 1;
+                    }
+                    (Mode::Duplex(_), Some(_))
+                        if c.actions.iter().any(|a| matches!(a.act, Act::Send(_))) =>
+                    {
+                        n[1] += 1;
+                    }
+                    _ => {}
+                }
+                n[2] += c
+                    .actions
+                    .iter()
+                    .filter(|a| matches!(a.act, Act::PauseRead(ms) if ms >= 5_000))
+                    .count();
+                n[3] += usize::from(c.tcp.keep_alive_ms.is_some());
+                n[4] += usize::from(c.tcp.rx_bytes >= 2 << 20);
+                n[6] += usize::from(c.peer.close_rst);
+            }
+        }
+        (by_state, n)
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "each round 10 draw and its bounds")]
+    fn round_10_draws_raise_what_rounds_5_to_9_drew_least() {
+        // Default-profile seeds, each as round 9 drew it and with the
+        // round 10 pass.
+        let seeds = 10_000_001..10_003_001;
+        let mut by_state_total = [[0; 10]; 2];
+        let mut after_n = [0; 7];
+        let mut r9_n = [0; 7];
+        let mut r9_by_state = [[0; 10]; 2];
+        for seed in seeds {
+            let r9 = draw_round9(seed, 300);
+            let s = aimed(r9.clone());
+            let (b, n) = aimed_counts(std::slice::from_ref(&s));
+            let (b9, n9) = aimed_counts(std::slice::from_ref(&r9));
+            for k in 0..2 {
+                for i in 0..10 {
+                    by_state_total[k][i] += b[k][i];
+                    r9_by_state[k][i] += b9[k][i];
+                }
+            }
+            for i in 0..7 {
+                after_n[i] += n[i];
+                r9_n[i] += n9[i];
+            }
+            // Ports: one pair per connection, all distinct and valid.
+            let mut ports: Vec<u16> = s
+                .conns
+                .iter()
+                .flat_map(|c| [c.subject_port, c.peer_port])
+                .collect();
+            let len = ports.len();
+            ports.sort_unstable();
+            ports.dedup();
+            assert_eq!(ports.len(), len, "seed {seed}: a port used twice");
+            if s.conns.iter().any(|c| c.v6) {
+                assert!(s.mtu >= 1280, "seed {seed}: IPv6 on MTU {}", s.mtu);
+            }
+            if s.linux {
+                // What the guest does in a few seconds: no long pause, no
+                // big buffer, keep-alives of at most 2 s, at most 3 conns.
+                assert!(s.conns.len() <= 3, "seed {seed}");
+                assert!(
+                    s.limit - s.finish_at == r9.limit - r9.finish_at,
+                    "seed {seed}"
+                );
+                for c in &s.conns {
+                    assert!(c.tcp.keep_alive_ms.is_none_or(|k| k <= 2000), "seed {seed}");
+                    assert!(c.tcp.rx_bytes < 2 << 20, "seed {seed}");
+                    assert!(
+                        !c.actions
+                            .iter()
+                            .any(|a| matches!(a.act, Act::PauseRead(ms) if ms > 1000)),
+                        "seed {seed}"
+                    );
+                }
+            }
+            // A long pause the round 10 pass adds ends before the scripts do.
+            for (i, c) in s.conns.iter().enumerate() {
+                let drawn = r9.conns.get(i).map_or(0, |c| c.actions.len());
+                for a in &c.actions[drawn..] {
+                    if let (When::OnState(_, d), Act::PauseRead(ms)) = (a.when, a.act)
+                        && ms >= 5_000
+                    {
+                        assert!(
+                            c.open_at + d + ms as i64 * 1000 < s.finish_at,
+                            "seed {seed}"
+                        );
+                    }
+                }
+            }
+            assert!(
+                s.conns.iter().filter(|c| c.tcp.rx_bytes >= 2 << 20).count() <= 1,
+                "seed {seed}"
+            );
+        }
+        // Every state gets a CLOSE and an ABORT on entering it, at least
+        // twice as often as round 9 drew them.
+        for k in 0..2 {
+            for i in 0..10 {
+                assert!(
+                    by_state_total[k][i] >= 2 * r9_by_state[k][i].max(1),
+                    "{} in {:?}: {} (round 9 {})",
+                    ["close", "abort"][k],
+                    STATES[i],
+                    by_state_total[k][i],
+                    r9_by_state[k][i]
+                );
+            }
+        }
+        // Simultaneous close, half-close, long zero window, keep-alive, big
+        // buffers, many connections, peer reset: each at least 1.5 times
+        // round 9's count, and present.
+        for i in 0..7 {
+            assert!(
+                2 * after_n[i] >= 3 * r9_n[i].max(1),
+                "aimed count {i}: {} (round 9 {})",
+                after_n[i],
+                r9_n[i]
+            );
+        }
     }
 
     #[test]

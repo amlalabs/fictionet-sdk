@@ -552,6 +552,10 @@ impl Monitor {
     /// the sender since it last sent, 50 ms or more after its last send
     /// and the last segment it had. `smss` is the peer's MSS, the most the
     /// sender's SMSS can be.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the initial flight and the loss window of RFC 5681 3.1 together"
+    )]
     fn congestion_rules(
         &mut self,
         now: i64,
