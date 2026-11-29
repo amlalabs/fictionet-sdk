@@ -363,7 +363,7 @@ theorem synRecv_go_ecn_native
     have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 :=
       (TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo).1
     -- The receive tail, with or without <FIN>.
-    obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, keep, -, -, -, -, hfinal⟩ :=
+    obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, keep, -, -, -, -, hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot
         hseg hrst hsyn hack ownFin hverd hrfin hnoKept hbytes hgo hrun
     have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
@@ -374,7 +374,7 @@ theorem synRecv_go_ecn_native
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
         (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
     have shape6 := keep.frame
-    unfold TcpLayerTopCloseArriveFinTake.TailFrame at shape6
+    unfold TcpLayerTopCloseArriveTextSpec.TailFrame at shape6
     have t_rt := keep.retransmit
     -- `heard` and `note_timestamp` keep the agreement and the ECN state.
     obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec

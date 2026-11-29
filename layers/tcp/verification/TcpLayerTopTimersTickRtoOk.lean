@@ -2472,7 +2472,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
   · intro c activeAfter reopened
     obtain rfl := current c activeAfter
     rw [fields.reopen_eq] at reopened
-    obtain ⟨syn, started, sv, pre, prev, saved, before, body⟩ :=
+    obtain ⟨syn, started, sv, pre, prev, saved, before, body, bodySeat⟩ :=
       slot.reopen_saved_sync inc active reopened
     have records : init = pre ++ [prev] := by
       have same : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
@@ -2481,7 +2481,9 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
       exact List.append_inj_left' same rfl
     refine ⟨state.trans syn, step.start_eq.trans started, sv, pre, prev,
       by rw [fields.reopen_eq]; exact saved,
-      by rw [recordId, step.cs'_nm, records]; simp [after, es], ?_⟩
+      by rw [recordId, step.cs'_nm, records]; simp [after, es], ?_,
+      TcpLayerTopInv.ReopenSeatIss.frame bodySeat iss (by rw [fields.reopen_eq])
+        (fun hd => ⟨fields.isn_eq.trans hd, maxSent⟩)⟩
     have retimed := reopenBody_now_mono body clockForward
     rw [fields.reopen_eq, ends, recvBuf, (backoff_kept slot branch run).1]
     exact reopenBody_backoff clk.val (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto)

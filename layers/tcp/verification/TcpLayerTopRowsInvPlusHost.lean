@@ -2446,9 +2446,10 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hpres.state hagreed
           hproto (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.ack_owed])
           (by rw [hpres.send])
-        seat_reads := TcpLayerTopRowReads.seatReads_of_same reads0.seat_reads hpres.state
+        seat_reads := TcpLayerTopRowReads.seatReads_of_append reads0.seat_reads hpres.state
           (by rw [hpres.send]) (by rw [hpres.send]) hstep.ecn_red (by rw [hpres.isn])
-          hkept.first_handoff
+          hkept.first_handoff hstep.ecn_th hagreed _ hlog
+          (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same reads0.syn_recv_fresh
           hpres.state (by rw [hpres.congestion]) (by rw [hpres.agreed]) (by rw [hpres.congestion])
           (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.recv_cold])
@@ -2644,8 +2645,8 @@ private theorem step_local_setting_bump_plus
           exact hRows.unique_listen j1 j2 o1 o2 hij h1 h2
         reopen_saved_sync := fun j r' inc ha hftw => by
           obtain ⟨r0, x, rfl, hx, ha0⟩ := hact_back j r' inc ha
-          obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody⟩ := hRows.reopen_saved_sync j r0 inc ha0 hftw
-          exact ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hx⟩ }
+          obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j r0 inc ha0 hftw
+          exact ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hx, by reopen_seat hbodySeat⟩ }
   · exact
       { rto_floor := fun j r' inc ha hne => by
           obtain ⟨r0, x, rfl, hx, ha0⟩ := hact_back j r' inc ha
@@ -3862,20 +3863,20 @@ theorem step_status_or_setting_conn_plus
         · exact hRows.unique_listen j1 j2 r1 r2 hij h1 h2 hl1 hl2 hp'
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hji, ha0⟩
-        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody⟩ :=
+        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ :=
             hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.reopen ▸ hftw)
           have hpre_eq : init = pre ++ [prev] := by
             have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by rw [← hcs_nm, hcs_eq]; simp
             exact (List.append_inj' h1 rfl).1
           refine ⟨by rw [hpres.state]; exact r1, r2, sv, pre, prev, by rw [hpres.reopen]; exact hsv,
-            by rw [hid_eq]; simp [cs', hpre_eq], ?_⟩
+            by rw [hid_eq]; simp [cs', hpre_eq], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbodySeat hpres.send hpres.reopen hpres.isn⟩
           have hbody1 := TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hnow_ge
           have hbody2 := reopenBody_latest_settings_local (inc' := inc') (row' := row')
             hbody1 rfl (by rw [hinc'_entries]; exact hsettings_new (entries inc.log) hsm0)
             hstep.keep_alive_ms hstep.user_timeout_ms
           simpa [hpres.reopen, hpres.ends, hpres.recv_buffer] using hbody2
-        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody⟩ := hRows.reopen_saved_sync j rj c0 ha0 hftw
-          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs', hslot_ne_nm j rj hji, hcs_eq], hbody⟩ }
+        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j rj c0 ha0 hftw
+          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs', hslot_ne_nm j rj hji, hcs_eq], hbody, hbodySeat⟩ }
   have hNB' : NotBeforeInv mem laws s' cs' (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
@@ -5435,6 +5436,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       seat_reads := TcpLayerTopRowReads.seatReads_of_zero (by
         change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF])
         (by change row'.retrans.first_handoff = .None; exact hr'_fh)
+        (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF])
+        (by rw [hent]; rfl)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hrts_st]; simp)
       syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by rw [hrts_st]; simp)
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max
@@ -5652,11 +5655,11 @@ private theorem tcpTopInvPlus_of_fresh_open_splice
       unique_listen := hRows_rel'.unique_listen
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨hja, ha0⟩
-        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody⟩ := hRows_rel'.reopen_saved_sync at_ row' c0 ha_rel hftw
+        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, -⟩ := hRows_rel'.reopen_saved_sync at_ row' c0 ha_rel hftw
           rw [hid', hcs_rel'_nm] at hcs_eq
           have := congrArg List.length hcs_eq; simp at this
-        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody⟩ := hRows.reopen_saved_sync j rj c0 ha0 hftw
-          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs_comb, hother_ne j rj hja, ha0.2.2.2.in_names, hcs_eq], hbody⟩ }
+        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j rj c0 ha0 hftw
+          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs_comb, hother_ne j rj hja, ha0.2.2.2.in_names, hcs_eq], hbody, hbodySeat⟩ }
   have hNB' : NotBeforeInv mem laws s' cs_comb (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩

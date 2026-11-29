@@ -3111,7 +3111,7 @@ private theorem activeOpen_of_open_not_listens_local (l : List (Ev Msg))
       simp only [List.any_append, List.any_cons, List.any_nil, Entry.openCall, Bool.or_false] at hany
       exact ih hany hnl
 
-private theorem not_reopened_of_early_phase {Secret Message : Type}
+theorem not_reopened_of_early_phase {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {zs : List (Inc Message)} {k : Nat} {inc : Inc Message}
     (reads : RecReads cfgOf secret tolPpm cfg log zs) (atInc : zs[k]? = some inc)
