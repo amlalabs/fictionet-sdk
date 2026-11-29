@@ -705,7 +705,9 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       · exact Or.inl (by rw [hA_tr]; exact h1)
       · exact Or.inr (Or.inl (h2.of_frame (Nat.le_of_eq (by rw [n_rtt]))
           (fun h => by rw [hholdRow] at h; cases h) hclk))
-      · exact Or.inr (Or.inr (by rw [hA_fin]; exact h3))
+      · rcases h3 with ⟨hq, -⟩ | hl
+        · exact Or.inr (Or.inr (Or.inl ⟨by rw [hA_fin]; exact hq, Or.inl hA_owes⟩))
+        · rw [hst] at hl; cases hl
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ => Or.inl hA_owes
