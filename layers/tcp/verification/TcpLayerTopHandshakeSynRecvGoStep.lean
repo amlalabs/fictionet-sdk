@@ -9,6 +9,7 @@ import TcpLayerTopHandshakeSynRecvGoReact
 import TcpLayerTopHandshakeSynRecvGoOpen
 import TcpLayerTopHandshakeSynRecvGoMatch
 import TcpLayerTopCloseArriveClosingGoRest
+import TcpLayerTopReducedWindowCut
 
 /-! # The processed row of a SYN-RECEIVED arrival past the ACK check (`TcpLayerTopHandshakeSynRecvGoStep`)
 
@@ -30,10 +31,9 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
 * `go_trace_synRecv`, `go_reads_synRecv`:
   `TcpLayerTopDataGeneralGoAdvReact.go_slice_trace_open` and
   `go_slice_reads_open` on the SYN-RECEIVED log.
-* `SynRecvGoInputs`: what stays named for a segment without <SYN>, as for
-  CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`)
-  and ESTABLISHED (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): that a
-  `handle_ece` cut comes in a window not yet reduced (RFC 3168 section 6.1.2).
+* A segment without <SYN>: a `handle_ece` cut comes in a window not yet
+  reduced (RFC 3168 section 6.1.2), with SND.UNA = ISS
+  (`TcpLayerTopReducedWindowCut.cut_not_reduced_of_una_iss`).
   The receive's own reactions are as the run makes them (no reaction after
   them: `rs = []`): its RTT sample, the first congestion record (the processed
   row's congestion state) and `cwndReduced` exactly on a cut; the processed
@@ -59,7 +59,7 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
 * `SynRecvGoStepSyn`: the case of a segment with <SYN> (an old SYN below
   RCV.NXT whose text is in the window, which RFC 9293 section 3.10.7.4 fourth
   check leaves to the ACK processing when it is not in the window), named.
-* `synRecvGoStep_of`: `SynRecvGoStep` from the two. `RecvOk` of the decision
+* `synRecvGoStep_of`: `SynRecvGoStep` from `SynRecvGoStepSyn`. `RecvOk` of the decision
   is proved (`TcpLayerTopHandshakeSynRecvDispatchProc.recvOk_go_sr`), the
   host reads the log step (`go_reads_synRecv`), and `ProcOut` follows by the
   state-generic `TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv` on the row
@@ -334,101 +334,6 @@ end Reads
 def ceHonOf {B E : Type} (ce : Bool) (c : conn.Conn B E) (s : Segment) : Bool :=
   ce && rxInWin c s && (match c.agreed.ecn with | .On => true | .Off => false)
 
-/-- What stays named for a processed SYN-RECEIVED arrival without <SYN> past
-the ACK check (see the module comment): a `handle_ece` cut of the run
-(`eceCut`) comes in a window not yet reduced (RFC 3168 section 6.1.2). The
-decision, its reactions and the processed row's `ProcRowOk`
-(`synRecv_go_procRowOk`) are proved in `synRecvGoStep_of`. -/
-def SynRecvGoInputs : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
-    {sg : arrive.Seg} {ends : conn.Ends}
-    {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
-    SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
-      eff s0 s2 back2 sg ends →
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l →
-    NotBeforeInv mem laws s cs l →
-    DueInv mem laws s cs l →
-    SlotSome mem s at_ row →
-    row.state = .SynReceived →
-    cs (slotRecordId at_ row) = init ++ [inc] →
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-    segIn.ip.localAddress = tcpToAddr dstA →
-    segIn.facts.returnRoute = none →
-    segIn.facts.ce = ce →
-    tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
-      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
-    (∀ sp dp : UInt16,
-      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
-    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
-    ∀ wr : Bool,
-    (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
-    ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-    SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
-    (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
-    arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
-        ok (reply, c') →
-    -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
-    -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
-    (ce' = true → ce = true) →
-    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
-        ok (reply, c') →
-    -- `Outcome.process` on the row after its clock step.
-    (rxVerd { row with now := eff } seg ≠ .rejectSendAck ∧
-      rxVerd { row with now := eff } seg ≠ .dropMissingTs) →
-    (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
-    (∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-        (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-          .process ceHon q samp)) →
-    (∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
-      seq.lift_seq row.send.una sg.ack = ok ack ∧
-      row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val ∧
-      row.send.una.val - row.send.max_window.val ≤ ack.val ∧
-      w.val = sg.window.val * 2 ^ row.agreed.send_shift.val ∧
-      mw.val = max row.send.max_window.val w.val ∧
-      seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound (TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow { row with now := eff } w mw wl1 ack cm) ∧
-      arrive.Conn.accept_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow { row with now := eff } w mw wl1 ack cm)
-        sg sack sack_len ack = ok (step, c2) ∧
-      step = .Go) →
-    reply = .None →
-    seg.header.flags.syn = false →
-    -- the ACK as the run lifts it and the run's TSval: the decision's RTT sample is the run's
-    -- (`TcpLayerTopDataGeneralGoRttInputs.sampOf`, RFC 7323 section 4.1)
-    ∀ (ack : U64) (tv : U32), seq.lift_seq row.send.una sg.ack = ok ack →
-    conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst ({ row with now := eff } : conn.Conn Bf Rn) =
-        ok tv →
-      let c := ({ row with now := eff } : conn.Conn Bf Rn)
-      -- a cut comes in a window not yet reduced (RFC 3168 section 6.1.2)
-      TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
-        reducedThisWindow inc.agreed (entries inc.log) = false
-
 /-- `SynRecvGoStep` for a segment with <SYN> (see the module comment). -/
 def SynRecvGoStepSyn : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -518,7 +423,7 @@ def SynRecvGoStepSyn : Prop :=
           .process ceHon q samp) segIn.ip rest inc' urg
 
 /-- **`SynRecvGoStep`** from its named inputs (see the module comment). -/
-theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn) :
+theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     SynRecvGoStep := by
   unfold SynRecvGoStep
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
@@ -537,10 +442,13 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ row with now := eff } : conn.Conn Bf Rn)
-    have hcut :=
-      inputs F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
-        hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
-        ack tv hlift htv
+    -- a cut comes in a window not yet reduced (RFC 3168 section 6.1.2): SND.UNA = ISS in
+    -- SYN-RECEIVED (`TcpLayerTopReducedWindowCut.cut_not_reduced_of_una_iss`)
+    have hcut : TcpLayerTopDataGeneralGoSameAckFields.eceCut
+        ({ row with now := eff } : conn.Conn Bf Rn) sg →
+        reducedThisWindow inc.agreed (entries inc.log) = false :=
+      TcpLayerTopReducedWindowCut.cut_not_reduced_of_una_iss hm (by rw [hsr]; trivial) rfl rfl rfl
+        env.una_iss
     -- The receive's own reactions as the run makes them: its RTT sample, the first congestion
     -- record (the processed row's congestion state) and `cwndReduced` exactly on a cut.
     set optRtt : Option Nat := TcpLayerTopDataGeneralGoRttInputs.rttOf
