@@ -170,8 +170,19 @@ theorem synRecvGoRowRecords : SynRecvGoRowRecords := by
 
 /-! ## SYN,ACK unsent (`SND.MAX <= ISS`) -/
 
-/-- SORRY 2 (unsent, paced): the pacing hold releases with no retained handoff
-(`arrive_synRecv_unsent_paced_plus`). -/
+/-- A selected SYN-RECEIVED row holds no ECN pacing timer (`RowReads.syn_recv_unheld`). -/
+theorem synRecv_selected_unheld {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key s l h) {slot : Usize}
+    {row : conn.Conn Bf Rn} (selected : SlotSome mem s slot row)
+    (state : row.state = .SynReceived) : row.ecn.timer_hold = false := by
+  obtain ⟨_, _, rowsP, _, _⟩ := H.witness
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf slot row selected
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, inc, last, _⟩ := bounds four
+  exact (rowsP.reads selected last).syn_recv_unheld state
+
+/-- Route 2 (unsent, paced): never reached, a SYN-RECEIVED row holds no pacing timer. -/
 theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
@@ -181,10 +192,12 @@ theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .None) := by
-  sorry
+  intro _ _ _ _ _ _ _ _ slot row _ _ _ _ _ _ _ _ selected state cond
+  have clear := synRecv_selected_unheld H selected state
+  rw [cond.2.2.2.1] at clear
+  cases clear
 
-/-- SORRY 3 (unsent, held future): the hold keeps a deferred handoff whose deadline is
-not due (`arrive_synRecv_unsent_held_future_plus`). -/
+/-- Route 3 (unsent, held future): never reached, a SYN-RECEIVED row holds no pacing timer. -/
 theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
@@ -195,7 +208,10 @@ theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
         ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)) := by
-  sorry
+  intro _ _ _ _ _ _ _ _ slot row _ _ _ _ _ _ _ _ selected state cond
+  have clear := synRecv_selected_unheld H selected state
+  rw [cond.2.2.2.1] at clear
+  cases clear
 
 /-- SORRY 4 (unsent, R2): the retry limit is reached
 (`arrive_synRecv_unsent_deferred_r2_plus`). -/

@@ -5428,6 +5428,11 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         have hop : row'.opened = row.opened := hcore.opened_eq
         rw [hop, hreopen_from_tw_sr hsr']
         exact hrr0.isn_due_passive hsr0 hmi hdue0
+      syn_recv_unheld := fun hsr' => by
+        -- Sending keeps the ECN hold.
+        change row'.incarnation.ecn.timer_hold = false
+        rw [hcore.ecn_hold_eq]
+        exact hrr0.syn_recv_unheld (hst_synRecv hsr')
       synack_ack := fun st _ hm => by
         have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
         have ntw' : row'.state ≠ .TimeWait := by

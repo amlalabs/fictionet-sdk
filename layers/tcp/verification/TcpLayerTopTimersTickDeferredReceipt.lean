@@ -4371,6 +4371,7 @@ private theorem deferred_backoff_rowRecords
       rw [hdef] at none
       cases none
     case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna)
+    case syn_recv_unheld => exact TcpLayerTopRowReads.synRecvUnheld_of_clear g_hold
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]

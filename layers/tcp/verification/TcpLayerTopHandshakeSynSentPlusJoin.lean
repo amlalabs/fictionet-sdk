@@ -3259,6 +3259,9 @@ private theorem crossing_row_reads_unsent {B E : Type}
     exact s4
   case isn_due_passive =>
     exact TcpLayerTopRowReads.isnDuePassive_of_seated (by rw [isnEq]; exact seated)
+  case syn_recv_unheld =>
+    -- the crossing keeps SYN-SENT's clear ECN hold
+    exact fun _ => by rw [ece.2.2.2]; exact fresh.hold_clear
   case syn_recv_fresh =>
     exact TcpLayerTopRowReads.synRecvFresh_of_cong
       { mss_eq := opened.1

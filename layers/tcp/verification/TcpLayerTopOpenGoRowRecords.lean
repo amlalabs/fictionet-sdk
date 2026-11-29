@@ -2721,6 +2721,7 @@ theorem go_rowReads
   rto_armed := hra
   syn_recv_lost st := absurd st st'.2.2
   isn_due_passive st := absurd st st'.2.2
+  syn_recv_unheld st := absurd st st'.2.2
   fw1_syn_cong := hfc
   recv_fin_state := hrfs
 

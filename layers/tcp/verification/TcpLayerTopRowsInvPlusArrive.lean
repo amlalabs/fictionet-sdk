@@ -3608,6 +3608,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
       (by change row'.retrans.first_handoff = .None; exact hhandoff)
       (by change row'.ecn.timer_hold = false; exact hth0) hlogNone
+  case syn_recv_unheld =>
+    exact synRecvUnheld_of_clear (by change row'.ecn.timer_hold = false; exact hth0)
   case isn_due_passive =>
     exact isnDuePassive_of_passive (by
       change row'.opened = conn.Opened.Passive

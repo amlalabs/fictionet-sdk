@@ -3086,6 +3086,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hred hisn
         (congrArg (·.first_handoff) hret) (fun _ _ _ h l => ⟨hhold h, l⟩)
     case rto_armed => exact hrto hrd0.rto_armed
+    case syn_recv_unheld => exact fun st => hhold (hrd0.syn_recv_unheld (hstate ▸ st))
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
     have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by
@@ -5394,6 +5395,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           exact TcpLayerTopRowReads.synAckAck_of_step hold g_st
               (fun h => by rw [hinc'_ag, hinc'_proto] at h; exact h)
               (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_ackm (congrArg (·.una) g_send)
+        case syn_recv_unheld =>
+          exact TcpLayerTopRowReads.synRecvUnheld_of_clear g_ecn_hold
         case seat_reads =>
           have seat := hrd0.seat_reads
           intro state unseated due
@@ -6051,6 +6054,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         exact TcpLayerTopRowReads.seatReads_of_sent hmax_ne_iss_row
       case isn_due_passive =>
         exact TcpLayerTopRowReads.isnDuePassive_of_sent hmax_ne_iss_row
+      case syn_recv_unheld =>
+        exact TcpLayerTopRowReads.synRecvUnheld_of_clear ecn.2.1
       case syn_recv_fresh =>
         have hold := hrd0.syn_recv_fresh
         -- RFC 6298 section 5.5: the backoff keeps SMSS, leaves timeout recovery or none,

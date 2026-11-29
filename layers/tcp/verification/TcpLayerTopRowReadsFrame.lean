@@ -59,7 +59,7 @@ inductive Clause where
   | awaited_fresh | synrecv_max | awaited_open | awaited_quiet | syn_unseen
   | synack_head | shift_off | closing_no_text | synack_ack | seat_reads
   | syn_recv_fresh | rto_armed | syn_recv_lost | fw1_syn_cong | recv_fin_state | fast_una_le
-  | cwnd_le_largest | isn_due_passive
+  | cwnd_le_largest | isn_due_passive | syn_recv_unheld
   deriving DecidableEq, Repr
 
 section
@@ -114,6 +114,7 @@ def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .fast_una_le => FastUnaLe row
   | .cwnd_le_largest => CwndLeLargest row
   | .isn_due_passive => IsnDuePassive row
+  | .syn_recv_unheld => SynRecvUnheld row
 
 /-- `RowReads` holds exactly when every clause holds. -/
 theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
@@ -127,7 +128,7 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h.awaited_fresh, h.synrecv_max, h.awaited_open, h.awaited_quiet, h.syn_unseen,
       h.synack_head, h.shift_off, h.closing_no_text, h.synack_ack, h.seat_reads,
       h.syn_recv_fresh, h.rto_armed, h.syn_recv_lost, h.fw1_syn_cong, h.recv_fin_state,
-      h.fast_una_le, h.cwnd_le_largest, h.isn_due_passive]
+      h.fast_una_le, h.cwnd_le_largest, h.isn_due_passive, h.syn_recv_unheld]
   · intro h
     exact ⟨h .ka_off_probes, h .tw_probes_zero, h .ecn_off_quiet, h .ecn_may_mark,
       h .tw_no_handoff, h .challenge_sync, h .syn_sent, h .probe_sync, h .crossing_taken,
@@ -135,7 +136,8 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h .reopened_settled, h .fin_ack_owed, h .awaited_fresh, h .synrecv_max, h .awaited_open,
       h .awaited_quiet, h .syn_unseen, h .synack_head, h .shift_off, h .closing_no_text,
       h .synack_ack, h .seat_reads, h .syn_recv_fresh, h .rto_armed, h .syn_recv_lost,
-      h .fw1_syn_cong, h .recv_fin_state, h .fast_una_le, h .cwnd_le_largest, h .isn_due_passive⟩
+      h .fw1_syn_cong, h .recv_fin_state, h .fast_una_le, h .cwnd_le_largest, h .isn_due_passive,
+      h .syn_recv_unheld⟩
 
 /-- A clause of the row reads. -/
 theorem RowReads.clause {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowReads row inc)
@@ -213,6 +215,7 @@ def Clause.rowReads : Clause → List Part
   | .fast_una_le => [.state, .congestion, .sendUna]
   | .cwnd_le_largest => [.state, .congestion]
   | .isn_due_passive => [.state, .sendMax, .sendIss, .opened, .reopenFromTw]
+  | .syn_recv_unheld => [.state]
 
 /-- The `XPart`s clause `c` reads. -/
 def Clause.xReads : Clause → List XPart
@@ -223,6 +226,7 @@ def Clause.xReads : Clause → List XPart
   | .probe_sync | .syn_unseen => [.probeSeen]
   | .seat_reads => [.isn, .firstHandoff, .reducedUntil, .ecnHold]
   | .isn_due_passive => [.isn]
+  | .syn_recv_unheld => [.ecnHold]
   | .rto_armed => [.ecnHold]
   | _ => []
 
@@ -699,6 +703,8 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     exact isnDuePassive_of_same h (hs .state (by decide)) (hs .sendMax (by decide))
       (hs .sendIss (by decide)) (hx .isn (by decide)) (hs .opened (by decide))
       (hs .reopenFromTw (by decide))
+  case syn_recv_unheld =>
+    exact synRecvUnheld_of_same h (hs .state (by decide)) (hx .ecnHold (by decide))
 
 end
 
@@ -715,7 +721,7 @@ def Clause.offIn : Clause → conn.State → Bool
   | .crossing_taken, s | .crossing_awaited, s | .unsent_wnd, s | .unsent_crossing, s
   | .awaited_syns, s | .reopened_settled, s | .awaited_fresh, s | .synrecv_max, s
   | .awaited_open, s | .awaited_quiet, s | .syn_recv_fresh, s | .syn_recv_lost, s
-  | .isn_due_passive, s =>
+  | .isn_due_passive, s | .syn_recv_unheld, s =>
     match s with | .SynReceived => false | _ => true
   | .fin_ack_owed, s | .syn_unseen, s | .synack_head, s =>
     match s with | .Closed | .Listen | .TimeWait => true | _ => false
@@ -733,7 +739,7 @@ theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {in
       ReopenedSettled, FinAckOwed, AwaitedFresh, SynRecvMaxLe, AwaitedOpen, AwaitedQuiet,
       TcpLayerTopRowSynUnacked.SynUnackedUnseen, ShiftOff, ClosingNoText, SynAckAckOwed,
       SynUnackedState, SeatReads, SynRecvFresh, RtoArmed, SynRecvLost, Fw1SynCong, RecvFinState,
-      FastUnaLe, CwndLeLargest, IsnDuePassive,
+      FastUnaLe, CwndLeLargest, IsnDuePassive, SynRecvUnheld,
       HasFourTuple, hs]
 
 /-! ## The frame theorem -/
