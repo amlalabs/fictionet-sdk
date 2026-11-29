@@ -413,7 +413,7 @@ theorem outstandingSegments_snoc_received_at_una (a : Agreed) (tr : List (Entry 
   have hp : proj (tr ++ [.received x m]) = proj tr ++ [.received x] :=
     TcpLayerTopRowRecovery.proj_snoc_received tr x m
   obtain ⟨hi, hn⟩ := TcpLayerTopDataGeneralGoHost.sndState_snoc_rx_iss_nxt a (proj tr) x
-  have hu := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una a (proj tr) x hak
+  have hu := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una a (proj tr) x (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
   have hout : ∀ y, outstanding (sndState a (proj (tr ++ [.received x m]))) y =
       outstanding (sndState a (proj tr)) y := by
     intro y; unfold outstanding; rw [hp, hi, hn, hu]
@@ -3404,7 +3404,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [harr_x, hak, env.snd_una]
   have huna1 : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       UInt32.ofNat c.send.una.val := by
-    rw [TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hak_x,
+    rw [TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak_x),
       env.snd_una]
   have hzw1 : zeroWindowRegime inc.agreed (inc.proto ++ [.received x]) =
       decide (c'.send.window = 0#u64) := by
