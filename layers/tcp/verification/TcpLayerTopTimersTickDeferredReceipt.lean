@@ -4246,6 +4246,9 @@ private theorem deferred_backoff_rowRecords
             non_live_no_handoff := fun hnl => by
               rw [hwf.state] at hnl; rw [handoff]
               exact (hrec0.deferred_origin hft).non_live_no_handoff hnl
+            fin_acked_no_handoff := fun hfw => by
+              rw [hwf.state] at hfw; rw [handoff]
+              exact (hrec0.deferred_origin hft).fin_acked_no_handoff hfw
             syn_prefix_sync := by
               rw [hag, hent]
               exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet inc.agreed _ _ hq
