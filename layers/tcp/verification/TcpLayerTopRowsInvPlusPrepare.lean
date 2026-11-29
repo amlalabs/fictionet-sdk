@@ -6049,6 +6049,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             (kept .sendMax (by decide)) (kept .sendIss (by decide)) keptAck (kept .sendUna (by decide))
       case seat_reads =>
         exact TcpLayerTopRowReads.seatReads_of_sent hmax_ne_iss_row
+      case isn_due_passive =>
+        exact TcpLayerTopRowReads.isnDuePassive_of_sent hmax_ne_iss_row
       case syn_recv_fresh =>
         have hold := hrd0.syn_recv_fresh
         -- RFC 6298 section 5.5: the backoff keeps SMSS, leaves timeout recovery or none,
@@ -7102,6 +7104,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       exact TcpLayerTopRowReads.synAckAck_of_max (by rw [hSeatNowEq])
     case seat_reads =>
       exact fun _ _ due => by rw [hSeatNowEq] at due; cases due
+    case isn_due_passive =>
+      exact fun _ _ due => by rw [hSeatNowEq] at due; cases due
     case syn_recv_fresh =>
       exact TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
         (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
@@ -7157,6 +7161,7 @@ structure OfferRowPlusInputs (row : conn.Conn Bf Rn) (clk : U64) : Prop
     extends TcpLayerTopTimersOfferRow.OfferRowInputs row clk where
   seatNoHandoff : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
     row.send.max = row.send.iss → row.retrans.first_handoff = .None
+  seatPassive : TcpLayerTopRowReads.IsnDuePassive row
 
 /-- Assemble `OfferRowPlusInputs` from `TcpTopInvPlus` and `SlotSome`: `rto` from
 `DueInv.unacked_rto_armed` when the row owes nothing and from `RowReads.rto_armed`
@@ -7197,7 +7202,13 @@ theorem offerRowPlusInputs_of_residual
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, _, inc, last, _⟩ := bounds four
-        exact ((rowsP.reads slot last).seat_reads hSt hMax hDue).2.1 }
+        exact ((rowsP.reads slot last).seat_reads hSt hMax hDue).2.1
+      seatPassive := fun hSt hMax hDue => by
+        have four : HasFourTuple row.state := by rw [hSt]; trivial
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+          _, _, _, inc, last, _⟩ := bounds four
+        exact (rowsP.reads slot last).isn_due_passive hSt hMax hDue }
 
 /-- **100% Unconditional** `RowRecords` preservation across `output.Conn.restart_after_idle`
 (including when quiet `.congestion` entries are appended to `inc.log`): `restart_after_idle`
@@ -8278,6 +8289,9 @@ private theorem offer_tail_single_pass_plus
       dsimp only [seatedNow]; rw [hSeatEq]
     obtain ⟨hRed, hUrgBase⟩ := inputs.seatClean hSeats.1 hSeats.2.1 hSeats.2.2
     have hNoHandoff := inputs.seatNoHandoff hSeats.1 hSeats.2.1 hSeats.2.2
+    have hPassive : row.state = .SynReceived →
+        row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true :=
+      fun hs => inputs.seatPassive hs hSeats.2.2 hSeats.1
     have four0 : HasFourTuple row.state := by
       rcases hSeats.2.1 with hs | hs <;> rw [hs] <;> trivial
     have hUnaIss : row.send.una = row.send.iss :=
@@ -8285,7 +8299,7 @@ private theorem offer_tail_single_pass_plus
     have invSeated : TcpLayerTopTimersTickSlot.SlotInv laws config key cs (l ++ es) (effNow s now)
         (stepped s now).reports_owed (stepped s now).advice_owed i seatedNow :=
       TcpLayerTopTimersOfferRow.slotInv_seat_syn_iss nextReads inv owes hSeats.2.1 hSeats.2.2
-        hStartLo hStartHi (by rw [nextClock]) hRed hUrgBase hSeatLt hSeatNowEq
+        hStartLo hStartHi (by rw [nextClock]) hRed hUrgBase hSeatLt hPassive hSeatNowEq
     have four : HasFourTuple seatedNow.state := by
       rw [hSeatNowEq]; exact four0
     obtain ⟨hRing, hEarly, hShift, hWnd, _, hCold, hTx⟩ := build_inputs_of_slotInv_local invSeated four
@@ -8354,7 +8368,7 @@ private theorem offer_tail_single_pass_plus
           obtain ⟨_, _, _, trace⟩ := (nextReads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
           exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss matched trace.1
             trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hSeats.2.1 hUnaIss hSeats.2.2
-            hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hSeatNowEq)
+            hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hPassive hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
         (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq)
@@ -8400,7 +8414,7 @@ private theorem offer_tail_single_pass_plus
           obtain ⟨_, _, _, trace⟩ := (nextReads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
           exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss matched trace.1
             trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hSeats.2.1 hUnaIss hSeats.2.2
-            hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hSeatNowEq)
+            hStartLo hStartHi rowNowLe hRed (hUrgBase inc) hPassive hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
         (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq)
