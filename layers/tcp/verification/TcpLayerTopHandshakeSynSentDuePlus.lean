@@ -577,6 +577,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           (keptParts .agreed (by decide))
         recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state
           (by rw [hstSs]; exact fun h => nomatch h) (by rw [hstSs]; exact fun h => nomatch h)
+        fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f) (keptParts .sendFin (by decide)) hiss
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
           (by rw [hstSs]; exact fun h => nomatch h)
         fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1

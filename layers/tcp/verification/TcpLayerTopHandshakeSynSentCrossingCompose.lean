@@ -1370,6 +1370,7 @@ theorem selected_crossing_row_reads {B E : Type}
           change after.incarnation.state ≠ conn.State.FinWait1
           rw [st]
           exact conn.State.noConfusion)
+      fin_past_iss := TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]

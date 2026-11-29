@@ -5054,6 +5054,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
           fun hl => cap.2 (hl0 hl)⟩)
       (by rw [ha_shape])
+      (fun hold => by subst ha_shape; exact hold)
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`

@@ -397,6 +397,14 @@ section 3.10.7.4, eighth check). -/
 abbrev RecvFinState {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   (row.state = .CloseWait → row.recv.fin = true) ∧ (row.state = .FinWait1 → row.recv.fin = false)
 
+/-- Our `<FIN>`, once sent, lies past ISS: the SYN takes ISS (RFC 9293 section 3.3.1), and
+`sent` (output.rs:1368) writes `Fin::Sent(plan.seq + plan.text)` only for a FIN plan, which
+never carries the SYN and goes at SND.NXT > ISS (`plan_syn_received`, `plan_open`: a plan at
+SND.NXT = ISS is the SYN's), or again at the FIN's own position (`plan_resend`). -/
+abbrev FinPastIss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+    row.send.iss.val < at'.val
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -439,6 +447,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   syn_recv_lost : SynRecvLost row inc
   fw1_syn_cong : Fw1SynCong row inc
   recv_fin_state : RecvFinState row
+  fin_past_iss : FinPastIss row
 
 section
 variable {Bf Rn : Type}
@@ -483,6 +492,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fw1_syn_cong st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   recv_fin_state := ⟨fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h,
     fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h⟩
+  fin_past_iss four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1147,6 +1157,33 @@ theorem recvFinState_of_fin {row : conn.Conn Bf Rn} (fin : row.recv.fin = true)
 theorem recvFinState_of_not_fin {row : conn.Conn Bf Rn} (fin : row.recv.fin = false)
     (cw : row.state ≠ .CloseWait) : RecvFinState row :=
   ⟨fun st => absurd st cw, fun _ => fin⟩
+
+/-! ## `fin_past_iss` -/
+
+/-- A row without a four-tuple. -/
+theorem finPastIss_of_state {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.state) :
+    FinPastIss row :=
+  fun four => absurd four h
+
+/-- A row whose FIN is not sent (none, or queued). -/
+theorem finPastIss_of_not_sent {row : conn.Conn Bf Rn}
+    (h : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at') : FinPastIss row :=
+  fun _ at' hs => absurd hs (h at')
+
+/-- A step that keeps the FIN and ISS. -/
+theorem finPastIss_of_same {row row' : conn.Conn Bf Rn} (old : FinPastIss row)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (fin : row'.send.fin = row.send.fin) (iss : row'.send.iss = row.send.iss) :
+    FinPastIss row' := by
+  intro h4 at' hs
+  rw [iss]
+  exact old (four h4) at' (fin.symm.trans hs)
+
+/-- A step that keeps the send state. -/
+theorem finPastIss_of_send {row row' : conn.Conn Bf Rn} (old : FinPastIss row)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (send : row'.send = row.send) : FinPastIss row' :=
+  finPastIss_of_same old four (by rw [send]) (by rw [send])
 
 /-! ## `fw1_syn_cong` -/
 
@@ -2045,7 +2082,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (rtoArmed : RtoArmed row → RtoArmed row')
     (synRecvLost : SynRecvLost row inc → SynRecvLost row' inc')
     (fw1SynCong : Fw1SynCong row inc → Fw1SynCong row' inc')
-    (recvFin : row'.recv.fin = row.recv.fin) :
+    (recvFin : row'.recv.fin = row.recv.fin)
+    (finPastIss : FinPastIss row → FinPastIss row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -2079,6 +2117,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   syn_recv_lost := synRecvLost old.syn_recv_lost
   fw1_syn_cong := fw1SynCong old.fw1_syn_cong
   recv_fin_state := recvFinState_of_same old.recv_fin_state state recvFin
+  fin_past_iss := finPastIss old.fin_past_iss
 
 end
 

@@ -3309,7 +3309,8 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (fun h => Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt)
               (Nat.le_trans h (Nat.le_of_eq (congrArg UScalar.val hframe.mss.symm))))
             (by rw [hproto']) (by rw [hproto']))
-          (congrArg (·.fin) hframe.recv),
+          (congrArg (·.fin) hframe.recv)
+          (fun o => TcpLayerTopRowReads.finPastIss_of_send o (fun f => hframe.state ▸ f) hframe.send),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])

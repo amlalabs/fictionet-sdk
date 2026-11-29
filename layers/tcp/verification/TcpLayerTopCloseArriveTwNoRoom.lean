@@ -1904,6 +1904,7 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
         (by rw [R.agreed]) (by rw [R.agreed])
       recv_fin_state := recvFinState_of_state (by rw [R.state]; exact conn.State.noConfusion)
         (by rw [R.state]; exact conn.State.noConfusion)
+      fin_past_iss := finPastIss_of_send old.fin_past_iss (fun f => hst_eq ▸ f) R.send
       closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion)
       fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [R.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw (hst_eq.trans htw)

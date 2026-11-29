@@ -341,6 +341,7 @@ theorem rowReads_synRecv_nonProc
       synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
       shift_off := shiftOff_of_agreed old.shift_off rfl rfl
       recv_fin_state := recvFinState_of_same old.recv_fin_state rfl rfl
+      fin_past_iss := old.fin_past_iss
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hak_mono rfl
@@ -714,7 +715,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
       (fun h => fw1SynCong_of_kept h rfl rfl rfl rfl rfl rfl rfl hours2
         (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
-      rfl
+      rfl (fun o => o)
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),

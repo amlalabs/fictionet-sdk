@@ -94,6 +94,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
     sv.congestion.recovery ≠ .Timeout
   /-- The SACK history of the TIME-WAIT log is empty (SND.UNA = SND.MAX there). -/
   sack_nil : sackedBlocksSinceRto prev.agreed (entries prev.log.dropLast) = []
+  /-- The TIME-WAIT incarnation's FIN lies past its ISS (`RowReads.fin_past_iss`). -/
+  fin_past_iss : ∀ at' : U64, sv.send.fin = conn.Fin.Sent at' → sv.send.iss.val < at'.val
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

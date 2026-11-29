@@ -930,7 +930,10 @@ theorem savedEst_tw_reopen
             show live.incarnation.send = row.incarnation.send from pres.send,
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.resent
-        sack_nil := saved.sack_nil }
+        sack_nil := saved.sack_nil
+        fin_past_iss := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.fin_past_iss }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
