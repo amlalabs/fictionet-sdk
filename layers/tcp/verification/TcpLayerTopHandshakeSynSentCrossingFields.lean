@@ -310,7 +310,7 @@ theorem crossing_snd_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     simp only [Prod.mk.injEq] at hw'
     obtain ⟨rfl, rfl, rfl⟩ := hw'
     exact ⟨hwl1, hwl2, hwin⟩
-  · intro _ _ hn
+  · intro _ _ _ hn
     cases hn
 
 /-- `sent_before`: no octet past SND.MAX = ISS + 1 has been sent. -/
