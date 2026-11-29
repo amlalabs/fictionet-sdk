@@ -4572,7 +4572,17 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
-    let resetState : conn.State := resetStateAfter c
+    let resetState : conn.State :=
+      let restored := (c.reopen.saved.map (fun saved =>
+        if (saved.timers.time_wait.val ≤ c.now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
+            (c.now = seq.FAR ∧ saved.tw_at_far = true) then conn.State.Closed
+          else conn.State.TimeWait)).getD .Closed
+      match c.incarnation.state, c.incarnation.opened with
+      | .SynReceived, .Passive =>
+        if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Listen
+      | .SynReceived, .Active =>
+        if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Closed
+      | _, _ => .Closed
     let restart : Prop := c.incarnation.state = .TimeWait ∧
       ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) ∧ f.fin = true ∧
       f.syn = false ∧ c.incarnation.recv.fin = true ∧
