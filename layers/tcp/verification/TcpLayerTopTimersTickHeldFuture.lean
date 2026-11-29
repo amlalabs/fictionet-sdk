@@ -278,9 +278,9 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         cubicCaBounds inc.agreed (entries inc.log) := by
       rw [agb, logEq]
       exact cubicCaBounds_snoc_quiet _ _ release
-        (fun _ _ impossible => by cases impossible)
-        (fun _ _ impossible => by cases impossible)
-        (fun _ impossible => by cases impossible)
+        (fun _ _ impossible => by dsimp only [release] at impossible; cases impossible)
+        (fun _ _ impossible => by dsimp only [release] at impossible; cases impossible)
+        (fun _ impossible => by dsimp only [release] at impossible; cases impossible)
     change established inc'.agreed inc'.proto = true ∧ _
     rw [protoEq, boundEq, agb]
     exact old

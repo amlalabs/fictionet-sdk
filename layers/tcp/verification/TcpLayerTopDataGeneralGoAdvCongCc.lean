@@ -132,8 +132,6 @@ theorem open_ack_zero_cwnd {c c' : congestion.Congestion} {una next : U64}
   simp only [↓reduceIte] at h
   rw [← ok_inj h]
 
-/-- CUBIC's new ACK outside fast recovery acknowledging no octet keeps cwnd
-(`congestion::cubic_new_ack`: `acked == 0` returns at once). -/
 /-- An ACK of no data outside fast recovery preserves the CUBIC epoch and cwnd. -/
 theorem cubic_new_ack_zero_state {c : congestion.Congestion} {cb : congestion.Cubic}
     {ack rtt now : U64} {app : Bool} {c' : congestion.Congestion} {cb' : congestion.Cubic}

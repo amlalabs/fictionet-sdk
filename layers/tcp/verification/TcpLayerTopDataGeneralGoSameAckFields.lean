@@ -2367,7 +2367,7 @@ theorem same_ack_cubic_sync_quiet
       c'.congestion.recovery = c.congestion.recovery := by
     rw [cc] at active
     rw [cc, congestion]
-    exact TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched state issued run
+    exact TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched (Or.inl state) issued run
       lifted old active
   have noNew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew
@@ -2417,7 +2417,7 @@ theorem same_ack_cubic_sync_loss
   rw [cc] at active
   obtain ⟨_, lifted, old, _⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env seg noAdvance
   obtain ⟨epoch, _, recovery⟩ := TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch
-    env matched state issued run lifted old active
+    env matched (Or.inl state) issued run lifted old active
   rw [epoch] at active
   have prior := (matched.cubic_sync (by rw [state]; trivial)
     (by rw [state]; intro impossible; cases impossible) active).2.2.1
