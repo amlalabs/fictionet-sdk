@@ -1249,7 +1249,8 @@ impl Monitor {
     /// (`tcp_v4_mtu_reduced` and `tcp_v6_mtu_reduced` call
     /// `tcp_simple_retransmit`, which does not back off), and RFC 1191 and
     /// RFC 8201 let the sender retransmit at the new size. A retransmission
-    /// series restarts there. A segment the link refused as too large
+    /// series restarts there, and the resend is not taken for a timer's
+    /// (no loss window opens). A segment the link refused as too large
     /// never left: it is taken out of the open loss window, so the resend
     /// at the new size is not counted twice.
     fn path_mtu_told(&mut self, v6: bool, kind: u8, code: u8, body: &[u8]) {
@@ -1285,6 +1286,9 @@ impl Monitor {
         );
         if let Some(side) = self.sides.get_mut(&key) {
             side.generation += 1;
+            // Something reached the sender: what it sends at once is the
+            // notice's resend, not a retransmission timeout's.
+            side.heard_count += 1;
             let seq = quoted
                 .get(v.header + 4..v.header + 8)
                 .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
@@ -1817,6 +1821,68 @@ mod tests {
         assert_eq!(loss_window(true), 0);
         // Control: without the Fragmentation Needed the refused 940 octets
         // count, and 940 + 8 + 492 is over LW.
+        assert_eq!(loss_window(false), 1);
+    }
+
+    #[test]
+    fn the_resend_at_once_after_a_packet_too_big_opens_no_loss_window() {
+        // 1407930 (round 10 Linux batch, in-process ours>ours): three
+        // 1460-octet segments go, nothing comes back for 111 ms, then a
+        // Fragmentation Needed of 1492 quoting the last; the sender resends
+        // all three at once at the new size (1452 + 8 each), as Linux's
+        // tcp_simple_retransmit does (no cwnd reduction). That is the
+        // notice's resend, not a retransmission timeout's.
+        let (syn, ip) = syn_packet();
+        let sender = key_of(&ip, &syn);
+        let seg = |seq: u32, len: usize| Tcp {
+            seq,
+            ack: 501,
+            flags: flag::ACK,
+            payload: vec![7; len],
+            ..syn.clone()
+        };
+        let loss_window = |told: bool| {
+            let mut monitor = Monitor::default();
+            monitor.sides.insert(
+                reverse(&sender),
+                Side {
+                    syn: Some(wire::TcpOptions {
+                        mss: Some(1460),
+                        ..wire::TcpOptions::default()
+                    }),
+                    ..Side::default()
+                },
+            );
+            monitor.sides.insert(
+                sender,
+                Side {
+                    syn: Some(wire::TcpOptions::default()),
+                    isn: Some(299),
+                    heard_una: Some(1000),
+                    latest_edge: Some(100_000),
+                    ..Side::default()
+                },
+            );
+            for k in 0..3 {
+                monitor.sent_tcp(91_570, Direction::Out, &ip, &seg(1000 + 1460 * k, 1460));
+            }
+            if told {
+                let body = frag_needed_body(&ip, &seg(3920, 1460), 1500, 1492);
+                monitor.path_mtu_told(false, 3, 4, &body);
+            }
+            for k in 0..3 {
+                monitor.sent_tcp(202_477, Direction::Out, &ip, &seg(1000 + 1460 * k, 1452));
+                monitor.sent_tcp(202_477, Direction::Out, &ip, &seg(2452 + 1460 * k, 8));
+            }
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule.starts_with("loss-window"))
+                .count()
+        };
+        assert_eq!(loss_window(true), 0);
+        // Control: the same resends 111 ms after the last send with no
+        // notice look like the timer's, and go over LW.
         assert_eq!(loss_window(false), 1);
     }
 }
