@@ -1,5 +1,6 @@
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopCloseFrame
+import TcpLayerTopRowReadsFrame
 
 /-! # Kits for the row records of a changed row
 
@@ -289,54 +290,83 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun four => state ▸ four) send
         sendCold.largest agreed ⟨es, log⟩)
       sendCold.resent
-  · exact reads.of_same state ka probes (by rw [agreedRow]) ece (by rw [retrans]) clock challenge
-      agreed es log (TcpLayerTopRowReads.ecnMayMarkReady_of_same state (by rw [send]) (by rw [send]))
-      mono (fun _ => synSent)
-      (fun hold => TcpLayerTopRowReads.probeSync_of_same hold state probeSeen answered effProbes)
-      crossing awaited
-      (fun old => TcpLayerTopRowReads.unsentWnd_of_same old state send recvNext recvEdge)
-      (fun old => TcpLayerTopRowReads.unsentCrossing_of_same old state send sendCold.crossing)
-      (fun old => TcpLayerTopRowReads.awaitedSyns_of_same old state sendCold.crossing passive
-        (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1 recvIrs hrx,
-          TcpLayerTopRowReads.ourSynIss_of_same syns.2 (by rw [send]) (by rw [send]) htx⟩))
-      (fun old => TcpLayerTopRowReads.reopenedSettled_of_same old state fromTw sendCold.crossing)
-      finAckOwed
-      (fun old => TcpLayerTopRowReads.awaitedFresh_of_same old state sendCold.crossing
-        (by rw [agreedRow]) offer lastAck recvNext recvIrs tsBytes tsBytesAt clock passive
-        (fun t => by unfold bytesSent; rw [htx])
-        (by
-          rw [agreed]
-          change tsState inc.agreed (proj (entries inc'.log)) = tsState inc.agreed (proj (entries inc.log))
-          rw [log]
-          exact TcpLayerTopRowRecovery.append_quiet_of_snoc (fun tr => tsState inc.agreed (proj tr))
-            (fun tr e q => tsState_snoc_quiet_entry inc.agreed tr e q) _ es quiet)
-        (by unfold ourSyns; rw [htx]))
-      (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old state (by rw [send]) (by rw [send]))
-      (fun old => TcpLayerTopRowReads.awaitedOpen_of_same old state sendCold.crossing
-        (by rw [agreedRow]) (by rw [agreedRow]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx))
-      (fun old => TcpLayerTopRowReads.awaitedQuiet_of_same old state sendCold.crossing passive ece
-        (by unfold ectEver; rw [htx]))
-      (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u state (by rw [send]) (by rw [send])
-        probeSeen)
-      (fun hd => by
+  · refine TcpLayerTopRowReads.RowReads.frame reads ([.timersAck, .recvUnack, .recvColdUrgent, .opened, .ackOwed, .sendBuffer, .timersRetransmit, .rtt, .sendColdLoss] ++ TcpLayerTopRowReads.unreadParts)
+      (by parts_by [state, send, congestion, retrans, sendCold.crossing, agreedRow, ka, probes, answered, recvNext, recvEdge, recvIrs, fromTw, lastAck, offer, tsBytes, tsBytesAt, earlyFin, recvFin])
+      ([.isn, .activeTsOffer, .ecnHold, .reducedUntil])
+      (by xparts_by [retrans, challenge, ece])
+      ([.challenge, .ecnMark, .probes])
+      (fun o ho => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+        rcases ho with rfl | rfl | rfl
+        · exact TcpLayerTopRowReads.RObs.challenge_of_append agreed es log
+        · exact mono
+        · exact effProbes)
+      TcpLayerTopRowReads.allStates
+      (TcpLayerTopRowReads.mem_allStates _) ?_
+    reads_rest
+    case syn_sent =>
+      exact synSent
+    case crossing_taken =>
+      exact crossing reads.crossing_taken
+    case crossing_awaited =>
+      exact awaited reads.crossing_awaited
+    case awaited_syns =>
+      have old := reads.awaited_syns
+      exact TcpLayerTopRowReads.awaitedSyns_of_same old state sendCold.crossing passive
+          (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1 recvIrs hrx,
+            TcpLayerTopRowReads.ourSynIss_of_same syns.2 (by rw [send]) (by rw [send]) htx⟩)
+    case fin_ack_owed =>
+      exact finAckOwed reads.fin_ack_owed
+    case awaited_fresh =>
+      have old := reads.awaited_fresh
+      exact TcpLayerTopRowReads.awaitedFresh_of_same old state sendCold.crossing
+          (by rw [agreedRow]) offer lastAck recvNext recvIrs tsBytes tsBytesAt clock passive
+          (fun t => by unfold bytesSent; rw [htx])
+          (by
+            rw [agreed]
+            change tsState inc.agreed (proj (entries inc'.log)) = tsState inc.agreed (proj (entries inc.log))
+            rw [log]
+            exact TcpLayerTopRowRecovery.append_quiet_of_snoc (fun tr => tsState inc.agreed (proj tr))
+              (fun tr e q => tsState_snoc_quiet_entry inc.agreed tr e q) _ es quiet)
+          (by unfold ourSyns; rw [htx])
+    case awaited_open =>
+      have old := reads.awaited_open
+      exact TcpLayerTopRowReads.awaitedOpen_of_same old state sendCold.crossing
+          (by rw [agreedRow]) (by rw [agreedRow]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx)
+    case awaited_quiet =>
+      have old := reads.awaited_quiet
+      exact TcpLayerTopRowReads.awaitedQuiet_of_same old state sendCold.crossing passive ece
+          (by unfold ectEver; rw [htx])
+    case synack_head =>
+      intro four ntw
+      exact (fun hd => by
         unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hd ⊢
         rw [agreed]
         change TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed (proj (entries inc'.log))
         rw [log]
-        exact synAckHead_append_quiet inc.agreed _ es quiet hd)
-      (fun old => TcpLayerTopRowReads.shiftOff_of_agreed old state agreedRow)
-      closingNoText synAckAck seat
-      (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
-        sendCold.prev_loss earlyFin)
-      rtoArmed
-      (fun old => TcpLayerTopRowReads.synRecvLost_of_log old state (by rw [congestion])
-        (by rw [congestion]) (by rw [send]) (by rw [send]) (by rw [send])
-        (by unfold ourSyns; rw [htx]) hrx)
-      (fun old => TcpLayerTopRowReads.fw1SynCong_of_kept old state congestion (by rw [agreedRow])
-        sendCold.prev_loss (by rw [send]) (by rw [send]) (by rw [send])
-        (by unfold ourSyns; rw [htx]) hrx)
-      recvFin
-      (fun old => TcpLayerTopRowReads.fastUnaLe_of_same old state congestion (by rw [send]))
+        exact synAckHead_append_quiet inc.agreed _ es quiet hd) (reads.synack_head (state ▸ four) (state ▸ ntw))
+    case closing_no_text =>
+      exact closingNoText reads.closing_no_text
+    case synack_ack =>
+      exact synAckAck reads.synack_ack
+    case seat_reads =>
+      exact seat reads.seat_reads
+    case syn_recv_fresh =>
+      have old := reads.syn_recv_fresh
+      exact TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
+          sendCold.prev_loss earlyFin
+    case rto_armed =>
+      exact rtoArmed reads.rto_armed
+    case syn_recv_lost =>
+      have old := reads.syn_recv_lost
+      exact TcpLayerTopRowReads.synRecvLost_of_log old state (by rw [congestion])
+          (by rw [congestion]) (by rw [send]) (by rw [send]) (by rw [send])
+          (by unfold ourSyns; rw [htx]) hrx
+    case fw1_syn_cong =>
+      have old := reads.fw1_syn_cong
+      exact TcpLayerTopRowReads.fw1SynCong_of_kept old state congestion (by rw [agreedRow])
+          sendCold.prev_loss (by rw [send]) (by rw [send]) (by rw [send])
+          (by unfold ourSyns; rw [htx]) hrx
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board agreed log
