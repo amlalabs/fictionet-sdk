@@ -630,7 +630,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
           ({ c with
             incarnation.state := conn.State.Established,
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ingested)

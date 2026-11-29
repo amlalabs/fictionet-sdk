@@ -55,6 +55,7 @@ def conn.Conn.reset_closed_in_place
   ok
     {
       incarnation := i,
+      recovery_exit := none,
       settings := conn.Settings.DEFAULT,
       owes := false,
       changed := false,

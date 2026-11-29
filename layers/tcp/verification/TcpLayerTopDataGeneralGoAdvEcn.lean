@@ -158,7 +158,7 @@ theorem take_window_tk {x d : conn.Conn B E} {p u a w : U64}
 /-- The SACK entry into fast recovery keeps the retransmission timer, the RTT
 state and the state. -/
 theorem enter_sack_recovery_timer_rtt {x d : conn.Conn B E} {ece : Bool}
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
+    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
     d.timers.retransmit = x.timers.retransmit ∧ d.rtt = x.rtt ∧ d.state = x.state := by
   unfold arrive.Conn.enter_sack_recovery at h
   obtain ⟨⟨r, b⟩, -, h⟩ := bind_ok_inv h
@@ -172,6 +172,7 @@ theorem enter_sack_recovery_timer_rtt {x d : conn.Conn B E} {ece : Bool}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -213,7 +214,7 @@ and the RTT state, and either keeps the ECN state (no entry) or enters
 (`TcpLayerTopDataGeneralGoSameAckFields.EcnEntry`: with ECN on, CWR owed and
 `reduced_until` at SND.MAX, RFC 3168 section 6.1.2). -/
 theorem enter_sack_recovery_tk {x d : conn.Conn B E} {ece : Bool}
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
+    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
     (TailKeep x d ∨ (TcpLayerTopDataGeneralGoSameAckFields.EcnEntry x d ∧
       d.timers.retransmit = x.timers.retransmit ∧ d.rtt = x.rtt)) ∧ d.state = x.state := by
   obtain ⟨tm, rt, st⟩ := enter_sack_recovery_timer_rtt h
@@ -225,7 +226,7 @@ theorem enter_sack_recovery_tk {x d : conn.Conn B E} {ece : Bool}
 /-- The SACK entry changes the row only with data in flight (RFC 6675
 section 5: SND.UNA below SND.MAX). -/
 theorem enter_sack_recovery_una {x d : conn.Conn B E} {ece : Bool}
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
+    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
     d = x ∨ x.send.una.val < x.send.max.val := by
   unfold arrive.Conn.enter_sack_recovery at h
   obtain ⟨⟨r, b⟩, -, h⟩ := bind_ok_inv h
@@ -253,7 +254,7 @@ def SackEntryMark (c c2 : conn.Conn B E) (ack : U64) : Prop :=
 
 /-- The SACK entry keeps the timer hold. -/
 theorem enter_sack_recovery_hold {x d : conn.Conn B E} {ece : Bool}
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
+    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
     d.ecn.timer_hold = x.ecn.timer_hold := by
   rcases (enter_sack_recovery_tk h).1 with k | ⟨k, -⟩
   · rw [k.1]
@@ -613,7 +614,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)

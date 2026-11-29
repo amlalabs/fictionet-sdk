@@ -636,7 +636,7 @@ theorem advance_una_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 
     (h : arrive.Conn.advance_una iR iM eR eM x ack stamps = ok d) :
     arrive.Conn.advance_una iR iM eR eM (rxw a b x) ack stamps = ok (rxw a b d) := by
   unfold arrive.Conn.advance_una at h ⊢
-  exact advance_una_inner_rxw iR iM eR eM x d ack stamps false a b h
+  exact advance_una_inner_rxw iR iM eR eM { x with recovery_exit := none } d ack stamps false a b h
 
 end rxw
 

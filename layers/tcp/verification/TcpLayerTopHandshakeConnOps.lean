@@ -1015,7 +1015,8 @@ theorem open_active_ecn_spec {B E : Type}
   obtain ⟨s1, h1facts, h1empty⟩ := start_sending_full_spec bR bM eR eM lw
       { c0 with
         owes := true, now := now, incarnation.ends := ends, incarnation.tx_base_sum := i4, incarnation.tx_max_len := ml,
-        incarnation.opened := .Active, generation := core.num.U64.wrapping_add c0.generation 1#u64 }
+        incarnation.opened := .Active, recovery_exit := none,
+        generation := core.num.U64.wrapping_add c0.generation 1#u64 }
   obtain ⟨hs1, -, h1_gen, h1_ends, -, h1_op, -, h1_now, h1_owes, h1_txb, h1_txm,
       h1_ack, h1_isn, h1_rst, -, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
       h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,

@@ -331,8 +331,8 @@ def output.Conn.sent
     | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
   let (s1, b3, i4, r2, ka, i5, i6, b4, i7, i8, i9, e, i10, i11, a, i12, i13,
     i14, i15, i16, i17, s2, r3, c, t, tc, o, i18, i19, a1, i20, i21, i22, i23,
-    i24, o1, rl, kr, cl, es, sc, rc, c1, b5, s3, b6, b7, i25, b8, r4, i26, r5,
-    rs, r6, r7, r8, r9, timer_changed1) ←
+    i24, o1, rl, kr, cl, es, sc, rc, c1, b5, o2, s3, b6, b7, i25, b8, r4, i26,
+    r5, rs, r6, r7, r8, r9, timer_changed1) ←
     if ((plan.text > 0#u64) || ((«end» != plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
       (self.incarnation.send.max = self5.incarnation.send.una)))) ||
@@ -357,10 +357,10 @@ def output.Conn.sent
                 }
           }
       let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
-        a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o2, i40,
-        i41, a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
-        b11, s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17,
-        timer_changed2) ←
+        a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o3, i40,
+        i41, a3, i42, i43, i44, i45, i46, o4, rl1, kr1, cl1, es1, sc1, rc1, c3,
+        b11, o5, s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16,
+        r17, timer_changed2) ←
         if plan.text > 0#u64
         then
           do
@@ -440,8 +440,8 @@ def output.Conn.sent
             self6.incarnation.karn, self6.incarnation.challenge,
             self6.incarnation.ecn, self6.incarnation.send_cold,
             self6.incarnation.recv_cold, self6.incarnation.cc,
-            self6.incarnation.tw_at_far, self6.settings, self6.owes,
-            self6.changed, self6.now, self6.bound, self6.reset,
+            self6.incarnation.tw_at_far, self6.recovery_exit, self6.settings,
+            self6.owes, self6.changed, self6.now, self6.bound, self6.reset,
             self6.generation, self6.reports, self6.reopen, self6.sacked,
             self6.send_buffer, self6.recv_buffer, self6.early, b15)
         else
@@ -470,8 +470,8 @@ def output.Conn.sent
             self5.incarnation.karn, self5.incarnation.challenge,
             self5.incarnation.ecn, self5.incarnation.send_cold,
             self5.incarnation.recv_cold, self5.incarnation.cc,
-            self5.incarnation.tw_at_far, self5.settings, self5.owes,
-            self5.changed, self5.now, self5.bound, self5.reset,
+            self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings,
+            self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, timer_changed)
       let (i49, rl2, es2, b15) ←
@@ -542,9 +542,10 @@ def output.Conn.sent
             else ok («at», timer_changed2)
           ok (i50, rl1, es1, b16)
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
-        a2, i49, i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o2, i40, i41,
-        a3, i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b11,
-        s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
+        a2, i49, i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o3, i40, i41,
+        a3, i42, i43, i44, i45, i46, o4, rl2, kr1, cl1, es2, sc1, rc1, c3, b11,
+        o5, s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17,
+        b15)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
         self5.incarnation.idle, self5.incarnation.resend,
@@ -568,10 +569,11 @@ def output.Conn.sent
         self5.incarnation.retrans, self5.incarnation.karn,
         self5.incarnation.challenge, self5.incarnation.ecn,
         self5.incarnation.send_cold, self5.incarnation.recv_cold,
-        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.settings,
-        self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
-        self5.generation, self5.reports, self5.reopen, self5.sacked,
-        self5.send_buffer, self5.recv_buffer, self5.early, timer_changed)
+        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.recovery_exit,
+        self5.settings, self5.owes, self5.changed, self5.now, self5.bound,
+        self5.reset, self5.generation, self5.reports, self5.reopen,
+        self5.sacked, self5.send_buffer, self5.recv_buffer, self5.early,
+        timer_changed)
   let self6 ←
     if syn_fin != 0#u8
     then
@@ -635,6 +637,7 @@ def output.Conn.sent
                   cc := c1,
                   tw_at_far := b5
                 },
+              recovery_exit := o2,
               settings := s3,
               owes := b6,
               changed := b7,
@@ -702,6 +705,7 @@ def output.Conn.sent
                    cc := c1,
                    tw_at_far := b5
                  },
+               recovery_exit := o2,
                settings := s3,
                owes := b6,
                changed := b7,
@@ -769,6 +773,7 @@ def output.Conn.sent
                  cc := c1,
                  tw_at_far := b5
                },
+             recovery_exit := o2,
              settings := s3,
              owes := b6,
              changed := b7,
@@ -836,6 +841,7 @@ def output.Conn.sent
                cc := c1,
                tw_at_far := b5
              },
+           recovery_exit := o2,
            settings := s3,
            owes := b6,
            changed := b7,

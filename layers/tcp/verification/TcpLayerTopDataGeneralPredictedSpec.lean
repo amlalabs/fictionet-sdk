@@ -139,13 +139,14 @@ theorem after_ack_none {B E : Type}
   simp only [h', bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
     send_fin_eta x .None h]
 
-/-- `advance_una` is `advance_una_inner` with no ECN-Echo hold. -/
+/-- `advance_una` is `advance_una_inner` with no ECN-Echo hold, after clearing the
+recorded recovery exit. -/
 theorem advance_una_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) :
     arrive.Conn.advance_una iR iM eR eM x ack stamps =
-      arrive.Conn.advance_una_inner iR iM eR eM x ack stamps false := by
+      arrive.Conn.advance_una_inner iR iM eR eM { x with recovery_exit := none } ack stamps false := by
   unfold arrive.Conn.advance_una
   rfl
 
