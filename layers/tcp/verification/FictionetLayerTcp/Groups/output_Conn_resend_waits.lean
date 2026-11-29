@@ -327,9 +327,11 @@ def output.Conn.sent
     i14, i15, i16, i17, s2, r2, c, t, tc, o, i18, i19, a1, i20, i21, i22, i23,
     i24, o1, rl, kr, cl, es, sc, rc, c1, b4, s3, b5, b6, i25, b7, r3, i26, r4,
     rs, r5, r6, r7, r8, timer_changed1) ←
-    if (plan.text > 0#u64) || ((«end» != plan.seq) &&
+    if ((plan.text > 0#u64) || ((«end» != plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
-      (self.incarnation.send.max = self5.incarnation.send.una)))
+      (self.incarnation.send.max = self5.incarnation.send.una)))) || (((«end»
+      != plan.seq) && (plan.seq = self5.incarnation.send.una)) && (plan.seq <
+      self.incarnation.send.max))
     then
       do
       let rto ←
@@ -499,7 +501,20 @@ def output.Conn.sent
                 first_handoff := fh1,
                 r1_advised := b15
             }, es4, b16)
-        else ok («at», rl1, es1, timer_changed2)
+        else
+          do
+          let (i50, b15) ←
+            if ((«end» != plan.seq) && (plan.seq =
+              self5.incarnation.send.una)) && (plan.seq <
+              self.incarnation.send.max)
+            then
+              do
+              let at1 ← lift (core.num.U64.saturating_add now rto)
+              if at1 > «at»
+              then ok (at1, true)
+              else ok («at», timer_changed2)
+            else ok («at», timer_changed2)
+          ok (i50, rl1, es1, b15)
       ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
         i49, i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41, a3,
         i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, s6,
@@ -812,7 +827,7 @@ def output.Conn.sent
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self6
   let (i27, timer_changed2) ←
-    if (unsent = 0#u64) || (self6.incarnation.send.next !=
+    if (unsent = 0#u64) || (self6.incarnation.send.max !=
       self6.incarnation.send.una)
     then
       if self6.incarnation.timers.persist != seq.FAR
