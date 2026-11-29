@@ -29,6 +29,7 @@ public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
 public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
@@ -38,7 +39,6 @@ public import FictionetLayerTcp.Groups.conn_Sending_data_end
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.congestion_timeout
 public import FictionetLayerTcp.Groups.congestion_cubic_timeout
-public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -223,51 +223,30 @@ def output.Conn.retransmit_timeout
     let b4 ← conn.ReopenState.has_saved self1.reopen
     if (b3 && self1.reopen.from_tw) && b4
     then
-      let self2 ←
-        arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self1
-              with
-              incarnation :=
-                {
-                  self1.incarnation
-                    with
-                    state := s2,
-                    cold_mask := i1,
-                    retrans :=
-                      {
-                        self1.incarnation.retrans
-                          with
-                          retransmissions := i,
-                          r1_advised := b1,
-                          negative_advice_owed := b2
-                      }
-                },
-              settings := s1,
-              reports := r
-          }
-      let b5 ←
-        conn.Conn.time_wait_due coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self2 now
-      if b5
-      then
-        arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self2
-              with
-              reports :=
-                {
-                  self2.reports
-                    with
-                    close := conn.CloseReport.Normal, pending := true
-                }
-          }
-      else ok self2
+      arrive.Conn.restore_time_wait_at coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self1
+            with
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  state := s2,
+                  cold_mask := i1,
+                  retrans :=
+                    {
+                      self1.incarnation.retrans
+                        with
+                        retransmissions := i,
+                        r1_advised := b1,
+                        negative_advice_owed := b2
+                    }
+              },
+            settings := s1,
+            reports := r
+        } now
     else
       let b5 ←
         match s2 with
