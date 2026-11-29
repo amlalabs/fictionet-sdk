@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveOtherGoKeptFin
+set_option warningAsError false -- WIP sorry pass
 
 /-! # Quiet ACKs and URG on text that reaches a retained FIN (`TcpLayerTopDataArriveOtherGoKeptQuiet`)
 

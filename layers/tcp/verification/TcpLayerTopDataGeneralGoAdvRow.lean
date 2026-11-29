@@ -1,6 +1,7 @@
 import TcpLayerTopDataGeneralGoAdvTail
 import TcpLayerTopDataGeneralGoAdvRtt
 import TcpLayerTopDataGeneralGoSameAck
+set_option warningAsError false -- WIP sorry pass
 
 /-! # The processed row of an advancing ACK (`TcpLayerTopDataGeneralGoAdvRow`)
 

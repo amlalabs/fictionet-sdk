@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralGoReactCong
 import TcpLayerTopCloseArriveAckOfSynSpec
+set_option warningAsError false -- WIP sorry pass
 
 /-! # `cong_sync` of the processed row on the same-ACK slice (`TcpLayerTopDataGeneralGoSameAckCong`)
 

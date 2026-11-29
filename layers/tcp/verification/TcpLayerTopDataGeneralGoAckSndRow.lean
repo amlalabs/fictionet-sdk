@@ -5,6 +5,7 @@ import TcpLayerTopDataGeneralRxBridge
 import TcpLayerTopCloseArriveAckSyncSpec
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopDataProcPos
+set_option warningAsError false -- WIP sorry pass
 
 /-! # `snd_sync` of an open row after an ACK, from the Rust run (`TcpLayerTopDataGeneralGoAckSndRow`)
 

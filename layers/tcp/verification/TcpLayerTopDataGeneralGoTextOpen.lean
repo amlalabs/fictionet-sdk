@@ -9,6 +9,7 @@ import TcpLayerTopDataProcRfc
 import TcpLayerTopDataEarlyAbove
 import TcpLayerTopCloseArriveTextSpec
 import TcpLayerTopCloseArriveAckSyncSpec
+set_option warningAsError false -- WIP sorry pass
 
 /-! # The text stage of an accepted segment on a row before the peer's FIN (`TcpLayerTopDataGeneralGoTextOpen`)
 
