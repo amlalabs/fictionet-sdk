@@ -1021,6 +1021,31 @@ theorem arrive_fin_open_keep {x c6 : conn.Conn B E}
       rw [e]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨idle, rfl, rfl, hidl, hw⟩⟩
 
+/-- `arrive_fin` from ESTABLISHED, or FIN-WAIT-1 with our FIN not sent, keeps
+the count of segments not yet acknowledged (it moves RCV.NXT over the FIN and
+sets the FIN bit only). -/
+theorem arrive_fin_open_unack {x c6 : conn.Conn B E}
+    (hst : x.state = .Established ∨
+      (x.state = .FinWait1 ∧ (x.send.fin = .None ∨ x.send.fin = .Queued)))
+    (hfresh : x.recv.fin = false) (hlim : x.recv.next.val < seq.LIMIT.val)
+    (run : arrive.Conn.arrive_fin iR iM eR eM x = ok c6) :
+    c6.recv.unacknowledged = x.recv.unacknowledged := by
+  obtain ⟨c', run', -, first⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM x hlim
+  rw [run] at run'
+  obtain rfl := ok_inj run'
+  obtain ⟨_, _, _, _, _, est, wait1, -, -⟩ := first hfresh
+  rcases hst with hE | ⟨hW, hunsent⟩
+  · obtain ⟨off, on⟩ := est hE
+    rcases idle_cases x.idle with idle | idle
+    · rw [off idle]
+    · obtain ⟨idl, w, e, -, -⟩ := on idle
+      rw [e]
+  · obtain ⟨off, on⟩ := (wait1 hW).1 hunsent
+    rcases idle_cases x.idle with idle | idle
+    · rw [off idle]
+    · obtain ⟨idl, w, e, -, -⟩ := on idle
+      rw [e]
+
 /-- `FinHeldBoard` changes neither the timers, the reports, the keep-alive and
 user-timeout deadlines, the state, the idle setting nor the peer's FIN taken:
 only the ACK bit, the held runs, the kept FIN and the cold mask. -/
@@ -1248,6 +1273,18 @@ structure FinTakeKeep (c x : conn.Conn B E) : Prop where
         (min x.timers.persist.val x.timers.idle.val)))) ∨ x.timers = c.timers
   close : x.reports.close = c.reports.close
 
+/-- One more segment not yet acknowledged, saturating at 255, is at least
+one and at most one more. -/
+theorem sat_add_one_bounds (a : U8) :
+    0 < (core.num.U8.saturating_add a 1#u8).val ∧
+      (core.num.U8.saturating_add a 1#u8).val ≤ a.val + 1 := by
+  rw [core.num.U8.saturating_add_val_eq]
+  have hm : UScalar.max .U8 = 255 := by
+    simp [UScalar.max, U8.max, U8.numBits, UScalarTy.numBits]
+  rw [hm]
+  have h1 : (1#u8 : U8).val = 1 := rfl
+  omega
+
 /-- A row that is `c0` up to its ACK bit keeps `c0`'s `FinTakeKeep`. -/
 theorem finTakeKeep_ack {c c0 x : conn.Conn B E} (h : FinTakeKeep c c0)
     (hx : x = { c0 with incarnation.ack_owed := x.ack_owed }) : FinTakeKeep c x := by
@@ -1332,7 +1369,10 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           c'.recv.fin = true ∧ c'.early.len = 0#usize ∧ TextFrame c x ∧
           TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE c sg bytes
             (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val) x.recv.next.val x.recv_buffer ∧
-          FinTakeKeep c x) ∨
+          FinTakeKeep c x ∧
+          ((x.recv = c0.recv ∧ x.timers = c0.timers) ∨
+            (0 < x.recv.unacknowledged.val ∧
+              x.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1))) ∨
         (c0.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
           c0.recv.next.val = c.recv.edge.val ∧ c' = { c0 with incarnation.ack_owed := true }) ∨
         ((TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
@@ -1443,7 +1483,9 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         X.recv.next.val = pos.val + sg.text.val ∧ X.recv.next.val < c.recv.edge.val ∧
         X.recv.edge = c.recv.edge ∧ X.recv.fin = false ∧ X.state = c.state ∧ TextFrame c X ∧
         TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE c sg bytes
-          pos.val X.recv.next.val X.recv_buffer ∧ FinTakeKeep c X) := by
+          pos.val X.recv.next.val X.recv_buffer ∧ FinTakeKeep c X ∧
+        0 < X.recv.unacknowledged.val ∧
+        X.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1) := by
     by_cases htx : sg.text > 0#usize
     · by_cases hopen : c1.recv.next.val < c1.recv.edge.val
       · have hts := textStage_open iR iM eR eM c1 sg bytes pos htx hopen
@@ -1506,9 +1548,15 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
               · exact Or.inr (h.trans hc1t)
             · show c1.reports.close = c.reports.close
               exact hc1r
+          have hXu : X.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8 := by
+            rw [hX]
+            change core.num.U8.saturating_add c1.recv.unacknowledged 1#u8 = _
+            rw [hc1e]
+          have hsat := sat_add_one_bounds c.recv.unacknowledged
           exact Or.inr ⟨X, by simp only [hts, htake, bind_ok, uncurry_apply_pair], by rw [hXn, hnxtv],
             by rw [hXn, ← he1]; exact hnxt_lt, by rw [hXe, he1], by rw [hXf, hf1]; exact hfresh,
-            by rw [hXs, hs1], by unfold TextFrame; rw [hX, hc1e], hBytes, hKeep⟩
+            by rw [hXs, hs1], by unfold TextFrame; rw [hX, hc1e], hBytes, hKeep,
+            by rw [hXu]; exact hsat.1, by rw [hXu]; exact hsat.2⟩
       · -- A closed window: nothing taken.
         have hshut : c1.recv.edge.val ≤ c1.recv.next.val := by omega
         have hts := textStage_shut iR iM eR eM c1 sg bytes pos htx hshut
@@ -1544,13 +1592,13 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           simpa only [conn.Conn.ack_owed, finFree_fin, Bool.false_and, Bool.false_or] using h
         simp only [conn.Conn.ack_owed, h1, Bool.or_true]
   rcases hstage with ⟨Y, whole, hts, hY, hao, hwT, hwF, hwN⟩ |
-    ⟨X, hts, hXn, hXlt, hXe, hXf, hXs, hXT, hBytes, hXK⟩
+    ⟨X, hts, hXn, hXlt, hXe, hXf, hXs, hXT, hBytes, hXK, hXu0, hXu1⟩
   · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hao hstate0
       hfresh0 hedge0 hst0 hle0 hedge_lt hnk0 hlen0 hfin hfit hwT hwF
     refine ⟨c0, c', hrun0c, hpost0, hnk0, hlast Y whole c' hts hc', ?_⟩
     rcases hcases with ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ | hB | ⟨hne, hheld⟩
     · exact Or.inl ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, textFrame_ack heq0 a9,
-        by rw [a9]; exact bytes0, finTakeKeep_ack keep0 a9⟩
+        by rw [a9]; exact bytes0, finTakeKeep_ack keep0 a9, Or.inl ⟨by rw [a9], by rw [a9]⟩⟩
     · exact Or.inr (Or.inl hB)
     · refine Or.inr (Or.inr ⟨hne, fun h1 h2 => ?_, hheld⟩)
       cases whole with
@@ -1568,7 +1616,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     exact ⟨X, hfr, hXn, hXlt, hXe, hXf, hXs,
       (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM _ _ hfr).1,
       (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame (c := X) hstateX hXf
-        (by omega) hfr).2.1, hXT, hBytes, hXK⟩
+        (by omega) hfr).2.1, hXT, hBytes, hXK, Or.inr ⟨hXu0, hXu1⟩⟩
 
 /-- What the text stage of a FIN segment keeps of the row it starts from
 (`fin_tail_keep`): the retransmission, TIME-WAIT and persist timers, the close
@@ -1615,7 +1663,10 @@ theorem fin_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
           c'.recv.fin = true ∧ c'.early.len = 0#usize ∧ TextFrame c x ∧
           TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE c sg bytes
             (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val) x.recv.next.val x.recv_buffer ∧
-          FinTakeKeep c x) ∨
+          FinTakeKeep c x ∧
+          ((x.recv = c0.recv ∧ x.timers = c0.timers) ∨
+            (0 < x.recv.unacknowledged.val ∧
+              x.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1))) ∨
         (c0.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
           c0.recv.next.val = c.recv.edge.val ∧ c' = { c0 with incarnation.ack_owed := true }) ∨
         ((TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
@@ -1636,7 +1687,7 @@ theorem fin_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have k0id : c0.idle = c.idle := by rw [heq0]
   have k0tw : c0.tw_at_far = c.tw_at_far := by rw [heq0]
   have k0st : c0.state = c.state := by rw [heq0]
-  rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, -, -, hxT, -, k1⟩ | ⟨-, -, rfl⟩ | ⟨-, -, held⟩
+  rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, -, -, hxT, -, k1, -⟩ | ⟨-, -, rfl⟩ | ⟨-, -, held⟩
   · have hxsend : x.send = c.send := (textFrame_state hxT).2
     have hxka : x.keep_alive_at = c.keep_alive_at := by rw [hxT]
     have hxut : x.user_timeout_at = c.user_timeout_at := by rw [hxT]
@@ -1689,5 +1740,7 @@ end TcpLayerTopCloseArriveFinTake
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_fin_board
 #print axioms TcpLayerTopCloseArriveFinTake.finTakeKeep_of_post
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_fin_open_keep
+#print axioms TcpLayerTopCloseArriveFinTake.arrive_fin_open_unack
+#print axioms TcpLayerTopCloseArriveFinTake.sat_add_one_bounds
 #print axioms TcpLayerTopCloseArriveFinTake.finHeldBoard_frame
 #print axioms TcpLayerTopCloseArriveFinTake.fin_tail_keep
