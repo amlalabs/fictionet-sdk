@@ -447,6 +447,7 @@ def CloseGoStep : Prop :=
     (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
     (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
     (ce = true → arv.ce = true) →
+    (arv.ce = true → c.agreed.ecn = .On → ce = true) →
     network inc.pair = some net →
     m.localAddress = inc.pair.localSocket.address →
     arv.segment.header.dstPort = inc.pair.localSocket.port →
