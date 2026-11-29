@@ -7506,15 +7506,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   have hcong := (hrec.2.1.fw1_syn_cong hfw1 hui).1
   -- SND.MAX <= ISS + 2: no text queued (`syn_unacked_no_text`), the FIN octet at most
-  have hmax2 : c.send.max.val ≤ c.send.iss.val + 2 := by
-    have hmb := hRows.send_max_le_buf at_ c hslot hft
-    have hlenv : c.send_buffer.len.val = 0 := by
-      have h0 := congrArg UScalar.val (hmatch0.syn_unacked_no_text hft hui hfw1)
-      have hz : (0#usize : Usize).val = 0 := rfl
-      omega
-    have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
-    unfold textStart at hmb
-    cases hf : c.send.fin <;> simp only [hf] at hmb <;> (try split at hmb) <;> omega
+  have hmax2 := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hmatch0 hfw1 hui
   obtain ⟨hmss, hdup, hnf2, hprev⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
       hfw1 hui board sendRing congestion issCycle maxLimit shift rttConfig rtt flight
