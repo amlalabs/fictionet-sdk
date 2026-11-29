@@ -826,8 +826,8 @@ theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack)
     unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe
     rw [hb, hb2]
     cases h1 : (rxInWin c arv.segment && ce && ecnOn c2)
-    · (simp only [Bool.false_eq_true, ↓reduceIte]) <;> rfl
-    · (simp only [↓reduceIte]) <;> rfl
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+    · simp only [↓reduceIte]
   -- the CE mark honored: in the window, with ECN on
   have hcex : (X).d.ceHonored = ((rxInWin c arv.segment && ce) && ecnOn c) := by
     show (arv.ce && rxInWin c arv.segment && ecnOn c) = _
@@ -916,14 +916,14 @@ theorem nonadv_recovery_kept (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       ¬ TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window :=
     fun ha ht hf hfl g => hnf2 (close_go_third_fast H hiu H.lift ⟨ha, ht, hf, hfl, g⟩)
   -- the ACK check: the recovery state kept, the round's send count read
-  obtain ⟨cg0, -, hframe0, -, hdupq0, hnodup0, hentry0, -, -, -⟩ :=
+  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
       H.env.cold (Nat.le_trans H.env.iss_lo H.env.iss_le_una) (Nat.le_of_lt H.env.max_lim) hopen
       H.go H.lift hle
   obtain ⟨-, f0rec, f0recov, f0dup, -, -, -⟩ := hframe0
-  rcases hentry0 with ⟨same, -⟩ | ⟨-, -, -, entered⟩
+  rcases hentry0 with ⟨same, -⟩ | ⟨r3, -, -, entered⟩
   · rw [same]
     by_cases hA : ack = c.send.una ∧ sg.text = 0#usize ∧
         ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
@@ -1126,7 +1126,7 @@ theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       ¬ TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window :=
     fun ha ht hf hfl g => hnf2 (close_go_third_fast H hiu H.lift ⟨ha, ht, hf, hfl, g⟩)
   -- the ACK check: the recovery state kept, the round's send count read
-  obtain ⟨-, -, -, -, -, -, -, -, -, quietRound⟩ :=
+  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -, quietRound⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
