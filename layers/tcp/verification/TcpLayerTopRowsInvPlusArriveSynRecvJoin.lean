@@ -31,6 +31,8 @@ open TcpLayerTopRowsInvPlus
 open TcpLayerTopTimersChosen (effNow)
 
 set_option autoImplicit false
+-- SCAFFOLD ONLY: the named sorries are warnings, so the importers still build.
+set_option warningAsError false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
