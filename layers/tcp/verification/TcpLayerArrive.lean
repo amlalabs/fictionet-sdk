@@ -3687,20 +3687,27 @@ theorem crossing_awaited_eq {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   unfold arrive.Conn.crossing_awaited
   cases c.incarnation.state <;> cases c.incarnation.send_cold.crossing <;> simp [bind_ok]
 
+/-- Outside an awaited crossing the row awaits no crossed SYN,ACK. -/
+theorem crossing_awaited_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E)
+    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
+    arrive.Conn.crossing_awaited iR iM eR eM c = ok false := by
+  rw [crossing_awaited_eq]
+  rcases inactive with h | h
+  · cases hs : c.incarnation.state
+    case SynReceived => exact (h hs).elim
+    all_goals rfl
+  · cases hs : c.incarnation.state <;> cases hc : c.incarnation.send_cold.crossing
+    all_goals first | rfl | exact (h hc).elim
+
 /-- Outside an awaited crossing no SYN,ACK matches it. -/
 theorem crossing_matches_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
     (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
     arrive.Conn.crossing_syn_ack_matches iR iM eR eM c sg = ok false := by
-  have h : arrive.Conn.crossing_awaited iR iM eR eM c = ok false := by
-    rw [crossing_awaited_eq]
-    rcases inactive with h | h
-    · cases hs : c.incarnation.state
-      case SynReceived => exact (h hs).elim
-      all_goals rfl
-    · cases hs : c.incarnation.state <;> cases hc : c.incarnation.send_cold.crossing
-      all_goals first | rfl | exact (h hc).elim
+  have h := crossing_awaited_inactive iR iM eR eM c inactive
   unfold arrive.Conn.crossing_syn_ack_matches
   simp only [h, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
