@@ -121,31 +121,42 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         if packet_len <= SMALLEST_MSS {
             return;
         }
-        if self.len != 0 {
-            if self.tail.end == start
-                && self.tail.packet_len == packet_len
-                && end - self.tail.start <= u64::from(u32::MAX)
-            {
-                self.tail.end = end;
-                return;
+        if self.len == 0 {
+            if self.capacity == usize::MAX {
+                self.initialize_capacity();
             }
-        } else if self.capacity == usize::MAX {
-            self.initialize_capacity();
+            if self.capacity != 0 {
+                self.tail = PacketRun {
+                    start,
+                    end,
+                    packet_len,
+                };
+                self.len = 1;
+            }
+        } else if self.tail.end == start
+            && self.tail.packet_len == packet_len
+            && end - self.tail.start <= u64::from(u32::MAX)
+        {
+            self.tail.end = end;
+        } else {
+            self.append_group(start, end, packet_len);
         }
-        if self.len == self.capacity {
-            return;
-        }
-        if self.len != 0
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn append_group(&mut self, start: u64, end: u64, packet_len: u64) {
+        if self.len < self.capacity
             && let Some(arena) = &mut self.arena
         {
             arena.as_mut()[index(self.head, self.capacity, self.len - 1)] = self.tail.pack();
+            self.tail = PacketRun {
+                start,
+                end,
+                packet_len,
+            };
+            self.len += 1;
         }
-        self.tail = PacketRun {
-            start,
-            end,
-            packet_len,
-        };
-        self.len += 1;
     }
 
     #[inline]
@@ -155,28 +166,28 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
         if self.tail.end <= una {
             self.len = 0;
-            if self.has_retry() {
-                self.cancel_retry();
-            }
-            return false;
-        }
-        if self.len > 1 {
+        } else if self.len > 1 {
             self.discard_acked_groups(una);
         }
-        if self.has_retry() {
-            if una >= self.retry_end {
-                self.cancel_retry();
-            } else {
-                self.retry_at = max64(self.retry_at, una);
-                if self.pending_packet_end <= una {
-                    self.pending_packet_end = 0;
-                }
-                return true;
-            }
-        }
-        false
+        self.has_retry() && self.acknowledge_retry(una)
     }
 
+    #[cold]
+    #[inline(never)]
+    const fn acknowledge_retry(&mut self, una: u64) -> bool {
+        if self.len == 0 || una >= self.retry_end {
+            self.cancel_retry();
+            return false;
+        }
+        self.retry_at = max64(self.retry_at, una);
+        if self.pending_packet_end <= una {
+            self.pending_packet_end = 0;
+        }
+        true
+    }
+
+    #[cold]
+    #[inline(never)]
     fn discard_acked_groups(&mut self, una: u64) {
         if let Some(arena) = &self.arena {
             let groups = arena.as_ref();
