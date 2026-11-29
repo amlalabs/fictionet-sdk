@@ -936,11 +936,13 @@ fn reg_f1_sack_options_subtracted_from_segment_mss() {
     );
 }
 
-/// P2 (#86): `congestion::duplicate_ack`, `cubic_duplicate_ack`, `open_ack`,
-/// and `recovery_ack` must saturate rather than panic on `u64::MAX` overflow.
+/// Congestion arithmetic must avoid overflow, and window growth must stop
+/// at the largest advertised window even with a large starting value.
 #[test]
 fn reg_congestion_u64_max_no_overflow() {
     use fictionet_layer_tcp::{Algorithm, Recovery, Repair};
+    const LARGEST_WINDOW: u64 = 65_535 << 14;
+
     let mut a = make_host(1, RESETS, 31);
     let mut b = make_host(1, RESETS, 32);
     establish_pair(&mut a, &mut b, 0, 19000, 80, 100);
@@ -983,13 +985,13 @@ fn reg_congestion_u64_max_no_overflow() {
     a.rows[0].incarnation.congestion.cwnd = u64::MAX - 10;
     a.rows[0].incarnation.congestion.recover = a.rows[0].incarnation.send.max;
     let _ = a.take(&peer_net, &dup, Syns::Taken, 114);
-    assert_eq!(a.rows[0].incarnation.congestion.cwnd, u64::MAX);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 
     // 3b. Reno SACK fast recovery with ssthresh near u64::MAX (sack_window).
     a.rows[0].incarnation.congestion.repair = Repair::Sack;
     a.rows[0].incarnation.congestion.ssthresh = u64::MAX - 10;
     let _ = a.take(&peer_net, &dup, Syns::Taken, 115);
-    assert!(a.rows[0].incarnation.congestion.cwnd >= u64::MAX - 10);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 
     // 4. Reno open_ack cwnd near u64::MAX receiving a new ACK.
     a.rows[0].incarnation.congestion.recovery = Recovery::None;
@@ -1006,7 +1008,7 @@ fn reg_congestion_u64_max_no_overflow() {
         &[],
     );
     let _ = a.take(&peer_net, &ack_new, Syns::Taken, 116);
-    assert_eq!(a.rows[0].incarnation.congestion.cwnd, u64::MAX);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 }
 
 /// #91 item 2: `Tcp::report` MUST ignore ICMP errors whose `protocol != 6`,

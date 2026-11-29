@@ -25,7 +25,7 @@ and remainder continuations:
    delayed-ACK timer does not fire, so `rowRecords_of_same` applies with zero
    extra hypotheses).
 3. **`rowRecords_synSent_rto_backoff` & `lastRecords_synSent_rto_backoff`**:
-   carries `RowRecovery` (`RowRecovery.backoff`), `RowReads` (`RowReads.of_same` +
+   carries `RowRecovery` (`RowRecovery.backoff`), `RowReads` (`RowReads.frame` +
    `synSent_of_same`), `RowPathCong` (`RowPathCong.of_same`), `RowSackCong`
    (`RowSackCong.of_empty`), and `SavedEst` (`SavedEst.of_not_synReceived`)
    across an RTO backoff on a due sent `SYN-SENT` row.
@@ -538,6 +538,12 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case cwnd_le_largest =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
+      obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
+        hfr0 hft
+      exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 fl0
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))

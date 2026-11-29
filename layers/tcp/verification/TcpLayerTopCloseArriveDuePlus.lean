@@ -513,6 +513,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_same old.2.1.fast_una_le hstate hcong
         (congrArg (·.una) hsend)
+    case cwnd_le_largest =>
+      exact TcpLayerTopRowReads.cwndLeLargest_of_same old.2.1.cwnd_le_largest hstate hcong
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes
         hstate hka hprobes
@@ -848,6 +850,12 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case cwnd_le_largest =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
+      obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
+        hfr0 hft
+      exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 fl0
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))

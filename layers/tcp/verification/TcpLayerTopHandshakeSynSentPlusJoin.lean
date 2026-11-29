@@ -3132,6 +3132,10 @@ private theorem crossing_row_reads_unsent {B E : Type}
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
+  case cwnd_le_largest =>
+    exact TcpLayerTopRowReads.cwndLeLargest_of_iw opened.2.2.1
+      (Nat.le_trans opened.2.2.2.2.2.2 (by decide))
+      (by rw [opened.2.2.2.2.2.1]; decide)
   case ka_off_probes =>
     intro _ off
     cases hid : row.idle
@@ -3815,7 +3819,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { rowSeat with now := nativeClock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
-    roomSeat positive shiftBound after arrival).2.2.2.2
+    roomSeat positive shiftBound after arrival).2.2.2.2.1
   have hrest := crossing_hrest_unsent (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
     matchedSeat sb.state_eq unaSeat sb.max_iss stateAfter noProc noSyns hfin0 phaseStart openCall
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hstart hup0
