@@ -1,0 +1,530 @@
+import TcpLayerTopOpenGoTail
+import TcpLayerTopCloseArriveClosingGoReplies
+import TcpLayerTopRowsInvPlusTwRecords
+
+/-! # Row reads of a processed open row (`TcpLayerTopOpenGoReads`)
+
+An open row `c` (ESTABLISHED, FIN-WAIT-1/2, CLOSE-WAIT, CLOSING, LAST-ACK) whose
+ACK stage (`arrive_ack_with`) answered `Go` with `c2`, and whose receive tail
+(`arrive_open_general_with`) left `c'`. `GoKeeps c c'` collects what the whole
+step keeps of the fields the row reads read:
+
+* `heard` (RFC 1122 section 4.2.3.6) clears the keep-alive count when the idle
+  machinery is on and keeps the row when it is off; the ACK stage keeps the
+  count (`ack_keeps`, `open_tail_keeps`, `close_tail_keeps`);
+* the challenge-ACK state and the clock are kept (RFC 5961 section 7);
+* the agreement, ISS and the probe mark are kept, SND.UNA only rises;
+* the zero-window probe answer is kept or set on a row that had seen a probe
+  (RFC 9293 section 3.8.6.1);
+* an ECN-Echo owed after the step was owed before or ECN is agreed (`<CWR>`
+  only clears it, a CE mark sets it only with ECN on; RFC 3168 section 6.1.3).
+
+From these and the old row's reads, the `RowReads` fields that only read them:
+`reads_probes_zero`, `reads_ecnOffQuiet`, `reads_challengeSync`,
+`reads_probeSync`, `reads_twNoHandoff`, `reads_synUnseen`, `reads_synackHead`;
+and `recv_fin_state` from the peer's FIN across the tail (`open_tail_fin`,
+`close_tail_recvFinState`, `reads_recvFinState_open`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
+open TcpLayerTopDataGeneralClassify (OpenEnv)
+open TcpLayerTopDataGeneralGo (tailEcn ecnB IdleView)
+open TcpLayerTopRowRecovery (RowRecovery TailKeep)
+open TcpLayerTopRowReads (RowReads effProbeAny)
+open TcpLayerTopCloseArriveFinTake (TailFrame)
+open TcpLayerTopHandshakeSynRecvGoTail (GoVerdict)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopOpenGoReads
+
+/-- **What a processed open row keeps** for its row reads, from the old row `c`
+to the final row `c'`. -/
+structure GoKeeps {B E : Type} (c c' : conn.Conn B E) : Prop where
+  probes_on : c.idle = .On → c'.probes_unanswered = 0#u8
+  probes_off : c.idle = .Off → c'.probes_unanswered = c.probes_unanswered
+  challenge : c'.challenge = c.challenge
+  now : c'.now = c.now
+  agreed : c'.agreed = c.agreed
+  iss : c'.send.iss = c.send.iss
+  una_le : c.send.una.val ≤ c'.send.una.val
+  probe_seen : c'.retrans.probe_seen = c.retrans.probe_seen
+  answered : c'.probe_answered = c.probe_answered ∨
+    (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true)
+  ece : c'.ecn.ece_owed = true → c.ecn.ece_owed = true ∨ c.agreed.ecn = .On
+
+section Steps
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- An ECN-Echo owed after the tail's ECN steps was owed before them or ECN is
+agreed: `<CWR>` clears it (`tailEcn`), and a CE mark sets it only with ECN on. -/
+private theorem ece_of_tail {c2 : conn.Conn B E} {sg : arrive.Seg} {b : Bool} {ece : Bool}
+    (h : ece = (if (b && ecnB c2.agreed.ecn) = true then true else (tailEcn c2 sg).ece_owed))
+    (hece : ece = true) : c2.ecn.ece_owed = true ∨ c2.agreed.ecn = .On := by
+  rw [hece] at h
+  by_cases hb : (b && ecnB c2.agreed.ecn) = true
+  · right
+    have hon : ecnB c2.agreed.ecn = true := by
+      simp only [Bool.and_eq_true] at hb
+      exact hb.2
+    cases he : c2.agreed.ecn with
+    | On => rfl
+    | Off => rw [he] at hon; exact absurd hon (by decide)
+  · left
+    simp only [hb] at h
+    have ht : (tailEcn c2 sg).ece_owed = true → c2.ecn.ece_owed = true := by
+      unfold tailEcn
+      split
+      · intro h'
+        exact absurd h' (by simp)
+      · exact id
+    exact ht h.symm
+
+/-- **What the ACK stage keeps** (RFC 9293 section 3.10.7.4, fifth check;
+`arrive_ack_with_sync_total_spec` for an in-range ACK, which `Go` implies, and
+`arrive_ack_with_probe_answer_spec`). -/
+theorem ack_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
+    c2.probes_unanswered = c.probes_unanswered ∧ c2.idle = c.idle ∧ c2.now = c.now ∧
+      c2.challenge = c.challenge ∧ c2.retrans.probe_seen = c.retrans.probe_seen ∧
+      c2.ecn.ece_owed = c.ecn.ece_owed ∧ c.send.una.val ≤ c2.send.una.val ∧
+      (c2.probe_answered = c.probe_answered ∨
+        (c2.probe_answered = .Yes ∧ c.retrans.probe_seen = true)) := by
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨hans, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight hgo
+  obtain ⟨ack, step', c2', hstep', -, hout, hin⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hr
+    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
+      omega
+    exact absurd (hout hoor).1 (by intro h; cases h)
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, hu, -, -, -, -, hnow, -, -, -, -, -, hidle, -, -, -, -,
+    -, -, hpu, -, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, hps, -, -, -, -, -, -, -,
+    hece, -⟩ := hin hrange
+  refine ⟨hpu, hidle, hnow, hch, hps, hece, ?_, hans⟩
+  rw [hu]
+  by_cases h : c.send.una.val < ack.val
+  · simp only [h, ↓reduceIte]; omega
+  · simp only [h, ↓reduceIte]; omega
+
+#print axioms ack_keeps
+
+/-- `heard` with the idle machinery on clears the keep-alive count (RFC 1122
+section 4.2.3.6); with it off `heard` keeps the row. -/
+private theorem heard_probes {c2 c3 : conn.Conn B E}
+    (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3) :
+    (c2.idle = .On → c3.probes_unanswered = 0#u8) ∧ (c2.idle = .Off → c3 = c2) := by
+  refine ⟨fun hon => ?_, fun hoff => ?_⟩
+  · let heardRow : conn.Conn B E :=
+      { c2 with incarnation := {
+          c2.incarnation with
+          keep_alive_owed := .No
+          probes_unanswered := 0#u8
+          last_heard := c2.now
+          keep_alive_from := c2.now } }
+    have hheard : alive.Conn.heard iR iM eR eM c2 c2.now =
+        alive.Conn.arm_idle iR iM eR eM heardRow := by
+      unfold alive.Conn.heard
+      rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok]
+      simp only [hon, ↓reduceIte, heardRow]
+    have h := hc3
+    rw [hheard] at h
+    obtain ⟨_, _, harm, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM heardRow
+    rw [harm] at h
+    obtain rfl := (TcpLayerArrive.ok_inj h).symm
+    rfl
+  · have h := hc3
+    unfold alive.Conn.heard at h
+    rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
+    simp only [hoff, Bool.false_eq_true, ↓reduceIte] at h
+    exact (TcpLayerArrive.ok_inj h).symm
+
+/-- **What the receive tail of an ESTABLISHED / FIN-WAIT-1 / FIN-WAIT-2 row
+keeps** (`OpenTailOut`): `heard` clears the keep-alive count or keeps the row
+(`heard_probes`); the Timestamps and ECN steps keep the idle view
+(`IdleView`); the text stage changes only `TailFrame`'s fields and the final
+row only the ACK owed and `owes`. The ECN-Echo owed is the ECN steps'
+(`pre_text_shape_any`). -/
+theorem open_tail_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (out : TcpLayerTopOpenGoTail.OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
+    (c2.idle = .On → c'.probes_unanswered = 0#u8) ∧
+    (c2.idle = .Off → c'.probes_unanswered = c2.probes_unanswered) ∧
+    c'.challenge = c2.challenge ∧ c'.now = c2.now ∧ c'.probe_answered = c2.probe_answered ∧
+    (c'.ecn.ece_owed = true → c2.ecn.ece_owed = true ∨ c2.agreed.ecn = .On) := by
+  obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, -, -, -, a15⟩ := out
+  have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
+  obtain ⟨h5, -, -, -, -, -, -, -, -, -, -, -, ece5⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
+      (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
+  have f6 := a12
+  unfold TailFrame at f6
+  have k6 : c6.probes_unanswered = c5.probes_unanswered ∧ c6.challenge = c5.challenge ∧
+      c6.now = c5.now ∧ c6.probe_answered = c5.probe_answered ∧ c6.ecn = c5.ecn := by
+    rw [f6]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have k' : c'.probes_unanswered = c6.probes_unanswered ∧ c'.challenge = c6.challenge ∧
+      c'.now = c6.now ∧ c'.probe_answered = c6.probe_answered ∧ c'.ecn = c6.ecn := by
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have k5 : c5.challenge = c2.challenge ∧ c5.now = c2.now ∧
+      c5.probe_answered = c2.probe_answered := by
+    rw [h5]; exact ⟨rfl, rfl, rfl⟩
+  -- The Timestamps step (an acceptable segment only) and the ECN steps keep the idle view.
+  have v34 : IdleView c3 c4 := by
+    by_cases hA : rxInWin c s = true
+    · cases hs : c3.agreed.stamps
+      · rw [a3 (fun _ => hs)]
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · have hnext : c3.recv.next.val < seq.LIMIT.val := by
+          obtain ⟨c3', hc3', hc3eq, -⟩ :=
+            TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
+          rw [a1] at hc3'
+          obtain rfl := TcpLayerArrive.ok_inj hc3'
+          rw [hc3eq]; show c2.recv.next.val < _; exact hlim2
+        obtain ⟨c4', hc4', hform⟩ :=
+          TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
+            (eM := eM) c3 sg hnext
+        rw [a2 hA hs] at hc4'
+        obtain rfl := TcpLayerArrive.ok_inj hc4'
+        revert hform
+        cases sg.stamps with
+        | none =>
+          intro hform; rw [hform]
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            rfl, rfl, rfl, rfl, rfl, rfl⟩
+        | some q0 =>
+          rcases q0 with ⟨_, _⟩
+          rintro ⟨_, -, hform⟩
+          rw [hform]
+          split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [a3 (fun h => absurd h hA)]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have v45 : IdleView c4 c5 := by
+    by_cases hce : rxInWin c s = true ∧ ce = true ∧ c4.agreed.ecn = .On
+    · obtain ⟨_, hm5, _, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
+        { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
+      rw [a4 hce.1 hce.2.1 hce.2.2] at hm5
+      obtain rfl := TcpLayerArrive.ok_inj hm5
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · have hoff : rxInWin c s = true → ce = true → c4.agreed.ecn = .Off := by
+        intro hA hc
+        cases he : c4.agreed.ecn
+        · rfl
+        · exact absurd ⟨hA, hc, he⟩ hce
+      rw [a5 hoff]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hpu : c'.probes_unanswered = c3.probes_unanswered :=
+    k'.1.trans (k6.1.trans (v34.trans v45).probes_unanswered)
+  obtain ⟨h3on, h3off⟩ := heard_probes a1
+  refine ⟨fun hon => hpu.trans (h3on hon), fun hoff => by rw [hpu, h3off hoff],
+    k'.2.1.trans (k6.2.1.trans k5.1), k'.2.2.1.trans (k6.2.2.1.trans k5.2.1),
+    k'.2.2.2.1.trans (k6.2.2.2.1.trans k5.2.2), fun h => ?_⟩
+  have h5e : c'.ecn.ece_owed = c5.ecn.ece_owed := by rw [k'.2.2.2.2, k6.2.2.2.2]
+  exact ece_of_tail (b := rxInWin c s && ce) (h5e.trans ece5) h
+
+#print axioms open_tail_keeps
+
+/-- **What the receive tail of a CLOSE-WAIT / CLOSING / LAST-ACK row keeps**
+(`close_tail_any`: the final row is the ACK stage's but for the timers,
+keep-alive, Timestamps, ECN-echo and ACK-owed fields; `close_tail_heard`: the
+keep-alive count). -/
+theorem close_tail_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hrfin : c.recv.fin = true) (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true) (hverd : GoVerdict c s)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (arrive.Reply.None, c')) :
+    (c2.idle = .On → c'.probes_unanswered = 0#u8) ∧
+    (c2.idle = .Off → c'.probes_unanswered = c2.probes_unanswered) ∧
+    c'.challenge = c2.challenge ∧ c'.now = c2.now ∧ c'.probe_answered = c2.probe_answered ∧
+    (c'.ecn.ece_owed = true → c2.ecn.ece_owed = true ∨ c2.agreed.ecn = .On) := by
+  obtain ⟨-, -, -, hnow, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -, -, hece, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
+      hack hverd hgo hrun
+  obtain ⟨t_on, t_off⟩ := TcpLayerTopCloseArriveClosingGoReplies.close_tail_heard lwB lwE env
+    hst hrfin hseg hrst hsyn hack hverd hgo hrun
+  refine ⟨fun h => (t_on h).1, t_off, by rw [hshape], hnow, by rw [hshape], fun h => ?_⟩
+  exact ece_of_tail (b := rxInWin c s && ce) hece h
+
+#print axioms close_tail_keeps
+
+/-- **The peer's FIN across the receive tail of an ESTABLISHED / FIN-WAIT row**
+(`OpenTailOut`; RFC 9293 section 3.10.7.4, eighth check): the state and
+`recv.fin` (not taken) kept, or the FIN taken by `arrive_fin` with its ACK owed
+and the state left for CLOSE-WAIT, CLOSING or TIME-WAIT (`openTail_new_state`). -/
+theorem open_tail_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrfin : c.recv.fin = false)
+    (out : TcpLayerTopOpenGoTail.OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
+    (c'.state = c2.state ∧ c'.recv.fin = false) ∨
+    (c'.recv.fin = true ∧ c'.ack_owed = true ∧
+      (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait)) := by
+  obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, -, a13, -, tf, a15⟩ := out
+  have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
+  obtain ⟨h5, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
+      (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
+  have k5 : c5.state = c2.state ∧ c5.recv.fin = c2.recv.fin := by
+    rw [h5]; exact ⟨rfl, rfl⟩
+  have k' : c'.state = c6.state ∧ c'.recv.fin = c6.recv.fin ∧
+      (c6.ack_owed = true → c'.ack_owed = true) := by
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩
+    · rw [e]; exact ⟨rfl, rfl, fun h => h⟩
+    · rw [e]; exact ⟨rfl, rfl, fun _ => rfl⟩
+  have f2 : c2.recv.fin = false := by rw [h2recv]; exact hrfin
+  rcases tf with ⟨s6, r6⟩ | ⟨r6, o6, s6⟩
+  · exact Or.inl ⟨k'.1.trans (s6.trans k5.1), k'.2.1.trans (r6.trans (k5.2.trans f2))⟩
+  · refine Or.inr ⟨k'.2.1.trans r6, k'.2.2 o6, ?_⟩
+    rw [k'.1]
+    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e
+    · exact absurd e s6
+    · exact Or.inl e
+    · exact Or.inr (Or.inl e)
+    · exact Or.inr (Or.inr e)
+
+#print axioms open_tail_fin
+
+/-- **`recv_fin_state` across the receive tail of a CLOSE-WAIT / CLOSING /
+LAST-ACK row** (`close_tail_any`): the peer's FIN stays taken (the receive side
+is the old row's) and the state stays out of FIN-WAIT-1. -/
+theorem close_tail_recvFinState (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hrfin : c.recv.fin = true) (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true) (hverd : GoVerdict c s)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (arrive.Reply.None, c')) :
+    TcpLayerTopRowReads.RecvFinState c' := by
+  obtain ⟨-, h2st, hst', -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
+      hack hverd hgo hrun
+  have hrecv : c'.recv = c2.recv := by rw [hshape]
+  have hfin : c'.recv.fin = true := by rw [hrecv, h2recv]; exact hrfin
+  refine TcpLayerTopRowReads.recvFinState_of_fin hfin ?_
+  rw [hst']
+  rcases h2st with e | e | e | e <;> rw [e] <;> intro h <;> cases h
+
+#print axioms close_tail_recvFinState
+
+/-- **`GoKeeps` across the ACK stage and a tail** that keeps what `TailKeep`
+reads and the facts `open_tail_keeps` / `close_tail_keeps` give. -/
+theorem goKeeps_of (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (k : TailKeep c2 c')
+    (t : (c2.idle = .On → c'.probes_unanswered = 0#u8) ∧
+      (c2.idle = .Off → c'.probes_unanswered = c2.probes_unanswered) ∧
+      c'.challenge = c2.challenge ∧ c'.now = c2.now ∧ c'.probe_answered = c2.probe_answered ∧
+      (c'.ecn.ece_owed = true → c2.ecn.ece_owed = true ∨ c2.agreed.ecn = .On)) :
+    GoKeeps c c' := by
+  obtain ⟨t_on, t_off, t_ch, t_now, t_pa, t_ece⟩ := t
+  obtain ⟨a_pu, a_idle, a_now, a_ch, a_ps, a_ece, a_una, a_pa⟩ := ack_keeps lwB lwE env hgo
+  obtain ⟨-, -, -, a_ag, -, -, a_iss, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
+  refine ⟨fun hon => t_on (a_idle.trans hon), fun hoff => (t_off (a_idle.trans hoff)).trans a_pu,
+    t_ch.trans a_ch, t_now.trans a_now, k.agreed.trans a_ag, by rw [k.send, a_iss],
+    by rw [k.send]; exact a_una, by rw [k.retrans, a_ps], ?_, fun h => ?_⟩
+  · rw [t_pa]; exact a_pa
+  · rcases t_ece h with e | e
+    · exact Or.inl (by rw [← a_ece]; exact e)
+    · exact Or.inr (by rw [← a_ag]; exact e)
+
+#print axioms goKeeps_of
+
+end Steps
+
+/-! ## The row reads that read only what `GoKeeps` keeps -/
+
+section Reads
+
+variable {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+
+/-- **No keep-alive counted unanswered** after the step: `heard` clears the
+count with the idle machinery on; with it off, keep-alives are off
+(`hfar`) and the old row counted none (`ka_off_probes`). -/
+theorem reads_probes_zero (gk : GoKeeps c c') (four : HasFourTuple c.state)
+    (old : RowReads c inc) (hfar : c.idle = .Off → c.keep_alive_ms = seq.FAR) :
+    c'.probes_unanswered = 0#u8 := by
+  cases hid : c.idle with
+  | On => exact gk.probes_on hid
+  | Off => exact (gk.probes_off hid).trans (old.ka_off_probes four (hfar hid))
+
+/-- **ECN not agreed: no ECN-Echo owed** (`ecn_off_quiet`): the agreement is
+kept and an ECN-Echo owed after the step was owed before. -/
+theorem reads_ecnOffQuiet (gk : GoKeeps c c') (four : HasFourTuple c.state)
+    (old : RowReads c inc) :
+    HasFourTuple c'.state → c'.agreed.ecn = conn.Ecn.Off → c'.ecn.ece_owed = false := by
+  intro _ off
+  rw [gk.agreed] at off
+  cases h : c'.ecn.ece_owed with
+  | false => rfl
+  | true =>
+    rcases gk.ece h with e | e
+    · have h0 := old.ecn_off_quiet four off
+      rw [e] at h0
+      cases h0
+    · rw [e] at off
+      cases off
+
+/-- **The challenge-ACK window and count** (`challenge_sync`, RFC 5961
+section 7): the challenge state and the clock are kept and the log only grows
+(`challengeCountSince_le_append`). -/
+theorem reads_challengeSync (gk : GoKeeps c c') (four : HasFourTuple c.state)
+    (old : RowReads c inc) (hag : inc'.agreed = inc.agreed)
+    {es : List (Entry Msg)} (hlog : entries inc'.log = entries inc.log ++ es) :
+    HasFourTuple c'.state → c'.challenge.window_ms.val ≤ c'.now.val ∧
+      ∀ (rb : Usize) (key : Std.Array U8 32#usize), c'.challenge.count.val ≤
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc'.agreed
+          (entries inc'.log) c'.challenge.window_ms.val := by
+  intro _
+  obtain ⟨hw, hcount⟩ := old.challenge_sync four
+  refine ⟨by rw [gk.challenge, gk.now]; exact hw, fun rb key => ?_⟩
+  rw [gk.challenge, hag, hlog]
+  exact Nat.le_trans (hcount rb key)
+    (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ _ _)
+
+/-- **The probe marks against the effective probes sent** (`probe_sync`): the
+probe mark is kept, the effective probes of the log are kept (`eff`), and the
+probe answer is kept or set on a row that had seen a probe. -/
+theorem reads_probeSync (gk : GoKeeps c c') (four : HasFourTuple c.state)
+    (old : RowReads c inc)
+    (eff : effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto) :
+    HasFourTuple c'.state →
+      (c'.retrans.probe_seen = true ↔
+        ((withPrefix inc'.proto).any fun pe => match pe.2 with
+          | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
+      (c'.probe_answered = conn.Answered.Yes → c'.retrans.probe_seen = true) := by
+  intro _
+  have h : (c.retrans.probe_seen = true ↔ effProbeAny inc.agreed inc.proto = true) ∧
+      (c.probe_answered = conn.Answered.Yes → c.retrans.probe_seen = true) :=
+    old.probe_sync four
+  show (c'.retrans.probe_seen = true ↔ effProbeAny inc'.agreed inc'.proto = true) ∧
+    (c'.probe_answered = conn.Answered.Yes → c'.retrans.probe_seen = true)
+  rw [gk.probe_seen, eff]
+  refine ⟨h.1, fun ya => ?_⟩
+  rcases gk.answered with e | ⟨-, seen⟩
+  · rw [e] at ya; exact h.2 ya
+  · exact seen
+
+/-- **TIME-WAIT has no hand-off pending** (`tw_no_handoff`), from the recovery
+record of the final row (`DeferredOriginRowInv.non_live_no_handoff`). -/
+theorem reads_twNoHandoff (hrc : RowRecovery c' inc') :
+    c'.state = .TimeWait → c'.retrans.first_handoff = conn.FirstHandoff.None := fun tw =>
+  (hrc.deferred_origin (TcpLayerTopRowReads.four_of_timeWait tw)).non_live_no_handoff
+    (Or.inr (Or.inr tw))
+
+/-- **SND.UNA = ISS: no probe seen** (`syn_unseen`): the probe mark and ISS are
+kept, and SND.UNA only rises from at least ISS, so SND.UNA = ISS after the step
+only where it was before. -/
+theorem reads_synUnseen (gk : GoKeeps c c') (four : HasFourTuple c.state)
+    (ntw : c.state ≠ .TimeWait) (old : RowReads c inc)
+    (iss_le : c.send.iss.val ≤ c.send.una.val) :
+    c'.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen c' := by
+  intro _
+  refine TcpLayerTopRowSynUnacked.unseen_of_step (old.syn_unseen ntw) (fun _ => four)
+    (fun hui => ?_) (fun hp => by rw [← gk.probe_seen]; exact hp)
+  apply UScalar.eq_of_val_eq
+  have h1 := congrArg UScalar.val hui
+  have h2 := congrArg UScalar.val gk.iss
+  have h3 := gk.una_le
+  omega
+
+/-- **The owed <SYN,ACK> head** (`synack_head`): the agreement is kept and the
+log grows past the peer's SYN (`head_append_synced`). -/
+theorem reads_synackHead (four : HasFourTuple c.state) (ntw : c.state ≠ .TimeWait)
+    (old : RowReads c inc) (hag : inc'.agreed = inc.agreed) {es : List Event}
+    (hp : inc'.proto = inc.proto ++ es) (hps : (peerSyn inc.proto).isSome = true) :
+    HasFourTuple c'.state → c'.state ≠ .TimeWait →
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc' := by
+  intro _ _
+  unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+  rw [hag, hp]
+  exact TcpLayerTopRowSynUnacked.head_append_synced inc.proto es hps (old.synack_head four ntw)
+
+end Reads
+
+/-- **`recv_fin_state` of the final row of an ESTABLISHED / FIN-WAIT row**
+(`open_tail_fin`): the state kept out of CLOSE-WAIT with the FIN not taken, or
+the FIN taken and the state out of FIN-WAIT-1. -/
+theorem reads_recvFinState_open {Bf Rn : Type} {c2 c' : conn.Conn Bf Rn}
+    (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2)
+    (h : (c'.state = c2.state ∧ c'.recv.fin = false) ∨
+      (c'.recv.fin = true ∧ c'.ack_owed = true ∧
+        (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait))) :
+    TcpLayerTopRowReads.RecvFinState c' := by
+  rcases h with ⟨st, fin⟩ | ⟨fin, -, st⟩
+  · refine TcpLayerTopRowReads.recvFinState_of_not_fin fin ?_
+    rw [st]
+    rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
+  · refine TcpLayerTopRowReads.recvFinState_of_fin fin ?_
+    rcases st with e | e | e <;> rw [e] <;> intro h <;> cases h
+
+/-- **The effective probes of the log after a processed arrival** (`eff` of
+`reads_probeSync`): the arrival and `cwndReduced` reactions send nothing. -/
+theorem eff_received_cwnd {a : Agreed} {p : List Event} {x : Rx} {ws : List Event}
+    (hcw : TcpLayerTopDataGeneralGoAckObs.CwndOnly ws) :
+    effProbeAny a (p ++ [.received x] ++ ws) = effProbeAny a p := by
+  exact (TcpLayerTopRowReads.effProbeAny_append_no_sent a (p ++ [Event.received x]) ws
+      (fun e he => by obtain ⟨t, rfl⟩ := hcw e he; trivial)).trans
+    (TcpLayerTopRowsInvPlusClose.effProbeAny_snoc_received a p x)
+
+end TcpLayerTopOpenGoReads
