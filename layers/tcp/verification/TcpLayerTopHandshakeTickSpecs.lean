@@ -1505,7 +1505,9 @@ theorem tick_syn_spec {B E : Type}
              c'.send.next = c.send.next ∧ c'.resend = c.resend ∧
              c'.karn = c.karn ∧ c'.sacked = c.sacked ∧
              c'.retrans = c.retrans ∧ c'.reports = c.reports ∧
-             c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until ∧
+             c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
+             c'.ecn.reduced_until = (if c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val
+               then TcpLayerTier1.eceDataEnd c.send else c.ecn.reduced_until) ∧
              (c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val →
                c'.timers.retransmit = seq.FAR ∧ c'.ecn.timer_hold = false) ∧
              (c.timers.retransmit = seq.FAR ∨ now.val < c.timers.retransmit.val →
@@ -2204,7 +2206,7 @@ theorem tick_syn_spec {B E : Type}
             (fun _ => ⟨hs1_rtt, hs1_cg, hs1_cc, congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack,
               hs2_rtr, hs1_rep,
               (by show s1.incarnation.ecn.cwr_owed = c.incarnation.ecn.cwr_owed; rw [hs1_ecn]),
-              (by show s1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until; rw [hs1_ecn]),
+              (by rw [if_pos hr_p]; exact congrArg TcpLayerTier1.eceDataEnd hs1_send),
               hret_y, hret_n⟩),
             (fun h => by cases h),
             ta1, ta2, tp1, tp2⟩
@@ -2267,7 +2269,9 @@ theorem tick_syn_spec {B E : Type}
             (fun _ => ⟨hs1_rtt, hs1_cg, hs1_cc, congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack,
               hs1_rtr, hs1_rep,
               (by show s1.incarnation.ecn.cwr_owed = c.incarnation.ecn.cwr_owed; rw [hs1_ecn]),
-              (by show s1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until; rw [hs1_ecn]),
+              (by
+                rw [if_neg (fun hit => hr_f.elim (fun far => hit.1 far) (fun future => (Nat.not_le_of_lt future) hit.2))]
+                exact congrArg conn.EcnState.reduced_until hs1_ecn),
               hret_y, hret_n⟩),
             (fun h => by cases h),
             ta1, ta2, tp1, tp2⟩
