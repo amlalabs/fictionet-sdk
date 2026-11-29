@@ -47,7 +47,8 @@ ACK check**: the pre-text steps (`heard`, the Timestamps step, the ECN echo)
 from `c2` to `c5`, the text stage `c5` to `c6` changing only `TailFrame`'s
 fields into one of `OpenTailState`'s states with the retransmission timer kept
 or off in TIME-WAIT, keeping the state and `recv.fin` or taking the peer's FIN
-(`recv.fin`, the ACK owed, the state left: `arrive_fin`), and the final row `c'`
+(`recv.fin`, the ACK owed, the state left: `arrive_fin`), an ACK owed before
+the text stage still owed after it, and the final row `c'`
 (`owes`, and for a segment the zero-window allowance let through, the ACK
 owed). -/
 def OpenTailOut {B E : Type}
@@ -72,6 +73,7 @@ def OpenTailOut {B E : Type}
       (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR)) ∧
     ((c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∨
       (c6.recv.fin = true ∧ c6.ack_owed = true ∧ c6.state ≠ c5.state)) ∧
+    (c5.ack_owed = true → c6.ack_owed = true) ∧
     ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
      (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true }))
@@ -294,7 +296,7 @@ theorem openTailOut_of_noKept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     OpenTailOut iR iM eR eM c c2 c' sg bytes ce s := by
   obtain ⟨hcms2, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
   obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, afin, -,
-    a15⟩ :=
+    aown, a15⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame lwB lwE env.next_lo env.next_lim env.wnd_le
       hwf hruns hroom hle hedge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2st
       h2recv (fun _ => hcms2)
@@ -372,10 +374,10 @@ theorem openTailOut_of_noKept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           (Nat.lt_trans xlt (by rw [a7]; exact hedge)) runx
         exact Or.inr ⟨r6, o6, by rw [← xst]; exact s6⟩
       · rw [e]; exact Or.inl ⟨s0, f0⟩
-      · obtain ⟨ao, hh⟩ := held
+      · obtain ⟨ao, -, hh⟩ := held
         rcases hh with ⟨e, -⟩ | ⟨-, -, idx, run, -, -, -, -, ⟨-, fin, tbl, n, -, -, -, e⟩ | ⟨-, mask, -, e⟩⟩ <;>
           rw [e] <;> exact Or.inl ⟨s0, f0⟩
-  exact ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a11, a12, a13, timer6, textFin, a15⟩
+  exact ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a11, a12, a13, timer6, textFin, aown, a15⟩
 
 #print axioms openTailOut_of_noKept
 
@@ -401,7 +403,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       (c'.state ≠ .TimeWait →
         c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
   obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, timer6, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, timer6, -, -, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   have g : TcpLayerTopCloseArriveClosingGoStep.GoKeep c2 c5 :=
     TcpLayerTopCloseArriveClosingGoStep.pre_text_keep iR iM eR eM hlim2 a1 a2 a3 a4 a5
