@@ -5307,8 +5307,9 @@ def OtherGoKeptStepOf
 the dispatcher `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoKeptJoinStep : Prop := OtherGoKeptStepOf @KeptJoinCase
 
-/-- The CLOSE-WAIT arms of `DataQuietGoLeafResidual.other_go` past ISS < SND.UNA whose ACK class
-is proved on CLOSE-WAIT, CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoClasses`): outside
+/-- The CLOSE-WAIT arms of `DataQuietGoLeafResidual.other_go` whose ACK class is proved on
+CLOSE-WAIT, CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoClasses`; a CLOSE-WAIT row has
+ISS < SND.UNA by `RowsInv.syn_una_iss_sync`, so SND.UNA = ISS needs no arm): outside
 fast recovery, not entering it and no ECN-Echo cut, with an ACK of nothing new or an advancing
 ACK under Reno, in slow start or without window growth (classes A, E and F); the third duplicate
 ACK entering fast recovery (class E3); an advancing ACK in fast recovery with no SACK entry and
@@ -5316,7 +5317,7 @@ no ECN-Echo cut (class B). -/
 abbrev CloseWaitClassSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (_laws : TcpStorageLaws mem) (c c2 c' : conn.Conn Bf Rn) (_arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  c.state = .CloseWait ∧ c.send.iss.val < c.send.una.val ∧
+  c.state = .CloseWait ∧
     ((c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery ≠ .Fast ∧ ¬ eceCut c sg ∧
         (¬ c.send.una.val < ack.val ∨
           (c.settings.algorithm = .Reno ∨
