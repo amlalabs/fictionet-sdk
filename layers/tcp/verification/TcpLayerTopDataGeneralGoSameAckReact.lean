@@ -255,6 +255,7 @@ theorem react_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
     exact ⟨e1.trans q1, e2.trans q2, e3.trans q3, fun hv => q4 (by rw [← e4]; exact hv), q5, q6⟩
   case cong_sync => exact (hk .congF (by decide)) _ _ _ _ _ _ lwB lwE row h
+  case cubic_sync => exact (hk .cubicF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case ecn_sync => exact (hk .ecnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case karn_sync => exact (hk .karnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case rcv_sync =>

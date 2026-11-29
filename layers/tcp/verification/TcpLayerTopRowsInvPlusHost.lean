@@ -5966,6 +5966,7 @@ private theorem step_fresh_open_passive_plus
           conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos,
           conn.Conn.hop_limit, TcpLayerTopTimersTickRow.seq_FAR_nat]
       cong_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+      cubic_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       ecn_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       owed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       receive_mss_ok := fun hft => by rw [hr'_st] at hft; exact False.elim hft

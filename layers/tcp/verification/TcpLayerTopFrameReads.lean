@@ -226,6 +226,54 @@ theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (sync : rowCubicSync row inc) : rowCubicSync row' inc := by
   simpa only [rowCubicSync, state, cubic, algorithm, congestion, iss, una] using sync
 
+private theorem tsSync_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ts_sync) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ts_sync) :
+    Fld.holds lwB lwE l nm row' inc .ts_sync := by
+  have est : row'.state = row.state := hs .state (by decide)
+  have eag : row'.agreed = row.agreed := hs .agreed (by decide)
+  have ets : row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
+      row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at := hs .sendColdTs (by decide)
+  have enow : row.now.val ≤ row'.now.val := hs .now (by decide)
+  have etr : row'.ts_recent = row.ts_recent := hs .tsRecent (by decide)
+  have elas : row'.last_ack_sent = row.last_ack_sent := hs .lastAckSent (by decide)
+  have erts : row'.recv_cold.ts_recent_at = row.recv_cold.ts_recent_at :=
+    hs .recvColdTs (by decide)
+  have enx : row'.recv.next = row.recv.next := hs .recvNext (by decide)
+  have eed : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
+  dsimp only [Fld.holds] at h ⊢
+  intro hft hstamps
+  rw [est] at hft
+  rw [eag] at hstamps
+  obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := h hft hstamps
+  refine ⟨fun hss => p1 (by rw [← est]; exact hss), by rw [ets.1]; exact p2,
+    by rw [ets.2]; exact le_trans p3 enow, p4, by rw [ets.1, ets.2]; exact p5,
+    by rw [ets.2]; exact p6, fun tc htc => ?_⟩
+  obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
+  refine ⟨by rw [etr]; exact q1, by rw [elas]; exact q2, by rw [erts]; exact q3,
+    fun hv => ?_, by rw [elas, enx]; exact q5, by rw [eed, elas]; exact q6⟩
+  have := q4 hv
+  rw [erts]
+  omega
+
+private theorem ecnSync_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ecn_sync) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ecn_sync) :
+    Fld.holds lwB lwE l nm row' inc .ecn_sync := by
+  have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide)
+  have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+  have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
+  have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
+    TcpLayerTier1.eceDataEnd_congr efin emax
+  simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
+    forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
+    implies_true] at hs
+  simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
+
 /-- A field holds for `row'` against the same log when it holds for `row` and
 `row'` keeps every part the field reads. -/
 theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -246,42 +294,8 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     intro t ht
     show bytesSent inc.proto t = bytesSent inc.proto row'.now.val
     rw [h t (le_trans enow ht), h _ enow]
-  case ts_sync =>
-    have est : row'.state = row.state := hs .state (by decide)
-    have eag : row'.agreed = row.agreed := hs .agreed (by decide)
-    have ets : row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
-        row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at := hs .sendColdTs (by decide)
-    have enow : row.now.val ≤ row'.now.val := hs .now (by decide)
-    have etr : row'.ts_recent = row.ts_recent := hs .tsRecent (by decide)
-    have elas : row'.last_ack_sent = row.last_ack_sent := hs .lastAckSent (by decide)
-    have erts : row'.recv_cold.ts_recent_at = row.recv_cold.ts_recent_at :=
-      hs .recvColdTs (by decide)
-    have enx : row'.recv.next = row.recv.next := hs .recvNext (by decide)
-    have eed : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
-    dsimp only [Fld.holds] at h ⊢
-    intro hft hstamps
-    rw [est] at hft
-    rw [eag] at hstamps
-    obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := h hft hstamps
-    refine ⟨fun hss => p1 (by rw [← est]; exact hss), by rw [ets.1]; exact p2,
-      by rw [ets.2]; exact le_trans p3 enow, p4, by rw [ets.1, ets.2]; exact p5,
-      by rw [ets.2]; exact p6, fun tc htc => ?_⟩
-    obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
-    refine ⟨by rw [etr]; exact q1, by rw [elas]; exact q2, by rw [erts]; exact q3,
-      fun hv => ?_, by rw [elas, enx]; exact q5, by rw [eed, elas]; exact q6⟩
-    have := q4 hv
-    rw [erts]
-    omega
-  case ecn_sync =>
-    have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide)
-    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
-    have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
-    have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
-      TcpLayerTier1.eceDataEnd_congr efin emax
-    simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
-      forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
-      implies_true] at hs
-    simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
+  case ts_sync => exact tsSync_row_frame hs h
+  case ecn_sync => exact ecnSync_row_frame hs h
   case cubic_sync =>
     have kept : row'.state = row.state ∧ row'.cc.cubic = row.cc.cubic ∧
         row'.settings.algorithm = row.settings.algorithm ∧ row'.congestion = row.congestion ∧
@@ -291,11 +305,13 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     obtain ⟨state, cubic, algorithm, congestion, iss, una⟩ := kept
     exact cubicSync_of_same (congrArg HasFourTuple state) cubic algorithm congestion iss una h
   all_goals
-    simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
-      forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
-      implies_true] at hs
-    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory,
-      keptPeerFin, hs, textStart, rowPhase] using h
+    first
+    | exact h
+    | simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
+        forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
+        implies_true] at hs
+      simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
+        rowRepairHistory, keptPeerFin, hs, textStart, rowPhase] using h
 
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
