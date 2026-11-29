@@ -624,7 +624,11 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
         have hlt0 : row.send.una.val < row.send.max.val := by rw [heq] at hlt; exact hlt
-        rw [heq]; exact hDue.unacked_retransmit_armed i row inc ha0 hlt0
+        rcases hDue.unacked_retransmit_armed i row inc ha0 hlt0 with d1 | d2 | ⟨df, d3⟩ | d4
+        · exact Or.inl (by rw [heq]; exact d1)
+        · exact Or.inr (Or.inl (by rw [heq]; exact d2))
+        · exact Or.inr (Or.inr (Or.inl ⟨by rw [heq]; exact df, hready i row ha0.1 ha0.2.1 d3⟩))
+        · exact Or.inr (Or.inr (Or.inr (by rw [heq]; exact d4)))
       zwp_armed := fun i row' inc b0 ha hpw hbuf => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
