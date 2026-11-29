@@ -136,6 +136,7 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
     exact ⟨e1.trans q1, e2.trans q2, e3.trans q3, fun hv => q4 (by rw [← e4]; exact hv), q5, q6⟩
   case cong_sync => exact (hk .congF (by decide)) _ _ _ _ _ _ lwB lwE row h
+  case cubic_sync => exact (hk .cubicF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case ecn_sync => exact (hk .ecnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case karn_sync => exact (hk .karnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case rcv_sync =>
@@ -247,7 +248,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
   case obl => exact fun x => h2 (h1 x)
   case pathRoom => exact fun x => h2 (h1 x)
   case listenLog => exact fun b port x => h2 b port (h1 b port x)
-  case congF =>
+  case congF | cubicF =>
     intro Bf Rn bR bM eR eM lwB lwE row x
     exact h2 Bf Rn bR bM eR eM lwB lwE row (h1 Bf Rn bR bM eR eM lwB lwE row x)
   case ecnF =>
@@ -448,7 +449,7 @@ def Fld.all : List Fld :=
     .fin_called_iff,
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
-    .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
+    .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
     .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync,
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
     .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
@@ -489,7 +490,8 @@ def StateNeutral : conn.State → Bool
 and the LISTEN, TIME-WAIT, CLOSING, LAST-ACK and FIN-WAIT-2 tests. -/
 def Fld.stateBlind : Fld → Bool
   | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync
-  | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .ecn_sync | .owed_sync | .repair_sack_sync
+  | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .cubic_sync | .ecn_sync
+  | .owed_sync | .repair_sack_sync
   | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
@@ -585,6 +587,10 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax,
       hs, hft, htw, ne_eq] using h
+  case cubic_sync =>
+    exact cubicSync_of_same hft (hs .cubic (by decide) (by decide))
+      (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
+      (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -625,6 +631,10 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax,
       hs, hft, htw, ne_eq] using h
+  case cubic_sync =>
+    exact cubicSync_of_same hft (hs .cubic (by decide) (by decide))
+      (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
+      (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,

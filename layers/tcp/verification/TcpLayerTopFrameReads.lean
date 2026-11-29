@@ -42,7 +42,7 @@ inductive Part where
   | rxAckWindow | tsRecent | lastAckSent | ackOwed
   | nagle | ccAlgorithm | retransLimits | retransState | userTimeoutMs | keepAliveMs
   | reportsEnabled | tos | hopLimit
-  | congestion | repair | timersAck | timersRetransmit
+  | congestion | cubic | repair | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
   | rtt | karn | settingsRead | crossing
   deriving DecidableEq, Repr
@@ -112,6 +112,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .tos, r, r' => r'.tos = r.tos
   | .hopLimit, r, r' => r'.hop_limit = r.hop_limit
   | .congestion, r, r' => r'.congestion = r.congestion
+  | .cubic, r, r' => r'.cc.cubic = r.cc.cubic
   | .repair, r, r' => r'.congestion.repair = r.congestion.repair
   | .timersAck, r, r' => r'.timers.ack = r.timers.ack
   | .timersRetransmit, r, r' => r'.timers.retransmit = r.timers.retransmit
@@ -180,6 +181,7 @@ def Fld.rowReads : Fld → List Part
       .tos, .hopLimit, .opened]
   | .cong_sync =>
     [.state, .congestion, .agreed, .ends, .sendUna, .sendMax, .sendColdLoss, .rxAckWindow]
+  | .cubic_sync => [.state, .cubic, .ccAlgorithm, .congestion, .sendIss, .sendUna]
   | .ecn_sync =>
     [.state, .agreed, .ecnState, .sendUna, .sendIss, .sendMax, .sendFin, .timersRetransmit]
   | .owed_sync => [.state, .ackOwed, .recvNext, .recvEdge, .sendNext, .sendIss]
@@ -213,6 +215,16 @@ section
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+
+/-- Keeping the CUBIC row fields preserves the epoch bound against the same log. -/
+theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (state : HasFourTuple row'.state = HasFourTuple row.state)
+    (cubic : row'.cc.cubic = row.cc.cubic)
+    (algorithm : row'.settings.algorithm = row.settings.algorithm)
+    (congestion : row'.congestion = row.congestion)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (sync : rowCubicSync row inc) : rowCubicSync row' inc := by
+  simpa only [rowCubicSync, state, cubic, algorithm, congestion, iss, una] using sync
 
 /-- A field holds for `row'` against the same log when it holds for `row` and
 `row'` keeps every part the field reads. -/
@@ -270,11 +282,20 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
       implies_true] at hs
     simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
+  case cubic_sync =>
+    have kept : row'.state = row.state ∧ row'.cc.cubic = row.cc.cubic ∧
+        row'.settings.algorithm = row.settings.algorithm ∧ row'.congestion = row.congestion ∧
+        row'.send.iss = row.send.iss ∧ row'.send.una = row.send.una := by
+      simpa only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
+        forall_eq_or_imp, forall_eq, Part.Same] using hs
+    obtain ⟨state, cubic, algorithm, congestion, iss, una⟩ := kept
+    exact cubicSync_of_same (congrArg HasFourTuple state) cubic algorithm congestion iss una h
   all_goals
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
       implies_true] at hs
-    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory, keptPeerFin, hs, textStart, rowPhase] using h
+    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory,
+      keptPeerFin, hs, textStart, rowPhase] using h
 
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -411,7 +432,7 @@ def ListenLog (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg)
 inductive Obs where
   | names | awaits | live | owed | obl | bytesSent | phase | calls | syns | stateFlags
   | snd | streams | rcv | sentAcks | ts | rxProc | alive | rto | stall | pfx
-  | congF | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
+  | congF | cubicF | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -516,6 +537,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       ∀ k, sameStall inc.agreed (entries inc.log) y k (entries inc.log).length → sameStall a' (entries inc'.log) y k (entries inc'.log).length
   | .pfx => ∃ s, (entries inc'.log) = (entries inc.log) ++ s
   | .congF => FieldKept .cong_sync nm l l' inc inc'
+  | .cubicF => FieldKept .cubic_sync nm l l' inc inc'
   | .ecnF => FieldKept .ecn_sync nm l l' inc inc'
   | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
@@ -574,6 +596,7 @@ def Fld.logReads : Fld → List Obs
   | .rx_urgent_sync | .recv_buf_bytes | .rx_urgent_floor => [.rcv, .streams]
   | .ts_sync => [.ts, .bytesSent]
   | .cong_sync => [.congF]
+  | .cubic_sync => [.cubicF]
   | .ecn_sync => [.ecnF]
   | .path_room => [.pathRoom]
   | .urgent_sync => [.streams, .snd]

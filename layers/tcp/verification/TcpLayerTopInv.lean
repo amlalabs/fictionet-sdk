@@ -1498,6 +1498,17 @@ theorem rtoProbeSince_snoc_received_moved (a : Agreed) (tr : List (Entry M)) (x 
 
 end ProbeClock
 
+/-- An active CUBIC epoch follows the acknowledged data and congestion bounds
+recorded in the log. The carried remainders are smaller than one update. -/
+def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.cc.cubic.epoch_active = true →
+    established inc.agreed inc.proto = true ∧ row.settings.algorithm = .Cubic ∧
+    row.congestion.recovery ≠ .Fast ∧ row.send.iss.val + 1 < row.send.una.val ∧
+    row.cc.cubic.w_est.val ≤
+      max (cubicCaBounds inc.agreed (entries inc.log)).2 row.congestion.cwnd.val ∧
+    row.cc.cubic.est_rem.val < 17 * row.congestion.cwnd.val ∧
+    row.cc.cubic.cwnd_cnt.val < row.congestion.cwnd.val
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -1738,6 +1749,7 @@ structure RowMatchesInc {Bf Rn : Type}
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
       row.last_rx_ack_window.val = r.seg.header.window.toNat) ∧
     rowCongestionHistory row inc
+  cubic_sync        : rowCubicSync row inc
   ecn_sync          : HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
