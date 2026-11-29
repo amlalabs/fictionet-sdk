@@ -713,8 +713,8 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           hrel hR hRows hcs_nm hmatch0 hnow hfresh
       gen := gen
       ends := ends
-      not_closed := by rw [state]; intro h; cases h
-      not_listen := by rw [state]; intro h; cases h
+      not_closed := by rw [state]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest
+      not_listen := by rw [state]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_listen hest
       now_le := by rw [clk]; exact Nat.le_of_eq hnow
       deferred := defbit
       reports_none := fun hn => (hnone hn).2
