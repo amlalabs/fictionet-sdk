@@ -381,8 +381,15 @@ fn setting(r: &mut Rng, linux: bool) -> TcpSetting {
 
 fn tcp_options(r: &mut Rng, linux: bool) -> TcpOptions {
     let buffer = |r: &mut Rng| r.log(256, 1 << 20) as usize;
+    // Round 8: one receive buffer in seven is small (64 to 2048 octets)
+    // in-process, where the window is the buffer.
+    let small_rx = !linux && r.chance(15);
     TcpOptions {
-        rx_bytes: buffer(r),
+        rx_bytes: if small_rx {
+            r.log(64, 2048) as usize
+        } else {
+            buffer(r)
+        },
         tx_bytes: buffer(r),
         timestamps: r.chance(50),
         nagle: r.chance(70),
@@ -438,7 +445,7 @@ fn action(r: &mut Rng, open_at: i64, until: i64, linux: bool) -> Action {
 }
 
 fn conn(r: &mut Rng, index: usize, base_port: u16, until: i64, linux: bool) -> Conn {
-    let v6 = r.chance(30);
+    let v6 = r.chance(45);
     let open = match r.weighted(&[45, 35, 10, 10]) {
         0 => Open::SubjectConnects,
         1 => Open::SubjectListens,
@@ -507,9 +514,9 @@ fn conn(r: &mut Rng, index: usize, base_port: u16, until: i64, linux: bool) -> C
 }
 
 fn icmp(r: &mut Rng) -> Icmp {
-    match r.weighted(&[30, 25, 10, 10, 10]) {
+    match r.weighted(&[25, 35, 10, 10, 10]) {
         0 => Icmp::Unreachable(r.pick(&[0, 1, 2, 3, 5, 13])),
-        1 => Icmp::TooBig(r.pick(&[68, 296, 576, 1000, 1280, 1400, 1492, 9000])),
+        1 => Icmp::TooBig(r.pick(&[68, 296, 552, 576, 1000, 1279, 1280, 1400, 1492, 9000])),
         2 => Icmp::TimeExceeded,
         3 => Icmp::ParameterProblem,
         _ => Icmp::SourceQuench,
@@ -537,7 +544,7 @@ fn event(r: &mut Rng, conns: usize, until: i64) -> Event {
             Direction::Out
         }
     };
-    let net = match r.weighted(&[10, 15, 35, 40]) {
+    let net = match r.weighted(&[10, 20, 40, 30]) {
         0 => Net::Outage(
             match r.weighted(&[2, 1, 1]) {
                 0 => None,
@@ -546,7 +553,7 @@ fn event(r: &mut Rng, conns: usize, until: i64) -> Event {
             },
             r.log(1000, 3_000_000) as i64,
         ),
-        1 => Net::Mtu(r.pick(&[576, 1000, 1280, 1400, 1492, 1500])),
+        1 => Net::Mtu(r.pick(&[552, 576, 1000, 1280, 1400, 1492, 1500])),
         2 if conns > 0 => Net::Icmp(r.range(0, conns as u64 - 1) as usize, dir(r), icmp(r)),
         _ if conns > 0 => Net::Forge(r.range(0, conns as u64 - 1) as usize, dir(r), forge(r)),
         _ => Net::Mtu(1500),
@@ -595,9 +602,9 @@ fn fragments(r: &mut Rng, size: usize) -> Option<Fragments> {
 }
 
 fn udp(r: &mut Rng, until: i64, linux: bool) -> UdpItem {
-    let v6 = r.chance(40);
+    let v6 = r.chance(50);
     let max = if v6 { 65_527 - 8 } else { 65_507 };
-    let size = match r.weighted(&[20, 30, 20, 20, 10]) {
+    let size = match r.weighted(&[15, 25, 25, 25, 10]) {
         0 => r.range(0, 8) as usize,
         1 => r.log(9, 1472) as usize,
         2 => r.range(1400, 3000) as usize,
@@ -613,7 +620,7 @@ fn udp(r: &mut Rng, until: i64, linux: bool) -> UdpItem {
             _ => Checksum::OnesForZero,
         };
         let mtu_room = if v6 { 1500 - 40 - 8 } else { 1500 - 20 - 8 };
-        let fragmented = size > mtu_room || r.chance(30);
+        let fragmented = size > mtu_room || r.chance(45);
         let mut f = if fragmented { fragments(r, size) } else { None };
         if linux && let Some(f) = f.as_mut() {
             f.late = None;
@@ -685,7 +692,14 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         }
     };
     let n_conns = [0, 1, 1, 2, 2, 3, 4, 6][r.weighted(&[6, 30, 0, 25, 0, 20, 10, 9])];
-    let n_conns = if linux { n_conns.min(3) } else { n_conns };
+    let n_conns = if linux {
+        n_conns.min(3)
+    } else if r.chance(5) {
+        // Round 8: sometimes many at once in-process.
+        r.range(8, 16) as usize
+    } else {
+        n_conns
+    };
     // Against Linux, each run of a batch has ports of its own: the guest
     // keeps a connection's state (TIME-WAIT, a half-open one) across runs.
     let block = if linux {
@@ -702,7 +716,7 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         .collect();
     let n_udp = if n_conns == 0 {
         r.range(1, 8)
-    } else if r.chance(30) {
+    } else if r.chance(40) {
         r.range(1, 4)
     } else {
         0
@@ -713,7 +727,7 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
     } else {
         until + 300_000_000
     };
-    let scenario = Scenario {
+    let mut scenario = Scenario {
         seed,
         linux,
         chaos,
@@ -724,6 +738,22 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         limit,
         mtu: 1500,
     };
+    // Round 8: in-process, three seeds in ten get a device MTU other than
+    // 1500: tiny (576, 1000; IPv4 only), IPv6's minimum 1280, or jumbo 9000.
+    if !linux && r.chance(30) {
+        scenario.mtu = if scenario.conns.iter().any(|c| c.v6)
+            || scenario.udp.iter().any(|u| {
+                matches!(
+                    u.udp,
+                    Udp::Inbound { v6: true, .. } | Udp::Outbound { v6: true, .. }
+                )
+            }) {
+            r.pick(&[1280, 9000])
+        } else {
+            r.pick(&[576, 1000, 1280, 9000])
+        };
+        fit_inbound_udp(&mut r, &mut scenario);
+    }
     if stress() {
         stressed(scenario)
     } else {
@@ -774,7 +804,12 @@ fn stressed(mut s: Scenario) -> Scenario {
         // Clean after the scripts end plus up to 30 s, so a run can end.
         until: until + r.log(1, 30_000_000) as i64,
     };
-    let n = r.range(4, 12) as usize;
+    // Round 8: one stressed seed in seven has 13 to 24 connections.
+    let n = if r.chance(15) {
+        r.range(13, 24)
+    } else {
+        r.range(4, 12)
+    } as usize;
     let base = 20_000 + (s.seed.wrapping_mul(97) % 1000) as u16 * 32;
     let mut conns: Vec<Conn> = (0..n)
         .map(|i| conn(&mut r, i, base, until, false))
@@ -989,5 +1024,37 @@ mod tests {
             }
         }
         assert!(checked > 0);
+    }
+
+    #[test]
+    fn default_draws_cover_mtus_many_connections_and_small_buffers() {
+        // Round 8's knobs, in-process seeds of the default profile: device
+        // MTUs other than 1500 (inbound UDP fitted to them), many
+        // connections, small receive buffers; none of it on Linux seeds.
+        let (mut mtus, mut many, mut small) = (std::collections::BTreeSet::new(), 0, 0);
+        for seed in 8_000_001..8_003_001 {
+            let s = generate(seed, 300);
+            if s.linux {
+                assert_eq!(s.mtu, 1500, "seed {seed}");
+                assert!(s.conns.len() <= 3, "seed {seed}");
+                continue;
+            }
+            mtus.insert(s.mtu);
+            many += usize::from(s.conns.len() >= 8);
+            small += s.conns.iter().filter(|c| c.tcp.rx_bytes < 256).count();
+            if s.conns.iter().any(|c| c.v6) {
+                assert!(s.mtu >= 1280, "seed {seed}: IPv6 on MTU {}", s.mtu);
+            }
+            for u in &s.udp {
+                if let Some(len) = largest_packet(&u.udp) {
+                    assert!(len <= usize::from(s.mtu), "seed {seed}: {len} on {}", s.mtu);
+                }
+            }
+        }
+        assert_eq!(
+            mtus.into_iter().collect::<Vec<_>>(),
+            vec![576, 1000, 1280, 1500, 9000]
+        );
+        assert!(many > 0 && small > 0, "many {many}, small {small}");
     }
 }
