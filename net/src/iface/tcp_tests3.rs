@@ -2061,3 +2061,58 @@ fn socket_settings_report_the_effective_row_values() {
     assert_eq!(socket.hop_limit(), Some(40));
     assert!(socket.timestamp_enabled());
 }
+
+#[test]
+fn a_same_ack_with_sack_blocks_enters_fast_recovery() {
+    use fictionet_layer_tcp::{Recovery, Sack};
+    use fictionet_proto_tcp::segment::SackBlock;
+
+    let mss = 64_u32;
+    let mut socket = socket_with_buffer_sizes(512, 512);
+    socket.listen(LISTEN_END).unwrap();
+    socket.send(
+        0,
+        &Repr {
+            max_seg_size: Some(mss as u16),
+            sack_permitted: true,
+            ..their_syn()
+        },
+    );
+    let syn_ack = socket.pull(0).expect("SYN,ACK");
+    assert!(syn_ack.sack_permitted);
+    socket.send(0, &ack(0, 256));
+    assert_eq!(socket.state(), State::Established);
+    assert_eq!(socket.conn.incarnation.agreed.sack, Sack::On);
+    assert_eq!(socket.send_slice(&[5; 256]), Ok(256));
+    let una = LOCAL_SEQ + 1;
+    for offset in 0..4 {
+        let segment = socket.pull(10).expect("data in the first flight");
+        assert_eq!(segment.seq_number, una + offset * mss);
+        assert_eq!(segment.payload.len(), mss as usize);
+    }
+    assert_eq!(socket.conn.incarnation.congestion.recovery, Recovery::None);
+
+    let sack_ack = Repr {
+        sack: vec![
+            SackBlock {
+                left: una + mss * 3,
+                right: una + mss * 4,
+            },
+            SackBlock {
+                left: una + mss,
+                right: una + mss * 3,
+            },
+        ],
+        ..ack(0, 255)
+    };
+    let network = super::harness::inbound();
+    assert_eq!(Repr::decode(&network, &sack_ack.encode(&network)), sack_ack);
+    socket.send(20, &sack_ack);
+    assert_eq!(socket.conn.incarnation.congestion.recovery, Recovery::Fast);
+    assert!(socket.conn.incarnation.congestion.duplicate_acks < 3);
+    let retransmitted = socket
+        .pull(20)
+        .expect("retransmission of the missing range");
+    assert_eq!(retransmitted.seq_number, una);
+    assert_eq!(retransmitted.payload, vec![5; mss as usize]);
+}
