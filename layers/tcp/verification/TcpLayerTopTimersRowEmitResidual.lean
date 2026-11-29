@@ -1,5 +1,6 @@
 import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopDataGeneralGoReadsReopens
+import TcpLayerTopDataSend
 import TcpLayerTopHandshakeHostReadsSwap
 import TcpLayerTopTimersEmitRow
 import TcpLayerTopHandshakeConnSpecs
@@ -1498,6 +1499,16 @@ end PlanNoRst
 
 section SentPostSpec
 
+open Classical in
+private noncomputable def sentCwrAfter {B E : Type} (row : conn.Conn B E) (plan : output.Plan) (prevMax : U64) : Bool :=
+  if row.incarnation.ecn.cwr_owed = true ∧ row.incarnation.agreed.ecn = conn.Ecn.On ∧
+    (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val ∧
+    prevMax.val < min (plan.seq.val + plan.text.val) seq.FAR.val ∧
+    0 < row.incarnation.send.window.val
+  then false
+  else row.incarnation.ecn.cwr_owed
+
+
 /-- Exact post-state properties of `output.Conn.sent` beyond `SentCorePreserved` and `SentCursor`. -/
 structure SentPost {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -1509,6 +1520,7 @@ structure SentPost {B E : Type}
   ts_offset_eq : c1.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset
   path_mss_eq : c1.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss
   r2_syn_ms_eq : c1.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms
+  ecn_cwr_eq : c1.incarnation.ecn.cwr_owed = sentCwrAfter c b.plan c.incarnation.send.max
   ecn_ece_eq : c1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed
   ecn_reduced_eq : c1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until
   ecn_hold_le : c1.incarnation.ecn.timer_hold = true → c.incarnation.ecn.timer_hold = true
@@ -2329,8 +2341,50 @@ private def sentTailExec {B E : Type}
   else
     ok { self9 with incarnation := { self9.incarnation with resend := r9, keep_alive_owed := ka1, send := { self9.incarnation.send with fin := f } }, reset := r10 }
 
+private theorem sent_cold_cwr {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row sent : conn.Conn B E} {plan : output.Plan} {prevMax endSeq now : U64}
+    (sound : ColdMaskSound row)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
+    sent.incarnation.ecn.cwr_owed = sentCwrAfter row plan prevMax := by
+  obtain ⟨out, outRun, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cwr, _⟩ :=
+    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM row plan prevMax endSeq now sound
+  rw [run] at outRun
+  obtain rfl := ok_inj outRun
+  exact cwr
+
+private theorem sent_text_cwr {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now largest : U64)
+    (sound : ColdMaskSound row)
+    (run :
+      let before := { row with incarnation.send_cold.largest_flight_segment := largest }
+      (if (row.incarnation.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW ||| conn.COLD_LIMITED) != 0#u8) = true
+      then output.Conn.sent_cold bR bM eR eM before plan prevMax endSeq now
+      else ok before) = ok sent) :
+    sent.incarnation.ecn.cwr_owed = sentCwrAfter row plan prevMax := by
+  let before := { row with incarnation.send_cold.largest_flight_segment := largest }
+  change (if _ then output.Conn.sent_cold bR bM eR eM before plan prevMax endSeq now
+    else ok before) = ok sent at run
+  split at run
+  · have soundBefore : ColdMaskSound before := sound
+    have readback := sent_cold_cwr bR bM eR eM (row := before) (sent := sent)
+      (plan := plan) (prevMax := prevMax) (endSeq := endSeq) (now := now) soundBefore run
+    exact readback
+  · rename_i noCold
+    obtain rfl := ok_inj run
+    unfold sentCwrAfter
+    split
+    · rename_i clear
+      have tx : coldTx row = true := by simp [coldTx, conn.Conn.agreed, clear.2.1]
+      exact (noCold (TcpLayerTopTimersBurstSent.textColdTail_of_tx _ (sound.1 tx)).1).elim
+    · rfl
+
 /-- Field preservation from `self5` to `s` across Step 6 of `output.Conn.sent`. -/
-private def SentMidPres {B E : Type} (_pl : output.Plan) (_prev_max _end1 now : U64) (self5 s : conn.Conn B E) : Prop :=
+private def SentMidPres {B E : Type} (pl : output.Plan) (prev_max _end1 now : U64) (self5 s : conn.Conn B E) : Prop :=
   s.incarnation.state = self5.incarnation.state ∧ s.reopen = self5.reopen ∧
   s.incarnation.send = self5.incarnation.send ∧ s.incarnation.recv = self5.incarnation.recv ∧
   s.incarnation.agreed = self5.incarnation.agreed ∧ s.incarnation.congestion = self5.incarnation.congestion ∧
@@ -2362,7 +2416,8 @@ private def SentMidPres {B E : Type} (_pl : output.Plan) (_prev_max _end1 now : 
     (s.incarnation.retrans.probe_since = seq.FAR ∨ s.incarnation.retrans.probe_since.val ≤ now.val)) ∧
   (s.incarnation.probe_answered = conn.Answered.Yes → self5.incarnation.probe_answered = conn.Answered.Yes) ∧
   (s.incarnation.retrans.first_handoff = .None ∨
-    s.incarnation.retrans.first_handoff = self5.incarnation.retrans.first_handoff)
+    s.incarnation.retrans.first_handoff = self5.incarnation.retrans.first_handoff) ∧
+  s.incarnation.ecn.cwr_owed = sentCwrAfter self5 pl prev_max
 
 /-- Output of Step 6 handed into Steps 7-9 (`sentTailExec`). -/
 private def SentMidOut {B E : Type}
@@ -2401,6 +2456,16 @@ private theorem sent_post_finish {B E : Type}
       sentTailExec bR bM eR eM self6 tc_in now idle) = ok c1) :
     SentMidOut bR bM eR eM self5 c1 pl prev_max end1 now tc0 idle := by
   obtain ⟨self6, hs6, hrest⟩ := bind_ok_inv hrest
+  have cwrKept : self6.incarnation.ecn.cwr_owed = s_in.incarnation.ecn.cwr_owed := by
+    have run := hs6
+    split at run
+    · split at run
+      · rename_i noText
+        split at run
+        · simpa [sentCwrAfter, noText] using sent_cold_cwr bR bM eR eM hcms_in run
+        · obtain rfl := ok_inj run; rfl
+      · obtain rfl := ok_inj run; rfl
+    · obtain rfl := ok_inj run; rfl
   have hs6_s : SentColdPres now s_in self6 := by
     split at hs6
     · split at hs6
@@ -2418,7 +2483,7 @@ private theorem sent_post_finish {B E : Type}
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
     h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, coldHandoff⟩ := hs6_s
   rcases hs_eqs with ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11_le, g11_kp, g12, g13, g14, g15, g16,
-    g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35, midHandoff⟩
+    g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35, midHandoff, midCwr⟩
   exact ⟨self6, tc_in, hrest, h1,
     ⟨h2.trans g1, h3.trans g2, h4.trans g3, h5.trans g4, h6.trans g5,
       h7.trans g6, h8.trans g7, h9.trans g8, h10.trans g9, h11.trans g10,
@@ -2431,7 +2496,7 @@ private theorem sent_post_finish {B E : Type}
       fun hu => by rw [h15]; exact g33 hu,
       fun hp => h32 (g34 hp),
       (fun hp => g35 (h33 hp)),
-      by rw [coldHandoff]; exact midHandoff⟩,
+      by rw [coldHandoff]; exact midHandoff, cwrKept.trans midCwr⟩,
     fun htc => ⟨h13.trans (htc_in htc).1, (htc_in htc).2⟩,
     by rw [h13]; exact hpers_in,
     fun he => (congrArg conn.Timers.retransmit h13).trans (hret_in he)⟩
@@ -2949,6 +3014,7 @@ private theorem sentTupStep_preserves {B E : Type}
       split at ht1
       · obtain ⟨lfs, _, ht1⟩ := bind_ok_inv ht1
         obtain ⟨self6_t, hs6_t, ht1⟩ := bind_ok_inv ht1
+        have cwrAfter := sent_text_cwr iR iM eR eM self5 self6_t pl prev_max end1 now lfs hcms5 hs6_t
         obtain ⟨⟨i53, b14_t⟩, hi53, ht1⟩ := bind_ok_inv ht1; simp only [uncurry_apply_pair] at ht1
         obtain rfl := ok_inj ht1
         have hi53_f : i53 = seq.FAR ∧ (b14_t = false → self6_t.incarnation.timers.persist = seq.FAR ∧ tc0 = false) := by
@@ -2974,7 +3040,7 @@ private theorem sentTupStep_preserves {B E : Type}
             congrArg conn.Timers.ack k13, congrArg conn.Timers.time_wait k13,
             congrArg conn.Timers.idle k13, congrArg conn.Timers.wake k13,
             k14, k16, k17, k18, k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31,
-            fun hu => by rw [k15]; exact hu, k32, k33, Or.inr coldHandoff⟩,
+            fun hu => by rw [k15]; exact hu, k32, k33, Or.inr coldHandoff, cwrAfter⟩,
           fun hb => ⟨by
             have ⟨hfp, _⟩ := hi53_f.2 hb
             change { self6_t.incarnation.timers with persist := i53 } = self5.incarnation.timers
@@ -2991,7 +3057,7 @@ private theorem sentTupStep_preserves {B E : Type}
         exact ⟨hcms5,
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl⟩,
+            rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, by simp [sentCwrAfter, htxt0]⟩,
           fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
     rcases t1 with ⟨s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
       at0, i35, i36, i37, i38, i39, s5, r10, c2, t1_, tc1, o2, i40, i41,
@@ -3069,7 +3135,7 @@ private theorem sentTupStep_preserves {B E : Type}
     obtain ⟨hes2, hr2s, hps, hr1_imp, hb14, huna_le, hret_emp, rearmHandoff⟩ := hqf
     dsimp only [tupToConn, tupTc, SentMidPres] at hcms_1 hs_1 htc_1 hpers_1 hret_1 ⊢
     rcases hs_1 with ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11_le, g11_kp, g12, g13, g14, g15, g16,
-      g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35, midHandoff⟩
+      g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35, midHandoff, midCwr⟩
     refine ⟨?_,
       ⟨g1, g2, g3, g4, g5, g6, g7, g8, by rw [hes2]; exact g9, by rw [hes2]; exact g10,
         fun ht => g11_le (by rw [← hes2]; exact ht), by rw [hes2]; exact g11_kp,
@@ -3080,7 +3146,8 @@ private theorem sentTupStep_preserves {B E : Type}
           rcases rearmHandoff with cleared | kept
           · exact Or.inl cleared
           · rw [kept]
-            exact midHandoff⟩,
+            exact midHandoff,
+        by rw [hes2]; exact midCwr⟩,
       fun h => ⟨by
         have ⟨hre, htb⟩ := hb14 h
         have ht0 := (htc_1 htb).1
@@ -3114,7 +3181,7 @@ private theorem sentTupStep_preserves {B E : Type}
     exact ⟨hcms5,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl⟩,
+        rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, by simp [sentCwrAfter, htxt0]⟩,
       fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
 
 /-- **Complete post-state readback of `output.Conn.sent`** on a prepared row. -/
@@ -3686,7 +3753,7 @@ theorem sent_post_spec {B E : Type}
     ⟨hs6_st, hs6_reop, hs6_snd, hs6_rcv, hs6_ag, hs6_cg, hs6_cc,
      hs6_rtt, hs6_ece, hs6_red, hs6_hold_le, hs6_hold_kp, hs6_tm_a, hs6_tm_tw, hs6_tm_i, hs6_tm_w, hs6_r2s,
      hs6_idl, hs6_ao, hs6_las, hs6_kao, hs6_pu, hs6_kaf, hs6_os, hs6_kaa, hs6_uta, hs6_tso, hs6_pm,
-     hs6_set, hs6_ow, hs6_rst, hs6_sb, hs6_rb, hs6_us, hs6_ps, hs6_pa, hs6_handoff⟩,
+     hs6_set, hs6_ow, hs6_rst, hs6_sb, hs6_rb, hs6_us, hs6_ps, hs6_pa, hs6_handoff, hs6_cwr⟩,
     hs6_tc1, hs6_pers, hs6_ret_emp⟩ := hmid_spec
   have hiss6 : self6.incarnation.send.iss.val ≤ self6.incarnation.send.una.val := by
     rw [hs6_snd, hs5_iss, hs5_una, hs4_snd, hs3_iss, hs3_una]
@@ -3735,6 +3802,10 @@ theorem sent_post_spec {B E : Type}
       ts_offset_eq := (congrArg conn.SendCold.ts_offset hc1_sc).trans (hs6_tso.trans ((congrArg conn.SendCold.ts_offset hs5_sc).trans ((congrArg conn.SendCold.ts_offset hs4_sc).trans hs3_tso)))
       path_mss_eq := (congrArg conn.SendCold.path_mss hc1_sc).trans (hs6_pm.trans ((congrArg conn.SendCold.path_mss hs5_sc).trans ((congrArg conn.SendCold.path_mss hs4_sc).trans hs3_pm)))
       r2_syn_ms_eq := (congrArg conn.RetransLimits.r2_syn_ms hc1_ret).trans (hs6_r2s.trans (congrArg conn.RetransLimits.r2_syn_ms (hs5_ret.trans (hs4_ret.trans hs3_ret))))
+      ecn_cwr_eq := by
+        rw [hc1_ecn, hs6_cwr]
+        unfold sentCwrAfter
+        rw [hs5_ecn, hs4_ecn, hs3_ecn, hs5_ag, hs4_ag, hs3_ag, hs5_win, hs4_snd, hs3_win]
       ecn_ece_eq := (congrArg conn.EcnState.ece_owed hc1_ecn).trans (hs6_ece.trans (congrArg conn.EcnState.ece_owed (hs5_ecn.trans (hs4_ecn.trans hs3_ecn))))
       ecn_reduced_eq := (congrArg conn.EcnState.reduced_until hc1_ecn).trans (hs6_red.trans (congrArg conn.EcnState.reduced_until (hs5_ecn.trans (hs4_ecn.trans hs3_ecn))))
       ecn_hold_le := fun ht => by
@@ -6192,6 +6263,169 @@ private theorem no_owed_rst_snoc_sent (a : Agreed) (p : List Event) (tx : Tx)
     rw [hq] at ho
     dsimp only at ho
     exact h0 o (by rw [hq]; exact List.mem_cons_of_mem r (List.mem_filter.mp ho).1)
+
+/-- In a SYN-acknowledged row with no FIN sent, the log counts the ACKed text
+and exactly the native flight. The flight bound disambiguates the serial difference. -/
+theorem ackedPlusFlight_eq_sentNew_of_noFin {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {net : Network} {cfg : LocalConfig}
+    (hft : HasFourTuple row.state) (matched : RowMatchesInc lwB lwE l nm row inc)
+    (shape : ShapeOk (entries inc.log))
+    (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
+    (synAcked : row.send.iss.val < row.send.una.val)
+    (inRange : row.send.una.val ≤ row.send.max.val)
+    (flight : row.send.max.val - row.send.una.val < 4294967296)
+    (noFin : row.send.fin = .None ∨ row.send.fin = .Queued) :
+    ackedStreamOffset inc.agreed inc.proto + (row.send.max.val - row.send.una.val) =
+      sentNew inc.agreed (entries inc.log) := by
+  have noFinLog := (matched.fin_sent_iff hft).2 noFin
+  obtain ⟨iss, una, nxt, acked, _, _⟩ := matched.snd_sync hft (by omega)
+  rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log) shape events with
+    ⟨missing, _, _, _⟩ | ⟨s, u, _, stream, offset⟩
+  · change (sndState inc.agreed inc.proto).iss = none at missing
+    rw [missing] at iss
+    cases iss
+  · change TcpProtoSpec.SendStream.HasIss _ _ inc.proto s _ u at stream
+    change u = ackedStreamOffset inc.agreed inc.proto +
+      (if (sndState inc.agreed inc.proto).synAcked then 1 else 0) at offset
+    have limit : u ≤ 1 + sentNew inc.agreed (entries inc.log) := by
+      simpa [noFinLog] using stream.uLe
+    have nxtLog : (sndState inc.agreed inc.proto).nxt =
+        s + UInt32.ofNat (1 + sentNew inc.agreed (entries inc.log)) := by
+      simpa [noFinLog] using stream.nxt
+    have span := stream.span
+    have logFlight : ((sndState inc.agreed inc.proto).nxt -
+        (sndState inc.agreed inc.proto).una).toNat =
+        1 + sentNew inc.agreed (entries inc.log) - u := by
+      rw [nxtLog, stream.una]
+      exact TcpProtoSpec.SendStream.sub_pos_le s limit (by omega)
+    have rowFlight : ((sndState inc.agreed inc.proto).nxt -
+        (sndState inc.agreed inc.proto).una).toNat = row.send.max.val - row.send.una.val := by
+      rw [nxt, una, UInt32.toNat_sub, TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32]
+      have wrap : row.send.max.val % 4294967296 =
+          (row.send.una.val + (row.send.max.val - row.send.una.val)) % 4294967296 := by
+        congr 1
+        omega
+      omega
+    simp only [acked, decide_eq_true synAcked, ↓reduceIte] at offset
+    omega
+
+/-- The native data end covers the emitted text. In a retransmission with
+an existing FIN, the text still has to end before the old SND.MAX. -/
+theorem dataEnd_covers_text_after_emit {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {lwB : PoolProofs.Lawful bR bM}
+    {row row' : conn.Conn B E} {built : output.Built} {now endSeq : U64}
+    (cursor : SentCursor row built.plan row' endSeq)
+    (post : SentPost lwB row row' built now endSeq)
+    (beforeFin : ∀ at', row.send.fin = conn.Fin.Sent at' →
+      built.plan.seq.val + built.plan.text.val < row.send.max.val) :
+    built.plan.seq.val + built.plan.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val := by
+  have endVal := cursor.end_val
+  by_cases fin : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+  · have sent : row'.send.fin =
+        conn.Fin.Sent (UScalar.mk (BitVec.ofNat 64 (built.plan.seq.val + built.plan.text.val))) := by
+      change row'.incarnation.send.fin = _
+      rw [post.fin_eq, fin]
+      rfl
+    rw [TcpLayerTier1.eceDataEnd_val_of_sent sent, cursor.max_val]
+    simp only [fin, ↓reduceIte] at endVal
+    omega
+  · have noFin : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false :=
+      Bool.eq_false_iff.mpr fin
+    have kept : row'.send.fin = row.send.fin := by
+      change row'.incarnation.send.fin = _
+      rw [post.fin_eq, noFin]
+      rfl
+    cases old : row.send.fin with
+    | None =>
+      rw [TcpLayerTier1.eceDataEnd_of_fin_none (kept.trans old), cursor.max_val]
+      omega
+    | Queued =>
+      rw [TcpLayerTier1.eceDataEnd_of_fin_queued (kept.trans old), cursor.max_val]
+      omega
+    | Sent at' =>
+      rw [TcpLayerTier1.eceDataEnd_val_of_sent (kept.trans old), cursor.max_val]
+      have bound := beforeFin at' old
+      change built.plan.seq.val + built.plan.text.val < row.incarnation.send.max.val at bound
+      omega
+
+/-- A row clears CWR exactly on the same new, non-probe data send as its log. -/
+theorem sent_cwr_matches_update {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {lwB : PoolProofs.Lawful bR bM}
+    {row row' : conn.Conn B E} {built : output.Built} {now endSeq : U64}
+    {a : Agreed} {p : List Event} {segment : Segment}
+    (post : SentPost lwB row row' built now endSeq)
+    (synBit : segment.header.flags.syn = built.plan.flags.val.testBit 1)
+    (newCount : newOctets a p segment =
+      built.plan.seq.val + built.plan.text.val - max row.send.max.val built.plan.seq.val)
+    (probeZero : 0 < built.plan.text.val →
+      (isProbe a p segment = true ↔ row.send.window.val = 0))
+    (maxFar : row.send.max.val < seq.FAR.val) :
+    let clear := !segment.header.flags.syn && newData a p segment && !isProbe a p segment
+    (row.agreed.ecn = .On → row'.ecn.cwr_owed = if clear then false else row.ecn.cwr_owed) ∧
+    (row.agreed.ecn = .Off → row'.ecn.cwr_owed = row.ecn.cwr_owed) := by
+  intro clear
+  have noSyn : (built.plan.flags &&& arrive.SYN) = 0#u8 ↔ segment.header.flags.syn = false := by
+    rw [synBit]
+    have synMask : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+    constructor
+    · intro zero
+      have value := congrArg UScalar.val zero
+      rw [UScalar.val_and, synMask, Nat.and_two_pow] at value
+      cases hb : built.plan.flags.val.testBit 1 <;> simp_all
+    · intro hb
+      apply UScalar.eq_of_val_eq
+      rw [UScalar.val_and, synMask, Nat.and_two_pow, hb]
+      rfl
+  have newText : newData a p segment = true ↔ 0 < built.plan.text.val ∧
+      row.send.max.val < min (built.plan.seq.val + built.plan.text.val) seq.FAR.val := by
+    rw [TcpLayerTopTimersRowEmitActive.newData_iff_newOctets_pos, newCount]
+    omega
+  constructor
+  · intro on
+    change row'.incarnation.ecn.cwr_owed = _
+    rw [post.ecn_cwr_eq]
+    unfold sentCwrAfter
+    change row.incarnation.agreed.ecn = .On at on
+    by_cases owed : row.incarnation.ecn.cwr_owed = true
+    · simp only [owed, on, true_and]
+      have clearIff :
+          (built.plan.flags &&& arrive.SYN = 0#u8 ∧ 0 < built.plan.text.val ∧
+            row.incarnation.send.max.val < min (built.plan.seq.val + built.plan.text.val) seq.FAR.val ∧
+            0 < row.incarnation.send.window.val) ↔ clear = true := by
+        dsimp only [clear]
+        simp only [Bool.and_eq_true, Bool.not_eq_true']
+        constructor
+        · rintro ⟨syn, positive, beyond, usable⟩
+          refine ⟨⟨noSyn.mp syn, newText.mpr ⟨positive, beyond⟩⟩, ?_⟩
+          apply Bool.eq_false_iff.mpr
+          intro probe
+          have zero := (probeZero positive).mp probe
+          change row.incarnation.send.window.val = 0 at zero
+          omega
+        · rintro ⟨⟨syn, data⟩, noProbe⟩
+          obtain ⟨positive, beyond⟩ := newText.mp data
+          refine ⟨noSyn.mpr syn, positive, beyond, Nat.pos_of_ne_zero ?_⟩
+          intro zero
+          have probe := (probeZero positive).mpr zero
+          rw [probe] at noProbe
+          cases noProbe
+      by_cases clears : clear = true
+      · rw [ite_eq_left (clearIff.mpr clears), ite_eq_left clears]
+      · rw [ite_eq_right (fun native => clears (clearIff.mp native)), ite_eq_right clears]
+    · have noDebt := Bool.eq_false_iff.mpr owed
+      simp only [noDebt, Bool.false_eq_true, false_and, ↓reduceIte]
+      split <;> rfl
+  · intro off
+    change row'.incarnation.ecn.cwr_owed = _
+    rw [post.ecn_cwr_eq]
+    change row.incarnation.agreed.ecn = .Off at off
+    simp [sentCwrAfter, off]
 
 /-- Irreducible residual `RowMatchesInc` fields for a single `Layer.emit` step (every other
 field of the 62-field `RowMatchesInc` structure is discharged unconditionally inside
