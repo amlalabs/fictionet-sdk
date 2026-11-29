@@ -357,6 +357,20 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
     exact ⟨by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], h2⟩
   advice := hadvice
   ok := hok
+  burst := by
+    refine ⟨TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg, ?_, ?_⟩
+    · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
+    · intro e he
+      simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.mem_append, List.mem_singleton] at he
+      rcases he with (he | he) | he
+      · cases rtt with
+        | none => simp at he
+        | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
+      · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
+      · cases urg with
+        | none => simp at he
+        | some n => exact Or.inr (Or.inl ⟨x.t, n, List.mem_singleton.mp he⟩)
 
 /-! ## URG, and no FIN or a FIN at or past the window -/
 

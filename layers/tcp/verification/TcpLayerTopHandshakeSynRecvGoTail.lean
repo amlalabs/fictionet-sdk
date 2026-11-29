@@ -50,7 +50,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralGo (tailOwes aogw_go_tail)
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
-open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
+open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
+open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopDataProcText (ArriveTextOpenPost arrive_text_nofin_open_bytes_spec)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
@@ -548,6 +549,19 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     · exact TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl
 
 #print axioms open_tail_frame
+
+open TcpLayerTopCloseArriveFinTake (TailFrame) in
+/-- **The text stage of an open row keeps what the recovery record reads**:
+`TailFrame` changes only receive-side fields, the state, the timers and the
+deadlines, so the send side, the congestion and cold send state, the
+retransmission, Karn and RTT state, the agreement, `last_send` and the ECN
+timer hold are the row's (`TcpLayerTopRowRecovery.TailKeep`). -/
+theorem tailKeep_of_tailFrame {c x : conn.Conn B E} (h : TailFrame c x) :
+    TcpLayerTopRowRecovery.TailKeep c x := by
+  unfold TailFrame at h
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [h]
+
+#print axioms tailKeep_of_tailFrame
 
 /-- **The peer's FIN with our FIN unsent** (RFC 9293 section 3.10.7.4, eighth
 check): `arrive_fin` on a row in ESTABLISHED or FIN-WAIT-1 that has not taken
