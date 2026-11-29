@@ -181,7 +181,8 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (arrive.Reply.None, c')) :
     TailKeep c2 c' ∧ c'.sacked = c2.sacked ∧ HasFourTuple c2.state ∧
-      (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) := by
+      (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) ∧
+      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
   obtain ⟨-, h2st, hst', -, -, -, -, -, -, -, -, -, -, -, -, htm, -, hshape, -, hecn, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
       hack hverd hgo hrun
@@ -195,7 +196,10 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     · exact Or.inr ⟨hst'.trans tw, far⟩
   have four2 : HasFourTuple c2.state := by
     rcases h2st with e | e | e | e <;> rw [e] <;> trivial
-  exact ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer⟩
+  have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
+    rw [hst']
+    rcases h2st with e | e | e | e <;> rw [e] <;> exact ⟨trivial, fun h => by cases h, fun h => by cases h⟩
+  exact ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer, st'⟩
 
 #print axioms close_tail_facts
 
@@ -298,7 +302,8 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2)
     (out : OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
     TailKeep c2 c' ∧ c'.sacked = c2.sacked ∧ HasFourTuple c2.state ∧
-      (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) := by
+      (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) ∧
+      HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
   obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
   obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, timer6, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
@@ -318,7 +323,13 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have sack5 : c5.sacked = c2.sacked := by rw [shape]
   have four2 : HasFourTuple c2.state := by
     rcases h2st with e | e | e <;> rw [e] <;> trivial
-  refine ⟨g.keep.trans (k6.trans last.1), last.2.1.trans (sack6.trans sack5), four2, ?_⟩
+  have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
+    rw [last.2.2.1]
+    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
+    · rw [g.state]
+      rcases h2st with e2 | e2 | e2 <;> rw [e2] <;> exact ⟨trivial, fun h => by cases h, fun h => by cases h⟩
+    all_goals exact ⟨trivial, fun h => by cases h, fun h => by cases h⟩
+  refine ⟨g.keep.trans (k6.trans last.1), last.2.1.trans (sack6.trans sack5), four2, ?_, st'⟩
   intro inc h2
   have four5 : HasFourTuple c5.state := by rw [g.state]; exact four2
   have r5 : RowRecovery c5 inc := h2.of_tail_state four2 g.state g.keep g.timer
