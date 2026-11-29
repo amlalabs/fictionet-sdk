@@ -7130,6 +7130,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     case fast_una_le =>
         rw [hSeatNowEq]
         exact TcpLayerTopRowReads.fastUnaLe_of_le (Nat.le_of_eq rfl) 
+    case cwnd_le_largest =>
+        rw [hSeatNowEq]
+        exact TcpLayerTopRowReads.cwndLeLargest_of_kept hrd0.cwnd_le_largest rfl rfl rfl
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
     have ho : TcpLayerTopRowPath.rowOptions seatedNow = TcpLayerTopRowPath.rowOptions row := by
