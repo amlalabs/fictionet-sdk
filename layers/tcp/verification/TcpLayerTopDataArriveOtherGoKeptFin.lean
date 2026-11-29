@@ -64,7 +64,7 @@ theorem kept_join_tail_keep
     {sack_len : U8} {ce : Bool} {ack : U64}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (_hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
@@ -81,7 +81,19 @@ theorem kept_join_tail_keep
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hslice : KeptJoinSlice laws c c2 c' arv sg ack) :
     c'.congestion = c2.congestion ∧ c'.send = c2.send ∧ c'.state = .CloseWait := by
-  sorry
+  obtain ⟨hest, hkept, hverd, -, -, -, -, -, -, position, textPosition, lifted, textLifted,
+    inOrder, newText, reaches⟩ := hslice
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hwf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -, -, -, -, -, -,
+    -, -, -, -, -, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
+  obtain ⟨sent, congested, closed⟩ :=
+    TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong (bufLaw laws) (runsLaw laws) env hwf.1
+      hwf.2.2.2.2.2.2.2.1 hedge' hseg hrst hsyn hack hgo hrun hest
+      (hRows.est_recv_fin at_ c hslot hest) hkept hfin hverd hbytes lifted textLifted inOrder
+      newText reaches
+  exact ⟨congested, sent, closed⟩
 
 /-- **`AdvReactionOk` of a `KeptJoinSlice` receive**: the ACK stage's
 congestion reaction (Reno, or CUBIC without growth past slow start, outside

@@ -4519,7 +4519,8 @@ FIN (`KeptFin`, RFC 9293 section 3.10.7.4, eighth check: the FIN is taken once
 the text before it has arrived): the row moves to CLOSE-WAIT with the FIN
 taken, RCV.NXT one past the FIN, the early runs cleared, the ACK owed, the
 received octets through the FIN in the ring (`BackedFinReceiveBytes`), and
-the retransmission timer, the clock and the RTT state kept. The text stage
+the retransmission timer, the clock, the RTT state, the send side and the
+congestion state kept. The text stage
 does not read the ACK, so this holds for every ACK class. -/
 theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
@@ -4553,6 +4554,7 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
     c6.early.len = 0#usize ∧ c6.recv.edge = c.recv.edge ∧ c6.recv.irs = c.recv.irs ∧
     c6.ack_owed = true ∧
     c6.timers.retransmit = c5.timers.retransmit ∧ c6.now = c5.now ∧ c6.rtt = c5.rtt ∧
+    c6.send = c5.send ∧ c6.congestion = c5.congestion ∧
     ∃ beforeFin : conn.Conn B E,
       TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes
         textPosition ∧
@@ -4573,7 +4575,7 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
       (by rw [stageRuns, h5recv, stageRing, stageFin]; exact reaches)
   rw [hc6] at arrived
   obtain rfl := TcpLayerArrive.ok_inj arrived
-  obtain ⟨closed, owed⟩ := closes h5st
+  obtain ⟨closed, owed, sent, congested⟩ := closes h5st
   obtain ⟨clock, rtt, _, timer⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE
       h5st mask (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv, stageRing]; exact hruns)
@@ -4584,7 +4586,7 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
     · rw [closed] at reset
       cases reset
   refine ⟨closed, consumed, by rw [next, stageFin], empty, by rw [finalEdge, h5recv],
-    by rw [finalIrs, h5recv], owed, survives, clock, rtt, beforeFin, ?_, sameRing⟩
+    by rw [finalIrs, h5recv], owed, survives, clock, rtt, sent, congested, beforeFin, ?_, sameRing⟩
   simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, h5recv, stageRing, stageRuns,
     stageFin] using received
 
