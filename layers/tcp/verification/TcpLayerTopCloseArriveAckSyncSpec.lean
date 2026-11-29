@@ -257,10 +257,10 @@ private theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.
     (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.congestion row.cc.cubic) :
     ∃ (cm : U8) (cg : congestion.Congestion) (cc : conn.Cc) (sc : conn.SendCold)
-      (resend : conn.Resend),
+      (resend : conn.Resend) (ecn : conn.EcnState),
       let next := { row with
         incarnation.cold_mask := cm, incarnation.congestion := cg, incarnation.cc := cc,
-        incarnation.send_cold := sc, incarnation.resend := resend }
+        incarnation.send_cold := sc, incarnation.resend := resend, incarnation.ecn := ecn }
       (if hasSack then
         if oldUna ≤ ack then
           if ack ≤ row.send.max then arrive.Conn.enter_sack_recovery iR iM eR eM row ece else ok row
@@ -269,12 +269,15 @@ private theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.
       ColdMaskSound next ∧ CongestionWf cg cc.cubic ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (row.congestion.recovery = .Fast → next = row) ∧
+      ecn.enabled = row.ecn.enabled ∧ ecn.ece_owed = row.ecn.ece_owed ∧
+      ecn.timer_hold = row.ecn.timer_hold ∧
       sc.urgent = row.send_cold.urgent ∧ sc.urgent_active = row.send_cold.urgent_active ∧
       sc.path_mss = row.send_cold.path_mss ∧ sc.ts_bytes_at = row.send_cold.ts_bytes_at ∧
       sc.ts_bytes = row.send_cold.ts_bytes ∧ sc.ts_offset = row.send_cold.ts_offset ∧
       cg.repair = row.congestion.repair := by
   by_cases active : hasSack = true ∧ oldUna ≤ ack ∧ ack ≤ row.send.max
-  · obtain ⟨next, edge, _, run, frame, wf, sound, deferred, repair, stopped, entered⟩ :=
+  · obtain ⟨next, edge, _, run, frame, enabled, eceOwed, timerHold, wf, sound, deferred, repair,
+      stopped, entered⟩ :=
       enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
     have unchangedFast (fast : row.congestion.recovery = .Fast) : next = row := by
       apply stopped
@@ -292,13 +295,14 @@ private theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.
       · obtain ⟨_, _, _, _, _, _, _, _, _, kept⟩ := entered short
         exact kept
     obtain ⟨urgent, urgentActive, path, bytesAt, bytes, offset⟩ := fields
-    refine ⟨next.cold_mask, next.congestion, next.cc, next.send_cold, next.resend,
-      ?_, ?_, wf, deferred, ?_, urgent, urgentActive, path, bytesAt, bytes, offset, repair⟩
+    refine ⟨next.cold_mask, next.congestion, next.cc, next.send_cold, next.resend, next.ecn,
+      ?_, ?_, wf, deferred, ?_, enabled, eceOwed, timerHold, urgent, urgentActive, path, bytesAt,
+      bytes, offset, repair⟩
     · simpa only [active.1, active.2.1, active.2.2, ↓reduceIte, ← frame] using run
     · rw [← frame]; exact sound
     · rw [← frame]; exact unchangedFast
-  · refine ⟨row.cold_mask, row.congestion, row.cc, row.send_cold, row.resend,
-      ?_, mask, congestionOk, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · refine ⟨row.cold_mask, row.congestion, row.cc, row.send_cold, row.resend, row.ecn,
+      ?_, mask, congestionOk, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     by_cases enabled : hasSack = true
     · by_cases lower : oldUna ≤ ack
       · have upper : ¬ ack ≤ row.send.max := fun upper => active ⟨enabled, lower, upper⟩
@@ -363,7 +367,9 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
         acked.retrans.una_since = before.now ∧ acked.retrans.retransmissions = 0#u8)) ∧
     (¬ before.send.una.val < ack.val →
       AckDuplicateOutcome prepared acked seg ack ece ∧
-      (¬ DuplicateAckEntry prepared seg ack → acked.congestion.recover = prepared.congestion.recover)) ∧
+      (¬ DuplicateAckEntry prepared seg ack →
+        acked.congestion.recover = prepared.congestion.recover ∧
+        acked.congestion.recovery = prepared.congestion.recovery)) ∧
     (if hasSack then
       if before.send.una ≤ ack then
         if ack ≤ acked.send.max then arrive.Conn.enter_sack_recovery iR iM eR eM acked ece
@@ -409,8 +415,10 @@ theorem AckSackStage.nonadvancing_recovery
     (DuplicateAckEntry before seg ack ∧ row.congestion.recovery = .Fast ∧
       row.congestion.recover.val + 1 = before.send.max.val) ∨
     (¬ DuplicateAckEntry before seg ack ∧
-      (row.congestion.recover = before.congestion.recover ∨
-        (ack = before.send.una ∧ before.congestion.recover.val < before.send.una.val ∧
+      ((row.congestion.recover = before.congestion.recover ∧
+          row.congestion.recovery = before.congestion.recovery) ∨
+        (ack = before.send.una ∧ before.congestion.recovery = .None ∧
+          before.congestion.recover.val < before.send.una.val ∧
           before.send.una.val < before.send.max.val ∧ row.congestion.recovery = .Fast ∧
           row.congestion.recover.val + 1 = before.send.max.val))) := by
   obtain ⟨prepared, acked, selected, frame, _, preparedMax, _, duplicate, _, outcome, una,
@@ -430,9 +438,12 @@ theorem AckSackStage.nonadvancing_recovery
     · rw [fast] at idle
       cases idle
   · refine Or.inr ⟨first, ?_⟩
-    have recover := (kept (fun entered => first (sameEntry.mp entered))).trans frame.2.1
-    rcases outcome with same | ⟨_, lower, _, _, guard, flight, fast, _, _, _, point⟩
-    · exact Or.inl (by rw [congestion, same]; exact recover)
+    obtain ⟨recover, recovery⟩ := kept (fun entered => first (sameEntry.mp entered))
+    have recover := recover.trans frame.2.1
+    have recovery := recovery.trans frame.2.2.1
+    rcases outcome with same | ⟨_, lower, _, idle, guard, flight, fast, _, _, _, point⟩
+    · rw [congestion, same]
+      exact Or.inl ⟨recover, recovery⟩
     · have ackedUna : acked.send.una = before.send.una := by
         simpa only [notAdvancing, ↓reduceIte] using una
       have eqAck : ack = before.send.una := UScalar.eq_of_val_eq (by
@@ -441,7 +452,7 @@ theorem AckSackStage.nonadvancing_recovery
       rw [recover, ackedUna] at guard
       rw [ackedUna, max] at flight
       rw [max] at point
-      exact Or.inr ⟨eqAck, by omega, flight, by rw [congestion]; exact fast,
+      exact Or.inr ⟨eqAck, recovery.symm.trans idle, by omega, flight, by rw [congestion]; exact fast,
         by rw [congestion]; exact point⟩
 
 /-- The advancing, duplicate or no-op ACK stage of `arrive_ack_with` (after the SACK and
@@ -554,7 +565,9 @@ private theorem ack_stage_spec
       self3.ecn.timer_hold = ecn2.timer_hold) ∧
     (¬ c.send.una.val < ack.val →
       AckDuplicateOutcome self2 self3 seg ack ece_on ∧
-      (¬ DuplicateAckEntry self2 seg ack → self3.congestion.recover = self2.congestion.recover)) ∧
+      (¬ DuplicateAckEntry self2 seg ack →
+        self3.congestion.recover = self2.congestion.recover ∧
+        self3.congestion.recovery = self2.congestion.recovery)) ∧
     (c.send.una.val < ack.val → ack = c.send.max →
       (self2.ecn.timer_hold = true ∨ self3.ecn.timer_hold = true) →
       (core.num.U64.saturating_add self3.now (connRtoU64 self3)).val ≤ self3.timers.retransmit.val) ∧
@@ -621,7 +634,7 @@ private theorem ack_stage_spec
         simp only [Bool.and_eq_true, decide_eq_true_eq] at guard
         exact guard.1.2
       obtain ⟨cm3, rs3, cg3, ka3, ecn3, sc3, cb3, hdup_run, hwf3, hdef3, hcms3,
-        he3_1, he3_2, he3_hold, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap, repair, recover⟩ :=
+        he3_1, he3_2, he3_hold, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap, repair, recovery⟩ :=
         duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window ece_on newSack hcms2 hsk1_inv
           (by change seq.CYCLE.val ≤ c.send.una.val; omega) hlt_m hmax_lim hwf2
       refine ⟨{ self2 with
@@ -645,7 +658,7 @@ private theorem ack_stage_spec
       · rintro (impossible | notGuard)
         · exact (impossible source).elim
         · exact notFresh notGuard
-      · exact fun noEntry => recover (fun guard => noEntry ⟨source, guard⟩)
+      · exact fun noEntry => recovery (fun guard => noEntry ⟨source, guard⟩)
     · refine ⟨self2, by simp only [hdup, Bool.false_eq_true, ↓reduceIte], hcms2, hdef2, hwf2, hbound, rfl, hsend_buf, rfl,
         hsk1_inv, hsk1_cap,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -659,7 +672,7 @@ private theorem ack_stage_spec
       have noSource : duplicateAckTest self2 seg ack ≠ true := hdup
       intro _
       exact ⟨⟨rfl, rfl, fun _ => rfl, fun impossible _ => (noSource impossible).elim,
-        fun impossible _ _ => (noSource impossible).elim⟩, fun _ => rfl⟩
+        fun impossible _ _ => (noSource impossible).elim⟩, fun _ => ⟨rfl, rfl⟩⟩
 
 /-- The identity and coverage of a Karn marker after an advancing ACK. -/
 def AckAdvancingKarn (before after : conn.Conn B E) (ack : U64) : Prop :=
@@ -1165,13 +1178,14 @@ private theorem accept_ack_stage_core
       rw [h3_una]
       split <;> rename_i branch <;> omega
     have ackedCeiling : acked.send.max.val ≤ seq.LIMIT.val := by rw [h3_max]; exact hmax_lim
-    obtain ⟨cm3, cg3, cc3, sc3, resend3, recoveryRun, h3_cms, h3_wf, recoveryDeferred,
-      recoveryKept, keptUrgent, keptActive, keptPath, keptBytesAt, keptBytes, keptOffset, sackRepair⟩ :=
+    obtain ⟨cm3, cg3, cc3, sc3, resend3, ecn3, recoveryRun, h3_cms, h3_wf, recoveryDeferred,
+      recoveryKept, keptEnabled, keptEceOwed, keptTimerHold,
+      keptUrgent, keptActive, keptPath, keptBytesAt, keptBytes, keptOffset, sackRepair⟩ :=
       ack_sack_stage_spec iR iM eR eM lwE acked self2.send.una ack
         ((sack_len > 0#u8) && sack_on) ece_on ackedMask h3_sk ackedFloor ackedCeiling ackedCongestion
     let self3 := { acked with
       incarnation.cold_mask := cm3, incarnation.congestion := cg3, incarnation.cc := cc3,
-      incarnation.send_cold := sc3, incarnation.resend := resend3 }
+      incarnation.send_cold := sc3, incarnation.resend := resend3, incarnation.ecn := ecn3 }
     have h3_def := recoveryDeferred.trans ackedDeferred
     have h3_scu := keptUrgent.trans ackedUrgent
     have h3_scpm := keptPath.trans ackedPath
@@ -1571,6 +1585,7 @@ private theorem accept_ack_stage_core
         · show ut6 = _
           rw [u]; exact s_ut
       · exact h6_on (hid5.trans hon)
+    have timerHoldKept : self6.ecn.timer_hold = acked.ecn.timer_hold := keptTimerHold
     have duplicateAfter (hnadv : ¬ c.send.una.val < ack.val) :
         AckDuplicateOutcome self2 self6 seg ack ece_on := by
       change AckDuplicateOutcome self2 self3 seg ack ece_on
@@ -1587,7 +1602,7 @@ private theorem accept_ack_stage_core
       rcases hold with ⟨noEcho, before⟩ | after
       · obtain ⟨_, sameEcn⟩ := h2_off noEcho
         exact Or.inl ((congrArg conn.EcnState.timer_hold sameEcn).trans before)
-      · exact Or.inr after
+      · exact Or.inr (timerHoldKept.symm.trans after)
     have advancingTimers (adv : c.send.una.val < ack.val) : AckAdvancingTimers c self6 ack ece_on := by
       obtain ⟨⟨t_us, t_ps, t_os, t_rt, t_part, t_urg⟩, t_idle, t_ka, t_ut, t_tw⟩ :=
         advancing_ack_stage_timers iR iM eR eM lwB lwE self2 acked ack seg ece_on _ hs3_ok
@@ -1680,8 +1695,8 @@ private theorem accept_ack_stage_core
       unfold AckRtoArmed
       change tm6.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ acked.now.val + max 1000 acked.rtt.rto.val ∨
-        (acked.ecn.timer_hold = true ∧ EcnHoldSource c)
-      rw [h6_rt]
+        (self6.ecn.timer_hold = true ∧ EcnHoldSource c)
+      rw [h6_rt, timerHoldKept]
       change acked.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ acked.now.val + max 1000 acked.rtt.rto.val ∨
         (acked.ecn.timer_hold = true ∧ EcnHoldSource c)
@@ -1693,9 +1708,9 @@ private theorem accept_ack_stage_core
       · exact Or.inl far
     have stageHold : AckHoldSource c self6 := by
       unfold AckHoldSource
-      change acked.ecn.timer_hold = true → tm6.retransmit = seq.FAR →
+      change self6.ecn.timer_hold = true → tm6.retransmit = seq.FAR →
         EcnHoldSource c ∨ seq.FAR.val ≤ acked.now.val + max 1000 acked.rtt.rto.val
-      rw [h6_rt]
+      rw [h6_rt, timerHoldKept]
       intro held far
       by_cases adv : c.send.una.val < ack.val
       · have source := (advanceStage adv).2.2.2 held far
@@ -1811,7 +1826,7 @@ private theorem accept_ack_stage_core
       h3_las, h3_ls, h3_ad, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst, h3_kam, h3_utm,
       h3_lh, h3_kaf, h3_se, h3_gen, h3_tos, h3_hl, h3_ch, h3_rcold, h3_alg, h3_ots,
       h3_r1m, h3_r2m, h5_r2sm, h5_ps, h5_nao, h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto,
-      h3_e1, h3_e2, rfl, rfl,
+      keptEnabled.trans h3_e1, keptEceOwed.trans h3_e2, rfl, rfl,
       ⟨fun hle => h4_upd hle, fun hlt => h4_low hlt, fun hadv => h3_buf_adv hadv,
         fun hn => h3_buf_keep hn⟩,
       stageArmed, stageProbe, stageKept, fun adv => (advanceStage adv).2.1,

@@ -279,6 +279,39 @@ fn partial_ack_deflates(algorithm: Algorithm) {
     assert!(cwnd_after[1] <= cwnd_after[0]);
 }
 
+/// The fast-recovery cwnd bounds the TCP proof reads (`PartialAck`'s cwnd
+/// conjuncts and `FullAck`, `adv_reaction_ok_fast`), without SACK, for both
+/// controllers, ECN-Echo or not: a partial ACK of fewer than SMSS octets
+/// deflates cwnd by exactly those octets and adds nothing back (RFC 6582
+/// section 3.2 step 3), so cwnd never rises above cwnd + SMSS; the full ACK
+/// that follows leaves cwnd at ssthresh and ends fast recovery.
+#[test]
+fn fast_recovery_cwnd_bounds_without_sack() {
+    for algorithm in [Algorithm::Reno, Algorithm::Cubic] {
+        for flags in [0u8, ECE] {
+            let (mut a, iss) = into_fast_recovery(true, algorithm);
+            let base = 1 + MSS;
+            let before = a.rows[0].incarnation.congestion;
+            // A partial ACK of 100 octets, fewer than SMSS.
+            ack(&mut a, iss, base + 100, flags, 60);
+            let after = a.rows[0].incarnation.congestion;
+            assert_eq!(after.recovery, Recovery::Fast, "{algorithm:?} {flags:#x}");
+            assert!(after.cwnd <= before.cwnd + before.mss);
+            assert_eq!(after.cwnd, before.cwnd - 100, "{algorithm:?} {flags:#x}");
+            assert!(after.ssthresh <= before.ssthresh);
+            // The full ACK: past `recover`, cwnd at ssthresh.
+            let recover = a.rows[0].incarnation.congestion.recover;
+            let full = recover + 1 - a.rows[0].incarnation.send.iss;
+            let _ = pull_all(&mut a, 61);
+            ack(&mut a, iss, full, flags, 70);
+            let done = a.rows[0].incarnation.congestion;
+            assert_ne!(done.recovery, Recovery::Fast, "{algorithm:?} {flags:#x}");
+            assert_eq!(done.cwnd, done.ssthresh, "{algorithm:?} {flags:#x}");
+            assert!(done.ssthresh <= after.ssthresh);
+        }
+    }
+}
+
 /// RFC 6582 section 3.2 step 3, on every partial ACK: "Retransmit the first
 /// unacknowledged segment". Twelve segments in flight, the first, fifth and
 /// ninth lost, no SACK, more text queued, every ACK sent twice: the

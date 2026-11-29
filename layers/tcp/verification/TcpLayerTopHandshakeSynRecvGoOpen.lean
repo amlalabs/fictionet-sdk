@@ -226,12 +226,20 @@ section Ecn
 
 variable {M B E Rw Ow : Type}
 
+/-- The SACK entry's marker (`TcpLayerTopDataGeneralGoAdvEcn.SackEntryMark`) on the
+processed SYN-RECEIVED row: with ECN on, CWR owed and `reduced_until` at SND.MAX, which
+needs data in flight past the ACK (RFC 6675 section 5), so SND.MAX is above SND.UNA + 1. -/
+def SynRecvEntryMark {B E : Type} (c c' : conn.Conn B E) : Prop :=
+  c.agreed.ecn = .On ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max ∧
+    c.send.una.val + 1 < c.send.max.val
+
 /-- **The ECN state and the retransmission timer the run leaves on the
 processed SYN-RECEIVED row.** The ACK stage is `accept_ack` on `synAckedRow`
 (`arrive_ack_syn_received_stage`), which keeps the old row's ECN state,
 timers, SND.UNA, SND.MAX and agreement, so `accept_ack_ecn_walk` reads it
 against the old row: `ece_owed` kept; a `handle_ece` cut (`eceCut`, RFC 3168
-section 6.1.2) owes CWR and sets `reduced_until` to SND.MAX, else both kept;
+section 6.1.2) owes CWR and sets `reduced_until` to SND.MAX, else both kept,
+unless the SACK entry leaves its marker (`SynRecvEntryMark`);
 the hold is kept, and set by a cut at one segment of window; under the hold
 the retransmission timer moved only later and is at least now plus the RTO,
 and a held deadline at `seq.FAR` was held at `seq.FAR` on the old row or
@@ -273,9 +281,12 @@ theorem synRecv_go_ecn_native
        else if (TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn &&
            (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true then false
        else c.ecn.ece_owed) ∧
-    (eceCut c sg → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send) ∧
-    (¬ eceCut c sg → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
-      c'.ecn.reduced_until = c.ecn.reduced_until) ∧
+    (eceCut c sg →
+      (c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send) ∨
+        SynRecvEntryMark c c') ∧
+    (¬ eceCut c sg →
+      (c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until) ∨
+        SynRecvEntryMark c c') ∧
     (c.ecn.timer_hold = true → c'.ecn.timer_hold = true) ∧
     (eceCut c sg → c.congestion.cwnd.val ≤ c.congestion.mss.val → c'.ecn.timer_hold = true) ∧
     (c'.ecn.timer_hold = true →
@@ -446,16 +457,30 @@ theorem synRecv_go_ecn_native
     rw [e, t_rt, h5rt]
   have e_rtt : c'.rtt = c2.rtt := by rw [hc', shape6, hc5s]
   have echo' : c2.ecn.ece_owed = c.ecn.ece_owed := echo
+  have entry_mark : TcpLayerTopDataGeneralGoAdvEcn.SackEntryMark c c2 ack0 →
+      SynRecvEntryMark c c' := by
+    intro hm
+    have h1 : c.send.una.val < ack0.val := advancing
+    have h2 : ack0.val < c.send.max.val := hm.2.1
+    refine ⟨hm.2.2.1, ?_, ?_, by omega⟩
+    · rw [e_ecn, tc1]; exact hm.2.2.2.1
+    · rw [e_ecn, tc2]; exact hm.2.2.2.2
   have hon : ecnOn c2 = ecnOn c := by unfold ecnOn; rw [h2agr]
   refine ⟨?_, fun hc => ?_, fun hc => ?_, fun h => ?_, fun hc hcw => ?_, fun hh => ?_,
     fun hh hfar => ?_⟩
   · rw [e_ecn, tc4, echo', hon, h2agr]
-  · obtain ⟨a1, a2⟩ := cut hc
-    rw [e_ecn]
-    exact ⟨tc1.trans a1, tc2.trans a2⟩
-  · obtain ⟨a1, a2⟩ := quiet hc
-    rw [e_ecn]
-    exact ⟨tc1.trans a1, tc2.trans a2⟩
+  · rcases cut hc with ⟨a1, a2⟩ | hm
+    · left
+      rw [e_ecn]
+      exact ⟨tc1.trans a1, tc2.trans a2⟩
+    · right
+      exact entry_mark hm
+  · rcases quiet hc with ⟨a1, a2⟩ | hm
+    · left
+      rw [e_ecn]
+      exact ⟨tc1.trans a1, tc2.trans a2⟩
+    · right
+      exact entry_mark hm
   · rw [e_ecn]
     exact tc3.trans (holds h)
   · rw [e_ecn]
@@ -660,13 +685,18 @@ theorem synRecv_go_ecn_sync
     omega
   · -- ECN-Echo owed
     rw [n1, hcex, hfl, hb]
-  · -- CWR owed and the reduction window
+  · -- CWR owed and the reduction window: no SACK entry, as SND.MAX ≤ ISS + 1 = SND.UNA + 1
+    have noMark : ¬ SynRecvEntryMark c c' := by
+      intro hm
+      have := hm.2.2.2
+      have := congrArg UScalar.val hui
+      omega
     by_cases hc : eceCut c sg
     · right
-      obtain ⟨a1, a2⟩ := n2 hc
+      obtain ⟨a1, a2⟩ := (n2 hc).resolve_right noMark
       exact ⟨decide_eq_true hc, a1, a2, hsig hc⟩
     · left
-      obtain ⟨a1, a2⟩ := n3 hc
+      obtain ⟨a1, a2⟩ := (n3 hc).resolve_right noMark
       exact ⟨decide_eq_false hc, a1, a2⟩
   · -- the hold kept
     exact n4
