@@ -4,11 +4,16 @@ use crate::Run;
 use crate::seq::{max64, min64};
 
 // IPv4 can lose two fixed headers and timestamps from its ICMP MTU floor.
-// Packets at or below this length fit every supported ICMP estimate.
-pub const SMALLEST_MSS: u64 = crate::icmp::PATH_MTU_FLOOR_V4
-    - fictionet_proto_ip::ipv4::HEADER_MIN as u64
-    - fictionet_proto_tcp::segment::FIXED_LEN as u64
-    - crate::arrive::TIMESTAMPS_LEN;
+// At or below the floor minus this overhead, no ICMP estimate needs repair.
+const IPV4_HEADER_BYTES: u64 = fictionet_proto_ip::ipv4::HEADER_MIN as u64
+    + fictionet_proto_tcp::segment::FIXED_LEN as u64
+    + crate::arrive::TIMESTAMPS_LEN;
+const SMALLEST_MSS: u64 = crate::icmp::PATH_MTU_FLOOR_V4 - IPV4_HEADER_BYTES;
+
+const fn recording_mss(floor: u16) -> u64 {
+    let floor = max64(floor as u64, crate::icmp::MTU_MIN_V4 as u64);
+    min64(SMALLEST_MSS, floor - IPV4_HEADER_BYTES)
+}
 
 #[derive(Clone, Copy)]
 struct PacketRun {
@@ -24,9 +29,9 @@ impl PacketRun {
         packet_len: 0,
     };
 
-    const fn single(start: u64, end: u64) -> Self {
+    const fn single(start: u64, end: u64, minimum_mss: u64) -> Self {
         let packet_len = end - start;
-        if packet_len <= SMALLEST_MSS {
+        if packet_len <= minimum_mss {
             return Self::EMPTY;
         }
         Self {
@@ -80,6 +85,8 @@ pub struct Flight<E> {
     retry_at: u64,
     retry_end: u64,
     pending_packet_end: u64,
+    pub(crate) minimum_mss: u32,
+    pub(crate) ipv4_path_mtu_floor: u16,
 }
 
 impl<E> Flight<E> {
@@ -94,11 +101,12 @@ impl<E> Flight<E> {
             retry_at: 0,
             retry_end: 0,
             pending_packet_end: 0,
+            minimum_mss: SMALLEST_MSS as u32,
+            ipv4_path_mtu_floor: crate::icmp::PATH_MTU_FLOOR_V4 as u16,
         }
     }
 
     pub const fn clear(&mut self) {
-        self.head = 0;
         self.clear_groups();
         self.cancel_retry();
     }
@@ -141,12 +149,30 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
     }
 
+    pub(crate) fn set_ipv4_path_mtu_floor(&mut self, floor: u16, send_capacity: usize) -> bool {
+        let minimum_mss = recording_mss(floor) as u32;
+        if minimum_mss < self.minimum_mss
+            && send_capacity != 0
+            && let Some(arena) = &self.arena
+            && arena.as_ref().len() < flight_runs_for_ipv4_floor(send_capacity, floor)
+        {
+            return false;
+        }
+        self.minimum_mss = minimum_mss;
+        self.ipv4_path_mtu_floor = floor.max(crate::icmp::MTU_MIN_V4 as u16);
+        true
+    }
+
     #[inline]
     pub fn record(&mut self, start: u64, end: u64, una: u64) {
         let packet_len = end.saturating_sub(start);
-        if packet_len <= SMALLEST_MSS {
-            return;
+        if packet_len > u64::from(self.minimum_mss) {
+            self.record_packet(start, end, una, packet_len);
         }
+    }
+
+    #[inline]
+    pub(crate) fn record_packet(&mut self, start: u64, end: u64, una: u64, packet_len: u64) {
         if self.tail.end == start && self.tail.packet_len == packet_len {
             self.tail.end = end;
         } else {
@@ -288,7 +314,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             if packet.start <= start && end <= packet.end {
                 self.pending_packet_end = if end == packet.end { 0 } else { packet.end };
                 if start == max64(packet.start, una)
-                    && (end < packet.end || end - start <= SMALLEST_MSS)
+                    && (end < packet.end || end - start <= u64::from(self.minimum_mss))
                 {
                     self.replace_packet(offset, group, packet, Run { start, end }, una);
                 }
@@ -314,16 +340,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             end: packet.start,
             ..group
         };
-        let repaired_len = repaired.end - repaired.start;
-        let sent = if repaired_len > SMALLEST_MSS {
-            PacketRun {
-                start: repaired.start,
-                end: repaired.end,
-                packet_len: repaired_len,
-            }
-        } else {
-            PacketRun::EMPTY
-        };
+        let sent = PacketRun::single(repaired.start, repaired.end, u64::from(self.minimum_mss));
         let pending = PacketRun {
             start: repaired.end,
             end: packet.end,
@@ -350,7 +367,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         let first = self.first_after(start);
         let last = self.first_after(end - 1);
         let mut after = last;
-        let sent = PacketRun::single(start, end);
+        let sent = PacketRun::single(start, end, u64::from(self.minimum_mss));
         let mut prefix = PacketRun::EMPTY;
         let mut prefix_tail = PacketRun::EMPTY;
         let mut suffix = PacketRun::EMPTY;
@@ -363,14 +380,14 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
                     end: packet.start,
                     ..group
                 };
-                prefix_tail = PacketRun::single(packet.start, start);
+                prefix_tail = PacketRun::single(packet.start, start, u64::from(self.minimum_mss));
             }
         }
         if last < self.len {
             let group = self.group(last);
             if group.start < end {
                 let packet = group.packet(end - 1);
-                suffix_head = PacketRun::single(end, packet.end);
+                suffix_head = PacketRun::single(end, packet.end, u64::from(self.minimum_mss));
                 suffix = PacketRun {
                     start: packet.end,
                     ..group
@@ -441,7 +458,13 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
 /// partially acknowledged first packet and a pending retransmission suffix.
 #[must_use]
 pub const fn flight_runs_for(bytes: usize) -> usize {
-    bytes / (SMALLEST_MSS as usize + 1) + 2
+    flight_runs_for_ipv4_floor(bytes, crate::icmp::PATH_MTU_FLOOR_V4 as u16)
+}
+
+/// Flight storage for a send buffer with the selected IPv4 path MTU floor.
+#[must_use]
+pub const fn flight_runs_for_ipv4_floor(bytes: usize, floor: u16) -> usize {
+    bytes / (recording_mss(floor) as usize + 1) + 2
 }
 
 #[cfg(test)]

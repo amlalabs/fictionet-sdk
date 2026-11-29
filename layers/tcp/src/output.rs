@@ -1441,12 +1441,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if end > self.incarnation.send.max {
             self.incarnation.send.max = end;
-            if plan.text > crate::flight::SMALLEST_MSS {
-                self.flight.record(
-                    max64(prev_max, plan.seq),
-                    data_end,
-                    self.incarnation.send.una,
-                );
+            if plan.text as u32 > self.flight.minimum_mss {
+                let una = self.incarnation.send.una;
+                if plan.seq >= prev_max {
+                    self.flight
+                        .record_packet(plan.seq, data_end, una, plan.text);
+                } else {
+                    self.flight.record(prev_max, data_end, una);
+                }
             }
         }
         if plan.flags & ACK != 0 {
@@ -1473,10 +1475,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.sent_cold(plan, prev_max, end, now);
             }
             self.incarnation.last_send = now;
-            if self.incarnation.timers.persist != FAR {
-                self.incarnation.timers.persist = FAR;
-                timer_changed = true;
-            }
         }
         if rearm {
             // The lower-layer handoff already started this stall.
@@ -1532,7 +1530,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.timers.persist = FAR;
                 timer_changed = true;
             }
-        } else if self.incarnation.timers.persist == FAR {
+        } else if plan.text != 0 || self.incarnation.timers.persist == FAR {
             self.incarnation.timers.persist = now.saturating_add(self.persist_ms());
             timer_changed = true;
         }

@@ -1024,3 +1024,20 @@ fn a_fragmentation_needed_below_552_leaves_the_ipv4_path_at_552() {
         l.max_sizes4(0, query).1
     );
 }
+
+#[test]
+fn a_fragmentation_needed_honors_the_ipv4_path_mtu_floor() {
+    let mut config = Config::new(1500);
+    config.ipv4_path_mtu_floor = 400;
+    let mut ip = layer_with(config);
+    let mut notice = fragmentation_needed_notice(17);
+    notice[6..8].copy_from_slice(&296u16.to_be_bytes());
+    notice[2..4].fill(0);
+    let checksum = internet(&notice);
+    notice[2..4].copy_from_slice(&checksum.to_be_bytes());
+    let _ = ip.arrive(0, v4in(&frag4(1, 41, 0, false, 0, &notice)));
+    assert_eq!(
+        ip.max_sizes4(0, (ME, YOU, 0)).1,
+        400 - ipv4::HEADER_MIN as u32
+    );
+}

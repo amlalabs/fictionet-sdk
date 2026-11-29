@@ -160,7 +160,10 @@ impl fictionet_layer_link::Memory for InterfaceLinkArena {
     >;
 }
 
-fn interface_ip(mtu: usize, limits: &IpLimits) -> Option<fictionet_layer_ip::Ip<InterfaceIpArena>> {
+fn interface_ip(
+    config: fictionet_layer_ip::Config,
+    limits: &IpLimits,
+) -> Option<fictionet_layer_ip::Ip<InterfaceIpArena>> {
     use fictionet_layer_ip as ip;
 
     limits.messages.checked_mul(limits.message_bytes)?;
@@ -183,13 +186,13 @@ fn interface_ip(mtu: usize, limits: &IpLimits) -> Option<fictionet_layer_ip::Ip<
         groups4: Arena::filled(ip::NO_GROUP4, need.multicast_groups.0)?,
         groups6: Arena::filled(ip::NO_GROUP6, need.multicast_groups.1)?,
     };
-    ip::Ip::new(ip::Config::new(mtu), limits, arenas)
+    ip::Ip::new(config, limits, arenas)
 }
 
 fn interface_stack(
     medium: LinkMedium,
     address: [u8; 6],
-    mtu: usize,
+    ip_config: fictionet_layer_ip::Config,
     nd: fictionet_core::NdSource,
     now: u64,
     limits: &IpLimits,
@@ -215,9 +218,9 @@ fn interface_stack(
         medium,
         address,
         nd,
-        u32::try_from(mtu).ok()?,
+        u32::try_from(ip_config.mtu).ok()?,
     )?;
-    let ip = interface_ip(mtu, limits)?;
+    let ip = interface_ip(ip_config, limits)?;
     let pending6 = Arena::filled(
         fictionet_layer_ip::NO_CIDR6,
         limits.addresses6.min(need.addresses6),
@@ -287,10 +290,12 @@ impl Interface {
         let limits = config
             .ip_limits
             .unwrap_or_else(|| config.default_ip_limits(mtu));
+        let mut ip_config = fictionet_layer_ip::Config::new(mtu);
+        ip_config.ipv4_path_mtu_floor = config.ipv4_path_mtu_floor;
         let mut stack = interface_stack(
             medium,
             address,
-            mtu,
+            ip_config,
             config.nd,
             instant_to_ms(now),
             &limits,

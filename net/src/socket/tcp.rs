@@ -372,27 +372,77 @@ impl<'a> Socket<'a> {
     /// A closed socket that receives into `rx_buffer` and sends from
     /// `tx_buffer`. Uses the default tables for out-of-order receive ranges
     /// and selectively acknowledged send ranges.
+    ///
+    /// # Panics
+    ///
+    /// With allocation enabled, panics if the default run tables cannot be allocated.
     #[must_use]
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
         let rx = rx_buffer.into();
         let tx = tx_buffer.into();
         #[cfg(feature = "alloc")]
-        let conn = {
-            let early = alloc::vec![Run::EMPTY; EARLY_RUNS];
-            let sacked = alloc::vec![Run::EMPTY; runs_for(tx.capacity())];
-            let flight =
-                alloc::vec![Run::EMPTY; fictionet_layer_tcp::flight_runs_for(tx.capacity())];
-            Conn::closed_with_flight(rx.storage, tx.storage, early, sacked, flight)
-        };
+        {
+            Self::with_receive_run_capacity(rx, tx, EARLY_RUNS).expect("TCP socket run tables")
+        }
         #[cfg(not(feature = "alloc"))]
-        let conn = Conn::closed_with_flight(
-            rx.storage,
-            tx.storage,
-            RunTable::inline(RUNS_INLINE),
-            RunTable::inline(RUNS_INLINE),
-            RunTable::inline(FLIGHT_INLINE),
-        );
-        Self::from_conn(conn)
+        {
+            Self::from_conn(Conn::closed_with_flight(
+                rx.storage,
+                tx.storage,
+                RunTable::inline(RUNS_INLINE),
+                RunTable::inline(RUNS_INLINE),
+                RunTable::inline(FLIGHT_INLINE),
+            ))
+        }
+    }
+
+    /// A closed socket with room for `receive_runs` out-of-order ranges.
+    /// The send tables are sized for `tx_buffer`. Returns `None` if any
+    /// table cannot be allocated.
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    pub fn with_receive_run_capacity<T: Into<SocketBuffer<'a>>>(
+        rx_buffer: T,
+        tx_buffer: T,
+        receive_runs: usize,
+    ) -> Option<Self> {
+        Self::with_ipv4_path_mtu_floor(
+            rx_buffer,
+            tx_buffer,
+            receive_runs,
+            fictionet_interface_datagrams::DEFAULT_IPV4_PATH_MTU_FLOOR,
+        )
+    }
+
+    /// A closed socket with custom receive run capacity and IPv4 path MTU
+    /// floor. Use the same floor as the interface on which it connects.
+    /// Returns `None` if a run table cannot be allocated.
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    pub fn with_ipv4_path_mtu_floor<T: Into<SocketBuffer<'a>>>(
+        rx_buffer: T,
+        tx_buffer: T,
+        receive_runs: usize,
+        floor: u16,
+    ) -> Option<Self> {
+        fn table(len: usize) -> Option<alloc::vec::Vec<Run>> {
+            let mut entries = alloc::vec::Vec::new();
+            entries.try_reserve_exact(len).ok()?;
+            entries.resize(len, Run::EMPTY);
+            Some(entries)
+        }
+
+        let rx = rx_buffer.into();
+        let tx = tx_buffer.into();
+        let early = table(receive_runs)?;
+        let sacked = table(runs_for(tx.capacity()))?;
+        let flight = table(fictionet_layer_tcp::flight_runs_for_ipv4_floor(
+            tx.capacity(),
+            floor,
+        ))?;
+        let mut conn = Conn::closed_with_flight(rx.storage, tx.storage, early, sacked, flight);
+        conn.set_ipv4_path_mtu_floor(floor)
+            .then(|| Self::from_conn(conn))
     }
 
     /// A closed heap-free socket with caller-provided run tables.
@@ -416,6 +466,32 @@ impl<'a> Socket<'a> {
         ))
     }
 
+    /// A closed heap-free socket whose three run tables are caller-provided.
+    /// Returns `None` when the transmit buffer needs more flight entries
+    /// than `flight` holds.
+    #[cfg(not(feature = "alloc"))]
+    #[must_use]
+    pub fn with_run_and_flight_storage<T: Into<SocketBuffer<'a>>>(
+        rx_buffer: T,
+        tx_buffer: T,
+        early: &'a mut [Run],
+        sacked: &'a mut [Run],
+        flight: &'a mut [Run],
+    ) -> Option<Self> {
+        let tx = tx_buffer.into();
+        if tx.capacity() != 0 && flight.len() < fictionet_layer_tcp::flight_runs_for(tx.capacity())
+        {
+            return None;
+        }
+        Some(Self::from_conn(Conn::closed_with_flight(
+            rx_buffer.into().storage,
+            tx.storage,
+            RunTable::Borrowed(early),
+            RunTable::Borrowed(sacked),
+            RunTable::Borrowed(flight),
+        )))
+    }
+
     const fn from_conn(conn: Conn<ManagedSlice<'a, u8>, RunTable<'a>>) -> Self {
         let mut socket = Self {
             conn,
@@ -429,6 +505,12 @@ impl<'a> Socket<'a> {
         };
         socket.set_ack_delay(Some(Duration::from_millis(10)));
         socket
+    }
+
+    /// Sets the IPv4 path MTU floor on a closed socket. Returns false
+    /// if the socket is active or its flight storage is too small.
+    pub fn set_ipv4_path_mtu_floor(&mut self, floor: u16) -> bool {
+        self.conn.set_ipv4_path_mtu_floor(floor)
     }
 
     /// Configures the retransmission timer for the next handshake.

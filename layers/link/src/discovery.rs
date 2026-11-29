@@ -525,7 +525,7 @@ impl<M: Memory> Link<M> {
         self.drop_owed_na_to(address);
         let at = self.nd.place(address);
         if at < self.nd.cache_len() {
-            let deadline = active_at(now.saturating_add(crate::UNREACHABLE_MS));
+            let deadline = active_at(now.saturating_add(self.unreachable_ms));
             let failed = &mut self.nd.cache.as_mut()[at];
             failed.failed = true;
             failed.deadline = deadline;

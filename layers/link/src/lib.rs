@@ -68,7 +68,7 @@ pub const KEEP_MS: u64 = 60_000;
 /// destination").
 pub const RETRY_MS: u64 = 1_000;
 const ARP_ATTEMPTS: u8 = 3;
-const UNREACHABLE_MS: u64 = 3_000;
+const UNREACHABLE_DEFAULT_MS: u64 = 3_000;
 /// How many IPv4 addresses the link answers ARP for by default
 /// (`Config::addresses`).
 pub const ADDRESSES: usize = 4;
@@ -245,6 +245,7 @@ pub struct Link<M: Memory> {
     neighbour_hint: NeighbourHint,
     /// How long a learned IPv4 address is kept, in milliseconds.
     pub keep_ms: u64,
+    unreachable_ms: u64,
     /// IPv6 Neighbor Discovery.
     pub nd: Nd<M>,
     /// The frames owed, `owed_len` from `owed_start` round.
@@ -419,6 +420,7 @@ impl<M: Memory> Link<M> {
             neighbours_used: 0,
             neighbour_hint: NeighbourHint::EMPTY,
             keep_ms: KEEP_MS,
+            unreachable_ms: config.unreachable_ms,
             nd: Nd::new(source, own, neighbours6, routers6, destinations6),
             owed,
             owed_start: 0,
@@ -789,9 +791,11 @@ impl<M: Memory> Link<M> {
             let kept = n.kept;
             let mut free_at = spaced_from(n.asked);
             if matches!(kept, Kept::Unresolved) {
-                free_at = self.ready_at(at).saturating_add(
-                    u64::from(ARP_ATTEMPTS.saturating_sub(n.sent)) * RETRY_MS + UNREACHABLE_MS,
-                );
+                let retry_ms = u64::from(ARP_ATTEMPTS.saturating_sub(n.sent)) * RETRY_MS;
+                free_at = self
+                    .ready_at(at)
+                    .saturating_add(retry_ms)
+                    .saturating_add(self.unreachable_ms);
             } else if n.until > free_at {
                 free_at = n.until;
             }
@@ -1562,7 +1566,7 @@ impl<M: Memory> Link<M> {
                 let n = &mut self.neighbours.as_mut()[at];
                 n.kept = Kept::Empty;
                 n.want = Want::No;
-                n.until = now.saturating_add(UNREACHABLE_MS);
+                n.until = now.saturating_add(self.unreachable_ms);
             }
             at += 1;
         }

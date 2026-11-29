@@ -11,7 +11,7 @@ use fictionet_interface_packets::{
 };
 use fictionet_layer_link::{
     Arenas, Arrays, BROADCAST, Config, HEADER, Insert, KEEP_MS, Link, MIN_FRAME, Medium,
-    NEIGHBOURS, OWED,
+    NEIGHBOURS, OWED, RETRY_MS,
 };
 
 /// Neighbor Discovery's entropy source for the test seed `seed`.
@@ -647,6 +647,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         routers6: 2,
         destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 2,
+        ..Config::DEFAULT
     };
     let make = |a: Arenas<Heap>| Link::new(&config, a, Medium::Ethernet, OURS, source(1)).is_some();
     assert!(make(heap(&config, None)));
@@ -661,6 +662,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         routers6: 0,
         destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 0,
+        ..Config::DEFAULT
     };
     let need = fictionet_layer_link::layout(&none);
     assert_eq!(
@@ -683,6 +685,7 @@ fn the_cache_and_the_ring_are_the_arenas_sizes() {
         routers6: 1,
         destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 2,
+        ..Config::DEFAULT
     };
     let mut l = Link::new(
         &config,
@@ -865,4 +868,33 @@ fn the_ipv6_destination_cache_uses_its_configured_capacity() {
             assert_eq!(link.nd.first_hop(destination + capacity as u128), None);
         }
     }
+}
+
+#[test]
+fn a_failed_arp_entry_honors_the_configured_hold_time() {
+    let config = Config {
+        neighbours: 1,
+        unreachable_ms: 137,
+        ..Config::DEFAULT
+    };
+    let mut link = Link::new(
+        &config,
+        heap(&config, None),
+        Medium::Ethernet,
+        OURS,
+        source(1),
+    )
+    .unwrap();
+    assert_eq!(link.set_addresses(&[ME]), 1);
+
+    let start = 10;
+    link.want(start, &hop(YOU));
+    for step in 0..3 {
+        assert_eq!(drain(&mut link, start + step * RETRY_MS).len(), 1);
+    }
+    let failed = start + 3 * RETRY_MS;
+    let expires = failed + config.unreachable_ms;
+    assert_eq!(link.freed_at(), expires);
+    assert!(drain(&mut link, failed).is_empty());
+    assert_eq!(link.neighbours()[0].until, expires);
 }

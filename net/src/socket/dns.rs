@@ -158,6 +158,8 @@ pub(crate) enum DnsArrival {
     Settled,
 }
 
+const TCP_WAIT_DEFAULT_MS: u64 = 5_000;
+
 /// Retransmission and connection timers for a socket set's DNS engine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DnsTimers {
@@ -176,22 +178,21 @@ pub struct DnsTimers {
 
 impl DnsTimers {
     pub(crate) const fn valid(self) -> bool {
-        self.udp_minimum_ms >= 2000
-            && self.udp_minimum_ms <= 5000
-            && self.no_history_ms >= 5000
-            && self.no_history_ms <= 10_000
-            && self.retry_limit != 0
-            && self.tcp_wait_ms != 0
-            && self.tcp_wait_ms < fictionet_engine_dns::CLOCK_LIMIT
+        fictionet_engine_dns::timers_valid(
+            self.udp_minimum_ms,
+            self.no_history_ms,
+            self.retry_limit,
+            self.tcp_wait_ms,
+        )
     }
 
     /// Default DNS timers.
     pub const DEFAULT: Self = Self {
-        udp_minimum_ms: 2000,
-        no_history_ms: 5000,
+        udp_minimum_ms: fictionet_engine_dns::UDP_MINIMUM_LOWER_MS,
+        no_history_ms: fictionet_engine_dns::NO_HISTORY_LOWER_MS,
         retry_limit: 2,
-        tcp_wait_ms: 5000,
-        server_idle_ms: 1000,
+        tcp_wait_ms: TCP_WAIT_DEFAULT_MS,
+        server_idle_ms: fictionet_core::MILLIS_PER_SECOND,
     };
 }
 

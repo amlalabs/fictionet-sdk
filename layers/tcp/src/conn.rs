@@ -1269,6 +1269,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// Sets the IPv4 path MTU floor while the connection is closed.
+    ///
+    /// Values below the IPv4 forwarding minimum use that minimum.
+    /// Returns false if the row is active or the flight storage is too
+    /// small for the newly requested floor and this row's send buffer.
+    pub fn set_ipv4_path_mtu_floor(&mut self, floor: u16) -> bool {
+        matches!(self.incarnation.state, State::Closed)
+            && self
+                .flight
+                .set_ipv4_path_mtu_floor(floor, self.send_buffer.capacity())
+    }
+
     /// Reinitializes the row while retaining its backing allocations.
     #[cold]
     #[inline(never)]

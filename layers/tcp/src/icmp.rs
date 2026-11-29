@@ -69,9 +69,10 @@ pub enum Effect {
 /// The smallest IPv4 MTU (RFC 791 section 3.2: "Every internet module must
 /// be able to forward a datagram of 68 octets without further
 /// fragmentation"): a smaller one reported is not believed.
-pub const MTU_MIN_V4: u32 = 68;
-// The IPv4 path MTU floor used by the IP layer.
-pub const PATH_MTU_FLOOR_V4: u64 = 552;
+pub const MTU_MIN_V4: u32 = ipv4::MIN_FORWARD_MTU as u32;
+// The default IPv4 path MTU floor shared with the IP layer.
+pub const PATH_MTU_FLOOR_V4: u64 =
+    fictionet_interface_datagrams::DEFAULT_IPV4_PATH_MTU_FLOOR as u64;
 /// The IPv6 minimum link MTU (RFC 8200 section 5).
 ///
 /// A Packet Too Big reporting less than 1280 is discarded (RFC 8201
@@ -207,7 +208,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// datagram's Total Length (reduced by `4 * IHL` when not below the
     /// current PMTU estimate per RFC 1191 section 5) and ignores notices
     /// that do not lower the current PMTU (RFC 1191 section 6.4). The IPv4
-    /// ICMP estimate stays at or above the IP layer's 552-octet floor. For IPv6,
+    /// ICMP estimate stays at or above the configured IPv4 floor. For IPv6,
     /// Packet Too Big reporting less than `MTU_MIN_V6` is discarded (RFC
     /// 8201 section 4). Also lowers `congestion.mss` to match the reduced
     /// SMSS (RFC 5681 section 2).
@@ -228,12 +229,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             Stamps::On => TIMESTAMPS_LEN,
             Stamps::Off => 0,
         };
-        let reported = if v6 {
-            if mtu < floor {
-                return;
-            }
-            mtu
-        } else if mtu == 0 {
+        let reported = if !v6 && mtu == 0 {
             if quoted_total_len == 0 {
                 return;
             }
@@ -256,7 +252,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         let room = if from_icmp && !v6 {
-            crate::seq::max64(u64::from(reported), PATH_MTU_FLOOR_V4)
+            crate::seq::max64(
+                u64::from(reported),
+                u64::from(self.flight.ipv4_path_mtu_floor),
+            )
         } else {
             u64::from(reported)
         };

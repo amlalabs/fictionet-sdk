@@ -29,6 +29,9 @@ pub struct Config {
     /// present and excluding the Ethernet FCS. Defaults to accepting any
     /// length the protocol supports.
     pub receive_limit: usize,
+    /// Lowest learned IPv4 path MTU on this interface. Values below the
+    /// forwarding minimum in RFC 791 section 3.2 use that minimum.
+    pub ipv4_path_mtu_floor: u16,
     /// Maximum IP fragment data octets assembled into one datagram.
     /// With allocation, the default is at least the device IP MTU less its
     /// IPv4 header. Without allocation, the inline arena provides up to
@@ -94,6 +97,7 @@ impl Config {
         Self {
             hardware_addr,
             receive_limit: usize::MAX,
+            ipv4_path_mtu_floor: fictionet_interface_datagrams::DEFAULT_IPV4_PATH_MTU_FLOOR,
             reassembly_limit: None,
             ip_limits: None,
             link_limits: super::LinkLimits::DEFAULT,

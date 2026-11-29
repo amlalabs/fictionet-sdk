@@ -28,6 +28,14 @@ impl Memory for Heap {
 type Host = Tcp<Heap>;
 
 fn made(bytes: usize, seed: u32) -> Host {
+    made_with_ipv4_floor(
+        bytes,
+        seed,
+        fictionet_interface_datagrams::DEFAULT_IPV4_PATH_MTU_FLOOR,
+    )
+}
+
+fn made_with_ipv4_floor(bytes: usize, seed: u32, floor: u16) -> Host {
     let config = Config {
         connections: 1,
         receive_bytes: bytes,
@@ -39,13 +47,18 @@ fn made(bytes: usize, seed: u32) -> Host {
     let need = layout(&config);
     let rows = (0..need.rows)
         .map(|_| {
-            Conn::closed_with_flight(
+            let mut conn = Conn::closed_with_flight(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
                 vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
-                vec![Run::EMPTY; fictionet_layer_tcp::flight_runs_for(need.send_bytes)],
-            )
+                vec![
+                    Run::EMPTY;
+                    fictionet_layer_tcp::flight_runs_for_ipv4_floor(need.send_bytes, floor)
+                ],
+            );
+            assert!(conn.set_ipv4_path_mtu_floor(floor));
+            conn
         })
         .collect();
     let arenas = Arenas {
@@ -884,4 +897,30 @@ fn too_big_for_a_timer_resend_resends_the_refused_octets_from_snd_una() {
         resent.first().is_some_and(|&(s, _)| s == seq),
         "the timer resent {len} octets at {seq} (refused); sent at once after the notice (seq, octets): {resent:?}"
     );
+}
+
+#[test]
+fn a_lower_ipv4_path_mtu_floor_repairs_a_shorter_segment() {
+    let mut a = made_with_ipv4_floor(2048, 1000, 400);
+    let mut b = made(2048, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    a.connect(0, ends(false), 1).unwrap();
+    settle(&mut a, &mut b, false, 1);
+    a.rows[0].send(&[0; 440]).unwrap();
+    let mut segment = [0; 512];
+    let (sent, _) = a.pull(&mut segment, 2).unwrap();
+    assert_eq!(sent, 460);
+    let seq = seq_of(&segment[..sent]);
+
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(296), false, seq),
+        Effect::Kept
+    );
+    let (resent, _) = a
+        .pull(&mut segment, 3)
+        .expect("oversized segment is repaired");
+    assert_eq!(seq_of(&segment[..resent]), seq);
+    assert_eq!(resent, 380);
 }

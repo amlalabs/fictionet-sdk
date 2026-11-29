@@ -52,7 +52,7 @@ pub use conn::{
     State, TCP_FIN_TIMEOUT_MS, TCP_KEEPALIVE_INTVL_MS, TCP_KEEPALIVE_PROBES, Timers,
 };
 pub use cookie::{Cookie, TsOptions};
-pub use flight::flight_runs_for;
+pub use flight::{flight_runs_for, flight_runs_for_ipv4_floor};
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use listener::{LISTENERS, Listener, NO_LISTENER};
 pub use memory::{Arenas, Config, EARLY_RUNS, Layout, MAX_HALF, Memory, layout, runs_for};

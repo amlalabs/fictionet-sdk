@@ -1197,3 +1197,50 @@ fn tcp_socket_uses_caller_provisioned_run_tables() {
     assert!(socket.conn.sacked.add(12, 13));
     assert!(!socket.conn.sacked.add(14, 15));
 }
+
+#[cfg(not(feature = "alloc"))]
+#[test]
+fn tcp_socket_checks_caller_provided_flight_storage() {
+    let mut rx = [0; 64];
+    let mut tx = [0; 8_192];
+    let mut early = [tcp::Run::EMPTY; 1];
+    let mut sacked = [tcp::Run::EMPTY; 1];
+    let mut flight = [tcp::Run::EMPTY; fictionet_layer_tcp::flight_runs_for(8_192)];
+    let short = flight.len() - 1;
+    assert!(
+        tcp::Socket::with_run_and_flight_storage(
+            tcp::SocketBuffer::new(&mut rx[..]),
+            tcp::SocketBuffer::new(&mut tx[..]),
+            &mut early,
+            &mut sacked,
+            &mut flight[..short],
+        )
+        .is_none()
+    );
+    assert!(
+        tcp::Socket::with_run_and_flight_storage(
+            tcp::SocketBuffer::new(&mut rx[..]),
+            tcp::SocketBuffer::new(&mut tx[..]),
+            &mut early,
+            &mut sacked,
+            &mut flight,
+        )
+        .is_some()
+    );
+}
+
+#[cfg(feature = "alloc")]
+#[test]
+fn tcp_socket_uses_the_requested_receive_run_capacity() {
+    let mut rx = [0; 64];
+    let mut tx = [0; 64];
+    let mut socket = tcp::Socket::with_receive_run_capacity(
+        tcp::SocketBuffer::new(&mut rx[..]),
+        tcp::SocketBuffer::new(&mut tx[..]),
+        2,
+    )
+    .expect("configured TCP storage");
+    assert!(socket.conn.early.add(2, 3));
+    assert!(socket.conn.early.add(4, 5));
+    assert!(!socket.conn.early.add(6, 7));
+}

@@ -59,6 +59,8 @@ pub struct Config {
     /// How many frames of its own the link keeps owed at once. One more
     /// is not sent, as one lost on the way.
     pub owed: usize,
+    /// How long to retain a failed neighbour entry, in milliseconds.
+    pub unreachable_ms: u64,
 }
 
 impl Config {
@@ -74,6 +76,7 @@ impl Config {
         routers6: ROUTERS6,
         destinations6: DESTS6,
         owed: OWED,
+        unreachable_ms: crate::UNREACHABLE_DEFAULT_MS,
     };
 }
 

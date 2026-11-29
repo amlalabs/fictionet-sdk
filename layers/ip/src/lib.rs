@@ -221,7 +221,7 @@ pub const fn path_payload6(pmtu6: &[Pmtu6], link: u32, destination: u128) -> u32
     if entry.mtu == 0 {
         return link;
     }
-    let path = entry.mtu.saturating_sub(40);
+    let path = entry.mtu.saturating_sub(HEADER6 as u32);
     if path < link { path } else { link }
 }
 
@@ -256,6 +256,9 @@ pub struct Config {
     pub hop_limit: u8,
     /// The link's MTU, the largest datagram it carries.
     pub mtu: usize,
+    /// Lowest learned IPv4 path MTU. Values below the forwarding minimum
+    /// in RFC 791 section 3.2 use that minimum.
+    pub ipv4_path_mtu_floor: u16,
     /// The independent error budget granted to IPv4 and IPv6.
     pub icmp_error_rate: ErrorRate,
     /// The IPv4 reassembly timeout, in milliseconds: a fixed value (RFC
@@ -284,6 +287,7 @@ impl Config {
             gateway6: 0,
             hop_limit: 64,
             mtu,
+            ipv4_path_mtu_floor: fictionet_interface_datagrams::DEFAULT_IPV4_PATH_MTU_FLOOR,
             icmp_error_rate: ErrorRate::DEFAULT,
             reassembly_timeout_ms: 30_000,
             any_ip: false,
@@ -594,8 +598,8 @@ impl<M: Memory> Host<M> {
 
     /// Records a smaller IPv4 path MTU from an ICMP Fragmentation Needed.
     fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
-        // Retain the same minimum path MTU as the Linux default.
-        let mtu = mtu.max(552);
+        let floor = self.config.ipv4_path_mtu_floor.max(ipv4::MIN_FORWARD_MTU);
+        let mtu = mtu.max(floor);
         let count = self.path_mtu_entries.0;
         if count != 0 && u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
             self.pmtu4.as_mut()[(destination as usize) % count] = PathMtu4 { destination, mtu };

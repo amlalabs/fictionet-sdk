@@ -615,7 +615,7 @@ fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8
         return;
     }
     let total = u16::from_be_bytes([invoking[2], invoking[3]]);
-    if total <= 68 || usize::from(total) <= original.header_len {
+    if total <= ipv4::MIN_FORWARD_MTU || usize::from(total) <= original.header_len {
         return;
     }
     let announced = u16::from_be_bytes([message[6], message[7]]);
@@ -636,9 +636,9 @@ fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8
             }
             index += 1;
         }
-        host.lower_pmtu4(destination, 68);
+        host.lower_pmtu4(destination, ipv4::MIN_FORWARD_MTU);
     } else if announced < total {
-        host.lower_pmtu4(destination, announced.max(68));
+        host.lower_pmtu4(destination, announced);
     }
 }
 
