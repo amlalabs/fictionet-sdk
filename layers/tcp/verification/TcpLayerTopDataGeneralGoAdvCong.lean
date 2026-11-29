@@ -115,9 +115,9 @@ theorem refresh_cold_mask_cc {x d : conn.Conn B E}
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
   exact ⟨rfl, rfl, rfl⟩
 
-theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
+theorem sample_from_ack_cc_with_epoch {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
-    CcKeep x d ∧ d.send = x.send ∧ d.settings = x.settings := by
+    CcKeep x d ∧ d.send = x.send ∧ d.settings = x.settings ∧ d.cc.cubic = x.cc.cubic := by
   unfold arrive.Conn.sample_from_ack at h
   obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -126,13 +126,13 @@ theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} 
     split at h
     · unfold arrive.Conn.sample_karn at h
       split at h
-      · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+    · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   · simp only [↓reduceIte] at h
     cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     | some p =>
       obtain ⟨v, echo⟩ := p
       rw [hs] at h; dsimp only at h
@@ -140,9 +140,15 @@ theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} 
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       split at h
-      · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+
+theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
+    CcKeep x d ∧ d.send = x.send ∧ d.settings = x.settings := by
+  obtain ⟨cong, send, settings, _⟩ := sample_from_ack_cc_with_epoch h
+  exact ⟨cong, send, settings⟩
 
 theorem congestion_eta_recovery (c : congestion.Congestion) :
     ({ c with recovery := c.recovery } : congestion.Congestion) = c := rfl
