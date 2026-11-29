@@ -1074,7 +1074,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     · -- `recv_buf_bytes`
       refine ⟨by rw [hrcvd', hbuf1, hXlen]; omega, ?_, ?_, ?_⟩
       · rw [hc1f, hirs', hrcvd']
-        simp only [eq_self_iff_true, ↓reduceIte]
+        simp only [↓reduceIte]
         omega
       · intro _ h
         rw [hc1f] at h
