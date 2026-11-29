@@ -155,10 +155,10 @@ struct Side {
     first_sent: HashMap<u32, (u64, u32)>,
     /// Whether nothing this side sent has been acknowledged yet.
     initial_open: bool,
-    /// Whether this side sent its SYN (or SYN,ACK) more than once: it
-    /// took the first as lost. A SYN,ACK after a SYN of the same ISN is a
-    /// simultaneous open (RFC 9293 3.5, figure 8), not a resend.
+    /// Whether this side retried its SYN or SYN,ACK without a new request.
     syn_resent: bool,
+    /// The ACK number that answers the latest delivered SYN without ACK.
+    syn_reply_ack: Option<u32>,
     /// The flags of the last SYN this side sent.
     syn_flags: u8,
     /// The segments carrying new data sent into an open window while
@@ -665,7 +665,7 @@ impl Monitor {
                     .find(|(_, _, dupacks)| *dupacks == 0)
             {
                 found.push((who, *at, "initial-window-syn-lost", format!(
-                    "{} segments of new data sent before any was acknowledged, after this side sent its SYN again: over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
+                    "{} segments of new data sent before any was acknowledged, after this side retried its handshake: over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
                     side.initial_flight.len()
                 )));
             }
@@ -689,8 +689,12 @@ impl Monitor {
 
     fn sent_syn(&mut self, key: Key, t: &Tcp) {
         let side = self.sides.entry(key).or_default();
-        let resent =
-            side.isn == Some(t.seq) && side.syn.is_some() && side.syn_flags == t.flags & flag::ACK;
+        let reply = side.syn_reply_ack.take();
+        let solicited = t.has(flag::ACK) && reply == Some(t.ack);
+        let resent = side.isn == Some(t.seq)
+            && side.syn.is_some()
+            && side.syn_flags == t.flags & flag::ACK
+            && !solicited;
         // A new ISN is a new connection on the same ends; a passive side's
         // first SYN,ACK keeps what it heard of the peer's SYN.
         if side.isn.is_some_and(|isn| isn != t.seq) {
@@ -1037,6 +1041,9 @@ impl Monitor {
             return;
         }
         if t.has(flag::SYN) {
+            if !t.has(flag::ACK) {
+                side.syn_reply_ack = Some(t.seq.wrapping_add(1));
+            }
             // The first SYN heard sets RCV.NXT; a later one (a resend, an
             // old duplicate or a forged SYN) moves nothing the receiver has
             // (RFC 9293 3.10.7.4: answered with an ACK, or a reset).
@@ -1179,5 +1186,54 @@ impl Monitor {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_syn_ack_answering_a_duplicate_syn_does_not_imply_loss() {
+        let syn = Tcp {
+            sport: 1024,
+            dport: 80,
+            seq: 300,
+            ack: 0,
+            flags: flag::SYN,
+            window: 4096,
+            options: wire::TcpOptions::default(),
+            options_len: 0,
+            payload: Vec::new(),
+            checksum_ok: true,
+        };
+        let ip = wire::Ip {
+            src: IpAddr::from([192, 0, 2, 1]),
+            dst: IpAddr::from([192, 0, 2, 2]),
+            ttl: 64,
+            fragment: None,
+            dont_fragment: false,
+            header_ok: true,
+            total_len: 40,
+            transport: Transport::Tcp(syn.clone()),
+        };
+        let syn_ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: syn.seq + 1,
+            flags: flag::SYN | flag::ACK,
+            ..syn.clone()
+        };
+        let server = reverse(&key_of(&ip, &syn));
+        let mut monitor = Monitor::default();
+        monitor.delivered(0, &ip, &syn);
+        monitor.sent_syn(server, &syn_ack);
+        monitor.delivered(100, &ip, &syn);
+        monitor.sent_syn(server, &syn_ack);
+        assert!(!monitor.sides[&server].syn_resent);
+
+        monitor.sent_syn(server, &syn_ack);
+        assert!(monitor.sides[&server].syn_resent);
     }
 }
