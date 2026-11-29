@@ -5036,6 +5036,72 @@ theorem pinned_reactions {c c2 c' : conn.Conn Bf Rn} {ack : U64} {t : Nat} {red 
 
 #print axioms pinned_reactions
 
+/-- The congestion record a peer-`<FIN>` arrival's burst carries: the ACK check's values on an
+advancing ACK that takes no SACK entry, none otherwise. -/
+def pinCong (c c2 c' : conn.Conn Bf Rn) (ack : U64) : Option CongestionVars :=
+  if c.send.una.val < ack.val ∧ ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then
+    some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
+  else none
+
+/-- Whether that burst carries `cwndReduced`: the ECN-Echo cut on an advancing ACK that takes no
+SACK entry (`handle_ece`, RFC 3168 section 6.1.2), never otherwise (the cut then travels in the
+reaction list). -/
+def pinCwndRed (c c2 : conn.Conn Bf Rn) (ack : U64) (sg : arrive.Seg) : Bool :=
+  if c.send.una.val < ack.val ∧ ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) else false
+
+/-- The reaction list after the burst: the SACK entry's loss reaction when the ACK check enters
+recovery, nothing on another advancing ACK, the same-ACK quiet reaction on an ACK that does not
+advance. -/
+def pinReaction (c c2 c' : conn.Conn Bf Rn) (ack : U64) (sg : arrive.Seg) (t : Nat) :
+    List (Entry Msg) :=
+  if TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
+  else if c.send.una.val < ack.val then []
+  else TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
+
+/-- The fixed witnesses `pinCong`, `pinCwndRed`, `pinReaction`: every reaction is one at `t` and
+no RTT sample, and they take the values the leaves pinned case by case. -/
+theorem pin_facts {c c2 c' : conn.Conn Bf Rn} {ack : U64} {sg : arrive.Seg} {t : Nat} :
+    (∀ e ∈ pinReaction c c2 c' ack sg t, (Reaction e ∧ e.time = t) ∧ e.isRtt = false) ∧
+    (c.send.una.val < ack.val → ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
+      pinCong c c2 c' ack = some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
+        c'.congestion.mss.val⟩ ∧
+      pinCwndRed c c2 ack sg = decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ∧ pinReaction c c2 c' ack sg t = []) ∧
+    (TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
+      pinCong c c2 c' ack = none ∧ pinCwndRed c c2 ack sg = false ∧
+      pinReaction c c2 c' ack sg t =
+        TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))) ∧
+    (¬ c.send.una.val < ack.val → pinCong c c2 c' ack = none ∧ pinCwndRed c c2 ack sg = false) := by
+  refine ⟨?_, fun hA hE => ?_, fun hE => ?_, fun hA => ?_⟩
+  · by_cases hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
+    · have heq : pinReaction c c2 c' ack sg t =
+          TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) := by
+        unfold pinReaction; exact if_pos hE
+      exact pinned_reactions (c := c) (c2 := c2) (ack := ack) (fun h => absurd hE h) (fun _ => heq)
+    · by_cases hA : c.send.una.val < ack.val
+      · have heq : pinReaction c c2 c' ack sg t = [] := by
+          unfold pinReaction; rw [if_neg hE, if_pos hA]
+        rw [heq]; intro e he; cases he
+      · have heq : pinReaction c c2 c' ack sg t =
+            TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) := by
+          unfold pinReaction; rw [if_neg hE, if_neg hA]
+        rw [heq]
+        intro e he
+        have hq := TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet _ _ _ _ e he
+        refine ⟨⟨TcpLayerTopDataGeneralGoSameAckReact.quietReact_reaction hq,
+          TcpLayerTopDataGeneralGoSameAckFields.quietReaction_time _ _ _ _ e he⟩, ?_⟩
+        rcases hq with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  · refine ⟨?_, ?_, ?_⟩
+    · unfold pinCong; exact if_pos ⟨hA, hE⟩
+    · unfold pinCwndRed; exact if_pos ⟨hA, hE⟩
+    · unfold pinReaction; rw [if_neg hE, if_pos hA]
+  · refine ⟨?_, ?_, ?_⟩
+    · unfold pinCong; exact if_neg (fun h => h.2 hE)
+    · unfold pinCwndRed; exact if_neg (fun h => h.2 hE)
+    · unfold pinReaction; exact if_pos hE
+  · refine ⟨?_, ?_⟩
+    · unfold pinCong; exact if_neg (fun h => hA h.1)
+    · unfold pinCwndRed; exact if_neg (fun h => hA h.1)
+
 /-- **Discharged `Established → CloseWait` advancing-ACK bare in-order `<FIN>` `ProcRowOk`**:
 discharges ALL 34 outer `ProcRowOk` fields + **55/59 `RowMatchesInc` fields** (`urgent_sync`,
 `retrans_sync`, `last_send_rto`, `retrans_timer_ge_lastSend` from `rto_sync`, `alive_sync` from
@@ -5105,24 +5171,18 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
-      ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
-        let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
-        let inc' := procInc inc (Entry.received x m :: es)
-        let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-          x m optRtt none optCong emitCwndRed ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
-        Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-        (¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-            c'.congestion.mss.val⟩ ∧
-          emitCwndRed = decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ∧ rs = []) ∧
-        (TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = none ∧ emitCwndRed = false ∧
-          rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
-            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)))) :
+      let optCong := pinCong c c2 c' ack
+      let emitCwndRed := pinCwndRed c c2 ack sg
+      let rs := pinReaction c c2 c' ack sg c.now.val
+      let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+      let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+        x m optRtt none optCong emitCwndRed ∧
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc') :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
@@ -5142,10 +5202,18 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
-  obtain ⟨optCong, emitCwndRed, rs, hreact, hstep, hcong', hpin, hpinE⟩ := hleaf
-  have hrs_all := pinned_reactions (fun h => (hpin h).2.2) (fun h => (hpinE h).2.2)
-  have hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val := fun e he => (hrs_all e he).1
-  have hrs_nortt : ∀ e ∈ rs, e.isRtt = false := fun e he => (hrs_all e he).2
+  obtain ⟨hreact, hstep, hcong'⟩ := hleaf
+  obtain ⟨hrs_all, hpin0, hpinE, -⟩ := pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)
+  have hpin := hpin0 hadv
+  clear hpin0
+  have hrs : ∀ e ∈ pinReaction c c2 c' ack sg c.now.val, Reaction e ∧ e.time = c.now.val :=
+    fun e he => (hrs_all e he).1
+  have hrs_nortt : ∀ e ∈ pinReaction c c2 c' ack sg c.now.val, e.isRtt = false :=
+    fun e he => (hrs_all e he).2
+  clear hrs_all
+  generalize pinReaction c c2 c' ack sg c.now.val = rs at hstep hcong' hrs hrs_nortt hpin hpinE
+  generalize pinCwndRed c c2 ack sg = emitCwndRed at hreact hstep hcong' hpin hpinE
+  generalize pinCong c c2 c' ack = optCong at hreact hstep hcong' hpin hpinE
   refine ⟨optCong, emitCwndRed, rs, hreact, hrs, hstep, ?_⟩
   let samp := sampOf c sg.stamps ack tv
   let optRtt := rttOf c sg.stamps ack tv
@@ -5606,12 +5674,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hpr_off : c.idle = .Off → c.probes_unanswered = 0#u8)
     (hleaf :
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
-      let rs : List (Entry Msg) :=
-        if TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then
-          TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
-            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
-        else TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
-          (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
+      let rs := pinReaction c c2 c' ack sg c.now.val
       let es := burstEs x.t none none none false ++ rs
       let rest := advRest (slotRecordId at_ c) x.t none none none false rs
       let inc' := procInc inc (Entry.received x m :: es)
@@ -5641,26 +5704,10 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (open_data_state6 hopen) (by rw [hcs_nm]; simp) hmatch0
   obtain ⟨hstep, hcong', hecn'⟩ := hleaf
   -- the witnesses: no congestion record in the burst; after it the SACK entry's loss reaction
-  -- when the ACK check enters recovery, the same-ACK quiet reaction otherwise
-  let red := decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)
-  let rs : List (Entry Msg) :=
-    if TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then
-      TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val red
-    else TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val red
-  have hrs_all : ∀ e ∈ rs, (Reaction e ∧ e.time = c.now.val) ∧ e.isRtt = false := by
-    by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
-    · have hrs_eq : rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val red :=
-        if_pos hent
-      exact pinned_reactions (c := c) (c2 := c2) (ack := ack) (fun h => absurd hent h)
-        (fun _ => hrs_eq)
-    · have hrs_eq : rs = TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val red :=
-        if_neg hent
-      intro e he
-      rw [hrs_eq] at he
-      have hq := TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet _ _ _ _ e he
-      refine ⟨⟨TcpLayerTopDataGeneralGoSameAckReact.quietReact_reaction hq,
-        TcpLayerTopDataGeneralGoSameAckFields.quietReaction_time _ _ _ _ e he⟩, ?_⟩
-      rcases hq with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  -- when the ACK check enters recovery, the same-ACK quiet reaction otherwise (`pinReaction`)
+  let rs := pinReaction c c2 c' ack sg c.now.val
+  have hrs_all : ∀ e ∈ rs, (Reaction e ∧ e.time = c.now.val) ∧ e.isRtt = false :=
+    (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).1
   have hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val := fun e he => (hrs_all e he).1
   have hrs_nortt : ∀ e ∈ rs, e.isRtt = false := fun e he => (hrs_all e he).2
   have hreact_full : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
@@ -6026,29 +6073,21 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
-      ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
-        let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
-        let inc' := procInc inc (Entry.received x m :: es)
-        let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
-          AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-            x m optRtt none optCong emitCwndRed) ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-        (¬ c.send.una.val < ack.val → ∀ e ∈ rs, e.isRtt = false) ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
-        Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-        (c.send.una.val < ack.val → ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-            c'.congestion.mss.val⟩ ∧
-          emitCwndRed = decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ∧ rs = []) ∧
-        (c.send.una.val < ack.val → TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = none ∧ emitCwndRed = false ∧
-          rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
-            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))) ∧
-        (¬ c.send.una.val < ack.val →
-          Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')) :
+      let optCong := pinCong c c2 c' ack
+      let emitCwndRed := pinCwndRed c c2 ack sg
+      let rs := pinReaction c c2 c' ack sg c.now.val
+      let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+      let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
+        AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+          x m optRtt none optCong emitCwndRed) ∧
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+      (¬ c.send.una.val < ack.val →
+        Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
@@ -6077,8 +6116,17 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   have hss0 := hmatch0.snd_sync hft hiss_max
   have hestL : established inc.agreed inc.proto = true := by
     unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
-  obtain ⟨optCong, emitCwndRed, rs, hreact_or, hrs, hrs_nortt, hstep, hcong', hpin, hpinE,
-      hecnOther⟩ := hleaf
+  obtain ⟨hreact_or, hstep, hcong', hecnOther⟩ := hleaf
+  obtain ⟨hrs_all, hpin, hpinE0, -⟩ := pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)
+  have hrs : ∀ e ∈ pinReaction c c2 c' ack sg c.now.val, Reaction e ∧ e.time = c.now.val :=
+    fun e he => (hrs_all e he).1
+  have hrs_nortt : ¬ c.send.una.val < ack.val →
+      ∀ e ∈ pinReaction c c2 c' ack sg c.now.val, e.isRtt = false := fun _ e he => (hrs_all e he).2
+  have hpinE := fun (_ : c.send.una.val < ack.val) (hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) => hpinE0 hE
+  clear hrs_all hpinE0
+  generalize pinReaction c c2 c' ack sg c.now.val = rs at hstep hcong' hecnOther hrs hrs_nortt hpin hpinE
+  generalize pinCwndRed c c2 ack sg = emitCwndRed at hreact_or hstep hcong' hecnOther hpin hpinE
+  generalize pinCong c c2 c' ack = optCong at hreact_or hstep hcong' hecnOther hpin hpinE
   let samp := sampOf c sg.stamps ack tv
   let optRtt := rttOf c sg.stamps ack tv
   let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
@@ -7170,34 +7218,26 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
-      ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
-        let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
-        let inc' := procInc inc (Entry.received x m :: es)
-        let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
-          AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-            x m optRtt none optCong emitCwndRed) ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-        (¬ c.send.una.val < ack.val → ∀ e ∈ rs, e.isRtt = false) ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
-        Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-        (c.send.una.val < ack.val → ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-            c'.congestion.mss.val⟩ ∧
-          emitCwndRed = decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ∧ rs = []) ∧
-        (c.send.una.val < ack.val → TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = none ∧ emitCwndRed = false ∧
-          rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
-            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))) ∧
-        (¬ c.send.una.val < ack.val →
-          Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc') ∧
-        (c.send.una = c.send.iss → c.send.una.val < ack.val →
-          Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-          Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-          Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-          Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')) :
+      let optCong := pinCong c c2 c' ack
+      let emitCwndRed := pinCwndRed c c2 ack sg
+      let rs := pinReaction c c2 c' ack sg c.now.val
+      let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+      let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
+        AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+          x m optRtt none optCong emitCwndRed) ∧
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+      (¬ c.send.una.val < ack.val →
+        Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc') ∧
+      (c.send.una = c.send.iss → c.send.una.val < ack.val →
+        Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+        Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+        Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+        Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
@@ -7228,8 +7268,17 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       omega
   have hadv_iss : c.send.una = c.send.iss → c.send.una.val < ack.val := fun hui =>
     peerFin_adv_of_syn_unacked hmatch0 env hft hiss_max hui hseg hack hgo hlift hready
-  obtain ⟨optCong, emitCwndRed, rs, hreact_or, hrs, hrs_nortt, hstep, hcong', hpin, hpinE,
-      hecnOther, hadv_rto_iss⟩ := hleaf
+  obtain ⟨hreact_or, hstep, hcong', hecnOther, hadv_rto_iss⟩ := hleaf
+  obtain ⟨hrs_all, hpin, hpinE0, -⟩ := pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)
+  have hrs : ∀ e ∈ pinReaction c c2 c' ack sg c.now.val, Reaction e ∧ e.time = c.now.val :=
+    fun e he => (hrs_all e he).1
+  have hrs_nortt : ¬ c.send.una.val < ack.val →
+      ∀ e ∈ pinReaction c c2 c' ack sg c.now.val, e.isRtt = false := fun _ e he => (hrs_all e he).2
+  have hpinE := fun (_ : c.send.una.val < ack.val) (hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) => hpinE0 hE
+  clear hrs_all hpinE0
+  generalize pinReaction c c2 c' ack sg c.now.val = rs at hstep hcong' hecnOther hadv_rto_iss hrs hrs_nortt hpin hpinE
+  generalize pinCwndRed c c2 ack sg = emitCwndRed at hreact_or hstep hcong' hecnOther hadv_rto_iss hpin hpinE
+  generalize pinCong c c2 c' ack = optCong at hreact_or hstep hcong' hecnOther hadv_rto_iss hpin hpinE
   let samp := sampOf c sg.stamps ack tv
   let optRtt := rttOf c sg.stamps ack tv
   let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
@@ -8224,29 +8273,21 @@ structure PeerFinGoLeafResidual : Prop where
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
-      ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
-        let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
-        let inc' := procInc inc (Entry.received x m :: es)
-        let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
-          AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-            x m optRtt none optCong emitCwndRed) ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-        (¬ c.send.una.val < ack.val → ∀ e ∈ rs, e.isRtt = false) ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
-        Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-        (c.send.una.val < ack.val → ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-            c'.congestion.mss.val⟩ ∧
-          emitCwndRed = decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ∧ rs = []) ∧
-        (c.send.una.val < ack.val → TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = none ∧ emitCwndRed = false ∧
-          rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
-            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))) ∧
-        (¬ c.send.una.val < ack.val →
-          Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')
+      let optCong := pinCong c c2 c' ack
+      let emitCwndRed := pinCwndRed c c2 ack sg
+      let rs := pinReaction c c2 c' ack sg c.now.val
+      let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+      let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
+        AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+          x m optRtt none optCong emitCwndRed) ∧
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+      (¬ c.send.una.val < ack.val →
+        Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')
   /-- Leaf fields for `Established → CloseWait` advancing-ACK bare in-order `<FIN>` (discharged
   through `peerFin_est_bare_adv_procRowOk`: 34 outer + 55/59 `RowMatchesInc` already proved;
   `ecn_sync`, in and outside a SACK entry, is proved there from the fixed witnesses, and
@@ -8314,24 +8355,18 @@ structure PeerFinGoLeafResidual : Prop where
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
-      ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
-        let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
-        let inc' := procInc inc (Entry.received x m :: es)
-        let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-          x m optRtt none optCong emitCwndRed ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
-        Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-        (¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-            c'.congestion.mss.val⟩ ∧
-          emitCwndRed = decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ∧ rs = []) ∧
-        (TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = none ∧ emitCwndRed = false ∧
-          rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
-            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)))
+      let optCong := pinCong c c2 c' ack
+      let emitCwndRed := pinCwndRed c c2 ack sg
+      let rs := pinReaction c c2 c' ack sg c.now.val
+      let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+      let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+        x m optRtt none optCong emitCwndRed ∧
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc'
   /-- Leaf fields for `Established → CloseWait` non-advancing bare in-order `<FIN>` (covers BOTH
   `est_bare_same_ack` and `est_bare_old_ack`, discharged through `peerFin_est_bare_nonAdv_procRowOk`:
   34 outer + 55/59 `RowMatchesInc` already proved). -/
@@ -8391,12 +8426,7 @@ structure PeerFinGoLeafResidual : Prop where
       established inc.agreed
         (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true →
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
-      let rs : List (Entry Msg) :=
-        if TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then
-          TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
-            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
-        else TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
-          (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
+      let rs := pinReaction c c2 c' ack sg c.now.val
       let es := burstEs x.t none none none false ++ rs
       let rest := advRest (slotRecordId at_ c) x.t none none none false rs
       let inc' := procInc inc (Entry.received x m :: es)
@@ -8539,29 +8569,21 @@ structure PeerFinGoLeafResidual : Prop where
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
-      ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
-        let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
-        let inc' := procInc inc (Entry.received x m :: es)
-        let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-        ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
-          AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-            x m optRtt none optCong emitCwndRed) ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-        (¬ c.send.una.val < ack.val → ∀ e ∈ rs, e.isRtt = false) ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
-        Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-        (c.send.una.val < ack.val → ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-            c'.congestion.mss.val⟩ ∧
-          emitCwndRed = decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg) ∧ rs = []) ∧
-        (c.send.una.val < ack.val → TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
-          optCong = none ∧ emitCwndRed = false ∧
-          rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val
-            (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))) ∧
-        (¬ c.send.una.val < ack.val →
-          Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')
+      let optCong := pinCong c c2 c' ack
+      let emitCwndRed := pinCwndRed c c2 ack sg
+      let rs := pinReaction c c2 c' ack sg c.now.val
+      let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+      let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
+        AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+          x m optRtt none optCong emitCwndRed) ∧
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+      (¬ c.send.una.val < ack.val →
+        Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')
   /-- Bare in-order `<FIN>` on `FinWait1` with our SYN unacknowledged (`SND.UNA = ISS`, a row left
   by a CLOSE in SYN-RECEIVED). Past our SYN the case is `finWait1_bare_leaf`. -/
   finWait1_bare :
@@ -8861,11 +8883,11 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
           hdisc hnc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks
           hingress hact hgo hrun hlift hlo hack_le htv hready
         -- past our SYN the procRowOk premise read at SND.UNA = ISS holds vacuously
-        obtain ⟨optCong, emitCwndRed, rs, h0, h1, h2, h3, h4, h5, h6, h7⟩ := hsub
+        obtain ⟨h0, h1, h2, h3⟩ := hsub
         exact peerFin_finWait1_procRowOk hrel hR hRows hNB hslot hfw1 hfresh hnoKept hroom hcs_nm
           hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
           hurg htext0 hpos hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
-          ⟨optCong, emitCwndRed, rs, h0, h1, h2, h3, h4, h5, h6, h7, fun hui => by
+          ⟨h0, h1, h2, h3, fun hui => by
             rw [hui] at hiu; exact absurd hiu (Nat.lt_irrefl _)⟩
     · obtain ⟨hum, -, -, -, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
       have hnadv : ¬ c.send.una.val < ack.val := by rw [hum]; omega
