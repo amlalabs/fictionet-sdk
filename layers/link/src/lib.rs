@@ -460,17 +460,9 @@ impl<M: Memory> Link<M> {
     /// or pending resolution of these addresses is discarded. The configured
     /// IPv4 address count bounds the number of entries accepted.
     pub fn set_ipv4_broadcasts(&mut self, broadcasts: &[u32]) {
-        self.set_ipv4_broadcasts_from(broadcasts.iter().copied());
-    }
-
-    /// Replaces the directed broadcast addresses from a stream of subnets.
-    pub fn set_ipv4_broadcasts_from(&mut self, broadcasts: impl IntoIterator<Item = u32>) {
-        self.broadcasts_len = 0;
-        let places = &mut self.ipv4_broadcasts.as_mut()[..self.broadcasts_capacity];
-        for (place, address) in places.iter_mut().zip(broadcasts) {
-            *place = address;
-            self.broadcasts_len += 1;
-        }
+        let len = broadcasts.len().min(self.broadcasts_capacity);
+        self.ipv4_broadcasts.as_mut()[..len].copy_from_slice(&broadcasts[..len]);
+        self.broadcasts_len = len;
         let mut at = 0;
         while at < self.neighbours_len() {
             if self.broadcast4(self.neighbours.as_ref()[at].address) {
@@ -479,6 +471,25 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         self.arp_due = self.next_arp();
+    }
+
+    /// Removes the directed broadcasts held for the previous subnets.
+    pub const fn clear_ipv4_broadcasts(&mut self) {
+        self.broadcasts_len = 0;
+    }
+
+    /// Adds a directed broadcast while there is room, discarding a prior
+    /// cache entry or pending resolution for that address.
+    pub fn add_ipv4_broadcast(&mut self, address: u32) {
+        if self.broadcasts_len < self.broadcasts_capacity {
+            self.ipv4_broadcasts.as_mut()[self.broadcasts_len] = address;
+            self.broadcasts_len += 1;
+            let at = self.place_of(address);
+            if at < self.neighbours_len() && self.broadcast4(address) {
+                self.neighbours.as_mut()[at] = NO_NEIGHBOUR;
+                self.arp_due = self.next_arp();
+            }
+        }
     }
 
     #[cold]

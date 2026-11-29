@@ -149,8 +149,8 @@ fn addresses_hash(v4: &[Cidr4], v6: &[Cidr6]) -> u64 {
     let mut h = 0u64;
     let mut at = 0;
     while at < v4.len().max(v6.len()).max(UDP_ADDRESSES) {
-        let a = v4.get(at).map_or(0, |cidr| cidr.address);
-        let b = v6.get(at).map_or(0, |cidr| cidr.address);
+        let a = if at < v4.len() { v4[at].address } else { 0 };
+        let b = if at < v6.len() { v6[at].address } else { 0 };
         h = rotl64(h, 13) ^ u64::from(a) ^ rotl64(b as u64, 29) ^ rotl64((b >> 64) as u64, 47);
         at += 1;
     }
@@ -468,11 +468,17 @@ impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
     #[inline]
     pub fn addresses(&self) -> UdpAddresses {
         let mut addresses = UdpAddresses::NONE;
-        for (place, cidr) in addresses.v4.iter_mut().zip(self.addresses4()) {
-            *place = cidr.address;
-        }
-        for (place, cidr) in addresses.v6.iter_mut().zip(self.addresses6()) {
-            *place = cidr.address;
+        let v4 = self.addresses4();
+        let v6 = self.addresses6();
+        let mut at = 0;
+        while at < UDP_ADDRESSES {
+            if at < v4.len() {
+                addresses.v4[at] = v4[at].address;
+            }
+            if at < v6.len() {
+                addresses.v6[at] = v6[at].address;
+            }
+            at += 1;
         }
         addresses
     }
@@ -603,19 +609,20 @@ impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
             let held = link.addresses.as_ref()[0];
             link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
         }
-        for &cidr in &addrs4[..len4] {
+        link.clear_ipv4_broadcasts();
+        let mut i = 0;
+        while i < len4 {
+            let cidr = addrs4[i];
             if host.add4(cidr) {
                 link.address4(fictionet_interface_packets::Address4Request::Install(
                     cidr.address,
                 ));
+                if cidr.prefix < 31 {
+                    link.add_ipv4_broadcast(cidr.address | !fictionet_layer_ip::mask4(cidr.prefix));
+                }
             }
+            i += 1;
         }
-        link.set_ipv4_broadcasts_from(
-            host.v4.as_ref()[..host.v4_len]
-                .iter()
-                .filter(|cidr| cidr.prefix < 31)
-                .map(|cidr| cidr.address | !fictionet_layer_ip::mask4(cidr.prefix)),
-        );
 
         let mut j = 0;
         while j < len6 {

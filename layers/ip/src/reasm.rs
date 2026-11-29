@@ -466,19 +466,22 @@ impl<M: Memory> Reassembly<M> {
         let first = start / PAGE;
         let last = (end - 1) / PAGE;
         let mut need = 0;
+        let mut overlap = false;
         let mut index = first;
-        while index <= last {
+        while index <= last && !overlap {
             let page = self.page_of(at, index);
             if page == NO_PAGE {
                 need += 1;
             } else {
                 let (from, to) = span(index, start, end);
                 let blocks = self.page_base(page as usize) + 4 + PAGE;
-                if any_marked(&self.memory.as_ref()[blocks + from / 8..blocks + to.div_ceil(8)]) {
-                    return Placed::Overlap;
-                }
+                overlap =
+                    any_marked(&self.memory.as_ref()[blocks + from / 8..blocks + to.div_ceil(8)]);
             }
             index += 1;
+        }
+        if overlap {
+            return Placed::Overlap;
         }
         if need > self.free_pages {
             return Placed::Full;
@@ -511,19 +514,19 @@ impl<M: Memory> Reassembly<M> {
             return true;
         }
         let mut index = start / PAGE;
-        while index <= (end - 1) / PAGE {
+        let mut covered = true;
+        while index <= (end - 1) / PAGE && covered {
             let page = self.page_of(at, index);
-            if page == NO_PAGE {
-                return false;
-            }
-            let (from, to) = span(index, start, end);
-            let blocks = self.page_base(page as usize) + 4 + PAGE;
-            if !all_marked(&self.memory.as_ref()[blocks + from / 8..blocks + to.div_ceil(8)]) {
-                return false;
+            covered = page != NO_PAGE;
+            if covered {
+                let (from, to) = span(index, start, end);
+                let blocks = self.page_base(page as usize) + 4 + PAGE;
+                covered =
+                    all_marked(&self.memory.as_ref()[blocks + from / 8..blocks + to.div_ceil(8)]);
             }
             index += 1;
         }
-        true
+        covered
     }
 
     /// Keeps `headers`, the headers of the fragment at offset zero, in
@@ -539,26 +542,7 @@ impl<M: Memory> Reassembly<M> {
     #[must_use]
     pub fn complete(&self, at: usize) -> bool {
         let slot = &self.slots.as_ref()[at];
-        if slot.head == 0 {
-            return false;
-        }
-        if slot.total == UNKNOWN {
-            return false;
-        }
-        let mut index = 0;
-        while index * PAGE < slot.total {
-            let page = self.page_of(at, index);
-            if page == NO_PAGE {
-                return false;
-            }
-            let (_, to) = span(index, 0, slot.total);
-            let blocks = self.page_base(page as usize) + 4 + PAGE;
-            if !all_marked(&self.memory.as_ref()[blocks..blocks + to.div_ceil(8)]) {
-                return false;
-            }
-            index += 1;
-        }
-        true
+        slot.head != 0 && slot.total != UNKNOWN && self.covered(at, 0, slot.total)
     }
 
     /// Copies what slot `at` holds into the assembly area as one run: its
@@ -612,19 +596,18 @@ impl<M: Memory> Reassembly<M> {
 
     /// The same, to change.
     pub fn unit_mut(&mut self, at: usize) -> &mut [u8] {
-        if self.assembled != at {
-            return &mut [];
-        }
-        let (head, length) = {
+        let (from, to) = if self.assembled == at {
             let slot = &self.slots.as_ref()[at];
             let length = if slot.total == UNKNOWN {
                 slot.reach
             } else {
                 slot.total
             };
-            (slot.head, length)
+            (HEAD - slot.head, HEAD + length)
+        } else {
+            (0, 0)
         };
-        &mut self.memory.as_mut()[HEAD - head..HEAD + length]
+        &mut self.memory.as_mut()[from..to]
     }
 
     /// Hands slot `at`, assembled, up: it is held until `release`. Its

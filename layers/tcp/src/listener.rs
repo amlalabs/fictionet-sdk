@@ -153,24 +153,25 @@ impl<M: Memory> Tcp<M> {
         }
         let capacity = self.listeners.as_ref().len();
         let mut free = capacity;
+        let mut exists = false;
         let mut i = 0;
-        while i < capacity {
+        while i < capacity && !exists {
             let r = self.listeners.as_ref()[i];
-            if (r.port == l.port) && bounds_equal(r.bound, l.bound) {
-                return Ok(());
-            }
+            exists = (r.port == l.port) && bounds_equal(r.bound, l.bound);
             if (r.port == 0) & (free == capacity) {
                 free = i;
             }
             i += 1;
         }
+        if exists {
+            return Ok(());
+        }
         if free == capacity {
             self.prune_listeners();
             let mut i = 0;
-            while i < capacity {
+            while i < capacity && free == capacity {
                 if self.listeners.as_ref()[i].port == 0 {
                     free = i;
-                    break;
                 }
                 i += 1;
             }
@@ -180,6 +181,13 @@ impl<M: Memory> Tcp<M> {
         }
         self.listeners.as_mut()[free] = l;
         Ok(())
+    }
+
+    fn row_listens(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => matches!(row.incarnation.state, State::Listen),
+            None => false,
+        }
     }
 
     /// The row in LISTEN or connection for a segment from `network` to
@@ -195,11 +203,7 @@ impl<M: Memory> Tcp<M> {
     ) -> Option<usize> {
         loop {
             let at = self.find_for(network, source_port, destination_port)?;
-            let listens = match self.rows.row(at) {
-                Some(row) => matches!(row.incarnation.state, State::Listen),
-                None => false,
-            };
-            if !listens
+            if !self.row_listens(at)
                 || self.listen_admitted(at)
                 || !matches!(self.admit_listen(at), Err(CallError::PortInUse))
             {

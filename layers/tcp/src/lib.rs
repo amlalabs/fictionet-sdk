@@ -808,18 +808,17 @@ impl<M: Memory> Tcp<M> {
         destination_port: u16,
     ) -> Option<usize> {
         let count = self.rows.count();
+        let mut found = count;
         let mut at = first;
-        while at < count {
-            let Some(row) = self.rows.row(at) else {
-                break;
-            };
+        while at < count && found == count {
             // A chain runs up by place; anything else ends it (the rows
             // changed under it), and the scan below finds the row.
-            let next = row.flow_next as usize;
-            if next <= at {
-                break;
-            }
-            at = next;
+            let next = if let Some(row) = self.rows.row(at) {
+                row.flow_next as usize
+            } else {
+                count
+            };
+            at = if next > at { next } else { count };
             if at < count
                 && let Some(row) = self.rows.row(at)
                 && matches!(
@@ -827,9 +826,13 @@ impl<M: Memory> Tcp<M> {
                     Match::Connection
                 )
             {
-                return Some(at);
+                found = at;
             }
         }
+        if found < count {
+            return Some(found);
+        }
+
         // No row of the chain is the connection: every row, the first
         // that is, or else the first in LISTEN that takes the segment. A
         // connection found here was missing from its chain (its ends were
@@ -837,13 +840,10 @@ impl<M: Memory> Tcp<M> {
         // again.
         let mut listener = count;
         let mut at = 0;
-        while at < count {
+        while at < count && found == count {
             if let Some(row) = self.rows.row(at) {
                 match matches_peer(row, network, source_port, destination_port) {
-                    Match::Connection => {
-                        self.refile_all();
-                        return Some(at);
-                    }
+                    Match::Connection => found = at,
                     Match::Listener => {
                         if listener == count {
                             listener = at;
@@ -854,7 +854,10 @@ impl<M: Memory> Tcp<M> {
             }
             at += 1;
         }
-        if listener < count {
+        if found < count {
+            self.refile_all();
+            Some(found)
+        } else if listener < count {
             Some(listener)
         } else {
             None
@@ -929,6 +932,13 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    fn flow_next_at(&self, at: usize) -> Option<u32> {
+        match self.rows.row(at) {
+            Some(row) => Some(row.flow_next),
+            None => None,
+        }
+    }
+
     /// Takes the row at `at` out of the flow chain `chain`, where it is not
     /// the first row.
     #[cold]
@@ -937,18 +947,15 @@ impl<M: Memory> Tcp<M> {
         let count = self.rows.count();
         let mut before = self.flows[chain as usize] as usize;
         while before < count {
-            let Some(row) = self.rows.row(before) else {
+            let Some(next) = self.flow_next_at(before) else {
                 return;
             };
-            let next = row.flow_next as usize;
+            let next = next as usize;
             if next <= before {
                 return;
             }
             if next == at {
-                let after = match self.rows.row(at) {
-                    Some(row) => row.flow_next,
-                    None => FLOW_END,
-                };
+                let after = self.flow_next_at(at).unwrap_or(FLOW_END);
                 if let Some(row) = self.rows.row_mut(before) {
                     row.flow_next = after;
                 }
@@ -1470,23 +1477,14 @@ impl<M: Memory> Tcp<M> {
         // incarnation" from the listener's offer, or with none from the
         // row's own. A listener that would answer the SYN with a reset (no
         // room for text, section 3.7.1) does not take it.
-        let (tw_offers, handed) = match self.rows.row(at) {
-            Some(row) if matches!(row.incarnation.state, State::TimeWait) & has(seg.flags, SYN) => {
-                let listener = self.listener_for(network, source_port, destination_port);
-                match listener.and_then(|l| self.rows.row(l).map(|r| (l, r))) {
-                    Some((l, lr)) => {
-                        let offers = lr.settings.offer_timestamps;
-                        let takes =
-                            !self.listen_syn_would_owe_reset(l, &seg, decoded.options.mss, network)
-                                & row.may_hand_off_time_wait(&seg, offers);
-                        (offers, if takes { Some(l) } else { None })
-                    }
-                    None => (row.settings.offer_timestamps, None),
-                }
-            }
-            Some(row) => (row.settings.offer_timestamps, None),
-            None => (false, None),
-        };
+        let (tw_offers, handed) = self.time_wait_handoff(
+            at,
+            network,
+            source_port,
+            destination_port,
+            &seg,
+            decoded.options.mss,
+        );
         let tw = at;
         let at = match handed {
             Some(listener) => listener,
@@ -1666,6 +1664,58 @@ impl<M: Memory> Tcp<M> {
             }
             _ => false,
         }
+    }
+
+    fn row_timestamp_offer(&self, at: usize) -> Option<bool> {
+        match self.rows.row(at) {
+            Some(row) => Some(row.settings.offer_timestamps),
+            None => None,
+        }
+    }
+
+    fn row_in_time_wait(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => matches!(row.incarnation.state, State::TimeWait),
+            None => false,
+        }
+    }
+
+    fn row_may_hand_off(&self, at: usize, seg: &Seg, offers: bool) -> bool {
+        match self.rows.row(at) {
+            Some(row) => row.may_hand_off_time_wait(seg, offers),
+            None => false,
+        }
+    }
+
+    fn time_wait_handoff(
+        &self,
+        at: usize,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+        seg: &Seg,
+        mss: Option<u16>,
+    ) -> (bool, Option<usize>) {
+        let current_offer = self.row_timestamp_offer(at).unwrap_or(false);
+        if !has(seg.flags, SYN) || !self.row_in_time_wait(at) {
+            return (current_offer, None);
+        }
+        let Some(listener) = self.listener_for(network, source_port, destination_port) else {
+            return (current_offer, None);
+        };
+        let Some(offers) = self.row_timestamp_offer(listener) else {
+            return (current_offer, None);
+        };
+        let takes = self.row_may_hand_off(at, seg, offers);
+        let reset = self.listen_syn_would_owe_reset(listener, seg, mss, network);
+        (
+            offers,
+            if takes && !reset {
+                Some(listener)
+            } else {
+                None
+            },
+        )
     }
 
     /// Whether a SYN leaves room for no text and must be reset.

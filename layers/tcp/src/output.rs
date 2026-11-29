@@ -327,23 +327,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let edge = send.una.saturating_add(send.window);
         let mss = self.incarnation.agreed.send_mss;
         let mut cursor = self.flight.retry_at();
-        while let Some(packet) = self.flight.oversized(cursor, send.una, mss) {
-            let (start, end) = self
-                .sacked
-                .first_hole(packet.start, min64(packet.end, edge));
-            if start < end {
-                let text = min64(end - start, self.data_mss());
-                if text != 0 {
-                    return Some(self.plan_again(start, text));
+        let mut scanning = true;
+        let mut plan = None;
+        while scanning {
+            if let Some(packet) = self.flight.oversized(cursor, send.una, mss) {
+                let (start, end) = self
+                    .sacked
+                    .first_hole(packet.start, min64(packet.end, edge));
+                if start < end {
+                    let text = min64(end - start, self.data_mss());
+                    if text != 0 {
+                        plan = Some(self.plan_again(start, text));
+                    }
                 }
-                return None;
+                scanning = start >= end && packet.end < edge;
+                cursor = packet.end;
+            } else {
+                scanning = false;
             }
-            if packet.end >= edge {
-                return None;
-            }
-            cursor = packet.end;
         }
-        None
+        plan
     }
 
     /// Remaining per-millisecond payload byte budget under RFC 7323 §5.4

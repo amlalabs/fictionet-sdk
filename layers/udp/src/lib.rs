@@ -987,7 +987,20 @@ const fn group6(a: u128) -> bool {
 
 /// Whether any of `addresses` is a group address.
 fn any_group(addresses: &impl AddressList) -> bool {
-    addresses.ipv4().iter().copied().any(group4) || addresses.ipv6().iter().copied().any(group6)
+    let v4 = addresses.ipv4();
+    let v6 = addresses.ipv6();
+    let mut at = 0;
+    let mut found = false;
+    while at < v4.len() && !found {
+        found = group4(v4[at]);
+        at += 1;
+    }
+    let mut at = 0;
+    while at < v6.len() && !found {
+        found = group6(v6[at]);
+        at += 1;
+    }
+    found
 }
 
 /// The interface's IPv4 source address: `source4`, or while that is `0`
@@ -2049,13 +2062,13 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
-        let (held, waits, not_local) = match self.first(at) {
+        let (held, waits, not_local) = match self.first(at).copied() {
             Some(m) => {
-                if unspecified_source(m, &self.bootstrap) {
+                if unspecified_source(&m, &self.bootstrap) {
                     let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                     (false, false, fits)
                 } else {
-                    (self.held_source(m), self.awaits_source(m), false)
+                    (self.held_source(&m), self.awaits_source(&m), false)
                 }
             }
             None => (false, false, false),
