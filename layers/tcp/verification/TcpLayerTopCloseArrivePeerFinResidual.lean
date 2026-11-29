@@ -730,176 +730,6 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       · rfl
       · exact absurd (hRows.reopen_saved_sync at_ c inc hact hft0).1 hnsr
 
-/-- Helper: `IdleClauses` for a post-`arrive_fin` row in `CloseWait` or `Closing` when
-`idle = .On` and `keep_alive_at`/`user_timeout_at`/`timers.idle` were recomputed via
-`keepAliveVal`/`userTimeoutVal` after `heard` set `keep_alive_owed = .No`,
-`keep_alive_from = c.now`, `last_heard = c.now`, `probes_unanswered = 0#u8`. -/
-theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
-    (hid : c'.idle = .On)
-    (hfour : HasFourTuple c'.state)
-    (hkam : c'.keep_alive_ms = seq.FAR ∨ (1 ≤ c'.keep_alive_ms.val ∧ c'.keep_alive_ms.val ≤ seq.FAR.val / 4))
-    (hutm : c'.user_timeout_ms = seq.FAR ∨ (1 ≤ c'.user_timeout_ms.val ∧ c'.user_timeout_ms.val ≤ seq.FAR.val / 4))
-    (hkao : c'.keep_alive_owed = .No)
-    (hpr0 : c'.probes_unanswered = 0#u8)
-    (hkaf : c'.keep_alive_from = c'.now)
-    (hos : c'.outstanding_since.val ≤ c'.now.val)
-    (hiss : c'.send.iss.val ≤ c'.send.una.val)
-    (hka_eq : c'.keep_alive_at = TcpLayerTopCloseArriveSpec.keepAliveVal c')
-    (hut_eq : c'.user_timeout_at = TcpLayerTopCloseArriveSpec.userTimeoutVal c')
-    (hidl_eq : c'.timers.idle.val = min c'.keep_alive_at.val c'.user_timeout_at.val) :
-    IdleClauses c' := by
-  have hka_val : c'.keep_alive_at.val = keepAliveDeadline c' := by
-    rw [hka_eq]; exact TcpLayerTopCloseArriveSpec.keepAliveVal_val_eq_keepAliveDeadline c'
-  have hut_val : c'.user_timeout_at.val = userTimeoutDeadline c' := by
-    rw [hut_eq]; exact TcpLayerTopCloseArriveSpec.userTimeoutVal_val_eq_userTimeoutDeadline c' hiss
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
-  have hut_valid : c'.user_timeout_at ≠ seq.FAR →
-      c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-      (c'.send.una.val < c'.send.max.val ∨
-        (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val)) := by
-    intro hne
-    have hval_ne : userTimeoutDeadline c' ≠ seq.FAR.val := by
-      rw [← hut_val]; exact fun e => hne (UScalar.eq_of_val_eq e)
-    unfold userTimeoutDeadline at hval_ne
-    by_cases hms : c'.user_timeout_ms = seq.FAR
-    · simp [hms] at hval_ne
-    · refine ⟨hms, hfour, ?_⟩
-      by_cases hlt : c'.send.una.val < c'.send.max.val
-      · exact Or.inl hlt
-      · exfalso
-        have hng : ¬ c'.send.max.val > c'.send.una.val := by omega
-        have hpr2 : ¬ (2 ≤ c'.probes_unanswered.val) := by rw [hpr0]; decide
-        cases hst : c'.state <;> cases hpa : c'.probe_answered <;>
-          simp [hst, hpa, hms, hng, hpr2] at hval_ne
-  refine ⟨hidl_eq, hka_val, hut_val, hut_valid, fun hne => ?_⟩
-  have hka_or_ut : c'.keep_alive_at ≠ seq.FAR ∨ c'.user_timeout_at ≠ seq.FAR := by
-    by_contra hboth
-    push Not at hboth
-    apply hne
-    apply UScalar.eq_of_val_eq
-    rw [hidl_eq, hboth.1, hboth.2, Nat.min_self]
-  have hlt_ka : c'.keep_alive_at ≠ seq.FAR →
-      c'.keep_alive_ms ≠ seq.FAR ∧
-      (c'.state = .Established ∨ c'.state = .CloseWait ∨ c'.state = .FinWait2) ∧
-      c'.send.max = c'.send.una ∧
-      c'.now.val < c'.keep_alive_at.val := by
-    intro hka_ne
-    have hv_ne : keepAliveDeadline c' ≠ seq.FAR.val := by
-      rw [← hka_val]; exact fun e => hka_ne (UScalar.eq_of_val_eq e)
-    unfold keepAliveDeadline at hv_ne
-    by_cases hms : c'.keep_alive_ms = seq.FAR
-    · simp [hms] at hv_ne
-    · have hst_ok : c'.state = .Established ∨ c'.state = .CloseWait ∨ c'.state = .FinWait2 := by
-        cases hst : c'.state <;> simp [hst, hkao] at hv_ne ⊢
-      have hmx : c'.send.max = c'.send.una := by
-        by_contra hne_mx
-        rcases hst_ok with h0 | h0 | h0 <;> simp [h0, hkao, hms, hne_mx] at hv_ne
-      have hms_lo : 1 ≤ c'.keep_alive_ms.val := by
-        rcases hkam with h0 | h0
-        · exact absurd h0 hms
-        · exact h0.1
-      have hnow_le : c'.now.val ≤ seq.FAR.val := by
-        have := c'.now.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-      have hnow_lt : c'.now.val < seq.FAR.val := by
-        by_contra hge
-        have hnow_eq : c'.now.val = seq.FAR.val := by omega
-        rcases hst_ok with h0 | h0 | h0 <;>
-          simp [h0, hkao, hms, hmx, hkaf, hnow_eq, hpr0] at hv_ne
-      refine ⟨hms, hst_ok, hmx, ?_⟩
-      rw [hka_val]
-      unfold keepAliveDeadline
-      rcases hst_ok with h0 | h0 | h0 <;> (simp [h0, hkao, hms, hmx, hkaf, hpr0]; omega)
-  have hlt_ut : c'.user_timeout_at ≠ seq.FAR →
-      c'.user_timeout_ms ≠ seq.FAR ∧
-      ¬ (c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes ∧
-          c'.send.una ≠ c'.send.iss) ∧
-      c'.send.una.val < c'.send.max.val ∧
-      c'.outstanding_since.val < c'.user_timeout_at.val := by
-    intro hut_ne
-    obtain ⟨hms, _, hor⟩ := hut_valid hut_ne
-    have hlt_um : c'.send.una.val < c'.send.max.val := by
-      rcases hor with h0 | ⟨_, h2⟩
-      · exact h0
-      · rw [hpr0] at h2; change 2 ≤ 0 at h2; omega
-    have hv_ne : userTimeoutDeadline c' ≠ seq.FAR.val := by
-      rw [← hut_val]; exact fun e => hut_ne (UScalar.eq_of_val_eq e)
-    have hnot_zwp : ¬ (c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes ∧
-        c'.send.una ≠ c'.send.iss) := by
-      rintro ⟨hw0, hpa, hne_iss⟩
-      unfold userTimeoutDeadline at hv_ne
-      have hsynF : (c'.send.una == c'.send.iss) = false := beq_false_of_ne hne_iss
-      cases hst : c'.state <;> simp [hst, hpa, hsynF, hw0, hms] at hv_ne
-    have hms_lo : 1 ≤ c'.user_timeout_ms.val := by
-      rcases hutm with h0 | h0
-      · exact absurd h0 hms
-      · exact h0.1
-    have hntw' : c'.state ≠ .TimeWait := by
-      intro htw; unfold userTimeoutDeadline at hv_ne; simp [htw] at hv_ne
-    have hut_eq' : c'.user_timeout_at.val = min (c'.outstanding_since.val + c'.user_timeout_ms.val) seq.FAR.val := by
-      rw [hut_val]
-      unfold userTimeoutDeadline
-      have hgt : c'.send.una.val < c'.send.max.val := hlt_um
-      cases hst : c'.state <;> cases hpa : c'.probe_answered <;>
-        simp [hst, hms, hgt, HasFourTuple] at hfour hntw' hv_ne ⊢
-      all_goals (
-        try (by_cases hw0 : c'.send.window = 0#u64
-             · by_cases hsi : c'.send.una = c'.send.iss
-               · simp [hw0, hsi] at hv_ne ⊢
-               · exfalso; exact hnot_zwp ⟨hw0, hpa, hsi⟩
-             · simp [hw0] at hv_ne ⊢))
-    have hos_le : c'.outstanding_since.val ≤ seq.FAR.val := by
-      have := c'.outstanding_since.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-    have hos_lt : c'.outstanding_since.val < seq.FAR.val := by
-      by_contra hge
-      have heq : c'.outstanding_since.val = seq.FAR.val := by omega
-      exact hut_ne (UScalar.eq_of_val_eq (by rw [hut_eq', heq]; omega))
-    exact ⟨hms, hnot_zwp, hlt_um, by rw [hut_eq']; omega⟩
-  refine ⟨⟨hid, ?_⟩, ?_⟩
-  · rcases hka_or_ut with hka_ne | hut_ne
-    · obtain ⟨hms, hst_ok, hmx, _⟩ := hlt_ka hka_ne
-      exact Or.inl ⟨hka_ne, hms, hkao, hst_ok, hmx⟩
-    · obtain ⟨hms, hnz, hlt_um, _⟩ := hlt_ut hut_ne
-      exact Or.inr ⟨hut_ne, hms, hfour, hnz, Or.inl hlt_um⟩
-  · by_cases hka_ne : c'.keep_alive_at ≠ seq.FAR
-    · by_cases hut_ne : c'.user_timeout_at ≠ seq.FAR
-      · obtain ⟨_, _, _, hka_gt⟩ := hlt_ka hka_ne
-        obtain ⟨_, _, _, hut_gt⟩ := hlt_ut hut_ne
-        exact ⟨c'.outstanding_since.val, hos, by rw [hidl_eq]; omega⟩
-      · have hut_far : c'.user_timeout_at = seq.FAR := Classical.not_not.mp hut_ne
-        obtain ⟨_, _, _, hka_gt⟩ := hlt_ka hka_ne
-        have hka_le : c'.keep_alive_at.val ≤ seq.FAR.val := by
-          have := c'.keep_alive_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-        exact ⟨c'.now.val, le_rfl, by rw [hidl_eq, hut_far]; omega⟩
-    · have hka_far : c'.keep_alive_at = seq.FAR := Classical.not_not.mp hka_ne
-      have hut_ne : c'.user_timeout_at ≠ seq.FAR := hka_or_ut.resolve_left hka_ne
-      obtain ⟨_, _, _, hut_gt⟩ := hlt_ut hut_ne
-      have hut_le : c'.user_timeout_at.val ≤ seq.FAR.val := by
-        have := c'.user_timeout_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-      exact ⟨c'.outstanding_since.val, hos, by rw [hidl_eq, hka_far]; omega⟩
-
-theorem alive_heard_probes_unanswered {c c' : conn.Conn Bf Rn} {now : U64}
-    (h : alive.Conn.heard mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c now = ok c') :
-    (c.idle = .On → c'.probes_unanswered = 0#u8) ∧
-    (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) := by
-  unfold alive.Conn.heard at h
-  rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
-  cases hi : c.incarnation.idle with
-  | Off =>
-    simp only [hi, Bool.false_eq_true, ↓reduceIte] at h
-    obtain rfl := TcpLayerArrive.ok_inj h
-    exact ⟨(fun h0 => by change c.incarnation.idle = .On at h0; rw [hi] at h0; cases h0), fun _ => rfl⟩
-  | On =>
-    simp only [hi, ↓reduceIte] at h
-    obtain ⟨_, _, _, harm, -⟩ := TcpLayerTopDataArriveAck.alive_arm_idle_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _
-    rw [harm] at h
-    obtain rfl := TcpLayerArrive.ok_inj h
-    exact ⟨fun _ => rfl, (fun h0 => by change c.incarnation.idle = .Off at h0; rw [hi] at h0; cases h0)⟩
-
 /-- Unified timer, clock, `ColdMaskSound`, and `from_tw_clear` bundle for a `CloseWait`
 duplicate `<FIN>` (`c.state = .CloseWait`, `c.recv.fin = true`, `rxVerd = .accept`). -/
 theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -4028,7 +3858,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
-    (hfin : arv.segment.header.flags.fin = true)
+    (hfin : arv.segment.header.flags.fin = true ∨ sg.text ≠ 0#usize)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
@@ -4062,10 +3892,12 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
   obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, -, -, -, -, hagr2, -, -, -, hidle2, -⟩ := hin2 hrange
-  have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
-    have h1 := TcpLayerArrive.has_fin sg.flags
-    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
-    exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
+  have hskip : ((sg.flags &&& arrive.FIN) != 0#u8) = true ∨ sg.text ≠ 0#usize := by
+    rcases hfin with hfin | htext
+    · have h1 := TcpLayerArrive.has_fin sg.flags
+      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+      exact Or.inl ((TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin))
+    · exact Or.inr htext
   have hnonadv_c2 : c2.rtt = c.rtt ∧ c2.send_cold.urgent = c.send_cold.urgent ∧
       c2.send_cold.urgent_active = c.send_cold.urgent_active ∧ c2.karn = c.karn := by
     by_cases hfw1 : c.state = .FinWait1
@@ -4092,7 +3924,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       have hnodup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
           (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
           (before.send.una > before.send.iss)) ≠ true := by
-        simp [hfin_u8]
+        rcases hskip with hskip | hskip <;> simp [hskip]
       have hka : r.karn.active = before.karn.active := hkact (Or.inl hnodup)
       have hrk : r.karn = before.karn := by
         cases hrk0 : r.karn; cases hbk0 : before.karn
@@ -4113,7 +3945,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       have hnodup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
           (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
           (before.send.una > before.send.iss)) ≠ true := by
-        simp [hfin_u8]
+        rcases hskip with hskip | hskip <;> simp [hskip]
       have hka : c2.karn.active = before.karn.active := hkact (Or.inl hnodup)
       have hrk : c2.karn = before.karn := by
         cases hrk0 : c2.karn; cases hbk0 : before.karn
@@ -5056,7 +4888,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     exact h0
   obtain ⟨hrto', hlast', hkarn', hurg'⟩ := peerFin_nonAdv_rto_last_karn_urgent
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (m := m) (bts := bts) hRows hslot hopen hmatch0
-    env hseg hack hfin hgo htk hlift hnadv hiss_max hestL hready hes hes_nortt
+    env hseg hack (Or.inl hfin) hgo htk hlift hnadv hiss_max hestL hready hes hes_nortt
   obtain ⟨hts', hpr_off_eq⟩ := peerFin_bare_ts_and_probes (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hroom hseg hrst hsyn
     hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun htk hnow' hedge' (by omega)
@@ -6049,7 +5881,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
     exact h0
   obtain ⟨hrto', hlast', hkarn', hurg'⟩ := peerFin_nonAdv_rto_last_karn_urgent
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (m := m) (bts := bts) hRows hslot hopen hmatch0
-    env hseg hack hfin hgo htk hlift hnadv hiss_max hestL hready hes hes_nortt
+    env hseg hack (Or.inl hfin) hgo htk hlift hnadv hiss_max hestL hready hes hes_nortt
   obtain ⟨hts', hpr_off_eq⟩ := peerFin_bare_ts_and_probes (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inl hest) hfresh hroom hseg hrst hsyn
     hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun htk hnow' hedge' (by omega)
@@ -6849,7 +6681,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [hsynA, decide_eq_true (by have := congrArg UScalar.val g_iss; omega)]; rfl
       rw [hx0] at hestAfter ⊢
       exact peerFin_nonAdv_rto_last_karn_urgent (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
-        (m := m) (bts := bts) hRows hslot hopen hmatch0 env hseg hack hfin hgo htk hlift hadv
+        (m := m) (bts := bts) hRows hslot hopen hmatch0 env hseg hack (Or.inl hfin) hgo htk hlift hadv
         hiss_max hestL hestAfter hes hes_nortt
   -- `retrans_timer_ge_lastSend`: on an ACK of new data from `hadv_rto`; on an ACK of nothing
   -- new SND.UNA, its last send and the RTO are the old row's, and the timer is the old one or
@@ -8144,7 +7976,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hestAfter : established inc.agreed (inc.proto ++ [.received x]) = true := hready
       rw [hx0] at hestAfter ⊢
       exact peerFin_nonAdv_rto_last_karn_urgent (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
-        (m := m) (bts := bts) hRows hslot hopen hmatch0 env hseg hack hfin hgo htk hlift hadv
+        (m := m) (bts := bts) hRows hslot hopen hmatch0 env hseg hack (Or.inl hfin) hgo htk hlift hadv
         hiss_max hestL hestAfter hes hes_nortt
   obtain ⟨hts', hpr_off_eq⟩ := peerFin_bare_ts_and_probes (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hroom hseg hrst hsyn
