@@ -790,6 +790,19 @@ fn print_run(out: &world::Outcome, j: &Judged, p: Pairing) -> String {
         if let Some((c, sp)) = j.classes.get(i) {
             let _ = writeln!(s, "    {c:?} spoilers {sp:?}");
         }
+        if let Some(e) = out.edge.get(i)
+            && (e.mss_written > 0
+                || e.urgent_marks != [0, 0]
+                || e.shift != [(None, None); 2]
+                || !e.renege_dropped.is_empty()
+                || e.time_wait_syn.is_some()
+                || !e.flood.is_empty())
+        {
+            let _ = writeln!(s, "    round 11 middlebox {e:?}");
+        }
+    }
+    if !j.notes.is_empty() {
+        let _ = writeln!(s, "  notes {:?}", j.notes);
     }
     for (i, u) in out.udp.iter().enumerate() {
         let _ = writeln!(
