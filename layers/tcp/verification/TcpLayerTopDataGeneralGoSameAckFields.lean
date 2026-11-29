@@ -2286,7 +2286,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurg : arv.segment.header.flags.urg = false)
-    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     -- what the take path does not furnish
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce' = true)
     (hnet : network inc.pair = some (TcpSegmentRfc.netOf netR))
@@ -2312,8 +2312,9 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
     -- the arrival starts no fast retransmit; its reaction is `quietReaction`
-    (hquietc : ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-      TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window))
+    (hquietc : arv.segment.header.ack = UInt32.ofNat c.send.una.val →
+      ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
+        TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window))
     -- an ECN-Echo cut answers a congestion signal: ECN was set up on the log
     (hmay : eceCut c sg → ecnMayMark inc.proto = true)
     -- the quiet branch: no SACK entry into fast recovery, and the round count kept
@@ -2372,7 +2373,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
   obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       sameUna, sameMax, -, -, -, -, -, -, -, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
-      hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+      hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hnoadv
       hce_back hbytes hdata samp hsamp
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have timerWf := hRows.slot_wf at_ c hslot
@@ -2445,13 +2446,13 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hnoKept hfin hverd hbytes
-      oldSynAcked rfl hak hquietc hrecKept hsentKept (decide (eceCut c sg)) hlatch
+      oldSynAcked rfl hnoadv hquietc hrecKept hsentKept (decide (eceCut c sg)) hlatch
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
     exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) (fun _ => hquietc)
+      hnoKept hfin hverd hbytes hnoadv hquietc
       ⟨sameUna, sameMax⟩ (by rw [t_agr])
       (fun e he => quietReact_reaction (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := by
@@ -2463,14 +2464,14 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     subst hx
     exact same_ack_ecn_sync_quiet (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) oldSynAcked rfl rfl rfl hestL1 hoff
-      (fun _ hf => hquietc ⟨hf.1, hf.2.1, hf.2.2.1⟩) hmay
+      hnoKept hfin hverd hbytes hnoadv oldSynAcked rfl rfl rfl hestL1 hoff
+      (fun ack hf => hquietc ack ⟨hf.1, hf.2.1, hf.2.2.1⟩) hmay
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
     exact same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) rfl hverd (fun e he => quietReact_react (quietReaction_quiet c c' _ _ e he))
+      hnoKept hfin hverd hbytes hnoadv rfl hverd (fun e he => quietReact_react (quietReaction_quiet c c' _ _ e he))
   have keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := by
     subst hx
     obtain ⟨-, -, -, -, -, -, -, -, -, -, retained, -⟩ :=
@@ -2479,11 +2480,11 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
           (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
         (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
         timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-        hnoKept hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+        hnoKept hfin hverd hbytes hnoadv
     exact retained
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
-    hak hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
+    hnoadv hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
     keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer)
 
 #print axioms take_general_go_same_ack_quiet
@@ -2780,7 +2781,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     exact retained
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
-    hak hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb
+    (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb
     keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer)
 
 #print axioms take_general_go_same_ack_third
