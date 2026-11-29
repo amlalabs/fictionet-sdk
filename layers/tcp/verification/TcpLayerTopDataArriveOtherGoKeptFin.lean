@@ -652,32 +652,32 @@ theorem kept_join_ts_sync
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (_hrel : TcpTopRel mem laws config key s l h)
+    (_hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l) (_hNB : NotBeforeInv mem laws s cs l)
+    (_hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (_hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords (runsLaw laws) c inc)
+    (_hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (hrecv : Received net bts (.accept arv.segment))
+    (_hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (_hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hdata : ∀ i, i < sg.text.val →
+    (_hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hce : ce = true → arv.ce = true)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
-    (hnet : network inc.pair = some net)
-    (hloc : m.localAddress = inc.pair.localSocket.address)
-    (hdst : arv.segment.header.dstPort = inc.pair.localSocket.port)
-    (hsrc : arv.segment.header.srcPort = inc.pair.remoteSocket.port)
-    (hrr : arv.returnRoute = none)
+    (_hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (_hce : ce = true → arv.ce = true)
+    (_hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (_hnet : network inc.pair = some net)
+    (_hloc : m.localAddress = inc.pair.localSocket.address)
+    (_hdst : arv.segment.header.dstPort = inc.pair.localSocket.port)
+    (_hsrc : arv.segment.header.srcPort = inc.pair.remoteSocket.port)
+    (_hrr : arv.returnRoute = none)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    (_hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -686,12 +686,12 @@ theorem kept_join_ts_sync
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (_hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (_htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinSlice laws c c2 c' arv sg ack)
-    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let cv : CongestionVars :=
@@ -702,7 +702,31 @@ theorem kept_join_ts_sync
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
     Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
-  sorry
+  intro samp _ _ _ es _ _ _
+  have hest : c.state = .Established := hslice.1
+  have hkept : TcpLayerArrive.KeptFin c := hslice.2.1
+  have hverd : rxVerd c arv.segment = .accept := hslice.2.2.1
+  have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
+  obtain ⟨hm, hpass⟩ :=
+    TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
+  obtain ⟨htk, hcw_st, -, -, hnext', -, hedge', -, -, hnow', -⟩ :=
+    kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+  have hnext_ge : c.recv.next.val ≤ c'.recv.next.val := by
+    rw [hnext']; exact Nat.le_succ_of_le hkept.1
+  have hnss' : c'.state ≠ .SynSent := by rw [hcw_st]; intro h0; cases h0
+  have hes : ∀ e ∈ es, ReactEntry e := burstEs_react (rs := []) (fun _ he => nomatch he)
+  -- The text stage keeps the Timestamps receive state: it ends in CLOSE-WAIT, not
+  -- TIME-WAIT (`TcpLayerTopDataGeneralGo.arrive_text_ts_at`).
+  refine peerFin_ts_sync hRows hslot hopen hmatch0 env hseg hrst hsyn hack hverd hm hpass hgo
+    hrun htk hnow' hedge' hnext_ge hnss' ?_ (ce && ecnOn c) [] samp hes
+  intro _ c4 c5 c6 _ _ hc6 h54a h54b h54c hc'eq
+  rcases TcpLayerTopDataGeneralGo.arrive_text_ts_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst hc6 with htw | ⟨hat, hrec6, hlas⟩
+  · have htw' : c'.state = .TimeWait := by rw [hc'eq]; exact htw
+    rw [hcw_st] at htw'; cases htw'
+  · rw [hc'eq]
+    exact ⟨hrec6.trans h54a, hlas.trans h54b, hat.trans h54c⟩
 
 /-- **The receive ring of the CLOSE-WAIT row** (item 5): `BackedFinReceiveBytes`
 keeps the storage and writes the octets up to the FIN, so the shift and capacity
