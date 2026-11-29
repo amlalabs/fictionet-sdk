@@ -654,7 +654,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       env hmatch0
       hseg hsyn hgo hest hfin hnoadv htk.send htk.agreed tecn hrt_k hc2est hiu rfl rfl rfl hready
       hrb.ecn_off_quiet (fun _ first => htext0 first.1) (fun cut => (hncut cut).elim) hrecKept
-      htk.congestion
+      htk.congestion (hrec.2.1.cwnd_le_largest hft).1
     rw [decide_eq_false hncut] at h0
     rw [hes_u]
     exact h0

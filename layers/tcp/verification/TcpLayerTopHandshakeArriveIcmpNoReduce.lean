@@ -1640,6 +1640,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       TcpLayerTopRowReads.allStates
       (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case fin_past_iss =>
+      have o := reads.fin_past_iss
+      subst hshape; exact o
     case ecn_off_quiet =>
       exact TcpLayerTopRowReads.ecnOffQuiet_of_same reads.ecn_off_quiet (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
     case ecn_may_mark =>

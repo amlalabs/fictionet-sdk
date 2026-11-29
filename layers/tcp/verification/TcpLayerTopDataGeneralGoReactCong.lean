@@ -659,28 +659,30 @@ theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
       (c.incarnation.congestion.recovery ≠ .Fast → d = c) ∧
       d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
       (d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
-        (d.congestion.cwnd.val < c.congestion.cwnd.val → c.congestion.repair = .Sack)) ∧
+        ¬ d.congestion.cwnd.val < c.congestion.cwnd.val) ∧
       d.cc = c.cc ∧ RowFrame c d := by
     subst d
-    refine ⟨fun h => ?_, rfl, ⟨le_rfl, fun h => absurd h (Nat.lt_irrefl _)⟩, rfl,
+    refine ⟨fun h => ?_, rfl, ⟨le_rfl, Nat.lt_irrefl _⟩, rfl,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     exact (ok_inj (by simpa only [notFast h, Bool.false_eq_true, ↓reduceIte] using roundRun)).symm
   cases hr : rounded.incarnation.congestion.repair
   · rw [hr, bind_ok] at run
     simp only [uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ← hr] at run
-    exact finish (ok_inj run).symm
+    have f := finish (ok_inj run).symm
+    exact ⟨f.1, f.2.1, ⟨f.2.2.1.1, fun h => (f.2.2.1.2 h).elim⟩, f.2.2.2⟩
   · rw [hr, bind_ok] at run
     simp only [uncurry_apply_pair, Bool.and_true, ← hr] at run
     cases hf : fast
     · simp only [hf, Bool.false_eq_true, ↓reduceIte] at run
-      exact finish (ok_inj run).symm
+      have f := finish (ok_inj run).symm
+      exact ⟨f.1, f.2.1, ⟨f.2.2.1.1, fun h => (f.2.2.1.2 h).elim⟩, f.2.2.2⟩
     · simp only [hf, ↓reduceIte] at run
       obtain ⟨hc, hl, hcc, hfr⟩ := sack_recovery_congestion run
       have isFast : c.incarnation.congestion.recovery = .Fast := by
         by_contra h
         rw [notFast h] at hf
         cases hf
-      exact ⟨fun h => (h isFast).elim, hc, ⟨hl, fun _ => hr⟩, hcc,
+      exact ⟨fun h => (h isFast).elim, hc, ⟨hl, fun _ => rfl⟩, hcc,
         RowFrame.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hfr⟩
 
 private theorem dupQuiet_ece {c0 c' : congestion.Congestion} {i i1 : U64}
@@ -825,7 +827,7 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
       refine ⟨dupQuiet_ece hq hi hi1, ?_⟩
       show _ ≤ i.val
       rw [TcpLayerCongestion.min64_val hi]
-      omega
+      exact Nat.le_min.mpr ⟨hfl, Nat.min_le_left _ _⟩
   obtain ⟨hqE, hflE⟩ := hqE'
 
   obtain ⟨self2, grantRun, h⟩ := bind_ok_inv h
@@ -1592,14 +1594,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
           ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
           c.last_rx_ack_window = seg.window) →
-        TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una → c3.recovery = .Fast) ∧
-      (cg.cwnd.val ≤ 1073725440 →
-        ¬ (a = c.send.una ∧ c.send.iss.val < c.send.una.val ∧ seg.text = 0#usize ∧
-          ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
-          c.last_rx_ack_window = seg.window ∧
-          TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) →
-        c3.cwnd.val < cg.cwnd.val → cg.recovery = .Fast ∧ cg.repair = .Sack) := by
+        TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una → c3.recovery = .Fast) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
       c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck := hopen
@@ -2049,7 +2044,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     · simp only [hd, ↓reduceIte] at h3
       obtain ⟨hmis, hq⟩ := duplicate_quiet hmss2 h3
       refine ⟨fun _ _ hA hg => ?_, fun hA => ?_, hC, hSack, finRound, quietRound, oldEpoch,
-        hfirst3, fun hcwL hnf hlt => ?_⟩
+        hfirst3⟩
       · rw [← huna] at hg
         exact (hq (by rw [hhas]; exact hA.2.2.2.1) (by rw [hlast]; exact hA.2.2.2.2) hg).1
       · have hdv := hd
@@ -2069,39 +2064,11 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         · have := hdv.1.2; rw [hmax, huna] at this; exact this
         · rw [← hhas]; exact hboth.1
         · rw [← hlast]; exact hboth.2
-      · -- a cwnd drop on a duplicate-shaped segment that starts no fast retransmit: only SACK
-        -- fast recovery's `sack_recovery` lowers cwnd (the raise is capped at LARGEST_WINDOW)
-        have hdv := hd
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-        have hfinb : ((seg.flags &&& arrive.FIN) != 0#u8) = false := by
-          cases hx : ((seg.flags &&& arrive.FIN) != 0#u8)
-          · rfl
-          · simp [hx] at hd
-        by_cases hw : self2.has_rx_ack_window = true ∧ self2.last_rx_ack_window = seg.window
-        · have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
-            intro hg
-            apply hnf
-            refine ⟨hdv.1.1.1.1.trans huna, ?_, hdv.1.1.1.2, hfinb, ?_, by rw [← hhas]; exact hw.1,
-              by rw [← hlast]; exact hw.2, by rw [← huna]; exact hg⟩
-            · have := hdv.2; rw [hiss, huna] at this; exact this
-            · have := hdv.1.2; rw [hmax, huna] at this; exact this
-          obtain ⟨-, -, -, -, hdrop⟩ := duplicate_quiet_same_window hmss2 hw.1 hw.2 hng h3
-          exact hdrop (by rw [Nat.min_eq_left hcwL]; exact hlt)
-        · have moved : self2.has_rx_ack_window = false ∨ self2.last_rx_ack_window ≠ seg.window := by
-            cases hh : self2.has_rx_ack_window
-            · exact Or.inl rfl
-            · exact Or.inr (fun hl => hw ⟨hh, hl⟩)
-          have fr := hmis moved
-          refine ⟨?_, fr.2.2.1.2 hlt⟩
-          by_contra hnfast
-          have same := fr.1 hnfast
-          rw [same] at hlt
-          exact Nat.lt_irrefl _ hlt
     · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
       have e3 := ok_inj h3
       subst e3
       refine ⟨fun ha issued hA => ?_, fun _ => ⟨rfl, le_rfl⟩, hC, hSack, finRound, quietRound, oldEpoch,
-        hfirst3, fun _ _ hlt => (Nat.lt_irrefl _ hlt).elim⟩
+        hfirst3⟩
       exfalso; apply hd
       obtain ⟨ht, hf, hfl, -, -⟩ := hA
       simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, hiss, ht, hf, ha]
