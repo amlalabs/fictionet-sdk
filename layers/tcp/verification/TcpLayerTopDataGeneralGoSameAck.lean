@@ -365,7 +365,7 @@ theorem arrive_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
     (hst' : c'.state = c.state) :
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 :=
-  arrive_text_unack_open iR iM eR eM (Or.inl hst) noKept hfinF h (by rw [hst']; intro hh; cases hh)
+  arrive_text_unack_open iR iM eR eM (Or.inl hst) noKept hfinF h (by rw [hst']; first | (intro hh; cases hh) | (rcases hst with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
 
 #print axioms arrive_text_unack
 
@@ -465,7 +465,7 @@ theorem go_slice_unack {B E : Type}
         (and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn')
         (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) hfin') hbytes hgeometry hc6
     have h6st : c6.state = .Established := by rw [heq]; exact h5st
-    obtain ⟨u, -, rfl⟩ := hopen (by rw [h6st]; intro hh; cases hh)
+    obtain ⟨u, -, rfl⟩ := hopen (by rw [h6st]; first | (intro hh; cases hh) | (rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh))
     show c6.recv.unacknowledged.val ≤ _
     rw [← h5recv]
     exact unack kept
