@@ -2729,7 +2729,184 @@ theorem lastTextSendAt_append_quiet (tr es : List (Entry Msg)) (q : ∀ e ∈ es
   unfold lastTextSendAt
   rw [append_quiet_of_snoc (fun tr => txs (proj tr)) txs_snoc_quiet tr es q]
 
+/-! ## The reaction frame
+
+An arrival's reaction entries after its segment (an RTT sample, an urgent
+report, a congestion record, a `cwndReduced`, a loss detection) are no timer
+expiry, arrival or path-MTU event. Every `RowRecovery` log observer that reads
+none of them is unchanged across them; a loss detection moves NewReno's
+recovery end, the loss episode and the timer-resent observer, so those three
+belong to the loss-entry step. -/
+
+/-- The reaction entries of a processed arrival (`ReactEntry` of
+`TcpLayerTopDataGeneralGoAckObs`, unfolded) are reaction entries. -/
+theorem reaction_of_react {e : Entry Msg}
+    (h : (∃ t r, e = .rtt t r) ∨ (∃ t n, e = .report t (.urgent n)) ∨
+      (∃ t c, e = .congestion t c) ∨ (∃ t, e = .wire (.cwndReduced t)) ∨
+      (∃ t y, e = .lossDetected t y)) : Reaction e := by
+  rcases h with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, y, rfl⟩
+  · exact Or.inl ⟨Or.inl rfl, fun _ h => by cases h, fun _ _ _ h => by cases h,
+      fun _ _ h => by cases h⟩
+  · exact Or.inl ⟨Or.inl rfl, fun _ h => by cases h, fun _ _ _ h => by cases h,
+      fun _ _ h => by cases h⟩
+  · exact Or.inl ⟨Or.inl rfl, fun _ h => by cases h, fun _ _ _ h => by cases h,
+      fun _ _ h => by cases h⟩
+  · exact Or.inl ⟨Or.inr ⟨t, rfl⟩, fun _ h => by cases h, fun _ _ _ h => by cases h,
+      fun _ _ h => by cases h⟩
+  · exact Or.inr ⟨t, y, rfl⟩
+
+theorem Reaction.not_timer {e : Entry Msg} (r : Reaction e) : ∀ t, e ≠ .timerExpired t := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact q.2.1
+  · intro t' h; cases h
+
+theorem Reaction.not_received {e : Entry Msg} (r : Reaction e) : ∀ x m, e ≠ .received x m := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact not_received q
+  · intro x m h; cases h
+
+/-- A reaction entry logs no path-MTU event (the form `RowPathCong.of_append`
+takes). -/
+theorem Reaction.not_pathMtu {e : Entry Msg} (r : Reaction e) :
+    ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n) := by
+  intro t n
+  rcases r with q | ⟨t', y, rfl⟩
+  · rcases q.1 with ev | ⟨t', rfl⟩
+    · constructor
+      · rintro rfl; simp [Entry.event?] at ev
+      · rintro rfl; simp [Entry.event?] at ev
+    · constructor
+      · intro h; cases h
+      · intro h; cases h
+  · constructor
+    · intro h; cases h
+    · intro h; cases h
+
+/-- A run of reaction entries with no loss detection is quiet. -/
+theorem quiet_of_reaction {es : List (Entry Msg)} (react : ∀ e ∈ es, Reaction e)
+    (noLoss : ¬ ∃ t y, Entry.lossDetected t y ∈ es) : ∀ e ∈ es, Quiet e := by
+  intro e he
+  rcases react e he with q | ⟨t, y, rfl⟩
+  · exact q
+  · exact absurd ⟨t, y, he⟩ noLoss
+
+theorem deferredRtoOrigin_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact deferredRtoOrigin_snoc_quiet a tr e q
+  · unfold deferredRtoOrigin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem ourSyns_snoc_reaction (tr : List (Entry Msg)) (e : Entry Msg) (r : Reaction e) :
+    ourSyns (proj (tr ++ [e])) = ourSyns (proj tr) := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact ourSyns_snoc_quiet tr e q
+  · rw [proj_snoc_none tr _ rfl]
+
+theorem established_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : established a (proj (tr ++ [e])) = established a (proj tr) := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact established_snoc_quiet a tr e q
+  · rw [proj_snoc_none tr _ rfl]
+
+theorem txs_snoc_reaction (tr : List (Entry Msg)) (e : Entry Msg) (r : Reaction e) :
+    txs (proj (tr ++ [e])) = txs (proj tr) := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact txs_snoc_quiet tr e q
+  · rw [proj_snoc_none tr _ rfl]
+
+theorem lastTextSendAt_append_reaction (tr es : List (Entry Msg)) (r : ∀ e ∈ es, Reaction e) :
+    lastTextSendAt (tr ++ es) = lastTextSendAt tr := by
+  unfold lastTextSendAt
+  rw [append_reaction_of_snoc (fun tr => txs (proj tr)) txs_snoc_reaction tr es r]
+
+/-- **The reaction frame.** `RowRecovery.append_quiet` for a run of reaction
+entries: without a loss detection the run is quiet; with one, the fields that
+read no loss detection (the RTO position, origin and count, the post-RTO
+RecoveryPoint, the deferred origin, our SYNs) carry over, and NewReno's end,
+the Limited Transmit bound and the timer-resent record come from the
+loss-entry step (`loss`). -/
+theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
+    (since : row'.retrans.una_since = row.retrans.una_since)
+    (count : row'.retrans.retransmissions = row.retrans.retransmissions)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es) (react : ∀ e ∈ es, Reaction e)
+    (synSent : row'.state = .SynSent → row.state = .SynSent)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
+    (rtoEst : RtoEst row inc → RtoEst row' inc')
+    (lastSend : LastSendLe row inc → LastSendLe row' inc')
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
+    (sinceFar : UnaSinceFar row → UnaSinceFar row')
+    (flightCover : FlightCover row inc → FlightCover row' inc')
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (loss : (∃ t y, Entry.lossDetected t y ∈ es) →
+      (HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
+        (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
+          e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
+          row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
+          row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
+          row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
+      (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
+        (lossEpisode inc'.agreed (entries inc'.log)).1 = none →
+        dupAcks inc'.agreed (entries inc'.log) < 3 →
+        limitedSent inc'.agreed (entries inc'.log) ≤ row'.send_cold.limited_sent.val) ∧
+      ResentSync row' inc') :
+    RowRecovery row' inc' := by
+  by_cases hl : ∃ t y, Entry.lossDetected t y ∈ es
+  · obtain ⟨hnew, hlim, hres⟩ := loss hl
+    refine ⟨hnew, hlim, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
+      lastSend h.last_send_sync, karnAfter h.karn_after,
+      fun f => origin (h.deferred_origin (four f)), sinceFar h.una_since_far,
+      flightCover h.flight_cover, hres⟩
+    · intro hf hflight
+      rw [una, smax] at hflight
+      obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
+      obtain ⟨p1, p2, p3⟩ := rto_append_reaction inc.agreed (entries inc.log) es react _ hpos
+      rw [agreed, log, una, since, count, p1, p2, p3]
+      exact ⟨rfl, hsince, hcount⟩
+    · intro hf hsyn rp hrp
+      rw [agreed, log,
+        append_reaction_of_snoc _ (rtoRecoveryPoint_snoc_reaction inc.agreed) _ _ react] at hrp
+      rw [una, smax, recover]
+      rw [iss, smax] at hsyn
+      exact h.rto_sync (four hf) hsyn rp hrp
+    · intro hf hidle
+      rw [una, smax] at hidle
+      obtain ⟨hdef, hnone⟩ := h.handoff_sync (four hf) hidle
+      have hd : deferredRtoOrigin inc'.agreed (entries inc'.log) =
+          deferredRtoOrigin inc.agreed (entries inc.log) := by
+        rw [agreed, log,
+          append_reaction_of_snoc _ (deferredRtoOrigin_snoc_reaction inc.agreed) _ _ react]
+      rw [handoff, hd, una, since, count]
+      refine ⟨fun held => ?_, hnone⟩
+      obtain ⟨o, ho, hseq, htime, hpos, hcount⟩ := hdef held
+      obtain ⟨p1, _, p3⟩ := rto_append_reaction inc.agreed (entries inc.log) es react _ hpos
+      rw [agreed, log, p1, p3]
+      exact ⟨o, ho, hseq, htime, rfl, hcount⟩
+    · intro hst hsyns
+      have hs : ourSyns inc'.proto = ourSyns inc.proto := by
+        change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
+        rw [log, append_reaction_of_snoc (fun tr => ourSyns (proj tr)) ourSyns_snoc_reaction _ _
+          react]
+      rw [hs] at hsyns
+      rw [recovery]
+      exact h.syn_resent_timeout (synSent hst) hsyns
+  · exact h.append_quiet four iss una smax recover limited since count handoff agreed log
+      (quiet_of_reaction react hl) synSent recovery karnBefore rtoEst lastSend karnAfter origin
+      sinceFar flightCover resentEnd
+
 #print axioms lastSendLe_of
+#print axioms RowRecovery.append_reaction
 #print axioms karnBefore_snoc
 #print axioms lastSendLe_of_same
 #print axioms karnBefore_of_inactive
