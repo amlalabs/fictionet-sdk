@@ -68,6 +68,14 @@ enum Fill {
     Exact,
     /// The first segment runs 10 octets into the held run.
     Overlap,
+    /// The first segment carries only its first 10 octets: in-order text
+    /// that stops short of the held run (`TailGeometry`, retained-FIN arm).
+    Short,
+    /// `Short` with URG set and an urgent pointer of 5 (the fourth arm:
+    /// URG set on a row with a retained FIN).
+    ShortUrg,
+    /// The first segment's header alone, at RCV.NXT (`KeptFinEmpty`).
+    Empty,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +175,13 @@ fn drive_last(k: &Case, twin: bool) -> (Host, Host, Snap, Vec<u8>, Vec<u8>) {
             t.extend_from_slice(&[8u8; 10]);
             text_at(&A_TO_B, first, seq_of(first), &t)
         }
+        Fill::Short => text_at(&A_TO_B, first, seq_of(first), &[7u8; 10]),
+        Fill::ShortUrg => {
+            let mut s = text_at(&A_TO_B, first, seq_of(first), &[7u8; 10]);
+            s[18..20].copy_from_slice(&5u16.to_be_bytes());
+            with_flags(&A_TO_B, &s, F_URG, 0)
+        }
+        Fill::Empty => bare(&A_TO_B, first),
     };
     let first = with_ack(&A_TO_B, &first, wire(first_ack));
     let before = snap(&b);
@@ -671,4 +686,77 @@ fn kept_join_keeps_note_timestamp_state() {
         }
     }
     assert_eq!(on, 8 * 2 * 5 * 2);
+}
+
+/// Piece 3 of the shape file (`DataQuietGoLeafResidual.established_same_quiet`
+/// widened to `TailGeometry`): an ESTABLISHED row holding the peer's FIN
+/// above RCV.NXT (`KeptFin`) takes a segment with SEG.ACK = SND.UNA whose
+/// in-order text stops short of the held run (`Short`, `ShortUrg`) or that
+/// has no text at RCV.NXT (`Empty`; only with nothing outstanding, so it is
+/// not a duplicate ACK). The receive is quiet: the row stays ESTABLISHED
+/// with the FIN still held (`KeptFin`, early runs and `early_fin` kept),
+/// RCV.NXT moves by the text taken, the ACK is owed when text was taken, the
+/// send side and the congestion state are those before, and without URG
+/// the reports are those before. With URG (`ShortUrg`) RCV.UP becomes
+/// SEG.SEQ + 5 and an urgent report is queued; the FIN stays held.
+#[test]
+fn kept_fin_same_ack_short_or_empty_stays_quiet() {
+    for o in Opts::all() {
+        for fin in [FinKind::WithText, FinKind::Bare] {
+            for (class, fill) in [
+                (AckClass::Same, Fill::Short),
+                (AckClass::Same, Fill::ShortUrg),
+                (AckClass::SameIdle, Fill::Short),
+                (AckClass::SameIdle, Fill::ShortUrg),
+                (AckClass::SameIdle, Fill::Empty),
+            ] {
+                let k = Case {
+                    o,
+                    fin,
+                    class,
+                    fill,
+                    alive: Alive::Off,
+                    delay: 0,
+                };
+                let l = label(&k);
+                let (_a, b, before, _sent, last) = drive_last(&k, false);
+                let after = snap(&b);
+                let (r, p) = (&after.inc, &before.inc);
+                assert_eq!(r.state, State::Established, "{l}");
+                assert!(!r.recv.fin, "{l}: the FIN is not taken");
+                assert_eq!(r.recv_cold.early_fin, p.recv_cold.early_fin, "{l}");
+                assert!(
+                    r.recv.next <= r.recv_cold.early_fin && r.recv_cold.early_fin < r.recv.edge,
+                    "{l}: KeptFin after"
+                );
+                assert_eq!(after.early_len, before.early_len, "{l}: held runs kept");
+                let taken = if fill == Fill::Empty { 0 } else { 10 };
+                assert_eq!(r.recv.next, p.recv.next + taken, "{l}: RCV.NXT");
+                assert_eq!(r.recv.edge, p.recv.edge, "{l}: edge");
+                if taken > 0 {
+                    assert!(r.ack_owed, "{l}: ACK owed");
+                }
+                assert_eq!(
+                    (r.send.una, r.send.next, r.send.max),
+                    (p.send.una, p.send.next, p.send.max),
+                    "{l}: send side"
+                );
+                assert_eq!(r.congestion, p.congestion, "{l}: no reaction");
+                assert!(r.has_rx_ack_window, "{l}");
+                if fill == Fill::ShortUrg {
+                    let up = p.recv.next + 5;
+                    assert_eq!(r.recv.urgent, up.max(p.recv.urgent), "{l}: RCV.UP");
+                    assert!(after.reports.urgent, "{l}: urgent report");
+                } else {
+                    assert_eq!(r.recv.urgent, p.recv.urgent, "{l}: RCV.UP kept");
+                    assert_eq!(
+                        (after.reports.urgent, after.reports.pending),
+                        (before.reports.urgent, before.reports.pending),
+                        "{l}: reports kept"
+                    );
+                }
+                assert_eq!(seq_of(&last), wire(p.recv.next), "{l}: at RCV.NXT");
+            }
+        }
+    }
 }
