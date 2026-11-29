@@ -1414,16 +1414,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if idle {
             self.idle_sent(plan, now);
         }
+        let data_end = plan.seq + plan.text;
         let end = if syn_fin == 0 {
-            plan.seq + plan.text
+            data_end
         } else {
             let fin = u64::from(syn_fin & FIN != 0);
             let syn = u64::from(syn_fin & SYN != 0);
             if fin != 0 {
-                self.incarnation.send.fin = Fin::Sent(plan.seq + plan.text);
+                self.incarnation.send.fin = Fin::Sent(data_end);
                 self.after_fin_sent();
             }
-            plan.seq + plan.text + syn + fin
+            data_end + syn + fin
         };
         let occupies = end != plan.seq;
         if occupies & matches!(self.incarnation.agreed.stamps, Stamps::Off) {
@@ -1436,6 +1437,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if end > self.incarnation.send.max {
             self.incarnation.send.max = end;
+            if plan.text > crate::flight::SMALLEST_MSS {
+                self.flight.record(max64(prev_max, plan.seq), data_end);
+            }
         }
         if plan.flags & ACK != 0 {
             self.incarnation.last_ack_sent = self.incarnation.recv.next;
@@ -1466,7 +1470,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (plan.text > 0) | rearm | fast_retransmit {
             let rto = self.rto_ms();
             if plan.text > 0 {
-                self.flight.record(plan.seq, plan.text, prev_max);
                 self.incarnation.send_cold.largest_flight_segment =
                     max64(self.incarnation.send_cold.largest_flight_segment, plan.text);
                 if (self.incarnation.cold_mask & (COLD_TX | COLD_IW | COLD_LIMITED)) != 0 {

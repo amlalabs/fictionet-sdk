@@ -5,7 +5,7 @@ use crate::seq::{max64, min64};
 
 // IPv4 can lose two fixed headers and timestamps from its ICMP MTU floor.
 // Packets at or below this length fit every supported ICMP estimate.
-const SMALLEST_MSS: u64 = crate::icmp::PATH_MTU_FLOOR_V4 - 20 - 20 - 12;
+pub const SMALLEST_MSS: u64 = crate::icmp::PATH_MTU_FLOOR_V4 - 20 - 20 - 12;
 
 #[derive(Clone, Copy)]
 struct PacketRun {
@@ -116,12 +116,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     }
 
     #[inline]
-    pub fn record(&mut self, sequence: u64, text: u64, previous_max: u64) {
-        if text <= SMALLEST_MSS {
-            return;
-        }
-        let end = sequence + text;
-        let start = max64(previous_max, sequence);
+    pub fn record(&mut self, start: u64, end: u64) {
         let packet_len = end.saturating_sub(start);
         if packet_len <= SMALLEST_MSS {
             return;
@@ -155,12 +150,18 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
 
     #[inline]
     pub fn acknowledge(&mut self, una: u64) -> bool {
-        if self.len != 0 {
-            if self.tail.end <= una {
-                self.len = 0;
-            } else if self.len > 1 {
-                self.discard_acked_groups(una);
+        if self.len == 0 {
+            return false;
+        }
+        if self.tail.end <= una {
+            self.len = 0;
+            if self.has_retry() {
+                self.cancel_retry();
             }
+            return false;
+        }
+        if self.len > 1 {
+            self.discard_acked_groups(una);
         }
         if self.has_retry() {
             if una >= self.retry_end {
@@ -351,7 +352,7 @@ mod tests {
     fn partial_ack_skips_the_fitting_packet_inside_a_run() {
         let mut flight = Flight::new(Some([Run::EMPTY; 8]));
         for start in [100, 1100, 2100] {
-            flight.record(start, 1000, start);
+            flight.record(start, start + 1000);
         }
         assert_eq!(flight.len, 1);
 
