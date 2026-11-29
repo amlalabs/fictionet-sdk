@@ -3392,7 +3392,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  obtain ⟨acceptedFacts, hrtt_none, _, _, _, _, _, hrecov0, _⟩ :=
+  obtain ⟨acceptedFacts, hrtt_none, _, _, _, _, ⟨_, hrecov0, _⟩, _⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -3525,7 +3525,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  obtain ⟨acceptedFacts, _, _, _, earlyFar, hshiftOff, congMss, congRecovery, congWindow⟩ :=
+  obtain ⟨acceptedFacts, _, _, _, earlyFar, hshiftOff, ⟨congMss, congRecovery, congWindow⟩, _⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

@@ -2159,7 +2159,8 @@ private theorem start_sending_listen_readback {B E : Type}
     s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms) ∧ s1.settings = c.settings ∧
     s1.incarnation.tw_at_far = c.incarnation.tw_at_far ∧ s1.send_cold.active_ts_offer = .Current ∧
     s1.recv_cold.early_fin = seq.FAR ∧ s1.retrans.probe_seen = false ∧
-    s1.retrans.first_handoff = c.retrans.first_handoff := by
+    s1.retrans.first_handoff = c.retrans.first_handoff ∧
+    s1.cc.cubic.epoch_active = false := by
   unfold user.Conn.start_sending at hs1
   obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -2217,7 +2218,9 @@ private theorem start_sending_listen_readback {B E : Type}
     (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
     (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
     (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY],
-    by simp [conn.RecvCold.EMPTY], rfl, rfl⟩
+    by simp [conn.RecvCold.EMPTY], rfl, rfl, by
+      change congestion.Cubic.INITIAL.epoch_active = false
+      rw [congestion.Cubic.INITIAL]⟩
 
 theorem accept_syn_with_estimator_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -2305,8 +2308,9 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     (c'.agreed.scaling = .Off → c'.agreed.send_shift.val = 0) ∧
     -- RFC 5681 section 3.1: the window the accepted row opens with is the initial window of
     -- its SMSS, which is the send MSS, with no recovery
-    c'.congestion.mss = c'.agreed.send_mss ∧ c'.congestion.recovery = .None ∧
-    c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val := by
+    (c'.congestion.mss = c'.agreed.send_mss ∧ c'.congestion.recovery = .None ∧
+      c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val) ∧
+    c'.cc.cubic.epoch_active = false := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -2325,7 +2329,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     have same := ok_inj run
     subst actual
     exact empty
-  obtain ⟨hs1_facts, s1_settings, s1_far, _, initialMarker, _, _⟩ :=
+  obtain ⟨hs1_facts, s1_settings, s1_far, _, initialMarker, _, _, initialEpoch⟩ :=
     start_sending_listen_readback bR bM eR eM lw prepared s1 hlis hs1
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
@@ -2535,7 +2539,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     by show a.sack = _; rw [ha_sk]; exact s2_sack⟩, ?_⟩
   have ha_ss : a.send_shift = s2.agreed.send_shift := by dsimp only [a]; split <;> rfl
   refine ⟨?_, s2_settings.trans s1_settings, s2_far.trans s1_far, agreedMarker.trans initialMarker,
-    fun off => ?_, ?_⟩
+    fun off => ?_, ?_, ?_⟩
   · change s2.rtt.estimate = none
     rw [s2_rtt]
     exact initialEmpty
@@ -2555,6 +2559,9 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     show s2.congestion.mss = a.send_mss ∧ s2.congestion.recovery = .None ∧
       s2.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow s2.congestion.mss.val
     exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow⟩
+  · change s2.cc.cubic.epoch_active = false
+    rw [s2_cc]
+    exact initialEpoch
 
 theorem accept_syn_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -2654,7 +2661,7 @@ theorem accept_syn_retrans_and_repair {B E : Type}
   unfold user.Conn.accept_syn at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
-  obtain ⟨facts, _, _, _, _, cleared, handoff⟩ :=
+  obtain ⟨facts, _, _, _, _, cleared, handoff, _⟩ :=
     start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
   obtain ⟨_, _, _, _, _, iss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, karn, urgent, _⟩ := facts
