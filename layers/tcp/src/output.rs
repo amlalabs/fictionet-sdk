@@ -687,7 +687,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Plans output while `ecn.timer_hold` suppresses new data until RTO
     /// expires (RFC 3168 section 6.1.2, `EceTimerOk`), outlined off the fast
     /// path. Retransmissions in `[SND.UNA, SND.MAX)` and pure FINs carry zero
-    /// new data octets and are never held.
+    /// new data octets and are never held. Zero-window probes can still
+    /// use the persist timer.
     #[cold]
     #[inline(never)]
     const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
@@ -719,7 +720,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 text: 0,
             });
         }
-        if reached(self.incarnation.timers.persist, self.now)
+        if (self.incarnation.send.window == 0)
+            & reached(self.incarnation.timers.persist, self.now)
             & (unsent > 0)
             & (mss > 0)
             & (ts_room > 0)
@@ -1510,7 +1512,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// timeout).
     #[inline]
     const fn arm_persist(&mut self, now: u64) {
-        if self.incarnation.send.next != self.incarnation.send.una {
+        if (self.incarnation.send.next != self.incarnation.send.una)
+            | (self.incarnation.ecn.timer_hold & (self.incarnation.send.window != 0))
+        {
             self.incarnation.timers.persist = FAR;
             return;
         }
@@ -1613,6 +1617,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & self.incarnation.ecn.timer_hold
             {
                 self.incarnation.ecn.timer_hold = false;
+                self.incarnation.ecn.reduced_until = self.incarnation.send.data_end();
                 self.incarnation.timers.retransmit = if matches!(
                     self.incarnation.retrans.first_handoff,
                     FirstHandoff::Deferred
