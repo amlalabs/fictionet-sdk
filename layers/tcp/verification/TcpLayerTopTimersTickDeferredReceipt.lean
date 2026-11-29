@@ -3884,10 +3884,10 @@ theorem waitingBackoff_marker_covers {B E : Type} (row : conn.Conn B E)
   by_cases hmi : row.send.max = row.send.iss
   · have hs := waitingBackoff_synWindow_marker row hmi
     have hmv : row.send.max.val = row.send.iss.val := by rw [hmi]
-    rw [if_pos hmi] at hs ⊢
+    simp only [hmi, ↓reduceIte] at hs ⊢
     exact Nat.max_le.mpr ⟨by omega, hs⟩
   · have hne : row.send.max.val ≠ row.send.iss.val := fun h => hmi (UScalar.eq_of_val_eq h)
-    rw [if_neg hmi]
+    simp only [hmi, ↓reduceIte]
     exact Nat.max_le.mpr ⟨hde, by omega⟩
 
 private theorem deferred_backoff_rmi
