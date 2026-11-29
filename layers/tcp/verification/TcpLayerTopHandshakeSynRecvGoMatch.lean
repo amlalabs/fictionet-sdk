@@ -3574,6 +3574,11 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | ts_sync => exact hts
   | settings_sync => exact logf.settings_sync
   | cong_sync => exact named.cong_sync
+  | cubic_sync =>
+    intro _ _
+    have iss := congrArg UScalar.val k.iss
+    exfalso
+    omega
   | ecn_sync => exact named.ecn_sync
   | owed_sync => exact named.owed_sync
   | receive_mss_ok => exact logf.receive_mss_ok

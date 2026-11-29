@@ -1292,7 +1292,6 @@ theorem apply_setting_spec {B E : Type}
       cases on <;> cases old : c.settings.algorithm <;> intro active <;>
         first
         | exact ⟨rfl, rfl⟩
-        | exact ⟨rfl, old.symm⟩
         | simp [conn.Conn.cc, congestion.Cubic.INITIAL] at active
   | ChallengeAckLimit limit =>
     refine ⟨_, (apply_setting_challengeLimit_readback bR bM eR eM c limit).1, ?_, rfl, rfl, rfl⟩
