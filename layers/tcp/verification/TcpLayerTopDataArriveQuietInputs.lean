@@ -1516,7 +1516,7 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
       have bound : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
       rw [bound] at maximum
       omega
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_fast_cases (runsLaw laws) env.sacked limit env.cong
         notSynReceived live issued go lifted advances within fast env.cold sum
     intro _ _ active
