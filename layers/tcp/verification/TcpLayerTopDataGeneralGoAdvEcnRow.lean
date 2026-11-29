@@ -910,7 +910,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2 | hc2⟩
     · rw [hc2]; exact hru
     · rw [hc2]; exact TcpLayerTier1.eceDataEnd_le_max c.send
-    · rw [hc2]; exact le_refl _
+    · rw [hc2]
 
 #print axioms adv_entry_ecn_sync_row
 
