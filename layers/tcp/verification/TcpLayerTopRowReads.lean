@@ -411,6 +411,15 @@ def FastUnaLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.congestion.recovery = .Fast →
     row.send.una.val ≤ row.congestion.recover.val
 
+/-- cwnd and ssthresh are at most the largest advertised window, 65535 * 2^14
+octets (`LARGEST_WINDOW`, congestion.rs): every raise of cwnd is capped there
+(`open_ack`, `recovery_ack`, `duplicate_ack`, the CUBIC steps), ssthresh starts
+there (`Congestion::new`) and is otherwise half a flight or a fraction of cwnd,
+and cwnd := ssthresh keeps the bound (Linux `snd_cwnd_clamp`). -/
+def CwndLeLargest {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state →
+    row.congestion.cwnd.val ≤ 1073725440 ∧ row.congestion.ssthresh.val ≤ 1073725440
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -454,6 +463,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   fw1_syn_cong : Fw1SynCong row inc
   recv_fin_state : RecvFinState row
   fast_una_le : FastUnaLe row
+  cwnd_le_largest : CwndLeLargest row
 
 section
 variable {Bf Rn : Type}
@@ -500,6 +510,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   recv_fin_state := ⟨fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h,
     fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h⟩
   fast_una_le four := absurd four h
+  cwnd_le_largest four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1060,6 +1071,23 @@ theorem le_initialWindow (m : Nat) : m ≤ initialWindow m := by
   · omega
   · split <;> omega
 
+/-- The initial window is at most four segments (RFC 5681 section 3.1). -/
+theorem initialWindow_le_four (m : Nat) : initialWindow m ≤ 4 * m := by
+  unfold initialWindow initialWindowSegments
+  split
+  · omega
+  · split <;> omega
+
+/-- A congestion state whose cwnd is at most the initial window of an SMSS of at
+most 65535 octets and whose ssthresh is at most the largest window. -/
+theorem cwndLeLargest_of_iw {row : conn.Conn Bf Rn}
+    (cw : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val)
+    (mss : row.congestion.mss.val ≤ 65535) (ss : row.congestion.ssthresh.val ≤ 1073725440) :
+    CwndLeLargest row := by
+  intro _
+  have := initialWindow_le_four row.congestion.mss.val
+  exact ⟨by omega, ss⟩
+
 /-! ## `syn_recv_lost` -/
 
 /-- `synLost` reads only the SYNs we sent and the received segments. -/
@@ -1269,6 +1297,39 @@ theorem fastUnaLe_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
 theorem fastUnaLe_of_synRecv {row : conn.Conn Bf Rn} (h : SynRecvFresh row)
     (st : row.state = .SynReceived) : FastUnaLe row :=
   fastUnaLe_of_not_fast (h st).not_fast
+
+/-! ## `cwnd_le_largest` -/
+
+/-- A row with cwnd and ssthresh within the largest window. -/
+theorem cwndLeLargest_of_le {row : conn.Conn Bf Rn}
+    (cw : row.congestion.cwnd.val ≤ 1073725440) (ss : row.congestion.ssthresh.val ≤ 1073725440) :
+    CwndLeLargest row :=
+  fun _ => ⟨cw, ss⟩
+
+/-- A step that keeps the state, cwnd and ssthresh. -/
+theorem cwndLeLargest_of_kept {row row' : conn.Conn Bf Rn} (old : CwndLeLargest row)
+    (state : row'.state = row.state)
+    (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
+    (ssthresh : row'.congestion.ssthresh = row.congestion.ssthresh) : CwndLeLargest row' := by
+  intro four
+  rw [cwnd, ssthresh]
+  exact old (state ▸ four)
+
+/-- A step that keeps the state and the congestion state. -/
+theorem cwndLeLargest_of_same {row row' : conn.Conn Bf Rn} (old : CwndLeLargest row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion) :
+    CwndLeLargest row' :=
+  cwndLeLargest_of_kept old state (by rw [cong]) (by rw [cong])
+
+/-- A step that keeps the state and ssthresh and does not raise cwnd. -/
+theorem cwndLeLargest_of_lower {row row' : conn.Conn Bf Rn} (old : CwndLeLargest row)
+    (state : row'.state = row.state)
+    (cwnd : row'.congestion.cwnd.val ≤ row.congestion.cwnd.val)
+    (ssthresh : row'.congestion.ssthresh = row.congestion.ssthresh) : CwndLeLargest row' := by
+  intro four
+  obtain ⟨h1, h2⟩ := old (state ▸ four)
+  rw [ssthresh]
+  exact ⟨Nat.le_trans cwnd h1, h2⟩
 
 /-! ## `fw1_syn_cong` -/
 
@@ -2143,97 +2204,11 @@ theorem unsent_of_fields {row : conn.Conn Bf Rn}
     UnsentWnd row ∧ UnsentCrossing row :=
   ⟨fun _ _ => wnd, fun _ _ => marker⟩
 
-/-- A step that keeps every read field, keeps the agreed options, does not move
-the clock back, and only appends to the log, with no SYN sent, keeps the row
-reads. -/
-theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : RowReads row inc)
-    (state : row'.state = row.state) (ka : row'.keep_alive_ms = row.keep_alive_ms)
-    (probes : row'.probes_unanswered = row.probes_unanswered)
-    (ecn : row'.agreed.ecn = row.agreed.ecn) (ece : row'.ecn.ece_owed = row.ecn.ece_owed)
-    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
-    (clock : row.now.val ≤ row'.now.val) (challenge : row'.challenge = row.challenge)
-    (agreed : inc'.agreed = inc.agreed)
-    (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
-    (ready : EcnMayMarkReady row' → EcnMayMarkReady row)
-    (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
-    (synSent : (row.state = .SynSent → SynSentFresh row inc) →
-      row'.state = .SynSent → SynSentFresh row' inc')
-    (probe : (HasFourTuple row.state →
-        (row.retrans.probe_seen = true ↔
-          ((withPrefix inc.proto).any fun pe => match pe.2 with
-            | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
-        (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true)) →
-      HasFourTuple row'.state →
-        (row'.retrans.probe_seen = true ↔
-          ((withPrefix inc'.proto).any fun pe => match pe.2 with
-            | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
-        (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true))
-    (crossing : CrossingTaken row inc → CrossingTaken row' inc')
-    (awaited : CrossingAwaited row inc → CrossingAwaited row' inc')
-    (unsentWnd : UnsentWnd row → UnsentWnd row')
-    (unsentCrossing : UnsentCrossing row → UnsentCrossing row')
-    (awaitedSyns : AwaitedSyns row inc → AwaitedSyns row' inc')
-    (reopened : ReopenedSettled row → ReopenedSettled row')
-    (finAck : FinAckOwed row → FinAckOwed row')
-    (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
-    (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
-    (awaitedOpen : AwaitedOpen row inc → AwaitedOpen row' inc')
-    (awaitedQuiet : AwaitedQuiet row inc → AwaitedQuiet row' inc')
-    (unseen : TcpLayerTopRowSynUnacked.SynUnackedUnseen row →
-      TcpLayerTopRowSynUnacked.SynUnackedUnseen row')
-    (head : TcpLayerTopRowSynUnacked.SynAckOwedHead inc →
-      TcpLayerTopRowSynUnacked.SynAckOwedHead inc')
-    (shiftOff : ShiftOff row → ShiftOff row')
-    (closingNoText : ClosingNoText row → ClosingNoText row')
-    (synAckAck : SynAckAckOwed row inc → SynAckAckOwed row' inc')
-    (seatReads : SeatReads row inc → SeatReads row' inc')
-    (synRecvFresh : SynRecvFresh row → SynRecvFresh row')
-    (rtoArmed : RtoArmed row → RtoArmed row')
-    (synRecvLost : SynRecvLost row inc → SynRecvLost row' inc')
-    (fw1SynCong : Fw1SynCong row inc → Fw1SynCong row' inc')
-    (recvFin : row'.recv.fin = row.recv.fin)
-    (fastUnaLe : FastUnaLe row → FastUnaLe row') :
-    RowReads row' inc' where
-  ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
-  tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
-  ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet state ecn ece
-  ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark state ecn ready mono
-  tw_no_handoff := twNoHandoff_of_same old.tw_no_handoff state handoff
-  challenge_sync := by
-    rw [agreed, log]
-    exact challengeSync_of_append old.challenge_sync state clock challenge
-  syn_sent := synSent old.syn_sent
-  probe_sync := probe old.probe_sync
-  crossing_taken := crossing old.crossing_taken
-  crossing_awaited := awaited old.crossing_awaited
-  unsent_wnd := unsentWnd old.unsent_wnd
-  unsent_crossing := unsentCrossing old.unsent_crossing
-  awaited_syns := awaitedSyns old.awaited_syns
-  reopened_settled := reopened old.reopened_settled
-  fin_ack_owed := finAck old.fin_ack_owed
-  awaited_fresh := awaitedFresh old.awaited_fresh
-  synrecv_max := synMax old.synrecv_max
-  awaited_open := awaitedOpen old.awaited_open
-  awaited_quiet := awaitedQuiet old.awaited_quiet
-  syn_unseen ntw := unseen (old.syn_unseen (state ▸ ntw))
-  synack_head four ntw := head (old.synack_head (state ▸ four) (state ▸ ntw))
-  shift_off := shiftOff old.shift_off
-  closing_no_text := closingNoText old.closing_no_text
-  synack_ack := synAckAck old.synack_ack
-  seat_reads := seatReads old.seat_reads
-  syn_recv_fresh := synRecvFresh old.syn_recv_fresh
-  rto_armed := rtoArmed old.rto_armed
-  syn_recv_lost := synRecvLost old.syn_recv_lost
-  fw1_syn_cong := fw1SynCong old.fw1_syn_cong
-  recv_fin_state := recvFinState_of_same old.recv_fin_state state recvFin
-  fast_una_le := fastUnaLe old.fast_una_le
 
 end
 
 end TcpLayerTopRowReads
 
-#print axioms TcpLayerTopRowReads.RowReads.of_same
 #print axioms TcpLayerTopRowReads.recvFinState_of_same
 #print axioms TcpLayerTopRowReads.fastUnaLe_of_kept
 #print axioms TcpLayerTopRowReads.synAckAck_of_mono

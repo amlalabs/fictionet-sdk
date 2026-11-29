@@ -3525,12 +3525,12 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  obtain ⟨acceptedFacts, _, _, _, earlyFar, hshiftOff, ⟨congMss, congRecovery, congWindow⟩, _⟩ :=
+  obtain ⟨acceptedFacts, _, _, _, earlyFar, hshiftOff, ⟨congMss, congRecovery, congWindow, congSs⟩, _⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row row' mss ws sack_perm sg ends eff hlis hacc
-  obtain ⟨_, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, accCongWf, _, _, _, _,
       _, _, _, _, _, _, _, _, hprb0,
       _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, hth0, hred0, _, _, _, _, _, _,
@@ -3550,6 +3550,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   states_rest
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [congRecovery]; intro h; cases h)
+  case cwnd_le_largest =>
+    exact cwndLeLargest_of_iw congWindow accCongWf.1 (by rw [congSs]; decide)
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprb0
   case ecn_off_quiet =>
@@ -3997,62 +3999,42 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     rw [hag, hproto, TcpLayerTopHandshakePreEstRxTrace.owedReplies_snoc_rx]
     have hnot : x.d.action ≠ .process := by rw [hact]; decide
     simp [TcpProtoSpec.owedStep, hact, hd, settleOwed_of_not_process _ hnot]
-  have notSynRecv : ({ row with now := eff, owes := ow } : conn.Conn Bf Rn).state ≠ .SynReceived := by
-    change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion
-  exact old.of_same (row' := { row with now := eff, owes := ow })
-    rfl rfl rfl rfl rfl rfl hle rfl hag [.received x m] hlog id
-    (fun hm => by
-      rw [hproto]
-      have hnc : crossingSynAck inc.proto x = false := by
-        apply TcpProtoSpec.crossingSynAck_false_of_tests
-        unfold TcpProtoSpec.crossingSynAckTests
-        split
-        · simp [hact]
-        · rfl
-      rw [(TcpLayerTopHandshakeSynSentDropSpec.ecn_snoc_np (by rw [hact]; decide) hnc inc.agreed).2.1]
-      exact hm)
-    (fun oldF st =>
-      TcpLayerTopRowReads.synSent_of_same oldF rfl rfl rfl rfl rfl rfl rfl
+  refine TcpLayerTopRowReads.RowReads.frame old []
+    (by parts_same)
+    []
+    (by xparts_same)
+    [.challenge]
+    (fun o ho => by
+      obtain rfl := List.mem_singleton.mp ho
+      exact TcpLayerTopRowReads.RObs.challenge_of_append hag _ hlog)
+    [.SynSent]
+    (TcpLayerTopRowReads.state_mem_single hss) ?_
+  reads_rest
+  case syn_sent =>
+    have oldF := old.syn_sent
+    intro st
+    exact TcpLayerTopRowReads.synSent_of_same oldF rfl rfl rfl rfl rfl rfl rfl
         (fun ho => by rw [howed]; exact ho) rfl rfl hle rfl rfl rfl
         (fun hb t => by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]; exact hb t)
         rfl rfl
         (fun hos => TcpLayerTopRowReads.ourSynIss_of_same hos rfl rfl
           (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]))
-        rfl rfl id id id (fun _ => id) st)    (fun hold => TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl (by
-      unfold TcpLayerTopRowReads.effProbeAny
-      rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-      simp))
-    (fun _ => TcpLayerTopRowReads.crossingTaken_of_not_synRecv notSynRecv)
-    (fun _ => TcpLayerTopRowReads.crossingAwaited_of_not_synRecv notSynRecv)
-    (fun oldW => TcpLayerTopRowReads.unsentWnd_of_same oldW rfl rfl rfl rfl)
-    (fun oldC => TcpLayerTopRowReads.unsentCrossing_of_same oldC rfl rfl rfl)
-    (fun _ => TcpLayerTopRowReads.awaitedSyns_of_not_synRecv notSynRecv)
-    (fun oldR => TcpLayerTopRowReads.reopenedSettled_of_same oldR rfl rfl rfl)
-    (fun oldFA => TcpLayerTopRowReads.finAckOwed_of_same oldFA rfl rfl rfl id)
-    (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv)
-    (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv)
-    (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv)
-    (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv)
-    id
-    (fun hdh => by
+        rfl rfl id id id (fun _ => id) st
+  case probe_sync =>
+    have hold := old.probe_sync
+    exact TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl (by
+        unfold TcpLayerTopRowReads.effProbeAny
+        rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
+        simp)
+  case synack_head =>
+    intro four ntw
+    exact (fun hdh => by
       unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hdh ⊢
       rw [hag, hproto]
-      exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh)
-    (fun _ => TcpLayerTopRowReads.shiftOff_of_synSent hss)
-    (fun oldN => TcpLayerTopRowReads.closingNoText_of_same oldN rfl rfl rfl rfl)
-    (fun _ => TcpLayerTopRowReads.synAckAck_of_state (by
-      change ¬ TcpLayerTopRowReads.SynUnackedState row.state
-      rw [hss]; rintro (e | e | e) <;> cases e))
-    (fun o => TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)))
-    (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by
-      change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion))
-    (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
-    (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by
-      change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion))
-    (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
-      change row.state ≠ .FinWait1; rw [hss]; exact conn.State.noConfusion) (by change row.state ≠ .Closing; rw [hss]; exact conn.State.noConfusion))
-    rfl
-    (fun o => TcpLayerTopRowReads.fastUnaLe_of_same o rfl rfl rfl)
+      exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh) (old.synack_head four ntw)
+  case seat_reads =>
+    have o := old.seat_reads
+    exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
