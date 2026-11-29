@@ -1881,7 +1881,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         exact k.trans (ColdFrame.of_eq hrest.2.2.1)
       · right
         have pre := hstage.2.2.1 entered.1
-        refine ⟨self3, haeq, ?_, ?_, self4, ece, hrun, hrest.1, hrest.2.2⟩
+        refine ⟨self3, haeq, ?_, ?_, self4, ece, hrun, hrest.1, hrest.2.2.1⟩
         · rw [hrest.2.1, hentry.2.1]; exact pre
         · rw [hrest.2.1, hentry.2.1, hrest.1]; exact entered
     have quietRound (before : c.congestion.recovery ≠ .Fast)
