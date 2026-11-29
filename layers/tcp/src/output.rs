@@ -723,20 +723,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 text: 0,
             });
         }
-        if (self.incarnation.send.window == 0)
-            & reached(self.incarnation.timers.persist, self.now)
-            & (self.incarnation.send.max == self.incarnation.send.una)
-            & (unsent > 0)
-            & (mss > 0)
-            & (ts_room > 0)
-        {
-            let fits = min64(self.fits(unsent, mss), ts_room);
-            return Planned::Segment(Plan {
-                flags: ACK | PSH,
-                seq: self.incarnation.send.next,
-                text: if fits > 0 { fits } else { 1 },
-            });
-        }
         let owed = self.incarnation.keep_alive_owed;
         if matches!(owed, crate::conn::KeepAlive::Owed)
             & (self.incarnation.send.max == self.incarnation.send.una)
@@ -1551,8 +1537,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.timers.persist = FAR;
             return;
         }
-        if (self.incarnation.timers.persist == FAR) | reached(self.incarnation.timers.persist, now)
-        {
+        let due = reached(self.incarnation.timers.persist, now);
+        if self.incarnation.ecn.timer_hold & due {
+            // The probe is already due. Wake at hold expiry so it can go then.
+            self.incarnation.timers.persist = self.incarnation.timers.retransmit;
+        } else if (self.incarnation.timers.persist == FAR) | due {
             self.incarnation.timers.persist = now.saturating_add(self.persist_ms());
         }
     }
