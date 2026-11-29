@@ -2412,7 +2412,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws)
           l' (slotRecordId at_ c') c' inc' := by
           obtain ⟨epochView, _, _, _, _, _, _⟩ :=
-            go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+            TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
               timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
               hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
           simp only [ackView, Prod.mk.injEq] at epochView

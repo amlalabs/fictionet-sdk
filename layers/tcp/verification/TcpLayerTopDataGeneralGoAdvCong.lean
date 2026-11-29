@@ -367,9 +367,9 @@ theorem take_window_cc {x d : conn.Conn B E} {p u a w : U64}
 
 /-- The finish-state transition preserves the congestion, send history,
 ECN state and scoreboard produced by ACK processing. -/
-theorem after_ack_cc {x d : conn.Conn B E} {step : arrive.Step}
+theorem after_ack_cc_with_epoch {x d : conn.Conn B E} {step : arrive.Step}
     (run : arrive.Conn.after_ack iR iM eR eM x = ok (step, d)) :
-    CcKeep x d ∧ d.sacked = x.sacked := by
+    CcKeep x d ∧ d.sacked = x.sacked ∧ d.cc.cubic = x.cc.cubic := by
   obtain ⟨nextStep, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
   rw [run] at eqRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
@@ -378,20 +378,26 @@ theorem after_ack_cc {x d : conn.Conn B E} {step : arrive.Step}
     by_cases isFinWait : x.state = .FinWait1
     · obtain ⟨_, off, on⟩ := finWait isFinWait
       cases idle : x.incarnation.idle with
-      | Off => rw [off idle]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      | Off => rw [off idle]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
       | On =>
         obtain ⟨_, _, rfl, _, _⟩ := on idle
-        exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
     · by_cases isClosing : x.state = .Closing
       · obtain ⟨_, _, rfl, _⟩ := closing isClosing
-        exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
       · by_cases isLastAck : x.state = .LastAck
         · rw [(lastAck isLastAck).2]
-          exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+          exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
         · rw [(other isFinWait isClosing isLastAck).2]
-          exact ⟨CcKeep.refl x, rfl⟩
+          exact ⟨CcKeep.refl x, rfl, rfl⟩
   · rw [(noFin acked).2]
-    exact ⟨CcKeep.refl x, rfl⟩
+    exact ⟨CcKeep.refl x, rfl, rfl⟩
+
+theorem after_ack_cc {x d : conn.Conn B E} {step : arrive.Step}
+    (run : arrive.Conn.after_ack iR iM eR eM x = ok (step, d)) :
+    CcKeep x d ∧ d.sacked = x.sacked := by
+  obtain ⟨fields, sacked, _⟩ := after_ack_cc_with_epoch run
+  exact ⟨fields, sacked⟩
 
 #print axioms after_ack_cc
 

@@ -353,7 +353,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     cases hb : (b2 && b3)
     · rw [hb] at h3
       obtain ⟨cong2, -, rx2⟩ := s2Quiet hb
-      obtain ⟨bytes, cg, hcg, hc3, hk3, -, hacked, hzero⟩ :=
+      obtain ⟨bytes, cg, hcg, hc3, hk3, -, hacked, hzero, _⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_cc_with_epoch (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
           (by rw [cong2]; exact hmss) hnf2 rx2
       -- an ACK at most ISS + 1 acknowledges no text
