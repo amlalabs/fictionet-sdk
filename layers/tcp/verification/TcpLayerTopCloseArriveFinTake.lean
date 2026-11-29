@@ -1037,17 +1037,13 @@ theorem arrive_fin_open_unack {x c6 : conn.Conn B E}
   · obtain ⟨off, on⟩ := est hE
     rcases idle_cases x.idle with idle | idle
     · rw [off idle]
-      rfl
     · obtain ⟨idl, w, e, -, -⟩ := on idle
       rw [e]
-      rfl
   · obtain ⟨off, on⟩ := (wait1 hW).1 hunsent
     rcases idle_cases x.idle with idle | idle
     · rw [off idle]
-      rfl
     · obtain ⟨idl, w, e, -, -⟩ := on idle
       rw [e]
-      rfl
 
 /-- `FinHeldBoard` changes neither the timers, the reports, the keep-alive and
 user-timeout deadlines, the state, the idle setting nor the peer's FIN taken:
@@ -1283,9 +1279,9 @@ theorem sat_add_one_bounds (a : U8) :
   rw [core.num.U8.saturating_add_val_eq]
   have hm : UScalar.max .U8 = 255 := by
     first
-    | simp [UScalar.max, UScalarTy.numBits]
+    | simp [UScalar.max, U8.max, U8.numBits, UScalarTy.numBits]
+    | (simp only [UScalar.max]; rw [U8.max_def]; rfl)
     | decide
-    | rfl
   rw [hm]
   have h1 : (1#u8 : U8).val = 1 := rfl
   omega

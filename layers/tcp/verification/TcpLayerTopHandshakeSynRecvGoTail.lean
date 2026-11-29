@@ -1014,13 +1014,23 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
             c0.recv.next.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) ∧
           FinHeldBoard iR iM eR eM lwE c0 c'
             (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val))
-    (hedge : c.recv.edge.val < seq.LIMIT.val) :
+    (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) :
+    c.recv.next.val ≤ c'.recv.next.val ∧
+    c.recv.edge.val - c'.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 ∧
     ((c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val) →
       c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) := by
   have hp := hpost0
   dsimp only [ArriveTextOpenPost] at hp
   have heq0 := hp.1
+  have take0 := hp.2.2.2.2.2.2.2
+  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at take0
+  obtain ⟨-, -, -, -, hn0, hle0, hlen0, -⟩ := take0
+  have room0 : c.recv.edge.val - c0.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c0.recv_buffer.len.val := by omega
   have hs0 : c0.state = c.state := by rw [heq0]
   have hst3 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 :=
     hstate.1.elim Or.inl (fun h => Or.inr (Or.inl h))
@@ -1034,7 +1044,7 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       c0.timers.ack ≠ seq.FAR → 0 < c0.recv.unacknowledged.val := fun hU =>
     (TcpLayerTopDataGeneralGo.arrive_text_arm_open iR iM eR eM hst3 noKept hfF hU hrun0
       h0open).2.2.2.2.1
-  rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, -, -, hxT, -, -, hshape⟩ | ⟨-, -, rfl⟩ |
+  rcases hcase with ⟨x, hx, -, hxlt, -, hfresh, hxs, -, -, hxT, hxB, -, hshape⟩ | ⟨-, -, rfl⟩ |
     ⟨-, -, held⟩
   · have hxsend : x.send = c.send := (TcpLayerTopCloseArriveFinTake.textFrame_state hxT).2
     have hxst : x.state = .Established ∨
@@ -1045,13 +1055,24 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       TcpLayerTopCloseArriveFinTake.arrive_fin_open_unack iR iM eR eM hxst hfresh hxl hx
     have ha : c'.timers.ack = x.timers.ack :=
       (TcpLayerTopCloseArriveFinTake.arrive_fin_open_keep iR iM eR eM hxst hfresh hxl hx).2.1
+    have hn : c'.recv.next.val = x.recv.next.val + 1 := by
+      have e := (TcpLayerArrive.arrive_fin_next iR iM eR eM x c' hx).1
+      have f : x.incarnation.recv.fin = false := hfresh
+      simp only [f, Bool.false_eq_true, ↓reduceIte] at e
+      exact e
+    unfold TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes at hxB
+    obtain ⟨hxn, -, -, -, -, hxlen, -⟩ := hxB
+    have hbuf : c'.recv_buffer = x.recv_buffer :=
+      (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame
+        (hxst.elim Or.inl (fun h => Or.inr (Or.inl h.1))) hfresh hxl hx).1
     rw [hu, ha]
+    refine ⟨by omega, by rw [hbuf]; omega, ?_⟩
     rcases hshape with ⟨er, et⟩ | ⟨p0, p1⟩
     · rw [er, et]; exact ⟨u0, a0⟩
     · exact ⟨p1, fun _ _ => p0⟩
-  · exact ⟨u0, a0⟩
+  · exact ⟨hn0, room0, u0, a0⟩
   · obtain ⟨ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩ :=
-      held <;> exact ⟨u0, a0⟩
+      held <;> exact ⟨hn0, room0, u0, a0⟩
 
 #print axioms fin_tail_ack
 
