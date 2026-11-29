@@ -639,8 +639,8 @@ theorem finWait1_fin_unacked_after_ack (lwB : PoolProofs.Lawful iR iM)
       subst e
       rw [h2una]
       by_cases hlt : c.send.una.val < ack.val
-      · rw [if_pos hlt] at hac; rw [if_pos hlt]; omega
-      · rw [if_neg hlt] at hac; rw [if_neg hlt]; omega
+      · rw [ite_eq_left hlt] at hac; rw [ite_eq_left hlt]; omega
+      · rw [ite_eq_right hlt] at hac; rw [ite_eq_right hlt]; omega
 
 #print axioms finWait1_fin_unacked_after_ack
 
