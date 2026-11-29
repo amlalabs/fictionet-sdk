@@ -1,0 +1,386 @@
+import TcpLayerTopInv
+import TcpLayerTopRowReads
+import TcpLayerTopDataGeneralClassify
+import TcpLayerTopCloseArriveFinAckRfc
+
+/-! # The states that take segment text (`TcpLayerTopDataGeneralGoTakesText`)
+
+RFC 9293 section 3.10.7.4, seventh check: segment text is processed "in
+ESTABLISHED STATE, FIN-WAIT-1 STATE, FIN-WAIT-2 STATE"; arrive.rs
+`arrive_text` reads the same three states as `takes_text`. The ESTABLISHED
+receive chain (`TcpLayerTopDataGeneralGo*`) holds in all three: the text stage
+is the same code, and the ACK stage differs only in `after_ack`, which moves
+FIN-WAIT-1 to FIN-WAIT-2 when the ACK covers our FIN.
+
+This module holds the state predicate the chain is stated over and the facts
+that differ by state, proved once:
+
+* `TakesText`: ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2.
+* `finAckedBy`, `ackedState`, `takesText_after_ack`: the state `after_ack`
+  leaves (FIN-WAIT-2 when a FIN-WAIT-1 row's ACK covers our FIN, else the old
+  state), from `arrive_ack_with_sync_total_detail_spec`'s `after_ack` clauses.
+* `takesText_recv_fin`: none of the three has taken the peer's FIN
+  (ESTABLISHED: `RowsInv.est_recv_fin`; FIN-WAIT-1: `RowReads.recv_fin_state`;
+  FIN-WAIT-2: `finWait2_recv_fin`).
+* `close_fin_flight`: our FIN, once sent, is in flight on a CLOSING, LAST-ACK or
+  FIN-WAIT-1 row (SND.UNA at or below it, SND.MAX just past it).
+* `finWait2_una_eq_max`: on FIN-WAIT-2 SND.UNA = SND.MAX, the send buffer is
+  empty and our FIN is sent and acknowledged.
+* `takesText_una_ne_iss`: outside FIN-WAIT-1 SND.UNA ≠ ISS.
+* `ackedState_not_advancing`: an ACK that does not advance SND.UNA leaves the
+  state as it was.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralClassify
+
+set_option autoImplicit false
+
+namespace TcpLayerTopDataGeneralGoTakesText
+
+/-! ## The predicate -/
+
+/-- The states whose arrival takes segment text: ESTABLISHED, FIN-WAIT-1 and
+FIN-WAIT-2 (RFC 9293 section 3.10.7.4, seventh check; arrive.rs `arrive_text`,
+`takes_text`). -/
+abbrev TakesText (st : conn.State) : Prop :=
+  st = .Established ∨ st = .FinWait1 ∨ st = .FinWait2
+
+theorem takesText_established : TakesText .Established := Or.inl rfl
+theorem takesText_finWait1 : TakesText .FinWait1 := Or.inr (Or.inl rfl)
+theorem takesText_finWait2 : TakesText .FinWait2 := Or.inr (Or.inr rfl)
+
+theorem TakesText.of_established {st : conn.State} (h : st = .Established) : TakesText st :=
+  Or.inl h
+
+namespace TakesText
+
+variable {st : conn.State}
+
+theorem hasFourTuple (h : TakesText st) : HasFourTuple st := by
+  rcases h with h | h | h <;> subst h <;> trivial
+
+theorem ne_closed (h : TakesText st) : st ≠ .Closed := by
+  rcases h with h | h | h <;> subst h <;> intro e <;> cases e
+
+theorem ne_listen (h : TakesText st) : st ≠ .Listen := by
+  rcases h with h | h | h <;> subst h <;> intro e <;> cases e
+
+theorem ne_synSent (h : TakesText st) : st ≠ .SynSent := by
+  rcases h with h | h | h <;> subst h <;> intro e <;> cases e
+
+theorem ne_synReceived (h : TakesText st) : st ≠ .SynReceived := by
+  rcases h with h | h | h <;> subst h <;> intro e <;> cases e
+
+theorem ne_closeWait (h : TakesText st) : st ≠ .CloseWait := by
+  rcases h with h | h | h <;> subst h <;> intro e <;> cases e
+
+theorem ne_closing (h : TakesText st) : st ≠ .Closing := by
+  rcases h with h | h | h <;> subst h <;> intro e <;> cases e
+
+theorem ne_lastAck (h : TakesText st) : st ≠ .LastAck := by
+  rcases h with h | h | h <;> subst h <;> intro e <;> cases e
+
+theorem ne_timeWait (h : TakesText st) : st ≠ .TimeWait := by
+  rcases h with h | h | h <;> subst h <;> intro e <;> cases e
+
+/-- The six states `OpenEnv.state` lists. -/
+theorem openEnvState (h : TakesText st) :
+    st = .Established ∨ st = .FinWait1 ∨ st = .FinWait2 ∨
+      st = .CloseWait ∨ st = .Closing ∨ st = .LastAck := by
+  rcases h with h | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+
+end TakesText
+
+/-! ## The state `after_ack` leaves -/
+
+section conn
+
+variable {B E : Type}
+
+/-- Whether the ACK `ack` acknowledges our FIN (arrive.rs `after_ack`'s
+`fin_acked`, with SND.UNA as `advance_una_inner` leaves it). -/
+def finAckedBy (c : conn.Conn B E) (ack : U64) : Bool :=
+  match c.send.fin with
+  | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+  | _ => false
+
+/-- The state `after_ack` leaves a row that takes text in: FIN-WAIT-2 when a
+FIN-WAIT-1 row's ACK acknowledges our FIN (RFC 9293 section 3.10.7.4,
+FIN-WAIT-1 STATE: "if the FIN segment is now acknowledged, then enter
+FIN-WAIT-2 and continue processing in that state"), else the state as it was. -/
+def ackedState (c : conn.Conn B E) (ack : U64) : conn.State :=
+  match c.state, finAckedBy c ack with
+  | .FinWait1, true => .FinWait2
+  | st, _ => st
+
+theorem ackedState_of_not_finWait1 {c : conn.Conn B E} {ack : U64}
+    (h : c.state ≠ .FinWait1) : ackedState c ack = c.state := by
+  unfold ackedState
+  split <;> simp_all
+
+theorem ackedState_of_not_acked {c : conn.Conn B E} {ack : U64}
+    (h : finAckedBy c ack = false) : ackedState c ack = c.state := by
+  unfold ackedState
+  split <;> simp_all
+
+theorem ackedState_of_acked {c : conn.Conn B E} {ack : U64}
+    (hs : c.state = .FinWait1) (h : finAckedBy c ack = true) : ackedState c ack = .FinWait2 := by
+  unfold ackedState
+  rw [hs, h]
+
+theorem ackedState_established {c : conn.Conn B E} {ack : U64}
+    (h : c.state = .Established) : ackedState c ack = .Established := by
+  rw [ackedState_of_not_finWait1 (by rw [h]; intro e; cases e), h]
+
+theorem takesText_ackedState {c : conn.Conn B E} {ack : U64}
+    (h : TakesText c.state) : TakesText (ackedState c ack) := by
+  by_cases hs : c.state = .FinWait1
+  · cases hf : finAckedBy c ack
+    · rw [ackedState_of_not_acked hf]; exact h
+    · rw [ackedState_of_acked hs hf]; exact takesText_finWait2
+  · rw [ackedState_of_not_finWait1 hs]; exact h
+
+/-- **`after_ack` on a row that takes text** goes on with the state
+`ackedState` and keeps the bits and fields the receive chain reads, read from
+the `after_ack` clauses of
+`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec` (its
+CLOSING and LAST-ACK clauses, `closing` and `lastAck`, are not read). -/
+theorem takesText_after_ack {c c' : conn.Conn B E} {ack : U64} {step : arrive.Step}
+    {closing lastAck : Prop}
+    (h : TakesText c.state)
+    (afterFin :
+      (finAckedBy c ack = false →
+        step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+        c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
+        c'.keep_alive_owed = c.keep_alive_owed) ∧
+      (finAckedBy c ack = true →
+        (c.state = .FinWait1 →
+          step = .Go ∧ c'.state = .FinWait2 ∧ c'.changed = true ∧ c'.owes = c.owes ∧
+          c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
+          c'.keep_alive_owed = c.keep_alive_owed) ∧
+        closing ∧ lastAck ∧
+        (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
+          step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+          c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
+          c'.keep_alive_owed = c.keep_alive_owed))) :
+    step = .Go ∧ c'.state = ackedState c ack ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+      c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
+      c'.keep_alive_owed = c.keep_alive_owed := by
+  cases hf : finAckedBy c ack
+  · obtain ⟨go, st, rest⟩ := afterFin.1 hf
+    exact ⟨go, st.trans (ackedState_of_not_acked hf).symm, rest⟩
+  · by_cases hs : c.state = .FinWait1
+    · obtain ⟨go, st, -, rest⟩ := (afterFin.2 hf).1 hs
+      exact ⟨go, st.trans (ackedState_of_acked hs hf).symm, rest⟩
+    · obtain ⟨go, st, rest⟩ := (afterFin.2 hf).2.2.2 hs h.ne_closing h.ne_lastAck
+      exact ⟨go, st.trans (ackedState_of_not_finWait1 hs).symm, rest⟩
+
+end conn
+
+#print axioms takesText_after_ack
+
+/-! ## The facts that differ by state -/
+
+section rows
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- **Our FIN on a CLOSING, LAST-ACK or FIN-WAIT-1 row is in flight**: SND.UNA
+is at or below it and SND.MAX is just past it (RFC 9293 section 3.10.7.4: in
+these states our FIN, once sent, is not yet acknowledged; its acknowledgment
+moves the row on). -/
+theorem close_fin_flight
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hst : c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .FinWait1) :
+    ∀ at' : U64, c.send.fin = .Sent at' →
+      c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
+  intro at' hsent
+  have four : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
+  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, hfin_wf, _, _, _, _, _, _⟩ :=
+    (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+  obtain ⟨_, -, -, het0⟩ :=
+    (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
+  have hmax_buf := hRows.send_max_le_buf at_ c hslot four
+  obtain ⟨h1, h2, -⟩ :=
+    TcpLayerTopCloseArriveFinAckRfc.fin_unacked_position hmatch0 hst at' hsent het0
+      hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) hfin_wf hmax_buf
+  exact ⟨h1, h2.symm⟩
+
+#print axioms close_fin_flight
+
+/-- **A FIN-WAIT-2 row has not taken the peer's FIN** (RFC 9293 section 3.10.7.4,
+eighth check, FIN-WAIT-2 STATE: "Enter the TIME-WAIT state"): the matched log
+has this side's FIN acknowledged (`ourFinAcked`) and is neither TIME-WAIT nor
+LAST-ACK (`state_sync`); with the peer's FIN taken (`rcv_sync`), it would be
+TIME-WAIT when this side closed first and LAST-ACK otherwise. -/
+theorem finWait2_recv_fin {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hfw2 : c.state = .FinWait2) :
+    c.recv.fin = false := by
+  have hft : HasFourTuple c.state := by rw [hfw2]; trivial
+  have hnss : c.state ≠ .SynSent := by rw [hfw2]; intro h; cases h
+  obtain ⟨htw, -, hla, hofa⟩ := hmatch0.state_sync hft
+  have htw' : TcpProtoSpec.timeWait inc.agreed inc.proto = false := by
+    have h0 := htw; rw [hfw2] at h0; exact h0
+  have hla' : TcpProtoSpec.lastAck inc.agreed inc.proto = false := by
+    have h0 := hla; rw [hfw2] at h0; exact h0
+  have hofa' : TcpProtoSpec.ourFinAcked inc.agreed inc.proto = true := by
+    have h0 := hofa; rw [hfw2] at h0; exact h0
+  have hos : (TcpProtoSpec.ourFinSeq inc.proto).isSome = true := by
+    unfold TcpProtoSpec.ourFinAcked at hofa'
+    cases h0 : TcpProtoSpec.ourFinSeq inc.proto with
+    | none => rw [h0] at hofa'; cases hofa'
+    | some _ => rfl
+  obtain ⟨-, -, -, -, -, hp, -⟩ := hmatch0.rcv_sync hft hnss
+  cases hrf : c.recv.fin with
+  | false => rfl
+  | true =>
+    rw [hrf] at hp
+    unfold TcpProtoSpec.timeWait at htw'
+    unfold TcpProtoSpec.lastAck at hla'
+    rw [hofa', hp] at htw'
+    rw [hos, hp] at hla'
+    cases hac : TcpProtoSpec.activeClose inc.agreed inc.proto <;> simp [hac] at htw' hla'
+
+#print axioms finWait2_recv_fin
+
+/-- **No row that takes text has taken the peer's FIN**: ESTABLISHED by
+`RowsInv.est_recv_fin`, FIN-WAIT-1 by `RowReads.recv_fin_state`, FIN-WAIT-2 by
+`finWait2_recv_fin`. -/
+theorem takesText_recv_fin {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hreads : TcpLayerTopRowReads.RecvFinState c)
+    (ht : TakesText c.state) : c.recv.fin = false := by
+  rcases ht with h | h | h
+  · exact hRows.est_recv_fin at_ c hslot h
+  · exact hreads.2 h
+  · exact finWait2_recv_fin hmatch0 h
+
+/-- **Outside FIN-WAIT-1 a row that takes text has SND.UNA ≠ ISS**: SND.UNA = ISS
+holds only in SYN-SENT, SYN-RECEIVED, FIN-WAIT-1 and CLOSING
+(`RowsInv.syn_una_iss_sync`). -/
+theorem takesText_una_ne_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (ht : TakesText c.state) (hnfw1 : c.state ≠ .FinWait1) :
+    c.send.una ≠ c.send.iss := by
+  intro hu
+  rcases (hRows.syn_una_iss_sync at_ c hslot ht.hasFourTuple).2 hu with h0 | h0 | h0 | h0
+  · exact ht.ne_synSent h0
+  · exact ht.ne_synReceived h0
+  · exact hnfw1 h0
+  · exact ht.ne_closing h0
+
+/-- On `FinWait2`, `ourFinAcked = true` forces `c.send.una = c.send.max` (hence every incoming
+ACK has `ack.val ≤ c.send.una.val` and `c.send.fin = .Sent at'` with `at'.val < c.send.una.val`
+and `c.send_buffer.len = 0`). -/
+theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hfw2 : c.state = .FinWait2) :
+    c.send.una = c.send.max ∧ c.send_buffer.len = 0#usize ∧
+    ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val < c.send.una.val := by
+  have ht : TakesText c.state := Or.inr (Or.inr hfw2)
+  have hft : HasFourTuple c.state := ht.hasFourTuple
+  have hofa0 : ourFinAcked inc.agreed inc.proto = true := by
+    have hss := (hmatch0.state_sync hft).2.2.2; rw [hfw2] at hss; exact hss
+  obtain ⟨fs, hof_eq⟩ : ∃ fs, ourFinSeq inc.proto = some fs := by
+    unfold ourFinAcked at hofa0
+    cases h0 : ourFinSeq inc.proto with
+    | none => rw [h0] at hofa0; cases hofa0
+    | some fs => exact ⟨fs, rfl⟩
+  obtain ⟨at', hsent⟩ : ∃ at' : U64, c.send.fin = .Sent at' := by
+    cases hsf : c.send.fin with
+    | None => have h0 := (hmatch0.fin_sent_iff hft).2 (Or.inl hsf); rw [hof_eq] at h0; cases h0
+    | Queued => have h0 := (hmatch0.fin_sent_iff hft).2 (Or.inr hsf); rw [hof_eq] at h0; cases h0
+    | Sent at' => exact ⟨at', rfl⟩
+  have hfs_eq : fs = UInt32.ofNat at'.val := by
+    have h0 := (hmatch0.fin_sent_iff hft).1 at' hsent; rw [hof_eq] at h0; exact Option.some.inj h0
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf,
+    -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
+  have hne_iss := takesText_una_ne_iss hRows hslot ht (by rw [hfw2]; intro h; cases h)
+  have hiu : c.send.iss.val < c.send.una.val := by
+    have := env.iss_le_una
+    have hnev : c.send.una.val ≠ c.send.iss.val := fun e => hne_iss (UScalar.eq_of_val_eq e)
+    omega
+  have hinc_mem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
+  obtain ⟨_, -, -, het0⟩ :=
+    (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
+  have hwr_le := TcpLayerTopCloseArriveCommon.written_le_sentNew_of_endpoint het0 hof_eq
+  have hwr_eq := hmatch0.written_eq hft
+  have htext_le : textStart c + c.send_buffer.len.val ≤ max c.send.max.val (textStart c) := by omega
+  have hat_lt_una : at'.val < c.send.una.val := by
+    by_contra hge
+    have hle_at : c.send.una.val ≤ at'.val := by omega
+    have hat_eq : at'.val = textStart c + c.send_buffer.len.val := (hfin_wf at' hsent).1 hle_at
+    have hdiff_lt : at'.val - c.send.una.val < 2 ^ 31 := by
+      have := env.flight_le; unfold textStart at htext_le hat_eq; omega
+    have hlt_false : lt32 (UInt32.ofNat at'.val) (UInt32.ofNat c.send.una.val) = false := by
+      simp only [TcpLayerArrive.lt32_nat, TcpLayerArrive.ofNat32, decide_eq_false_iff_not]; omega
+    unfold ourFinAcked at hofa0
+    rw [hof_eq, hfs_eq, env.snd_una] at hofa0; dsimp only at hofa0; rw [hlt_false] at hofa0; cases hofa0
+  have hlen0 : c.send_buffer.len.val = 0 := (hfin_wf at' hsent).2 hat_lt_una
+  have hmax_le_una : c.send.max.val ≤ c.send.una.val := by
+    rw [hsent] at hmax_buf
+    have hnotle : ¬ c.send.una.val ≤ at'.val := by omega
+    simp only [hnotle, ↓reduceIte, hlen0, textStart, Nat.add_zero] at hmax_buf; omega
+  exact ⟨UScalar.eq_of_val_eq (by have := env.una_le_max; omega),
+    UScalar.eq_of_val_eq hlen0, at', hsent, hat_lt_una⟩
+
+#print axioms finWait2_una_eq_max
+
+/-- **An ACK that does not advance SND.UNA leaves a row that takes text in its
+state**: in ESTABLISHED our FIN is not queued (`RowsInv.est_fin_none`); in
+FIN-WAIT-1 our FIN, if sent, is at or above SND.UNA (`close_fin_flight`), so
+`after_ack` finds it unacknowledged; FIN-WAIT-2 is not FIN-WAIT-1. -/
+theorem ackedState_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {ack : U64}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hna : ¬ c.send.una.val < ack.val) :
+    ackedState c ack = c.state := by
+  by_cases hs : c.state = .FinWait1
+  · apply ackedState_of_not_acked
+    unfold finAckedBy
+    cases hf : c.send.fin with
+    | None => rfl
+    | Queued => rfl
+    | Sent at' =>
+      have hle : c.send.una.val ≤ at'.val :=
+        (close_fin_flight hR hRows hslot hcs_nm hmatch0 (Or.inr (Or.inr hs)) at' hf).1
+      show decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val) = false
+      exact decide_eq_false (by split <;> omega)
+  · exact ackedState_of_not_finWait1 hs
+
+#print axioms ackedState_not_advancing
+
+end rows
+
+end TcpLayerTopDataGeneralGoTakesText

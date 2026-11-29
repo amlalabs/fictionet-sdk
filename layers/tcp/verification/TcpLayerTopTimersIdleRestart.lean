@@ -794,7 +794,9 @@ theorem cubicCaBounds_ge_of_open_ack_tail {M : Type} (a : Agreed) (tr : List (En
       match congestionNow pe.1 with
       | some pc => if c.cwnd < pc.cwnd then (0, 0) else b
       | none => (0, 0)
-    | .timerExpired _ => if (earliestOutstanding a (proj pe.1)).isSome = true then (0, 0) else b
+    | .timerExpired _ =>
+      if ((earliestOutstanding a (proj pe.1)).isSome && !zeroWindowRegime a (proj pe.1)) = true
+      then (0, 0) else b
     | _ => b
   have hfold_tail : ∀ (xs : List (List (Entry M) × Entry M)) (b : Nat × Nat),
       (∀ pe ∈ xs, pe.2.isCongestion = false ∧
@@ -840,7 +842,9 @@ theorem cubicCaBounds_ge_of_open_ack_tail {M : Type} (a : Agreed) (tr : List (En
           match congestionNow pe.1 with
           | some pc => if c.cwnd < pc.cwnd then (0, 0) else b
           | none => (0, 0)
-        | .timerExpired _ => if (earliestOutstanding a (proj pe.1)).isSome then (0, 0) else b
+        | .timerExpired _ =>
+          if (earliestOutstanding a (proj pe.1)).isSome && !zeroWindowRegime a (proj pe.1) then (0, 0)
+          else b
         | _ => b) = stepFn := by
     funext b pe
     rcases pe with ⟨p, e⟩
