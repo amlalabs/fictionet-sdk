@@ -737,7 +737,8 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         arrive.Conn.duplicate iR iM eR eM self2 seg.window ece newSack = ok self3) ∧
       ((a = c.send.una → ¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)) → self3 = self2) ∧
-      ((EcnKeep self3 c2 ∨ EcnEntry self3 c2) ∨ (c.state = .Closing ∧ c2.state = .TimeWait)) ∧
+      (((EcnKeep self3 c2 ∧ c2.congestion = self3.congestion) ∨ EcnEntry self3 c2) ∨
+        (c.state = .Closing ∧ c2.state = .TimeWait)) ∧
       (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ self2.timers.retransmit.val) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
@@ -877,19 +878,20 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       · exact (TcpLayerArrive.duplicate_frame iR iM eR eM _ _ _ _ _ h3).2.1.trans hst2
       · rw [← ok_inj h3]; exact hst2
     -- the rest of the ACK check keeps the ECN state, the retransmission timer and the agreement,
-    -- apart from the SACK entry's marker
-    have hrest : (EcnKeep self3 c2 ∨ EcnEntry self3 c2) ∨
-        (c.state = .Closing ∧ c2.state = .TimeWait) := by
+    -- apart from the SACK entry's marker; without the entry the congestion state is as the row left it
+    have hrest : ((EcnKeep self3 c2 ∧ c2.congestion = self3.congestion) ∨
+        EcnEntry self3 c2) ∨ (c.state = .Closing ∧ c2.state = .TimeWait) := by
       obtain ⟨self9, h9, hgo⟩ := bind_ok_inv hgo
-      have e9 : (EcnKeep self3 self9 ∨ EcnEntry self3 self9) ∧ self9.state = self3.state := by
+      have e9 : ((EcnKeep self3 self9 ∧ self9.congestion = self3.congestion) ∨
+          EcnEntry self3 self9) ∧ self9.state = self3.state := by
         split at h9
         · split at h9
           · split at h9
             · obtain ⟨k, st⟩ := enter_sack_recovery_ecn h9
-              exact ⟨k.imp (fun e => by rw [e]; exact EcnKeep.refl _) id, st⟩
-            · rw [← ok_inj h9]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
-          · rw [← ok_inj h9]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
-        · rw [← ok_inj h9]; exact ⟨Or.inl (EcnKeep.refl _), rfl⟩
+              exact ⟨k.imp (fun e => by rw [e]; exact ⟨EcnKeep.refl _, rfl⟩) id, st⟩
+            · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
+          · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
+        · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
       have hst9 : self9.state = c.state := e9.2.trans hst3
       obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
       have s4 : self4.state = c.state := by
@@ -930,12 +932,14 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         split at h5
         · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h5).2.1.trans s4
         · rw [← ok_inj h5]; exact s4
-      have rc : c2.congestion.recovery = self9.congestion.recovery := by
+      have rcc : c2.congestion = self9.congestion := by
         rw [(TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo).1, e6.2.2, c5, c4]
+      have rc : c2.congestion.recovery = self9.congestion.recovery :=
+        congrArg congestion.Congestion.recovery rcc
       rcases after_ack_go_ecn hgo with hk | ⟨hcl, htw⟩
       · have k96 : EcnKeep self9 c2 := ((e4.trans e5).trans e6.1).trans hk
         rcases e9.1 with k | k
-        · exact Or.inl (Or.inl (k.trans k96))
+        · exact Or.inl (Or.inl ⟨k.1.trans k96, rcc.trans k.2⟩)
         · exact Or.inl (Or.inr (k.keep k96 rc))
       · exact Or.inr ⟨(e6.2.1.trans s5).symm.trans hcl, htw⟩
     rw [hece]
@@ -1235,7 +1239,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, e1agr,
       hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, heldMono⟩ :=
     same_ack_ecn_walk lwE env.sacked hlim env.cong (Or.inl hest) hgo lifted unadvanced
-  have hk3 : EcnKeep s3 c2 ∨ EcnEntry s3 c2 := hk30.resolve_right fun hcl => by
+  have hk3 : EcnKeep s3 c2 ∨ EcnEntry s3 c2 := (hk30.imp_left (Or.imp_left And.left)).resolve_right fun hcl => by
     have h1 := hest.symm.trans hcl.1
     cases h1
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
@@ -1734,46 +1738,143 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
-set_option warningAsError false in
-/-- **A same-ACK arrival that records no `cwndReduced` records no new
-reduction**, as the reduction marker needs it (RFC 3168 section 6.1.2): when
-the quiet reaction `rs` projects to no protocol event, `handle_ece` does not
-cut (no ECN-Echo with ECN on outside the reduced window, `hin`), and yet the
-log's last reduction moves to the data sent so far where it was not before,
-the old `reduced_until` covers the data end and ISS + 1.
-
-Natively the premise never holds with ECN on, so this is true on every
-reachable run. A loss detection in `rs` is the third duplicate ACK's
-(`fast_retransmit`, layers/tcp/src/arrive.rs ~2082), which with ECN on also
-sets `cwr_owed` and `reduced_until` and is logged with `cwndReduced`, so `rs`
-would not project to nothing. A congestion record in `rs` is a reduction only
-when it answers a congestion signal (a processed ECN-Echo that may mark, or
-entry into fast retransmit, which is that third duplicate ACK) and strictly
-lowers cwnd outside recovery deflation, or sits at one segment after a fresh
-ECN-Echo; under `hin` the echo falls in the reduced window, so `handle_ece`
-(arrive.rs ~1574) returns at its guard without touching cwnd, the log's
-window is already reduced (clause 7) and the echo is not fresh, and a
-duplicate ACK otherwise only inflates cwnd in recovery. With ECN off and the
-row not in SYN-SENT `hG` fails. Not provable from these premises: it needs
-the run's reaction entries against the old row, which
-`same_ack_ecn_sync_open` does not take. A real gap of the row form, not a bare
-composition. -/
-theorem same_ack_marker_quiet_new {lwB : PoolProofs.Lawful bR bM}
+/-- **A quiet same-ACK reaction moves no reduction** (RFC 3168 section 6.1.2):
+when the reaction `rs` after the receive projects to no protocol event, holds
+no loss detection, and every congestion record in it that strictly lowers cwnd
+is the first record and falls in SACK loss recovery (`hdrop`: recovery
+deflation, `isRecoveryDeflation`, the pipe limit of RFC 6675), while an
+ECN-Echo with ECN on falls in the reduced window (`hin`), the log's last
+reduction is the one before the receive. A strict drop is deflation, so no
+`strictDrop`; an ECN-Echo at one segment is not fresh, since the window is
+already reduced (ecn_sync clause 7), so no `floorEce`. Natively the SACK
+recovery limit (`congestion::sack_window`, layers/tcp/src/congestion.rs:222,
+from `sack_recovery` on a duplicate ACK in fast recovery) is the one same-ACK
+drop outside `handle_ece`'s cut; witness layers/tcp/tests/loss_entry_window.rs
+`ece_duplicate_ack_in_sack_recovery_lowers_cwnd`. -/
+theorem lastReductionOffset_quiet_keep {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
     {c : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
-    (hact : x.d.action = .process)
     (hrs : ∀ e ∈ rs, QuietEntry e) (hp : proj rs = [])
     (hin : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       c.send.una.val < c.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val)
-    (hset : lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m] ++ rs) =
-      some (sentNew inc.agreed (entries inc.log)))
-    (hold : lastReductionOffset inc.agreed (entries inc.log) ≠
-      some (sentNew inc.agreed (entries inc.log)))
-    (hG : c.agreed.ecn = .On ∨ c.state = .SynSent) :
-    max (TcpLayerTier1.eceDataEnd c.send).val (c.send.iss.val + 1) ≤ c.ecn.reduced_until.val := by
-  sorry
+    (hloss : ∀ t y, Entry.lossDetected t y ∉ rs)
+    (hdrop : ∀ i t cv pc, rs[i]? = some (Entry.congestion t cv) →
+      congestionNow (entries inc.log ++ Entry.received x m :: rs.take i) = some pc →
+      cv.cwnd < pc.cwnd →
+      (∀ k < i, ∀ t' cv', rs[k]? ≠ some (Entry.congestion t' cv')) ∧
+      (inRecovery inc.agreed (entries inc.log) = true ∨
+        (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
+      sackAgreed inc.proto = true) :
+    lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m] ++ rs) =
+      lastReductionOffset inc.agreed (entries inc.log) := by
+  obtain ⟨-, o2, -, -, -, -, o7, -, -⟩ := hm.ecn_sync hft
+  have hP : ∀ n, n ≤ rs.length →
+      lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m] ++ rs.take n) =
+        lastReductionOffset inc.agreed (entries inc.log) := by
+    intro n
+    induction n with
+    | zero =>
+      intro _
+      rw [List.take_zero, List.append_nil]
+      unfold lastReductionOffset
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+      rfl
+    | succ n ih =>
+      intro hn
+      have hlt : n < rs.length := hn
+      have ih' := ih (Nat.le_of_lt hlt)
+      have hget : rs[n]? = some rs[n] := List.getElem?_eq_getElem hlt
+      have hmem : rs[n] ∈ rs := List.getElem_mem hlt
+      rw [List.take_succ, hget, Option.toList_some, ← List.append_assoc]
+      rcases hrs _ hmem with (⟨t, cv, hce⟩ | ⟨t, hce⟩ | ⟨t, y, hce⟩) | ⟨t, k, hce⟩
+      · -- a congestion record: no strict drop outside deflation and no fresh echo
+        have hreact : ∀ e ∈ rs.take n, e.isReaction = true := by
+          intro e he
+          have he' := List.mem_of_mem_take he
+          rcases hrs e he' with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨t1, y1, rfl⟩) | ⟨_, _, rfl⟩
+          · rfl
+          · rfl
+          · exact absurd he' (hloss t1 y1)
+          · rfl
+        have hQ : entries inc.log ++ [Entry.received x m] ++ rs.take n =
+            entries inc.log ++ Entry.received x m :: rs.take n := by simp
+        have htrig := TcpLayerTopDataProcTail.lastTrigger_append_head_react (entries inc.log)
+          (Entry.received x m) (rs.take n) rfl hreact
+        have htake := TcpLayerTopDataProcTail.take_append_head_react (entries inc.log)
+          (Entry.received x m) (rs.take n)
+        have hdropL := TcpLayerTopDataProcTail.drop_append_head_react (entries inc.log)
+          (Entry.received x m) (rs.take n)
+        rw [hQ] at ih' ⊢
+        rw [hce]
+        obtain ⟨-, -, hlro⟩ := TcpLayerTopDataProcBurstObs.congestion_specific_obs inc.agreed
+          (entries inc.log ++ Entry.received x m :: rs.take n) t cv
+        rw [hlro]
+        cases hpc : congestionNow (entries inc.log ++ Entry.received x m :: rs.take n) with
+        | none => exact ih'
+        | some pc =>
+          dsimp only
+          split_ifs with hif
+          · exfalso
+            simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+              Bool.not_eq_true'] at hif
+            rcases hif with ⟨⟨hcw, hnd⟩, -⟩ | ⟨-, hfl⟩
+            · -- a strict drop is SACK recovery deflation
+              obtain ⟨hfirst, hrec, hsack⟩ := hdrop n t cv pc (by rw [hget, hce]) hpc hcw
+              have hnoc : (rs.take n).any Entry.isCongestion = false := by
+                rw [List.any_eq_false]
+                intro e he hc
+                obtain ⟨k0, hk0⟩ := List.mem_iff_getElem?.mp he
+                rw [List.getElem?_take] at hk0
+                split at hk0
+                · rename_i hk0n
+                  cases e with
+                  | congestion t' cv' => exact hfirst k0 hk0n t' cv' hk0
+                  | _ => cases hc
+                · cases hk0
+              have hsack' : sackAgreed (proj (entries inc.log)) = true := hsack
+              have hdefl : isRecoveryDeflation inc.agreed
+                  (entries inc.log ++ Entry.received x m :: rs.take n) = true := by
+                unfold isRecoveryDeflation
+                rw [htrig]
+                dsimp only
+                rw [hdropL, htake, hnoc, hsack']
+                rcases hrec with h | h <;> simp [h]
+              rw [hdefl] at hnd
+              cases hnd
+            · -- an echo at one segment in the reduced window is not fresh
+              rw [htrig] at hfl
+              dsimp only at hfl
+              rw [htake, ih'] at hfl
+              simp only [Bool.and_eq_true, beq_iff_eq] at hfl
+              obtain ⟨⟨⟨-, hece⟩, hmay⟩, hfresh⟩ := hfl
+              have hred := o7 (hin hece (o2 hmay))
+              unfold reducedThisWindow at hred
+              cases hl : lastReductionOffset inc.agreed (entries inc.log) with
+              | none => rw [hl] at hred; cases hred
+              | some off =>
+                rw [hl] at hred hfresh
+                simp only [Bool.not_eq_true'] at hfresh
+                rw [hred] at hfresh
+                cases hfresh
+          · exact ih'
+      · -- `cwndReduced` projects to a protocol event
+        exfalso
+        have hall : proj (rs.take (n + 1) ++ rs.drop (n + 1)) = [] := by
+          rw [List.take_append_drop]; exact hp
+        rw [List.take_succ, hget, Option.toList_some, TcpLayerTopDataRfc.proj_append,
+          TcpLayerTopDataRfc.proj_append, hce,
+          show proj [Entry.wire (Event.cwndReduced t) (Message := Msg)] = [.cwndReduced t] from rfl]
+          at hall
+        simp at hall
+      · exact absurd (hce ▸ hmem) (hloss t y)
+      · rw [hce, lastReductionOffset_snoc_urgent]
+        exact ih'
+  have h := hP rs.length (Nat.le_refl _)
+  rwa [List.take_length] at h
+
+#print axioms lastReductionOffset_quiet_keep
 
 /-- `RowMatchesInc.ecn_sync` of the processed row for the record's new log
 `inc.log ++ .received x m :: rs` after a same-ACK arrival with a quiet
@@ -1786,8 +1887,10 @@ established: one that is not has no congestion record (`hcongL`), so the
 ECN-Echo timer clause holds vacuously at the arrival. For the reduction
 marker (clause 11): `hiss` (ISS kept), `hsyn'` (the processed row not in
 SYN-SENT), `hcov` (a recorded `cwndReduced` has `reduced_until` at least the
-data end, which passes ISS) and `hin` (with nothing recorded, an ECN-Echo
-with ECN on falls in the reduced window). -/
+data end, which passes ISS), `hin` (with nothing recorded, an ECN-Echo
+with ECN on falls in the reduced window) and `hquietRed` (with nothing
+recorded and ECN on, no loss detection, and a strict cwnd drop is the first
+record and falls in SACK loss recovery). -/
 theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
@@ -1828,7 +1931,16 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c'.ecn.reduced_until.val)
     (hin : proj rs = [] → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       c.send.una.val < c.ecn.reduced_until.val ∨
-        (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) :
+        (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val)
+    (hquietRed : proj rs = [] → c.agreed.ecn = .On →
+      (∀ t y, Entry.lossDetected t y ∉ rs) ∧
+      ∀ i t cv pc, rs[i]? = some (Entry.congestion t cv) →
+        congestionNow (entries inc.log ++ Entry.received x m :: rs.take i) = some pc →
+        cv.cwnd < pc.cwnd →
+        (∀ k < i, ∀ t' cv', rs[k]? ≠ some (Entry.congestion t' cv')) ∧
+        (inRecovery inc.agreed (entries inc.log) = true ∨
+          (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
+        sackAgreed inc.proto = true) :
     Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   dsimp only [Fld.holds]
   intro _
@@ -2025,9 +2137,11 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         by_cases hold : lastReductionOffset inc.agreed (entries inc.log) =
             some (sentNew inc.agreed (entries inc.log))
         · exact o10.2.2 g0 _ hold
-        · have hX := same_ack_marker_quiet_new hm hft hact hrs h0 (hin h0) hset' hold g0
-          generalize max (TcpLayerTier1.eceDataEnd c.send).val (c.send.iss.val + 1) = X at hX ⊢
-          omega
+        · -- with ECN on the quiet reaction moves no reduction (`lastReductionOffset_quiet_keep`)
+          have hon : c.agreed.ecn = .On := g.resolve_right hsyn'
+          obtain ⟨hloss, hdrop⟩ := hquietRed h0 hon
+          exact absurd ((lastReductionOffset_quiet_keep hm hft hrs h0 (hin h0) hloss hdrop).symm.trans
+            hset') hold
     · obtain ⟨hcv1, hcv2⟩ := hcov rs0 t hrs0
       rw [hrs0, show entries inc.log ++ Entry.received x m :: (rs0 ++ [Entry.wire (.cwndReduced t)]) =
         (entries inc.log ++ Entry.received x m :: rs0) ++ [Entry.wire (.cwndReduced t)] by simp]
@@ -2078,12 +2192,21 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c'.ecn.reduced_until.val)
     (hin : proj rs = [] → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       c.send.una.val < c.ecn.reduced_until.val ∨
-        (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) :
+        (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val)
+    (hquietRed : proj rs = [] → c.agreed.ecn = .On →
+      (∀ t y, Entry.lossDetected t y ∉ rs) ∧
+      ∀ i t cv pc, rs[i]? = some (Entry.congestion t cv) →
+        congestionNow (entries inc.log ++ Entry.received x m :: rs.take i) = some pc →
+        cv.cwnd < pc.cwnd →
+        (∀ k < i, ∀ t' cv', rs[k]? ≠ some (Entry.congestion t' cv')) ∧
+        (inRecovery inc.agreed (entries inc.log) = true ∨
+          (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
+        sackAgreed inc.proto = true) :
     Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   exact same_ack_ecn_sync_open hm hft (by rw [hest]; intro h; cases h)
     (fun h => by rw [hestL] at h; cases h) (fun _ => hestL1) hact hsynx hun
     hxt hrs hagr huna hmax hfin sent hece hoff hcase hhold hmono (fun _ => hfloor)
-    hiss hsyn' hcov hin
+    hiss hsyn' hcov hin hquietRed
 
 #print axioms same_ack_ecn_sync
 
