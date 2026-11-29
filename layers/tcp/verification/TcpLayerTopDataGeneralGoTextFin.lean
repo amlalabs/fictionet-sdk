@@ -302,7 +302,7 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       hstop'' hqq'
   -- The cases of the FIN tail.
   rcases hcases with ⟨_X, -, -, -, -, -, -, hfinT, hlen0, -⟩ | ⟨hc0n, hc0e, hc1B⟩ |
-    ⟨-, hNew, _ao, ⟨hc1A, hreason⟩ |
+    ⟨-, hNew, _ao, -, ⟨hc1A, hreason⟩ |
       ⟨hlo, hhi, index, run, hidx, hget, hend, hbefore, ⟨-, fin, tbl, n, hfv, hn, hview, hc1K⟩ |
         ⟨-, _mask, -, hc1D⟩⟩⟩
   · -- (A) the FIN taken in order: nothing queued.
