@@ -2028,12 +2028,13 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       · exact Or.inr (Or.inl far)
   -- An open-window persist timer stays stopped under an ECN hold (`arm_persist`):
   -- the hold, ended by the retransmission timer, serves the queued output.
-  have persistProgress (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
+  have persistProgress (same : row.send.max = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
       RowReadyOrDeferred after ∨ QueuedOutputTimer after s.clock := by
     by_cases blocked : TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row
     · unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
       exact Or.inr (Or.inl (Or.inr blocked.1))
-    · exact Or.inr ((pArmed ⟨same, by simpa [same] using buffered, blocked⟩).imp Or.inl id)
+    · have e : row.send.next = row.send.una := nextUna same.symm
+      exact Or.inr ((pArmed ⟨same, by simpa [e] using buffered, blocked⟩).imp Or.inl id)
   -- A zero window advertised by the peer is the native zero window, so the
   -- hold does not stop the persist timer there.
   have notBlockedOfZero {inc : Inc Msg} {b : UInt32} (live : ActiveAt laws cs l i row inc)
@@ -2110,18 +2111,31 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           · exact Or.inr (Or.inl r)
         · exact Or.inr (Or.inr (Or.inr d))
       zwp_armed := fun inc _ ha zero buffered =>
-        ⟨fun same => Or.inr ((pArmed ⟨same.symm, by
-            have e : row.send.next = row.send.una := same.symm
-            simpa [e] using buffered,
-            notBlockedOfZero (hback inc ha) zero⟩).imp id (fun near => Or.inr (Or.inl near))),
+        ⟨fun same => by
+            -- The persist timer runs only with nothing in flight (SND.MAX = SND.UNA);
+            -- after an RTO reset (SND.NXT = SND.UNA < SND.MAX) the retransmission timer serves.
+            by_cases mx : row.send.max = row.send.una
+            · exact Or.inr ((pArmed ⟨mx, by
+                have e : row.send.next = row.send.una := same.symm
+                simpa [e] using buffered,
+                notBlockedOfZero (hback inc ha) zero⟩).imp id (fun near => Or.inr (Or.inl near)))
+            · have lt : row.send.una.val < row.send.max.val := by
+                have : row.send.max.val ≠ row.send.una.val := fun e => mx (UScalar.eq_of_val_eq e)
+                have := nextBounds.1
+                have := nextBounds.2
+                omega
+              rcases retransmitProgress lt with r | r | r
+              · exact Or.inl r
+              · exact Or.inr (Or.inr (Or.inl ⟨lt, r⟩))
+              · exact Or.inr (Or.inr (Or.inr r)),
          fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       fin_queued_progress := fun _ _ _ => by
         by_cases outstanding : row.send.una.val < row.send.max.val
         · exact Or.inr (Or.inl outstanding)
         · have same : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
-          exact (persistProgress (nextUna same) bufPos).imp id Or.inr
+          exact (persistProgress same.symm bufPos).imp id Or.inr
       fin_queued_ready := TcpLayerTopTimersProgress.held_fin_queued_ready mem rows slot held persist wake
-      unsent_progress := fun _ _ _ _ buffered same => persistProgress (nextUna same) buffered
+      unsent_progress := fun _ _ _ _ buffered same => persistProgress same.symm buffered
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
