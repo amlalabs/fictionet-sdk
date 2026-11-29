@@ -1,4 +1,4 @@
-/* lwIP 2.1.3 as one difftest host: its raw callback API (NO_SYS=1) behind
+/* lwIP as one difftest host: its raw callback API (NO_SYS=1) behind
  * the calls `difftest/src/lwip.rs` makes, shaped like smoltcp's sockets so
  * the harness drives it as it drives the other stacks.
  *

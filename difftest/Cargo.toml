@@ -26,8 +26,8 @@ required-features = ["packetdrill"]
 
 [features]
 packetdrill = []
-# lwIP 2.1.3 as a third stack in-process (`LWIP_SRC` names its release
-# directory; see README.md). Off by default.
+# lwIP (upstream master a33328d0ee) as a third stack in-process (`LWIP_SRC`
+# names its source tree; see README.md). Off by default.
 lwip = ["dep:cc", "dep:libc"]
 # FreeRTOS-Plus-TCP V4.4.2 on the FreeRTOS kernel V11.1.0 as another stack
 # in-process (`FREERTOS_TCP_SRC` and `FREERTOS_KERNEL_SRC` name their release
@@ -35,7 +35,8 @@ lwip = ["dep:cc", "dep:libc"]
 freertos = ["dep:cc", "dep:libc"]
 # gVisor's netstack (gvisor.dev/gvisor, the release gvisor-peer/go.mod pins)
 # as another stack in-process, one child program per host on the simulated
-# clock; needs the go command (see README.md). Off by default.
+# clock; needs the go command, at least the version go.mod's `go` line names
+# (1.27.3 for the current pin; see README.md). Off by default.
 gvisor = []
 # The clause checker's recorder (layers/tcp/src/trace.rs): every TCP host of
 # ours writes its trace to CLAUSE_TRACE_DIR. Off by default.

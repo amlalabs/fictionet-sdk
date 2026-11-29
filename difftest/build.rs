@@ -1,4 +1,4 @@
-//! With the `lwip` feature: compiles lwIP 2.1.3's core (IPv4, IPv6, TCP,
+//! With the `lwip` feature: compiles lwIP's core (IPv4, IPv6, TCP,
 //! UDP, ARP, ND, DHCP, DNS, Ethernet) and the shim in `lwip/` into a shared
 //! library, which `src/lwip.rs` loads afresh for every host. `LWIP_SRC` names
 //! the lwIP release's top directory (the one with `src/`). Without the
@@ -129,6 +129,7 @@ mod lwip {
         "core/tcp_out.c",
         "core/timeouts.c",
         "core/udp.c",
+        "core/ipv4/acd.c",
         "core/ipv4/autoip.c",
         "core/ipv4/dhcp.c",
         "core/ipv4/etharp.c",
@@ -151,7 +152,7 @@ mod lwip {
 
     pub fn build() {
         let Some(root) = std::env::var_os("LWIP_SRC").map(PathBuf::from) else {
-            panic!("the lwip feature needs LWIP_SRC: the lwIP 2.1.3 release's directory");
+            panic!("the lwip feature needs LWIP_SRC: the lwIP source tree (see README.md)");
         };
         let src = root.join("src");
         let mut build = cc::Build::new();

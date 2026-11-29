@@ -23,7 +23,7 @@ pub enum Kind {
     Ours,
     /// smoltcp 0.14.
     Smol,
-    /// lwIP 2.1.3.
+    /// lwIP (upstream master a33328d0ee).
     #[cfg(feature = "lwip")]
     Lwip,
     /// `FreeRTOS-Plus-TCP` 4.4.2.

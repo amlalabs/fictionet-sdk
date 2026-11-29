@@ -36,15 +36,17 @@ second data segment, ...).
 
 ## lwIP (feature `lwip`, off by default)
 
-With `--features lwip`, lwIP 2.1.3 runs as a third stack: its raw callback
+With `--features lwip`, lwIP runs as a third stack: its raw callback
 API (`NO_SYS=1`) behind the shim in `lwip/`, built by `build.rs` from the
-release directory `LWIP_SRC` names (the `STABLE-2_1_3_RELEASE` tag of
-https://git.savannah.nongnu.org/git/lwip.git). It adds the columns
+source tree `LWIP_SRC` names: upstream master at
+a33328d0ee94ad4d4656dcf80cc60b83cba941e2 (2026-11-26) of
+https://git.savannah.nongnu.org/git/lwip.git, since the last release
+(`STABLE-2_2_1_RELEASE`, 2025-02-05) is older and lacks later TCP fixes. It adds the columns
 `lwip>linux`, `lwip>ours`, `lwip>smol` (lwIP under test) and `ours>lwip`,
 `smol>lwip` (lwIP as the peer); the probes and settings run on it too.
 
 ```
-LWIP_SRC=/path/to/lwip-2.1.3 cargo run --release -p fictionet-difftest \
+LWIP_SRC=/path/to/lwip-master-a33328d0ee cargo run --release -p fictionet-difftest \
   --features lwip --bin difftest -- --sim-only
 ```
 
