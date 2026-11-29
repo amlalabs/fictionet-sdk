@@ -1,5 +1,6 @@
 import TcpLayerTopRowsInvPlusArriveSynRecv
 import TcpLayerTopHandshakeSynRecvDispatch
+import TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
 
@@ -291,13 +292,13 @@ def SentDue (s : Tcp M Bf Rn Rw Ow) (now : U64) (row : conn.Conn Bf Rn) : Prop :
   row.send.iss.val < row.send.max.val ∧
     (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)
 
-/-- SORRY 8 (sent, due, branch 1): idle / user-timeout close. -/
+/-- Route 8 (sent, due, branch 1): idle / user-timeout close. -/
 theorem synRecv_due_idle_close_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
-      (fun row => SentDue s now row ∧ IdleCloseDue row (effNow s now)) := by
-  sorry
+      (fun row => SentDue s now row ∧ IdleCloseDue row (effNow s now)) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvDueIdle.synRecv_due_idle_close_plus H prepareTotal
 
 /-- SORRY 9 (sent, due, branch 2): R2 return to the saved TIME-WAIT. -/
 theorem synRecv_due_r2_time_wait_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
