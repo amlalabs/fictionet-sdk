@@ -2016,7 +2016,7 @@ theorem peerFin_bare_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   have hfd0 : rs0.finDone = false := hrfd1.trans hfresh
   obtain ⟨rs', hrs', hrn', hfd', hpf'⟩ := hrcv_at
   have hfin_rs' : rs'.fin = some rs0.next := by
-    obtain ⟨rs2, hrs2, _, hfin2, _⟩ := TcpLayerTopCloseArriveFinLog.receiveState_fin hfin_io
+    obtain ⟨rs2, hrs2, _, hfin2, _, _⟩ := TcpLayerTopCloseArriveFinLog.receiveState_fin hfin_io
     rw [hrs'] at hrs2; obtain rfl := Option.some.inj hrs2
     simpa [UInt32.add_zero] using hfin2
   have hq' : rs'.queued = [] := by

@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveFinTake
 import TcpLayerTopDataProcRfcFin
 import TcpLayerTopDataGeneralGoTextStay
+import TcpLayerTopDataGeneralGoTextZero
 
 /-! # The receive queue of an accepted FIN segment (`TcpLayerTopDataGeneralGoTextFin`)
 
@@ -150,6 +151,22 @@ private theorem inBoard_cut {l l' : List assemble.Run} {len index m fin : Nat}
     exact ⟨⟨_, getElem_mem_take_map hkl (by omega), h1, h2⟩, by omega⟩
 
 private theorem not_offered {n f e : Nat} (h : ¬ (n ≤ f ∧ f < e)) : f < n ∨ e ≤ f := by
+  omega
+
+/-- Two positions in one window below 2^30 that agree mod 2^32 are equal; so a
+position below the FIN cannot be the FIN's. -/
+private theorem mod_window_ne {n m q f e : Nat} (hnm : n ≤ m) (hmq : m ≤ q) (hqf : q < f)
+    (hfe : f < e) (hspan : e - n ≤ 1073741824) (hmod : f % 4294967296 = q % 4294967296) :
+    False := by
+  omega
+
+private theorem lt32_window {n q f e : Nat} (hnq : n ≤ q) (hqf : q < f) (hfe : f < e)
+    (hspan : e - n ≤ 1073741824) : lt32 (UInt32.ofNat q) (UInt32.ofNat f) = true := by
+  rw [TcpLayerArrive.lt32_nat, TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32]
+  simp only [decide_eq_true_eq]
+  omega
+
+private theorem add_lt_of_lt_sub_aux {a b c : Nat} (h : b < c - a) : a + b < c := by
   omega
 
 /-! ## The queue -/
@@ -559,10 +576,635 @@ theorem text_fin_zero_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   exact TcpLayerTopDataGeneralGoTextStay.receiveQueueOk_untaken a p x rs htk hrs
     (hqnil.trans hrs_nil.symm)
 
+/-- **The receive side after an offered FIN not reached** (arm (C) of
+`arrive_text_fin_board` with the FIN's place in the window): RCV.NXT stops at
+the FIN-free run's, below the FIN; the FIN is kept at the run reaching it, or
+discarded with the runs from it, or every held run ends below it. The row
+after the run meets the receive-side clauses against the log with the
+arrival appended. -/
+theorem text_fin_held (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c0 c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
+    (hfin0 : c.recv.fin = false)
+    (hseg : SegRel sg x.seg)
+    (hdata : ∀ i, i < sg.text.val →
+      x.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hnosyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = true)
+    (hverd : x.d.verdict = .accept) (hact : x.d.action = .process)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c'.early.rows) c'.early.len) ++
+      (keptPeerFin c').toList)
+    (hpeer : (peerSyn p).isSome = true)
+    (hest : established a (p ++ [.received x]) = true)
+    (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hnext_lo : 4294967296 ≤ c.recv.next.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val)
+    (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hrcv : RcvSyncAt lwE c a p) (hbuf : RecvBufAt lwB c a p dl)
+    (hearly : RecvEarlyAt lwB lwE c a p)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hpost0 : ArriveTextOpenPost lwB lwE c c0 (TcpLayerTopCloseArriveFinTake.finFree sg) bytes)
+    (hnk0 : ¬ TcpLayerArrive.KeptFin c0)
+    (hoff_lo : c.recv.next.val ≤ lifted c.recv.next.val sg.seq.val + sg.text.val)
+    (hoff_hi : lifted c.recv.next.val sg.seq.val + sg.text.val < c.recv.edge.val)
+    (hlt : c0.recv.next.val < lifted c.recv.next.val sg.seq.val + sg.text.val)
+    (hheld : TcpLayerTopCloseArriveFinTake.FinHeldBoard iR iM eR eM lwE c0 c'
+      (lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val) :
+    RcvSyncAt lwE c' a (p ++ [.received x]) ∧
+    RecvBufAt lwB c' a (p ++ [.received x]) dl ∧
+    RecvEarlyAt lwB lwE c' a (p ++ [.received x]) := by
+  have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
+  have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
+  have hdlen : x.seg.data.length ≤ 1073741824 := by
+    rw [hlen_eq]; exact Nat.le_trans hseg.text_le (by decide)
+  -- The FIN-free run `c0`.
+  have hpost := hpost0
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨heq, -, hcons1, hcons2, hsig, -, -, htake⟩ := hpost
+  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
+  obtain ⟨-, -, -, -, hn_ge, hn_le, hlen', hruns', -, -, -, -, -, -, -, -, hcov, hstop, hb1sub,
+    hold, hnew, hb1bytes⟩ := htake
+  have hedge0 : c0.recv.edge = c.recv.edge := by rw [heq]
+  have hfin0' : c0.recv.fin = c.recv.fin := by rw [heq]
+  have hirs0 : c0.recv.irs = c.recv.irs := by rw [heq]
+  -- The receive state before.
+  obtain ⟨rs, hrs, hrn, hrfd, hrfin, -, hsa1, hsa2, hqu⟩ := hrcv
+  have hrfd' : rs.finDone = false := by rw [hrfd, hfin0]
+  have hrfin' : rs.fin = none := (hrfin hfin0).trans
+    ((keptPeerFin_none_iff c).2 (fun ⟨_, lo, hi⟩ => hnoKept ⟨lo, hi⟩))
+  obtain ⟨hrcvd, hnxt_rcvd, hsig0, hbytes0⟩ := hbuf
+  have hnxt_rcvd' : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p := by
+    rw [hfin0] at hnxt_rcvd; simpa using hnxt_rcvd
+  set b0 := boardOf (lwE.view c.early.rows) c.early.len with hb0
+  set b1 := boardOf (lwE.view c0.early.rows) c0.early.len with hb1
+  have hb0_win : ∀ seg ∈ b0, c.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns.within
+  have hb1_win : ∀ seg ∈ b1, c0.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns'.within
+  have hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0 := by
+    intro y
+    simpa only [hb0, hrfin', reduceCtorEq, or_false] using
+      queued_iff_board_or_fin lwB lwE c a p rs hrs hrfd' hqu hearly y
+  -- The cases of the held FIN: the row's runs lie in the FIN-free run's, below the FIN; the
+  -- FIN is kept or not; the receiving side is the FIN-free run's.
+  obtain ⟨hsubq, hkept, hrecv', hbuf', hsig', hcons'⟩ :
+      (∀ q, inBoard (boardOf (lwE.view c'.early.rows) c'.early.len) q → inBoard b1 q ∧ q < (lifted c.recv.next.val sg.seq.val + sg.text.val)) ∧
+      (keptPeerFin c' = none ∨ keptPeerFin c' = some (UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val))) ∧
+      c'.recv = c0.recv ∧ c'.recv_buffer = c0.recv_buffer ∧
+      c'.recv_cold.urgent_signaled = c0.recv_cold.urgent_signaled ∧
+      c'.recv_cold.consumed = c0.recv_cold.consumed := by
+    obtain ⟨ao, -, ⟨hc1A, hreason⟩ |
+      ⟨hlo, hhi, index, run, hidx, hget, hend, hbefore, ⟨-, fin, tbl, n, hfv, hn, hview, hc1K⟩ |
+        ⟨-, mask, -, hc1D⟩⟩⟩ := hheld
+    · rw [hc1A]
+      refine ⟨fun q hq => ⟨hq, ?_⟩, Or.inl ((keptPeerFin_none_iff _).2
+        (fun ⟨_, lo, hi⟩ => hnk0 ⟨lo, hi⟩)), rfl, rfl, rfl, rfl⟩
+      rcases hreason with h | h | h
+      · omega
+      · omega
+      · exact inBoard_below h hq
+    · have hcond : c0.recv.fin = false ∧ c0.recv.next.val ≤ fin.val ∧
+          fin.val < c0.recv.edge.val :=
+        ⟨by rw [hfin0', hfin0], by rw [hfv]; exact Nat.le_of_lt hlo, by rw [hedge0, hfv]; exact hhi⟩
+      have hk : keptPeerFin c' = some (UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val)) := by
+        rw [hc1K]
+        show (if c0.recv.fin = false ∧ c0.recv.next.val ≤ fin.val ∧ fin.val < c0.recv.edge.val then
+          some (UInt32.ofNat fin.val) else none) = _
+        rw [ite_eq_left hcond, hfv]
+      refine ⟨?_, Or.inr hk, by rw [hc1K], by rw [hc1K], by rw [hc1K], by rw [hc1K]⟩
+      intro q hq
+      rw [hc1K] at hq
+      exact inBoard_cut (l := (lwE.view c0.early.rows).val) (len := c0.early.len.val) hidx
+        hruns'.len_le hget hfv hview hend hbefore hn hq
+    · have hk : keptPeerFin c' = none := by rw [hc1D]; exact keptPeerFin_fresh _ rfl
+      refine ⟨?_, Or.inl hk, by rw [hc1D], by rw [hc1D], by rw [hc1D], by rw [hc1D]⟩
+      intro q hq
+      rw [hc1D] at hq
+      exact inBoard_prefix (l := (lwE.view c0.early.rows).val) (len := c0.early.len.val) hidx
+        hbefore hq
+  set b' := boardOf (lwE.view c'.early.rows) c'.early.len with hb'
+  have hb'_win : ∀ q, inBoard b' q → c0.recv.next.val ≤ q ∧ q < c.recv.edge.val := by
+    intro q hq
+    obtain ⟨⟨r, hr, h1, h2⟩, -⟩ := hsubq q hq
+    have := hb1_win r hr
+    omega
+  -- The FIN's place is queued exactly when it is kept.
+  have hfinEq : (if x.d.queued.contains (UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val)) then some (UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val)) else none) =
+      keptPeerFin c' := by
+    rcases hkept with hk | hk
+    · have hnot : x.d.queued.contains (UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val)) = false := by
+        apply Bool.eq_false_iff.mpr
+        intro hc
+        rw [hq, hk, Option.toList_none, List.append_nil] at hc
+        obtain ⟨r, hr, q, h1, h2, heqq⟩ := exists_of_mem_boardSeqs (List.contains_iff_mem.mp hc)
+        have hinb : inBoard b' q := ⟨r, hr, h1, h2⟩
+        have hqf := (hsubq q hinb).2
+        have hqw := hb'_win q hinb
+        have hmod : (lifted c.recv.next.val sg.seq.val + sg.text.val) % 4294967296 = q % 4294967296 := by
+          have := congrArg UInt32.toNat heqq; simpa [TcpLayerArrive.ofNat32] using this
+        exact mod_window_ne hn_ge hqw.1 hqf hoff_hi hspan hmod
+      rw [hnot, hk]; rfl
+    · have hyes : x.d.queued.contains (UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val)) = true := by
+        rw [hq, hk]; simp
+      rw [hyes, hk]; rfl
+  -- The log after the arrival.
+  have hfin_lo' : c.recv.next.val ≤
+      lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length := by
+    rw [hpos_eq, hlen_eq]; exact hoff_lo
+  have hfin_hi' : lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length <
+      c.recv.edge.val := by
+    rw [hpos_eq, hlen_eq]; exact hoff_hi
+  have hnxt'_lt : c0.recv.next.val <
+      lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length := by
+    rw [hpos_eq, hlen_eq]; exact hlt
+  have hcov'' : ∀ q, c.recv.next.val ≤ q → q < c0.recv.next.val →
+      inBoard b0 q ∨
+        (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
+         q < lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) := by
+    rw [hpos_eq, hlen_eq]
+    intro q h1 h2
+    exact (hcov q h1 h2).imp id (fun h => ⟨h.1, Nat.lt_of_lt_of_le h.2 (Nat.min_le_left _ _)⟩)
+  have hstop'' : ¬ (inBoard b0 c0.recv.next.val ∨
+      (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ c0.recv.next.val ∧
+       c0.recv.next.val < lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length)) := by
+    rw [hpos_eq, hlen_eq]
+    rintro (h | ⟨h1, h2⟩)
+    · exact hstop (Or.inl h)
+    · exact hstop (Or.inr ⟨h1, Nat.lt_min.mpr ⟨h2, Nat.lt_trans h2 hoff_hi⟩⟩)
+  obtain ⟨hrs', hrcvd'⟩ := TcpLayerTopDataProcRfcFin.receiveArrival_open_fin_held a p x rs b0
+    c.recv.next.val c0.recv.next.val c.recv.edge.val hverd hact hnosyn hfin hpeer hest hrs hrn
+    hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hfin_lo' hfin_hi' hn_ge
+    hnxt'_lt hcov'' hstop''
+  rw [hpos_eq, hlen_eq] at hrs'
+  rw [hfinEq] at hrs'
+  have beforeFin : ∀ q, c.recv.next.val ≤ q → (q < c0.recv.next.val ∨ inBoard b' q) →
+      (match (generalizing := false) keptPeerFin c' with
+        | none => true | some f => lt32 (UInt32.ofNat q) f) = true := by
+    intro q lo sc
+    have hqf : q < lifted c.recv.next.val sg.seq.val + sg.text.val := by
+      rcases sc with h | h
+      · exact Nat.lt_trans h hlt
+      · exact (hsubq q h).2
+    rcases hkept with hk | hk
+    · rw [hk]
+    · rw [hk]
+      change lt32 (UInt32.ofNat q)
+        (UInt32.ofNat (lifted c.recv.next.val sg.seq.val + sg.text.val)) = true
+      exact lt32_window lo hqf hoff_hi hspan
+  have queuedBytes : ∀ q, inBoard b' q → UInt32.ofNat q ∈ x.d.queued := by
+    intro q hq'
+    rw [hq]
+    apply List.mem_append_left
+    obtain ⟨run, member, lower, upper⟩ := hq'
+    simp only [boardSeqs, List.mem_flatMap, List.mem_map, List.mem_range]
+    exact ⟨run, member, q - run.1, by omega, by congr 1; omega⟩
+  have boardAt : ∀ q, c.recv.next.val ≤ q → q < c.recv.edge.val →
+      (q < c0.recv.next.val ∨ inBoard b' q) → (UInt32.ofNat q ∈ rs.queued ↔ inBoard b0 q) := by
+    intro q lo hi _
+    rw [hq0, mem_boardSeqs_iff hb0_win (by omega) lo hi]
+  have hcovX : ∀ q, c.recv.next.val ≤ q → q < c0.recv.next.val →
+      inBoard b0 q ∨
+        (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
+         q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length)
+           c.recv.edge.val) := by
+    rw [hpos_eq, hlen_eq]; exact hcov
+  have hb'sub : ∀ q, inBoard b' q →
+      inBoard b0 q ∨
+        (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
+         q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length)
+           c.recv.edge.val) := by
+    rw [hpos_eq, hlen_eq]
+    intro q hq'
+    exact hb1sub q (hsubq q hq').1
+  have hoct := TcpLayerTopDataProcRfc.recvOctets_and_acceptedBytes_snoc_process_text a p x rs b0 b'
+    c.recv.irs.val c.recv.next.val c0.recv.next.val c.recv.edge.val
+    (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val))) false
+    (fin' := keptPeerFin c') hverd hact hnosyn hpeer hrs hrn hrfd' (fun h => by cases h)
+    (fun _ => hrfin') beforeFin (queue := x.d.queued) (by simpa using hrs') queuedBytes boardAt
+    hnxt hwnd hnext_lo hle hspan hdlen hsa1 hn_ge hn_le hcovX hb'_win hb'sub hnxt_rcvd'
+    (fun q hin => by
+      obtain ⟨r, hr, h1, h2⟩ := hin
+      exact hearly r hr q h1 h2)
+  dsimp only at hoct
+  rw [hpos_eq] at hoct
+  obtain ⟨hab_mono, hpo_old, hpo_new, hheld⟩ := hoct
+  have hseg_byte : ∀ q, ¬ inBoard b0 q →
+      (max (lifted c.recv.next.val sg.seq.val) c.recv.next.val ≤ q ∧
+        q < min (lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val) →
+      x.seg.data.getD (q - lifted c.recv.next.val sg.seq.val) 0 =
+        UInt8.ofNat (bytes.val.getD (sg.at.val + (q - lifted c.recv.next.val sg.seq.val))
+          0#u8).val := by
+    intro q _ hacc
+    exact hdata _ (by have := Nat.max_le.mp hacc.1; have := Nat.lt_min.mp hacc.2; omega)
+  have hfc' : c'.recv.fin = false := by rw [hrecv', hfin0', hfin0]
+  refine ⟨?_, ?_, ?_⟩
+  · -- `rcv_sync`
+    obtain ⟨hs1, hs2⟩ := sentAcks_advance a p x c.recv.next.val c0.recv.next.val c.recv.edge.val
+      hpeer hnxt hn_ge hn_le hspan (fun sa hsa w hw => hsa2 sa hsa w hw)
+    refine ⟨_, hrs', (by rw [hrecv']), (by rw [hfc']), (fun _ => rfl), ?_, ?_, ?_, ?_⟩
+    · rw [hfc']; unfold peerFinSeq; rw [hrs']; rfl
+    · rw [hrecv', hedge0]; exact hs1
+    · rw [hrecv', hedge0]; exact hs2
+    · intro y hy
+      rw [hq] at hy
+      rcases List.mem_append.mp hy with hb | hk'
+      · exact Or.inl (exists_of_mem_boardSeqs hb)
+      · right
+        cases hkk : keptPeerFin c' with
+        | none => rw [hkk] at hk'; cases hk'
+        | some v =>
+          rw [hkk] at hk'
+          simp at hk'
+          simp [hk']
+  · -- `recv_buf_bytes`
+    unfold RecvBufAt
+    rw [hrecv', hbuf', hsig', hcons']
+    refine ⟨by rw [hrcvd']; omega, ?_, ?_, ?_⟩
+    · rw [hfin0', hfin0, hirs0, hrcvd']; simp only [Bool.false_eq_true, ↓reduceIte, Nat.sub_zero]
+      rw [← Nat.add_assoc, ← hnxt_rcvd', Nat.add_sub_cancel' hn_ge]
+    · intro hs _
+      rw [hirs0]
+      cases hu : (((TcpLayerTopCloseArriveFinTake.finFree sg).flags &&& arrive.URG) != 0#u8)
+      · have hc := hcons2 hu
+        rw [hsig, hu] at hs
+        simp only [Bool.false_and, Bool.false_or] at hs
+        rw [hc]
+        exact hsig0 hs hfin0
+      · rw [hcons1 hu]; omega
+    · intro k hk
+      dsimp only
+      by_cases hkl : k < c.recv_buffer.len.val
+      · rw [hold k hkl]
+        obtain ⟨h1, h2⟩ := hbytes0 k hkl
+        refine ⟨?_, hab_mono _ h2⟩
+        rw [hpo_old (dl + k) (by omega)]
+        exact h1
+      · obtain ⟨j, rfl⟩ : ∃ j, k = c.recv_buffer.len.val + j :=
+          ⟨k - c.recv_buffer.len.val, by omega⟩
+        have hj : j < c0.recv.next.val - c.recv.next.val := by omega
+        obtain ⟨h1, h2⟩ := hpo_new j hj
+        have hidx : rcvdData a p + j = dl + (c.recv_buffer.len.val + j) := by omega
+        have hbyte := hnew j hj
+        rw [hbyte]
+        rw [hidx] at h1 h2
+        by_cases hin : inBoard b0 (c.recv.next.val + j)
+        · simp only [hin, ↓reduceIte, Nat.add_sub_cancel_left] at h1 h2 ⊢
+          exact ⟨h1, h2⟩
+        · simp only [hin, ↓reduceIte] at h1 h2 ⊢
+          have hacc : max (lifted c.recv.next.val sg.seq.val) c.recv.next.val ≤
+                c.recv.next.val + j ∧
+              c.recv.next.val + j < min (lifted c.recv.next.val sg.seq.val + sg.text.val)
+                c.recv.edge.val := by
+            rcases hcov (c.recv.next.val + j) (Nat.le_add_right _ _) (add_lt_of_lt_sub_aux hj) with h | h
+            · exact absurd h hin
+            · exact h
+          rw [← hseg_byte _ hin hacc]
+          exact ⟨h1, h2⟩
+  · -- `recv_early_bytes`
+    intro r hr q h1 h2
+    dsimp only
+    have hinb' : inBoard b' q := ⟨r, hr, h1, h2⟩
+    have hinb1 := (hsubq q hinb').1
+    obtain ⟨hl, hm⟩ := hheld q hinb'
+    have hbyte := hb1bytes q hinb1
+    rw [hbuf', hrecv', hbyte, hirs0]
+    by_cases hin : inBoard b0 q
+    · simp only [hin, ↓reduceIte] at hl hm ⊢
+      exact ⟨hl, hm⟩
+    · simp only [hin, ↓reduceIte] at hl hm ⊢
+      have hacc : max (lifted c.recv.next.val sg.seq.val) c.recv.next.val ≤ q ∧
+          q < min (lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val := by
+        rcases hb1sub q hinb1 with h | h
+        · exact absurd h hin
+        · exact h
+      rw [← hseg_byte _ hin hacc]
+      exact ⟨hl, hm⟩
+
+/-- **The receive side of an accepted FIN segment** (the FIN analogue of
+`TcpLayerTopDataGeneralGoTextOpen.text_open_accept`): on a row in
+ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 that has not taken the peer's FIN and
+keeps none, an acceptable segment without SYN, with FIN, processed, runs
+`arrive_text` from `c` to `c'`. Given the receive-side clauses of `c` against
+the log `p`, the decision meets `ReceiveQueueOk` (`text_fin_queue`) and `c'`
+meets them against `p ++ [.received x]`, by the cases of
+`arrive_text_fin_board`:
+
+* (A) the FIN taken in order (RFC 9293 section 3.10.7.4, eighth check):
+  RCV.NXT past the FIN, the FIN done, the text before it delivered
+  (`TcpLayerTopDataProcRfcFin.receiveArrival_open_fin_taken`,
+  `recvOctets_and_acceptedBytes_snoc_process_fin_taken`), no run held;
+* (B), and (C) with the FIN's place outside the window: the FIN not offered,
+  the row the FIN-free run's up to its ACK bit (`text_open_accept`);
+* (C) with the FIN offered and not reached: `text_fin_held`. -/
+theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfin0 : c.recv.fin = false)
+    (hseg : SegRel sg x.seg)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      x.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hnosyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = true)
+    (hverd : x.d.verdict = .accept) (hact : x.d.action = .process)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c'.early.rows) c'.early.len) ++
+      (keptPeerFin c').toList)
+    (hpeer : (peerSyn p).isSome = true)
+    (hest : established a (p ++ [.received x]) = true)
+    (hcms : ColdMaskSound c)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnext_lo : 4294967296 ≤ c.recv.next.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val)
+    (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    (hrcv : RcvSyncAt lwE c a p) (hbuf : RecvBufAt lwB c a p dl)
+    (hearly : RecvEarlyAt lwB lwE c a p)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hrun : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c') :
+    ReceiveQueueOk a p x ∧
+    RcvSyncAt lwE c' a (p ++ [.received x]) ∧
+    RecvBufAt lwB c' a (p ++ [.received x]) dl ∧
+    RecvEarlyAt lwB lwE c' a (p ++ [.received x]) := by
+  have hrq := text_fin_queue lwB lwE hstate hfin0 hseg hbytes hnosyn hfin hverd hact hnxt hwnd hq
+    hpeer hest hcms hwf hruns hroom hnext_lo hle hspan hedge hnot_at_next hrcv hearly hnoKept hrun
+  refine ⟨hrq, ?_⟩
+  have hfl : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
+  have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
+  have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
+  have hdlen : x.seg.data.length ≤ 1073741824 := by
+    rw [hlen_eq]; exact Nat.le_trans hseg.text_le (by decide)
+  -- The Rust run, by case (N1).
+  obtain ⟨c0, c1, hrun0, hpost0, hnk0, hrun1, hcases⟩ :=
+    TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
+      hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
+      hedge hnot_at_next hbytes (Nat.lt_of_le_of_lt hseg.text_le (by decide)) hnoKept
+  have hc1 : c' = c1 := TcpLayerArrive.ok_inj (hrun.symm.trans hrun1)
+  rw [← hc1] at hcases
+  -- The FIN-free run `c0`.
+  have hpost := hpost0
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨-, -, -, -, -, -, -, htake⟩ := hpost
+  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
+  obtain ⟨-, -, -, -, hn_ge, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := htake
+  -- The FIN not offered: the row is the FIN-free run's up to its ACK bit.
+  have hnoOff : (lifted c.recv.next.val sg.seq.val + sg.text.val < c.recv.next.val ∨
+      c.recv.edge.val ≤ lifted c.recv.next.val sg.seq.val + sg.text.val) →
+      FinNotOffered x c.recv.next.val c.recv.edge.val := by
+    intro h
+    unfold FinNotOffered
+    rw [hpos_eq, hlen_eq]
+    exact Or.inr h
+  have viaFree : ∀ ao : Bool, c' = { c0 with incarnation.ack_owed := ao } →
+      FinNotOffered x c.recv.next.val c.recv.edge.val →
+      RcvSyncAt lwE c' a (p ++ [.received x]) ∧
+      RecvBufAt lwB c' a (p ++ [.received x]) dl ∧
+      RecvEarlyAt lwB lwE c' a (p ++ [.received x]) := by
+    intro ao hc1 hno
+    have hk : keptPeerFin c' = none := by
+      rw [hc1]; exact (keptPeerFin_none_iff _).2 (fun ⟨_, lo, hi⟩ => hnk0 ⟨lo, hi⟩)
+    have hq1 : x.d.queued = boardSeqs (boardOf (lwE.view c0.early.rows) c0.early.len) := by
+      rw [hq, hk, hc1]
+      exact List.append_nil _
+    obtain ⟨-, hrcv0, hbuf0, hearly0, -⟩ :=
+      TcpLayerTopDataGeneralGoTextOpen.text_open_accept lwB lwE (c := c) (c6 := c0)
+        (sg := TcpLayerTopCloseArriveFinTake.finFree sg) (sl := sg) (x := x) hstate hfin0 hseg
+        rfl rfl
+        (and_zero_of_flag (TcpLayerArrive.has_syn _)
+          (by rw [TcpLayerTopCloseArriveFinTake.finFree_syn, ← hfl]; exact hnosyn))
+        (and_zero_of_flag (TcpLayerArrive.has_fin _) (TcpLayerTopCloseArriveFinTake.finFree_fin sg))
+        hbytes hdata hnosyn hno hverd hact hnxt hwnd hq1 hpeer hest hwf hruns hroom hnext_lo hle
+        hspan hedge hnot_at_next hrcv hbuf hearly hnoKept hrun0
+    rw [hc1]
+    exact ⟨hrcv0, hbuf0, hearly0⟩
+  rcases hcases with ⟨X, hXrun, hXn, hXlt, hXe, hXf, hXs, hc1f, hc1l, hXtf, hXbytes, -, -⟩ |
+    ⟨hc0n, hc0e, hc1B⟩ | ⟨-, hNew, hheld⟩
+  · -- (A) the FIN taken in order.
+    dsimp only [TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes] at hXbytes
+    obtain ⟨hX_ge, hcovF, -, -, -, hXlen, hXold, hXnew⟩ := hXbytes
+    -- The receive state before.
+    obtain ⟨rs, hrs, hrn, hrfd, hrfin, -, hsa1, hsa2, hqu⟩ := hrcv
+    have hrfd' : rs.finDone = false := by rw [hrfd, hfin0]
+    have hrfin' : rs.fin = none := (hrfin hfin0).trans
+      ((keptPeerFin_none_iff c).2 (fun ⟨_, lo, hi⟩ => hnoKept ⟨lo, hi⟩))
+    obtain ⟨hrcvd, hnxt_rcvd, -, hbytes0⟩ := hbuf
+    have hnxt_rcvd' : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p := by
+      rw [hfin0] at hnxt_rcvd; simpa using hnxt_rcvd
+    set b0 := boardOf (lwE.view c.early.rows) c.early.len with hb0
+    have hb0_win : ∀ seg ∈ b0, c.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns.within
+    have hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0 := by
+      intro y
+      simpa only [hb0, hrfin', reduceCtorEq, or_false] using
+        queued_iff_board_or_fin lwB lwE c a p rs hrs hrfd' hqu hearly y
+    -- The row after `arrive_fin`.
+    have hn1 := (TcpLayerArrive.arrive_fin_next iR iM eR eM X c' hXrun).1
+    change c'.recv.next.val = X.recv.next.val + (if X.recv.fin then 0 else 1) at hn1
+    rw [hXf] at hn1
+    simp only [Bool.false_eq_true, ↓reduceIte] at hn1
+    obtain ⟨hbuf1, -, hedge1, hirs1⟩ :=
+      TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame
+        (by rw [hXs]; exact hstate) hXf (by omega) hXrun
+    have hirsX : X.recv.irs = c.recv.irs := by
+      unfold TcpLayerTopCloseArriveFinTake.TextFrame at hXtf
+      rw [hXtf]
+    have hedge' : c'.recv.edge = c.recv.edge := hedge1.trans hXe
+    have hirs' : c'.recv.irs = c.recv.irs := hirs1.trans hirsX
+    have hk : keptPeerFin c' = none :=
+      (keptPeerFin_none_iff c').2 (fun ⟨h, _, _⟩ => by rw [hc1f] at h; cases h)
+    have e1 : boardOf (lwE.view c'.early.rows) c'.early.len = [] := by
+      rw [hc1l]; exact boardOf_zero
+    have hq1 : x.d.queued = [] := by
+      rw [hq, e1, hk]; rfl
+    -- The FIN's place and the positions before it, in the log's terms.
+    have hfin_lo : c.recv.next.val ≤
+        lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length := by
+      rw [hpos_eq, hlen_eq, ← hXn]; exact hX_ge
+    have hfin_hi : lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length <
+        c.recv.edge.val := by
+      rw [hpos_eq, hlen_eq, ← hXn]; exact hXlt
+    have hcovX : ∀ q, c.recv.next.val ≤ q →
+        q < lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length →
+        inBoard b0 q ∨
+          (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
+           q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length)
+             c.recv.edge.val) := by
+      rw [hpos_eq, hlen_eq]
+      intro q h1 h2
+      exact hcovF q h1 (by rw [hXn]; exact h2)
+    -- The log after the arrival.
+    obtain ⟨-, hrs', hpf', hrcvd'⟩ := TcpLayerTopDataProcRfcFin.receiveArrival_open_fin_taken
+      a p x rs b0 c.recv.next.val c.recv.edge.val hverd hact hnosyn hfin hpeer hest hrs hrn
+      hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hfin_lo hfin_hi
+      (fun q h1 h2 => (hcovX q h1 h2).imp id (fun h => h.1)) hq1
+    have hoct := TcpLayerTopDataProcRfcFin.recvOctets_and_acceptedBytes_snoc_process_fin_taken
+      a p x rs b0 c.recv.irs.val c.recv.next.val c.recv.edge.val
+      (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
+      hverd hact hnosyn hfin hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
+      hspan hdlen hsa1 hfin_lo hfin_hi hcovX hq1 hnxt_rcvd'
+      (fun q hin => by
+        obtain ⟨r, hr, h1, h2⟩ := hin
+        exact hearly r hr q h1 h2)
+    dsimp only at hoct
+    rw [hpos_eq, hlen_eq, ← hXn] at hrs' hpf' hrcvd' hoct
+    obtain ⟨hab_mono, hpo_old, hpo_new⟩ := hoct
+    -- The octet the segment carries at stream position `q`, outside the old runs.
+    have hseg_byte : ∀ q, ¬ inBoard b0 q →
+        (max (lifted c.recv.next.val sg.seq.val) c.recv.next.val ≤ q ∧
+          q < min (lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val) →
+        x.seg.data.getD (q - lifted c.recv.next.val sg.seq.val) 0 =
+          UInt8.ofNat (bytes.val.getD (sg.at.val + (q - lifted c.recv.next.val sg.seq.val))
+            0#u8).val := by
+      intro q _ hacc
+      exact hdata _ (by have := Nat.max_le.mp hacc.1; have := Nat.lt_min.mp hacc.2; omega)
+    refine ⟨?_, ?_, ?_⟩
+    · -- `rcv_sync`
+      obtain ⟨hs1, hs2⟩ := sentAcks_advance a p x c.recv.next.val c'.recv.next.val
+        c.recv.edge.val hpeer hnxt (by omega) (by omega) hspan
+        (fun sa hsa w hw => hsa2 sa hsa w hw)
+      refine ⟨_, hrs', (by rw [hn1]), (by rw [hc1f]), (fun h => by rw [hc1f] at h; cases h),
+        (by simp [hpf', hc1f]), ?_, ?_, ?_⟩
+      · rw [hedge']; exact hs1
+      · rw [hedge']; exact hs2
+      · intro y hy
+        simp at hy
+    · -- `recv_buf_bytes`
+      refine ⟨by rw [hrcvd', hbuf1, hXlen]; omega, ?_, ?_, ?_⟩
+      · rw [hc1f, hirs', hrcvd']
+        simp only [↓reduceIte]
+        omega
+      · intro _ h
+        rw [hc1f] at h
+        cases h
+      · intro k hk
+        dsimp only
+        rw [hbuf1] at hk ⊢
+        by_cases hkl : k < c.recv_buffer.len.val
+        · rw [hXold k hkl]
+          obtain ⟨h1, h2⟩ := hbytes0 k hkl
+          refine ⟨?_, hab_mono _ h2⟩
+          rw [hpo_old (dl + k) (by omega)]
+          exact h1
+        · obtain ⟨j, rfl⟩ : ∃ j, k = c.recv_buffer.len.val + j :=
+            ⟨k - c.recv_buffer.len.val, by omega⟩
+          have hj : j < X.recv.next.val - c.recv.next.val := by omega
+          obtain ⟨h1, h2⟩ := hpo_new j hj
+          have hidx : rcvdData a p + j = dl + (c.recv_buffer.len.val + j) := by omega
+          have hbyte := hXnew j hj
+          rw [hbyte]
+          rw [hidx] at h1 h2
+          by_cases hin : inBoard b0 (c.recv.next.val + j)
+          · simp only [hin, ↓reduceIte, Nat.add_sub_cancel_left] at h1 h2 ⊢
+            exact ⟨h1, h2⟩
+          · simp only [hin, ↓reduceIte] at h1 h2 ⊢
+            have hacc : max (lifted c.recv.next.val sg.seq.val) c.recv.next.val ≤
+                  c.recv.next.val + j ∧
+                c.recv.next.val + j < min (lifted c.recv.next.val sg.seq.val + sg.text.val)
+                  c.recv.edge.val := by
+              rcases hcovF (c.recv.next.val + j) (Nat.le_add_right _ _) (by omega) with h | h
+              · exact absurd h hin
+              · exact h
+            rw [← hseg_byte _ hin hacc]
+            exact ⟨h1, h2⟩
+    · -- `recv_early_bytes`: no run is held.
+      intro r hr
+      rw [e1] at hr
+      simp at hr
+  · -- (B) the text whole at the receive edge: the FIN at the edge, not offered.
+    exact viaFree true hc1B (hnoOff (Or.inr (Nat.le_of_eq (hc0e.symm.trans hc0n))))
+  · -- (C) the FIN not in order.
+    by_cases hoff : c.recv.next.val ≤ lifted c.recv.next.val sg.seq.val + sg.text.val ∧
+        lifted c.recv.next.val sg.seq.val + sg.text.val < c.recv.edge.val
+    · exact text_fin_held lwB lwE hfin0 hseg hdata hnosyn hfin hverd hact hnxt hwnd
+        hq hpeer hest hruns hnext_lo hle hspan hrcv hbuf
+        hearly hnoKept hpost0 hnk0 hoff.1 hoff.2 (hNew hoff.1 hoff.2) hheld
+    · obtain ⟨ao, -, ⟨hc1A, -⟩ | ⟨hlo, hhi, -⟩⟩ := hheld
+      · exact viaFree ao hc1A (hnoOff (by omega))
+      · exfalso
+        omega
+
+/-- **The receive side of a FIN segment the zero-window allowance lets
+through** (not acceptable, RCV.WND = 0): the FIN is never taken or kept below
+an empty edge, so the row is the FIN-free run's up to its ACK bit, and the
+FIN-free zero-window step gives the receive-side clauses
+(`TcpLayerTopDataGeneralGoTextZero.text_open_zero_window`). -/
+theorem text_fin_zero (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfin0 : c.recv.fin = false)
+    (hseg : SegRel sg x.seg)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hnosyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = true)
+    (hverd : x.d.verdict ≠ .accept)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c'.early.rows) c'.early.len) ++
+      (keptPeerFin c').toList)
+    (hpeer : (peerSyn p).isSome = true)
+    (hzero : c.recv.edge.val = c.recv.next.val)
+    (hcms : ColdMaskSound c)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val)
+    (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    (hrcv : RcvSyncAt lwE c a p) (hbuf : RecvBufAt lwB c a p dl)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hrun : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c') :
+    RcvSyncAt lwE c' a (p ++ [.received x]) ∧
+    RecvBufAt lwB c' a (p ++ [.received x]) dl ∧
+    RecvEarlyAt lwB lwE c' a (p ++ [.received x]) := by
+  have hfl : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
+  obtain ⟨c0, c1, -, hpost0, hnk0, hrun1, hcases⟩ :=
+    TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
+      hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
+      hedge hnot_at_next hbytes (Nat.lt_of_le_of_lt hseg.text_le (by decide)) hnoKept
+  have hc1 : c' = c1 := TcpLayerArrive.ok_inj (hrun.symm.trans hrun1)
+  rw [← hc1] at hcases
+  have hpost := hpost0
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨-, -, -, -, -, -, -, htake⟩ := hpost
+  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
+  obtain ⟨-, -, -, -, hn_ge, -⟩ := htake
+  have viaFree : ∀ ao : Bool, c' = { c0 with incarnation.ack_owed := ao } →
+      RcvSyncAt lwE c' a (p ++ [.received x]) ∧
+      RecvBufAt lwB c' a (p ++ [.received x]) dl ∧
+      RecvEarlyAt lwB lwE c' a (p ++ [.received x]) := by
+    intro ao hc1
+    have hk : keptPeerFin c' = none := by
+      rw [hc1]; exact (keptPeerFin_none_iff _).2 (fun ⟨_, lo, hi⟩ => hnk0 ⟨lo, hi⟩)
+    have hq1 : x.d.queued = boardSeqs (boardOf (lwE.view c0.early.rows) c0.early.len) := by
+      rw [hq, hk, hc1]
+      exact List.append_nil _
+    obtain ⟨-, hrcv0, hbuf0, hearly0⟩ :=
+      TcpLayerTopDataGeneralGoTextZero.text_open_zero_window lwB lwE hpost0 hfin0 hverd hnxt hq1
+        hpeer hruns hzero hrcv hbuf
+    rw [hc1]
+    exact ⟨hrcv0, hbuf0, hearly0⟩
+  rcases hcases with ⟨X, -, -, hXlt, -, -, -, -, -, -, hXbytes, -, -⟩ | ⟨-, -, hc1B⟩ |
+    ⟨-, -, ao, -, ⟨hc1A, -⟩ | ⟨hlo, hhi, -⟩⟩
+  · -- (A) the FIN taken below an empty edge: impossible.
+    exfalso
+    dsimp only [TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes] at hXbytes
+    have := hXbytes.1
+    omega
+  · exact viaFree true hc1B
+  · exact viaFree ao hc1A
+  · -- (C) a FIN kept strictly inside an empty window: impossible.
+    exfalso
+    omega
+
 end Queue
 
 end TcpLayerTopDataGeneralGoTextFin
 
 #print axioms TcpLayerTopDataGeneralGoTextFin.text_fin_queue
+#print axioms TcpLayerTopDataGeneralGoTextFin.text_fin_accept
+#print axioms TcpLayerTopDataGeneralGoTextFin.text_fin_zero
 #print axioms TcpLayerTopDataGeneralGoTextFin.text_open_queue
 #print axioms TcpLayerTopDataGeneralGoTextFin.text_fin_zero_queue
