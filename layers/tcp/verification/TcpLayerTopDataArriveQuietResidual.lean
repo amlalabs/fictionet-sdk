@@ -1231,7 +1231,7 @@ theorem adv_cubic_record {B E : Type}
   show nw.mss.val ≤ pc.smss
   rw [hms, hpsm]
 
-open TcpLayerTopDataGeneralGoAdvCongCc (adv_open_congestion_cc) in
+open TcpLayerTopDataGeneralGoAdvCongCc (adv_open_epoch) in
 /-- **The CUBIC call of an advancing ACK outside fast recovery** (`arrive.rs`
 `advance_una_cubic`): the ACK check either keeps cwnd (an ECN-Echo it does not cut on)
 or leaves the congestion and CUBIC state `congestion::cubic_new_ack` gives of the row's,
@@ -1261,30 +1261,13 @@ theorem adv_open_cubic_call
     not_fast2_of_not_fast_and_not_advEntered hnf hno_ent
   have notSynReceived : c.state ≠ .SynReceived := by rw [hest]; intro h0; cases h0
   have notTimeWait : c.state ≠ .TimeWait := by rw [hest]; intro h0; cases h0
-  by_cases hece_on : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
-  · left
-    have hc2 := adv_ece_no_eceCut_congestion
-      (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-      (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-      (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait env.next_lim
-      env.send_shift hgo hlift hadv hack_le hnf hece_on.1 hece_on.2 hncut hquiet
-    exact ⟨congrArg congestion.Congestion.cwnd hc2.1, hc2.2⟩
-  · have hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
-      cases h1 : c.agreed.ecn
-      · exact Or.inl rfl
-      · cases h2 : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
-        · exact Or.inr rfl
-        · exact (hece_on ⟨h1, h2⟩).elim
-    obtain ⟨bytes, cg, -, hc2, -, -, hcall⟩ := adv_open_congestion_cc
-      (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-      (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-      (runsLaw laws) env.sacked hlim env.cong.1 notSynReceived notTimeWait env.next_lim
-      env.send_shift hgo hlift hadv hack_le hnf hnoece env.cold hquiet
-    obtain ⟨hb, ack'', rtt, now', app, hrun⟩ := hcall hcub_alg
-    right
-    refine ⟨bytes, ack'', rtt, now', app, ?_, hb⟩
-    rw [hc2]
-    exact hrun
+  rcases adv_open_epoch (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait
+      env.next_lim env.send_shift hgo hlift hadv hack_le hnf hquiet env.cold hncut with
+    ⟨epoch, window⟩ | ⟨reno, _⟩ | ⟨acked, _, bytes, ack', rtt, now', app, run⟩
+  · exact Or.inl ⟨window, epoch⟩
+  · rw [hcub_alg] at reno
+    cases reno
+  · exact Or.inr ⟨acked, ack', rtt, now', app, run, bytes⟩
 
 /-- **The cwnd bound of a CUBIC advancing ACK outside fast recovery** (`CongestionStepOk`'s
 CUBIC branch, RFC 9438 section 4): when the ACK grows cwnd, the new cwnd is at most one SMSS
