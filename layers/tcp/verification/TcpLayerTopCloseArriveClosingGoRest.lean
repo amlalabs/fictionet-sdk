@@ -888,7 +888,7 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rfl
   have newIssMax : c'.send.iss.val < c'.send.max.val := by rw [keep.iss, keep.max]; exact oldIssMax
   obtain ⟨unaRx, establishedRx⟩ := close_go_received_sender
-    (l' := l') (nm' := nm') lwB lwE env matched state fin issued shift seg rst syn ackFlag verdict
+    (l' := l') (nm' := nm') (m := m) lwB lwE env matched state fin issued shift seg rst syn ackFlag verdict
     arrival process go run reactions four' newIssMax keep.iss keep.una_ge
   let inc' := procInc inc (Entry.received x m :: es)
   have log : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
