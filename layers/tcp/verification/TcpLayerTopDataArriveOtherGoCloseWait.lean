@@ -53,16 +53,10 @@ theorem otherGoCloseWaitStep_holds : OtherGoCloseWaitStep := by
       hce_back, hnet, hloc, hdst, hsrc, hrr, hv1, hv2, hrst, hsyn, hack, hingress, hact, hgo, hrun,
       hclk, howed, hstart, hlen, hkey, hturn, hrepo, hadvo, hdm, hda, hcnt, hother, hat, hlift, htv⟩
   have hretx := close_go_retransmit_armed_cw H hcw
-  rcases hcls with ⟨hnf, hnf2, hncut, hgrow⟩ | ⟨hnf, hent, hak, htext, hnofin, hflight, hguard⟩ |
+  rcases hcls with ⟨hnf, hnf2, hncut⟩ | ⟨hnf, hent, hak, htext, hnofin, hflight, hguard⟩ |
     ⟨hf, hadv, hno_ent, hncut⟩
   · rcases Nat.lt_trichotomy c.send.una.val ack.val with hlt | heq | hgt
     · obtain ⟨_, _, _, _, hout⟩ := classA_out H ⟨hiu, hnf, hnf2, hncut, hlt⟩ hretx
-        (fun hcub hca hup => by
-          rcases hgrow with hn | hreno | hss | hno
-          · exact absurd hlt hn
-          · rw [hreno] at hcub; cases hcub
-          · exact absurd hss (Nat.not_le.mpr hca)
-          · exact absurd hno (Nat.not_le.mpr hup))
       exact procOut_of_out H hout
     · obtain ⟨_, _, _, _, hout⟩ := classE_out H ⟨hiu, hnf, hnf2, hncut, heq.symm⟩ hretx
       exact procOut_of_out H hout
