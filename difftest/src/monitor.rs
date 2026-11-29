@@ -184,9 +184,11 @@ struct Side {
     /// the default without one): the sender's SMSS lies between them.
     largest: u64,
     peer_mss: u64,
-    /// Moves when an ACK of new data or a wider window is delivered: a
-    /// retransmission series restarts (RFC 6298 section 5.3 restarts the
-    /// timer; a window that opens ends the zero-window probes).
+    /// Moves when an ACK of new data or a wider window is delivered, or a
+    /// Packet Too Big for this side's segment: a retransmission series
+    /// restarts (RFC 6298 section 5.3 restarts the timer; a window that
+    /// opens ends the zero-window probes; the resend at a lowered path MTU
+    /// is no timer's).
     generation: u32,
 }
 
@@ -394,6 +396,12 @@ impl Monitor {
                 && let Transport::Tcp(t) = &ip.transport
             {
                 self.delivered(event.time_us, ip, t);
+            } else if let Packet::Ip(ip) = &frame.packet
+                && let Transport::Icmp {
+                    kind, code, body, ..
+                } = &ip.transport
+            {
+                self.path_mtu_told(ip.src.is_ipv6(), *kind, *code, body);
             }
         }
         self.owed_at_end(events.last().map_or(0, |e| e.time_us));
@@ -1167,6 +1175,50 @@ impl Monitor {
         }
     }
 
+    /// A Packet Too Big (ICMPv6 type 2) or Fragmentation Needed (ICMP type
+    /// 3 code 4) delivered, quoting a TCP segment longer than the MTU it
+    /// names: the sender of that segment resends at once at the lowered
+    /// size, and that resend is no timer's. Linux does so
+    /// (`tcp_v4_mtu_reduced` and `tcp_v6_mtu_reduced` call
+    /// `tcp_simple_retransmit`, which does not back off), and RFC 1191 and
+    /// RFC 8201 let the sender retransmit at the new size. A retransmission
+    /// series restarts there.
+    fn path_mtu_told(&mut self, v6: bool, kind: u8, code: u8, body: &[u8]) {
+        let ptb = (v6 && kind == 2) || (!v6 && kind == 3 && code == 4);
+        if !ptb || body.len() < 4 {
+            return;
+        }
+        let mtu = if v6 {
+            u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize
+        } else {
+            usize::from(u16::from_be_bytes([body[2], body[3]]))
+        };
+        let quoted = &body[4..];
+        let Some(v) = crate::dst::frames::view(quoted) else {
+            return;
+        };
+        let quoted_len = if v6 {
+            40 + usize::from(u16::from_be_bytes([quoted[4], quoted[5]]))
+        } else {
+            usize::from(u16::from_be_bytes([quoted[2], quoted[3]]))
+        };
+        let Some(p) = quoted.get(v.header..v.header + 4) else {
+            return;
+        };
+        if v.protocol != 6 || quoted_len <= mtu {
+            return;
+        }
+        let key = (
+            v.src,
+            u16::from_be_bytes([p[0], p[1]]),
+            v.dst,
+            u16::from_be_bytes([p[2], p[3]]),
+        );
+        if let Some(side) = self.sides.get_mut(&key) {
+            side.generation += 1;
+        }
+    }
+
     fn owed_at_end(&mut self, end_us: i64) {
         let mut late = Vec::new();
         for (key, side) in &self.sides {
@@ -1272,6 +1324,51 @@ mod tests {
 
         monitor.sent_syn(server, &syn_ack);
         assert!(monitor.sides[&server].syn_resent);
+    }
+
+    /// A Fragmentation Needed for `t` sent by `ip.src`, naming `mtu`.
+    fn frag_needed_body(ip: &wire::Ip, t: &Tcp, len: u16, mtu: u16) -> Vec<u8> {
+        let (IpAddr::V4(src), IpAddr::V4(dst)) = (ip.src, ip.dst) else {
+            unreachable!()
+        };
+        let mut body = vec![0, 0];
+        body.extend_from_slice(&mtu.to_be_bytes());
+        let mut quoted = vec![0x45, 0, 0, 0, 0, 0, 0x40, 0, 64, 6, 0, 0];
+        quoted[2..4].copy_from_slice(&len.to_be_bytes());
+        quoted.extend_from_slice(&src.octets());
+        quoted.extend_from_slice(&dst.octets());
+        quoted.extend_from_slice(&t.sport.to_be_bytes());
+        quoted.extend_from_slice(&t.dport.to_be_bytes());
+        quoted.extend_from_slice(&t.seq.to_be_bytes());
+        body.extend_from_slice(&quoted);
+        body
+    }
+
+    #[test]
+    fn the_resend_after_a_packet_too_big_is_not_a_flat_backoff() {
+        let (mut t, mut ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 1460];
+        ip.total_len = 1500;
+        let subject = ip.src;
+        let sends = |told: Option<u16>| {
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::Out, &ip, &t);
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &t);
+            if let Some(mtu) = told {
+                monitor.path_mtu_told(false, 3, 4, &frag_needed_body(&ip, &t, 1500, mtu));
+            }
+            monitor.sent_tcp(1_000_001, Direction::Out, &ip, &t);
+            monitor.flat_backoff(subject)
+        };
+        assert_eq!(sends(None), vec![(300, vec![0, 1_000_000, 1_000_001])]);
+        assert_eq!(sends(Some(1400)), Vec::new());
+        // A Fragmentation Needed naming an MTU the packet fits moves nothing.
+        assert_eq!(
+            sends(Some(1500)),
+            vec![(300, vec![0, 1_000_000, 1_000_001])]
+        );
     }
 
     #[test]

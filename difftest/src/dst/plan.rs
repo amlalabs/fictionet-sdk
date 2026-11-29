@@ -848,7 +848,43 @@ fn stressed(mut s: Scenario) -> Scenario {
         r.pick(&[576, 1000, 1280, 1500, 1500, 9000])
     };
     s.conns = conns;
+    fit_inbound_udp(&mut r, &mut s);
     s
+}
+
+/// Makes every inbound UDP datagram of `s` arrive in packets that fit the
+/// device MTU, as a link of that MTU carries them: one longer than the MTU
+/// goes in fragments, and fragments of a size the MTU cannot carry shrink to
+/// the largest size of [`fragments`]'s list that fits. The items were drawn
+/// for 1500 before the stress profile drew the MTU; the draws here come after
+/// every other, so the rest of the scenario is as before.
+fn fit_inbound_udp(r: &mut Rng, s: &mut Scenario) {
+    let mtu = usize::from(s.mtu);
+    for item in &mut s.udp {
+        let Udp::Inbound {
+            v6,
+            size,
+            fragments: f,
+            ..
+        } = &mut item.udp
+        else {
+            continue;
+        };
+        // IP header, plus the IPv6 Fragment header on a fragment.
+        let (whole, piece) = if *v6 { (40, 48) } else { (20, 20) };
+        if f.is_none() && whole + 8 + *size > mtu {
+            *f = fragments(r, *size);
+        }
+        if let Some(f) = f.as_mut()
+            && piece + f.size > mtu
+        {
+            f.size = [8, 16, 64, 256, 512, 1000, 1232, 1448]
+                .into_iter()
+                .filter(|p| piece + p <= mtu)
+                .max()
+                .unwrap_or(8);
+        }
+    }
 }
 
 impl fmt::Display for Scenario {
@@ -905,5 +941,53 @@ impl fmt::Display for Scenario {
             writeln!(f, "  at {} us: UDP {:?}", u.at, u.udp)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The largest IP packet an inbound UDP item puts on the link.
+    fn largest_packet(u: &Udp) -> Option<usize> {
+        let Udp::Inbound {
+            v6,
+            size,
+            fragments,
+            ..
+        } = u
+        else {
+            return None;
+        };
+        Some(match fragments {
+            None => (if *v6 { 40 } else { 20 }) + 8 + size,
+            Some(f) => (if *v6 { 48 } else { 20 }) + f.size.min(size + 8),
+        })
+    }
+
+    #[test]
+    fn stressed_inbound_udp_fits_the_device_mtu() {
+        // Seeds of DST round 6 whose datagrams were longer than the device
+        // MTU (6100892: 1,421 octets on 1,280; 6103380: 982 on 1,000), and
+        // a range around them.
+        let mut checked = 0;
+        for seed in [6_100_892, 6_103_380]
+            .into_iter()
+            .chain(6_100_001..6_101_001)
+        {
+            let s = stressed(generate(seed, 300));
+            for u in &s.udp {
+                if let Some(len) = largest_packet(&u.udp) {
+                    assert!(
+                        len <= usize::from(s.mtu),
+                        "seed {seed}: {len}-octet packet on MTU {}: {:?}",
+                        s.mtu,
+                        u.udp
+                    );
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 0);
     }
 }
