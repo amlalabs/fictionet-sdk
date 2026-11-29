@@ -5024,44 +5024,12 @@ abbrev KeptJoinQuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
             (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
-/-- `KeptJoinSlice` and `KeptJoinQuietSlice` with URG set (RFC 9293 section
-3.10.7.4, sixth check, then the eighth): the in-order text that reaches the
-retained FIN carries an urgent pointer; no ECN-Echo cut. -/
-abbrev KeptJoinUrgSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (c c2 c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
-    (ack : U64) : Prop :=
-  c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
-    arv.segment.header.flags.urg = true ∧ ¬ eceCut c sg ∧
-    ((c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ c.congestion.recovery ≠ .Fast ∧
-        (c.settings.algorithm = .Reno ∨
-          (c.settings.algorithm = .Cubic ∧
-            (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∨
-              (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
-                c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val))))) ∨
-      (ack.val ≤ c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧
-        c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)) ∧
-    ∃ position textPosition : U64,
-      seq.lift_seq c.recv.next sg.seq = ok position ∧
-      position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
-        ok textPosition ∧
-      textPosition.val ≤ c.recv.next.val ∧
-      c.recv.next.val - textPosition.val < sg.text.val ∧
-      ∃ held ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c.early.rows) c.early.len,
-        held.2 = c.recv_cold.early_fin.val ∧
-        held.1 ≤ c.recv.next.val + min
-          (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
-            (c.recv.edge.val - c.recv.next.val))
-            (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
-          (c.recv_cold.early_fin.val - c.recv.next.val)
-
 /-- The arms of `DataQuietGoLeafResidual.other_go` where the in-order text
-reaches a retained FIN (`KeptJoinSlice`, `KeptJoinQuietSlice`,
-`KeptJoinUrgSlice`). -/
+reaches a retained FIN with URG clear (`KeptJoinSlice`, `KeptJoinQuietSlice`). -/
 abbrev KeptJoinCase {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  KeptJoinSlice laws c c2 c' arv sg ack ∨ KeptJoinQuietSlice laws c c2 c' arv sg ack ∨
-    KeptJoinUrgSlice laws c c2 c' arv sg ack
+  KeptJoinSlice laws c c2 c' arv sg ack ∨ KeptJoinQuietSlice laws c c2 c' arv sg ack
 
 /-- The `ProcOut` of a step in the arm `slice` of
 `DataQuietGoLeafResidual.other_go`, with the premises of `other_go`. -/
@@ -5140,20 +5108,18 @@ def OtherGoKeptStepOf
 the dispatcher `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoKeptJoinStep : Prop := OtherGoKeptStepOf @KeptJoinCase
 
-/-- Three arms of `other_go` proved one by one give their union. -/
-theorem otherGoKeptStepOf_or3
-    {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
+/-- Two arms of `other_go` proved one by one give their union. -/
+theorem otherGoKeptStepOf_or
+    {P Q : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
-    (hp : OtherGoKeptStepOf P) (hq : OtherGoKeptStepOf Q) (hr : OtherGoKeptStepOf R) :
+    (hp : OtherGoKeptStepOf P) (hq : OtherGoKeptStepOf Q) :
     OtherGoKeptStepOf (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
-      P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨
-        R M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) := by
+      P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
-  rcases hcase with hc | hc | hc
+  rcases hcase with hc | hc
   · exact hp hc
   · exact hq hc
-  · exact hr hc
 
 /-- **Reduced leaf residual obligation structure for `DataQuietGoPlusStep`**:
 - On `established_adv_accept`:
@@ -5562,7 +5528,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                     · exact hnc h4
                     · exact quietSlice ⟨Or.inl old, rec, sent, noCut⟩)
                   (fun ⟨_, k, _⟩ => hnoKept k)
-                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
             · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
                 hrst hsyn hack hfin hingress hact hgo hrun hlift
@@ -5573,7 +5539,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                   · exact hsame_kept ⟨h3, h4⟩
                   · exact quietSlice ⟨Or.inl old, rec, sent, noCut⟩)
                 (fun ⟨_, k, _⟩ => hnoKept k)
-                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
                 hrst hsyn hack hfin hingress hact hgo hrun hlift
@@ -5583,7 +5549,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
               · exact hak h2
               · exact quietSlice ⟨Or.inl old, rec, sent, noCut⟩)
             (fun ⟨_, k, _⟩ => hnoKept k)
-                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   · by_cases hb1 : (c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
           arv.segment.header.flags.urg = false ∧
           c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg ∧
