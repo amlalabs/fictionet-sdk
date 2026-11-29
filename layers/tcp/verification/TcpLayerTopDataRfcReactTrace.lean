@@ -226,7 +226,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         ∃ j x m, j < tr.length ∧ tr.length < reactionEnd (tr ++ [e]) j ∧ tr[j]? = some (.received x m) ∧
           x.d.action = .process ∧
           let p := proj (tr.take j)
-          established a (p ++ [.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
+          phase a (p ++ [.received x]) = .synchronized ∧ (peerFinSeq a p).isNone = true ∧
           let consumed := (receivedStream (tr.take j)).length
           ∃ uOff, rxUrgentOffset a p x = some uOff ∧ consumed < uOff ∧
             (match rcvUpOffset a p with

@@ -1216,7 +1216,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           refine ⟨tr.length, x, m, by cases rtt <;> dsimp only <;> omega, ?_, ?_, hact, ?_, ?_, uOff, ?_, ?_, ?_, ?_⟩
           · rw [reactionEnd_estBurst_at_rx]; cases rtt <;> simp [estBurst]
           · rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, estBurst_eq_cons]; rfl
-          · rw [htk_tr_u]; exact hest'
+          · rw [htk_tr_u]; exact phase_synchronized_of_established hest'
           · rw [htk_tr_u]; exact hfin
           · rw [htk_tr_u]; exact huo
           · rw [htk_tr_u]; exact hcu
