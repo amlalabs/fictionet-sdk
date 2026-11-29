@@ -1117,3 +1117,55 @@ fn select_transport_wake_keeps_owed_tcp_resets_active() {
         100
     );
 }
+
+#[test]
+fn socket_set_holds_configured_tcp_resets() {
+    let mut storage = [];
+    assert!(SocketSet::with_reset_capacity(&mut storage[..], 0).is_none());
+    exercise_reset_capacity(1);
+    #[cfg(feature = "alloc")]
+    exercise_reset_capacity(5);
+    #[cfg(not(feature = "alloc"))]
+    assert!(SocketSet::with_reset_capacity(&mut [][..], 5).is_none());
+}
+
+fn exercise_reset_capacity(capacity: u32) {
+    use fictionet_layer_tcp::{ACK, Arrived, Syns};
+    use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
+
+    let mut storage = [];
+    let mut sockets = SocketSet::with_reset_capacity(&mut storage[..], capacity as usize).unwrap();
+    let network = Network::V4 {
+        source: 0x0a00_0001,
+        destination: 0x0a00_0002,
+    };
+    for acknowledgment in 1..=capacity + 1 {
+        let segment = Outgoing {
+            source_port: 2000,
+            destination_port: 3000,
+            sequence: 1,
+            acknowledgment,
+            flags: ACK,
+            window: 512,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let mut bytes = [0; 20];
+        assert!(segment::write(&network, &segment, &[], 20, &mut bytes));
+        let result = sockets.tcp.take(&network, &bytes, Syns::Taken, 0);
+        assert_eq!(
+            result,
+            if acknowledgment <= capacity {
+                Arrived::Closed
+            } else {
+                Arrived::Untaken
+            }
+        );
+    }
+    let mut frame = [0; 20];
+    for sequence in 1..=capacity {
+        assert!(sockets.tcp.pull(&mut frame, 0).is_some());
+        assert_eq!(frame[4..8], sequence.to_be_bytes());
+    }
+    assert!(sockets.tcp.pull(&mut frame, 0).is_none());
+}

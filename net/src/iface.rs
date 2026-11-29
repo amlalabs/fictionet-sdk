@@ -1417,8 +1417,41 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>, RunTable>> for SocketRows<'a> {
     }
 }
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "default socket sets keep resets inline"
+)]
+pub(crate) enum TcpResets {
+    Inline {
+        values: [TcpOwed; RESETS],
+        len: usize,
+    },
+    #[cfg(feature = "alloc")]
+    Heap(alloc::boxed::Box<[TcpOwed]>),
+}
+
+impl AsRef<[TcpOwed]> for TcpResets {
+    fn as_ref(&self) -> &[TcpOwed] {
+        match self {
+            Self::Inline { values, len } => &values[..*len],
+            #[cfg(feature = "alloc")]
+            Self::Heap(values) => values.as_ref(),
+        }
+    }
+}
+
+impl AsMut<[TcpOwed]> for TcpResets {
+    fn as_mut(&mut self) -> &mut [TcpOwed] {
+        match self {
+            Self::Inline { values, len } => &mut values[..*len],
+            #[cfg(feature = "alloc")]
+            Self::Heap(values) => values.as_mut(),
+        }
+    }
+}
+
 /// The TCP layer's memory in a [`SocketSet`]: in-place storage over the
-/// caller's [`SocketStorage`] slice and fixed reset ring. Each socket's two
+/// caller's [`SocketStorage`] slice and its reset ring. Each socket's two
 /// run tables are made once, when the socket is.
 pub(crate) struct TcpArena<'a>(core::marker::PhantomData<&'a ()>);
 
@@ -1426,7 +1459,7 @@ impl<'a> TcpMemory for TcpArena<'a> {
     type Buffer = ManagedSlice<'a, u8>;
     type Runs = RunTable;
     type Rows = SocketRows<'a>;
-    type Owed = [TcpOwed; RESETS];
+    type Owed = TcpResets;
 }
 
 /// A UDP row of the set.
@@ -1920,7 +1953,47 @@ impl<'a> SocketSet<'a> {
     /// storage, or a `Vec<SocketStorage<'_>>` (when `alloc` is enabled) for
     /// growable storage.
     pub fn new<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(sockets: S) -> Self {
-        let storage = sockets.into();
+        Self::with_resets(
+            sockets.into(),
+            TcpResets::Inline {
+                values: [NO_RESET; RESETS],
+                len: RESETS,
+            },
+        )
+    }
+
+    /// Creates a socket set with room for `resets` outstanding TCP resets.
+    /// Uses inline storage for up to the default capacity and allocation for
+    /// larger queues.
+    ///
+    /// Returns `None` for zero or a capacity the available storage cannot hold.
+    #[must_use]
+    pub fn with_reset_capacity<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(
+        sockets: S,
+        resets: usize,
+    ) -> Option<Self> {
+        if resets == 0 || resets > fictionet_layer_tcp::MAX_HALF {
+            return None;
+        }
+        let owed = if resets <= RESETS {
+            TcpResets::Inline {
+                values: [NO_RESET; RESETS],
+                len: resets,
+            }
+        } else {
+            #[cfg(feature = "alloc")]
+            {
+                TcpResets::Heap(Arena::<TcpOwed, RESETS>::filled(NO_RESET, resets)?.values)
+            }
+            #[cfg(not(feature = "alloc"))]
+            {
+                return None;
+            }
+        };
+        Some(Self::with_resets(sockets.into(), owed))
+    }
+
+    fn with_resets(storage: ManagedSlice<'a, SocketStorage<'a>>, owed: TcpResets) -> Self {
         let udp_layout = match &storage {
             ManagedSlice::Borrowed(_) => UdpLayout::Reverse,
             #[cfg(feature = "alloc")]
@@ -1933,7 +2006,7 @@ impl<'a> SocketSet<'a> {
                     storage,
                     tcp_end: 0,
                 },
-                owed: [NO_RESET; RESETS],
+                owed,
                 owed_start: 0,
                 owed_len: 0,
                 key: [0; 32],
