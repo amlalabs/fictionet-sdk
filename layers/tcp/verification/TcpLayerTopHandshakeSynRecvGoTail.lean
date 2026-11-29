@@ -515,9 +515,25 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       TailFrame c5 c6 ∧ TcpLayerTopCloseArriveFinTake.OpenTailState c5 c6 ∧
+      c5.send = c2.send ∧
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
        (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
+  have nextLimit : c2.recv.next.val < seq.LIMIT.val := by rwa [h2recv]
+  have sendKept {c3 c4 c5 : conn.Conn B E}
+      (heard : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
+      (stamped : rxInWin c s = true → c3.agreed.stamps = .On →
+        arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
+      (unstamped : (rxInWin c s = true → c3.agreed.stamps = .Off) → c4 = c3)
+      (marked : rxInWin c s = true → ce = true → c4.agreed.ecn = .On →
+        conn.Conn.refresh_cold_mask iR iM eR eM
+          { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } } =
+            ok c5)
+      (unmarked : (rxInWin c s = true → ce = true → c4.agreed.ecn = .Off) →
+        c5 = { c4 with incarnation.ecn := TcpLayerTopDataGeneralGo.tailEcn c4 sg }) :
+      c5.send = c2.send := by
+    have shape := (pre_text_shape_any nextLimit heard stamped unstamped marked unmarked).1
+    rw [shape]
   cases hf : s.header.flags.fin
   · obtain ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ :=
       open_tail_shape_any lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
@@ -526,7 +542,7 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     dsimp only [ArriveTextOpenPost] at post
     exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
       TcpLayerTopCloseArriveFinTake.textFrame_tail post.1,
-      Or.inl (TcpLayerTopCloseArriveFinTake.textFrame_state post.1).1, a13⟩
+      Or.inl (TcpLayerTopCloseArriveFinTake.textFrame_state post.1).1, sendKept a1 a2 a3 a4 a5, a13⟩
   · obtain ⟨hreply, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, -, a11, -, post0,
       -, hcase, a13⟩ :=
       open_tail_shape_fin lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
@@ -553,7 +569,7 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl, Or.inl s0⟩
       · exact ⟨TcpLayerTopCloseArriveFinTake.tailFrame_trans t0 rfl, Or.inl s0⟩
     exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, key.1, key.2,
-      a13⟩
+      sendKept a1 a2 a3 a4 a5, a13⟩
 
 #print axioms open_tail_frame
 
