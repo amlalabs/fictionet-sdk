@@ -863,7 +863,7 @@ theorem adoptedZero_of_snd_sync {B E : Type}
   cases hw : (sndState inc.agreed (inc.proto ++ [.received x])).wnd with
   | none => rw [hw] at hwnd_some; cases hwnd_some
   | some w =>
-    obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 hw
+    obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2.1 hnot_tw w.1 w.2.1 w.2.2 hw
     have hadz : adoptedZero inc.agreed (inc.proto ++ [.received x]) =
         (c'.send.window.val == 0) := by
       unfold adoptedZero effectiveWindow

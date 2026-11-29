@@ -1324,7 +1324,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       omega
     · have heq_im : row.send.max.val = row.send.iss.val := by omega
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-        (hmatch0.unsent_syn_no_syns hft heq_im)
+        (hmatch0.unsent_syn_no_syns hft heq_im).1
       rw [hnone] at hiss_some; cases hiss_some
   have htime_L : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t :=
     fun e he te hte => Nat.le_trans (hclk.host_time_le e he te hte) hnow_le_t
@@ -1877,6 +1877,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
   states_rest
   case fast_una_le =>
     exact fastUnaLe_of_same old.fast_una_le hst_eq R.congestion (by rw [R.send])
+  case cwnd_le_largest =>
+    exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq R.congestion
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>

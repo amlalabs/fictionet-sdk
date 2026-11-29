@@ -411,6 +411,15 @@ def FastUnaLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.congestion.recovery = .Fast →
     row.send.una.val ≤ row.congestion.recover.val
 
+/-- cwnd and ssthresh are at most the largest advertised window, 65535 * 2^14
+octets (`LARGEST_WINDOW`, congestion.rs): every raise of cwnd is capped there
+(`open_ack`, `recovery_ack`, `duplicate_ack`, the CUBIC steps), ssthresh starts
+there (`Congestion::new`) and is otherwise half a flight or a fraction of cwnd,
+and cwnd := ssthresh keeps the bound (Linux `snd_cwnd_clamp`). -/
+def CwndLeLargest {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state →
+    row.congestion.cwnd.val ≤ 1073725440 ∧ row.congestion.ssthresh.val ≤ 1073725440
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -454,6 +463,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   fw1_syn_cong : Fw1SynCong row inc
   recv_fin_state : RecvFinState row
   fast_una_le : FastUnaLe row
+  cwnd_le_largest : CwndLeLargest row
 
 section
 variable {Bf Rn : Type}
@@ -500,6 +510,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   recv_fin_state := ⟨fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h,
     fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h⟩
   fast_una_le four := absurd four h
+  cwnd_le_largest four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1060,6 +1071,23 @@ theorem le_initialWindow (m : Nat) : m ≤ initialWindow m := by
   · omega
   · split <;> omega
 
+/-- The initial window is at most four segments (RFC 5681 section 3.1). -/
+theorem initialWindow_le_four (m : Nat) : initialWindow m ≤ 4 * m := by
+  unfold initialWindow initialWindowSegments
+  split
+  · omega
+  · split <;> omega
+
+/-- A congestion state whose cwnd is at most the initial window of an SMSS of at
+most 65535 octets and whose ssthresh is at most the largest window. -/
+theorem cwndLeLargest_of_iw {row : conn.Conn Bf Rn}
+    (cw : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val)
+    (mss : row.congestion.mss.val ≤ 65535) (ss : row.congestion.ssthresh.val ≤ 1073725440) :
+    CwndLeLargest row := by
+  intro _
+  have := initialWindow_le_four row.congestion.mss.val
+  exact ⟨by omega, ss⟩
+
 /-! ## `syn_recv_lost` -/
 
 /-- `synLost` reads only the SYNs we sent and the received segments. -/
@@ -1269,6 +1297,39 @@ theorem fastUnaLe_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
 theorem fastUnaLe_of_synRecv {row : conn.Conn Bf Rn} (h : SynRecvFresh row)
     (st : row.state = .SynReceived) : FastUnaLe row :=
   fastUnaLe_of_not_fast (h st).not_fast
+
+/-! ## `cwnd_le_largest` -/
+
+/-- A row with cwnd and ssthresh within the largest window. -/
+theorem cwndLeLargest_of_le {row : conn.Conn Bf Rn}
+    (cw : row.congestion.cwnd.val ≤ 1073725440) (ss : row.congestion.ssthresh.val ≤ 1073725440) :
+    CwndLeLargest row :=
+  fun _ => ⟨cw, ss⟩
+
+/-- A step that keeps the state, cwnd and ssthresh. -/
+theorem cwndLeLargest_of_kept {row row' : conn.Conn Bf Rn} (old : CwndLeLargest row)
+    (state : row'.state = row.state)
+    (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
+    (ssthresh : row'.congestion.ssthresh = row.congestion.ssthresh) : CwndLeLargest row' := by
+  intro four
+  rw [cwnd, ssthresh]
+  exact old (state ▸ four)
+
+/-- A step that keeps the state and the congestion state. -/
+theorem cwndLeLargest_of_same {row row' : conn.Conn Bf Rn} (old : CwndLeLargest row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion) :
+    CwndLeLargest row' :=
+  cwndLeLargest_of_kept old state (by rw [cong]) (by rw [cong])
+
+/-- A step that keeps the state and ssthresh and does not raise cwnd. -/
+theorem cwndLeLargest_of_lower {row row' : conn.Conn Bf Rn} (old : CwndLeLargest row)
+    (state : row'.state = row.state)
+    (cwnd : row'.congestion.cwnd.val ≤ row.congestion.cwnd.val)
+    (ssthresh : row'.congestion.ssthresh = row.congestion.ssthresh) : CwndLeLargest row' := by
+  intro four
+  obtain ⟨h1, h2⟩ := old (state ▸ four)
+  rw [ssthresh]
+  exact ⟨Nat.le_trans cwnd h1, h2⟩
 
 /-! ## `fw1_syn_cong` -/
 

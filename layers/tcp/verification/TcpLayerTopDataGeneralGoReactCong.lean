@@ -367,9 +367,12 @@ theorem duplicate_ack_quiet {c c' : congestion.Congestion} {flight una next : U6
   | Fast =>
     simp only [bind_ok, ↓reduceIte] at h
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
     have := sat_add_val' hi1
-    exact ⟨rfl, sat_one_val dup, by show i1.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn⟩
+    have := TcpLayerCongestion.min64_val hi3
+    exact ⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn⟩
   | None | Timeout =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
     split at h

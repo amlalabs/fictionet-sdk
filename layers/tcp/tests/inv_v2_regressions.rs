@@ -936,11 +936,13 @@ fn reg_f1_sack_options_subtracted_from_segment_mss() {
     );
 }
 
-/// P2 (#86): `congestion::duplicate_ack`, `cubic_duplicate_ack`, `open_ack`,
-/// and `recovery_ack` must saturate rather than panic on `u64::MAX` overflow.
+/// Congestion arithmetic must avoid overflow, and window growth must stop
+/// at the largest advertised window even with a large starting value.
 #[test]
 fn reg_congestion_u64_max_no_overflow() {
     use fictionet_layer_tcp::{Algorithm, Recovery, Repair};
+    const LARGEST_WINDOW: u64 = 65_535 << 14;
+
     let mut a = make_host(1, RESETS, 31);
     let mut b = make_host(1, RESETS, 32);
     establish_pair(&mut a, &mut b, 0, 19000, 80, 100);
@@ -983,13 +985,13 @@ fn reg_congestion_u64_max_no_overflow() {
     a.rows[0].incarnation.congestion.cwnd = u64::MAX - 10;
     a.rows[0].incarnation.congestion.recover = a.rows[0].incarnation.send.max;
     let _ = a.take(&peer_net, &dup, Syns::Taken, 114);
-    assert_eq!(a.rows[0].incarnation.congestion.cwnd, u64::MAX);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 
     // 3b. Reno SACK fast recovery with ssthresh near u64::MAX (sack_window).
     a.rows[0].incarnation.congestion.repair = Repair::Sack;
     a.rows[0].incarnation.congestion.ssthresh = u64::MAX - 10;
     let _ = a.take(&peer_net, &dup, Syns::Taken, 115);
-    assert!(a.rows[0].incarnation.congestion.cwnd >= u64::MAX - 10);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 
     // 4. Reno open_ack cwnd near u64::MAX receiving a new ACK.
     a.rows[0].incarnation.congestion.recovery = Recovery::None;
@@ -1006,7 +1008,7 @@ fn reg_congestion_u64_max_no_overflow() {
         &[],
     );
     let _ = a.take(&peer_net, &ack_new, Syns::Taken, 116);
-    assert_eq!(a.rows[0].incarnation.congestion.cwnd, u64::MAX);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 }
 
 /// #91 item 2: `Tcp::report` MUST ignore ICMP errors whose `protocol != 6`,
@@ -4216,10 +4218,8 @@ fn syn_retransmit_keeps_its_original_timestamp_and_ecn_options() {
     );
 }
 
-/// 2G Item 16 (Bugs #30 & #31): Simultaneous open in `arrive_syn_sent` must
-/// leave `send.window` and `send.max_window` unscaled, set `send.wl2`, set
-/// `recv.edge = recv.next`; `accept_syn` must initialize `send.max_window = 0`;
-/// `arrive_ack` in `SynReceived` must update `send.max_window` monotonically.
+/// Both simultaneous and passive open record the unscaled peer SYN window.
+/// The final ACK cannot shrink the largest advertised window.
 #[test]
 fn reg_2g_item16_bug30_31_handshake_windows_and_edge() {
     // 1. Simultaneous open (`SynSent` + peer `<SYN>` with WindowScale option):
@@ -4303,7 +4303,7 @@ fn reg_2g_item16_bug30_31_handshake_windows_and_edge() {
         "Bug #30: SynReceived ACK must not shrink send.max_window"
     );
 
-    // 2. Passive `accept_syn`: `send.max_window` starts at 0.
+    // Passive open records the SYN window before sending its first SYN,ACK.
     let mut b = make_host(1, RESETS, 194);
     b.listen(0, 80, Bound::Any).expect("listen");
     let client_net = Network::V4 {
@@ -4314,9 +4314,25 @@ fn reg_2g_item16_bug30_31_handshake_windows_and_edge() {
     let _ = b.take(&client_net, &client_syn, Syns::Taken, 110);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
-        b.rows[0].incarnation.send.max_window, 0,
-        "Bug #30: accept_syn must initialize send.max_window = 0"
+        b.rows[0].incarnation.send.max_window, 8192,
+        "passive open records the SYN window"
     );
+    let _ = b.pull(&mut buf, 110).expect("SYN,ACK");
+    assert_eq!(b.rows[0].incarnation.send.max_window, 8192);
+    let ack = build_seg(
+        &client_net,
+        19027,
+        80,
+        9001,
+        wire(b.rows[0].incarnation.send.max),
+        ACK,
+        512,
+        &[],
+    );
+    let _ = b.take(&client_net, &ack, Syns::Taken, 120);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.send.window, 512);
+    assert_eq!(b.rows[0].incarnation.send.max_window, 8192);
 }
 
 /// 2G Item 16 (Bug #32): In-window `<SYN>` in a TIME-WAIT-reopened

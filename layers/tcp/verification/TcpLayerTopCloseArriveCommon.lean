@@ -1986,7 +1986,7 @@ theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
   have hiss_lt_max : row.send.iss.val < row.send.max.val := by
     by_contra hge
     have heq : row.send.max.val = row.send.iss.val := by omega
-    exact hsyns_ne (hrmi.unsent_syn_no_syns h4t heq)
+    exact hsyns_ne (hrmi.unsent_syn_no_syns h4t heq).1
   have hsnd := hrmi.snd_sync h4t hiss_lt_max
   have hfin_ne : row.send.fin ≠ conn.Fin.None := hrmi.fin_in_closing (Or.inr (Or.inr (Or.inr (Or.inr htw))))
   obtain ⟨at', hfin_sent⟩ : ∃ at', row.send.fin = conn.Fin.Sent at' := by

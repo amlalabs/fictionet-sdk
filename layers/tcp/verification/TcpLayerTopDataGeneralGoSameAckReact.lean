@@ -776,7 +776,9 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         · subst hf3
           rw [hinc', hl', hsplit, hl1]
           exact react_frame .snd_sync (by decide)
-            (fun o ho => hkept o (by simp only [Fld.logReads, List.mem_singleton] at ho; subst ho; decide))
+            (fun o ho => hkept o (by
+              simp only [Fld.logReads, List.mem_cons, List.not_mem_nil, or_false] at ho
+              rcases ho with rfl | rfl <;> decide))
             hsnd1
         · exact hfields f hf1 hf2 hf3
   have h_est_recv_fin := (TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0

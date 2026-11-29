@@ -67,7 +67,7 @@ theorem sndState_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
     let advances := lt32 st.una ak && le32 ak st.nxt
     let w := peerWindow x.seg a.sndShift
     let newer : Bool := match st.wnd with
-      | none => true
+      | none => initialNewer (peerSyn p) st.iss x.seg.header.seq ak
       | some (wl1, wl2, _) => lt32 wl1 x.seg.header.seq || (wl1 == x.seg.header.seq && le32 wl2 ak)
     let adopt := le32 st.una ak && le32 ak st.nxt && newer
     sndState a (p ++ [.received x]) =

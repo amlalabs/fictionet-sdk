@@ -1334,7 +1334,7 @@ theorem earliestOutstanding_of_row {Bf Rn : Type}
       simp
     · have hmeq : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
       have hnosyn := hrm.unsent_syn_no_syns hft hmeq
-      have hiss_n := sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnosyn
+      have hiss_n := sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnosyn.1
       rw [hiss_n]; simp
 
 /-- When `idle_due` returns `closed = false` (so `user_timeout_at` was not reached),

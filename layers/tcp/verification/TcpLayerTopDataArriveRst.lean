@@ -673,7 +673,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       simp only [ofNat32, Nat.reducePow]
       omega
     · have heq_im : row.send.max.val = row.send.iss.val := by omega
-      have hnil := hmatch0.unsent_syn_no_syns hft heq_im
+      have hnil := (hmatch0.unsent_syn_no_syns hft heq_im).1
       have hnone := sndState_iss_none_of_ourSyns_nil_rst inc.agreed inc.proto hnil
       rw [hnone] at hiss_some; cases hiss_some
   -- Intermediate & final incarnations:

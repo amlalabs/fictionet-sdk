@@ -328,10 +328,14 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
               simpa only [hRepair] using hsack
             simp only [hRepair, bind_ok, ↓reduceIte] at h
             obtain ⟨i, hi, h⟩ := bind_ok_inv h
+            obtain ⟨lw, -, h⟩ := bind_ok_inv h
+            obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
             have e := ok_inj h
             subst e
+            have hle : i2.val ≤ c.cwnd.val + c.mss.val := by
+              have := min64_val hi2; have := sat_add_le hi; omega
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-            simpa only [hrp', agreed, Bool.false_eq_true, ↓reduceIte] using sat_add_le hi
+            simpa only [hrp', agreed, Bool.false_eq_true, ↓reduceIte] using hle
           | Partial =>
             have agreed : TcpProtoSpec.sackAgreed (TcpProtoSpec.proj pre) = false := by
               simpa only [hRepair] using hsack
@@ -387,10 +391,13 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       · split at h
         · obtain ⟨i, hi, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+          obtain ⟨lw, -, h⟩ := bind_ok_inv h
+          obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
           have e := ok_inj h
           subst e
           have hmin := min64_val hi
           have hadd := sat_add_le hi1
+          have hcap := min64_val hi3
           refine ⟨Or.inl (Nat.le_refl _), ?_⟩
           dsimp only
           omega
@@ -402,10 +409,13 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             exact Nat.le_add_right _ _
           · obtain ⟨i, hi, h⟩ := bind_ok_inv h
             obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+            obtain ⟨lw, -, h⟩ := bind_ok_inv h
+            obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
             have e := ok_inj h
             subst e
             have hmin := min64_val hi
             have hadd := sat_add_le hi1
+            have hcap := min64_val hi3
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             dsimp only
             omega
@@ -447,12 +457,15 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         · exact Or.inl h1
       simp only [hr, bind_ok, ↓reduceIte] at h
       obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+      obtain ⟨lw, -, h⟩ := bind_ok_inv h
+      obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
       obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
       subst e1
       have hadd := sat_add_le hi1
+      have hcap := min64_val hi3
       refine ⟨Or.inl (Nat.le_refl _), ?_⟩
       simp only [hn, hor, and_false, ↓reduceIte]
-      exact ⟨by show i1.val ≤ c.cwnd.val + c.mss.val; omega, Nat.le_refl _⟩
+      exact ⟨by show i3.val ≤ c.cwnd.val + c.mss.val; omega, Nat.le_refl _⟩
     | None | Timeout =>
       simp only [hr, Bool.or_eq_false_iff] at hloss
       obtain ⟨hnoep, hnr⟩ := hloss

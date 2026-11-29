@@ -1268,10 +1268,12 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       fin_in_closing := fun hc => by rw [hsend]; exact hm.fin_in_closing (hstate ▸ hc)
       fin_sent_iff := fun _ => by rw [hsend, hproto_eq, ourFinSeq_snoc_rx]; exact hm.fin_sent_iff hft
       snd_sync := fun _ hiss => by
-        rw [hproto_eq, sndState_snoc_nonProcess _ _ _ hne, hsend, hstate]
+        rw [hproto_eq, sndState_snoc_nonProcess _ _ _ hne, hsend, hstate, hrecv,
+          TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inr hne)]
         exact hm.snd_sync hft (hsend ▸ hiss)
       unsent_syn_no_syns := fun _ hmax => by
-        rw [hproto_eq, ourSyns_snoc_received]; exact hm.unsent_syn_no_syns hft (hsend ▸ hmax)
+        rw [hproto_eq, ourSyns_snoc_received, hsend, TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inr hne)]
+        exact hm.unsent_syn_no_syns hft (hsend ▸ hmax)
       rcv_sync := fun _ hne_ss => by
         have hne_ss0 : row.state ≠ .SynSent := hstate ▸ hne_ss
         obtain ⟨rs, hrs, hnext, hfinD, hfinN, hpf, hsa1, hsa2, hqu⟩ := hm.rcv_sync hft hne_ss0
@@ -1987,7 +1989,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       omega
     · have heq_im : row.send.max.val = row.send.iss.val := by omega
       have hnil := hmatch0.unsent_syn_no_syns hft heq_im
-      have hnone := sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
+      have hnone := sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil.1
       rw [hnone] at hiss_some; cases hiss_some
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc'] else cs n

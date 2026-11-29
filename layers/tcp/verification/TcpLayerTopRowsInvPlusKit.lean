@@ -107,7 +107,8 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       sack_nil := by
         rw [hag, hdrop]
         exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax])
-      fast_una_le := old.2.1.fast_una_le four }
+      fast_una_le := old.2.1.fast_una_le four
+      cwnd_le_largest := old.2.1.cwnd_le_largest four }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
