@@ -68,7 +68,7 @@ theorem proc_probe_answer
     (c'.probe_answered = c.probe_answered ∨
       (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true)) ∧
     (c'.send.window = 0#u64 → c.retrans.probe_seen = true → c'.probe_answered = .Yes) := by
-  obtain ⟨hans, hzero⟩ :=
+  obtain ⟨hans, hzero, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec iR iM eR eM lwB lwE
       c seg sack sack_len hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
       hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize hgo
