@@ -34,8 +34,6 @@ for the processed row `c'` against the new last log
 * `close_go_crossing_offers`: `crossing_offers` of `c'`: a received segment
   without SYN keeps our and the peer's SYNs and the crossing, keeps the
   acknowledgment of our SYN, and only settles the crossing options.
-* `close_go_settings_reads`: `settings_reads` of `c'`: the settings are the
-  old row's, and neither the arrival nor its reaction is a SET call.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -128,7 +126,7 @@ theorem close_go_ack_armed_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
 
 end Cover
 
-/-! ## `crossing_offers` and `settings_reads` -/
+/-! ## `crossing_offers` -/
 
 section Fields
 
@@ -206,22 +204,6 @@ theorem close_go_crossing_offers (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   exact hm.crossing_offers hft hest0 hcross0 hset0
 
 #print axioms close_go_crossing_offers
-
-/-- **`settings_reads` of the processed CLOSING or LAST-ACK row.** -/
-theorem close_go_settings_reads (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {sg : arrive.Seg}
-    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (k : CloseGoKeep c c' sg) (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  dsimp only [Fld.holds]
-  rw [procInc_entries]
-  refine settingsReads_of_append (fun e he => ?_) k.settings hm.settings_reads
-  rcases List.mem_cons.mp he with rfl | he
-  · rfl
-  · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-
-#print axioms close_go_settings_reads
 
 end Fields
 
@@ -1006,7 +988,7 @@ def closeGoChanged : List TcpLayerTopFrame.Part :=
 
 /-- The groups of log observers a CLOSING or LAST-ACK ACK arrival keeps: the record
 names and the bytes sent (an arrival and its reactions send nothing). -/
-def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
+def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .settingsRead]
 
 open TcpLayerTopCloseArriveClosingGoMatch in
 /-- **`RowMatchesInc` of the processed CLOSING or LAST-ACK row** against the
@@ -1018,7 +1000,7 @@ a FIN. The fields come from
 `close_go_ack_allowance`, `snd_sync` by `close_go_snd_sync` when ISS <
 SND.UNA or SND.UNA = ISS stays (the log's send window is set,
 `wnd_isSome_of_peerFin`), and `close_go_snd_sync_syn` when the ACK of our SYN
-advances SND.UNA), this module (`crossing_offers`, `settings_reads`, and
+advances SND.UNA), this module (`crossing_offers` and
 `sent_before` by `close_go_sent_before` from the endpoint trace `htr`) and the
 named inputs: the Snd.Wind.Shift in force (`hshift`), the old row's facts
 `close_go_state_fields` and
@@ -1126,13 +1108,21 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
     simp only [closeGoKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-    rcases ho with rfl | rfl
+    rcases ho with rfl | rfl | rfl
     · intro n hn
       rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
       exact Or.inl hn
     · intro t
       change bytesSent (procInc inc (Entry.received x m :: es)).proto t = bytesSent inc.proto t
       rw [hproto]; exact o_bytes t
+    · dsimp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf]
+      rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
+      apply settingsReads_append_noSettings
+      intro e member
+      rcases List.mem_cons.mp member with rfl | reaction
+      · rfl
+      · rcases hes e reaction with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+          rfl
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
   frame_rest
   case not_ended => exact lf.not_ended
@@ -1185,7 +1175,6 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_probe_unanswered => exact named.syn_probe_unanswered
   case tw_una_max => exact sf2
   case tw_retransmit_clear => exact sf3
-  case settings_reads => exact sr
   case retrans_sync => exact named.retrans_sync
   case rto_sync => exact named.rto_sync
   case retrans_timer_ge_lastSend => exact named.retrans_timer_ge_lastSend
