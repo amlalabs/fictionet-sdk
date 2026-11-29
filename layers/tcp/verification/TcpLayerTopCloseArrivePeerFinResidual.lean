@@ -5473,7 +5473,7 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val)
-    (htkA : c'.agreed = c2.agreed) (hagr : c'.agreed = c.agreed)
+    (hagr : c'.agreed = c.agreed)
     (huna : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
     (hfinS : c'.send.fin = c.send.fin) (hrtt : c'.rtt = c.rtt)
     (hecn' : c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce)
@@ -6595,7 +6595,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
         (fun hc hecn =>
           TcpLayerTopDataArriveQuietInputs.sackUsed_ce_back c decoded sg arv.ce hc hecn)).symm
     exact peerFin_nonAdv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
-      env hmatch0 (Or.inl hest) hseg hsyn hfin hgo hlift hnadv htk.agreed g_agr k_una g_max hfin'
+      env hmatch0 (Or.inl hest) hseg hsyn hfin hgo hlift hnadv g_agr k_una g_max hfin'
       (htk.rtt.trans (peerFin_nonAdv_c2_kept (mem := mem) (laws := laws) hopen env hseg
         (Or.inl hfin) hgo hlift hnadv).1)
       (peerFin_tail_ecn env hseg hrst hsyn hack hverd hchecks.1 hchecks.2 hgo hrun
@@ -7465,7 +7465,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           proto_procInc, TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ (cwndOnly_proj hes)] at hsynA
         rw [hsynA, decide_eq_true (by have := congrArg UScalar.val g_iss; omega)]; rfl
       exact peerFin_nonAdv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
-        env hmatch0 (Or.inr (Or.inr hcw)) hseg hsyn hfin hgo hlift hadv htk.agreed g_agr
+        env hmatch0 (Or.inr (Or.inr hcw)) hseg hsyn hfin hgo hlift hadv g_agr
         (hstay_una hadv) g_max hfin'
         (htk.rtt.trans (peerFin_nonAdv_c2_kept (mem := mem) (laws := laws) hopen env hseg
           (Or.inl hfin) hgo hlift hadv).1)
@@ -9085,7 +9085,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (fun hc hecn =>
             TcpLayerTopDataArriveQuietInputs.sackUsed_ce_back c decoded sg arv.ce hc hecn)).symm
       exact peerFin_nonAdv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
-        env hmatch0 (Or.inr (Or.inl hfw1)) hseg hsyn hfin hgo hlift hadv htk.agreed g_agr k_una g_max
+        env hmatch0 (Or.inr (Or.inl hfw1)) hseg hsyn hfin hgo hlift hadv g_agr k_una g_max
         hfin'
         (htk.rtt.trans (peerFin_nonAdv_c2_kept (mem := mem) (laws := laws) hopen env hseg
           (Or.inl hfin) hgo hlift hadv).1)
@@ -9808,8 +9808,13 @@ structure PeerFinGoLeafResidual : Prop where
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
-      ∃ (q : List UInt32)
-        (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
+      let q : List UInt32 :=
+        TcpLayerTopDataRunsMem.boardSeqs
+          (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
+          (keptPeerFin c').toList
+      let optCong := pinCong c c2 c' ack
+      let emitCwndRed := pinCwndRed c c2 ack sg
+      let rs := pinReaction c c2 c' ack sg c.now.val
         let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
         let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
         let rest : List (CallsEv Msg) :=
@@ -9979,7 +9984,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
       hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey hturn
       hrepo hadvo hdm hda hcnt hother hat
-    obtain ⟨q, optCong, emitCwndRed, rs, hrq, hurg_ok, hurg_new, hreact, hrs, hstep, hfour', hok⟩ :=
+    obtain ⟨hrq, hurg_ok, hurg_new, hreact, hrs, hstep, hfour', hok⟩ :=
       leaf.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
         hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
         hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
@@ -10012,7 +10017,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     obtain ⟨-, -, -, hreports⟩ := TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_host
       (bufLaw laws) (runsLaw laws) env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun hbound
     obtain ⟨hnone, hsome, -⟩ := hreports hcap hpre.1 hpre.2
-    exact ⟨q, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg, optCong, emitCwndRed, rs, hrq,
+    exact ⟨_, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg, _, _, _, hrq,
       hurg_ok, hurg_new, hreact, hrs, hstep,
       fun h0 => ⟨congrArg conn.Reports.pending (hnone h0),
         by unfold rowPendingReports; rw [hnone h0]⟩,
