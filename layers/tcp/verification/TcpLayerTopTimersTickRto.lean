@@ -100,8 +100,9 @@ theorem tickEcnRelease_native_eq {B E : Type}
           incarnation.ecn := releasedEcn row1 } : conn.Conn B E) =
         { row1 with incarnation.timers.retransmit := deadline, incarnation.ecn := releasedEcn row1 } := by
     rw [← eq]
+  simp only [releasedEcn] at hr ht
   cases mark : row1.incarnation.retrans.first_handoff <;>
-    simp only [tickEcnRelease, mark, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+    simp only [tickEcnRelease, releasedEcn, mark, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
       ↓reduceIte, hr _ mark, ht _ mark]
 
 /-- An idle hold with no handoff disarms the retransmission timer. -/
