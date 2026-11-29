@@ -225,7 +225,7 @@ theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (congestion : row'.congestion = row.congestion)
     (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
     (sync : rowCubicSync row inc) : rowCubicSync row' inc := by
-  simpa only [rowCubicSync, state, timeWait, cubic, algorithm, congestion, iss, una] using sync
+  simpa only [rowCubicSync, ne_eq, state, timeWait, cubic, algorithm, congestion, iss, una] using sync
 
 private theorem tsSync_row_frame {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}

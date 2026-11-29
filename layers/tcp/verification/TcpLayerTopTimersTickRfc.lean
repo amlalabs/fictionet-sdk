@@ -1,5 +1,6 @@
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersAuxRfc
+import TcpLayerTopFrame
 
 /-! # Phase 4 row-level `RowMatchesInc` preservation for `Conn::tick` (`TcpLayerTopTimersTickRfc`)
 
@@ -21,6 +22,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersTickRow
 open TcpLayerTopTimersTickRto
 open TcpLayerTopTimersAuxRfc
+open TcpLayerTopFrame
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -37,70 +39,9 @@ theorem rmi_owes_true {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrm : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm { row with owes := true } inc :=
-  { in_names := hrm.in_names
-    crossing_offers := hrm.crossing_offers
-    syn_recv_crossing_offer := hrm.syn_recv_crossing_offer
-    not_ended := hrm.not_ended
-    not_awaiting_rst := hrm.not_awaiting_rst
-    not_pending_abort := hrm.not_pending_abort
-    no_abort_call := hrm.no_abort_call
-    no_owed_rst := hrm.no_owed_rst
-    no_pending_obl := hrm.no_pending_obl
-    sent_le_now := hrm.sent_le_now
-    pair_eq := hrm.pair_eq
-    phase_eq := hrm.phase_eq
-    listening_eq := hrm.listening_eq
-    listen_sync := hrm.listen_sync
-    syn_sent_syns := hrm.syn_sent_syns
-    syn_recv_passive := hrm.syn_recv_passive
-    syn_recv_reopened := hrm.syn_recv_reopened
-    syn_recv_not_resumed := hrm.syn_recv_not_resumed
-    syn_recv_listen_carried := hrm.syn_recv_listen_carried
-    agreed_scaling_sync := hrm.agreed_scaling_sync
-    agreed_sack_sync := hrm.agreed_sack_sync
-    repair_sack_sync := hrm.repair_sack_sync
-    live_sync := hrm.live_sync
-    state_sync := hrm.state_sync
-    fin_called_iff := hrm.fin_called_iff
-    fin_in_closing := hrm.fin_in_closing
-    fin_sent_iff := hrm.fin_sent_iff
-    snd_sync := hrm.snd_sync
-    unsent_syn_no_syns := hrm.unsent_syn_no_syns
-    rcv_sync := hrm.rcv_sync
-    rx_ack_window_sync := hrm.rx_ack_window_sync
-    rx_urgent_sync := hrm.rx_urgent_sync
-    early_above_next := hrm.early_above_next
-    kept_fin_backed := hrm.kept_fin_backed
-    rx_urgent_floor := hrm.rx_urgent_floor
-    agreed_sync := hrm.agreed_sync
-    our_syns_ws := hrm.our_syns_ws
-    ts_sync := hrm.ts_sync
-    settings_sync := hrm.settings_sync
-    cong_sync := hrm.cong_sync
-    cubic_sync := hrm.cubic_sync
-    ecn_sync := hrm.ecn_sync
-    owed_sync := hrm.owed_sync
-    receive_mss_ok := hrm.receive_mss_ok
-    path_room := hrm.path_room
-    syn_unacked_no_text := hrm.syn_unacked_no_text
-    syn_ack_peer_sync := hrm.syn_ack_peer_sync
-    ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
-    urgent_sync := hrm.urgent_sync
-    alive_sync := hrm.alive_sync
-    ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
-    syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear, tw_retransmit_clear := hrm.tw_retransmit_clear,
-    settings_reads := hrm.settings_reads
-    retrans_sync := hrm.retrans_sync
-    rto_sync := hrm.rto_sync
-    retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
-    last_send_rto := hrm.last_send_rto
-    karn_sync := hrm.karn_sync
-    sent_before := hrm.sent_before
-    written_eq := hrm.written_eq
-    send_buf_bytes := hrm.send_buf_bytes
-    recv_buf_bytes := hrm.recv_buf_bytes
-    recv_early_bytes := hrm.recv_early_bytes }
+    RowMatchesInc lwB lwE l nm { row with owes := true } inc := by
+  refine rowMatchesInc_row_step hrm [] (fun p _ => ?_) (by frame_rest)
+  cases p <;> simp [Part.Same]
 
 /-- Bumping `row.now := now'` with `row.now.val ≤ now'.val` preserves `RowMatchesInc`. -/
 theorem rmi_now_bump {Bf Rn : Type}
@@ -112,76 +53,8 @@ theorem rmi_now_bump {Bf Rn : Type}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hle : row.now.val ≤ now'.val) :
     RowMatchesInc lwB lwE l nm { row with now := now' } inc := by
-  refine
-    { in_names := hrm.in_names
-      crossing_offers := hrm.crossing_offers
-      syn_recv_crossing_offer := hrm.syn_recv_crossing_offer
-      not_ended := hrm.not_ended
-      not_awaiting_rst := hrm.not_awaiting_rst
-      not_pending_abort := hrm.not_pending_abort
-      no_abort_call := hrm.no_abort_call
-      no_owed_rst := hrm.no_owed_rst
-      no_pending_obl := hrm.no_pending_obl
-      sent_le_now := fun t ht =>
-        (hrm.sent_le_now t (le_trans hle ht)).trans (hrm.sent_le_now now'.val hle).symm
-      pair_eq := hrm.pair_eq
-      phase_eq := hrm.phase_eq
-      listening_eq := hrm.listening_eq
-      listen_sync := hrm.listen_sync
-      syn_sent_syns := hrm.syn_sent_syns
-      syn_recv_passive := hrm.syn_recv_passive
-      syn_recv_reopened := hrm.syn_recv_reopened
-      syn_recv_not_resumed := hrm.syn_recv_not_resumed
-      syn_recv_listen_carried := hrm.syn_recv_listen_carried
-      agreed_scaling_sync := hrm.agreed_scaling_sync
-      agreed_sack_sync := hrm.agreed_sack_sync
-      repair_sack_sync := hrm.repair_sack_sync
-      live_sync := hrm.live_sync
-      state_sync := hrm.state_sync
-      fin_called_iff := hrm.fin_called_iff
-      fin_in_closing := hrm.fin_in_closing
-      fin_sent_iff := hrm.fin_sent_iff
-      snd_sync := hrm.snd_sync
-      unsent_syn_no_syns := hrm.unsent_syn_no_syns
-      rcv_sync := hrm.rcv_sync
-      rx_ack_window_sync := hrm.rx_ack_window_sync
-      rx_urgent_sync := hrm.rx_urgent_sync
-      early_above_next := hrm.early_above_next
-      kept_fin_backed := hrm.kept_fin_backed
-      rx_urgent_floor := hrm.rx_urgent_floor
-      agreed_sync := hrm.agreed_sync
-      our_syns_ws := hrm.our_syns_ws
-      ts_sync := ?_
-      settings_sync := hrm.settings_sync
-      cong_sync := hrm.cong_sync
-      cubic_sync := hrm.cubic_sync
-      ecn_sync := hrm.ecn_sync
-      owed_sync := hrm.owed_sync
-      receive_mss_ok := hrm.receive_mss_ok
-      path_room := hrm.path_room
-      syn_unacked_no_text := hrm.syn_unacked_no_text
-      syn_ack_peer_sync := hrm.syn_ack_peer_sync
-      ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
-      urgent_sync := hrm.urgent_sync
-      alive_sync := hrm.alive_sync
-      ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
-      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear, tw_retransmit_clear := hrm.tw_retransmit_clear,
-      settings_reads := hrm.settings_reads
-      retrans_sync := hrm.retrans_sync
-      rto_sync := hrm.rto_sync
-      retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
-      last_send_rto := hrm.last_send_rto
-      karn_sync := hrm.karn_sync
-      sent_before := hrm.sent_before
-      written_eq := hrm.written_eq
-      send_buf_bytes := hrm.send_buf_bytes
-      recv_buf_bytes := hrm.recv_buf_bytes
-      recv_early_bytes := hrm.recv_early_bytes }
-  intro hft hst
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hrm.ts_sync hft hst
-  refine ⟨h1, h2, by dsimp only [conn.Conn.send_cold] at *; omega, h4, h5, h6, fun tc htc => ?_⟩
-  obtain ⟨ha, hb, hc, hd, he, hf⟩ := h7 tc htc
-  exact ⟨ha, hb, hc, fun hinv => by have := hd hinv; dsimp only [conn.Conn.send_cold, conn.Conn.recv_cold] at *; omega, he, hf⟩
+  refine rowMatchesInc_row_step hrm [] (fun p _ => ?_) (by frame_rest)
+  cases p <;> simp [Part.Same, hle]
 
 /-- When `alive.Conn.idle_due` returns `closed = false` at `now ≥ row.now`,
 `RowMatchesInc` is preserved verbatim (only `keep_alive_owed`, `keep_alive_from`
