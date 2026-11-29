@@ -3,9 +3,9 @@ import TcpLayerTopCloseArriveClosingGoClasses
 /-! # `CloseGoInputs` by ACK class (`TcpLayerTopCloseArriveClosingGoInputs`, SCAFFOLD)
 
 `TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs` for a CLOSING or LAST-ACK row past the ACK
-check, split by the class of the ACK. The classes proved on all three states (A with the CUBIC
-congestion-avoidance bound as a premise, E, F, E3 at the third duplicate ACK, B advancing without
-SACK entry or cut) are in `TcpLayerTopCloseArriveClosingGoClasses`; this module holds the named
+check, split by the class of the ACK. The classes proved on all three states (A, E, F, E3 at the
+third duplicate ACK, B advancing without SACK entry or cut) and the retransmission timer of the
+processed row are in `TcpLayerTopCloseArriveClosingGoClasses`; this module holds the named
 open lemmas (one `sorry` each) and the case split `closeGoInputs_holds`.
 -/
 
@@ -56,45 +56,6 @@ local notation "X" => xOf c bts arv sg ack tv
 
 set_option hygiene false in
 local notation "NM" => slotRecordId at_ c
-
-/-- **The retransmission timer of the processed CLOSING or LAST-ACK row with data outstanding**
-(`unacked_retransmit_armed`, RFC 6298 section 5.1), the premise `hretx` of
-`close_go_procRowOk_reads` (new on the candidate with `DueInv.unacked_retransmit_armed`). Open: the
-CLOSING / LAST-ACK analog of `TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_retransmit_armed`
-(that proof reads `closeWait_go_ready` for `c2`'s state and a queued FIN, and the ACK check's RTT
-frame `hsame`, which excludes CLOSING and LAST-ACK). -/
-theorem close_go_retransmit_armed_closing (H : CTX)
-    (hcl : c.state = .Closing ∨ c.state = .LastAck) :
-    c'.send.una.val < c'.send.max.val →
-      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
-        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen := by
-  sorry
-
-/-- The retransmission timer of the processed row with data outstanding: on CLOSE-WAIT
-`close_go_retransmit_armed_cw`, on CLOSING / LAST-ACK
-`close_go_retransmit_armed_closing`. -/
-theorem close_go_retransmit_armed (H : CTX) : RetxArmed c' s'.clock := by
-  rcases H.st with hcw | hcl
-  · exact close_go_retransmit_armed_cw H hcw
-  · exact close_go_retransmit_armed_closing H hcl
-
-/-- **The congestion-avoidance window bound of class A** (`cwnd > ssthresh`, CUBIC) on a CLOSING
-or LAST-ACK row: the window grows by at most one SMSS or stays inside `cubicCaBounds`, and
-inside its first bound. Open: it needs the CUBIC epoch invariant `cubic_sync`
-(plans/proof-shapes/cubic-sync.md, CLAUDE-hard-adv-cong / CODEX: `TcpLayerTopCubicSync.cubic_hcw_bound`
-with a state-generic CUBIC call); the same bound is open on ESTABLISHED. -/
-theorem classA_cubic_cw_bound_ca (H : CTX) (hA : ClassA c c2 sg ack)
-    (hcub : c.settings.algorithm = .Cubic)
-    (hgt : c.congestion.ssthresh.val < c.congestion.cwnd.val) :
-    c.congestion.cwnd.val < c'.congestion.cwnd.val →
-      (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
-        c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
-          (entries inc.log ++ Entry.received X m ::
-            TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none)).2) ∧
-      c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
-          (entries inc.log ++ Entry.received X m ::
-            TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none)).1 := by
-  sorry
 
 /-- Class S without an ECN-Echo cut. Open: `synRecv_go_cong_sync` widened to CLOSING, a `snd_sync`
 source for the advancing case (`go_snd_sync_syn`), `snd_shift_of_slot` without ISS < SND.UNA, and
@@ -202,7 +163,6 @@ theorem out_holds (H : CTX) : ∃ optRtt optCong emit rr, OUT optRtt optCong emi
   · exact classD_out H ⟨hiu, hB, hent, hD⟩
   rcases Nat.lt_trichotomy c.send.una.val ack.val with hlt | heq | hgt
   · exact classA_out H ⟨hiu, hB, hent, hD, hlt⟩ (close_go_retransmit_armed H)
-      (classA_cubic_cw_bound_ca H ⟨hiu, hB, hent, hD, hlt⟩)
   · exact classE_out H ⟨hiu, hB, hent, hD, heq.symm⟩ (close_go_retransmit_armed H)
   · exact classF_out H ⟨hiu, hB, hent, hD, hgt⟩ (close_go_retransmit_armed H)
 
