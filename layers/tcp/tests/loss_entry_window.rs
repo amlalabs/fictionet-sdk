@@ -12,7 +12,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery,
+    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Memory, NO_RESET, Owed, RESETS, Recovery,
     Run, Sack, State, Syns, Tcp, layout, lift_seq, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
@@ -198,6 +198,12 @@ impl Link {
     /// An ACK of `ack` from B, with SACK blocks `sack` (absolute ranges)
     /// and ECN-Echo when `ece`, in the window B last offered.
     fn ack(&mut self, ack: u64, sack: &[(u64, u64)], ece: bool) {
+        self.ack_flags(ack, sack, if ece { ACK | ECE } else { ACK });
+    }
+
+    /// An ACK of `ack` from B with the flags `flags` (a FIN takes no
+    /// sequence space before it here: B sends no text).
+    fn ack_flags(&mut self, ack: u64, sack: &[(u64, u64)], flags: u8) {
         let row = &self.a.rows[0];
         let mut options = Summary::absent();
         for (i, &(left, right)) in sack.iter().enumerate() {
@@ -212,7 +218,7 @@ impl Link {
             destination_port: 10000,
             sequence: wire(row.incarnation.recv.next),
             acknowledgment: wire(ack),
-            flags: if ece { ACK | ECE } else { ACK },
+            flags,
             window: row.incarnation.last_rx_ack_window,
             urgent: 0,
             options,
@@ -381,6 +387,85 @@ fn sack_loss_entry_marks_the_window_before_an_ecn_echo() {
     assert_eq!(row.ecn.reduced_until, max);
     assert_eq!(row.congestion.ssthresh, before.ssthresh);
     assert_eq!(row.congestion.cwnd, before.cwnd);
+}
+
+/// Witness for `peerFin_entry_marker_max` (TcpLayerTopCloseArrivePeerFinResidual):
+/// an ACK that moves SND.UNA, carries the peer's FIN and enters SACK loss
+/// recovery with ECN agreed leaves `reduced_until` at SND.MAX (RFC 3168
+/// section 6.1.2), with and without ECN-Echo on the same ACK.
+#[test]
+fn advancing_ack_with_peer_fin_entering_sack_recovery_marks_snd_max() {
+    for ece in [false, true] {
+        let mut l = Link::open(Algorithm::Reno, true);
+        let mss = l.mss();
+        l.write(64);
+        l.grow(10);
+        assert!(l.drain() >= 6);
+        let una = l.una();
+        let max = l.a.rows[0].incarnation.send.max;
+        let flags = if ece { ACK | ECE | FIN } else { ACK | FIN };
+        l.ack_flags(una + mss, &[(una + 2 * mss, una + 6 * mss)], flags);
+        let row = &l.a.rows[0].incarnation;
+        assert_eq!(row.state, State::CloseWait, "ece {ece}");
+        assert!(row.recv.fin, "ece {ece}");
+        assert_eq!(row.send.una, una + mss, "ece {ece}");
+        assert_eq!(row.congestion.recovery, Recovery::Fast, "ece {ece}");
+        assert_eq!(row.ecn.reduced_until, max, "ece {ece}");
+        assert!(row.ecn.cwr_owed, "ece {ece}");
+    }
+}
+
+/// The data end `handle_ece` reads (`Sending::data_end`: SND.MAX, less one
+/// once our FIN is sent).
+fn data_end(l: &Link) -> u64 {
+    let send = &l.a.rows[0].incarnation.send;
+    match send.fin {
+        Fin::Sent(_) => send.max - 1,
+        _ => send.max,
+    }
+}
+
+/// Witness for `peerFin_iss_lt_dataEnd` (TcpLayerTopCloseArrivePeerFinResidual):
+/// on every open-data state the data end is past ISS (at least ISS + 1),
+/// with our FIN queued, sent and in flight, and acknowledged: ESTABLISHED,
+/// FIN-WAIT-1 (FIN sent behind text and FIN only), FIN-WAIT-2,
+/// CLOSE-WAIT, CLOSING and LAST-ACK.
+#[test]
+fn data_end_is_past_iss_in_every_open_data_state() {
+    let check = |l: &Link, state: State| {
+        let row = &l.a.rows[0].incarnation;
+        assert_eq!(row.state, state);
+        assert!(row.send.iss + 1 <= data_end(l), "{state:?}");
+    };
+    // ESTABLISHED with text in flight, then FIN-WAIT-1 with the FIN behind it.
+    let mut l = Link::open(Algorithm::Reno, true);
+    l.write(3);
+    l.drain();
+    check(&l, State::Established);
+    l.a.rows[0].close().unwrap();
+    l.drain();
+    assert!(matches!(l.a.rows[0].incarnation.send.fin, Fin::Sent(_)));
+    check(&l, State::FinWait1);
+    // CLOSING: the peer's FIN before it acknowledges ours.
+    let una = l.una();
+    l.ack_flags(una, &[], ACK | FIN);
+    check(&l, State::Closing);
+    // FIN-WAIT-1 with no text, then FIN-WAIT-2 once the FIN is acknowledged.
+    let mut l = Link::open(Algorithm::Reno, true);
+    l.a.rows[0].close().unwrap();
+    l.drain();
+    check(&l, State::FinWait1);
+    let max = l.a.rows[0].incarnation.send.max;
+    l.ack_flags(max, &[], ACK);
+    check(&l, State::FinWait2);
+    // CLOSE-WAIT, then LAST-ACK with our FIN sent.
+    let mut l = Link::open(Algorithm::Reno, true);
+    let una = l.una();
+    l.ack_flags(una, &[], ACK | FIN);
+    check(&l, State::CloseWait);
+    l.a.rows[0].close().unwrap();
+    l.drain();
+    check(&l, State::LastAck);
 }
 
 /// CUBIC, an ACK with ECN-Echo and SACK that marks SND.UNA lost inside the
