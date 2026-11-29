@@ -8,6 +8,11 @@
 //! (`FREERTOS_KERNEL_SRC`), release 4.4.2 of `FreeRTOS-Plus-TCP` (`FREERTOS_TCP_SRC`, IPv4,
 //! IPv6, TCP, UDP, ARP, ND) and the port and shim in `freertos/` into a
 //! shared library, which `src/freertos.rs` loads afresh for every host.
+//!
+//! With the `gvisor` feature: builds `gvisor-peer/` (gVisor's netstack, the
+//! release its `go.mod` pins) with the installed Go toolchain into
+//! `OUT_DIR`; `src/gvisor.rs` runs one copy of it per host. Go's caches go
+//! under `GVISOR_PEER_CACHE`, or the target directory's `go/`.
 
 fn main() {
     println!("cargo:rerun-if-env-changed=LWIP_SRC");
@@ -19,6 +24,43 @@ fn main() {
     lwip::build();
     #[cfg(feature = "freertos")]
     freertos::build();
+    println!("cargo:rerun-if-env-changed=GVISOR_PEER_CACHE");
+    println!("cargo:rerun-if-changed=gvisor-peer");
+    #[cfg(feature = "gvisor")]
+    gvisor();
+}
+
+/// Builds the gVisor peer program.
+#[cfg(feature = "gvisor")]
+fn gvisor() {
+    use std::path::PathBuf;
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    // OUT_DIR is <target>/<profile>/build/<package>-<hash>/out.
+    let cache = std::env::var_os("GVISOR_PEER_CACHE").map_or_else(
+        || {
+            out.ancestors()
+                .nth(4)
+                .expect("OUT_DIR is inside the target directory")
+                .join("go")
+        },
+        PathBuf::from,
+    );
+    let here = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it"));
+    let binary = out.join("gvisor-peer");
+    let status = std::process::Command::new("go")
+        .current_dir(here.join("gvisor-peer"))
+        .env("GOCACHE", cache.join("cache"))
+        .env("GOMODCACHE", cache.join("mod"))
+        .env("GOPATH", cache.join("path"))
+        .env("GOFLAGS", "-modcacherw")
+        .env("GOTOOLCHAIN", "local")
+        .args(["build", "-trimpath", "-o"])
+        .arg(&binary)
+        .arg(".")
+        .status()
+        .expect("the gvisor feature needs the go command on PATH");
+    assert!(status.success(), "building gvisor-peer failed");
+    println!("cargo:rustc-env=GVISOR_PEER_BINARY={}", binary.display());
 }
 
 /// Links `build`'s objects into a shared library (`lib<name>.so`, or

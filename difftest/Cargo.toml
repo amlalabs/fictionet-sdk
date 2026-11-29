@@ -33,6 +33,10 @@ lwip = ["dep:cc", "dep:libc"]
 # in-process (`FREERTOS_TCP_SRC` and `FREERTOS_KERNEL_SRC` name their release
 # directories; see README.md). Off by default.
 freertos = ["dep:cc", "dep:libc"]
+# gVisor's netstack (gvisor.dev/gvisor, the release gvisor-peer/go.mod pins)
+# as another stack in-process, one child program per host on the simulated
+# clock; needs the go command (see README.md). Off by default.
+gvisor = []
 # The clause checker's recorder (layers/tcp/src/trace.rs): every TCP host of
 # ours writes its trace to CLAUSE_TRACE_DIR. Off by default.
 trace = ["fictionet-net/trace", "fictionet-layer-tcp/trace"]

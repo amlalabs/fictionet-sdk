@@ -84,6 +84,8 @@ pub const fn stack_name(kind: Kind) -> &'static str {
         Kind::Lwip => "lwip",
         #[cfg(feature = "freertos")]
         Kind::Freertos => "freertos",
+        #[cfg(feature = "gvisor")]
+        Kind::Gvisor => "gvisor",
     }
 }
 
@@ -133,6 +135,8 @@ fn in_process_stacks() -> Vec<Kind> {
     let all = vec![Kind::Ours, Kind::Smol];
     #[cfg(feature = "lwip")]
     let all = [all, vec![Kind::Lwip]].concat();
+    #[cfg(feature = "gvisor")]
+    let all = [all, vec![Kind::Gvisor]].concat();
     all
 }
 
@@ -229,6 +233,8 @@ fn guarded(p: Pairing, go: impl FnOnce() -> (world::Outcome, Judged)) -> (world:
     let (message, place) = PANIC.with(|q| q.borrow_mut().take()).unwrap_or_default();
     let stack = if place.contains("smoltcp") {
         "smol"
+    } else if place.contains("difftest/src/gvisor.rs") {
+        "gvisor"
     } else if place.contains("difftest/src") {
         "harness"
     } else {
@@ -881,8 +887,10 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                     if let Ok(mut sum) = summary.lock() {
                         sum.add(seed, &runs, classified);
                         sum.seeds.0 += 1;
-                        sum.lwip_skipped +=
-                            u64::from(in_process_stacks().len() > 2 && v6_fragments(&s));
+                        sum.lwip_skipped += u64::from(
+                            in_process_stacks().iter().any(|k| stack_name(*k) == "lwip")
+                                && v6_fragments(&s),
+                        );
                     }
                 }
             });
