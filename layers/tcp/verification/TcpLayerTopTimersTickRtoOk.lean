@@ -2507,7 +2507,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     unacked_retransmit_armed := fun _ _ _ => retransmitArmed.imp id (fun b => Or.inl (Or.inl b))
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
     fin_queued_progress := fun _ _ _ => Or.inl owed
-    fin_queued_ready := fun _ _ _ _ _ => owed
+    fin_queued_ready := fun _ _ _ _ _ _ => owed
     unsent_progress := fun _ _ _ _ _ _ => Or.inl owed
     pending_reset_tracked := fun _ => ready
     pending_report_pullable := fun c activeAfter pending => by
@@ -2866,7 +2866,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
         · exact Or.inl saturated
       zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩
       fin_queued_progress := fun _ _ => Or.inl ready
-      fin_queued_ready := fun _ _ _ _ => ready
+      fin_queued_ready := fun _ _ _ _ _ => ready
       unsent_progress := fun _ _ _ _ _ => Or.inl ready
       pending_reset_tracked := fun _ => owes }
   intro idx rx active received needs unanswered

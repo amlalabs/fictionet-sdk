@@ -442,8 +442,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     · exact Or.inr (Or.inl hlt)
     · exact Or.inr (Or.inr (Or.inl hp))
     · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))
-  fin_queued_ready := fun hact hfin huna hbuf =>
-    ready_mono how (hDue.fin_queued_ready at_ row inc (active_before H hact.2.1) hfin huna hbuf)
+  fin_queued_ready := fun hact hfin huna hbuf hfree =>
+    ready_mono how (hDue.fin_queued_ready at_ row inc (active_before H hact.2.1) hfin huna hbuf hfree)
   unsent_progress := fun hact hft0 hnss hbuf heq => by
     rcases hDue.unsent_progress at_ row inc (active_before H hact.2.1) hft0 hnss hbuf heq with
       hrd | hp | hsat

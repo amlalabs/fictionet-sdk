@@ -3113,13 +3113,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             · rw [hf_clk]
               exact (hdue.active_open_syn_due j rj c0 ha0 hss hnx).imp id
                 (fun h => ⟨h.1, h.2.imp id (fun hfar => by omega)⟩)
-          fin_queued_ready := fun j rj c0 ha hfq hum hbl => by
+          fin_queued_ready := fun j rj c0 ha hfq hum hbl hfree => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rcases hdue.fin_queued_ready i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
                 (hpres.send ▸ hfq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl) with h1 | h2
               · exact Or.inl (hpres.owes_mono h1)
               · exact Or.inr (by rw [hpres.cold_deferred]; exact h2)
-            · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl
+            · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl hfree
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno_ack => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc'_proto] at hidx hna hno_ack
@@ -3922,13 +3922,13 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             · rw [hf_clk]
               exact (hdue.active_open_syn_due j rj c0 ha0 hss hnx).imp id
                 (fun h => ⟨h.1, h.2.imp id (fun hfar => by omega)⟩)
-          fin_queued_ready := fun j rj c0 ha hfq hum hbl => by
+          fin_queued_ready := fun j rj c0 ha hfq hum hbl hfree => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · rcases hdue.fin_queued_ready nm.row row c0 ha0
                 (hpres.send ▸ hfq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl) with h1 | h2
               · exact Or.inl (hpres.owes_mono h1)
               · exact Or.inr (by rw [hpres.cold_deferred]; exact h2)
-            · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl
+            · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl hfree
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno_ack => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed nm.row row c0 idx rx ha0 hidx hna hno_ack

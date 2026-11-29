@@ -3004,8 +3004,8 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv mem laws s' cs' (l ++ es) :=
     { owed_conn_replies := fun j rj c0 ha hne => hdue.owed_conn_replies j rj c0 (hact_other j rj c0 ha).2 hne
-      fin_queued_ready := fun j rj c0 ha h1 h2 h3 =>
-        hdue.fin_queued_ready j rj c0 (hact_other j rj c0 ha).2 h1 h2 h3
+      fin_queued_ready := fun j rj c0 ha h1 h2 h3 hfree =>
+        hdue.fin_queued_ready j rj c0 (hact_other j rj c0 ha).2 h1 h2 h3 hfree
       active_open_syn_due := fun j rj c0 ha hss hnx => by
         rw [hf_clk]
         exact (hdue.active_open_syn_due j rj c0 (hact_other j rj c0 ha).2 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by omega)⟩)
