@@ -84,11 +84,12 @@ fn from_b(a: &mut Host, seq: u64, ack: u64, flags: u8, text: &[u8], now: u64) {
         urgent: 0,
         options: Summary::absent(),
     };
-    let n = segment::header_len(&BA, &seg, text.len(), 0).expect("header");
+    let n = segment::header_len(&BA, &seg, 0, text.len()).expect("header");
+    out[n..n + text.len()].copy_from_slice(text);
     assert!(segment::write(
         &BA,
         &seg,
-        text,
+        &[],
         n,
         &mut out[..n + text.len()]
     ));
@@ -162,6 +163,11 @@ fn established_text_and_fin_keep_the_ack_checks_rtt() {
     from_b(&mut a, PEER + 1, iss + 101, ACK, &[], 40);
     from_b(&mut b, PEER + 1, iss + 101, FIN | ACK, b"text", 40);
     assert_eq!(b.rows[0].incarnation.state, State::CloseWait);
+    assert_eq!(
+        b.rows[0].incarnation.recv.next,
+        a.rows[0].incarnation.recv.next + 5,
+        "text and FIN taken"
+    );
     assert!(
         a.rows[0].incarnation.rtt.smoothed_rtt().is_some(),
         "a sample"
@@ -196,6 +202,11 @@ fn held_fin_beyond_rcv_nxt_keeps_the_ack_checks_rtt() {
     from_b(&mut a, PEER + 1, iss + 101, ACK, &[], 40);
     from_b(&mut b, PEER + 3, iss + 101, FIN | ACK, b"te", 40);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(
+        b.rows[0].incarnation.recv.next, a.rows[0].incarnation.recv.next,
+        "text and FIN held beyond RCV.NXT"
+    );
+    assert!(b.rows[0].early.len > 0, "the text is on the board");
     same_rtt(&a, &b);
 }
 
