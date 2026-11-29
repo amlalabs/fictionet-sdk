@@ -2293,7 +2293,7 @@ theorem peerFin_est_bare_adv_reno_reaction_ok {M Bf Rn Rw Ow : Type}
   obtain ⟨_, hrtt⟩ := open_rtt_inputs (config := config) (key := key)
     hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
   have hrb := open_go_records_bundle (now := c.now) (bts := bts) (arv := arv) (m := m) (sg := sg)
-    hrel hR hRows hslot hopen hcs_nm hmatch0 hrec hnet hsyn
+    hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
   exact TcpLayerTopDataGeneralGoAdvCong.adv_reaction_ok_open
     (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hopen_ack
     (hrb.smss_cap hestL hrr (arv.ce && ecnOn c) (sampOf c sg.stamps ack tv)
