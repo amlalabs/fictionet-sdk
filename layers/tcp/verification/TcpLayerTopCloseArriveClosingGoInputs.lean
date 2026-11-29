@@ -404,6 +404,18 @@ theorem no_third (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
           TcpLayerTopDataGeneralGoReact.lossSuffix c c2 c.now.val reduced :=
   fun _ hl0 _ h3 => absurd (close_go_third_fast H hiu hl0 h3) hnf2
 
+/-- **The retransmission timer of the processed CLOSING or LAST-ACK row with data outstanding**
+(`unacked_retransmit_armed`, RFC 6298 section 5.1), the premise `hretx` of
+`close_go_procRowOk_reads` (new on the candidate with `DueInv.unacked_retransmit_armed`). Open: the
+CLOSING / LAST-ACK analog of `TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_retransmit_armed`
+(that proof reads `closeWait_go_ready` for `c2`'s state and a queued FIN, and the ACK check's RTT
+frame `hsame`, which excludes CLOSING and LAST-ACK). -/
+theorem close_go_retransmit_armed (H : CTX) :
+    c'.send.una.val < c'.send.max.val →
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
+        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen := by
+  sorry
+
 /-- **The assembly of `Out` for a class whose reactions after the receive's own are `rr`**
 (ISS < SND.UNA; `rr = []` for classes A, E and F, the loss reaction at a third duplicate ACK,
 `hthird`, which classes A, E and F discharge by `close_go_third_fast`): `ProcRowOk` of the
@@ -590,11 +602,12 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   rw [← burstEs_split] at t_ts t_rto t_ls t_rt t_rs t_karn
   unfold Out
   refine ⟨hrs, hstep, hreact, ?_⟩
-  exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads H.reads hRows H.nb H.due H.slot
+  exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads (x := X) H.reads hRows H.nb
+    H.due H.slot
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
     H.run hes0 hs_le hr_names
     (fun hcw => by rcases H.st with h0 | h0 <;> rw [h0] at hcw <;> cases hcw)
-    hreads hnpo ⟨t_ts, hcong, hecn t_rto, t_rs, t_rto, t_rt, t_ls, t_karn⟩ hecn_hold_clock
+    (close_go_retransmit_armed H) hreads hnpo ⟨t_ts, hcong, hecn t_rto, t_rs, t_rto, t_rt, t_ls, t_karn⟩ hecn_hold_clock
 
 /-! ### Class A: an advancing ACK outside fast recovery, no SACK entry, no ECN-Echo cut -/
 
@@ -1482,10 +1495,27 @@ theorem classF_out (H : CTX) (hF : ClassF c c2 sg ack) :
 
 /-! ### The classes that wait -/
 
+/-- Class S without an ECN-Echo cut. Open: `synRecv_go_cong_sync` widened to CLOSING, a `snd_sync`
+source for the advancing case (`go_snd_sync_syn`), `snd_shift_of_slot` without ISS < SND.UNA, and
+`close_go_timing_fields`' third-duplicate premise at SND.UNA = ISS (no duplicate ACK there,
+`accept_ack` needs `una > iss`). -/
+theorem classS_nocut_out (H : CTX) (hS : ClassS c c2 sg ack) (hncut : ¬ eceCut c sg) :
+    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+  sorry
+
+/-- Class S with an ECN-Echo cut (`reduced_until` starts at 0, so `handle_ece` cuts at
+SND.UNA = ISS). Open: `reducedThisWindow = false` from the cut, i.e. ReductionMarkerCovers
+(CLAUDE-reverse-ecn), the same item as SYN-RECEIVED's `hcut`. -/
+theorem classS_cut_out (H : CTX) (hS : ClassS c c2 sg ack) (hcut : eceCut c sg) :
+    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+  sorry
+
 /-- Class S: SND.UNA = ISS (CLOSING entered from SYN-RECEIVED; the ACK of our SYN). -/
 theorem classS_out (H : CTX) (hS : ClassS c c2 sg ack) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
-  sorry
+  by_cases hcut : eceCut c sg
+  · exact classS_cut_out H hS hcut
+  · exact classS_nocut_out H hS hcut
 
 
 /-! ### Class B: in fast recovery -/
