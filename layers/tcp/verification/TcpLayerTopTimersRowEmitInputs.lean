@@ -520,7 +520,7 @@ theorem write_ports_rst_and_data {B E : Type}
     seg.header.dstPort = UInt16.ofNat c.ends.remote_port.val ∧
     seg.header.flags.rst = b.plan.flags.val.testBit 2 ∧
     seg.header.flags.ack = b.plan.flags.val.testBit 4 ∧
-    (b.plan.flags.val.testBit 1 = true → seg.header.window = UInt16.ofNat b.window.val) ∧
+    seg.header.window = UInt16.ofNat b.window.val ∧
     ∃ st, iR.as_ref c.send_buffer.storage = ok st ∧
       seg.data = tcpOcts (((st.val ++ st.val).drop
         (if c.send_buffer.start.val + (b.plan.seq.val - c.incarnation.send.una.val) < st.length
@@ -563,7 +563,7 @@ theorem write_ports_rst_and_data {B E : Type}
     have : (↑out : List U8).length = i1.val := by simpa using hne
     show out.val.length = _
     rw [this, hi1v]
-  obtain ⟨nf, hnf, h⟩ := bind_ok_inv h
+  obtain ⟨nf, -, h⟩ := bind_ok_inv h
   split at h
   · -- Full-header path (`begin_syn` -> `outgoing` -> `segment.begin`).
     obtain ⟨⟨s1, back⟩, hs1, h⟩ := bind_ok_inv h
@@ -604,8 +604,7 @@ theorem write_ports_rst_and_data {B E : Type}
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
         TcpProtoSpec.Flags.ofNat]
       exact oflags 4 (Or.inr rfl)
-    · intro _
-      rw [(TcpProtoSpec.WireRoundTrip.sent_same _ s).2.2.2.2.2.2.2.1, hwin,
+    · rw [(TcpProtoSpec.WireRoundTrip.sent_same _ s).2.2.2.2.2.2.2.1, hwin,
         outgoing_window iR iM eR eM c b.plan b.window o ho]
     · simp only [TcpProtoSpec.WireRoundTrip.sent]
       rw [hdl, hdata]
@@ -619,12 +618,6 @@ theorem write_ports_rst_and_data {B E : Type}
       · have ht0 : b.plan.text.val = 0 := by omega
         simp [ht0, tcpOcts]
   · -- Fast established path (`begin_established`).
-    rename_i hfast
-    have hnoSyn : b.plan.flags.val.testBit 1 = true → False := fun hbit => by
-      apply hfast
-      unfold output.Conn.needs_full_header at hnf
-      simp only [lift, bind_ok] at hnf
-      rw [← ok_inj hnf, and_syn_ne_of_testBit _ hbit, Bool.true_or]
     obtain ⟨⟨c1, ack⟩, hack, h⟩ := bind_ok_inv h
     have hc1_eq : c1 = c := by
       split at hack
@@ -657,19 +650,20 @@ theorem write_ports_rst_and_data {B E : Type}
       c.ends.network c.tx_base_sum pc c.tx_max_len
       c.ends.local_port c.ends.remote_port sq ack b.plan.flags b.window timestamps s1' text sum s2
       hpc hbs ready.tx_ok.2 hbeg
-    obtain ⟨st, s, hst, hencs_s, hsp, hdp, hfl, hdl, hdata, -⟩ :=
+    obtain ⟨st, s, hst, hencs_s, hsp, hdp, hfl, hdl, hdata, hwin⟩ :=
       finish_write_ports_and_flags iR iM eR eM c b _ out out' s1' s2 back' text sum
         hol htv hsz hs1l hback hhl hs2v hhs hbuf h
     have hseg_eq : seg = TcpProtoSpec.WireRoundTrip.sent (rowNet c.ends.network) s :=
       Except.ok.inj (hencs.1.symm.trans hencs_s.1)
     subst hseg_eq
-    refine ⟨?_, ?_, ?_, ?_, fun hbit => (hnoSyn hbit).elim, st, hst, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, st, hst, ?_⟩
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hsp]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hdp]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
         TcpProtoSpec.Flags.ofNat]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
         TcpProtoSpec.Flags.ofNat]
+    · rw [(TcpProtoSpec.WireRoundTrip.sent_same _ s).2.2.2.2.2.2.2.1, hwin]
     · simp only [TcpProtoSpec.WireRoundTrip.sent]
       rw [hdl, hdata]
       by_cases hpos : 0 < b.plan.text.val
@@ -788,7 +782,7 @@ theorem emit_syn_window {B E : Type}
     write_ports_rst_and_data iR iM eR eM c b len out out' seg ready hspan hbuf hwr hencs
   have hw := window_field_syn iR iM eR eM lw c b.plan.flags b.window hsyn hring hempty
     (build_window iR iM eR eM c b.plan b ready.built_ok)
-  rw [hwin hsyn, TcpSegmentRfc.u16_toNat, hw]
+  rw [hwin, TcpSegmentRfc.u16_toNat, hw]
 
 end SendLocalAndWire
 
