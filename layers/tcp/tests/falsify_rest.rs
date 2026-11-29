@@ -522,6 +522,19 @@ impl Episode {
             );
             rep.fail("cwnd_le_largest", v);
         }
+        // mss_pos (ruling 11:27:12): 0 < SMSS (congestion.mss) on every
+        // row with a four-tuple.
+        rep.reach("mss_pos");
+        if r.congestion.mss == 0 {
+            let v = self.violation(
+                i,
+                format!(
+                    "{:?} SMSS 0 (send_mss {} cwnd {} una {} iss {})",
+                    r.state, r.agreed.send_mss, r.congestion.cwnd, r.send.una, r.send.iss
+                ),
+            );
+            rep.fail("mss_pos", v);
+        }
         // retrans_timer_ge_lastSend: timer armed, SND.UNA < SND.MAX ->
         // lastSend(SND.UNA) = (t0, r0) -> t0 + r0 <= timer.
         if r.timers.retransmit != FAR && r.send.una < r.send.max {
@@ -2097,4 +2110,173 @@ fn ecn_hold_never_at_iss_after_syn_ack_timeouts() {
     }
     eprintln!("FIN-WAIT-1 at ISS reached {reached_fw1} times, {checked} steps checked");
     assert!(reached_fw1 > 0);
+}
+
+/// mss_pos (ruling 11:27:12) in the search.
+#[test]
+fn mss_pos_search() {
+    holds("mss_pos");
+}
+
+/// mss_pos, the crossing case: a SYN-SENT row offering Timestamps takes a
+/// crossing SYN without Timestamps whose MSS option is `peer` (accepted:
+/// Eff.snd.MSS = peer > 0), then the crossed SYN,ACK carrying Timestamps:
+/// `crossing_syn_ack` takes Timestamps and lowers send MSS and SMSS by 12
+/// with `sub0`. Prints SMSS after each step; asserts 0 < SMSS.
+#[test]
+fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
+    for peer in [1u16, 12, 13, 536] {
+        let mut a = made(65536, 5);
+        let ends = Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        };
+        a.connect(0, ends, 1).unwrap();
+        a.rows[0].set_timestamps(true);
+        let _ = drain(&mut a, 2);
+        let iss = a.rows[0].incarnation.send.iss;
+        let irs: u32 = 7_000;
+        let seg = |flags: u8, ack: u32, ts: bool| {
+            let mut options = Summary::absent();
+            options.mss = Some(peer);
+            if ts {
+                options.timestamps = Some(Timestamps { value: 1, echo: 0 });
+            }
+            let out = Outgoing {
+                source_port: 80,
+                destination_port: 10000,
+                sequence: irs,
+                acknowledgment: ack,
+                flags,
+                window: 65535,
+                urgent: 0,
+                options,
+            };
+            let header = segment::encode(&B_TO_A, &out, &[]).expect("fits");
+            header.bytes[..header.len as usize].to_vec()
+        };
+        let _ = a.take(&B_TO_A, &seg(F_SYN, 0, false), Syns::Taken, 3);
+        let r = a.rows[0].incarnation;
+        eprintln!(
+            "peer {peer}: after crossing SYN {:?} send_mss {} SMSS {} cwnd {}",
+            r.state, r.agreed.send_mss, r.congestion.mss, r.congestion.cwnd
+        );
+        if r.state != State::SynReceived {
+            continue;
+        }
+        let _ = drain(&mut a, 4);
+        let _ = a.take(
+            &B_TO_A,
+            &seg(F_SYN | F_ACK, wire(iss + 1), true),
+            Syns::Taken,
+            5,
+        );
+        let r = a.rows[0].incarnation;
+        eprintln!(
+            "peer {peer}: after crossed SYN,ACK {:?} crossing {:?} stamps {:?} send_mss {} SMSS {} cwnd {} una {} iss {}",
+            r.state,
+            r.send_cold.crossing,
+            r.agreed.stamps,
+            r.agreed.send_mss,
+            r.congestion.mss,
+            r.congestion.cwnd,
+            r.send.una,
+            r.send.iss
+        );
+        eprintln!(
+            "peer {peer}: iss_guard reads: hold {} data end {} reduced_until {}",
+            r.ecn.timer_hold,
+            data_end(&r),
+            r.ecn.reduced_until
+        );
+        if four_tuple(r.state) {
+            assert!(r.congestion.mss > 0, "peer {peer}: SMSS 0 in {:?}", r.state);
+        }
+    }
+}
+
+/// The same crossing with ECN on (ECN-setup SYN, ECN-setup SYN,ACK) and
+/// SMSS 0 afterwards; then CLOSE (FIN-WAIT-1 at SND.UNA = ISS) and an
+/// ECN-Echo ACK of ISS: prints whether `handle_ece` sets the timer hold at
+/// SND.UNA = ISS (iss_guard / hold_iss_lt_una).
+#[test]
+fn crossing_smss_zero_then_ece_at_iss() {
+    for close in [false, true] {
+        let mut a = made(65536, 5);
+        let ends = Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        };
+        a.connect(0, ends, 1).unwrap();
+        a.rows[0].set_timestamps(true);
+        a.rows[0].set_ecn(true);
+        let _ = drain(&mut a, 2);
+        let iss = a.rows[0].incarnation.send.iss;
+        let irs: u32 = 7_000;
+        let seg = |seq: u32, flags: u8, ack: u32, ts: bool, mss: bool| {
+            let mut options = Summary::absent();
+            if mss {
+                options.mss = Some(1);
+            }
+            if ts {
+                options.timestamps = Some(Timestamps { value: 1, echo: 0 });
+            }
+            let out = Outgoing {
+                source_port: 80,
+                destination_port: 10000,
+                sequence: seq,
+                acknowledgment: ack,
+                flags,
+                window: 65535,
+                urgent: 0,
+                options,
+            };
+            let header = segment::encode(&B_TO_A, &out, &[]).expect("fits");
+            header.bytes[..header.len as usize].to_vec()
+        };
+        let _ = a.take(
+            &B_TO_A,
+            &seg(irs, F_SYN | F_ECE | F_CWR, 0, false, true),
+            Syns::Taken,
+            3,
+        );
+        let _ = drain(&mut a, 4);
+        let _ = a.take(
+            &B_TO_A,
+            &seg(irs, F_SYN | F_ACK | F_ECE, wire(iss + 1), true, true),
+            Syns::Taken,
+            5,
+        );
+        let r = a.rows[0].incarnation;
+        eprintln!(
+            "close {close}: {:?} ecn {:?} SMSS {} cwnd {} una-iss {} max-iss {}",
+            r.state,
+            r.agreed.ecn,
+            r.congestion.mss,
+            r.congestion.cwnd,
+            r.send.una - r.send.iss,
+            r.send.max - r.send.iss
+        );
+        if close {
+            a.rows[0].close().unwrap();
+            let _ = drain(&mut a, 6);
+        }
+        let r = a.rows[0].incarnation;
+        let ack = seg(irs.wrapping_add(1), F_ACK | F_ECE, wire(iss), true, false);
+        let _ = a.take(&B_TO_A, &ack, Syns::Taken, 7);
+        let q = a.rows[0].incarnation;
+        eprintln!(
+            "close {close}: {:?} -> {:?} una-iss {} hold {} data end-iss {} reduced_until {} SMSS {} cwnd {}",
+            r.state,
+            q.state,
+            q.send.una.wrapping_sub(q.send.iss),
+            q.ecn.timer_hold,
+            data_end(&q).wrapping_sub(q.send.iss),
+            q.ecn.reduced_until,
+            q.congestion.mss,
+            q.congestion.cwnd
+        );
+    }
 }
