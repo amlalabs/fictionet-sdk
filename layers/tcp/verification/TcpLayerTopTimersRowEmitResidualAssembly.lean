@@ -787,7 +787,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hempty : row.state = .SynSent → row.recv_buffer.len.val = 0 := fun hss => by
       rw [((hRows.pre_sync_clean at_ row hslot).2.2 hss).2.1]; rfl
     exact TcpLayerTopTimersRowEmitActive.syn_sent_syns_after_emit (tx := tx) (more := more)
-      hrm0 hcore ready hspan hbuf hwf0.1 hempty (fun hss => (hreads.syn_sent hss).stamps_off)
+      hrm0 hcore ready hspan hbuf hwf0.1 hempty hrm0.syn_sent_edge (fun hss => (hreads.syn_sent hss).stamps_off)
       (fun _ => hb4) hsyn hack_bit hb5 hb6 hb7 hwr hencs hoff hss'
   have hstk : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_ack_ts_stamps := by
     dsimp only [Fld.holds]
@@ -864,7 +864,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     simp [hnot]
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 :=
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
-      hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hack_iff hack hmin.win_le
+      hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hack_iff hack (emit_win_le ready hspan hwr hencs hpost hrm0 hsyn)
       hseq_ge hend_span hsr_fin_buf hfin_resent_at (fun hrf => (hrm0.early_fin_below_edge hft hrf).imp id And.right)
       htr0 hht_le hvu' hsent_obl hsyn_ack_ts
       (TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrec

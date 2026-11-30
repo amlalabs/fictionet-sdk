@@ -286,6 +286,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       receive_mss_ok := fun _ => hmss
       path_room := by rw [hP]; exact hpath
       early_fin_below_edge := fun _ h => by rw [hRfin] at h; cases h
+      syn_sent_edge := fun h => by cases h
       syn_ack_ts_stamps := fun _ s0 hf => by
         rw [hP] at hf
         refine ⟨fun h => (by cases h), ?_⟩

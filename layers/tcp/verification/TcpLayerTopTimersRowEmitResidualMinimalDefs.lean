@@ -516,11 +516,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
-  -- 1. Planner / wire bit facts not yet carried by `RowEmitInputs`:
-  win_le : seg.header.flags.ack = true →
-    (if seg.isSyn then seg.header.window.toNat
-     else seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto) ≤
-      row'.incarnation.recv.edge.val - row.incarnation.recv.next.val
   -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
   send_ceiling : row.send.max.val < end1.val →
     end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826

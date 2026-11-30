@@ -2588,6 +2588,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
     { hrm with
       crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
+      syn_sent_edge := hrm.syn_sent_edge
       syn_ack_ts_stamps := by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
       syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
       in_names := (hnames_iff nm).mpr hrm.in_names

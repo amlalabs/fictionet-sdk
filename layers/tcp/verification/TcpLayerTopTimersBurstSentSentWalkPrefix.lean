@@ -174,7 +174,7 @@ theorem sent_walk_prefix {B E : Type}
           incarnation.send := { self4.incarnation.send with next := next1, max := max1 },
           incarnation.recv := c_ack.recv } := by
         split at hc_ack
-        · have hf := offer_window_fields iR iM eR eM _ c_ack hc_ack
+        · have hf := offered_syn_fields iR iM eR eM _ c_ack _ hc_ack
           rw [hf, hi4_far]
         · have hf := offered_fields iR iM eR eM _ c_ack _ hc_ack
           rw [hf, hi4_far]

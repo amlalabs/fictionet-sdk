@@ -254,6 +254,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
               crossing_offers := by rw [hproto_eq]; exact hmatch0.crossing_offers
+              syn_sent_edge := hmatch0.syn_sent_edge
               syn_ack_ts_stamps := by rw [hproto_eq]; exact hmatch0.syn_ack_ts_stamps
               syn_recv_crossing_offer := by rw [hproto_eq]; exact hmatch0.syn_recv_crossing_offer
               settings_reads := by
@@ -837,6 +838,9 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               early_fin_below_edge := fun hft hrf => by
                 simpa only [hr_rfin, hr_redge, marker, hr_state] using
                   hmatch0.early_fin_below_edge (hr_state ▸ hft) (hr_rfin ▸ hrf)
+              syn_sent_edge := fun hs => by
+                rw [hr_rnext, hr_redge]
+                exact hmatch0.syn_sent_edge (hr_state ▸ hs)
               syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hmatch0 hr_state (by rw [hr_agreed]) (by rw [hproto_eq])
               syn_unacked_fin_sent := fun hft una state => by
                 rw [hr_send]; exact hmatch0.syn_unacked_fin_sent (hr_state ▸ hft) (hr_send ▸ una) (hr_state ▸ state)

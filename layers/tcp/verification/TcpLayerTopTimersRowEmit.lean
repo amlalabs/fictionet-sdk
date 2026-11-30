@@ -2115,21 +2115,17 @@ private theorem sent_close_arm {B E : Type}
 theorem sent_total_and_core {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (b : output.Built) (len : Usize) (now : U64)
     (ready : PreparedRowReady bR bM eR eM c b len)
     (hcms : ColdMaskSound c)
-    (hwf_rb : RingWf lwB c.recv_buffer)
     (hsack : TcpLayerSackInv.SackBoardInv lwE c)
     (hspan_max : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 1073741826)
     (hspan_txt : TcpLayerSegmentFin.PlanTextSpan c b.plan)
     (hrx_sh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hrx_edge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
     (hrx_nxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
-    (hmss : c.incarnation.congestion.mss.val ≤ 65535)
-    (hsmss : ((b.plan.flags &&& arrive.ACK) != 0#u8) = true →
-      (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
-      c.incarnation.agreed.send_mss.val ≤ 65535) :
+    (hmss : c.incarnation.congestion.mss.val ≤ 65535) :
     ∃ c1 : conn.Conn B E,
       output.Conn.sent bR bM eR eM c b now = ok c1 ∧
       SentCorePreserved c c1 := by
@@ -2337,14 +2333,14 @@ theorem sent_total_and_core {B E : Type}
             else ok (self4.incarnation.timers.ack, idle)
           let c0 ←
             if (syn_fin &&& arrive.SYN) != 0#u8 then
-              arrive.Conn.offer_window bR bM eR eM
+              arrive.Conn.offered_syn bR bM eR eM
                 { self4 with
                   incarnation := { self4.incarnation with
                     ack_owed := false,
                     last_ack_sent := self4.incarnation.recv.next,
                     timers := { self4.incarnation.timers with ack := i4 },
                     send := { self4.incarnation.send with next := next1, max := max1 },
-                    recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } }
+                    recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } } b.window
             else
               arrive.Conn.offered bR bM eR eM
                 { self4 with
@@ -2381,16 +2377,8 @@ theorem sent_total_and_core {B E : Type}
       have hp_b5 : SentCorePreserved c base5 := hp4.trans (by sent_core_rfl)
       have hcms_b5 : ColdMaskSound base5 := hcms4
       split
-      · rename_i hsyn_b
-        have hsmss65 := hsmss hack_b hsyn_b
-        obtain ⟨_, how, _⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lwB base5
-          (by change self4.recv_buffer.len.val ≤ (lwB.view self4.recv_buffer.storage).length
-              rw [hp4.recv_buffer_eq]; exact hwf_rb.2.1)
-          (by change self4.incarnation.agreed.receive_shift.val ≤ 14; rw [hp4.agreed_eq]; exact hrx_sh)
-          (by change (self4.incarnation.recv.edge.val - self4.incarnation.recv.next.val) + self4.incarnation.agreed.send_mss.val ≤ U64.max
-              rw [hrecv4, hp4.agreed_eq]; simp [U64.max, U64.numBits]; omega)
-          (by change self4.incarnation.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max
-              rw [hrecv4]; simp [U64.max, U64.numBits]; omega)
+      · obtain ⟨_, how, _⟩ := TcpLayerTopTimersEmitSent.offered_syn_spec bR bM eR eM base5 b.window
+          (by change self4.incarnation.recv.next.val < seq.LIMIT.val - 1; rw [hrecv4]; omega)
         rw [how, bind_ok]
         exact ⟨_, tc1, rfl, hp_b5.trans (by sent_core_rfl), hcms_b5, hmss4⟩
       · obtain ⟨_, hof, _⟩ := TcpLayerTopTimersEmitSent.offered_spec bR bM eR eM base5 b.window
@@ -2512,27 +2500,15 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       s''.prepared = .Nothing ∧
       (∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
-  obtain ⟨row, hslot, ready, _, hspan, hno_ss_synack, heff_eq, hrow_now, _⟩ :=
+  obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨cs', _, hRows', _, _⟩ := rel'.witness
   have hwf0 := hRows'.slot_wf at_ row hslot
-  obtain ⟨hwf_rb, hwf_sb, _, _, _, _, hsack, _, _, _, _, _, _, _, _, hft_wf⟩ := hwf0
+  obtain ⟨_, hwf_sb, _, _, _, _, hsack, _, _, _, _, _, _, _, _, hft_wf⟩ := hwf0
   obtain ⟨_, _, _, _, _, hspan_max, _, _, _, hrx_sh, _, _, hrx_nxt_le, _, _, hrx_edge_lt,
-    _, _, _, _, _, _, _, _, _, hcong_wf, _, _, _, inc0, _, hrm0, _⟩ := hft_wf ready.live
+    _, _, _, _, _, _, _, _, _, hcong_wf, _, _, _, _, _, _, _⟩ := hft_wf ready.live
   have hcms := hRows'.cold_mask_sound at_ row hslot
   have hmss_le : row.incarnation.congestion.mss.val ≤ 65535 := hcong_wf.1
-  have hsmss_le : ((s'.built.plan.flags &&& arrive.ACK) != 0#u8) = true →
-      (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
-      row.incarnation.agreed.send_mss.val ≤ 65535 := by
-    intro hack_b hsyn_b
-    have hns : row.state ≠ .SynSent := fun hss => hno_ss_synack ⟨hss, hack_b, hsyn_b⟩
-    have hsync := (hrm0.agreed_sync ready.live hns).1
-    have hle1 : row.agreed.send_mss.val ≤
-        min inc0.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) :=
-      le_trans hsync (Nat.sub_le _ _)
-    have hcap : (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) ≤ 1460 := by
-      cases row.ends.network <;> simp
-    exact le_trans hle1 (le_trans (Nat.min_le_right _ _) (le_trans hcap (by decide)))
   obtain ⟨out', hwr, hout'_len⟩ := write_total_of_ready
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2540,8 +2516,8 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨row', hsent, hcore⟩ := sent_total_and_core
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) (runsLaw laws) row s'.built hd.len s'.clock ready hcms hwf_rb hsack
-    hspan_max hspan hrx_sh hrx_edge_lt hrx_nxt_le hmss_le hsmss_le
+    (runsLaw laws) row s'.built hd.len s'.clock ready hcms hsack
+    hspan_max hspan hrx_sh hrx_edge_lt hrx_nxt_le hmss_le
   -- Execute `Tcp.write_chosen mem s' now out`.
   have ⟨cnt, hcnt, hat_lt, hrow_at⟩ := hslot
   obtain ⟨o0, back0, hrow0, hmut0⟩ := laws.rows.1 s'.rows at_

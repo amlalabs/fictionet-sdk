@@ -547,6 +547,84 @@ private theorem room_total (lwB : PoolProofs.Lawful bR bM)
   rw [hd, bind_ok]
   exact ⟨_, rfl⟩
 
+/-- `conn.Conn.window_offered` never errors on a row whose window is at most 2^30. -/
+private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
+    (row : conn.Conn B E) (hRing : RingWf lwB row.recv_buffer)
+    (hShift : row.incarnation.agreed.receive_shift.val ≤ 14)
+    (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824) :
+    ∃ w, conn.Conn.window_offered bR bM eR eM row = ok w := by
+      unfold conn.Conn.window_offered conn.Conn.receive_window
+      obtain ⟨kept, hkept, hkeptv⟩ := TcpLayerTopTimersPlan.sub0_exists
+        row.incarnation.recv.edge row.incarnation.recv.next
+      obtain ⟨rm, hrm⟩ := room_total bR bM eR eM lwB row hRing
+      rw [hkept, bind_ok, hrm, bind_ok]
+      by_cases heq : rm = kept
+      · simp only [heq, ↓reduceIte]; exact ⟨kept, rfl⟩
+      · simp only [heq, ↓reduceIte]
+        have hstep : ∃ step, conn.Conn.update_step bR bM eR eM row = ok step ∧
+            step.val ≤ 9223372036854775808 := by
+          unfold conn.Conn.update_step ring.Ring.capacity
+          rw [lwB.as_ref, bind_ok]
+          simp only [bind_ok]
+          obtain ⟨q, hq, _, hq_hi⟩ := ok_of_spec
+            (core.num.Usize.div_ceil.spec_bounds (Slice.len (lwB.view row.recv_buffer.storage)) 2#usize (by decide))
+          rw [hq, bind_ok]
+          simp only [lift, bind_ok]
+          obtain ⟨mn, hmn, hmnv⟩ := TcpLayerTopTimersPlan.min64_exists
+            (UScalar.cast .U64 q) row.incarnation.agreed.send_mss
+          refine ⟨mn, hmn, ?_⟩
+          have hlen_lt : (Slice.len (lwB.view row.recv_buffer.storage)).val < 2 ^ 64 := by
+            have hb := (Slice.len (lwB.view row.recv_buffer.storage)).hBounds
+            rcases System.Platform.numBits_eq with e | e
+            · change (Slice.len (lwB.view row.recv_buffer.storage)).val < 2 ^ System.Platform.numBits at hb
+              rw [e] at hb; omega
+            · change (Slice.len (lwB.view row.recv_buffer.storage)).val < 2 ^ System.Platform.numBits at hb
+              rw [e] at hb; omega
+          have h2 : (2#usize : Usize).val = 2 := by scalar_tac
+          rw [h2] at hq_hi
+          have hcast : (UScalar.cast .U64 q).val ≤ q.val := by
+            rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
+          have hmin := Nat.min_le_left (UScalar.cast .U64 q).val row.incarnation.agreed.send_mss.val
+          rw [hmnv]
+          omega
+        obtain ⟨step, hstep, hstep_le⟩ := hstep
+        rw [hstep, bind_ok]
+        have hsum_ok : kept.val + step.val ≤ U64.max := by
+          have : U64.max = 18446744073709551615 := by
+            rw [U64.max_def]; simp [U64.numBits, UScalarTy.numBits]
+          omega
+        obtain ⟨sum, hsum, _⟩ := ok_of_spec (U64.add_spec (x := kept) (y := step) hsum_ok)
+        rw [hsum, bind_ok]
+        by_cases hge : rm >= sum
+        · simp only [hge, ↓reduceIte]
+          obtain ⟨sh, hsh, hshv, _⟩ := ok_of_spec
+            (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64)
+              (by decide) (by simp [UScalarTy.numBits]) rfl)
+          rw [hsh, bind_ok]
+          have hsh_le : sh.val ≤ seq.LIMIT.val := by
+            have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+            have : sh.val = 2147483648 := by
+              rw [hshv]; simp only [UScalar.size, UScalarTy.numBits]; decide
+            omega
+          obtain ⟨lim, hlim, _⟩ := ok_of_spec (U64.sub_spec (x := seq.LIMIT) (y := sh) hsh_le)
+          rw [hlim, bind_ok]
+          by_cases hnear : row.incarnation.recv.next >= lim
+          · simp only [hnear, ↓reduceIte]
+            unfold conn.Conn.window_offered_near_limit
+            have hs64 : row.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
+              simp only [UScalarTy.numBits]; omega
+            obtain ⟨mw, hmw, _, _⟩ := ok_of_spec
+              (UScalar.ShiftLeft_spec 65535#u64 row.incarnation.agreed.receive_shift (UScalar.size .U64) hs64 rfl)
+            obtain ⟨mn, hmn, _⟩ := TcpLayerTopTimersPlan.min64_exists rm mw
+            have h1le : (1#u64).val ≤ seq.LIMIT.val := by
+              have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+              change 1 ≤ _; omega
+            obtain ⟨l1, hl1, _⟩ := ok_of_spec (U64.sub_spec (x := seq.LIMIT) (y := 1#u64) h1le)
+            rw [hmw, bind_ok, hmn, bind_ok, lift, bind_ok, hl1, bind_ok]
+            split <;> exact ⟨_, rfl⟩
+          · simp only [hnear, ↓reduceIte]; exact ⟨rm, rfl⟩
+        · simp only [hge, ↓reduceIte]; exact ⟨kept, rfl⟩
+
 private theorem window_field_total (lwB : PoolProofs.Lawful bR bM)
     (row : conn.Conn B E) (flags : U8)
     (hRing : RingWf lwB row.recv_buffer)
@@ -558,9 +636,9 @@ private theorem window_field_total (lwB : PoolProofs.Lawful bR bM)
   simp only [lift, bind_ok]
   by_cases hsyn : (flags &&& arrive.SYN) != 0#u8
   · simp only [hsyn, ↓reduceIte]
-    obtain ⟨rm, hrm⟩ := room_total bR bM eR eM lwB row hRing
-    obtain ⟨mn, hmn, _⟩ := TcpLayerTopTimersPlan.min64_exists rm 65535#u64
-    rw [hrm, bind_ok, hmn, bind_ok]
+    obtain ⟨w, hw⟩ := window_offered_total_any bR bM eR eM lwB row hRing hShift hWnd
+    obtain ⟨mn, hmn, _⟩ := TcpLayerTopTimersPlan.min64_exists w 65535#u64
+    rw [hw, bind_ok, hmn, bind_ok]
     exact ⟨_, rfl⟩
   · simp only [hsyn, Bool.false_eq_true, ↓reduceIte]
     have hnoSyn : (flags &&& arrive.SYN) = 0#u8 :=

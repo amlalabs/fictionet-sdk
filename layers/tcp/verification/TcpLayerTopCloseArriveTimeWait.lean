@@ -606,6 +606,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         · simp only [List.mem_singleton] at h; subst h
           rcases hpm with h | h <;> cases h
       early_fin_below_edge := fun _ hf => by rw [hstay.recv, hrfin] at hf; cases hf
+      syn_sent_edge := fun h => by rw [hstay.state] at h; cases h
       syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_live hrmi h4t (by rw [hstay.state]; intro h; cases h) (by rw [hstay.agreed]) (by rw [hproto', ourSyns_snoc_received_tw])
       syn_unacked_fin_sent := fun _ _ h => by rw [hstay.state] at h; rcases h with h | h <;> cases h
       syn_unacked_syn_acks := fun _ h _ _ _ _ => by

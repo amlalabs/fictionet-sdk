@@ -606,11 +606,8 @@ theorem sent_preserves_path_and_cmss {B E : Type}
       obtain ⟨c0, hc0, hs5_ok⟩ := bind_ok_inv hs5
       obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs5_ok)
       split at hc0
-      · unfold arrive.Conn.offer_window at hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
-        obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
+      · unfold arrive.Conn.offered_syn at hc0
+        simp only [lift, bind_ok] at hc0
         obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
         obtain ⟨_, _, hc0⟩ := bind_ok_inv hc0
         obtain rfl := ok_inj hc0

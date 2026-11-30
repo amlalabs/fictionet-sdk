@@ -224,6 +224,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       receive_mss_ok := hrm.receive_mss_ok
       path_room := hrm.path_room
       early_fin_below_edge := hrm.early_fin_below_edge
+      syn_sent_edge := hrm.syn_sent_edge
       syn_ack_ts_stamps := hrm.syn_ack_ts_stamps
       syn_unacked_fin_sent := hrm.syn_unacked_fin_sent
       syn_unacked_syn_acks := hrm.syn_unacked_syn_acks
