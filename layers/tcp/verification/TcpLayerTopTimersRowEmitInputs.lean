@@ -106,7 +106,10 @@ section SendLocalAndWire
 on connection row `row`:
 * `rcvWnd` is unscaled on `<SYN>` and scaled by `2 ^ rcvShiftNow a p` otherwise;
 * `ipOptionSize = 0` (Fictionet's TCP layer carries no IP source-route options);
-* `sndUp` mirrors `output.Conn.outgoing`'s urgent-pointer guard;
+* `sndUp` mirrors `output.Conn.outgoing`'s urgent-pointer guard: SND.UP itself while it is
+  less than 2^31 ahead of the segment's stream position (`max planSeq (ISS + 1)`), and
+  otherwise the in-front value `planSeq + 2^31 - 1` (the wire field is then 65535, RFC 7323
+  Appendix A; `tests/urgent_far_ahead.rs`);
 * `held` retains every non-FIN out-of-order octet currently queued in `receiveState a p`. -/
 def emitSendLocal {B E : Type} (a : Agreed) (p : List Event)
     (row : conn.Conn B E) (planSeq : U64) (seg : Segment) : SendLocal :=
@@ -118,7 +121,10 @@ def emitSendLocal {B E : Type} (a : Agreed) (p : List Event)
       if row.incarnation.send_cold.urgent_active && !seg.header.flags.syn &&
           decide (row.incarnation.send.una.val ≤ planSeq.val ∧
             planSeq.val < row.incarnation.send_cold.urgent.val) then
-        some (UInt32.ofNat row.incarnation.send_cold.urgent.val)
+        if row.incarnation.send_cold.urgent.val - max planSeq.val (row.incarnation.send.iss.val + 1) <
+            2 ^ 31 then
+          some (UInt32.ofNat row.incarnation.send_cold.urgent.val)
+        else some (UInt32.ofNat (planSeq.val + 2 ^ 31 - 1))
       else none
     held := fun y =>
       match receiveState a p with
