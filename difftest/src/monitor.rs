@@ -214,10 +214,10 @@ struct Side {
     /// Round 12: the data sent after an idle time with nothing
     /// outstanding, until an ACK of new data (RFC 5681 4.1).
     idle_flight: Option<IdleFlight>,
-    /// The ISN and options of this side's SYN before its latest one with
-    /// a new ISN (a SYN,ACK answering a forged or replayed SYN): the
-    /// other side may still be on that connection.
-    before: Option<(u32, wire::TcpOptions)>,
+    /// The ISNs and options of this side's SYNs before its latest one with
+    /// a new ISN (SYN,ACKs answering forged or replayed SYNs): the other
+    /// side may still be on one of those connections.
+    before: Vec<(u32, wire::TcpOptions)>,
     /// The `TSval` of a SYN of this side on its ISN that carried a `TSopt`
     /// (a crossed SYN may, and its `SYN,ACK` not: RFC 7323 3.2 lets the
     /// other side send `TSopt`).
@@ -566,18 +566,21 @@ impl Monitor {
                 ),
             );
         }
-        // The peer's SYN this segment acknowledges: an ACK nearer the ISN
-        // of the peer's SYN before its latest is on that connection. With
-        // it, whether a SYN of the peer's on that ISN carried a TSopt.
+        // The peer's SYN this segment acknowledges: of the peer's SYNs on
+        // these ends (its latest and those before it with other ISNs), the
+        // one whose ISN is nearest below the ACK. With it, whether a SYN of
+        // the peer's on that ISN carried a TSopt.
         let (peer_syn, peer_syn_ts) = self.sides.get(&reverse(&key)).map_or((None, false), |s| {
-            match (t.has(flag::ACK), s.isn, &s.before) {
-                (true, Some(isn), Some((old, options)))
-                    if t.ack.wrapping_sub(old.wrapping_add(1))
-                        < t.ack.wrapping_sub(isn.wrapping_add(1)) =>
-                {
-                    (Some(options.clone()), options.timestamps.is_some())
-                }
-                _ => (s.syn.clone(), s.syn_tsval.is_some()),
+            let latest = (s.syn.clone(), s.syn_tsval.is_some());
+            match s.isn {
+                Some(isn) if t.has(flag::ACK) => s
+                    .before
+                    .iter()
+                    .map(|(old, o)| (*old, (Some(o.clone()), o.timestamps.is_some())))
+                    .chain(std::iter::once((isn, latest.clone())))
+                    .min_by_key(|(old, _)| t.ack.wrapping_sub(old.wrapping_add(1)))
+                    .map_or(latest, |(_, chosen)| chosen),
+                _ => latest,
             }
         });
         let own_syn = self.sides.get(&key).and_then(|s| s.syn.clone());
@@ -904,7 +907,8 @@ impl Monitor {
             // What it heard of the peer's timestamps stays echoable (the
             // peer's SYN may have come just before this new SYN,ACK).
             let heard = std::mem::take(&mut side.heard_tsvals);
-            let before = side.isn.zip(side.syn.take());
+            let mut before = std::mem::take(&mut side.before);
+            before.extend(side.isn.zip(side.syn.take()));
             *side = Side::default();
             side.heard_tsvals = heard;
             side.before = before;
@@ -1924,6 +1928,10 @@ mod tests {
             again.ack = syn.seq + 3;
             again.options.timestamps = None;
             monitor.sent_tcp(400, Direction::In, &back, &again);
+            // 12010946 (ours>ours): forged SYNs got several SYN,ACKs, each
+            // with a new ISN; the client is still on the first.
+            again.seq = 7_050_000;
+            monitor.sent_tcp(405, Direction::In, &back, &again);
             let seg = Tcp {
                 seq: syn.seq + 1,
                 ack,
