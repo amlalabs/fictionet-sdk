@@ -611,7 +611,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (by rw [stageRuns, h5recv]; exact hnot) hbytes noKept
   rw [hc6] at hc6'
   obtain rfl := TcpLayerArrive.ok_inj hc6'
-  obtain ⟨frame6, -, -, -, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -⟩ := go_text_stage
+  obtain ⟨frame6, -, -, -, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -, mark6⟩ := go_text_stage
     lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin stageMask hwf hruns
     hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
   have hcl6 : c6.state ≠ .Closed := by
@@ -661,7 +661,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           (keptPeerFin c).toList from rfl, noFinKept, Option.toList, List.append_nil]) env.peer_syn
       (by rw [stageRuns, h5recv]; exact hruns) hzero5 hrcv5 hbuf5
   refine ⟨?_, hrcv6, hbuf6, hearly6, hestL, fun _ => hpost,
-    TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hpost, frame6, deferred6, geometry6, backed6⟩
+    TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hpost, frame6, deferred6, geometry6, backed6, mark6⟩
   -- `RecvOk` of the decision.
   obtain ⟨ack, hack_l, hlo, hhi⟩ := go_ack_in_range lwB lwE env hgo
   have hU : 4294967296 ≤ c.send.una.val := by
