@@ -76,7 +76,7 @@ theorem go_tail_keep {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.timers.retransmit = c2.timers.retransmit ∧
     c'.timers.persist = c2.timers.persist ∧
@@ -115,40 +115,15 @@ theorem go_tail_keep {B E : Type}
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment
-    · rfl
-    · simp [rxVerd, h0] at hverd
-  have hrej : rxPawsRej c arv.segment = false := by
-    cases h0 : rxPawsRej c arv.segment
-    · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  have hin : rxInWin c arv.segment = true := by
-    cases h0 : rxInWin c arv.segment
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
-    · rfl
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
-  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
-      conn.Conn.receive_window iR iM eR eM c = ok W →
-      arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = true := by
-    intro L W isAcc hL hW hacc
-    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-    rw [hW] at hW'
-    obtain rfl := TcpLayerArrive.ok_inj hW'
-    rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
-    exact hin
-  have hpass : ChecksPass iR iM eR eM c sg :=
-    ⟨hp', fun L W isAcc _ hL hW hacc _ => Or.inl (hacc_true L W isAcc hL hW hacc)⟩
-  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+  obtain ⟨hm', hpass, hAcc⟩ := go_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, htailZ⟩ :=
+    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
-  have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_with_karn lwB lwE env hest hgo hkf1 hc3
-    (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
+  have hA : isAcc = rxInWin c arv.segment := hAcc L W isAcc hL hW hacc
+  obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3
+    hc4a hc4b hc5a hc5b
   obtain ⟨h5recv, -, -, h5st, agreement, generation, ends, -, -, -, -, _, reset, settings, _,
     synRetry, timestampOffset, stageRing, stageRuns, stageFin, repairMode⟩ := hkeep
-  obtain ⟨-, -, hncl⟩ := htail hA
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -190,8 +165,8 @@ theorem go_tail_keep {B E : Type}
   -- `note_timestamp`.
   have h43 : c4.rtt_config = c3.rtt_config ∧ c4.timers = c3.timers ∧ c4.agreed = c3.agreed ∧
       IdleView c3 c4 ∧ ColdMaskSound c4 ∧ sender c4 = sender c3 := by
-    cases hs : c3.agreed.stamps
-    · rw [hc4b (fun _ => hs)]
+    rcases stage_ts_any hc4a hc4b with h43e | ⟨hs, -, hc4n⟩
+    · rw [h43e]
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
     · have hnext : c3.recv.next.val < seq.LIMIT.val := by
@@ -199,7 +174,7 @@ theorem go_tail_keep {B E : Type}
       obtain ⟨c4', hc4', hform⟩ :=
         TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
           (eM := eM) c3 sg hnext
-      rw [hc4a hA hs] at hc4'
+      rw [hc4n] at hc4'
       obtain rfl := TcpLayerArrive.ok_inj hc4'
       revert hform
       cases sg.stamps with
@@ -216,22 +191,17 @@ theorem go_tail_keep {B E : Type}
   -- The ECN steps.
   have h54 : c5.rtt_config = c4.rtt_config ∧ c5.timers = c4.timers ∧ c5.agreed = c4.agreed ∧
       IdleView c4 c5 ∧ ColdMaskSound c5 ∧ sender c5 = sender c4 := by
-    by_cases hce : ce = true ∧ c4.agreed.ecn = .On
+    rcases stage_ecn_any hc5a hc5b with ⟨-, hce1, hce2, hc5r⟩ | ⟨hoff, h54e⟩
     · obtain ⟨mask, hm5, _, hmask⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
         { c4 with incarnation.ecn :={ tailEcn c4 sg with ece_owed := true } }
-      rw [hc5a hA hce.1 hce.2] at hm5
+      rw [hc5r] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, hmask, ?_⟩
       dsimp only [sender, ackView]
       unfold tailEcn
       split <;> rfl
-    · have hoff : ce = true → c4.agreed.ecn = .Off := by
-        intro hc
-        cases he : c4.agreed.ecn
-        · rfl
-        · exact absurd ⟨hc, he⟩ hce
-      rw [hc5b hoff]
+    · rw [h54e]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_⟩
       · unfold tailEcn
@@ -319,12 +289,17 @@ theorem go_tail_keep {B E : Type}
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
         rfl, rfl, Or.inr rfl⟩
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
-  have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
+  obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
+    have hcl6 : c6.state ≠ .Closed := by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+    cases hin : rxInWin c arv.segment
+    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
+    · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
+      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
+  have v : IdleView c3 { c6 with incarnation.ack_owed := ao, owes := ow } :=
     ((h43.2.2.2.1.trans h54.2.2.2.1).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl⟩
-  have senderFinal : sender { c6 with owes := c6.owes || tailOwes c6 u } = sender c2 :=
+  have senderFinal : sender { c6 with incarnation.ack_owed := ao, owes := ow } = sender c2 :=
     senderText.trans (h54.2.2.2.2.2.trans (h43.2.2.2.2.2.trans senderHeard))
   obtain ⟨view, retained⟩ := Prod.mk.inj senderFinal
   obtain ⟨karn, retainedWindow⟩ := Prod.mk.inj retained

@@ -581,6 +581,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoInputs
 -- Phase 2 (data): other_go's ESTABLISHED SACK entry on an ACK of nothing new (otherGoEstSackEntryStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoSackEntry
+-- Phase 2 (data): other_go's ESTABLISHED zero-window allowance arrivals (otherGoEstZeroWindowStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoZeroWindow
 -- Phase 2 (data): other_go's FIN-WAIT-1 / FIN-WAIT-2 ACK of nothing new (otherGoFinWaitSameStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoFinWait
 -- Phase 2 (data): the empty FIN-WAIT-2 slices of other_go (finWait2_vacuous).

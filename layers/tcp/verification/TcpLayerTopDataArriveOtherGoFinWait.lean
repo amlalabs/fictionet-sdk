@@ -61,6 +61,9 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hst, hverd, geom, hiu, hna, harm⟩ := hcase
+  have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
+  have hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true :=
+    fun h _ => hce_back h
   have ht : TakesText c.state := by
     rcases hst with h0 | h0
     · exact Or.inr (Or.inl h0)
