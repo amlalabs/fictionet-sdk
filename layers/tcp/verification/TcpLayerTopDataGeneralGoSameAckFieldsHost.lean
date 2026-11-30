@@ -738,7 +738,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1
         recvRoom recvLe (by omega) (by rw [hx]; exact hseg) (by rw [hx]; exact hrst)
         (by rw [hx]; exact hsyn) (by rw [hx]; exact hack) hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept)
-        (by rw [hx]; exact hfin.false_wip) (by rw [hx]; exact (Or.inl hverd)) hbytes (by rw [hx]; exact hak)
+        (by rw [hx]; exact hfin) (by rw [hx]; exact (Or.inl hverd)) hbytes (by rw [hx]; exact hak)
         oldSynAcked hthird).1
     exact same_ack_cubic_sync_loss (x := x) env hmatch0 (Or.inl hest) oldSynAcked
       (by rw [hx]; exact hseg) (by rw [hx]; exact TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
