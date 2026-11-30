@@ -205,11 +205,11 @@ theorem est_adv_kept_join_reaction_ok
   obtain ⟨hest, -, hverd, -, hadv, hno_ent, hncut, -⟩ := hslice
   by_cases hf : c.congestion.recovery = .Fast
   · exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
-      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
+      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest)
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
       hverd hbytes hlift hadv htv hf hno_ent
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
-    hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
+    hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest)
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
     hverd hbytes hlift hadv htv hf hno_ent hncut
 
@@ -1428,7 +1428,7 @@ theorem peerFin_est_kept_adv_procRowOk
   have huna_eq : c'.send.una = ack := by rw [htk.send, huna2]
   obtain ⟨-, -, -, -, -, -, -, -, hagr2, -, hobs⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback (row := c2)
-      (bufLaw laws) (runsLaw laws) env hest hgo hlift hadv rfl
+      (bufLaw laws) (runsLaw laws) env (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hgo hlift hadv rfl
   obtain ⟨hrto', hrtoEst'⟩ : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) ∧
         TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by

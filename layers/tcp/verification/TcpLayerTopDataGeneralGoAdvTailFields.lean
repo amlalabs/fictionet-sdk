@@ -58,24 +58,23 @@ theorem adv_tail_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    c'.state = .Established ∧
+    c'.state = c.state ∧
     Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
     Fld.tw_retransmit_clear.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
     c'.settings.algorithm = c.settings.algorithm := by
   obtain ⟨-, -, -, -, -, -, hst', -, -, -, -, -, -, -, -, -, -, -, -, -, hframe, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep lwB lwE env hm hwf hruns hroom hle hedge hseg
-      hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
-  rw [hest] at hst'
+      hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   have hset : ∀ e ∈ es, e.setting = false := by
     intro e he
     rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   refine ⟨hst', settings_reads_proc (l := l) (nm := nm) hm.settings_reads hset hframe.settings,
-    tw_retransmit_clear_of_state (by rw [hst']; intro h; cases h),
+    tw_retransmit_clear_of_state (by rw [hst']; exact hest.takesText.ne_timeWait),
     congrArg (·.algorithm) hframe.settings⟩
 
 #print axioms adv_tail_fields

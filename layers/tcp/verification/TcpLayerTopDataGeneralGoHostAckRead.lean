@@ -47,7 +47,7 @@ theorem advancing_ack_send_readback {B E : Type}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (established : c.state = .Established)
+    (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (advancing : c.send.una.val < ack.val)
@@ -59,7 +59,7 @@ theorem advancing_ack_send_readback {B E : Type}
     (∀ k, k < row.send_buffer.len.val →
       ringByteAt lwB row.send_buffer k =
         ringByteAt lwB c.send_buffer ((min ack.val (finAt c) - textStart c) + k)) ∧
-    after.agreed = c.agreed ∧ after.state = .Established ∧
+    after.agreed = c.agreed ∧ after.state = c.state ∧
     (c.send.iss.val < c.send.una.val →
       TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c after ack ∧
         TcpLayerTopCloseArriveAckSpec.AckRttObservation iR iM eR eM
@@ -88,18 +88,20 @@ theorem advancing_ack_send_readback {B E : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, iss, una, maxSeq, _, _, _, afterNow, _, afterAgreed, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterFin⟩ :=
     inside inRange
-  have phase : after.send.fin = c.send.fin ∧ after.state = .Established := by
+  have phase : after.send.fin = c.send.fin ∧ after.state = c.state := by
     obtain ⟨ordinary, acknowledged⟩ := afterFin
-    have notFinWait : c.state ≠ .FinWait1 := by rw [established]; intro h; cases h
-    have notClosing : c.state ≠ .Closing := by rw [established]; intro h; cases h
-    have notLast : c.state ≠ .LastAck := by rw [established]; intro h; cases h
+    have notClosing : c.state ≠ .Closing := established.ne_closing
+    have notLast : c.state ≠ .LastAck := established.ne_lastAck
     by_cases finAcked : (match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false) = true
-    · have result := (acknowledged finAcked).2.2.2 notFinWait notClosing notLast
-      exact ⟨result.2.2.2.2.2.1, result.2.1.trans established⟩
+    · have notFinWait : c.state ≠ .FinWait1 := fun h =>
+        Bool.noConfusion (finAcked.symm.trans
+          (((established.2 (by rw [h]; intro e; cases e)).2 ack lifted).1 h))
+      have result := (acknowledged finAcked).2.2.2 notFinWait notClosing notLast
+      exact ⟨result.2.2.2.2.2.1, result.2.1⟩
     · have result := ordinary (Bool.eq_false_iff.mpr finAcked)
-      exact ⟨result.2.2.2.2.2.1, result.2.1.trans established⟩
+      exact ⟨result.2.2.2.2.2.1, result.2.1⟩
   have send : row.send = after.send := congrArg (fun fields => fields.2.1) frame
   have buffer : after.send_buffer.len.val =
       c.send_buffer.len.val - (min ack.val (finAt c) - textStart c) ∧
@@ -111,7 +113,9 @@ theorem advancing_ack_send_readback {B E : Type}
   have sendBuffer : row.send_buffer = after.send_buffer := congrArg (fun fields => fields.1.2) frame
   rw [send, sendBuffer]
   exact ⟨inRange.2, afterNow, iss, by rw [una]; simp only [advancing, ↓reduceIte],
-    maxSeq, phase.1, buffer.1, buffer.2, afterAgreed, phase.2, fun syn => karn established syn advancing rfl⟩
+    maxSeq, phase.1, buffer.1, buffer.2, afterAgreed, phase.2, fun syn =>
+      (TcpLayerTopDataGeneralGoTakesText.advKept_ack_adv lwB lwE env run established lifted inRange
+        syn).1 advancing⟩
 
 open TcpLayerTopDataProcBurst in
 /-- A native RTT update and the endpoint history that accounts for its duration. -/
@@ -136,7 +140,7 @@ private theorem advancing_ack_history_readback {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
-    (established : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg) (synAcked : c.send.iss.val < c.send.una.val)
     (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (decode : SegRel seg arv.segment) (noSyn : arv.segment.header.flags.syn = false)
     (isAck : arv.segment.header.flags.ack = true)
@@ -150,9 +154,9 @@ private theorem advancing_ack_history_readback {B E : Type}
     AckRttObservation iR iM eR eM c seg.stamps ack after.rtt env.rtt_valid := by
   obtain ⟨inRange, _, iss, una, maxSeq, _, _, _, _, state, observations⟩ :=
     advancing_ack_send_readback (row := after) lwB lwE env established run lifted advancing rfl
-  have afterFour : HasFourTuple after.state := by rw [state]; trivial
+  have afterFour : HasFourTuple after.state := by rw [state]; exact established.hasFourTuple
   have sent := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE env
-    matched (Or.inl established) synAcked shift decode noSyn isAck arrival process run rfl afterFour
+    matched established.takesText synAcked shift decode noSyn isAck arrival process run rfl afterFour
     (by rw [iss, maxSeq]; have := env.una_le_max; omega)
   have postUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
     have value := sent.2.1
@@ -184,7 +188,7 @@ theorem advancing_ack_karn_sample_history {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
-    (established : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg) (synAcked : c.send.iss.val < c.send.una.val)
     (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (decode : SegRel seg arv.segment) (noSyn : arv.segment.header.flags.syn = false)
     (isAck : arv.segment.header.flags.ack = true)
@@ -200,7 +204,7 @@ theorem advancing_ack_karn_sample_history {B E : Type}
       decode noSyn isAck arrival process run lifted advancing
   have update := observation tv tsval
   rw [selected] at update
-  have four : HasFourTuple c.state := by rw [established]; trivial
+  have four : HasFourTuple c.state := established.hasFourTuple
   by_cases picked : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val ∧
       c.karn.sent_at.val ≤ c.now.val
   · simp only [ackRttSample, stamps, picked, true_and, ↓reduceIte, Option.some.injEq] at selected
@@ -235,7 +239,7 @@ theorem advancing_ack_timestamp_sample_history {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
-    (established : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg) (synAcked : c.send.iss.val < c.send.una.val)
     (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (decode : SegRel seg arv.segment) (noSyn : arv.segment.header.flags.syn = false)
     (isAck : arv.segment.header.flags.ack = true)

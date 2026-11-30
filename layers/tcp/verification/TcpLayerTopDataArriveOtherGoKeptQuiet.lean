@@ -915,11 +915,11 @@ theorem kept_urg_adv_reaction_ok
   have hest : c.state = .Established := hslice.1
   by_cases hf : c.congestion.recovery = .Fast
   · exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
-      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
+      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest)
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
       hslice.2.2.1 hbytes hlift hadv htv hf hno_ent
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
-    hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
+    hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest)
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
     hslice.2.2.1 hbytes hlift hadv htv hf hno_ent hslice.2.2.2.2.1
 
