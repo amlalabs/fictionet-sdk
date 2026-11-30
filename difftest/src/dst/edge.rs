@@ -98,9 +98,10 @@ struct ConnEdge {
     peer_acks: u32,
     /// The furthest octet the stack under test sent.
     subject_max: Option<u32>,
-    /// When the peer first sent, and its first `TSval` stepped forward.
+    /// When the peer first sent, and every `TSval` it sent stepped
+    /// forward (it may resend a segment with an older one after the step).
     peer_first_at: Option<i64>,
-    jump_first: Option<u32>,
+    jumped: std::collections::HashSet<u32>,
     /// When the peer's first RST went.
     rst_first_at: Option<i64>,
     /// The sequence numbers already carried as overlapping fragments.
@@ -282,7 +283,7 @@ impl ConnEdge {
                 .find(|(kind, at)| *kind == 8 && frame[at + 1] == 10)
         {
             let tsval = get32(frame, at + 2).wrapping_add(jump.by);
-            self.jump_first.get_or_insert(tsval);
+            self.jumped.insert(tsval);
             patch(frame, t, t + 16, at + 2, &tsval.to_be_bytes());
             self.log.ts_jumped += 1;
         }
@@ -352,7 +353,7 @@ impl Edge {
                     peer_acks: 0,
                     subject_max: None,
                     peer_first_at: None,
-                    jump_first: None,
+                    jumped: std::collections::HashSet::new(),
                     rst_first_at: None,
                     overlapped: Vec::new(),
                     lose: c.extra.lose,
@@ -554,11 +555,11 @@ impl Edge {
             // to the peer as the peer sent it.
             let c = &self.conns[k];
             if rx == index(Direction::In)
-                && let (Some(jump), Some(first)) = (c.ts_jump, c.jump_first)
+                && let Some(jump) = c.ts_jump
                 && let Some((_, at)) = opts
                     .iter()
                     .find(|(kind, at)| *kind == 8 && frame[at + 1] == 10)
-                && !after(first, get32(frame, at + 6))
+                && c.jumped.contains(&get32(frame, at + 6))
             {
                 add32(frame, t, at + 6, 0u32.wrapping_sub(jump.by));
             }
@@ -1158,7 +1159,25 @@ mod tests {
         let mut echo_old = r13_frame(Direction::Out, 1, 1, flag::ACK, 100, Some((7, 10)), 0);
         edge.inbound(Direction::Out, &mut echo_old);
         assert_eq!(tsecr(&echo_old), 10);
-        assert_eq!(edge.logs()[0].ts_jumped, 1);
+        // 18100415 (ours>gvisor): after the step the peer resends its
+        // SYN,ACK with the TSval it first gave it, older than the step's
+        // first; its echo goes back too (else the peer's RTT sample from
+        // TSecr is the step, and it never resends).
+        let mut stale = r13_frame(
+            Direction::In,
+            1,
+            1,
+            flag::SYN | flag::ACK,
+            100,
+            Some((15, 5)),
+            0,
+        );
+        edge.outbound(Direction::In, 300, &mut stale);
+        assert_eq!(tsval(&stale), 15 + by);
+        let mut echo_stale = r13_frame(Direction::Out, 1, 1, flag::ACK, 100, Some((8, 15 + by)), 0);
+        edge.inbound(Direction::Out, &mut echo_stale);
+        assert_eq!(tsecr(&echo_stale), 15);
+        assert_eq!(edge.logs()[0].ts_jumped, 2);
     }
 
     #[test]

@@ -1166,7 +1166,9 @@ fn round13(mut s: Scenario) -> Scenario {
                 by: if r.chance(25) {
                     (1 << 31) - r.log(1 << 26, 1 << 28) as u32
                 } else {
-                    r.log(1000, 1 << 30) as u32
+                    // At least 2^20, so no stepped TSval is one the peer
+                    // sent before the step.
+                    r.log(1 << 20, 1 << 30) as u32
                 },
             });
         } else if kind < 18 {
