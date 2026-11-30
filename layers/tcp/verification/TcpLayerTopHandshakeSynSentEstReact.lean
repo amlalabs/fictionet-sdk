@@ -520,8 +520,8 @@ theorem synAck_rtt_off
         RttProofs.sample
           { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
             retransmitted := false, timestamp_disambiguated := false },
-        valid, rfl, ⟨sel.2.2, Or.inl rfl⟩, rfl, hsome sel⟩, fun r hr => ?_, fun hn => by cases hn,
-        fun hn => by cases hn⟩
+        valid, rfl, ⟨sel.2.2, Or.inl rfl⟩, rfl, hsome sel⟩, fun r hr => ?_, (fun hn => by cases hn),
+        (fun hn => by cases hn)⟩
     obtain rfl := (Option.some.inj hr).symm
     obtain ⟨hacks, i, s, n, hi, hget, hss, hcov, hdt, honce⟩ :=
       synAck_karn_witness (a' := a') hm hst sent maxBound una noProc hact hackf hackw hackv htime sel
@@ -734,7 +734,7 @@ theorem synAck_rtt_on
             acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
             retransmitted := false, timestamp_disambiguated := true },
         valid, rfl, ⟨Nat.zero_le _, Or.inl rfl⟩, ?_, hsome v echo hst' hlt⟩,
-      fun r hr => ?_, fun hn => by cases hn, fun hn => by cases hn⟩
+      fun r hr => ?_, (fun hn => by cases hn), (fun hn => by cases hn)⟩
     · change (core.num.U32.wrapping_sub tv echo).val - 0 = _
       rw [Nat.sub_zero]
     · obtain rfl := (Option.some.inj hr).symm
@@ -820,9 +820,9 @@ theorem synAck_rtt
             lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
       (rtt = none → stampedBy c seg = false → ¬ KarnSelected c ack) := by
   cases hon : stampedBy c seg
-  · exact synAck_rtt_off hm hst sent maxBound una stampsOff noProc htr good h hdata valid bounded
+  · exact synAck_rtt_off (m := m) hm hst sent maxBound una stampsOff noProc htr good h hdata valid bounded
       hon ha hact hackf hackw htime ht
-  · exact synAck_rtt_on hm hst sent maxBound una noProc good h hdata valid bounded hon hact hackf
+  · exact synAck_rtt_on (m := m) hm hst sent maxBound una noProc good h hdata valid bounded hon hact hackf
       hackw htv hsamp htsOk (hecho hon)
 
 end RttOn
@@ -915,7 +915,7 @@ from `RowPathCong`). -/
 theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
     SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
-  intro _ _ c _ _ net _ _ m _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
+  intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
     bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
   obtain ⟨rtt, hobs, hsome, hnone, hsel⟩ :=
