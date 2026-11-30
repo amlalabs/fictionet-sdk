@@ -888,7 +888,7 @@ theorem otherGoKeptJoinQuiet : OtherGoKeptStepOf @KeptJoinQuietSlice := by
   have htext := TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_quiet hslice
   obtain ⟨htk, tecn, hrt_k, hc2est⟩ := kept_join_ack_tail (s' := s') (m := m) (tv := tv) hrel hR
     hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
-    hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv htext hclk
+    hnet hloc hdst hsrc hrr hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hact hgo hrun hlift htv htext hclk
   have hle : ack.val ≤ c.send.una.val := hslice.2.2.2.2.1
   have htext0 : sg.text ≠ 0#usize := by
     obtain ⟨-, -, -, -, textPosition, -, -, -, newText, -⟩ := htext
@@ -900,19 +900,19 @@ theorem otherGoKeptJoinQuiet : OtherGoKeptStepOf @KeptJoinQuietSlice := by
     · exact ⟨_, Or.inl ⟨hk, rfl⟩⟩
     · exact ⟨_, Or.inr ⟨hk, (same_ack_entry_at_una env hseg hgo hlift hle hk).2, rfl⟩⟩
   have hstep := kept_nonadv_reaction_step (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
-    hmatch0 hrec env hnow hseg hnet hrr hsyn hack hfin hgo hlift hrep hsack hest hle htext0 hrsCase
+    hmatch0 hrec env hnow hseg hnet hrr hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hgo hlift hrep hsack hest hle htext0 hrsCase
     htk tecn hrt_k hc2est none
   have hu0 : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none := by
     unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport
     rw [TcpLayerTopDataArriveOtherGoKeptFin.urgentNotify_of_no_urg hseg hurg]; rfl
   obtain ⟨-, -, -, -, -, -, -, -, hrepU, -⟩ :=
-    TcpLayerTopDataArriveOtherGoKeptFin.kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo
+    TcpLayerTopDataArriveOtherGoKeptFin.kept_join_step hRows hslot env hseg hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hgo
       hrun hbytes htext
   have hrep' : c'.reports = c.reports :=
     hrepU.2 (TcpLayerTopDataArriveOtherGoKeptFin.urgentNotify_of_no_urg hseg hurg)
   obtain ⟨hcw', hok, hestR⟩ := peerFin_est_kept_quiet_procRowOk (s' := s') hrel hR hRows hNB hDue
     hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
-    hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hbts htext
+    hsrc hrr hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hact hgo hrun hlift htv hbts htext
     hle hrsCase hclk
     (fun n hn => by rw [hu0] at hn; cases hn)
     (fun _ _ uOff hu _ _ => by
@@ -1507,17 +1507,17 @@ theorem otherGoKeptJoinUrg : OtherGoKeptStepOf @KeptJoinUrgSlice := by
   have hest : c.state = .Established := hslice.1
   obtain ⟨hcw', hsome, hnone⟩ := kept_urg_reports (s' := s') (m := m) (tv := tv) hrel hR hRows
     hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet
-    hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
+    hloc hdst hsrc hrr hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hact hgo hrun hlift htv hslice hclk
   have hlog := kept_urg_report_log (s' := s') (m := m) (tv := tv) hrel hR hRows hNB hDue hslot
     hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc
-    hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
+    hrr hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hact hgo hrun hlift htv hslice hclk
   have hnone' : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none →
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c :=
     fun h0 => by unfold rowPendingReports; rw [hnone h0]; exact ⟨rfl, rfl⟩
   rcases Nat.lt_or_ge c.send.una.val ack.val with hcls | hcls
   · have hreact := kept_urg_adv_reaction_ok (s' := s') (bts := bts) (m := m) (tv := tv) hrel hR
       hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
-      hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk hcls
+      hnet hloc hdst hsrc hrr hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hact hgo hrun hlift htv hslice hclk hcls
     -- `ReactionStep`: the pinned witnesses (`peerFin_est_bare_adv_reaction_step`)
     have hft : HasFourTuple c.state := by rw [hest]; trivial
     have hiu : c.send.iss.val < c.send.una.val := by
@@ -1532,7 +1532,7 @@ theorem otherGoKeptJoinUrg : OtherGoKeptStepOf @KeptJoinUrgSlice := by
       exact hle'
     have hfinN : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
     obtain ⟨tailCong, tailSend, tailState⟩ :=
-      kept_urg_tail_keep hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
+      kept_urg_tail_keep hRows hslot env hseg hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hgo hrun hbytes hslice
     have htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val := by
       have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
         intro ev hev te hte
@@ -1565,7 +1565,7 @@ theorem otherGoKeptJoinUrg : OtherGoKeptStepOf @KeptJoinUrgSlice := by
           hrb.smss_cap hestL hrr (ce && ecnOn c) (sampOf c sg.stamps ack tv) none none q)
     obtain ⟨hok, hestR⟩ := kept_urg_adv_procRowOk (s' := s') (m := m) (tv := tv) hrel hR hRows hNB hDue
       hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
-      hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk hcls
+      hsrc hrr hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hact hgo hrun hlift htv hslice hclk hcls
       (hstep [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg))
     obtain ⟨hurg_ok, hurg_new⟩ := hlog [] (sampOf c sg.stamps ack tv)
     exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _,
@@ -1600,7 +1600,7 @@ theorem otherGoKeptJoinUrg : OtherGoKeptStepOf @KeptJoinUrgSlice := by
         hnadv)
     obtain ⟨htk, tecn, hrt_k, hc2est⟩ := kept_urg_ack_tail (s' := s') (m := m) (tv := tv) hrel hR
       hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
-      hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
+      hnet hloc hdst hsrc hrr hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hact hgo hrun hlift htv hslice hclk
     have htext0 : sg.text ≠ 0#usize := by
       obtain ⟨-, -, -, -, textPosition, -, -, -, newText, -⟩ :=
         TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice
@@ -1612,11 +1612,11 @@ theorem otherGoKeptJoinUrg : OtherGoKeptStepOf @KeptJoinUrgSlice := by
       · exact ⟨_, Or.inl ⟨hk, rfl⟩⟩
       · exact ⟨_, Or.inr ⟨hk, (same_ack_entry_at_una env hseg hgo hlift hcls hk).2, rfl⟩⟩
     have hstep := kept_nonadv_reaction_step (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
-      hmatch0 hrec env hnow hseg hnet hrr hsyn hack hfin hgo hlift hrep hsack hest hcls htext0
+      hmatch0 hrec env hnow hseg hnet hrr hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hgo hlift hrep hsack hest hcls htext0
       hrsCase htk tecn hrt_k hc2est (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
     obtain ⟨hok, hestR⟩ := kept_urg_quiet_procRowOk (s' := s') (m := m) (tv := tv) hrel hR hRows hNB hDue
       hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
-      hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk hcls hrsCase hbts hstep
+      hsrc hrr hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hact hgo hrun hlift htv hslice hclk hcls hrsCase hbts hstep
     obtain ⟨hurg_ok, hurg_new⟩ := hlog [] (sampOf c sg.stamps ack tv)
     subst hbts
     exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _,
