@@ -538,10 +538,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             State::Established | State::FinWait1 | State::FinWait2
         );
         if synchronized && (2 * offered <= cap) {
-            let room = self.room();
+            let next = self.window_offered();
             let shift = self.incarnation.agreed.receive_shift;
-            let scaled = crate::seq::min64(room >> shift, 65_535) << shift;
-            if (scaled > offered) && (room >= offered + self.update_step()) {
+            let scaled = crate::seq::min64(next >> shift, 65_535) << shift;
+            if scaled > offered {
                 self.incarnation.ack_owed = true;
                 self.owes = true;
             }
