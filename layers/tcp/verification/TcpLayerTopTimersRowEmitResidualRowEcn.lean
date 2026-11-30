@@ -203,7 +203,7 @@ theorem prepared_text_has_iss {B E : Type}
     (ready : PreparedRowReady bR bM eR eM row built len)
     (positive : 0 < built.plan.text.val) :
     row.send.iss.val < row.send.max.val := by
-  obtain ⟨source, send, plan⟩ := ready.plan_origin positive
+  obtain ⟨source, send, -, plan⟩ := ready.plan_origin positive
   have cursor := plan_text_after_syn_cursor bR bM eR eM source built.plan plan positive
   have sendFields : source.incarnation.send = row.incarnation.send := send
   rw [sendFields] at cursor

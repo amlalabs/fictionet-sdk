@@ -3305,12 +3305,16 @@ private theorem crossing_row_reads_unsent {B E : Type}
       rw [probesOff hid]; exact prb0
     · exact (probesOn hid).1
   case syn_recv_fresh =>
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecIss, -⟩ :=
+      TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock mss ws sack
+        seg bytes shift v noAck noRst syn room positive shiftBound state unaIss after run
     exact TcpLayerTopRowReads.synRecvFresh_of_cong
       { mss_eq := opened.1
         not_fast := by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide
         prev_loss_zero := loss.2.2.2.2.2.2.trans fresh.prev_loss_zero
         iw_cap := opened.2.2.1
-        early_far := earlyFar }
+        early_far := earlyFar
+        recover_unsent := fun _ _ => by rw [hrecIss, iss] }
   case rto_armed =>
     exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
       (by rw [una, maxRead, unaIss, maxIss])

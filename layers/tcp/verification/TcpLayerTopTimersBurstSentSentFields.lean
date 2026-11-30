@@ -102,7 +102,7 @@ private theorem sent_cold_tail_fields {B E : Type}
   have hr_eq : r = self2.incarnation.congestion.recovery := by
     cases hr0 : self2.incarnation.congestion.recovery <;> rw [hr0] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
   obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
-    self2.incarnation.send_cold self2.incarnation.send.una pl.seq pm endSeq self2.incarnation.send.window (pl.flags &&& arrive.SYN) b1
+    self2.incarnation.send_cold self2.incarnation.send.una self2.incarnation.send.iss pl.seq pm endSeq self2.incarnation.send.window (pl.flags &&& arrive.SYN) b1
   rw [timedRun, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
