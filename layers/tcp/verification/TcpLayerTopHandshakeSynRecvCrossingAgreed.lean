@@ -886,7 +886,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hns : row.state ≠ .SynSent := by rw [hsr]; intro h0; cases h0
   obtain ⟨-, hrcv, hsnd, hts0, -, hest⟩ := hm.agreed_sync hft hns
-  have hscal := hm.agreed_scaling_sync hft hns
+  have hscal := (hm.agreed_scaling_sync hft hns).1
   have hrshift := hRows.receive_shift_sync at_ row hslot hft
   have hcap := hRows.rx_shift_eq at_ row hslot
   have hunset := unsettled_of_awaited aw

@@ -114,6 +114,7 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   ecn_keep : x.seg.isNonEcnSetup = false → k.ecn = row.agreed.ecn ∧ k.ece = row.ecn.ece_owed
   /-- The crossing SYN,ACK leaves the congestion window as it was. -/
   cwnd_keep : k.ccwnd = row.congestion.cwnd
+  ws_shift : WsOn row x → ∃ sc ∈ x.seg.wsValues, k.ss.val = effectiveShift sc
 
 section
 variable {Bf Rn : Type}
@@ -148,7 +149,7 @@ theorem crossingNeeds_eq :
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
-        .syn_recv_crossing_offer, .syn_unacked_syn_acks] := by
+        .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps] := by
   decide
 
 end
@@ -208,30 +209,45 @@ theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatche
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro hft hne
-  have old := hm.agreed_scaling_sync hft hne
-  rw [L.peerSyns', List.any_append]
-  have hx : ([x.seg].any fun s => !s.wsValues.isEmpty) = !x.seg.wsValues.isEmpty := by simp
-  rw [hx]
-  show k.sc = .On ↔ _
-  by_cases hw : WsOn row x
-  · rw [(F.ws_on hw).1, hw.2]
-    simp
-  · obtain ⟨hsc, -, -⟩ := F.ws_off hw
-    rw [hsc]
-    cases hs : row.agreed.scaling with
-    | On =>
-      rw [hs] at old
-      have := old.mp rfl
-      rw [this]
+  obtain ⟨old, oldShift, oldTs⟩ := hm.agreed_scaling_sync hft hne
+  rw [L.peerSyns']
+  refine ⟨?_, fun hon => ?_, fun hst => ?_⟩
+  · rw [List.any_append]
+    have hx : ([x.seg].any fun s => !s.wsValues.isEmpty) = !x.seg.wsValues.isEmpty := by simp
+    rw [hx]
+    show k.sc = .On ↔ _
+    by_cases hw : WsOn row x
+    · rw [(F.ws_on hw).1, hw.2]
       simp
-    | Off =>
-      have hws : (!x.seg.wsValues.isEmpty) = false := by
-        cases h : (!x.seg.wsValues.isEmpty)
-        · rfl
-        · exact absurd ⟨hs, h⟩ hw
-      rw [hs] at old
-      rw [hws, Bool.or_false]
-      exact old
+    · obtain ⟨hsc, -, -⟩ := F.ws_off hw
+      rw [hsc]
+      cases hs : row.agreed.scaling with
+      | On =>
+        rw [hs] at old
+        have := old.mp rfl
+        rw [this]
+        simp
+      | Off =>
+        have hws : (!x.seg.wsValues.isEmpty) = false := by
+          cases h : (!x.seg.wsValues.isEmpty)
+          · rfl
+          · exact absurd ⟨hs, h⟩ hw
+        rw [hs] at old
+        rw [hws, Bool.or_false]
+        exact old
+  · change k.sc = .On at hon
+    by_cases hw : WsOn row x
+    · obtain ⟨sc, hsc, hv⟩ := F.ws_shift hw
+      exact ⟨x.seg, List.mem_append_right _ (List.mem_singleton_self _), sc, hsc, hv⟩
+    · obtain ⟨hsc, hss, -⟩ := F.ws_off hw
+      rw [hsc] at hon
+      obtain ⟨ps, hps, sc, hsc', hv⟩ := oldShift hon
+      refine ⟨ps, List.mem_append_left _ hps, sc, hsc', ?_⟩
+      show k.ss.val = _
+      rw [hss]; exact hv
+  · change k.st = .On at hst
+    rw [F.ts_keep.1] at hst
+    rw [List.any_append, oldTs hst, Bool.true_or]
 
 /-- `snd_sync`: the arrival is not processed, so the send state and the
 peer's initial SYN are as before, and the row's send side is untouched. -/
@@ -716,7 +732,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -749,6 +765,10 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · intro _ hcr
     exact (hcr rfl).elim
   · exact f_syn_unacked_syn_acks L
+  · exact TcpLayerTopInv.syn_ack_ts_stamps_of_same hm
+      ((show (finalRow row eff k).state = .SynReceived from F.state).trans F.state.symm)
+      F.ts_keep.1
+      (by rw [crossingInc_proto, TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received])
 
 end
 

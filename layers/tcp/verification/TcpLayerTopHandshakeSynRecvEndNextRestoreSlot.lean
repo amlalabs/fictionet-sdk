@@ -121,7 +121,7 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
     _, s50, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, s68, s69, s70, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    s97, s98, _, _, _, _, _, _, _, s106⟩ := hsv
+    s97, s98, _, _, _, _, _, _, _, s106, _⟩ := hsv
   obtain ⟨at', hfin, _, hat_lt⟩ := s15
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   unfold SlotWf at hwf ⊢
@@ -462,7 +462,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, s83, s84, hphase, _, hnoack, _, _, hsh1, hsh2, hka, hut, hsyns, hpath, _,
-    _, _, _, _, _, _, _, _, hsavedEnds, hSavedWf⟩ := hsv'
+    _, _, _, _, _, _, _, _, hsavedEnds, hSavedWf, _⟩ := hsv'
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   -- The saved TIME-WAIT facts after the row's clock step (`reopenBody_now_mono`).
   have hsv1 : SavedTw laws config key { row with now := n' } inc prev sv := by

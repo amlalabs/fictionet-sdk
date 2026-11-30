@@ -589,6 +589,12 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
         (procInc inc (Entry.received x m :: es)).proto = false
       rw [hproto, hagreed]; exact TcpLayerTopDataGeneralGoAdvRow.pendingAbort_rx_cwnd _ _ _ _ hws
     case no_abort_call => exact g_abort
+    case syn_ack_ts_stamps =>
+      exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0 hft
+        (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> intro h <;> cases h)
+        (by rw [hagr'])
+        (by
+          rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours])
     case no_owed_rst =>
       change ∀ o, Reply.rst o ∉ owedReplies (procInc inc (Entry.received x m :: es)).agreed
         (procInc inc (Entry.received x m :: es)).proto
