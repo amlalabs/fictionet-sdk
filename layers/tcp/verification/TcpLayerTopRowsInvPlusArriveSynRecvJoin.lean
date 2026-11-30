@@ -205,9 +205,9 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf slot row selected
   have hwf := bounds four
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, inc, last, _⟩ := hwf
+    _, _, _, inc, last, _⟩ := id hwf
   obtain ⟨ack, per, prb⟩ := (rowsP.reads selected last).syn_timers_quiet (Or.inr state)
-  have tw := (hNB.time_wait_only slot row selected (by rw [state]; decide)).1
+  have tw := (hNB.time_wait_only slot row selected (by rw [state]; exact conn.State.noConfusion)).1
   have wk := hNB.timers_wake_eq slot row selected
   have d := hNB.idle_deadlines_exact slot row selected
   have kaFar : row.keep_alive_at.val = seq.FAR.val := by
