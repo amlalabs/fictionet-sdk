@@ -203,17 +203,18 @@ theorem peerFin_adv_entry_epoch {cs : Nat → List (Inc Msg)} {l : List (CallsEv
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
+    (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hiu : c.send.iss.val < c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     c2.cc.cubic.epoch_active = false := by
-  have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
+  have hft : HasFourTuple c.state := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> trivial)
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  have hnsr : c.state ≠ .SynReceived := (open_data_state_ne hopen).2.2.2.1
-  have hntw : c.state ≠ .TimeWait := (open_data_state_ne hopen).2.1
+  have hnsr : c.state ≠ .SynReceived := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h')
+  have hntw : c.state ≠ .TimeWait := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h')
   have hestL : established inc.agreed inc.proto = true := by
     have hss := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
     unfold established; rw [env.peer_syn, hss.2.2.2.1, decide_eq_true hiu]; rfl
