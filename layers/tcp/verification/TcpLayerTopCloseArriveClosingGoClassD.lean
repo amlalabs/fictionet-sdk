@@ -387,7 +387,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
       (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' (X).t true)
     refine TcpLayerTopEceCutReaction.same_ack_quiet_cut_step config.receive_bytes key net
       htime hun ?_ hru hpc' hcw' hss' (Nat.le_of_eq (congrArg UScalar.val hmss'))
-      (fun hE => absurd hE (by rw [enters_false H hiu hnf2]; decide)) ?_ ?_ rfl hece hmay hred
+      (fun _ hE => absurd hE (by rw [enters_false H hiu hnf2]; decide)) ?_ ?_ rfl hece hmay hred
     · intro _
       change ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤
         2147483648
