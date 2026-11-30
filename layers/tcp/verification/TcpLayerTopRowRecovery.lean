@@ -2711,8 +2711,11 @@ theorem karnUnsampled_frame_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc
     (hes : ∀ e ∈ es, ∀ z m, e = .sent z m → z.seg.header.flags.rst = true) :
     KarnUnsampled row' inc' := by
   intro f
-  rw [stamps, agreed, log]
-  exact (old (four f)).append (fun act => by rw [karn act]; exact ⟨act, rfl⟩) una smax hes
+  have h := KarnUnsampledAt.append (es := es) (active' := row'.karn.active)
+    (kseq' := row'.karn.seq.val) (una' := row'.send.una.val) (smax' := row'.send.max.val)
+    (old.at (four f)) (fun act => by rw [karn act]; exact ⟨act, rfl⟩) una smax hes
+  rw [← stamps, ← agreed, ← log] at h
+  exact h
 
 /-- Karn's clause over a step that keeps the marker, SND.UNA, SND.MAX and the
 timestamp option, and appends one entry that is no send (`karnUnsampled_frame`). -/

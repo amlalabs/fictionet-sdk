@@ -1788,7 +1788,8 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
         rw [hfh']
         exact ⟨(fun h => by cases h), fun _ => hdef2⟩
       syn_resent_timeout := fun hss => absurd hss (by rw [R.state]; exact conn.State.noConfusion)
-      karn_unsampled := karnUnsampled_frame_rst old.karn_unsampled (fun _ => h4t)
+      karn_unsampled := karnUnsampled_frame_rst (es := [Entry.received x m, Entry.sent tx more])
+        old.karn_unsampled (fun _ => h4t)
         (by rw [R.agreed]) (fun _ => hkarn) (Nat.le_of_eq (by rw [R.send]))
         (Nat.le_of_eq (by rw [R.send])) hag (by rw [hent12]; simp)
         (fun e he z m' h' => by
