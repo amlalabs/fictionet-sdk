@@ -779,7 +779,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
-    rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
     id rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
@@ -3469,7 +3469,14 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     hhandoff
     hdef
     (by rw [hproto']; exact Nat.zero_le 1)
-    (sorry)
+    (TcpLayerTopRowRecovery.karnUnsampled_of_no_sends (by
+      rw [hlog']
+      intro e he z m' h'
+      rcases List.mem_append.mp he with h | h
+      · exact (hquiet0 e h).not_sent z m' h'
+      · simp only [List.mem_singleton] at h
+        subst h
+        cases h'))
     hrtoEst
     hlastSend
     (TcpLayerTopRowRecovery.DeferredOriginRowInv.of_clear hhandoff

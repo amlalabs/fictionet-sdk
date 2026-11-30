@@ -593,7 +593,11 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         rw [hhf1, savedRec.no_handoff, hdef_eq]
         exact And.intro (fun h => nomatch h) (fun _ => savedRec.deferred_none)
       syn_resent_timeout := fun hss => by rw [htw1] at hss; cases hss
-      karn_unsampled := sorry
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_of_at fun _ => by
+        rw [hag, hent, hsend1, show row1.agreed = sv.agreed by rw [hrow1]; rfl,
+          show row1.karn = sv.karn by rw [hrow1]; rfl]
+        exact savedRec.karn_unsampled.append (fun act => ⟨act, rfl⟩) (Nat.le_refl _)
+          (Nat.le_refl _) (fun e he z m' h' => absurd h' ((hquiet e he).not_sent z m'))
       rto_est_sync := rtoEst_of_saved (sv := sv) hrtt1 (savedEst.estimate hsr hftw hsv hL)
       last_send_sync := fun _ t0 ht0 => by
         rw [hlastText_eq] at ht0; rw [hls1]; exact savedRec.last_send_sync t0 ht0

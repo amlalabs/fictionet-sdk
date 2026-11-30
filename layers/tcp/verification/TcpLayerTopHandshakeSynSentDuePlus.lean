@@ -226,7 +226,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
         rfl rfl id id id (fun _ => id) st)
-      rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+      rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
@@ -234,7 +234,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl id id id (fun _ => id) st)
-        rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+        rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
         rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/

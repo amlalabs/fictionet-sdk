@@ -2636,6 +2636,84 @@ theorem karnUnsampled_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
 
 #print axioms karnUnsampled_frame
 
+/-- A segment sent once in a log with entries appended was sent once before them. -/
+theorem sentOnce_of_append {a : Agreed} {tr es : List (Entry Msg)}
+    {i : Nat} (hi : i < tr.length) {s : Tx} (h : sentOnce a (tr ++ es) i s) :
+    sentOnce a tr i s := by
+  intro j hj hji z m hzj hss y hocc hout
+  apply h j (by simp only [List.length_append]; omega) hji z m
+    (by rwa [List.getElem?_append_left hj]) (by rwa [List.take_append_of_le_length (Nat.le_of_lt hj)])
+    y hocc
+  intro l hl1 hl2
+  have hle : l ≤ tr.length := by omega
+  rw [List.take_append_of_le_length hle]
+  exact hout l hl1 hl2
+
+/-- Karn's clause for explicit marker and send values (`KarnUnsampled` without the row):
+the form a saved incarnation carries. -/
+def KarnUnsampledAt (a : Agreed) (tr : List (Entry Msg)) (stamps : conn.Stamps) (active : Bool)
+    (kseq una smax : Nat) : Prop :=
+  stamps = .Off →
+    ∀ i s n, tr[i]? = some (.sent s n) →
+      streamSend a (proj (tr.take i)) s.seg = true →
+      sentOnce a tr i s →
+      0 < s.seg.segLen →
+      ¬ KarnEv a tr i →
+      active = true ∧
+      ∀ y : Nat, una ≤ y → y < smax →
+        occupies s.seg (UInt32.ofNat y) = true → y < kseq →
+        occupies s.seg (UInt32.ofNat (kseq - 1)) = true
+
+theorem KarnUnsampled.at {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : KarnUnsampled row inc) (four : HasFourTuple row.state) :
+    KarnUnsampledAt inc.agreed (entries inc.log) row.agreed.stamps row.karn.active
+      row.karn.seq.val row.send.una.val row.send.max.val :=
+  h four
+
+/-- **The frame on explicit values.** Appending entries whose sends are resets keeps the
+clause, with the marker kept while active, SND.UNA not lower and SND.MAX not higher. -/
+theorem KarnUnsampledAt.append {a : Agreed} {tr es : List (Entry Msg)} {stamps : conn.Stamps}
+    {active active' : Bool} {kseq kseq' una una' smax smax' : Nat}
+    (old : KarnUnsampledAt a tr stamps active kseq una smax)
+    (karn : active = true → active' = true ∧ kseq' = kseq)
+    (hu : una ≤ una') (hm : smax' ≤ smax)
+    (hes : ∀ e ∈ es, ∀ z m, e = .sent z m → z.seg.header.flags.rst = true) :
+    KarnUnsampledAt a (tr ++ es) stamps active' kseq' una' smax' := by
+  intro off i s n his hss hsoi hlen hne
+  have hilt : i < tr.length := by
+    by_contra hge
+    rw [List.getElem?_append_right (by omega)] at his
+    have hrst := hes _ (List.mem_of_getElem? his) s n rfl
+    simp [streamSend, hrst] at hss
+  rw [List.getElem?_append_left hilt] at his
+  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+  obtain ⟨act, hy⟩ := old off i s n his hss (sentOnce_of_append hilt hsoi) hlen
+    (fun e => hne (e.append es))
+  obtain ⟨act', hk⟩ := karn act
+  refine ⟨act', fun y hy1 hy2 hyocc hlt => ?_⟩
+  rw [hk] at hlt ⊢
+  exact hy y (Nat.le_trans hu hy1) (Nat.lt_of_lt_of_le hy2 hm) hyocc hlt
+
+theorem karnUnsampled_of_at {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : HasFourTuple row.state → KarnUnsampledAt inc.agreed (entries inc.log) row.agreed.stamps
+      row.karn.active row.karn.seq.val row.send.una.val row.send.max.val) :
+    KarnUnsampled row inc :=
+  h
+
+/-- The frame with a reset appended (`KarnUnsampledAt.append`). -/
+theorem karnUnsampled_frame_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (old : KarnUnsampled row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (stamps : row'.agreed.stamps = row.agreed.stamps)
+    (karn : row.karn.active = true → row'.karn = row.karn)
+    (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (hes : ∀ e ∈ es, ∀ z m, e = .sent z m → z.seg.header.flags.rst = true) :
+    KarnUnsampled row' inc' := by
+  intro f
+  rw [stamps, agreed, log]
+  exact (old (four f)).append (fun act => by rw [karn act]; exact ⟨act, rfl⟩) una smax hes
+
 /-- Karn's clause over a step that keeps the marker, SND.UNA, SND.MAX and the
 timestamp option, and appends one entry that is no send (`karnUnsampled_frame`). -/
 theorem karnUnsampled_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
