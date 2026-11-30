@@ -1,5 +1,5 @@
 import FictionetLayerIp
-import IpRoutingSpec
+import Ip.Facts.Routing
 
 /-! # Static CIDR Routing (LPM + Expiry), `any_ip`, and RFC 6724 Source Selection
 

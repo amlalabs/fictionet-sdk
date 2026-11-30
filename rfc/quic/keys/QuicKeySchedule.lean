@@ -1,4 +1,4 @@
-import QuicPacketRules
+import Quic.Facts.PacketRules
 import CryptoSpec.Quic
 
 /-! # Packet protection keys (RFC 9001 sections 5.1, 5.2 and 6.1; RFC 9369 section 3.3)

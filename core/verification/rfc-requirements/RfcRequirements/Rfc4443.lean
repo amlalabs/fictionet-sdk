@@ -1,9 +1,9 @@
 import RfcRequirements.Command
-import IpProtoSpec
-import IpHostRules
-import IpTransport
-import LinkNdHost
-import UdpHostSpec
+import Ip.Facts.ProtoSpec
+import Ip.Facts.HostRules
+import Ip.Facts.Transport
+import Link.Facts.NdHost
+import Udp.Facts.HostSpec
 
 /-! # RFC 4443
 

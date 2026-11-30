@@ -1,4 +1,4 @@
-import DnsProtoSpec
+import Dns.Witnesses.Fixtures
 import DnsResponderNames
 
 /-! # What two zones of the responder's store share

@@ -1,0 +1,106 @@
+import Dns.Facts.ProtoSpec
+import Dns.Spec.Run
+
+section
+
+namespace Dns.Run
+open TimersSpec
+open Dns.Resolver
+/-- A query that asks for no AXFR meets `AxfrAnswerOk`, whatever the
+response. -/
+theorem axfrAnswerOk_of_not {q full : Message}
+    (h : ∀ qn ∈ q.question, qn.qtype.val ≠ RRType.axfr) : AxfrAnswerOk q full :=
+  fun ⟨qn, hm, hq⟩ => absurd hq (h qn hm)
+
+/-- `DsAtCutRules` binds only a DS query in the zone's class. -/
+theorem dsAtCutRules_of_class {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
+    (h : ∀ qn ∈ q.question, qn.qtype.val = 43 → qn.qclass ≠ cls) :
+    DsAtCutRules z cls configured q full :=
+  fun qn hqn ht hc => absurd hc (h qn hqn ht)
+
+/-- `DsAtCutRules` binds only a DS query. -/
+theorem dsAtCutRules_of_type {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
+    (h : ∀ qn ∈ q.question, qn.qtype.val ≠ 43) : DsAtCutRules z cls configured q full :=
+  fun qn hqn ht => absurd ht (h qn hqn)
+
+/-- `DsAtCutRules` binds only at a cut: a zone without cuts meets it. -/
+theorem dsAtCutRules_of_no_cuts {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
+    (h : z.cuts = []) : DsAtCutRules z cls configured q full := by
+  intro _ _ _ _ _ _ c hc
+  rw [h] at hc
+  cases hc
+
+/-- No DS question, no `ParentDsAt`. -/
+theorem not_parentDsAt_of_type {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q : Message}
+    {z : Zone × Fin (2 ^ 16) × List RR} (h : ∀ qn ∈ q.question, qn.qtype.val ≠ 43) :
+    ¬ ParentDsAt zones q z :=
+  fun ⟨⟨qn, hqn, ht, _⟩, _⟩ => h qn hqn ht
+
+/-- The zone rules without the skip (`parentDs` `False`) give them with any. -/
+theorem zoneAnswerComplete_skip {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
+    (P : Prop) (h : ZoneAnswerComplete z cls configured q full) :
+    ZoneAnswerComplete z cls configured q full P := by
+  obtain ⟨hs, ha, h1, h2, h3, h4⟩ := h
+  exact ⟨hs, ha, fun qn hqn hc n han hz => h1 qn hqn hc n han ⟨hz.1, fun h => h.1⟩,
+    fun hr qn hqn hc h4 h5 n han hz => h2 hr qn hqn hc h4 h5 n han ⟨hz.1, fun h => h.1⟩,
+    fun hr qn hqn hc n han hz => h3 hr qn hqn hc n han ⟨hz.1, fun h => h.1⟩,
+    fun hr qn hqn hc n han hz => h4 hr qn hqn hc n han ⟨hz.1, fun h => h.1⟩⟩
+
+theorem zoneWildcardRules_skip {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
+    (P : Prop) (h : ZoneWildcardRules z cls configured q full) :
+    ZoneWildcardRules z cls configured q full P :=
+  fun qn hqn hc n han hz => h qn hqn hc n han ⟨hz.1, fun h => h.1⟩
+
+theorem negativeSoaTtl_skip {z : Zone} {configured : List RR} {q full : Message}
+    (P : Prop) (h : NegativeSoaTtl z configured q full) : NegativeSoaTtl z configured q full P :=
+  fun s hs ht he hn ⟨qn, hqn, hc, n, han, hz, hcn⟩ =>
+    h s hs ht he hn ⟨qn, hqn, hc, n, han, ⟨hz.1, fun h => h.1⟩, hcn⟩
+
+/-- `ServedZoneRules` from the zone's three answer rules (without the skip)
+and `DsAtCutRules`. -/
+theorem servedZoneRules_of {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q full : Message}
+    {z : Zone × Fin (2 ^ 16) × List RR}
+    (h : ZoneAnswerComplete z.1 z.2.1 z.2.2 q full ∧ ZoneWildcardRules z.1 z.2.1 z.2.2 q full ∧
+      NegativeSoaTtl z.1 z.2.2 q full)
+    (hds : DsAtCutRules z.1 z.2.1 z.2.2 q full) : ServedZoneRules zones q full z :=
+  ⟨zoneAnswerComplete_skip _ h.1, zoneWildcardRules_skip _ h.2.1, negativeSoaTtl_skip _ h.2.2, hds⟩
+
+/-- Every RR of a CNAME chain is a CNAME. -/
+theorem cnameChainFrom_cname {cls : Fin (2 ^ 16)} :
+    ∀ {start : Name} {l : List RR}, CnameChainFrom cls start l → ∀ r ∈ l, r.type.val = RRType.cname
+  | _, [], _, _, hr => by cases hr
+  | _, _ :: _, ⟨ht, _, _, _, _, hrest⟩, r, hr => by
+      rcases List.mem_cons.mp hr with rfl | hr
+      · exact ht
+      · exact cnameChainFrom_cname hrest r hr
+
+/-- `CnameLoopSignalledRecommended` holds when no CNAME of the answer points
+at the owner of a CNAME of the answer: the answer holds no CNAME loop. -/
+theorem cnameLoopSignalled_of_targets {q full : Message}
+    (h : ∀ a ∈ full.answer, ∀ b ∈ full.answer, a.type.val = RRType.cname →
+      b.type.val = RRType.cname → ∀ t, a.rdata = .cname t → ¬ Name.Equiv b.name t) :
+    CnameLoopSignalledRecommended q full := by
+  intro qn _ _ _ ⟨chain, last, t, hmem, hch, hlt, r, hr, hrt⟩ _
+  have hl : last ∈ chain ++ [last] := List.mem_append_right _ (List.mem_singleton_self _)
+  exact h last (hmem last hl) r (hmem r hr) (cnameChainFrom_cname hch last hl)
+    (cnameChainFrom_cname hch r hr) t hlt hrt
+
+/-- `CnameLoopSignalledRecommended` holds when the answer's one CNAME `c`
+does not point at its own owner. -/
+theorem cnameLoopSignalled_of_one {q full : Message} {c : RR} {t0 : Name}
+    (hc : ∀ r ∈ full.answer, r.type.val = RRType.cname → r = c) (hrd : c.rdata = .cname t0)
+    (hne : ¬ Name.Equiv c.name t0) : CnameLoopSignalledRecommended q full :=
+  cnameLoopSignalled_of_targets fun a ha b hb hat hbt t ht => by
+    rw [hc a ha hat, hrd] at ht
+    cases ht
+    rw [hc b hb hbt]
+    exact hne
+
+/-- `CnameLoopSignalledRecommended` holds when the answer holds no CNAME. -/
+theorem cnameLoopSignalled_of_no_cname {q full : Message}
+    (h : ∀ r ∈ full.answer, r.type.val ≠ RRType.cname) : CnameLoopSignalledRecommended q full :=
+  cnameLoopSignalled_of_targets fun a ha _ _ hat _ _ _ => absurd hat (h a ha)
+
+end Dns.Run
+
+end

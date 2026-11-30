@@ -1,6 +1,6 @@
 import FictionetProtoDns
 import Library
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import DnsName
 
 /-! # The encoder's name functions on names written in full

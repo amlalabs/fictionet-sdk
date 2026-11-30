@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngineReply
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 
 /-! # Which lookup a reply answers: `reply::Dns::reply_lookup` against `rfc/dns`
 

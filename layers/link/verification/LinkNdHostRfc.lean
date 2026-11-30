@@ -1,5 +1,5 @@
 import FictionetLayerLink
-import LinkNdHost
+import Link.Facts.NdHost
 
 /-! # The link's Neighbor Discovery against RFC 4861 and RFC 4862
 

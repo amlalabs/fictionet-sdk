@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 
 /-! # The ICMP and ICMPv6 header over a slice against RFC 792 and RFC 4443
 

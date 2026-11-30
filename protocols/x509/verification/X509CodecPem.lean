@@ -1,5 +1,5 @@
 import Library
-import X509Pem
+import X509.Facts.PemPart
 import FictionetProtoX509.Groups.x509_valid_label_loop
 
 /-!

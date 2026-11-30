@@ -1,10 +1,10 @@
 import RfcRequirements.Command
-import IpHostPaths
-import IpHostRules
-import IpProtoSpec
-import IpTransport
+import Ip.Facts.HostPaths
+import Ip.Facts.HostRules
+import Ip.Facts.ProtoSpec
+import Ip.Facts.Transport
 import TcpProtoSpec
-import UdpProtoSpec
+import Udp.Facts.ProtoSpec
 
 /-! # RFC 791
 

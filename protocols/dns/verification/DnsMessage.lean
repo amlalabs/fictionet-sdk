@@ -3,8 +3,8 @@ import FictionetProtoDnsPz
 import PzBe
 import PzProofs
 import Library
-import DnsProtoSpec
-import DnsProfiles
+import Dns.Witnesses.Fixtures
+import Dns.Facts.Profiles
 import DnsFraming
 import DnsName
 import DnsNameRun

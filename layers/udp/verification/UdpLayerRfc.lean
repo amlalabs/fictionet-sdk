@@ -1,7 +1,7 @@
 import FictionetLayerUdp
 import CodecMeaning.Copy
 import UdpDatagram
-import UdpHostSpec
+import Udp.Facts.HostSpec
 import UdpLayerSend
 import UdpRing
 

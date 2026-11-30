@@ -1,7 +1,7 @@
 import RfcRequirements.Command
-import IpProtoSpec
-import IpHostRules
-import IpTransport
+import Ip.Facts.ProtoSpec
+import Ip.Facts.HostRules
+import Ip.Facts.Transport
 
 /-! # RFC 6946
 

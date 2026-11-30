@@ -2,8 +2,9 @@ import FictionetEngineDns
 import Queue
 import DnsEngineRetry
 import DnsEngineTakeReplyRetry
-import DnsProtoSpec
-import DnsResolver
+import Dns.Facts.ProtoSpec
+import Dns.Spec.Resolver
+import Dns.Facts.ProtoSpec
 
 /-! # A server fault: `removeServer` and `consumeAttempt`, one spec per function
 

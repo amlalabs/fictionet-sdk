@@ -1,5 +1,5 @@
 import QpackRefines
-import QpackProperties
+import Qpack.Witnesses.Core
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

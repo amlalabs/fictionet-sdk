@@ -1,5 +1,6 @@
 import DnsEncEmitDefs
-import DnsEncode
+import Dns.Spec.Encode
+import Dns.Facts.ProtoSpec
 import DnsFraming
 import PzProofs
 

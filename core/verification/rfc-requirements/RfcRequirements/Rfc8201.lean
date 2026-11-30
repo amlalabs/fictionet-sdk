@@ -1,9 +1,9 @@
 import RfcRequirements.Command
-import IpProtoSpec
-import IpHostRules
-import IpHostPaths
-import IpTransport
-import UdpHostSpec
+import Ip.Facts.ProtoSpec
+import Ip.Facts.HostRules
+import Ip.Facts.HostPaths
+import Ip.Facts.Transport
+import Udp.Facts.HostSpec
 import TcpProtoSpec
 
 /-! # RFC 8201

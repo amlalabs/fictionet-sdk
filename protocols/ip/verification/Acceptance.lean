@@ -4,7 +4,7 @@ import IcmpHeaderRfc
 import Ipv4Decode
 import Ipv4Encode
 import Ipv4EncodeComplete
-import IpAuditClaudeWitnesses
+import Ip.Witnesses.Fixtures
 import Ipv4Write
 import Ipv4WriteFrag
 import Ipv4Rejoin
@@ -25,9 +25,9 @@ import Ipv6Carries
 import Ipv6FragmentOf
 import Ipv6EncodeChain
 import Ipv6Encoder
-import IpCodec
+import Ip.Facts.Codec
 import IpExtCodec
-import IpIcmpExtRecvWitnesses
+import Ip.Witnesses.Fixtures
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 

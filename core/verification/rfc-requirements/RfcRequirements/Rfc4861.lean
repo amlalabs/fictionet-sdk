@@ -1,7 +1,7 @@
 import RfcRequirements.Command
-import LinkHostRules
-import LinkNdHost
-import LinkProtoSpec
+import Link.Facts.HostRules
+import Link.Facts.NdHost
+import Link.Facts.Core
 
 /-! # RFC 4861
 

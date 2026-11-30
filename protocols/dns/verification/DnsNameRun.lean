@@ -1,6 +1,6 @@
 import FictionetProtoDns
 import Library
-import DnsProtoSpec
+import Dns.Witnesses.ProtoSpec
 import DnsName
 
 /-! # A name field through the reader's own loop: `NameScan::run`

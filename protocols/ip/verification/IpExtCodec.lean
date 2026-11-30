@@ -1,6 +1,7 @@
 import FictionetProtoIp
-import IpExtWireSpec
-import IpProtoSpec
+import Ip.Spec.ExtWire
+import Ip.Facts.WireSpec
+import Ip.Facts.ProtoSpec
 import Ipv6EncodeTail
 import IcmpChecksum
 import IcmpWrite

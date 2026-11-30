@@ -1,5 +1,5 @@
 import HpackReference
-import HuffmanProperties
+import Huffman.Facts.Core
 
 set_option autoImplicit false
 

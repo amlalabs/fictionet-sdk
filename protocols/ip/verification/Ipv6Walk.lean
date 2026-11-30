@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 
 /-! # The IPv6 packet over a slice against RFC 8200 sections 3 and 4
 

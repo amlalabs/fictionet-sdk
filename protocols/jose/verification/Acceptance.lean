@@ -7,7 +7,7 @@ import JoseVerifyExample
 import JoseUriRfc
 import JoseClaimsRfc
 import JoseJwtRfc
-import JoseSatisfiable
+import Jose.Witnesses.ProtoSpec
 import JosePublicRfc
 import JosePublicExample
 

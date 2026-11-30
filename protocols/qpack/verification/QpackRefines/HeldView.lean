@@ -2,7 +2,8 @@ module
 
 public import FictionetProtoQpack
 public import QpackRefines.HeldRows
-public import QpackDecodeSpec.State
+public import Qpack.Spec.DecodeState
+public import Qpack.Facts.DecodeTable
 
 @[expose] public section
 

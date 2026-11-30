@@ -1,6 +1,6 @@
 import FictionetProtoDns
 import Library
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 
 /-! # The encoder's pass over RDATA: what it does octet by octet
 

@@ -12,10 +12,11 @@ import QuicFrameFields
 import QuicFrameWriteRfc
 import QuicIntegerMeaning
 import QuicParamWriteRfc
-import QuicWire
-import QuicPacketWire
+import Quic.Facts.Wire
+import Quic.Facts.PacketWire
 import QuicRttRfc
-import QuicRecovery
+import Quic.Spec.Recovery
+import Quic.Facts.Core
 
 /-! # RFC acceptance: the QUIC codec
 

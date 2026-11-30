@@ -3,11 +3,12 @@ module
 public import JosePublicRfc
 public import JoseVerifyExample
 public import JsonProofs.JsonRfc
-import all JoseSatisfiable
-import all JoseRfc
-import all JoseBase64
+import all Jose.Witnesses.Fixtures
+import all Jose.Spec.Rfc
+import all Jose.Facts.Base64
+import all Jose.Facts.Base64
 import all JsonProtoSpec.Base64
-import all JoseProtoSpec
+import all Jose.Facts.ProtoSpec
 import all JsonProtoSpec.Rfc
 import all JsonProtoSpec.Lexical
 import all JsonProtoSpec.Grammar

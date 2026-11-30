@@ -1,5 +1,5 @@
 import RfcRequirements.Command
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 
 /-! # RFC 5722
 

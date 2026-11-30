@@ -1,0 +1,29 @@
+import Ip.Witnesses.Fixtures
+
+section
+
+set_option autoImplicit false
+namespace FictionetSpec.Ip.AuditR3Witnesses
+open FictionetSpec.Ip
+open FictionetSpec.Ip.Host
+#print axioms r3_c3_positive_reassembled4_checksum
+#print axioms r3_c3_negative_stale_checksum_rejected
+#print axioms r3_c5_positive_df_bad_args
+#print axioms r3_c5_positive_df_no_route
+#print axioms r3_c5_positive_mtu6_below_pmtu_too_large
+#print axioms r3_c5_negative_df_fragmented_rejected
+#print axioms r3_m2_positive_ts_false_accepted
+#print axioms r3_m2_negative_ts_false_drop_rejected
+#print axioms r3_m4_positive_plain_built
+#print axioms r3_m4_positive_ext_built
+#print axioms r3_m4_negative_forged_ext_rejected
+#print axioms r3_m4_negative_stripped_ext_rejected
+#print axioms r3_m5_positive_directed_broadcast_none
+#print axioms r3_m5_negative_directed_broadcast_some_rejected
+#print axioms rfc6946_pos_atomic_fragment_accepted
+#print axioms rfc6946_neg_non_atomic_fragment_not_upper
+#print axioms linkMtuAfter_follows_link
+
+end FictionetSpec.Ip.AuditR3Witnesses
+
+end

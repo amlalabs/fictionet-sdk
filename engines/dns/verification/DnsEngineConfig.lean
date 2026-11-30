@@ -1,6 +1,7 @@
 import FictionetEngineDns
-import DnsProtoSpec
-import DnsResolver
+import Dns.Facts.ProtoSpec
+import Dns.Spec.Resolver
+import Dns.Facts.ProtoSpec
 
 /-! # DNS engine configuration, endpoints, ports and retry timing against `rfc/dns`
 

@@ -1,4 +1,4 @@
-import Http3Properties
+import Http3.Witnesses.Core
 
 set_option autoImplicit false
 

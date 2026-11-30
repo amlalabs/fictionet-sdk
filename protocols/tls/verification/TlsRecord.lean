@@ -1,6 +1,6 @@
 import FictionetProtoTlsPz
 import PzVar
-import TlsProtoSpec
+import Tls.Facts.ProtoSpec
 
 /-! # TLS records, handshake messages and a certificate entry's status
 

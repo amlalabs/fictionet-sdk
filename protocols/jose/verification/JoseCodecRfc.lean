@@ -1,8 +1,9 @@
 module
 
 public import JoseCompactDecode
-public import JoseBase64
-public import JoseRfc
+public import Jose.Facts.Base64
+public import Jose.Spec.Rfc
+public import Jose.Facts.Base64
 
 /-!
 # The translated compact JWS codec meets RFC 7515

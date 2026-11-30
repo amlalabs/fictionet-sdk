@@ -1,5 +1,5 @@
-import DnsWire
-import DnsSpelling
+import Dns.Facts.Wire
+import Dns.Facts.Spelling
 import DnsEncFlatRData
 
 /-! # Fields read with no table of prior occurrences: written in full

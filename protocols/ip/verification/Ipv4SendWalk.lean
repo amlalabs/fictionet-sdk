@@ -1,6 +1,6 @@
 import Ipv4Encode
-import IpEncodeUnique
-import IpReceive4
+import Ip.Facts.EncodeUnique
+import Ip.Facts.Receive4
 
 /-! # The options of an encoding pass the emitter's check
 

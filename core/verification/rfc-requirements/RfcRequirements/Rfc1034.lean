@@ -1,8 +1,9 @@
 import RfcRequirements.Command
-import DnsProtoSpec
-import DnsResolver
-import DnsRun
-import DomainNames
+import Dns.Witnesses.Fixtures
+import Dns.Spec.Resolver
+import Dns.Facts.ProtoSpec
+import Dns.Facts.Run
+import DomainNames.Facts.Part
 
 /-! # RFC 1034
 

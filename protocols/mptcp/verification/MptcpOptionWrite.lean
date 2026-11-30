@@ -1,5 +1,5 @@
 import MptcpOptionEmit
-import MptcpProtoSpec.Encode
+import Mptcp.Facts.Encode
 import CodecMeaning.Checksum
 
 /-! # What `MptcpOption::emitter` writes, subtype by subtype

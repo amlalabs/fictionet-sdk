@@ -2,7 +2,8 @@ module
 
 public import JsonProofs.RfcRefinement
 public import JsonProofs.Meaning
-public import JoseRfc
+public import Jose.Spec.Rfc
+public import Jose.Facts.Base64
 import all JsonProtoSpec.Rfc
 
 /-!

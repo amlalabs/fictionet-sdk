@@ -1,5 +1,5 @@
 import Http1ProtoSpec
-import HttpSemantics.Framing
+import HttpSemantics.Spec.Framing
 
 /-! RFC 9110 8.6: the HTTP/1 decimal grammar has the shared HTTP meaning.
 The older HTTP/1 spec uses UInt8 while the shared prelude uses Aeneas U8.

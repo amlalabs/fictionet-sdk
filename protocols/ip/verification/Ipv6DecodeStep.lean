@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 import Ipv6Walk
 
 /-! # The exts of one step of the IPv6 walk

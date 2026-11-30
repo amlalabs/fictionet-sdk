@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 import IpCodecWire
 import Ipv4Options
 import Ipv4HeaderRfc

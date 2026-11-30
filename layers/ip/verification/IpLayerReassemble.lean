@@ -1,5 +1,5 @@
 import FictionetLayerIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 import IpLayerWire
 import IpLayerRuns
 import StorageLaws

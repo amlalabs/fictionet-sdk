@@ -1,5 +1,5 @@
 import RfcRequirements.Command
-import SocketsSpec
+import Sockets.Spec.Core
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
 

@@ -1,5 +1,5 @@
 import FictionetEngineDns
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import DnsEngineConfig
 
 /-! # Where the responder sends a UDP reply, against `rfc/dns`
