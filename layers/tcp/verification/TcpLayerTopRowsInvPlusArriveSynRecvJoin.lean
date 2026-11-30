@@ -4,6 +4,7 @@ import TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 import TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
 import TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
 import TcpLayerTopRowsInvPlusArriveSynRecvDueR2
+import TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
 import TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
@@ -379,8 +380,8 @@ theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
         ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-        row.opened = conn.Opened.Passive) := by
-  sorry
+        row.opened = conn.Opened.Passive) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_plus H prepareTotal
 
 /-- SORRY 11 (sent, due, branch 4): R2 active abort. -/
 theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

@@ -1328,6 +1328,10 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2
 
+-- Route 10 of the carried SYN-RECEIVED arrival (R2, passive return to LISTEN).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
+
 -- Route 14 of the carried SYN-RECEIVED arrival (SYN,ACK sent, quiet).
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
