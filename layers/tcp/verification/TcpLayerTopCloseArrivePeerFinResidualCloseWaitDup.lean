@@ -995,7 +995,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         exact peerFin_entry_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
           (hfiniss := hrec.2.1.fin_past_iss)
           (hfinmax := open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
-          env hmatch0 (Or.inr (Or.inr (Or.inr hcw))) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt
+          env hmatch0 (Or.inr (Or.inr (Or.inr (Or.inl hcw)))) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt
           hecn0 (fun _ => hrt_c2) (Or.inl hiu) rfl hcex0 rfl hlift hadv huna_rx hrb.ecn_off_quiet
           hrto0 hent (by rw [hcw_st]; intro h0; cases h0)
           (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft hestL hF)
@@ -1095,7 +1095,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       intro hiu' hact _
       rw [← hrsDef, ← hocDef]
       exact pin_single (fun hA hE => by
-        have h0 := peerFin_adv_entry_epoch hR hcs_nm hmatch0 env hopen hiu' hgo hlift hA hE
+        have h0 := peerFin_adv_entry_epoch hR hcs_nm hmatch0 env (open_data_state6 hopen) hiu' hgo hlift hA hE
         rw [← htk.cc, hact] at h0
         cases h0))
     (fun hui _ => by

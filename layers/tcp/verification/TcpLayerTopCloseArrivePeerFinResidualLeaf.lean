@@ -150,7 +150,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
         hrb.smss_cap hestL hret (arv.ce && ecnOn c) (sampOf c sg.stamps ack tv) none none []
     have hs1 := peerFin_est_bare_adv_reaction_step (optRtt := rttOf c sg.stamps ack tv) hR hcs_nm
-      hmatch0 hrec env hopen hiu hseg hsyn hack hgo hlift hadv hack_le htk hft' hrep
+      hmatch0 hrec env (open_data_state6 hopen) hiu hseg hsyn hack hgo hlift hadv hack_le htk hft' hrep
       (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
         have h1 := TcpLayerArrive.has_ack sg.flags
         rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
