@@ -3,7 +3,6 @@ import TcpLayerTopDataGeneralGoSameAckCong
 import TcpLayerTopDataGeneralGoAdvRow
 import TcpLayerTopTimersTickRtoRmiQuiet
 import TcpLayerTopTimersTickReadsLists
-set_option warningAsError false -- WIP sorry pass
 
 /-! # The same-ACK slice with its reaction entries (`TcpLayerTopDataGeneralGoSameAckReact`)
 

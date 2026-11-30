@@ -2,7 +2,6 @@ import TcpLayerTopHandshakeSynRecvProcGo
 import TcpLayerTopDataGeneralGoAdvReact
 import TcpLayerTopDataGeneralGoAckInputs
 import TcpLayerTopRowRecovery
-set_option warningAsError false -- WIP sorry pass
 
 /-! # The RTT inputs of the processed arrival past the ACK check (`TcpLayerTopDataGeneralGoRttInputs`)
 

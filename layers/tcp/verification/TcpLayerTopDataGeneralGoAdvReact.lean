@@ -1,7 +1,6 @@
 import TcpLayerTopDataGeneralGoReact
 import TcpLayerTopDataGeneralGoAdvRow
 import TcpLayerTopCloseArriveTwRfc
-set_option warningAsError false -- WIP sorry pass
 
 /-! # The advancing ACK's processed arrival with its reaction entries (`TcpLayerTopDataGeneralGoAdvReact`)
 

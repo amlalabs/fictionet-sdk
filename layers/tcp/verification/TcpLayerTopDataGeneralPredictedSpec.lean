@@ -1,5 +1,4 @@
 import TcpLayerTopDataArriveCore
-set_option warningAsError false -- WIP sorry pass
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
