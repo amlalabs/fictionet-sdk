@@ -238,6 +238,7 @@ theorem synSentFresh_of_open {row : conn.Conn Bf Rn} {inc : Inc Msg}
   handoff_sent := fun hlt => by rw [unsent] at hlt; exact absurd hlt (Nat.lt_irrefl _)
   not_fast := by rw [recovery]; exact fun e => nomatch e
   unsent_ts_offer := fun _ => tsOffer
+  rewound_timeout := fun hlt => by rw [unsent] at hlt; exact absurd hlt (Nat.lt_irrefl _)
 
 /-- The SYN-SENT row facts `CrossingSynSentExtra` (`TcpLayerTopHandshakeSynSentCrossingCompose`)
 names, from the row's `SynSentFresh`: Timestamps and ECN not agreed, no zero-window probe
