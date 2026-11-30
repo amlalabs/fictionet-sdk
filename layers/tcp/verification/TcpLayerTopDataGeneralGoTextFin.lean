@@ -415,7 +415,7 @@ theorem text_open_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hfin0 : c.recv.fin = false)
     (hseg : SegRel sg x.seg)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hnosyn : x.seg.header.flags.syn = false) (hnofin : x.seg.header.flags.fin = false)
+    (hnosyn : x.seg.header.flags.syn = false) (hnofin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin)
     (hverd : x.d.verdict = .accept) (hact : x.d.action = .process)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
@@ -440,7 +440,7 @@ theorem text_open_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (by rw [← hseg.flags]; exact hnosyn)
   have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin)
+    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin.false_wip)
   obtain ⟨c0, hc0, hpost, hnk0⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes
     hstate hfin0 hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes hnoKept
   have e0 : c' = c0 := TcpLayerArrive.ok_inj (hrun.symm.trans hc0)
@@ -489,7 +489,7 @@ theorem text_open_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [hpos_eq, hlen_eq]; exact hb1sub
   have hq1 : x.d.queued = boardSeqs b1 := hq.trans (List.append_nil _)
   exact (receiveArrival_open_nofin a p x rs b0 b1 c.recv.next.val c0.recv.next.val
-    c.recv.edge.val hverd hact hnosyn (Or.inl hnofin) hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hrs hrn hrfd' hrfin' hb0_win hq0
+    c.recv.edge.val hverd hact hnosyn (Or.inl hnofin.false_wip) hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hrs hrn hrfd' hrfin' hb0_win hq0
     hnxt hwnd hnext_lo hle hspan hdlen hsa1 hn_ge hn_le hcov' hstop' hb1_win hb1sub' hq1).1
 
 /-- **`ReceiveQueueOk` of a FIN segment let through by the zero-window

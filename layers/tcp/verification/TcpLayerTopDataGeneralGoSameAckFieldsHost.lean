@@ -248,7 +248,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     -- the slice
     (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : rxVerd c arv.segment = .accept)
     (hurg : arv.segment.header.flags.urg = false)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     -- what the take path does not furnish
@@ -538,7 +538,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     -- the slice
     (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : rxVerd c arv.segment = .accept)
     (hurg : arv.segment.header.flags.urg = false)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
     -- what the take path does not furnish
@@ -698,7 +698,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     exact TcpLayerTopDataGeneralGoReact.go_slice_third_duplicate_step config.receive_bytes key
       (TcpSegmentRfc.netOf netR) (bufLaw laws) (runsLaw laws) env hmatch0 (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) oldSynAcked hrfin
       timerWf.2.2.2.2.2.2.2.1 hgo
-      hseg rfl (Or.inl hverd) hack hsyn hfin hak hthird.1 hthird.2.1 hthird.2.2 htime (ecnOn c) optUrg
+      hseg rfl (Or.inl hverd) hack hsyn hfin.false_wip hak hthird.1 hthird.2.1 hthird.2.2 htime (ecnOn c) optUrg
       hnewreno hlimited (hsmssCap q)
   have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m])
@@ -738,7 +738,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1
         recvRoom recvLe (by omega) (by rw [hx]; exact hseg) (by rw [hx]; exact hrst)
         (by rw [hx]; exact hsyn) (by rw [hx]; exact hack) hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept)
-        (by rw [hx]; exact hfin) (by rw [hx]; exact (Or.inl hverd)) hbytes (by rw [hx]; exact hak)
+        (by rw [hx]; exact hfin.false_wip) (by rw [hx]; exact (Or.inl hverd)) hbytes (by rw [hx]; exact hak)
         oldSynAcked hthird).1
     exact same_ack_cubic_sync_loss (x := x) env hmatch0 (Or.inl hest) oldSynAcked
       (by rw [hx]; exact hseg) (by rw [hx]; exact TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)

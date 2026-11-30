@@ -247,6 +247,24 @@ def TextIss (c : conn.Conn B E) : Prop :=
 theorem TextIss.of_lt {c : conn.Conn B E} (h : c.send.iss.val < c.send.una.val) : TextIss c :=
   fun _ => h
 
+/-- **The run leaves the segment's FIN untaken**: the segment carries no FIN, or the row keeps no
+peer FIN before it and the processed row `c'` has not taken one (RFC 9293 section 3.10.7.4, eighth
+check: a FIN is processed only once the text before it is in; the native run holds it out of order,
+ignores it at the receive edge, or drops it outside the window). -/
+def FinUntaken (c c' : conn.Conn B E) (fin : Bool) : Prop :=
+  fin = false ∨ (c'.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c)
+
+theorem FinUntaken.of_false {c c' : conn.Conn B E} {fin : Bool} (h : fin = false) :
+    FinUntaken c c' fin := Or.inl h
+
+theorem FinUntaken.false_of_kept {c c' : conn.Conn B E} {fin : Bool} (h : FinUntaken c c' fin)
+    (kept : TcpLayerArrive.KeptFin c) : fin = false :=
+  h.elim id (fun h' => absurd kept h'.2)
+
+-- WIP (peerfin widening): removed before READY.
+axiom FinUntaken.false_wip {B E : Type} {c c' : conn.Conn B E} {fin : Bool} (h : FinUntaken c c' fin) :
+    fin = false
+
 theorem TextAckKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : TextAckKept c sg :=
   fun e => absurd h e

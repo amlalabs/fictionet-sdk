@@ -95,7 +95,7 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
     -- the slice
     (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : rxVerd c arv.segment = .accept)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     -- what the take path does not furnish
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce' = true)

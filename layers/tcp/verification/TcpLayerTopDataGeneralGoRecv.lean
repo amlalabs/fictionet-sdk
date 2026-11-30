@@ -96,7 +96,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     (hgeometry : TailGeometry lwB lwE c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : rxVerd c arv.segment = .accept)
     -- the segment's octets
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -218,7 +218,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
+    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin.false_wip)
   have stageMask := go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs))
     (hc5a hA) hc5b
   obtain ⟨frame6, -, -, -, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -⟩ := go_text_stage lwB lwE hm hest h5recv
@@ -273,8 +273,8 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
           (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
             (by rw [← hseg.flags]; exact hsyn))
           (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-            (by rw [← hseg.flags]; exact hfin))
-          hbytes hdata hsyn (Or.inl hfin)
+            (by rw [← hseg.flags]; exact hfin.false_wip))
+          hbytes hdata hsyn (Or.inl hfin.false_wip)
           (by show rxVerd c arv.segment = .accept; exact hverd) rfl
           (by show rxRcvNxt c = _; rw [h5recv]; rfl)
           (by show rxRcvWnd c = _; rw [h5recv]; rfl) (List.append_nil _) env.peer_syn (hsyncAll x)
@@ -365,7 +365,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         exact native
       obtain ⟨queueOk, sync, buffer, early⟩ :=
         TcpLayerTopDataGeneralGoTextOpen.pending_fin_receive_queue lwB lwE (bts := bts) env hm
-          (history kept) hest hsyncP hseg hdata hsyn hfin hverd hrfin kept hroom textLiftedNat
+          (history kept) hest hsyncP hseg hdata hsyn (hfin.false_of_kept kept) hverd hrfin kept hroom textLiftedNat
           hrunsMin fin6 (by rw [stageFin] at short; exact short) nativeC
           (by rw [cold6, ufin, stageFin]) consumedAt (ce && ecnOn c) samp
       exact ⟨queueOk, sync, buffer, early, fun h => absurd kept h,
@@ -401,10 +401,10 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         (now := c.now.val) (bts := bts) (ceHonored := ce && ecnOn c)
         (queue := boardSeqs (boardOf (lwE.view c5.early.rows) c5.early.len) ++
           [UInt32.ofNat c.recv_cold.early_fin.val])
-        (sample := samp) (a := inc.agreed) (p := inc.proto) hverd empty hsyn hfin
+        (sample := samp) (a := inc.agreed) (p := inc.proto) hverd empty hsyn (hfin.false_of_kept kept)
       obtain ⟨queueOk, sync, early, -, buffer⟩ :=
         TcpLayerTopDataGeneralGoTextOpen.retained_fin_queue_without_new_positions env hm hest
-          (history kept) hrfin kept hruns h5recv stageRing stageRuns stageFin accepted hfin
+          (history kept) hrfin kept hruns h5recv stageRing stageRuns stageFin accepted (hfin.false_of_kept kept)
           noPositions rfl
           (fun y => by
             show y ∈ _ ++ [_] ↔ _
@@ -509,10 +509,10 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
       intro x
       obtain ⟨queueOk, sync, buffer, early⟩ :=
         TcpLayerTopDataGeneralGoTextOffNext.receive_off_next_kept_fin lwB lwE (c := c5) (final := c6)
-          (x := x) (sg := sg) hseg hdata hsyn hfin
+          (x := x) (sg := sg) hseg hdata hsyn (hfin.false_of_kept kept)
           (by show rxVerd c arv.segment = .accept; exact hverd) rfl
           (by show rxRcvNxt c = _; rw [h5recv]; rfl)
-          (by show rxRcvWnd c = _; rw [h5recv]; rfl) env.peer_syn (hestAll x) fresh5 keptC5
+          (by show rxRcvWnd c = _; rw [h5recv]; rfl) env.peer_syn (hsyncAll x) fresh5 keptC5
           (by rw [h5recv]; exact env.next_lo) (by rw [h5recv]; exact env.wnd_le)
           (by rw [h5recv]; exact hedge) queueHistory hrcv5 hbuf5 hearly5
           (by rw [stageRuns, h5recv]; exact hruns) (by rw [stageRuns, h5recv]; exact hnot)
@@ -592,7 +592,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hgeometry : TailGeometry lwB lwE c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : AcceptOrZeroWindow c arv.segment ce)
     -- the segment's octets
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -707,7 +707,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
+    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin.false_wip)
   obtain ⟨c6', hc6', hpost, noKept6⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c5 sg bytes
     (h5st.takesText hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0 (by rw [stageRing]; exact hwf)
     (by rw [stageRuns, h5recv]; exact hruns) (by rw [stageRing, h5recv]; exact hroom)
@@ -894,7 +894,7 @@ theorem go_slice_keeps_no_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c) :
     keptPeerFin c' = none := by
@@ -907,7 +907,7 @@ theorem go_slice_keeps_no_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   obtain ⟨hkeep, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b
-  have none6 := text_keeps_no_fin lwB lwE hm hkeep hest hwf hruns hroom hle hedge hseg hsyn hfin
+  have none6 := text_keeps_no_fin lwB lwE hm hkeep hest hwf hruns hroom hle hedge hseg hsyn hfin.false_wip
     hrfin hbytes hnoKept hc6
   -- The tail after the text stage changes the ACK owed and `owes` only.
   have keptEq : keptPeerFin c' = keptPeerFin c6 := by
@@ -959,7 +959,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : rxVerd c arv.segment = .accept)
     -- the segment's octets
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -996,7 +996,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin hverd hbytes hdata samp hsamp
   have noFinKept6 : keptPeerFin c6 = none :=
     text_keeps_no_fin lwB lwE hm hkeep (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established hest)
-      hwf hruns hroom hle hedge hseg hsyn hfin hrfin hbytes hnoKept hc6
+      hwf hruns hroom hle hedge hseg hsyn hfin.false_wip hrfin hbytes hnoKept hc6
   rw [noFinKept6] at hx
   simp only [Option.toList, List.append_nil] at hx
   refine ⟨c5, c6, hc6, hkeep, hwindow, ?_, hrep, hcl, hncl⟩
@@ -1043,7 +1043,7 @@ theorem go_slice_recv_zero_window (rb : Usize) (key : Std.Array U8 32#usize) (ne
       c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
     (hverd : rxVerd c arv.segment = .outsideWindow)
     (hzw : rxRcvWnd c = 0 ∧
       ((arv.segment.header.seq = rxRcvNxt c ∧
@@ -1140,7 +1140,7 @@ theorem go_slice_recv_zero_window (rb : Usize) (key : Std.Array U8 32#usize) (ne
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
+    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin.false_wip)
   obtain ⟨c6', hc6', hpost, -⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c5 sg bytes
     (h5st.takesText (Or.inl hest)) (by rw [h5recv]; exact hrfin) hsyn0 hfin0 (by rw [stageRing]; exact hwf)
     (by rw [stageRuns, h5recv]; exact hruns) (by rw [stageRing, h5recv]; exact hroom)
