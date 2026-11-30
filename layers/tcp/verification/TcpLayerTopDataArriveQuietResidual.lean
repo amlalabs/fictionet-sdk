@@ -5126,27 +5126,14 @@ abbrev EstSackEntrySlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 def OtherGoEstSackEntryStep : Prop := OtherGoKeptStepOf @EstSackEntrySlice
 
 /-- ESTABLISHED arrivals outside the receive window that RFC 9293 section 3.10.7.4's zero-window
-allowance lets through (`.outsideWindow`; `ActionOk` forces RCV.WND = 0), on the ACK classes
-the receive's accepted producers cover with the run taken with `ce = false`
-(`TcpLayerTopDataGeneralGo.aogw_ce_untaken`): an advancing ACK that enters no fast
-recovery with no ECN-Echo cut; SEG.ACK = SND.UNA as the third duplicate ACK, as an ACK of nothing
-new keeping the recovery state with no ECN-Echo cut, or as a SACK entry; an ACK below SND.UNA
-keeping the recovery state with no ECN-Echo cut. -/
+allowance lets through (`.outsideWindow`; `ActionOk` forces RCV.WND = 0), with the run taken with
+`ce = false` (`TcpLayerTopDataGeneralGo.aogw_ce_untaken`), on every ACK except an advancing ACK
+that enters fast recovery (RFC 6675 section 5 SACK entry). -/
 abbrev EstZeroWindowSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (_laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
+    (_laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (_sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .Established ∧ rxVerd c arv.segment = .outsideWindow ∧
-    ((c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg) ∨
-     (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
-        ((sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-            TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∨
-         (¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-              TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
-            c2.congestion.recovery = c.congestion.recovery ∧ ¬ eceCut c sg) ∨
-         (¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-              TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
-            c2.congestion.recovery ≠ c.congestion.recovery))) ∨
-     (ack.val < c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧ ¬ eceCut c sg))
+    ¬ (c.send.una.val < ack.val ∧ advEntered c c2 ack)
 
 /-- The `ProcOut` of an `EstZeroWindowSlice` step, with the premises of
 `DataQuietGoLeafResidual.other_go` (proved in
@@ -5352,8 +5339,8 @@ structure DataQuietGoLeafResidual : Prop where
       -- Not an ESTABLISHED SACK entry on an ACK of nothing new
       -- (`EstSackEntrySlice`, `OtherGoEstSackEntryStep`):
       ¬ EstSackEntrySlice laws c c2 c' arv sg ack →
-      -- Not an ESTABLISHED arrival of the zero-window allowance on a class the accepted
-      -- producers cover (`EstZeroWindowSlice`, `OtherGoEstZeroWindowStep`):
+      -- Not an ESTABLISHED arrival of the zero-window allowance other than an advancing SACK
+      -- entry (`EstZeroWindowSlice`, `OtherGoEstZeroWindowStep`):
       ¬ EstZeroWindowSlice laws c c2 c' arv sg ack →
       -- Not a FIN-WAIT-1 / FIN-WAIT-2 ACK of nothing new whose state is kept
       -- (`FinWaitSameSlice`, `OtherGoFinWaitSameStep`):
