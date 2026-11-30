@@ -761,7 +761,10 @@ fn syn_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
     clippy::too_many_lines,
     reason = "the sender's view, segment by segment"
 )]
-fn fast_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
+fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
+    // With SACK, a duplicate ACK also reports octets not SACKed before
+    // (RFC 6675 2, "duplicate acknowledgment"; 19000867: D-SACKs).
+    let mut sacked: Option<u32> = None;
     let mut una: Option<u32> = None;
     let mut nxt: Option<u32> = None;
     let mut window: Option<u16> = None;
@@ -783,7 +786,16 @@ fn fast_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
             if !t.has(flag::ACK) || t.has(flag::SYN) {
                 continue;
             }
-            let pure = t.payload.is_empty() && !t.has(flag::FIN);
+            let fresh =
+                t.options.sack.iter().any(|(l, r)| {
+                    una.is_some_and(|u| lt(u, *l)) && sacked.is_none_or(|m| lt(m, *r))
+                });
+            for (l, r) in &t.options.sack {
+                if una.is_some_and(|u| lt(u, *l)) && sacked.is_none_or(|m| lt(m, *r)) {
+                    sacked = Some(*r);
+                }
+            }
+            let pure = t.payload.is_empty() && !t.has(flag::FIN) && (!sack || fresh);
             match (una, nxt) {
                 (Some(u), Some(n)) if lt(u, t.ack) && !lt(n, t.ack) => {
                     una = Some(t.ack);
@@ -920,7 +932,7 @@ pub fn round14_rules(s: &Scenario, out: &Outcome) -> Vec<Finding> {
                 // A link that duplicates frames makes copies of an ACK
                 // that no sender can tell from duplicate ACKs (19004019).
                 if s.chaos.dup_ppm == 0 {
-                    fast_rules(i, inc, &mut found);
+                    fast_rules(i, inc, a.sack, &mut found);
                 }
             }
             // A listener a SYN flood took answers with SYN cookies, which
@@ -1468,6 +1480,40 @@ mod tests {
         ev.push(seg(&s, 401, false, 1001, 1461, A, 60_000, 0, None));
         ev.push(seg(&s, 402, false, 1001, 1461, A, 60_000, 0, None));
         ev.push(seg(&s, 1_000_300, true, 1461, 1001, A, 64_000, 1460, None));
+        assert!(!found(&s, ev).contains(&"no-fast-retransmit"));
+    }
+
+    #[test]
+    fn with_sack_a_duplicate_ack_reports_new_sack_octets() {
+        // 19000867 (ours>smol): SACK agreed; the "duplicate" ACKs carried
+        // a D-SACK or nothing new, so RFC 6675 counts none of them.
+        let s = plain();
+        let sp = [2, 4, 5, 0xb4, 4, 2, 1, 1];
+        let mut ev = vec![
+            seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &sp),
+            seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &sp),
+            seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+        ];
+        for k in 0..2u32 {
+            ev.push(seg(
+                &s,
+                200,
+                true,
+                1 + k * 1460,
+                1001,
+                A,
+                64_000,
+                1460,
+                None,
+            ));
+        }
+        let mut dsack = vec![1, 1, 5, 10];
+        dsack.extend_from_slice(&0u32.to_be_bytes());
+        dsack.extend_from_slice(&1u32.to_be_bytes());
+        for at in [5000, 5001, 5002] {
+            ev.push(seg_opts(&s, at, false, 1001, 1, A, 60_000, 0, &dsack));
+        }
+        ev.push(seg(&s, 1_005_002, true, 1, 1001, A, 64_000, 1460, None));
         assert!(!found(&s, ev).contains(&"no-fast-retransmit"));
     }
 
