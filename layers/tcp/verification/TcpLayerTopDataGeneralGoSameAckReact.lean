@@ -1177,7 +1177,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     rwa [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hne
   -- the fields of the match: those `go_slice_match_fields` proves for the arrival alone,
   -- carried over the reaction (`react_frame`, `react_kept`), and the named ones
-  have hfields1 := go_slice_match_fields (hkiss := hkiss) (inc' := procInc inc [Entry.received x m])
+  have hfields1 := go_slice_match_fields (hkiss := Or.inl hkiss) (inc' := procInc inc [Entry.received x m])
     (l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]) hRows hdec hsg hslot (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hgo hrun
     hmatch0 env harv hdisc hce hrst hsyn hack hrfin (Or.inl hnoKept)
     (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
