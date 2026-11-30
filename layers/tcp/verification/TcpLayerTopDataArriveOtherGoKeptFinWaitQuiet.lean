@@ -62,14 +62,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The FIN-WAIT-1 quiet ACK (SEG.ACK at or below SND.UNA, past our SYN) on a row with a retained
-FIN whose in-order text reaches the FIN's backing run, the ACK check keeping recovery, no
-ECN-Echo cut, URG clear. -/
+FIN whose in-order text reaches the FIN's backing run, the ACK check keeping recovery, with or
+without an ECN-Echo cut, URG set or clear (RFC 9293 section 3.10.7.4, sixth check, then the eighth). -/
 abbrev KeptJoinFw1QuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  c.state = .FinWait1 ∧ arv.segment.header.flags.urg = false ∧
+  c.state = .FinWait1 ∧
     c.send.iss.val < c.send.una.val ∧ ¬ c.send.una.val < ack.val ∧
-    c2.congestion.recovery = c.congestion.recovery ∧ ¬ eceCut c sg ∧
+    c2.congestion.recovery = c.congestion.recovery ∧
     KeptJoinTextFw laws c arv sg
 
 /-- **The FIN-WAIT-1 quiet kept join moves the row to CLOSING**: the ACK check keeps FIN-WAIT-1
@@ -182,7 +182,7 @@ theorem fw1_kept_quiet_procRowOk
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
   subst hbts
   intro x rs u es rest
-  obtain ⟨hfw1, hurg, hiu, hnadv, hrecKept, hncut, htext⟩ := hslice
+  obtain ⟨hfw1, hiu, hnadv, hrecKept, htext⟩ := hslice
   have htext' := htext
   obtain ⟨-, hkept, hverd, position, textPosition, -, -, -, newText, -⟩ := htext'
   have hle : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hnadv
@@ -279,19 +279,35 @@ theorem fw1_kept_quiet_procRowOk
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
         TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) :=
     fun _ hq => htext0 hq.1
-  -- the reaction: the quiet one, no cut
-  obtain ⟨hstep0, hlatch0⟩ :=
-    TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
-      (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr ht hkf1
-      hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 hquietc
-      hrecKept hncut
-  have hu0 : u = none := by
-    show TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none
-    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport
-    rw [TcpLayerTopDataArriveOtherGoKeptFin.urgentNotify_of_no_urg hseg hurg]; rfl
+  -- the reaction: the quiet one, with or without an ECN-Echo cut
+  obtain ⟨hstep0, hlatch0⟩ :
+      (∀ q (optUrg : Option Nat),
+        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+          (entries inc.log ++
+            Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
+              (ce && ecnOn c) q none) m ::
+            TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
+          rs) ∧
+      (∀ q, rs ≠ [] →
+        fastRetransmitRecord inc.agreed (entries inc.log ++
+          [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q none)
+            m]) = true →
+        c.congestion.recovery = .Fast) := by
+    by_cases hcut : eceCut c sg
+    · exact TcpLayerTopDataArriveOtherGoEceCut.quiet_cut_step_and_latch_tail (m := m) (bytes := bytes)
+        hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr ht hkf1 hiu hrfin hsyn hack
+        hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 hquietc hrecKept hcut
+    · exact TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
+        (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr ht
+        hkf1 hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 hquietc
+        hrecKept hcut
   have hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none u none false) rs := by
-    rw [hu0]; exact hstep0 [] none
+    have hb : burstEs c.now.val none u none false =
+        TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report c.now.val (Report.urgent n)) := by
+      show [] ++ _ ++ [] ++ [] = _
+      simp
+    rw [hb]; exact hstep0 [] u
   refine ⟨hcl_st, hstep, ?_⟩
   -- the reactions
   have hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val := fun e he =>
@@ -526,7 +542,10 @@ theorem fw1_kept_quiet_procRowOk
       (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (bufLaw laws) (runsLaw laws)
       env hmatch0
       hseg hsyn hgo ht hkf1 hfin hnoadv htk.send htk.agreed tecn hrt_k est2 hiu rfl rfl rfl hready
-      hrb.ecn_off_quiet (fun _ first => htext0 first.1) (fun hc => absurd hc hncut) hrecKept
+      hrb.ecn_off_quiet (fun _ first => htext0 first.1) (fun hc => TcpLayerTopEceCutReaction.eceCut_mayMark hrec.2.1 hft
+        (by rw [hfw1]; intro h0; cases h0)
+        (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv (by rw [hfw1]; intro h0; cases h0))
+        rfl hc) hrecKept
       htk.congestion (hrec.2.1.cwnd_le_largest hft).1
     rw [hes_u]
     exact h0
@@ -585,8 +604,8 @@ theorem fw1_kept_quiet_procRowOk
 
 /-- **The FIN-WAIT-1 quiet kept-join arm of `other_go`** (`KeptJoinFw1QuietSlice`): the `ProcOut`
 of the receive, from `kept_quiet_adv_reaction_ok`, `fw1_kept_quiet_procRowOk` and
-`other_go_procOut_of_procRowOk`: no queued position, no urgent report (URG clear), the reports
-kept, the row in CLOSING. -/
+`other_go_procOut_of_procRowOk`: no queued position, the urgent report `urgentReport c c' sg`
+(RFC 9293 section 3.10.7.4, sixth check; none when URG is clear), the row in CLOSING. -/
 theorem otherGoKeptJoinFw1Quiet : OtherGoKeptStepOf @KeptJoinFw1QuietSlice := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
@@ -598,17 +617,21 @@ theorem otherGoKeptJoinFw1Quiet : OtherGoKeptStepOf @KeptJoinFw1QuietSlice := by
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hfw1 : c.state = .FinWait1 := hslice.1
-  have hurg : arv.segment.header.flags.urg = false := hslice.2.1
-  have hiu : c.send.iss.val < c.send.una.val := hslice.2.2.1
-  have hnadv : ¬ c.send.una.val < ack.val := hslice.2.2.2.1
+  have hiu : c.send.iss.val < c.send.una.val := hslice.2.1
+  have hnadv : ¬ c.send.una.val < ack.val := hslice.2.2.1
   have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
   have hr0 : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hiss_max : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hiu env.una_le_max
-  have hreact := kept_quiet_adv_reaction_ok (config := config) (key := key) (net := net)
-    (bts := bts) (m := m) (ce := ce) (tv := tv) hmatch0 env hft hiss_max hseg hack hgo hlift hnadv
-  have htext : KeptJoinTextFw laws c arv sg := hslice.2.2.2.2.2.2
+  let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
+  have hreact := TcpLayerTopDataArriveOtherGoKeptQuiet.advReactionOk_urg_of_noCong u
+    (kept_quiet_adv_reaction_ok (config := config) (key := key) (net := net)
+      (bts := bts) (m := m) (ce := ce) (tv := tv) hmatch0 env hft hiss_max hseg hack hgo hlift hnadv)
+  have hreactN := TcpLayerTopDataArriveOtherGoKeptQuiet.advReactionOk_urg_of_noCong u
+    (peerFin_nonAdv_advReactionOk (config := config) (key := key) (net := net) (bts := bts) (m := m)
+      (ceHon := ce && ecnOn c) hmatch0 env hft hiss_max hseg hack hgo hlift hnadv)
+  have htext : KeptJoinTextFw laws c arv sg := hslice.2.2.2.2
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
@@ -617,40 +640,78 @@ theorem otherGoKeptJoinFw1Quiet : OtherGoKeptStepOf @KeptJoinFw1QuietSlice := by
       rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact hnadv)
-  have hu0 : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none := by
-    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport
-    rw [TcpLayerTopDataArriveOtherGoKeptFin.urgentNotify_of_no_urg hseg hurg]; rfl
   obtain ⟨-, -, -, -, -, -, -, -, hrepU, -⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin htext
-  have hrep' : c'.reports = c.reports :=
-    hrepU.2 (TcpLayerTopDataArriveOtherGoKeptFin.urgentNotify_of_no_urg hseg hurg)
+  have hss0 := hmatch0.snd_sync hft hiss_max
+  have hestL : established inc.agreed inc.proto = true := by
+    unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
+  have hlog : ∀ samp,
+      let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
+      (∀ n, u = some n →
+        phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
+        (peerFinSeq inc.agreed inc.proto).isNone = true ∧
+        ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
+          (receivedStream (entries inc.log)).length < uOff ∧
+          (match rcvUpOffset inc.agreed inc.proto with
+           | none => true
+           | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
+               decide (v < uOff)) = true ∧
+          n = uOff - (receivedStream (entries inc.log)).length) ∧
+      (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
+        (peerFinSeq inc.agreed inc.proto).isNone = true →
+        ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
+          (receivedStream (entries inc.log)).length < uOff →
+          (match rcvUpOffset inc.agreed inc.proto with
+           | none => true
+           | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
+               decide (v < uOff)) = true →
+          ∃ n, u = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) := by
+    intro samp x
+    have hready : established inc.agreed (inc.proto ++ [.received x]) = true :=
+      TcpLayerTopCloseArriveClosingGoTiming.established_snoc_rx inc.agreed inc.proto x hsyn hestL
+    exact TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws) (c6 := c')
+      (x := x) hmatch0 hft (by rw [hfw1]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
+      hrfin hseg (phase_synchronized_of_established hready) rfl (fun ht => (hrepU.1 ht).2)
+  have hsome : ∀ n, u = some n → TcpLayerTopDataGeneralGo.UrgentSet c c' n := by
+    intro n hn0
+    have hn : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n := hn0
+    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at hn
+    cases ht : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg
+    · rw [ht] at hn; cases hn
+    · simp only [ht, ↓reduceIte, Option.some.injEq] at hn
+      obtain ⟨e1, -⟩ := hrepU.1 ht
+      unfold TcpLayerTopDataGeneralGo.UrgentSet
+      rw [e1]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hn⟩
+  have hnone' : u = none →
+      c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c := by
+    intro hn0
+    have hn : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none := hn0
+    have hrep' : c'.reports = c.reports := by
+      unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at hn
+      cases ht : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg
+      · exact hrepU.2 ht
+      · simp only [ht, ↓reduceIte, reduceCtorEq] at hn
+    unfold rowPendingReports; rw [hrep']; exact ⟨rfl, rfl⟩
+  obtain ⟨hurgN_ok, hurgN_new⟩ := hlog none
   obtain ⟨hcl', hstep, hok, hestR⟩ := fw1_kept_quiet_procRowOk (s' := s') hrel hR hRows hNB hDue
     hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
-    hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hbts hslice hclk
-    (fun n hn => by rw [hu0] at hn; cases hn)
-    (fun _ _ uOff hu _ _ => by
-      rw [TcpLayerTopCloseArrivePeerFinInputs.rxUrgentOffset_none_of_no_urg _ _ _ hurg] at hu; cases hu)
-    (by rw [hu0]; have h := hreact; rw [hs0, hr0] at h; exact h)
-  simp only [hu0] at hok hestR hstep
+    hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hbts hslice hclk hurgN_ok hurgN_new hreactN
+  obtain ⟨hurg_ok, hurg_new⟩ := hlog (sampOf c sg.stamps ack tv)
   subst hbts
-  exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _, none,
-    other_go_procOut_of_procRowOk [] none none false (quietReaction c c' c.now.val (decide (eceCut c sg)))
+  exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _, u,
+    other_go_procOut_of_procRowOk [] u none false (quietReaction c c' c.now.val (decide (eceCut c sg)))
       hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg rfl hrep hdisc hce hce_back
       hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hingress hact hgo hrun hlift htv
       (fun _ hu => absurd (congrArg UScalar.val hu) (by omega))
       (TcpLayerTopCloseArrivePeerFinInputs.receiveQueueOk_nil _ _ _ rfl)
-      (fun _ h0 => by cases h0)
-      (by
-        intro _ _ _ uOff hu
-        rw [TcpLayerTopCloseArrivePeerFinInputs.rxUrgentOffset_none_of_no_urg _ _ _ hurg] at hu
-        cases hu)
+      hurg_ok hurg_new
       hreact
       (fun e he => ⟨TcpLayerTopDataGeneralGoSameAckReact.quietReact_reaction
           (TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he),
         TcpLayerTopDataGeneralGoSameAckFields.quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he⟩)
       (by rw [hs0, hr0]; exact hstep)
-      (fun _ => by unfold rowPendingReports; rw [hrep']; exact ⟨rfl, rfl⟩)
-      (fun _ h0 => by cases h0) (by rw [hs0, hr0]; exact hok) (by rw [hcl']; trivial)
+      hnone' hsome (by rw [hs0, hr0]; exact hok) (by rw [hcl']; trivial)
       (by rw [hs0, hr0]; exact hestR)⟩
 
 #print axioms otherGoKeptJoinFw1Quiet
