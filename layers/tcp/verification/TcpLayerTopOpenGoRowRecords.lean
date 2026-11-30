@@ -926,7 +926,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
           congestion, _⟩ := stage
         obtain ⟨_, ackedRecover, _⟩ := advance adv
         have ackedUna' : acked.send.una = ack := by simpa only [adv, ↓reduceIte] using ackedUna
-        rcases outcome with same | ⟨_, _, _, _, guard, _, fast, _, _, _, boundary⟩
+        rcases outcome with same | ⟨_, _, _, _, guard, _, fast, _, _, _, boundary, -⟩
         · have recover : c2.congestion.recover = c.congestion.recover := by
             rw [cong, congestion, same]
             exact ackedRecover
@@ -2532,13 +2532,14 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
       prepared.ecn.reduced_until = c.ecn.reduced_until := by
     have hle := hrec.2.1.fast_una_le hst.four cf
     have hlt := hrec.2.1.fast_recover_lt_ru hst.four on cf
-    split at preRun
-    · have guard : pre.incarnation.send.una.val < pre.incarnation.ecn.reduced_until.val := by
-        show pre.send.una.val < pre.ecn.reduced_until.val
-        rw [preUna, preEcn]; omega
-      have same := (TcpLayerSackEcn.handle_ece_rfc _ _ _ _ pre prepared preRun).1 (Or.inl guard)
-      rw [same, preEcn]
-    · rw [← TcpLayerArrive.ok_inj preRun, preEcn]
+    have guard : pre.incarnation.send.una.val < pre.incarnation.ecn.reduced_until.val := by
+      show pre.send.una.val < pre.ecn.reduced_until.val
+      rw [preUna, preEcn]; omega
+    split at preRun <;> split at preRun <;>
+      first
+      | (rw [← TcpLayerArrive.ok_inj preRun, preEcn])
+      | (have same := (TcpLayerSackEcn.handle_ece_rfc _ _ _ _ pre prepared preRun).1 (Or.inl guard)
+         rw [same, preEcn])
   -- A row in fast recovery before the ACK, with `recover` and the ECN state kept.
   have kept (cf : c.congestion.recovery = .Fast)
       (rk : c2.congestion.recover = c.congestion.recover)
@@ -2549,7 +2550,7 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
   rcases outcome with same | ⟨-, -, -, -, -, -, -, -, -, -, point, secn⟩
   · subst same
     by_cases adv : c.send.una.val < ack.val
-    · have una2 : c2.send.una = ack := by rw [una, if_pos adv]
+    · have una2 : c2.send.una = ack := by simp only [una, adv, ↓reduceIte]
       have k2 : c2.congestion.recover = c.congestion.recover := by
         rw [cg2]; exact (advance adv).2.1
       have cf := (ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack
@@ -2622,7 +2623,7 @@ theorem go_reducedUntil
   · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hecn, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv hcl
         hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
-    exact congrArg conn.EcnState.reduced_until hecn
+    rw [hecn]
   · obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
     obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, -, -, -, -, a15⟩ := out
     have e5 := (TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
