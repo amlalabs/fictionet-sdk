@@ -1312,6 +1312,10 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvArms
 
+-- Route 4 (unsent, due, R2) of the carried SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
+
 -- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin

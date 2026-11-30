@@ -1,5 +1,6 @@
 import TcpLayerTopRowsInvPlusArriveSynRecv
 import TcpLayerTopHandshakeSynRecvDispatch
+import TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
 
@@ -251,8 +252,8 @@ theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   rw [cond.2.2.2.1] at clear
   cases clear
 
-/-- SORRY 4 (unsent, R2): the retry limit is reached
-(`arrive_synRecv_unsent_deferred_r2_plus`). -/
+/-- Route 4 (unsent, R2): the retry limit is reached
+(`TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus`). -/
 theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key)
@@ -270,8 +271,8 @@ theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) := by
-  sorry
+          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus H prepareTotal unheld heldExpiry
 
 /-- SORRY 5 (unsent, deferred waiting): a retry below the limit
 (`arrive_synRecv_unsent_deferred_waiting_plus`). -/
