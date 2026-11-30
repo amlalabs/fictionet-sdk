@@ -215,7 +215,7 @@ theorem plan_row_flag_facts {B E : Type}
               obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
               exact finishBuild _ clk ack (plan_ack_flag_facts bR bM eR eM _ ack hAck)
                 (plan_ack_held_below bR bM eR eM _ ack hAck (fun hsr hmax huna hun hnm => by
-                  have hden : checked = { restarted with incarnation.resend := conn.Resend.No } := (denied rfl).2
+                  have hden : actual = { restarted with incarnation.resend := conn.Resend.No } := (denied rfl).2
                   rw [hden] at hsr hmax huna hun hnm
                   have hb1 := hrest_h.2.2.2.2.2.2 hsr hmax huna hun hnm
                   have hseq_iss := (hrest_f.syn_at_iss hb1).1
