@@ -685,13 +685,13 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
 /// without ACK), and `EndpointConfig.Recommended` (RFC 6298 2.1: RTO 1 s
 /// before an RTT sample, 2.4: never under 1 s) on a SYN sent again.
 fn syn_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
-    let mut heard_syn: Option<&Tcp> = None;
+    let mut heard: Vec<&Tcp> = Vec::new();
     let mut first: Option<(i64, u32)> = None;
     for g in segs {
         let t = &g.t;
         if !g.out {
             if t.has(flag::SYN) && !t.has(flag::ACK) {
-                heard_syn = Some(t);
+                heard.push(t);
             }
             if t.has(flag::SYN) || t.has(flag::RST) {
                 // An answer (or a refusal) ends the SYN's series.
@@ -703,7 +703,11 @@ fn syn_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
             continue;
         }
         if t.has(flag::ACK) {
-            if heard_syn.is_some_and(|h| h.options.wscale.is_some()) && t.options.wscale.is_none() {
+            // The SYN it answers: the latest whose SEG.SEQ + 1 is its ACK
+            // (a forged SYN's answer carries what that SYN offered;
+            // 19000408).
+            let answered = heard.iter().rev().find(|h| h.seq.wrapping_add(1) == t.ack);
+            if answered.is_some_and(|h| h.options.wscale.is_some()) && t.options.wscale.is_none() {
                 push(
                     found,
                     "ws-reply",
@@ -1205,6 +1209,16 @@ mod tests {
             ]
         };
         assert!(found(&s, passive(&no_ws)).contains(&"ws-reply"));
+        // Control (19000408): a SYN,ACK answering another SYN, one without
+        // Window Scale (forged), after the peer's own.
+        let mut other = passive(&ws);
+        other.push(seg(&s, 20, false, 1002, 0, S, 60_000, 0, Some(1460)));
+        other.push(seg_opts(&s, 25, false, 1000, 0, S, 60_000, 0, &ws));
+        other.push(seg_opts(&s, 30, true, 5000, 1003, S | A, 64_000, 0, &no_ws));
+        assert!(
+            !found(&s, other).contains(&"ws-reply"),
+            "control: another SYN's answer"
+        );
         assert!(!found(&s, passive(&ws)).contains(&"ws-reply"), "control");
         let resent = |gap: i64| {
             vec![
