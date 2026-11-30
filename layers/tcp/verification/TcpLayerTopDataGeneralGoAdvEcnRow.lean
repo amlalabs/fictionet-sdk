@@ -468,10 +468,12 @@ theorem adv_noNew_of_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (before : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none)
     (hnew : acksNew inc.agreed inc.proto x = true)
-    (hquiet : red = false → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+    (hquiet : established inc.agreed inc.proto = true → red = false →
+      x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       c.send.una.val < c.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val)
-    (hcw : red = false → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+    (hcw : established inc.agreed inc.proto = true → red = false →
+      x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       c.congestion.recovery ≠ .Fast → c.congestion.cwnd.val ≤ cv.cwnd) :
     red = false →
       lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m] ++
@@ -490,7 +492,7 @@ theorem adv_noNew_of_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     simp only [Bool.and_eq_true] at hP; exact hP.2
   obtain ⟨-, o2, -, -, -, -, -, -, hE, -, -⟩ := hm.ecn_sync hft
   have hon : c.agreed.ecn = .On := o2 hmk
-  have hg := hquiet hr hece hon
+  have hg := hquiet hestL hr hece hon
   obtain ⟨off, hoff, hun, hde⟩ := hE hg
   refine ⟨⟨off, hoff, ?_⟩, fun hlt => ?_⟩
   · rcases hg with hlt | hle
@@ -503,7 +505,7 @@ theorem adv_noNew_of_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     · exact hiff.mp hf
     · rw [hpc] at hc0
       obtain rfl := Option.some.inj hc0
-      have := hcw hr hece hon hf
+      have := hcw hestL hr hece hon hf
       omega
 
 #print axioms adv_noNew_of_row
@@ -664,7 +666,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       (entries inc.log ++ Entry.received x m :: (es0 ++ optCwnd red t0))).rto ≤
         (c'.rtt.rto.val : Rat))
     (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
-      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
+      ¬ TcpLayerTopDataGeneralGoSameAckFields.eceGuard c →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
@@ -829,7 +831,15 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
           intro g; rw [o7 g] at hred; cases hred
         obtain ⟨hcw0, hsm0⟩ := adv_ecn_prior_window hm hft before cv hcv
         have hfl : c.congestion.cwnd.val ≤ c.congestion.mss.val := by omega
-        obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng hfl
+        have hestC : established inc.agreed inc.proto = true :=
+          before.elim id (fun h => by rw [h] at hcv; cases hcv)
+        have hng' : ¬ TcpLayerTopDataGeneralGoSameAckFields.eceGuard c := fun g => g.elim (fun e => by
+            have hss := hm.snd_sync hft sent
+            unfold established at hestC
+            rw [hss.2.2.2.1] at hestC
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hestC
+            omega) hng
+        obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng' hfl
         refine ⟨hh, ?_⟩
         rw [rtoAtReaction_head_react _ _ _ _ _ hrsI, hxt]
         exact (min_le_min_right (seq.FAR.val : Rat) (add_le_add (le_refl (c.now.val : Rat)) hrto')).trans hr
@@ -976,7 +986,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
       (entries inc.log ++ Entry.received x m :: es0)).rto ≤ (c'.rtt.rto.val : Rat))
     (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
-      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
+      ¬ TcpLayerTopDataGeneralGoSameAckFields.eceGuard c →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
@@ -1164,7 +1174,15 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
           intro g; rw [o7 g] at hred; cases hred
         obtain ⟨hcw0, hsm0⟩ := adv_ecn_prior_window hm hft before cv hcv
         have hfl : c.congestion.cwnd.val ≤ c.congestion.mss.val := by omega
-        obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng hfl
+        have hestC : established inc.agreed inc.proto = true :=
+          before.elim id (fun h => by rw [h] at hcv; cases hcv)
+        have hng' : ¬ TcpLayerTopDataGeneralGoSameAckFields.eceGuard c := fun g => g.elim (fun e => by
+            have hss := hm.snd_sync hft sent
+            unfold established at hestC
+            rw [hss.2.2.2.1] at hestC
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hestC
+            omega) hng
+        obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng' hfl
         refine ⟨hh, ?_⟩
         rw [rtoAtReaction_head_stop tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (Entry.received x m) es0 (Entry.lossDetected t0 lost)
