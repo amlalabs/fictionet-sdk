@@ -220,8 +220,8 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hact : x.d.action = .process)
     (hest_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (htail : c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
-      c' = { c6 with owes := c6.owes || tailOwes c6 u }) :
+    (htail : c6.state ≠ .Closed →
+      c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes }) :
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →
@@ -249,7 +249,7 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (by rw [env.phase]; intro h; cases h) hrfin hk.1 hk.2.1 hk.2.2.2.2.2.2.2.2.1
     hk.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by rw [hk.2.2.2.1]; rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     hpost hseg rfl rfl hurgp hact hest_after hnxt
-    (fun h => by obtain ⟨u, -, hc'⟩ := htail h; subst hc'; exact ⟨rfl, rfl, rfl⟩)
+    (fun h => by rw [htail h]; exact ⟨rfl, rfl, rfl⟩)
 
 #print axioms go_slice_text_urgent
 

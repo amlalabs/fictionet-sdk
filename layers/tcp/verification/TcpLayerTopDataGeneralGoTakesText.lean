@@ -2,6 +2,7 @@ import TcpLayerTopInv
 import TcpLayerTopRowReads
 import TcpLayerTopDataGeneralClassify
 import TcpLayerTopCloseArriveFinAckRfc
+import TcpLayerTopCloseArriveAckSyncSpecDeadlines
 
 /-! # The states that take segment text (`TcpLayerTopDataGeneralGoTakesText`)
 
@@ -184,15 +185,17 @@ theorem takesText_after_ack {c c' : conn.Conn B E} {ack : U64} {step : arrive.St
       exact ⟨go, st.trans (ackedState_of_not_finWait1 hs).symm, rest⟩
 
 
-/-- **Outside ESTABLISHED, our SYN is acknowledged (ISS < SND.UNA), this
-segment's ACK does not advance SND.UNA, and on FIN-WAIT-1 it does not
-acknowledge our FIN**, so the ACK check leaves the state as it was (`after_ack`;
-RFC 9293 section 3.10.7.4, FIN-WAIT-1 STATE): the old and same ACKs of the quiet
-receive chain. ESTABLISHED satisfies it trivially. -/
+/-- **Outside ESTABLISHED, our SYN is acknowledged (ISS < SND.UNA), on FIN-WAIT-1
+this segment's ACK does not acknowledge our FIN, and on FIN-WAIT-2 it does not
+advance SND.UNA** (nothing is in flight there, `finWait2_una_eq_max`), so the
+ACK check leaves the state as it was (`after_ack`; RFC 9293 section 3.10.7.4,
+FIN-WAIT-1 STATE): the old and same ACKs of the quiet receive chain, and the
+advancing ACKs that stop short of our FIN. ESTABLISHED satisfies it trivially. -/
 def TextAckKept (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
   c.state ≠ .Established → c.send.iss.val < c.send.una.val ∧
     ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
-      ¬ c.send.una.val < ack.val ∧ (c.state = .FinWait1 → finAckedBy c ack = false)
+      (c.state = .FinWait1 → finAckedBy c ack = false) ∧
+      (c.state = .FinWait2 → ¬ c.send.una.val < ack.val)
 
 theorem TextAckKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : TextAckKept c sg :=
@@ -203,19 +206,94 @@ theorem TextAckKept.not_finWait1 {c : conn.Conn B E} {sg : arrive.Seg} {ack : U6
     (k : TextAckKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
     (hf : finAckedBy c ack = true) : c.state ≠ .FinWait1 := by
   intro e
-  rw [((k (by rw [e]; intro h; cases h)).2 ack hl).2 e] at hf
+  rw [((k (by rw [e]; intro h; cases h)).2 ack hl).1 e] at hf
   cases hf
 
-/-- Outside ESTABLISHED the ACK does not advance SND.UNA under `TextAckKept`. -/
-theorem TextAckKept.not_advancing {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+/-- On FIN-WAIT-2 the ACK does not advance SND.UNA under `TextAckKept`. -/
+theorem TextAckKept.finWait2_not_advancing {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
     (k : TextAckKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
-    (h : c.state ≠ .Established) : ¬ c.send.una.val < ack.val :=
-  ((k h).2 ack hl).1
+    (h : c.state = .FinWait2) : ¬ c.send.una.val < ack.val :=
+  ((k (by rw [h]; intro e; cases e)).2 ack hl).2 h
+
+/-- An advancing ACK under `TextAckKept` is on ESTABLISHED or FIN-WAIT-1, given the row takes
+text. -/
+theorem TextAckKept.adv_state {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+    (k : TextAckKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
+    (ht : TakesText c.state) (hadv : c.send.una.val < ack.val) :
+    c.state = .Established ∨ c.state = .FinWait1 := by
+  rcases ht with h | h | h
+  · exact Or.inl h
+  · exact Or.inr h
+  · exact absurd hadv (k.finWait2_not_advancing hl h)
 
 /-- Outside ESTABLISHED our SYN is acknowledged under `TextAckKept`. -/
 theorem TextAckKept.iss_lt_una {c : conn.Conn B E} {sg : arrive.Seg}
     (k : TextAckKept c sg) (h : c.state ≠ .Established) : c.send.iss.val < c.send.una.val :=
   (k h).1
+
+/-- **A row whose ACK check may advance SND.UNA and keeps its state**: ESTABLISHED, or
+FIN-WAIT-1 whose ACK leaves our FIN unacknowledged (`TextAckKept`). RFC 9293 section 3.10.7.4,
+FIN-WAIT-1 STATE: "In addition to the processing for the ESTABLISHED state", the row enters
+FIN-WAIT-2 only when the ACK covers our FIN; FIN-WAIT-2 has no data in flight. -/
+def AdvKept (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
+  (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg
+
+theorem AdvKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
+    (h : c.state = .Established) : AdvKept c sg :=
+  ⟨Or.inl h, TextAckKept.of_established h⟩
+
+theorem AdvKept.takesText {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    TakesText c.state :=
+  k.1.elim (fun h => Or.inl h) (fun h => Or.inr (Or.inl h))
+
+theorem AdvKept.kept {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    TextAckKept c sg := k.2
+
+theorem AdvKept.hasFourTuple {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    HasFourTuple c.state := k.takesText.hasFourTuple
+
+theorem AdvKept.ne_synSent {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    c.state ≠ .SynSent := k.takesText.ne_synSent
+
+theorem AdvKept.ne_finWait2 {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    c.state ≠ .FinWait2 := by
+  rcases k.1 with h | h <;> rw [h] <;> intro e <;> cases e
+
+theorem AdvKept.ne_closing {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    c.state ≠ .Closing := k.takesText.ne_closing
+
+theorem AdvKept.ne_lastAck {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    c.state ≠ .LastAck := k.takesText.ne_lastAck
+
+/-- On a FIN-WAIT-1 `AdvKept` row with our FIN sent at `at'`, an advancing ACK stops at or
+before it. -/
+theorem AdvKept.ack_le_fin {c : conn.Conn B E} {sg : arrive.Seg} {ack at' : U64}
+    (k : AdvKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hfw1 : c.state = .FinWait1) (hf : c.send.fin = .Sent at')
+    (hadv : c.send.una.val < ack.val) : ack.val ≤ at'.val := by
+  have h0 := ((k.2 (by rw [hfw1]; intro e; cases e)).2 ack hl).1 hfw1
+  unfold finAckedBy at h0
+  rw [hf] at h0
+  simp only [hadv, ↓reduceIte, decide_eq_false_iff_not] at h0
+  omega
+
+/-- On an `AdvKept` row SND.UNA = ISS only on ESTABLISHED (FIN-WAIT-1 has ISS < SND.UNA by
+`TextAckKept`). -/
+theorem AdvKept.not_una_iss {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg)
+    (hE : c.state = .Established → False) (heq : c.send.una = c.send.iss) : False := by
+  rcases k.1 with h | h
+  · exact hE h
+  · have hlt := (k.2 (by rw [h]; intro e; cases e)).1
+    rw [heq] at hlt
+    exact Nat.lt_irrefl _ hlt
+
+/-- Outside FIN-WAIT-1 and on FIN-WAIT-1 under `AdvKept`, the ACK leaves the state. -/
+theorem AdvKept.state_kept {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+    (k : AdvKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack) :
+    ackedState c ack = c.state := by
+  by_cases hs : c.state = .FinWait1
+  · exact ackedState_of_not_acked (((k.2 (by rw [hs]; intro e; cases e)).2 ack hl).1 hs)
+  · exact ackedState_of_not_finWait1 hs
 
 end conn
 
@@ -430,7 +508,7 @@ theorem textAckKept_of_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
     (hna : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack → ¬ c.send.una.val < ack.val) :
     TextAckKept c sg := by
   intro _
-  refine ⟨hiu, fun ack hl => ⟨hna ack hl, fun hs => ?_⟩⟩
+  refine ⟨hiu, fun ack hl => ⟨fun hs => ?_, fun _ => hna ack hl⟩⟩
   have h := ackedState_not_advancing (ack := ack) hR hRows hslot hcs_nm hmatch0 (hna ack hl)
   cases hf : finAckedBy c ack with
   | false => rfl
@@ -519,7 +597,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     rw [hgo] at hrun
     obtain ⟨-, hc'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun)
     have hr : c' = r :=
-      (fa.1 (((hkf1 (by rw [h1]; intro h; cases h)).2 ack hlift).2 h1)).2
+      (fa.1 (((hkf1 (by rw [h1]; intro h; cases h)).2 ack hlift).1 h1)).2
     subst hc' hr
     exact ⟨same hna, dup hna⟩
   · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, same, dup, -⟩ :=
@@ -538,6 +616,76 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
       dup h1 hest.ne_closing hest.ne_lastAck hir hna⟩
 
 #print axioms takesText_ack_same
+
+/-- **An ACK on an `AdvKept` row**: the ACK check's advancing clauses (Karn and the RTT
+observation, the retransmission deadline at SND.MAX, the advancing timers) and the persist timer
+hold of the row it leaves, on FIN-WAIT-1 as on ESTABLISHED: `after_ack` leaves the ACK stage's
+row as it is when our FIN is not acknowledged (`arrive_ack_with_stage_detail_spec`). -/
+theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hk : AdvKept c sg) {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hiu : c.send.iss.val < c.send.una.val) :
+    (c.send.una.val < ack.val →
+      AckAdvancingKarn c c2 ack ∧ AckRttObservation iR iM eR eM c sg.stamps ack c2.rtt env.rtt_valid) ∧
+    (c.send.una.val < ack.val → ack = c.send.max →
+      ((((match c.agreed.ecn with | .Off => false | .On => true) &&
+        ((sg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
+        c2.ecn.timer_hold = true) →
+      (core.num.U64.saturating_add c2.now (connRtoU64 c2)).val ≤ c2.timers.retransmit.val) ∧
+    (c.send.una.val < ack.val →
+      AckAdvancingTimers c c2 ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
+        ((sg.flags &&& arrive.ECE) != 0#u8))) ∧
+    c2.timers.persist = c.timers.persist := by
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  rcases hk.1 with h1 | h1
+  · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, -, -, obs, persist, -⟩ :=
+      arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
+        c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+        (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+        env.cong env.rtt_valid env.rtt_bounded hflight
+    rw [hgo] at hrun
+    obtain ⟨hstep, hc'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun)
+    subst hc' hstep
+    rw [hlift] at hlift'
+    obtain rfl := TcpLayerArrive.ok_inj hlift'
+    refine ⟨fun hadv => obs h1 hiu hadv rfl, fun hadv full hold => ?_, fun hadv => ?_,
+      persist h1⟩
+    · exact arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c sg sack sack_len ack hir
+        env.cold env.send_buf env.sacked env.iss_lo
+        (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+        env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 hiu hadv full hlift hgo hold
+    · exact arrive_ack_with_advancing_timers iR iM eR eM lwB lwE c sg sack sack_len ack
+        env.cold env.send_buf env.sacked env.iss_lo
+        (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+        env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 hiu hadv hir.2 hlift hgo
+  · obtain ⟨step, c', r, hrun, -, -, -, -, -, -, -, -, persist, -, -, -, obs, held, advT, fa⟩ :=
+      arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift hir
+        env.state env.cold env.send_buf env.sacked env.iss_lo
+        (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+        env.cong env.rtt_valid env.rtt_bounded hflight
+    rw [hgo] at hrun
+    obtain ⟨-, hc'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun)
+    have hr : c' = r :=
+      (fa.1 (((hk.2 (by rw [h1]; intro h; cases h)).2 ack hlift).1 h1)).2
+    subst hc' hr
+    exact ⟨obs hiu, held, advT, persist⟩
+
+#print axioms advKept_ack_adv
 
 end stage
 

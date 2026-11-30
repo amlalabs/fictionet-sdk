@@ -2099,6 +2099,39 @@ theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn
   refine ⟨hne.1, hne.2.1, hne.2.2.1, hne.2.2.2, ?_⟩
   cases hs : row.state <;> first | exact (hne.1 hs).elim | exact (hne.2.1 hs).elim | trivial
 
+/-- `SYN-RECEIVED` never plans `Held`: `plan_syn_received` plans the SYN,ACK, a queued FIN,
+or an owed ACK (src/output.rs). -/
+theorem plan_held_not_synReceived {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (row : conn.Conn Bf Rn) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
+    row.state ≠ .SynReceived := by
+  have neverHeld (res : Option output.Plan) (run : output.segment_or_nothing res = ok .Held) : False := by
+    cases res <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
+  intro hs
+  change output.Conn.plan _ _ _ _ row = ok .Held at held
+  unfold output.Conn.plan at held
+  change row.incarnation.state = _ at hs
+  rw [hs] at held
+  change output.Conn.plan_syn_received _ _ _ _ row = ok .Held at held
+  unfold output.Conn.plan_syn_received at held
+  by_cases initial : row.incarnation.send.next = row.incarnation.send.iss
+  · simp only [initial, ↓reduceIte, lift, bind_ok] at held
+    obtain ⟨res, _, run⟩ := bind_ok_inv held
+    exact neverHeld res run
+  · simp only [initial, ↓reduceIte] at held
+    cases fin : row.incarnation.send.fin with
+    | None | Sent at_ =>
+      simp only [fin, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at held
+      obtain ⟨res, _, run⟩ := bind_ok_inv held
+      exact neverHeld res run
+    | Queued =>
+      simp only [fin, bind_ok, uncurry_apply_pair, ↓reduceIte] at held
+      by_cases empty : row.send_buffer.len = 0#usize
+      · simp only [empty, ↓reduceIte, lift, bind_ok] at held
+        cases ok_inj held
+      · simp only [empty, ↓reduceIte] at held
+        obtain ⟨res, _, run⟩ := bind_ok_inv held
+        exact neverHeld res run
+
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
 theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

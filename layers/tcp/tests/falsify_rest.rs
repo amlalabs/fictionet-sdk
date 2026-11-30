@@ -84,9 +84,11 @@ fn acked(r: &Incarnation) -> u64 {
     r.send.una.min(data_end(r)).saturating_sub(r.send.iss + 1)
 }
 
-/// `handle_ece`'s guard: inside a reduced window, no cut.
+/// `handle_ece`'s guard: our SYN unacknowledged, or inside a reduced window: no cut.
 fn ece_guard(r: &Incarnation) -> bool {
-    r.send.una < r.ecn.reduced_until || data_end(r) <= r.ecn.reduced_until
+    r.send.una == r.send.iss
+        || r.send.una < r.ecn.reduced_until
+        || data_end(r) <= r.ecn.reduced_until
 }
 
 /// `reducedThisWindow` for a last reduction at offset `off`.
@@ -1530,11 +1532,18 @@ fn ece_cut_at_one_smss_finds_no_reduction_this_window() {
 }
 
 /// synRecvGoInputs, last conjunct: eceCut -> reducedThisWindow = false in
-/// SYN-RECEIVED (the search part; `syn_received_ece_cut_*` below cover the
-/// timeout cases by hand).
+/// SYN-RECEIVED. SND.UNA = ISS there, so `handle_ece` never cuts (RFC 3168
+/// section 6.1.1): the search finds no cut in SYN-RECEIVED.
 #[test]
 fn syn_received_ece_cut_search() {
-    holds("synRecv_eceCut_not_reduced");
+    let rep = search();
+    let claim = "synRecv_eceCut_not_reduced";
+    assert!(rep.violations.get(claim).is_none(), "{claim}: violated");
+    assert_eq!(
+        rep.reached.get(claim).copied().unwrap_or(0),
+        0,
+        "{claim}: a cut"
+    );
 }
 
 /// rmi_ecn_hold_clear_expired_markerCovers: four-tuple, SND.UNA = SND.MAX,
@@ -1768,10 +1777,9 @@ fn syn_received(rtos: usize, waiting: bool, seed: u32) -> (Host, Host, u64) {
 }
 
 /// synRecvGoInputs' last conjunct: in SYN-RECEIVED an ECN-Echo on the ACK
-/// of our SYN,ACK cuts only when the log has no reduction for that window:
-/// no cut after a SYN,ACK timeout (timerExpired at sentNew 0, so
-/// reducedThisWindow), after a timeout while the SYN,ACK waited for the
-/// link, or after two timeouts; a cut is allowed with no timeout. Each with
+/// of our SYN,ACK never cuts (SND.UNA = ISS when `handle_ece` runs; RFC 3168
+/// section 6.1.1): with no timeout, after a SYN,ACK timeout, after a timeout
+/// while the SYN,ACK waited for the link, or after two timeouts. Each with
 /// and without text on the ACK.
 #[test]
 fn syn_received_ece_cut_only_without_a_reduction() {
@@ -1796,12 +1804,10 @@ fn syn_received_ece_cut_only_without_a_reduction() {
                 q.state, p.ecn.reduced_until, q.ecn.reduced_until, p.send.iss
             );
             assert_eq!(q.state, State::Established);
-            if reduced {
-                assert!(
-                    !cut,
-                    "rtos {rtos} waiting {waiting} text {text}: cut with a reduction this window"
-                );
-            }
+            assert!(
+                !cut,
+                "rtos {rtos} waiting {waiting} text {text} reduced {reduced}: cut at SND.UNA = ISS"
+            );
             runs += 1;
         }
     }

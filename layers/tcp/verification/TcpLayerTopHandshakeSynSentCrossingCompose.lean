@@ -1691,6 +1691,25 @@ theorem selected_crossing_row_reads {B E : Type}
       intro he
       have hv := congrArg UScalar.val he
       omega)
+  case syn_recv_unheld =>
+    -- the crossing keeps SYN-SENT's clear ECN hold
+    exact fun _ => by
+      have ecnKept : after.ecn.timer_hold = row.ecn.timer_hold := (kept .ecnState (by decide)).2.2.2
+      rw [ecnKept]; exact fresh.hold_clear
+  case syn_timers_quiet =>
+    -- the crossing keeps SYN-SENT's delayed-ACK and persist deadlines; `heard` keeps or
+    -- zeroes the probes
+    intro _
+    obtain ⟨ack0, per0, prb0⟩ := old.syn_timers_quiet (Or.inl state)
+    have ackKept : after.timers.ack = row.timers.ack := kept .timersAck (by decide)
+    have perKept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_persist bR bM eR eM row
+      clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg
+      bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run
+    refine ⟨ackKept.trans ack0, perKept.trans per0, ?_⟩
+    cases hid : row.idle
+    · change after.incarnation.probes_unanswered = 0#u8
+      rw [probesOff hid]; exact prb0
+    · exact (probesOn hid).1
   case syn_recv_fresh =>
     exact TcpLayerTopRowReads.synRecvFresh_of_cong
       { mss_eq := opened.1

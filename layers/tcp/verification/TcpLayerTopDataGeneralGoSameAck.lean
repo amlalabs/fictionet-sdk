@@ -130,7 +130,7 @@ theorem same_ack_retransmit {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hsame : c'.send.una = c.send.una) :
     (c'.timers.retransmit = c.timers.retransmit ∨
@@ -406,7 +406,7 @@ theorem go_slice_unack {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
@@ -417,40 +417,15 @@ theorem go_slice_unack {B E : Type}
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hfin' : (Flags.ofNat sg.flags.val).fin = false := by rw [← hfl]; exact hfin
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment
-    · rfl
-    · simp [rxVerd, h0] at hverd
-  have hrej : rxPawsRej c arv.segment = false := by
-    cases h0 : rxPawsRej c arv.segment
-    · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  have hin : rxInWin c arv.segment = true := by
-    cases h0 : rxInWin c arv.segment
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
-    · rfl
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
-  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
-      conn.Conn.receive_window iR iM eR eM c = ok W →
-      arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = true := by
-    intro L W isAcc hL hW hacc
-    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-    rw [hW] at hW'
-    obtain rfl := TcpLayerArrive.ok_inj hW'
-    rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
-    exact hin
-  have hpass : ChecksPass iR iM eR eM c sg :=
-    ⟨hp', fun L W isAcc _ hL hW hacc _ => Or.inl (hacc_true L W isAcc hL hW hacc)⟩
-  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+  obtain ⟨hm', hpass, hAcc⟩ := go_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, htailZ⟩ :=
+    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
-  have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hkf1 hc3
-    (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
+  have hA : isAcc = rxInWin c arv.segment := hAcc L W isAcc hL hW hacc
+  obtain ⟨hkeep, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3
+    hc4a hc4b hc5a hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -, stageRing, stageRuns, stageFin, _⟩ :=
     hkeep
-  obtain ⟨-, hclosed, hopen⟩ := htail hA
   by_cases kept : TcpLayerArrive.KeptFin c
   · -- a kept FIN: the text stage counts at most one segment and keeps the state (`go_text_stage`)
     have hmin : min c.recv.edge.val
@@ -460,30 +435,50 @@ theorem go_slice_unack {B E : Type}
     rw [hmin] at hruns'
     obtain ⟨heq, -, -, -, -, -, -, -, -, -, -, -, -, -, -, unack, -⟩ :=
       go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
-        (go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
+        ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2)
         hwf hruns' hroom hle hedge hrfin
         (and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn')
         (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) hfin') hbytes hgeometry hc6
     have h6st : c6.state = c.state := by rw [heq]; exact h5st
-    obtain ⟨u, -, rfl⟩ := hopen (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
+    obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
+      have hcl6 : c6.state ≠ .Closed := by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+      cases hin : rxInWin c arv.segment
+      · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
+      · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
+        exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
     show c6.recv.unacknowledged.val ≤ _
     rw [← h5recv]
     exact unack kept
   · have hst' : c'.state = c.state :=
       (go_slice_arm lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hkf1
         hrfin (Or.inl kept) hfin hverd hbytes).1
-    by_cases hcl : c6.state = .Closed
-    · rw [hclosed hcl, hcl] at hst'
-      exact absurd hst'.symm (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest)
-    · obtain ⟨u, -, rfl⟩ := hopen hcl
-      have h6st : c6.state = c.state := hst'
-      have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
-        change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
-        rw [h5recv, stageFin]
-        exact kept
-      show c6.recv.unacknowledged.val ≤ _
-      rw [← h5recv]
-      exact arrive_text_unack iR iM eR eM (by rw [h5st]; exact hest) noKept hfin' hc6 (h6st.trans h5st.symm)
+    have hmin : min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+        c.recv.edge.val := by omega
+    have hruns' := hruns
+    rw [hmin] at hruns'
+    obtain ⟨heq, -⟩ :=
+      go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
+        ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2)
+        hwf hruns' hroom hle hedge hrfin
+        (and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn')
+        (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) hfin') hbytes hgeometry hc6
+    have hcl : c6.state ≠ .Closed := by
+      have h6st : c6.state = c.state := by rw [heq]; exact h5st
+      rw [h6st]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest
+    obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
+      cases hin : rxInWin c arv.segment
+      · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl)⟩
+      · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl
+        exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
+    have h6st : c6.state = c.state := hst'
+    have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
+      change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
+      rw [h5recv, stageFin]
+      exact kept
+    show c6.recv.unacknowledged.val ≤ _
+    rw [← h5recv]
+    exact arrive_text_unack iR iM eR eM (by rw [h5st]; exact hest) noKept hfin' hc6 (h6st.trans h5st.symm)
 
 #print axioms go_slice_unack
 
