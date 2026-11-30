@@ -846,7 +846,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     -- the record's new last log: the arrival and its reaction
     (hx : x = openRx c c.now.val bts arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-          (keptPeerFin c).toList) samp)
+          (keptPeerFin c').toList) samp)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hinc' : inc' = procInc inc (Entry.received x m :: es))
     (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
