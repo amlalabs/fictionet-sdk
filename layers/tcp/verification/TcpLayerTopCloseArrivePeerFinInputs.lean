@@ -2527,9 +2527,11 @@ structure PeerFinGoInputsResidual : Prop where
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
-      ∃ (q : List UInt32) (optUrg : Option Nat)
+      ∃ (ce : Bool) (q : List UInt32) (optUrg : Option Nat)
         (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-        let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
+        (ce = true → arv.ce = true) ∧
+        (arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true) ∧
+        let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
         let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
         let rest : List (CallsEv Msg) :=
           advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
@@ -2846,23 +2848,23 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
             hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) [] sample hs) hcompat
             hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
             hrep_none hurg_set hok hest
-    · obtain ⟨q, optUrg, optCong, emitCwndRed, rs, hrq, hurg_ok, hurg_new, hreact, hrs, hstep,
-          hrep_none, hurg_set, hfour', hok, hest⟩ :=
+    · obtain ⟨ce, q, optUrg, optCong, emitCwndRed, rs, hce, hce_back, hrq, hurg_ok, hurg_new,
+          hreact, hrs, hstep, hrep_none, hurg_set, hfour', hok, hest⟩ :=
         res.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
           hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin
           hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
           hturn hrepo hadvo hdm hda hcnt hother hat
       have hcompat := peerFin_crossingAckCompatible
-        (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q (sampOf c sg.stamps ack tv))
+        (x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         hRows hslot hst hmatch0 env offers
         (fun hfw1 hu =>
           TcpLayerTopRowReads.finWait1_una_iss_send_shift_off_of_reads hrec.2.1 hfw1 hu)
       obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
         peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
           hok hfour'
-      exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) q (sampOf c sg.stamps ack tv)
+      exact finish ce hce hce_back q (sampOf c sg.stamps ack tv)
         (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed rs
-        hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) q sample hs) hcompat
+        hrq (fun sample hs => hsamp bts (ce && ecnOn c) q sample hs) hcompat
         hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
         hrep_none hurg_set hok hest
 
