@@ -2311,5 +2311,8 @@ lean_lib TcpLayerTopRowEmitRecordsRecoveryB
 lean_lib TcpLayerTopRowEmitRecordsRecoveryC
 
 @[default_target]
+lean_lib TcpLayerTopRowRecoveryKarnOnce
+
+@[default_target]
 lean_lib TcpLayerTopRowEmitRecordsReads
 
