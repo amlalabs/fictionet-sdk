@@ -540,6 +540,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     TcpLayerTopInv.QueuedOutputTimer c' s'.clock)
     (h_fin_queued_ready : c'.send.fin = conn.Fin.Queued →
     c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
+    c'.ecn.timer_hold = false →
     RowReadyOrDeferred c')
     (h_unsent_progress : HasFourTuple c'.state →
     c'.state ≠ .SynSent →
@@ -1325,7 +1326,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) keepHold hready
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
-      (fun hq _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
+      (fun hq _ _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))

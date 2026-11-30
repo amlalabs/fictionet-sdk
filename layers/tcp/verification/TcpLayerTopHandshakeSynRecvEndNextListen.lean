@@ -145,6 +145,7 @@ def listenRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : c
     recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
     early := { row.early with len := 0#usize, dropped := 0#u64 },
     reopen := rs,
+    recovery_exit := none,
     incarnation := { row.incarnation with
       state := conn.State.Listen,
       ack_owed := false,

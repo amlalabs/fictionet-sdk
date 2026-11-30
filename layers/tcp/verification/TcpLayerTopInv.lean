@@ -3128,6 +3128,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
+    row.ecn.timer_hold = false →
     RowReadyOrDeferred row
   unsent_progress : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     HasFourTuple row.state →

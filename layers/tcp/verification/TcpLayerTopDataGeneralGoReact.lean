@@ -834,7 +834,7 @@ theorem prepared_window (lwE : PoolProofs.Lawful eR eM)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
     (hrun : (do
-        let initial := { c with incarnation.send := { c.send with max_window := mw } }
+        let initial := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
         let (prepared, _) ← if (sack_len > 0#u8) &&
             (match c.agreed.sack with | .Off => false | .On => true) then
           do
@@ -856,7 +856,7 @@ theorem prepared_window (lwE : PoolProofs.Lawful eR eM)
         (match c.agreed.sack with | .Off => false | .On => true)) = true
     · simp only [hA, ↓reduceIte] at hp
       obtain ⟨found, sk, segments, cm, h, -⟩ := ingest_sack_blocks_total_spec iR iM eR eM lwE
-        ({ c with incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+        ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
         sack sack_len inspect hsacked hlim
       rw [h, bind_ok] at hp
       simp only [uncurry_apply_pair] at hp
@@ -944,7 +944,7 @@ theorem dupGuard_prepared_iff (lwE : PoolProofs.Lawful eR eM)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
     (hprep : (do
-        let initial := { c with incarnation.send := { c.send with max_window := mw } }
+        let initial := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
         let (prepared, _) ← if (sack_len > 0#u8) &&
             (match c.agreed.sack with | .Off => false | .On => true) then
           do

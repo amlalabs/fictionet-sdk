@@ -865,7 +865,7 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
     r.incarnation.send.una.val ≤ plan.seq.val := by
   unfold output.Conn.plan_new_tx at h
   split at h
-  · unfold output.Conn.plan_ecn_hold at h
+  · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
     obtain ⟨m, _, h⟩ := bind_ok_inv h
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -880,13 +880,13 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
         · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room _ plan hle hocc h
+        · exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room false plan hle hocc
+            (by rw [ite_eq_right Bool.false_ne_true]; exact h)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room _ plan hle hocc h
+      · exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room false plan hle hocc
+          (by rw [ite_eq_right Bool.false_ne_true]; exact h)
   · obtain ⟨m, _, h⟩ := bind_ok_inv h
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨rec_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -1081,6 +1081,13 @@ private theorem plan_open_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
                   rw [hvv]; exact Nat.le_max_left _ _
                 exact hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole)
           · unfold output.Conn.plan_first at ho
+            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            split at ho
+            · obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+              obtain rfl := Option.some.inj (ok_inj ho)
+              exact Nat.le_refl _
             obtain ⟨i, _, ho⟩ := bind_ok_inv ho
             obtain ⟨frm, hfrm, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨hs, he⟩, hhole, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
@@ -1876,7 +1883,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       unacked_retransmit_armed := fun _ _ hlt => (Nat.lt_irrefl start.val hlt).elim
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
       fin_queued_progress := fun _ _ _ => Or.inl rd
-      fin_queued_ready := fun _ _ _ _ _ => rd
+      fin_queued_ready := fun _ _ _ _ _ _ => rd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => hOwes
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -1982,10 +1989,11 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       (min row.timers.ack.val (min row.timers.time_wait.val (min persist.val row.timers.idle.val))))
     (pFloor : persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ s.clock.val ∧
       min (armedAt + 1) seq.FAR.val ≤ persist.val)
-    (pArmed : row.send.next = row.send.una ∧
+    (pArmed : row.send.max = row.send.una ∧
       0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) ∧
       ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
-      persist ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+      persist ≠ seq.FAR ∨ (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
+        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
     (pWake : PersistWake s.clock
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } })
     (rmiKeep : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
@@ -2021,12 +2029,16 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       · exact Or.inr (Or.inl far)
   -- An open-window persist timer stays stopped under an ECN hold (`arm_persist`):
   -- the hold, ended by the retransmission timer, serves the queued output.
-  have persistProgress (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
+  have persistProgress (same : row.send.max = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
       RowReadyOrDeferred after ∨ QueuedOutputTimer after s.clock := by
     by_cases blocked : TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row
     · unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
       exact Or.inr (Or.inl (Or.inr blocked.1))
-    · exact Or.inr ((pArmed ⟨same, by simpa [same] using buffered, blocked⟩).imp Or.inl id)
+    · have e : row.send.next = row.send.una := nextUna same.symm
+      rcases pArmed ⟨same, by simpa [e] using buffered, blocked⟩ with p | ⟨hh, _⟩ | near
+      · exact Or.inr (Or.inl (Or.inl p))
+      · exact Or.inr (Or.inl (Or.inr hh))
+      · exact Or.inr (Or.inr near)
   -- A zero window advertised by the peer is the native zero window, so the
   -- hold does not stop the persist timer there.
   have notBlockedOfZero {inc : Inc Msg} {b : UInt32} (live : ActiveAt laws cs l i row inc)
@@ -2103,18 +2115,34 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           · exact Or.inr (Or.inl r)
         · exact Or.inr (Or.inr (Or.inr d))
       zwp_armed := fun inc _ ha zero buffered =>
-        ⟨fun same => Or.inr ((pArmed ⟨same.symm, by
-            have e : row.send.next = row.send.una := same.symm
-            simpa [e] using buffered,
-            notBlockedOfZero (hback inc ha) zero⟩).imp id (fun near => Or.inr (Or.inl near))),
+        ⟨fun same => by
+            -- The persist timer runs only with nothing in flight (SND.MAX = SND.UNA);
+            -- after an RTO reset (SND.NXT = SND.UNA < SND.MAX) the retransmission timer serves.
+            by_cases mx : row.send.max = row.send.una
+            · rcases pArmed ⟨mx, by
+                have e : row.send.next = row.send.una := same.symm
+                simpa [e] using buffered,
+                notBlockedOfZero (hback inc ha) zero⟩ with p | ⟨hh, far⟩ | near
+              · exact Or.inr (Or.inl p)
+              · exact Or.inr (Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hh far)))
+              · exact Or.inr (Or.inr (Or.inr (Or.inl near)))
+            · have lt : row.send.una.val < row.send.max.val := by
+                have : row.send.max.val ≠ row.send.una.val := fun e => mx (UScalar.eq_of_val_eq e)
+                have := nextBounds.1
+                have := nextBounds.2
+                omega
+              rcases retransmitProgress lt with r | r | r
+              · exact Or.inl r
+              · exact Or.inr (Or.inr (Or.inl ⟨lt, r⟩))
+              · exact Or.inr (Or.inr (Or.inr r)),
          fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       fin_queued_progress := fun _ _ _ => by
         by_cases outstanding : row.send.una.val < row.send.max.val
         · exact Or.inr (Or.inl outstanding)
         · have same : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
-          exact (persistProgress (nextUna same) bufPos).imp id Or.inr
+          exact (persistProgress same.symm bufPos).imp id Or.inr
       fin_queued_ready := TcpLayerTopTimersProgress.held_fin_queued_ready mem rows slot held persist wake
-      unsent_progress := fun _ _ _ _ buffered same => persistProgress (nextUna same) buffered
+      unsent_progress := fun _ _ _ _ buffered same => persistProgress same.symm buffered
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
@@ -2315,7 +2343,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
             (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),
           fun _ => retransmitProgress (hback inc ha)⟩
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
-      fin_queued_ready := fun _ _ _ hsame _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
+      fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }

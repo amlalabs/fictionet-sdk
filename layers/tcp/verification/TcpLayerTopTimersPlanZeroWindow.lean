@@ -37,11 +37,13 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 /-- What a plan on a zero-window row may send: a segment with text carries one
-octet at SND.NXT, planned once the persist timer has run out. -/
+octet at SND.NXT, planned once the persist timer has run out or, as the
+retransmission timer's probe (`plan_first`), with SND.NXT = SND.UNA. -/
 def ZeroWinOk (row : conn.Conn B E) (p : output.Planned) : Prop :=
   ∀ pl, p = output.Planned.Segment pl → 0 < pl.text.val →
     pl.text.val = 1 ∧ pl.seq = row.incarnation.send.next ∧
-    seq.reached row.incarnation.timers.persist row.now = ok true
+    (seq.reached row.incarnation.timers.persist row.now = ok true ∨
+      row.incarnation.send.next = row.incarnation.send.una)
 
 private theorem zero_text_absurd {q : output.Plan} (hq : q.text = 0#u64)
     (hpos : 0 < q.text.val) : False := by
@@ -56,11 +58,12 @@ private theorem zero_val_absurd {v : U64} (hv : v.val = 0) (hpos : v > 0#u64) : 
 /-- `ZeroWinOk` reads only SND.NXT, the persist timer and the clock. -/
 theorem ZeroWinOk.of_same {r row : conn.Conn B E} {p : output.Planned} (h : ZeroWinOk r p)
     (hn : r.incarnation.send.next = row.incarnation.send.next)
+    (hu : r.incarnation.send.una = row.incarnation.send.una)
     (ht : r.incarnation.timers.persist = row.incarnation.timers.persist)
     (hnow : r.now = row.now) : ZeroWinOk row p := by
   intro pl hpl hpos
   obtain ⟨a, b, c⟩ := h pl hpl hpos
-  exact ⟨a, b.trans hn, by rw [← ht, ← hnow]; exact c⟩
+  exact ⟨a, b.trans hn, c.imp (fun c => by rw [← ht, ← hnow]; exact c) (fun c => hn ▸ hu ▸ c)⟩
 
 /-! ## The text helpers -/
 
@@ -195,8 +198,21 @@ theorem plan_first_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     (h : output.Conn.plan_first iR iM eR eM row = ok o)
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0) :
-    ∀ q, o = some q → q.text.val = 0 := by
+    ∀ q, o = some q → q.text.val = 0 ∨ (q.text.val = 1 ∧ q.seq = row.incarnation.send.next ∧
+      row.incarnation.send.next = row.incarnation.send.una ∧ row.incarnation.send.una < row.incarnation.send.max) := by
   unfold output.Conn.plan_first at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h
+  · rename_i hc
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    intro q hq
+    rw [← ok_inj h] at hq
+    cases hq
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨⟨⟨_, hnu⟩, hum⟩, _⟩, _⟩, _⟩ := hc
+    exact Or.inr ⟨rfl, hnu.symm, hnu, hum⟩
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
@@ -246,6 +262,7 @@ theorem plan_first_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     cases hq
   · rw [← ok_inj h] at hq
     cases hq
+    left
     rw [hpt]
     omega
 
@@ -307,13 +324,14 @@ theorem plan_resend_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     (h : output.Conn.plan_resend iR iM eR eM row = ok o)
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0) :
-    ∀ q, o = some q → q.text.val = 0 := by
+    ∀ q, o = some q → q.text.val = 0 ∨ (q.text.val = 1 ∧ q.seq = row.incarnation.send.next ∧
+      row.incarnation.send.next = row.incarnation.send.una ∧ row.incarnation.send.una < row.incarnation.send.max) := by
   unfold output.Conn.plan_resend at h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   split at h
-  · exact plan_lost_zero lwE h hlen hw
-  · exact plan_first_zero lwE h hlen hw
+  · exact fun q hq => Or.inl (plan_lost_zero lwE h hlen hw q hq)
+  · exact plan_first_zero (iR := iR) (iM := iM) lwE h hlen hw
 
 theorem plan_limited_transmit_none {row : conn.Conn B E} {u : U64} {o : Option output.Plan}
     (h : output.Conn.plan_limited_transmit iR iM eR eM row u = ok o)
@@ -366,7 +384,7 @@ theorem plan_new_text_zero {r0 : conn.Conn B E} {u text : U64} {p : output.Plann
     · rename_i hc
       have hbt : b = true := by
         simp only [Bool.and_eq_true] at hc
-        exact hc.1.1
+        exact hc.1.1.1
       obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
       have hf0 := fits_zero hfits hw hun
       obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -375,7 +393,7 @@ theorem plan_new_text_zero {r0 : conn.Conn B E} {u text : U64} {p : output.Plann
         exact (zero_val_absurd hf0 hgt).elim
       · rw [← ok_inj h] at hpl
         cases hpl
-        exact ⟨rfl, rfl, by rw [hb, hbt]⟩
+        exact ⟨rfl, rfl, Or.inl (by rw [hb, hbt])⟩
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -403,7 +421,7 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
     (h : output.Conn.plan_ecn_hold iR iM eR eM row u = ok p)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  unfold output.Conn.plan_ecn_hold at h
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨tsr, -, h⟩ := bind_ok_inv h
   obtain ⟨rr, -, h⟩ := bind_ok_inv h
@@ -425,70 +443,6 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
         rw [← ok_inj h] at hpl
         cases hpl
         exact (zero_text_absurd rfl hpos).elim
-      · obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-        split at h
-        · rename_i hc
-          have hbt : b1 = true := by
-            simp only [Bool.and_eq_true] at hc
-            exact hc.1.1.1.2
-          obtain ⟨i, hi, h⟩ := bind_ok_inv h
-          have f0 := fits_zero hi hw hun
-          obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
-          have e3 := min64_val hfits
-          have hf0 : fits.val = 0 := by omega
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          split at h
-          · rename_i hgt
-            exact (zero_val_absurd hf0 hgt).elim
-          · rw [← ok_inj h] at hpl
-            cases hpl
-            exact ⟨rfl, rfl, by rw [hb1, hbt]⟩
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, -, h⟩ := bind_ok_inv h
-            rw [← ok_inj h] at hpl
-            cases hpl
-            exact (zero_text_absurd rfl hpos).elim
-          · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-            have hack := plan_ack_text ho
-            cases o with
-            | none =>
-              have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-                  ok p := h
-              split at h'
-              · rw [← ok_inj h'] at hpl
-                cases hpl
-              · rw [← ok_inj h'] at hpl
-                cases hpl
-            | some q =>
-              have h' : ok (output.Planned.Segment q) = ok p := h
-              rw [← ok_inj h'] at hpl
-              cases hpl
-              exact (zero_text_absurd (hack _ rfl) hpos).elim
-  · obtain ⟨b, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      rw [← ok_inj h] at hpl
-      cases hpl
-      exact (zero_text_absurd rfl hpos).elim
-    · obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      split at h
-      · rename_i hc
-        have hbt : b1 = true := by
-          simp only [Bool.and_eq_true] at hc
-          exact hc.1.1.1.2
-        obtain ⟨i, hi, h⟩ := bind_ok_inv h
-        have f0 := fits_zero hi hw hun
-        obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
-        have e3 := min64_val hfits
-        have hf0 : fits.val = 0 := by omega
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h
-        · rename_i hgt
-          exact (zero_val_absurd hf0 hgt).elim
-        · rw [← ok_inj h] at hpl
-          cases hpl
-          exact ⟨rfl, rfl, by rw [hb1, hbt]⟩
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         split at h
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -511,6 +465,34 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
             rw [← ok_inj h'] at hpl
             cases hpl
             exact (zero_text_absurd (hack _ rfl) hpos).elim
+  · obtain ⟨b, -, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      rw [← ok_inj h] at hpl
+      cases hpl
+      exact (zero_text_absurd rfl hpos).elim
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨_, -, h⟩ := bind_ok_inv h
+        rw [← ok_inj h] at hpl
+        cases hpl
+        exact (zero_text_absurd rfl hpos).elim
+      · obtain ⟨o, ho, h⟩ := bind_ok_inv h
+        have hack := plan_ack_text ho
+        cases o with
+        | none =>
+          have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
+              ok p := h
+          split at h'
+          · rw [← ok_inj h'] at hpl
+            cases hpl
+          · rw [← ok_inj h'] at hpl
+            cases hpl
+        | some q =>
+          have h' : ok (output.Planned.Segment q) = ok p := h
+          rw [← ok_inj h'] at hpl
+          cases hpl
+          exact (zero_text_absurd (hack _ rfl) hpos).elim
 
 theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : output.Planned}
     (h : output.Conn.plan_new_tx iR iM eR eM row u counted = ok p)
@@ -583,7 +565,7 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
         · rename_i hc
           have hbt : b1 = true := by
             simp only [Bool.and_eq_true] at hc
-            exact hc.1.1.1.2
+            exact hc.1.1.1.1.2
           obtain ⟨i, hi, h⟩ := bind_ok_inv h
           have f0 := fits_zero hi hw hun
           obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
@@ -595,7 +577,7 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
             exact (zero_val_absurd hf0 hgt).elim
           · rw [← ok_inj h] at hpl
             cases hpl
-            exact ⟨rfl, rfl, by rw [hb1, hbt]⟩
+            exact ⟨rfl, rfl, Or.inl (by rw [hb1, hbt])⟩
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -623,7 +605,7 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
       · rename_i hc
         have hbt : b1 = true := by
           simp only [Bool.and_eq_true] at hc
-          exact hc.1.1.1.2
+          exact hc.1.1.1.1.2
         obtain ⟨i, hi, h⟩ := bind_ok_inv h
         have f0 := fits_zero hi hw hun
         obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
@@ -635,7 +617,7 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
           exact (zero_val_absurd hf0 hgt).elim
         · rw [← ok_inj h] at hpl
           cases hpl
-          exact ⟨rfl, rfl, by rw [hb1, hbt]⟩
+          exact ⟨rfl, rfl, Or.inl (by rw [hb1, hbt])⟩
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         split at h
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -679,7 +661,7 @@ theorem plan_new_initial_zero {row : conn.Conn B E} {u : U64} {p : output.Planne
       · have e := Prod.mk.inj (ok_inj ht)
         rw [← e.2]
         decide
-    exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl
+    exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl
 
 theorem plan_new_cold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
     (h : output.Conn.plan_new_cold iR iM eR eM row u = ok p)
@@ -711,7 +693,7 @@ theorem plan_new_zero {row : conn.Conn B E} {p : output.Planned}
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       split at h
-      · exact (plan_new_cold_zero h hw hun).of_same rfl rfl rfl
+      · exact (plan_new_cold_zero h hw hun).of_same rfl rfl rfl rfl
       · obtain ⟨⟨_, text⟩, ht, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
         have t0 : text.val = 0 := by
@@ -724,7 +706,7 @@ theorem plan_new_zero {row : conn.Conn B E} {p : output.Planned}
           · have e := Prod.mk.inj (ok_inj ht)
             rw [← e.2]
             decide
-        exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl
+        exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -742,7 +724,7 @@ theorem plan_new_zero {row : conn.Conn B E} {p : output.Planned}
         · have e := Prod.mk.inj (ok_inj ht)
           rw [← e.2]
           decide
-      exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl
+      exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl
 
 /-! ## The planner -/
 
@@ -776,8 +758,9 @@ theorem plan_owed_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E} {p 
         exact (zero_text_absurd (hack _ rfl) hpos).elim
     · rw [← ok_inj h] at hpl
       cases hpl
-      have q0 := hr _ rfl
-      omega
+      rcases hr _ rfl with q0 | ⟨q1, qs, qn, _⟩
+      · omega
+      · exact ⟨q1, qs, Or.inr qn⟩
 
 theorem plan_open_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E} {p : output.Planned}
     (h : output.Conn.plan_open iR iM eR eM row = ok p)
@@ -792,8 +775,8 @@ theorem plan_open_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E} {p 
   · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · exact (plan_new_zero h hw hun).of_same rfl rfl rfl
-    · exact (plan_owed_zero lwE h hlen hw hun).of_same rfl rfl rfl
+    · exact (plan_new_zero h hw hun).of_same rfl rfl rfl rfl
+    · exact (plan_owed_zero lwE h hlen hw hun).of_same rfl rfl rfl rfl
 
 theorem plan_syn_received_zero {row : conn.Conn B E} {p : output.Planned}
     (h : output.Conn.plan_syn_received iR iM eR eM row = ok p) : ZeroWinOk row p := by
@@ -852,11 +835,12 @@ theorem plan_zero_window_probe (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn 
     ∀ pl, p = output.Planned.Segment pl → 0 < pl.text.val →
       pl.text.val = 1 ∧ pl.seq = row.incarnation.send.una := by
   intro pl hpl hpos
-  obtain ⟨h1, h2, h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
-  obtain ⟨r, hr, hriff⟩ := TcpLayerTopTimersPlan.reached_exists row.incarnation.timers.persist row.now
-  rw [h3] at hr
-  have hreach := hriff.mp (ok_inj hr).symm
-  exact ⟨h1, h2.trans (hrewound hreach.1)⟩
+  obtain ⟨h1, h2, h3 | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
+  · obtain ⟨r, hr, hriff⟩ := TcpLayerTopTimersPlan.reached_exists row.incarnation.timers.persist row.now
+    rw [h3] at hr
+    have hreach := hriff.mp (ok_inj hr).symm
+    exact ⟨h1, h2.trans (hrewound hreach.1)⟩
+  · exact ⟨h1, h2.trans h3⟩
 
 #print axioms plan_zero_window_probe
 

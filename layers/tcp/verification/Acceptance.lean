@@ -295,6 +295,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       recv_cold := defRecvCold
       cc := defCc
       tw_at_far := false }
+  recovery_exit := none
   settings := defSettings
   owes := false
   changed := false
@@ -489,7 +490,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 223315372793234508)
+  (pin := 14370899611187206722)
 
 /-! ## The segment out -/
 
@@ -543,6 +544,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       recv_cold := defRecvCold
       cc := defCc
       tw_at_far := false }
+  recovery_exit := none
   settings := defSettings
   owes := true
   changed := false
@@ -1255,7 +1257,7 @@ private theorem syn_sent_no_timestamp_offer :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 2971463447121115129)
+  (pin := 1648055926116079473)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1433,7 +1435,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 5520406980660463301)
+  (pin := 1053491427010523472)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -2147,7 +2149,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 9874069295406194093)
+  (pin := 13694967783315988952)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2571,7 +2573,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 14539131753550099368)
+  (pin := 3008542348788451061)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2584,7 +2586,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 7186043169407174126)
+  (pin := 4377848073837461995)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
@@ -2601,7 +2603,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       rfl (ex_apart rowA _ _) (ex_una_le_max rowA _ _)
     have h1 : 24 + 1 ≤ 24 := h.2.1
     omega)
-  (pin := 8712472166260878830)
+  (pin := 11192130792018254148)
 
 end SackRecovery
 

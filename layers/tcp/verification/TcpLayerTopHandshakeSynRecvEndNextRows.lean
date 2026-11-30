@@ -474,10 +474,10 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
       · exact Or.inr (Or.inl b)
       · exact Or.inr (Or.inr (Or.inl c))
       · exact Or.inr (Or.inr (Or.inr (by omega)))
-  · intro i r0 inc0 hact_i hfin huna hbuf
+  · intro i r0 inc0 hact_i hfin huna hbuf hfree
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.fin_ready hfin huna hbuf
-    · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hbuf
+    · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hbuf hfree
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.unsent_progress hft_i hpos heq

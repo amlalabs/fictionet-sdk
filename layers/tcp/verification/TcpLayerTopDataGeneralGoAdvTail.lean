@@ -266,7 +266,7 @@ theorem go_tail_keep {B E : Type}
       (c6.timers.wake.val = min c6.timers.retransmit.val
         (min c6.timers.ack.val (min c6.timers.time_wait.val
           (min c6.timers.persist.val c6.timers.idle.val))) ∨ c6.timers = c5.timers) := by
-    rcases hgeometry with hnoKept | ⟨kept, noUrg, position, textPosition, lifted, textLifted,
+    rcases hgeometry with hnoKept | ⟨kept, position, textPosition, lifted, textLifted,
       inOrder, hasText, cap⟩ | third
     · obtain ⟨actual, run, post⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
         (by rw [h5st]; exact hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
@@ -290,13 +290,16 @@ theorem go_tail_keep {B E : Type}
         unfold CappedTextBeforeFinRun at *
         rw [h5recv, stageRing, stageRuns, stageFin]
         exact cap
-      obtain ⟨_, _, _, _, _, _, timers, _⟩ :=
-        TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
+      obtain ⟨u, -, ushape, -, -, -, -, -, -, -, -, -, timers, -⟩ :=
+        TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_urgent_keeps_pending_fin iR iM eR eM lwB lwE
           (by rw [h5st]; exact hest) h54.2.2.2.2.1 (by rw [stageRing]; exact hwf)
           (by rw [stageRuns, h5recv, stageRing, hmin]; exact hruns)
           (by rw [h5recv]; exact hrfin) (keptIff.mpr kept) (by rw [h5recv]; exact hedge)
           (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
-          (by rw [h5recv]; exact hasText) hfin0 noUrg hbytes hc6 (Or.inr stops)
+          (by rw [h5recv]; exact hasText) hfin0 hbytes hc6 (Or.inr stops)
+      obtain ⟨cm, up, reps, rc, rfl⟩ : ∃ cm up reps rc, u = { c5 with
+          incarnation.cold_mask := cm, incarnation.recv := { c5.recv with urgent := up },
+          reports := reps, incarnation.recv_cold := rc } := ⟨_, _, _, _, ushape⟩
       rw [timers.shape]
       refine ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, timers.idle, timers.retransmit, rfl, rfl, rfl⟩,
@@ -304,8 +307,13 @@ theorem go_tail_keep {B E : Type}
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
-    · obtain rfl := TcpLayerTopDataGeneralGo.kept_fin_empty_text h5recv (by rw [h5st]; exact hest) hle hedge hsyn0 hfin0
-        third hc6
+    · obtain ⟨-, shape, -, -⟩ := TcpLayerTopDataGeneralGo.kept_fin_empty_text lwB h5recv
+        (by rw [h5st]; exact hest) hle hedge hsyn0 hfin0 (by rw [stageRing]; exact hwf) hrfin third hc6
+      obtain ⟨cm, up, reps, rc, rfl⟩ : ∃ cm up reps rc, c6 = { c5 with
+          incarnation.recv := { c5.recv with urgent := up }
+          reports := reps
+          incarnation.recv_cold := rc
+          incarnation.cold_mask := cm } := ⟨_, _, _, _, shape⟩
       exact ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,

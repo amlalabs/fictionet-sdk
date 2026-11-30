@@ -70,7 +70,7 @@ def Settled (r : conn.Conn B E) (now : U64) : Prop :=
   ¬ (r.timers.ack.val ≤ now.val ∧ r.timers.ack.val < seq.FAR.val) ∧
   ((r.timers.persist.val ≤ now.val ∧ r.timers.persist.val < seq.FAR.val) →
     ¬ (r.send_buffer.len.val - (r.send.next.val - r.send.una.val) = 0 ∨
-       r.send.next ≠ r.send.una ∨ r.state = .SynSent ∨ r.state = .SynReceived)) ∧
+       r.send.max ≠ r.send.una ∨ r.state = .SynSent ∨ r.state = .SynReceived)) ∧
   r.timers.wake.val = min r.timers.retransmit.val
     (min r.timers.ack.val (min r.timers.time_wait.val
       (min r.timers.persist.val r.timers.idle.val)))
@@ -339,7 +339,7 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
     exact hcl k.symm
   · have p10' : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X :=
       fun h => (p10.2.2 h).2
-    rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', persist',
+    rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
         retrans', -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
@@ -347,8 +347,8 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
           rfl rfl rfl p1 p9 p10'
     · rcases ite_cases (fun R : conn.Conn B E => row2 = ({ R with
             incarnation.cold_mask := mask,
-            incarnation.resend := conn.Resend.No,
-            incarnation.timers := { R.timers with persist := persist', retransmit := retrans' },
+            incarnation.resend := resend',
+            incarnation.timers := { R.timers with persist := seq.FAR, retransmit := retrans' },
             incarnation.send := { R.send with next := next' },
             incarnation.congestion := c',
             incarnation.rtt := rtt',
