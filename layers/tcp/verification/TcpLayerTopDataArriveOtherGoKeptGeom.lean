@@ -109,61 +109,20 @@ theorem keptJoinTextFw_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {
   obtain ⟨kept, geom⟩ := joinGeom_of_not_tailGeometry hm hft hrfin hsyn0 hB2 htg
   exact ⟨hfw, kept, hacc, geom⟩
 
-/-- **An old ACK keeps the recovery state**: SEG.ACK below SND.UNA on an ESTABLISHED row takes
-no SACK entry, so the ACK check leaves the recovery state as it was
-(`TcpLayerTopDataGeneralGoReactCong.same_ack_congestion`). -/
-theorem recovery_kept_of_old {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event}
-    {rs0 : ReceiveState} {sg : arrive.Seg}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs0)
-    (hest : c.state = .Established)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (old : ack.val < c.send.una.val) :
-    c2.congestion.recovery = c.congestion.recovery := by
-  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨cg, c3, frame, -, -, h6, h7, -⟩ :=
-    TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
-      (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-      (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
-      env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
-      (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo hlift (Nat.le_of_lt old)
-  have hne : ack ≠ c.send.una := fun e => by rw [e] at old; exact Nat.lt_irrefl _ old
-  rcases h7 with ⟨h7a, -⟩ | ⟨_, e, -⟩
-  · rw [h7a, (h6 (fun e => absurd e hne)).1]
-    exact frame.2.2.1
-  · exact absurd e hne
-
-/-- The ESTABLISHED SACK entry on an ACK at SND.UNA (RFC 6675 section 5: the ACK check changes
-the recovery state) whose in-order text reaches a retained FIN's backing run (RFC 9293 section
-3.10.7.4, eighth check), URG set or clear, with or without an ECN-Echo. -/
-abbrev KeptJoinSackEntrySlice (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn)
-    (arv : Arrival) (sg : arrive.Seg) (_ack : U64) : Prop :=
-  c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
-    arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
-    c2.congestion.recovery ≠ c.congestion.recovery ∧ JoinGeom laws c sg
-
-/-- **The ESTABLISHED accepted segments outside `TailGeometry` and `KeptJoinCase`**: on an
+/-- **The ESTABLISHED accepted segments outside `TailGeometry` are `KeptJoinCase`**: on an
 ESTABLISHED row that keeps no FIN of its own, accepted SYN-free text outside `TailGeometry`
-reaches the retained FIN (`keptJoinText_of_not_tailGeometry`); outside `KeptJoinCase` its ACK
-does not pass SND.UNA and the ACK check changes the recovery state, so SEG.ACK is SND.UNA (an
-old ACK keeps it, `recovery_kept_of_old`): `KeptJoinSackEntrySlice`. -/
-theorem keptJoinSackEntry_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+reaches the retained FIN (`keptJoinText_of_not_tailGeometry`), so by URG and by whether SEG.ACK
+passes SND.UNA it is `KeptJoinSlice`, `KeptJoinQuietSlice` or `KeptJoinUrgSlice`. -/
+theorem keptJoinCase_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     {rs0 : ReceiveState} {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    {ack : U64}
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment) (hsyn : arv.segment.header.flags.syn = false)
     (hest : c.state = .Established) (hacc : rxVerd c arv.segment = .accept)
     (hrfin : c.recv.fin = false)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
-    (hnot : ¬ TcpLayerTopDataArriveQuietResidual.KeptJoinCase laws c c2 c' arv sg ack) :
-    KeptJoinSackEntrySlice laws c c2 c' arv sg ack := by
+    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) :
+    TcpLayerTopDataArriveQuietResidual.KeptJoinCase laws c c2 c' arv sg ack := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
@@ -174,26 +133,12 @@ theorem keptJoinSackEntry_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat
       (by rw [← hfl]; exact hsyn)
   obtain ⟨-, kept, -, geom⟩ :=
     keptJoinText_of_not_tailGeometry (arv := arv) hm hest hacc hrfin hsyn0 hB2 htg
-  have hle : ack.val ≤ c.send.una.val := by
-    by_contra hgt
-    have hadv : c.send.una.val < ack.val := Nat.lt_of_not_le hgt
-    cases hurg : arv.segment.header.flags.urg
-    · exact hnot (Or.inl ⟨hest, kept, hacc, hurg, hadv, geom⟩)
-    · exact hnot (Or.inr (Or.inr ⟨hest, kept, hacc, hurg, Or.inl hadv, geom⟩))
-  have hchanged : c2.congestion.recovery ≠ c.congestion.recovery := by
-    intro hrk
-    cases hurg : arv.segment.header.flags.urg
-    · exact hnot (Or.inr (Or.inl ⟨hest, kept, hacc, hurg, hle, hrk, geom⟩))
-    · exact hnot (Or.inr (Or.inr ⟨hest, kept, hacc, hurg, Or.inr ⟨hle, hrk⟩, geom⟩))
-  have hnoadv := TcpLayerTopCloseArrivePeerFinResidual.peerFin_noadv_of_le env hseg hlift hle
-  obtain ⟨lifted, liftRun, -, exactAck⟩ :=
-    TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
-  rw [hlift] at liftRun
-  obtain rfl := TcpLayerArrive.ok_inj liftRun
-  have hsame : ack = c.send.una := by
-    rcases Nat.lt_or_eq_of_le hle with hold | heq
-    · exact absurd (recovery_kept_of_old env hest hgo hlift hold) hchanged
-    · exact UScalar.eq_of_val_eq heq
-  exact ⟨hest, kept, hacc, exactAck.mpr hsame, hchanged, geom⟩
+  cases hurg : arv.segment.header.flags.urg
+  · rcases Nat.lt_or_ge c.send.una.val ack.val with hadv | hle
+    · exact Or.inl ⟨hest, kept, hacc, hurg, hadv, geom⟩
+    · exact Or.inr (Or.inl ⟨hest, kept, hacc, hurg, hle, geom⟩)
+  · rcases Nat.lt_or_ge c.send.una.val ack.val with hadv | hle
+    · exact Or.inr (Or.inr ⟨hest, kept, hacc, hurg, Or.inl hadv, geom⟩)
+    · exact Or.inr (Or.inr ⟨hest, kept, hacc, hurg, Or.inr hle, geom⟩)
 
 end TcpLayerTopDataArriveOtherGoKeptGeom
