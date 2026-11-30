@@ -663,12 +663,10 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
           · -- our SYN has not gone: the plan is the SYN
             have nextIss : row.incarnation.send.next = row.incarnation.send.iss :=
               UScalar.eq_of_val_eq (by
-                change row.incarnation.send.next.val = row.incarnation.send.iss.val
                 change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at sentSyn
                 (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
             have maxIss : row.incarnation.send.max = row.incarnation.send.iss :=
               UScalar.eq_of_val_eq (by
-                change row.incarnation.send.max.val = row.incarnation.send.iss.val
                 change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at sentSyn
                 (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
             rw [C.ready.unsent_syn nextIss maxIss ntw]
@@ -678,6 +676,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
               fun e => hui (UScalar.eq_of_val_eq e)
             (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega
           rw [TcpLayerTopDataArriveQuietResidual.zeroWindowRegime_of_row_snd_sync
+            (lwB := bufLaw laws) (lwE := runsLaw laws) (l := l) (nm := slotRecordId at_ row)
             C.hrm0.snd_sync C.hfour ntw hlt (by (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)]
           apply Bool.eq_iff_iff.mpr
           simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
