@@ -2570,6 +2570,10 @@ deriving DecidableEq, Repr
   Snd.Wind.Shift and Rcv.Wind.Shift to zero" (RFC 7323 §2.3).
 * Snd.TS.OK (RFC 7323 §3.2): set exactly when TSopt was negotiated, "that is
   both <SYN> and <SYN,ACK> contain TSopt".
+  With crossed SYNs, a TSopt only in the peer's <SYN,ACK> (its initial
+  <SYN> carried none) allows either outcome: RFC 7323 §3.2 lets a host send
+  TSopt later only if it received one in the initial <SYN> or <SYN,ACK>, and
+  does not require it to take the crossed <SYN,ACK>'s.
 
 A side may send its SYN more than once, and with crossing SYNs each side sends
 two SYN segments, so the SYN "of" a side is not always one segment. Where the
@@ -2595,7 +2599,7 @@ def AgreedOk (v : IpVersion) (r : Nat) (tr : List Event) (a : Agreed) : Prop :=
           ours.any (fun o => !o.wsValues.isEmpty) = true))) ∧
     (if crossingSyns tr then
       if theirs.any (fun o => !o.tsValues.isEmpty) && ours.any (fun o => !o.tsValues.isEmpty) then
-        a.tsOk = true
+        (theirs.any (fun o => o.isInitialSyn && !o.tsValues.isEmpty) = true → a.tsOk = true)
       else if crossingOptionsSettled tr then a.tsOk = false
       else True
     else
@@ -8279,12 +8283,17 @@ example :
   decide +kernel
 
 -- Crossed SYNs can negotiate timestamps through their SYNACK exchange.
-private def exCrossAgreed : Agreed := { exAgreed with sendMss := 536, tsOk := true }
-private def exCrossOpen : List Event :=
+def exCrossAgreed : Agreed := { exAgreed with sendMss := 536, tsOk := true }
+def exCrossOpen : List Event :=
   [.sent (exTx { (exSegment 1000 0 2) with options := [.timestamps 10 0] }),
    .received (exRx (exSegment 2000 0 2) 0),
    .sent (exTx { (exSegment 1000 2001 18) with options := [.timestamps 11 0] })]
-private def exCrossResponse : Rx :=
+/-- `exCrossOpen` with a TSopt on the peer's initial SYN. -/
+def exCrossStampedOpen : List Event :=
+  [.sent (exTx { (exSegment 1000 0 2) with options := [.timestamps 10 0] }),
+   .received (exRx { (exSegment 2000 0 2) with options := [.timestamps 5 0] } 0),
+   .sent (exTx { (exSegment 1000 2001 18) with options := [.timestamps 11 0] })]
+def exCrossResponse : Rx :=
   let r := exRx { (exSegment 2000 1001 18) with options := [.timestamps 20 10] } 2001
   { r with d := { r.d with inWindow := false, tsVal := some 20,
                            verdict := .outsideWindow, action := .replyAck } }

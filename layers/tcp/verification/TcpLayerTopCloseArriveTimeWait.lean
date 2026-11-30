@@ -786,7 +786,8 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       fun h => absurd hstay.state h,
       TcpLayerTopInv.reductionWindow_keep he10 (lastReductionOffset_snoc_received _ _ _ _)
         (sentNew_snoc_received _ _ _ _) (ackedStreamOffset_snoc_tw hiss_some huna_nxt_p hnsyn_i)
-        rfl rfl rfl rfl⟩
+        rfl rfl rfl rfl (fun g => Or.imp_right (fun h => by rw [hstay.state] at h; cases h) g)
+        (by rw [hstay.send_iss])⟩
     rw [eceOn_snoc_received]
     rcases hstay.ecn_ece with ⟨hh, -⟩ | ⟨-, -, -, -, hf⟩ | ⟨hh, hnc, heq⟩
     · simp [hh]

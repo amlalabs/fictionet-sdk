@@ -1611,7 +1611,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have hold := rowMatchesInc_field hm .ecn_sync
   have hsyns := rowMatchesInc_field hm .syn_sent_syns
   simp only [Fld.holds] at hold hsyns
-  obtain ⟨o1, -, -, o4, o5, o6, o7, -, o10, o11⟩ := hold hft
+  obtain ⟨o1, -, -, o4, o5, o6, o7, -, o10, o11, o12⟩ := hold hft
   have hecn : row.incarnation.ecn = c.incarnation.ecn := h.ecn
   have hon : ∀ t ∈ txs inc.proto, t.seg.isEcnSetup = true → x.seg.isEcnSetup = true →
       row.incarnation.agreed.ecn = .On := by
@@ -1652,7 +1652,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, synAckInc_entries]
   intro _
   refine ⟨fun he => ?_, fun he => ?_, fun he _ => ?_, ?_, fun hp => ?_, fun hco he => ?_,
-    fun hr => ?_, fun _ => ?_, ⟨fun hr => ?_, ?_⟩⟩
+    fun hr => ?_, fun _ => ?_, ⟨fun hr => ?_, ?_, ?_⟩⟩
   · rw [hect] at he
     have h1 := o1 he
     show row.incarnation.agreed.ecn = .On
@@ -1756,6 +1756,22 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     change row.incarnation.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send
     rw [TcpLayerTier1.ecnReductionCeiling_congr hiss hmx, hecn]
     exact o11
+  · -- the marker's cover: the `<SYN,ACK>` records no reduction, sends nothing and keeps the
+    -- data end, ISS and `reduced_until`; the old row was SYN-SENT, so the old guard holds
+    have hde : TcpLayerTier1.eceDataEnd row.incarnation.send =
+        TcpLayerTier1.eceDataEnd c.incarnation.send :=
+      TcpLayerTier1.eceDataEnd_congr (by simp [h.send]) (by simp [h.send])
+    have hiss : row.incarnation.send.iss = c.incarnation.send.iss := by simp [h.send]
+    intro _ off hoff
+    rw [lastReductionOffset_estBurst a' _ x m rtt cg urg hcn,
+      ← TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA inc.agreed a' hnp'] at hoff
+    rw [TcpLayerTopHandshakeEstRxTrace.sentNew_estBurst,
+      ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
+    have hcov := o12 (Or.inr hst) off hoff
+    show off + (max (TcpLayerTier1.eceDataEnd row.incarnation.send).val
+      (row.incarnation.send.iss.val + 1) - row.incarnation.ecn.reduced_until.val) ≤ _
+    rw [hde, hiss, hecn]
+    exact hcov
 
 
 /-- `rto_sync` after the `<SYN,ACK>`, with the estimator containment carried

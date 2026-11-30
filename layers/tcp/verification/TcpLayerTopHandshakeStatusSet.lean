@@ -2452,7 +2452,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             TcpLayerTopInv.reductionWindow_keep e10
               (by unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl)
               (sentNew_snoc_status_or_setting _ _ _ _) rfl (by rw [hpres.send])
-              (by rw [hpres.send]) (by rw [hstep.ecn_red]) (by rw [hpres.send])⟩
+              (by rw [hpres.send]) (by rw [hstep.ecn_red]) (by rw [hpres.send])
+              (fun g => by rwa [hpres.agreed, hst_eq] at g) (by rw [hpres.send])⟩
           intro hntw
           dsimp only
           intro idx x m hget hact hece hmay hred c0 hc0 hcw hno_te

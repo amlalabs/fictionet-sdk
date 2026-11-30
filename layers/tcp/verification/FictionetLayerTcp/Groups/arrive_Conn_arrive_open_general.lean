@@ -39,6 +39,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.congestion_initial_window_segments
+public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una

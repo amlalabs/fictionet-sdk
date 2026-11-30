@@ -1278,6 +1278,28 @@ private theorem reopen_row_settings
   · intro enabled
     exact (congrArg (fun settings => settings.keepAlive.2) configuredRead).trans (keepMs enabled)
 
+/-- The log a TIME-WAIT reopen carries (the old settings calls and the new `<SYN>`) records no
+congestion window reduction (RFC 3168 section 6.1.2): settings calls and a receive are none of
+the reduction entries `lastReductionOffset` scans for. -/
+private theorem reopenCarried_lastReductionOffset {M : Type} (a : Agreed) (old : List (Ev M))
+    (y : Rx) (m : RecvMore) :
+    lastReductionOffset a (entries (reopenCarried old y m)) = none := by
+  rw [reopenCarried_entries, TcpLayerTopCloseArriveTwRfc.lastReductionOffset_snoc_received]
+  have settingsOnly : ∀ q : List (Entry M), (∀ e ∈ q, e.setting = true) →
+      lastReductionOffset a q = none := by
+    intro q hq
+    induction q using List.reverseRecOn with
+    | nil => rfl
+    | append_singleton q e ih =>
+      have he : e.setting = true := hq e (by simp)
+      unfold lastReductionOffset
+      rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+      simp only [List.foldl_cons, List.foldl_nil]
+      cases e with
+      | user t c => exact ih (fun x hx => hq x (List.mem_append_left _ hx))
+      | _ => simp [Entry.setting] at he
+  exact settingsOnly _ (fun e he => (List.mem_filter.mp he).2)
+
 private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1597,7 +1619,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       ecn_sync := fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una,
           TcpLayerTier1.eceDataEnd_of_fin_none hrf.send_fin, hrf.send_max]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [ectEver, hno_sent]
         · simp [ecnMayMark, hno_sent]
         · simp [ecnRequired, hno_sent]
@@ -1629,6 +1651,9 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           cases mark
         · simp [conn.EcnState.OFF, seq.CYCLE]
         · simp [conn.EcnState.OFF]
+        · intro _ off hoff
+          rw [reopenCarried_lastReductionOffset] at hoff
+          cases hoff
       owed_sync := fun _ reply member => by
         rw [hproto_eq, howed_new] at member
         obtain rfl := List.mem_singleton.mp member
@@ -2958,7 +2983,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
             rw [hdl_ent, sendKept, reducedKept]
             exact ⟨fun reduced => ⟨oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
               (oldEcn.2.2.2.2.2.2.2.2.1 (Or.inr reduced)).imp fun _ h => ⟨h.1, h.2.2 reduced⟩⟩,
-              oldEcn.2.2.2.2.2.2.2.2.2⟩,
+              oldEcn.2.2.2.2.2.2.2.2.2.1,
+              fun g => oldEcn.2.2.2.2.2.2.2.2.2.2 (Or.inl (by rw [agreedKept] at g; exact g))⟩,
           by rw [hdl_ent, hdl_proto, sendKept, sendColdKept]; exact hrmi.urgent_sync h4t,
           by rw [rttKept]; exact (by
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, bounded, _⟩ := connected h4t
@@ -3291,7 +3317,13 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
         _ _ _ _ _ _ hreop_ok)
       (TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_syn_window _ _ _ _ (bufLaw laws)
         _ _ _ _ _ _ hreop_ok)
-      rfl rfl⟩, ?_, honTime⟩
+      rfl rfl (by
+        intro z
+        have zv : c'.agreed.send_mss.val = 0 := congrArg UScalar.val z
+        rw [hrf.agreed_send_mss, htp02.settings] at zv
+        have room' := room
+        unfold reopenSendRoom at room'
+        omega)⟩, ?_, honTime⟩
   intro x hx t' ht'
   rw [List.mem_singleton] at hx; subst hx
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,

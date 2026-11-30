@@ -711,7 +711,9 @@ theorem agree_full_spec {B E : Type}
       -- SYN-SENT row whose SYN was resent (in timeout recovery)
       (c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val ∧
         (c.incarnation.state = .SynSent → c.incarnation.congestion.recovery = .Timeout →
-          c'.congestion.cwnd.val ≤ c'.congestion.mss.val)) ∧
+          c'.congestion.cwnd.val ≤ c'.congestion.mss.val) ∧
+        (¬ (c.incarnation.state = .SynSent ∧ c.incarnation.congestion.recovery = .Timeout) →
+          c'.congestion.cwnd.val = TcpProtoSpec.initialWindow c'.congestion.mss.val)) ∧
       (c'.congestion.repair = .Sack → c'.agreed.sack = .On) ∧
       -- `Congestion::new`: ssthresh starts at the largest window
       c'.congestion.ssthresh.val = 65535 * 2 ^ 14 := by
@@ -831,25 +833,32 @@ theorem agree_full_spec {B E : Type}
     rw [hm]
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
-      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun _ _ => ?_⟩, hrepair, hcg_ss⟩
+      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun _ _ => ?_, fun hn => ?_⟩, hrepair, hcg_ss⟩
     · cases c.ends; rfl
     · show outgoingMss.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_mss]
       exact hiw_ge
     · show outgoingMss.val ≤ cg.mss.val
       rw [hcg_mss]
+    · exfalso
+      apply hn
+      revert hlost
+      cases c.incarnation.state <;> cases c.incarnation.congestion.recovery <;> simp
   · rw [bind_ok]
     obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
     rw [hm]
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
-      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun hss htm => ?_⟩, hrepair, hcg_ss⟩
+      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun hss htm => ?_, fun _ => ?_⟩, hrepair,
+      hcg_ss⟩
     · cases c.ends; rfl
     · show cg.cwnd.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_cw, hcg_mss]
     · exfalso
       rw [hss, htm] at hlost
       exact hlost rfl
+    · show cg.cwnd.val = TcpProtoSpec.initialWindow cg.mss.val
+      rw [hcg_cw, hcg_mss]
 
 /-- The native negotiation selects SACK repair from the same option that
 enables SACK in the connection agreement. -/

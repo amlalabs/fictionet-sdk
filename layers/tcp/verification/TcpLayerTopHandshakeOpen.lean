@@ -3000,7 +3000,11 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
            (fun h => by
              rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
-           (by rw [hr'_ecn]; simp [conn.EcnState.OFF])⟩
+           (by rw [hr'_ecn]; simp [conn.EcnState.OFF]),
+           -- the fresh log (the open call alone) records no reduction
+           (fun _ off hoff => by
+             rw [hinc_log, ← List.nil_append [Entry.user t uc], TcpLayerTopInv.lro_snoc_user] at hoff
+             cases hoff)⟩
         owed_sync := fun _ r hr => by rw [hinc_proto] at hr; cases hr
         receive_mss_ok := fun _ => hr'_rmss_ok
         path_room := fun _ he => by rw [hinc_proto] at he; cases he

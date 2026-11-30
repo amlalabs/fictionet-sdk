@@ -4290,7 +4290,10 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     (hde_mono : (TcpLayerTier1.eceDataEnd row.send).val ≤
       (TcpLayerTier1.eceDataEnd row'.send).val)
     (hdata_end : newOctets inc.agreed inc.proto tx.seg = 0 ∨
-      pl.seq.val + pl.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val) :
+      pl.seq.val + pl.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val)
+    (hde_le : max (TcpLayerTier1.eceDataEnd row'.send).val (row'.send.iss.val + 1) ≤
+      max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) +
+        newOctets inc.agreed inc.proto tx.seg) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       (ectEver inc2.proto = true → row'.agreed.ecn = .On) ∧
@@ -4323,13 +4326,15 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
               (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
           ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val →
             sentNew inc2.agreed (entries inc2.log) ≤ off)) ∧
-      row'.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row'.send := by
+      row'.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row'.send ∧
+      MarkerCovers (row'.agreed.ecn = .On ∨ row'.state = .SynSent) inc2.agreed (entries inc2.log)
+        (TcpLayerTier1.eceDataEnd row'.send).val row'.send.iss.val row'.ecn.reduced_until.val := by
   intro inc2 _
   have hent2 : entries inc2.log = entries inc.log ++ [.sent tx more] := by
     rw [appendOwn_entries]; rfl
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl
-  obtain ⟨hect0, hmm0, hreq0, hece0, hcwr1, hcwr2, hrtw0, hrec0, hoff0, hru_le0⟩ :=
+  obtain ⟨hect0, hmm0, hreq0, hece0, hcwr1, hcwr2, hrtw0, hrec0, hoff0, hru_le0, hcov0⟩ :=
     hrm0.ecn_sync hft
   have hecn_eq : row'.agreed.ecn = row.agreed.ecn := by
     show row'.incarnation.agreed.ecn = row.incarnation.agreed.ecn; rw [hcore.agreed_eq]
@@ -4481,8 +4486,28 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         have hpos : 0 < row.ecn.reduced_until.val - row.send.una.val := by omega
         omega
     · exact Or.inr (h_m hle_m)
+  -- The send keeps the last reduction and `reduced_until`; the data end, from
+  -- ISS + 1, moves by at most the new data sent.
+  have h11 : MarkerCovers (row.agreed.ecn = .On ∨ row'.state = .SynSent) inc.agreed
+      (entries inc.log ++ [.sent tx more]) (TcpLayerTier1.eceDataEnd row'.send).val
+      row'.send.iss.val row.ecn.reduced_until.val := by
+    intro g off hoff
+    rw [hlro_eq] at hoff
+    have hG : row.agreed.ecn = .On ∨ row.state = .SynSent := by
+      refine g.imp id (fun h => ?_)
+      rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+      · exact e.symm.trans h
+      · change row'.incarnation.state = .SynSent at h; rw [e] at h; cases h
+      · change row'.incarnation.state = .SynSent at h; rw [e] at h; cases h
+      · change row'.incarnation.state = .SynSent at h; rw [e] at h; cases h
+    have hc := hcov0 hG off hoff
+    have hd := hde_le
+    rw [hsn_eq]
+    generalize max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) = X at hc hd
+    generalize max (TcpLayerTier1.eceDataEnd row'.send).val (row'.send.iss.val + 1) = X' at hd ⊢
+    omega
   refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, h10,
-    hru_le0.trans (TcpLayerTier1.ecnReductionCeiling_mono hcore.send_iss_eq.symm hmax_mono)⟩
+    hru_le0.trans (TcpLayerTier1.ecnReductionCeiling_mono hcore.send_iss_eq.symm hmax_mono), h11⟩
   · intro hntw'
     dsimp only
     intro i x m hget hact hece hmm hrtw c hcong hcwnd hno_exp
@@ -5204,8 +5229,12 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
     (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
     (hrecv_fin_state : TcpLayerTopRowReads.RecvFinState row')
+    (hfin_past_iss : TcpLayerTopRowReads.FinPastIss row')
     (hfast_una_le : TcpLayerTopRowReads.FastUnaLe row')
     (hcwnd_le : TcpLayerTopRowReads.CwndLeLargest row')
+    (hiss_guard : TcpLayerTopRowReads.IssGuard row')
+    (hsst : TcpLayerTopRowReads.SynSentTimeoutCwnd row')
+    (hmss_pos : TcpLayerTopRowReads.MssPos row')
     (hrst : tx.seg.header.flags.rst = false)
     (hseat : TcpLayerTopRowReads.SeatReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hcong_keep : row'.state = .SynReceived →
@@ -5406,8 +5435,12 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       shift_off := hshift_off
       closing_no_text := hclosing_no_text
       recv_fin_state := hrecv_fin_state
+      fin_past_iss := hfin_past_iss
       fast_una_le := hfast_una_le
       cwnd_le_largest := hcwnd_le
+      iss_guard := hiss_guard
+      syn_sent_timeout := hsst
+      mss_pos := hmss_pos
       isn_due_passive := fun hsr' hmax' hdue' => by
         -- Sending keeps ISS, the ISS choice and how the row was opened; SND.MAX only grows,
         -- so a SYN-RECEIVED row at SND.MAX = ISS after the send was there before it.

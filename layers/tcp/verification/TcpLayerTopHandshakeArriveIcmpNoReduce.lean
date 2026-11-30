@@ -100,6 +100,26 @@ private theorem u64_sat_sub_val (x y : U64) :
   change (BitVec.ofNat _ (x.val - y.val)).toNat = _
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
 
+/-- A lowered SMSS is positive: the report's room is above the IP and TCP headers and the
+options (icmp.rs: `room > ip + 20 + options`), so `room - ip - 20 - options >= 1`. -/
+theorem pmtu_cmss_pos {Bf Rn : Type}
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
+    (path : RowPathCong row inc) (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (mtu : U32) (total ihl : U16)
+    (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced) :
+    reduced.congestion.mss.val < row.congestion.mss.val → 0 < reduced.congestion.mss.val := by
+  rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four liveRow with
+      same | ⟨reported, _, big, write, _⟩
+  · subst reduced
+    exact fun h => absurd h (Nat.lt_irrefl _)
+  · obtain ⟨_, _, cmss, _, _, _, hcm_min, _, _, _, _, _, _, hshape⟩ := write
+    have hcm : reduced.congestion.mss = cmss := by rw [hshape]
+    rw [hcm]
+    intro hlt
+    omega
+
 /-- Under `noCut`, `icmp.Conn.path_mtu` preserves `RowPathCong` against any log with the
 same protocol projection (`inc'.proto = inc.proto`), leaves `congestion.mss` unchanged
 on established rows, and never triggers the RFC 3390 `una = iss + 1` cwnd rescale. -/
@@ -1577,6 +1597,28 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       · exact Or.inr ⟨j, te, hji, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [inResponse_snoc_le tr e (by omega)], by rwa [inResponse_snoc_le tr e (by omega)]⟩
 
+/-- `RowReads.iss_guard` across the PMTU update. The state, SND.UNA, ISS, the data end, the
+hold and the marker are kept. At SND.UNA = ISS a lowered SMSS follows `PathMtuWindow`: a window of
+at most one SMSS stays at most the old one (the old guard), and a larger one becomes
+`min cwnd (initialWindow cmss)`, above `cmss` since a cut SMSS is positive (icmp.rs:
+`room > ip + 20 + options`); an unlowered SMSS keeps the window. -/
+theorem issGuard_of_pmtu_no_reduce {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {pmss smss cmss cwnd : U64} {ow : Bool}
+    (old : TcpLayerTopRowReads.IssGuard row)
+    (hshape : row' = { row with
+      owes := ow,
+      incarnation.agreed := { row.agreed with send_mss := smss },
+      incarnation.congestion := { row.congestion with mss := cmss, cwnd := cwnd },
+      incarnation.send_cold := { row.send_cold with path_mss := pmss } })
+    (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val)
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
+    TcpLayerTopRowReads.IssGuard row' := by
+  subst hshape
+  intro st hu
+  obtain ⟨hold, guard⟩ := old st hu
+  exact ⟨hold, fun hle => guard (hwin.small_of_small hcmle (Or.inr hu) hcpos hle)⟩
+
+
 /-- `RowRecords` across a PMTU no-reduction update that appends `[.icmp t ie]`
 and updates `(owes, agreed.send_mss, congestion.mss, send_cold.path_mss)` while
 preserving `RowPathCong`. -/
@@ -1593,7 +1635,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.icmp t ie])
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
-    (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val) :
+    (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val)
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, _, sack⟩ := h
   have hproto : inc'.proto = inc.proto := by
@@ -1708,6 +1751,35 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case cwnd_le_largest =>
       have o := reads.cwnd_le_largest
       rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
+    case iss_guard =>
+      exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle hcpos
+    case seat_reads =>
+      -- an unseated row keeps a window above the (lowered) SMSS (`PathMtuWindow.wide_of_wide`)
+      exact TcpLayerTopRowReads.seatReads_of_append reads.seat_reads (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (fun h => by rw [hshape]; exact hwin.wide_of_wide hcmle hcpos h) (by rw [hshape]) hag _
+        hlog (fun _ _ _ => TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
+    case mss_pos =>
+      -- the SMSS is kept or cut to a positive value
+      intro four
+      have four0 : HasFourTuple row.state := by rw [hshape] at four; exact four
+      have o := reads.mss_pos four0
+      subst hshape
+      show 0 < cmss.val
+      by_cases hlt : cmss.val < row.congestion.mss.val
+      · exact hcpos hlt
+      · omega
+    case syn_sent_timeout =>
+      -- at SND.UNA = ISS a window of one SMSS stays at one (lowered) SMSS (`PathMtuWindow`)
+      intro st hr hu
+      have st0 : row.state = .SynSent := by rw [hshape] at st; exact st
+      have hr0 : row.congestion.recovery = .Timeout := by rw [hshape] at hr; exact hr
+      have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
+      have h0 := reads.syn_sent_timeout st0 hr0 hu0
+      have cap := hwin.synRecv_cap hcmle (Or.inr hu0)
+        (Nat.le_trans h0 (TcpLayerTopRowReads.le_initialWindow _))
+      subst hshape
+      exact cap.2 h0
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
@@ -2317,6 +2389,15 @@ theorem arrive_icmp_path_mtu_no_reduce_records
       incarnation.congestion := { row.congestion with mss := cmss, cwnd := reduced.congestion.cwnd },
       incarnation.send_cold := { row.send_cold with path_mss := pmss } }
   have hred_eq : reduced = row' := hshape
+  have hcm_pos : cmss.val < row.congestion.mss.val → 0 < cmss.val := by
+    have pos := pmtu_cmss_pos
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      hpath_row hft hlive_tw mtu total ihl hpmtu_run
+    rw [hshape] at pos
+    exact pos
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
     cases hcs : cs nm with
     | nil => rw [hcs] at hinc_last; cases hinc_last
@@ -2630,7 +2711,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
           by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7,
-          ?_, reductionWindow_keep ⟨window, bound⟩ ?_ ?_ ?_ rfl rfl rfl rfl⟩
+          ?_, reductionWindow_keep ⟨window, bound⟩ ?_ ?_ ?_ rfl rfl rfl rfl id rfl⟩
         · intro hntw
           dsimp only
           intro i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt
@@ -3278,7 +3359,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         exact hpath_next inc' hinc'_proto
       have hrec_new : RowRecords (runsLaw laws) row' inc' :=
         rowRecords_of_pmtu_no_reduce t ie old.snoc_last hpath'_inc' rfl rfl hinc'_ent hsm_eq
-          hwindow hcm
+          hwindow hcm hcm_pos
       exact LastRecords.snoc hrec_new (old.saved.of_snoc (ReopenKept.of_same rfl rfl))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]

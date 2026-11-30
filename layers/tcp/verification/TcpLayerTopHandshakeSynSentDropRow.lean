@@ -340,7 +340,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         refine ⟨e1, e2, e3, e4, e5, e6, e7, fun htw i y m' hi hproc hece hmay hred c hc hcw hno => ?_,
           TcpLayerTopInv.reductionWindow_keep e10 (TcpLayerTopInv.lro_snoc_received _ _ _ _)
             (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _) (ackedStreamOffset_snoc_np hne _ _)
-            rfl rfl rfl rfl⟩
+            rfl rfl rfl rfl id rfl⟩
         have hil : i < (entries inc.log).length := by
           rcases Nat.lt_or_ge i (entries inc.log).length with hlt | hge
           · exact hlt

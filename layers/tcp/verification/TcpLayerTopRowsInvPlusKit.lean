@@ -107,8 +107,10 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       sack_nil := by
         rw [hag, hdrop]
         exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax])
+      fin_past_iss := old.2.1.fin_past_iss four
       fast_una_le := old.2.1.fast_una_le four
-      cwnd_le_largest := old.2.1.cwnd_le_largest four }
+      cwnd_le_largest := old.2.1.cwnd_le_largest four
+      mss_pos := old.2.1.mss_pos four }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
@@ -261,6 +263,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       TcpLayerTopRowReads.SynAckAckOwed row' inc')
     (seat : TcpLayerTopRowReads.SeatReads row inc → TcpLayerTopRowReads.SeatReads row' inc')
     (rtoArmed : TcpLayerTopRowReads.RtoArmed row → TcpLayerTopRowReads.RtoArmed row')
+    (issGuard : TcpLayerTopRowReads.IssGuard row → TcpLayerTopRowReads.IssGuard row')
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (recvFin : row'.recv.fin = row.recv.fin)
     (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl)
@@ -362,6 +365,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
           sendCold.prev_loss earlyFin
     case rto_armed =>
       exact rtoArmed reads.rto_armed
+    case iss_guard =>
+      exact issGuard reads.iss_guard
     case syn_recv_lost =>
       have old := reads.syn_recv_lost
       exact TcpLayerTopRowReads.synRecvLost_of_log old state (by rw [congestion])
@@ -449,9 +454,11 @@ theorem rowRecords_of_append {Bf Rn : Type}
         exact synAck_mem_append_quiet inc.agreed _ es quiet hm)
       (by rw [send]) (by rw [send]) ackOwed (by rw [send]))
     (fun old => TcpLayerTopRowReads.seatReads_of_append old state (by rw [send]) (by rw [send])
-      reduced isn (by rw [retrans]) hold agreed es log noRed)
+      reduced isn (by rw [retrans]) (by rw [congestion]; exact id) hold agreed es log noRed)
     (fun old => TcpLayerTopRowReads.rtoArmed_of_same old state hold (by rw [send]) (by rw [send])
       retransmit rto clock)
+    (fun old => TcpLayerTopRowReads.issGuard_of_same old state (by rw [send]) (by rw [send]) hold
+      congestion (by rw [send]) (by rw [send]) reduced)
     earlyFin recvFin dropped
     (fun o => TcpLayerTopRowReads.isnDuePassive_of_same o state (by rw [send]) (by rw [send]) isn
       opened fromTw)

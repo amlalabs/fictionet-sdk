@@ -953,7 +953,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
   have oldAlgorithm : c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic :=
     fun epoch => (old epoch).1
   by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast echo.1 echo.2
     obtain ⟨kept, window, quiet⟩ := epoch oldAlgorithm active

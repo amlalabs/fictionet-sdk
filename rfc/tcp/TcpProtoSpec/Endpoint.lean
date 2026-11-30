@@ -5697,12 +5697,16 @@ def ackedStreamOffset (a : Agreed) (p : List Event) : Nat :=
 /-- Whether the `.congestion` entry immediately following `pre` is a
 fast-recovery or loss-episode (including NewReno partial-ACK) deflation of
 artificial dupACK inflation rather than a new congestion reduction
-(RFC 5681 §3.2 step 6, §4.3; RFC 3168 §6.1.2). -/
+(RFC 5681 §3.2 step 6, §4.3; RFC 3168 §6.1.2). With SACK, the recovery
+machinery adjusts the window on every ACK in loss recovery, a duplicate one
+included (RFC 6675 §5 step C: "cwnd - pipe >= 1 SMSS"; the pipe limit, like
+Linux PRR, RFC 6937 §3); that change is recovery deflation too, not a new
+response to congestion. -/
 def isRecoveryDeflation (a : Agreed) (pre : List (Entry Message)) : Bool :=
   match lastTrigger pre with
   | some (j, .received x _) =>
     !(pre.drop (j + 1)).any Entry.isCongestion &&
-    acksNew a (proj (pre.take j)) x &&
+    (acksNew a (proj (pre.take j)) x || sackAgreed (proj (pre.take j))) &&
     (inRecovery a (pre.take j) || (lossEpisode a (pre.take j)).1.isSome)
   | _ => false
 
