@@ -397,6 +397,9 @@ pub enum Carry {
     /// others (IPv6 only). RFC 5722 4: an IPv6 datagram with overlapping
     /// fragments MUST be silently discarded.
     Overlap(u16, bool),
+    /// Round 14: a Router Alert option (IPv4 option 148, RFC 2113; IPv6
+    /// Hop-by-Hop option 5, RFC 2711), value 0: a host ignores it.
+    RouterAlert,
 }
 
 /// Round 12: which segments to the stack under test are carried, and how.
@@ -529,6 +532,26 @@ pub struct Fragments {
     pub odd_middle: bool,
 }
 
+/// Round 14: where an inbound datagram is addressed (RFC 1122 3.2.1.3,
+/// 3.2.2, 3.3.6; RFC 8200 4; RFC 4443 2.4(e)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum To {
+    /// The stack under test's own unicast address, to its link address.
+    #[default]
+    Own,
+    /// Another unicast address on the subnet, to the stack under test's
+    /// link address (a host MUST silently discard it).
+    Other,
+    /// IPv4 limited broadcast `255.255.255.255`, or IPv6 all-nodes
+    /// `ff02::1`, to the link broadcast (multicast) address.
+    Broadcast,
+    /// A multicast group nobody joined (`239.1.2.3`, `ff1e::1:2`).
+    Multicast,
+    /// The own unicast address, to the link broadcast address (RFC 1122
+    /// 3.3.6: SHOULD be silently discarded).
+    LinkBroadcast,
+}
+
 /// A UDP item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Udp {
@@ -536,6 +559,8 @@ pub enum Udp {
     Inbound {
         /// IPv6 or IPv4.
         v6: bool,
+        /// Round 14: where it is addressed.
+        to: To,
         /// Payload octets.
         size: usize,
         /// Whether a socket is bound to its port.
@@ -587,6 +612,10 @@ pub struct Scenario {
     pub limit: i64,
     /// Both hosts' device MTU and the link's starting MTU (IP octets).
     pub mtu: u16,
+    /// Round 14: the network answers the stack under test's duplicate
+    /// address detection with a Neighbor Advertisement for the address
+    /// (RFC 4862 5.4.5: the address is a duplicate).
+    pub dad_conflict: bool,
 }
 
 const STATES: [TcpState; 10] = [
@@ -884,6 +913,7 @@ fn udp(r: &mut Rng, until: i64, linux: bool) -> UdpItem {
         }
         Udp::Inbound {
             v6,
+            to: To::Own,
             size,
             open: r.chance(80),
             checksum,
@@ -993,6 +1023,7 @@ fn draw_round9(seed: u64, linux_every: u64) -> Scenario {
         finish_at: until,
         limit,
         mtu: 1500,
+        dad_conflict: false,
     };
     // Round 8: in-process, three seeds in ten get a device MTU other than
     // 1500: tiny (576, 1000; IPv4 only), IPv6's minimum 1280, or jumbo 9000.
@@ -1030,8 +1061,12 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         round11(aimed(scenario))
     } else if round12_draw() {
         round12(round11(aimed(scenario)))
-    } else {
+    } else if round13_draw() {
         round13(round12(round11(aimed(scenario))))
+    } else {
+        let r12 = round12(round11(aimed(scenario)));
+        let r13 = round13(r12.clone());
+        round14(&r12, r13)
     };
     if no_v6_smaller_path() {
         ipv4_when_the_path_shrinks(scenario)
@@ -1066,6 +1101,188 @@ fn round11_draw() -> bool {
 fn round12_draw() -> bool {
     static R12: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *R12.get_or_init(|| std::env::var("DST_ROUND12_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// Whether `DST_ROUND13_DRAW=1` is set: seeds then draw as the round 13
+/// generator did, without [`round14`] (reruns of round 13 seeds).
+fn round13_draw() -> bool {
+    static R13: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *R13.get_or_init(|| std::env::var("DST_ROUND13_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// How long a round 14 held reassembly keeps the run going after its
+/// datagram (µs): past RFC 1122 3.3.2's 120 s and RFC 8200 4.5's 60 s.
+pub const HELD_REASSEMBLY_US: i64 = 130_000_000;
+
+/// Round 14: draws aimed at the proof gaps rounds 1-13 left without a
+/// scenario (plans/proof-gaps-20261130.md), from a draw of its own after
+/// round 13's, on what round 13 left alone (`r12` is the scenario before
+/// round 13: a connection round 13 changed is not drawn again). Per
+/// connection with no extra: the peer's segments with a Router Alert option
+/// (RFC 2113 2.2, RFC 2711 2.2: a host ignores it), or (in-process) an
+/// application writing small pieces with the Nagle algorithm on (RFC 9293
+/// 3.7.4, 3.8.6.2.1). Per in-process scenario: UDP datagrams to another
+/// host's address, to a broadcast or multicast address, or to its own
+/// address by link broadcast (RFC 1122 3.2.1.3, 3.2.2, 3.3.6; RFC 8200 4;
+/// RFC 4443 2.4(e)); a fragmented datagram missing a fragment after the
+/// first, with the run held past every reassembly timeout (RFC 1122 3.3.2,
+/// RFC 8200 4.5: Time Exceeded); UDP datagrams larger than a path MTU that
+/// fell (RFC 1191 3, RFC 8201 4); and a duplicate address found by
+/// duplicate address detection (RFC 4862 5.4.5).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the round 14 draws in their fixed order"
+)]
+fn round14(r12: &Scenario, mut s: Scenario) -> Scenario {
+    let mut r = Rng::new(s.seed ^ 0x0e14_2026_1130_0014);
+    let linux = s.linux;
+    for i in 0..r12.conns.len().min(s.conns.len()) {
+        let c = &mut s.conns[i];
+        if c.open == Open::ClosedPort
+            || !c.extra.is_none()
+            || format!("{c:?}") != format!("{:?}", r12.conns[i])
+        {
+            continue;
+        }
+        let kind = r.range(0, 99);
+        if kind < 4 {
+            // A Router Alert option on the peer's segments.
+            c.peer.close_rst = false;
+            c.extra.carry = Some(Carried {
+                carry: Carry::RouterAlert,
+                every: r.pick(&[1, 2, 3]),
+            });
+            if !matches!(c.peer.mode, Mode::Source(_) | Mode::Duplex(_)) {
+                c.peer.mode = Mode::Source(r.log(1000, if linux { 150_000 } else { 500_000 }));
+            }
+        } else if kind < 9 && !linux {
+            // Small writes with the Nagle algorithm on.
+            c.peer.close_rst = false;
+            c.actions.retain(|a| {
+                !matches!(
+                    a.act,
+                    Act::Close | Act::Abort | Act::PauseRead(_) | Act::Set(TcpSetting::Nagle(_))
+                )
+            });
+            c.tcp.nagle = true;
+            c.peer.mode = Mode::Sink;
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, 0),
+                act: Act::Send(r.log(1, 50_000)),
+            });
+            let gap = r.log(500, 30_000) as i64;
+            for k in 1..=r.range(10, 40) as i64 {
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::Established, k * gap),
+                    act: Act::Send(r.log(1, 300)),
+                });
+            }
+        }
+    }
+    if linux {
+        return s;
+    }
+    let v6_ok = s.mtu >= 1280;
+    let until = s.finish_at.max(2);
+    if r.chance(5) {
+        // Datagrams addressed elsewhere.
+        for _ in 0..r.range(1, 4) {
+            let v6 = v6_ok && r.chance(45);
+            let room = usize::from(s.mtu) - if v6 { 48 } else { 28 };
+            s.udp.push(UdpItem {
+                at: r.log(1, until as u64) as i64,
+                udp: Udp::Inbound {
+                    v6,
+                    to: r.pick(&[To::Other, To::Broadcast, To::Multicast, To::LinkBroadcast]),
+                    size: (r.log(1, 1000) as usize).min(room),
+                    open: r.chance(50),
+                    checksum: Checksum::Right,
+                    fragments: None,
+                },
+            });
+        }
+    }
+    if r.chance(3) {
+        // A fragment after the first missing, the run held past the
+        // reassembly timeouts.
+        let v6 = v6_ok && r.chance(50);
+        let size = r.log(600, 3000) as usize;
+        let piece = if r.chance(50) { 256 } else { 512 };
+        let count = (size + 8).div_ceil(piece);
+        let at = r.log(1, until as u64) as i64;
+        s.udp.push(UdpItem {
+            at,
+            udp: Udp::Inbound {
+                v6,
+                to: To::Own,
+                size,
+                open: r.chance(60),
+                checksum: Checksum::Right,
+                fragments: Some(Fragments {
+                    size: piece,
+                    order: r.pick(&[0, 1]),
+                    duplicate: None,
+                    missing: Some(r.range(1, count as u64 - 1) as usize),
+                    overlap: None,
+                    late: None,
+                    odd_middle: false,
+                }),
+            },
+        });
+        // A whole datagram after the hold keeps the run going.
+        s.udp.push(UdpItem {
+            at: at + HELD_REASSEMBLY_US,
+            udp: Udp::Inbound {
+                v6: false,
+                to: To::Own,
+                size: 16,
+                open: true,
+                checksum: Checksum::Right,
+                fragments: None,
+            },
+        });
+    }
+    let path_falls = !s.events.iter().any(|e| matches!(e.net, Net::Mtu(_)));
+    if path_falls && s.mtu > 576 && r.chance(2) {
+        // UDP datagrams over a path MTU that fell.
+        let v6 = s.mtu > 1280 && r.chance(50);
+        let mtu = if v6 {
+            1280
+        } else if s.mtu > 1000 {
+            r.pick(&[576, 1000])
+        } else {
+            576
+        };
+        let hdr = if v6 { 48 } else { 28 };
+        let at = r.log(1, until as u64) as i64;
+        s.events.push(Event {
+            at,
+            net: Net::Mtu(mtu),
+        });
+        let mut t = at + 1000;
+        for _ in 0..3 {
+            s.udp.push(UdpItem {
+                at: t,
+                udp: Udp::Outbound {
+                    v6,
+                    size: r.range(u64::from(mtu) - hdr + 1, u64::from(s.mtu) - hdr) as usize,
+                    open: true,
+                },
+            });
+            t += r.log(500_000, 3_000_000) as i64;
+        }
+    }
+    let any_v6 = s.conns.iter().any(|c| c.v6)
+        || s.udp.iter().any(|u| {
+            matches!(
+                u.udp,
+                Udp::Inbound { v6: true, .. } | Udp::Outbound { v6: true, .. }
+            )
+        });
+    if any_v6 && r.chance(3) {
+        s.dad_conflict = true;
+    }
+    s
 }
 
 /// Round 13: per connection with no earlier extra, at most one of what the
@@ -2264,6 +2481,12 @@ impl fmt::Display for Scenario {
         for e in &self.events {
             writeln!(f, "  at {} us: {:?}", e.at, e.net)?;
         }
+        if self.dad_conflict {
+            writeln!(
+                f,
+                "  round 14: duplicate address detection answered (the address is a duplicate)"
+            )?;
+        }
         for u in &self.udp {
             writeln!(f, "  at {} us: UDP {:?}", u.at, u.udp)?;
         }
@@ -2670,6 +2893,7 @@ mod tests {
                             6
                         }
                         Carry::Overlap(..) => unreachable!("a round 13 carry"),
+                        Carry::RouterAlert => unreachable!("a round 14 carry"),
                     };
                     assert_eq!(k <= 4, c.v6, "seed {seed} conn {i}: {how:?} on v6 {}", c.v6);
                     carry[k] += 1;
@@ -2855,6 +3079,94 @@ mod tests {
         eprintln!("round 13 draws {n:?}");
         for (k, count) in n.iter().enumerate() {
             let least = if k >= 13 { 10 } else { 30 };
+            assert!(*count >= least, "draw {k}: {count} in 3,000 seeds");
+        }
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "one block per round 14 draw")]
+    fn round_14_draws_cover_each_new_behavior_and_keep_round_13_seeds() {
+        // Counts, in round14's order: Router Alert (IPv4, IPv6), small
+        // writes with Nagle on; then per scenario: datagrams addressed
+        // elsewhere, a held reassembly, UDP over a fallen path MTU, a
+        // duplicate address.
+        let mut n = [0usize; 7];
+        for seed in 14_500_001..14_503_001 {
+            let r12 = round12(round11(aimed(draw_round9(seed, 300))));
+            let r13 = round13(r12.clone());
+            let s = round14(&r12, r13.clone());
+            assert_eq!(
+                format!("{:?}", r13.events),
+                format!("{:?}", &s.events[..r13.events.len()]),
+                "seed {seed}: round 13's events kept"
+            );
+            assert_eq!(
+                format!("{:?}", r13.udp),
+                format!("{:?}", &s.udp[..r13.udp.len()]),
+                "seed {seed}: round 13's UDP kept"
+            );
+            assert_eq!(s.conns.len(), r13.conns.len());
+            for (i, c) in s.conns.iter().enumerate() {
+                let a = &r13.conns[i];
+                if format!("{a:?}") == format!("{c:?}") {
+                    continue;
+                }
+                assert!(
+                    i < r12.conns.len() && format!("{a:?}") == format!("{:?}", r12.conns[i]),
+                    "seed {seed} conn {i}: round 13 left it alone"
+                );
+                if let Some(Carried {
+                    carry: Carry::RouterAlert,
+                    every,
+                }) = c.extra.carry
+                {
+                    assert!([1, 2, 3].contains(&every));
+                    n[usize::from(c.v6)] += 1;
+                } else {
+                    assert!(!s.linux && c.tcp.nagle && c.peer.mode == Mode::Sink);
+                    let small = c
+                        .actions
+                        .iter()
+                        .filter(|x| matches!(x.act, Act::Send(k) if k <= 300))
+                        .count();
+                    assert!(small >= 10, "seed {seed} conn {i}");
+                    n[2] += 1;
+                }
+            }
+            let added = &s.udp[r13.udp.len()..];
+            if added
+                .iter()
+                .any(|u| matches!(u.udp, Udp::Inbound { to, .. } if to != To::Own))
+            {
+                assert!(!s.linux);
+                n[3] += 1;
+            }
+            if let Some(k) = added.iter().position(|u| {
+                matches!(u.udp, Udp::Inbound { fragments: Some(f), .. } if f.missing.is_some_and(|m| m >= 1))
+            }) {
+                let hold = added.get(k + 1).expect("the datagram that holds the run");
+                assert_eq!(hold.at, added[k].at + HELD_REASSEMBLY_US);
+                n[4] += 1;
+            }
+            if s.events.len() > r13.events.len() {
+                assert!(matches!(s.events.last().map(|e| e.net), Some(Net::Mtu(_))));
+                assert_eq!(
+                    added
+                        .iter()
+                        .filter(|u| matches!(u.udp, Udp::Outbound { .. }))
+                        .count(),
+                    3
+                );
+                n[5] += 1;
+            }
+            if s.dad_conflict {
+                assert!(!s.linux);
+                n[6] += 1;
+            }
+        }
+        eprintln!("round 14 draws {n:?}");
+        for (k, count) in n.iter().enumerate() {
+            let least = if k >= 3 { 10 } else { 30 };
             assert!(*count >= least, "draw {k}: {count} in 3,000 seeds");
         }
     }

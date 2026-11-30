@@ -7,7 +7,7 @@
 //! the stack under test runs its script; the peer's run their modes.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, fill, mismatch};
@@ -16,7 +16,7 @@ use super::edge::{Edge, EdgeLog};
 use super::frames::{self, Piece, Seg};
 use super::plan::{
     Act, Chaos, Conn, Event as NetEvent, Forge, Icmp, Net, Open, Rng, Scenario, Strip, TimeWaitSyn,
-    Udp, When, flood_port,
+    To, Udp, When, flood_port,
 };
 use crate::app::{App, Mode, Report, Role, Spec};
 use crate::link::Direction;
@@ -221,6 +221,9 @@ pub struct Outcome {
     pub real_time: bool,
     /// Per connection: what the round 11 middlebox did.
     pub edge: Vec<EdgeLog>,
+    /// Round 14: the Neighbor Advertisements that answered the stack under
+    /// test's duplicate address detection: when, and for which address.
+    pub dad_answers: Vec<(i64, Ipv6Addr)>,
 }
 
 /// Frames one connection may send (both ends together) in one run.
@@ -1201,6 +1204,69 @@ impl Apps<'_> {
     }
 }
 
+/// Round 14: where an inbound UDP datagram addressed `to` goes: its IP
+/// destination and its link destination.
+#[must_use]
+pub fn astray_dst(to: To, v6: bool) -> (IpAddr, [u8; 6]) {
+    match (to, v6) {
+        (To::Own, _) => (subject_ip(v6), SUBJECT_MAC),
+        (To::Other, false) => (IpAddr::from([10, 0, 0, 77]), SUBJECT_MAC),
+        (To::Other, true) => (IpAddr::from([0xfd00, 0, 0, 0, 0, 0, 0, 0x77]), SUBJECT_MAC),
+        (To::Broadcast, false) => (IpAddr::from([255, 255, 255, 255]), [0xff; 6]),
+        (To::Broadcast, true) => (
+            IpAddr::from([0xff02, 0, 0, 0, 0, 0, 0, 1]),
+            [0x33, 0x33, 0, 0, 0, 1],
+        ),
+        (To::Multicast, false) => (
+            IpAddr::from([239, 1, 2, 3]),
+            [0x01, 0x00, 0x5e, 0x01, 0x02, 0x03],
+        ),
+        (To::Multicast, true) => (
+            IpAddr::from([0xff1e, 0, 0, 0, 0, 0, 1, 2]),
+            [0x33, 0x33, 0, 1, 0, 2],
+        ),
+        (To::LinkBroadcast, _) => (subject_ip(v6), [0xff; 6]),
+    }
+}
+
+/// Round 14: the Neighbor Advertisement a node holding `target` sends.
+///
+/// It answers another node's duplicate address detection (RFC 4862 5.4.3,
+/// RFC 4861 7.2.4: to all-nodes, Override set, Solicited clear, hop limit
+/// 255, with its link-layer address).
+#[must_use]
+pub fn dad_answer(target: Ipv6Addr) -> Vec<u8> {
+    const HOLDER_MAC: [u8; 6] = [0x02, 0, 0, 0, 0, 0x99];
+    let src = IpAddr::from([0xfe80, 0, 0, 0, 0, 0, 0, 0x99]);
+    let dst = IpAddr::from([0xff02, 0, 0, 0, 0, 0, 0, 1]);
+    let mut body = target.octets().to_vec();
+    body.extend_from_slice(&[2, 1]);
+    body.extend_from_slice(&HOLDER_MAC);
+    let mut packet = frames::icmp_error(src, dst, (136, 0), 0x2000_0000, &body);
+    packet[7] = 255;
+    frames::ethernet(HOLDER_MAC, [0x33, 0x33, 0, 0, 0, 1], &packet)
+}
+
+/// The target of a duplicate address detection Neighbor Solicitation (from
+/// the unspecified address, RFC 4862 5.4.2) in `frame`.
+fn dad_target(frame: &[u8]) -> Option<Ipv6Addr> {
+    let f = wire::parse(frame)?;
+    let Packet::Ip(ip) = f.packet else {
+        return None;
+    };
+    let Transport::Icmp {
+        kind: 135, body, ..
+    } = ip.transport
+    else {
+        return None;
+    };
+    if ip.src != IpAddr::from(Ipv6Addr::UNSPECIFIED) {
+        return None;
+    }
+    let t: [u8; 16] = body.get(4..20)?.try_into().ok()?;
+    Some(Ipv6Addr::from(t))
+}
+
 fn ip_frame_for(to_subject: bool, packet: &[u8]) -> Vec<u8> {
     if to_subject {
         frames::ethernet(GUEST_MAC, SUBJECT_MAC, packet)
@@ -1223,6 +1289,7 @@ type UdpFrames = (Vec<(i64, Vec<u8>)>, Vec<u8>, Option<Vec<u8>>);
 fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
     let Udp::Inbound {
         v6,
+        to,
         size,
         checksum,
         fragments: plan,
@@ -1232,9 +1299,16 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
         return (Vec::new(), Vec::new(), None);
     };
     let (src, dst) = if to_subject {
-        (peer_ip(v6), subject_ip(v6))
+        (peer_ip(v6), astray_dst(to, v6).0)
     } else {
         (subject_ip(v6), peer_ip(v6))
+    };
+    let ip_frame_for = |to_subject: bool, packet: &[u8]| {
+        if to_subject {
+            frames::ethernet(GUEST_MAC, astray_dst(to, v6).1, packet)
+        } else {
+            ip_frame_for(false, packet)
+        }
     };
     let mut payload = vec![0u8; size];
     fill(udp_seed(scenario, i), 0, &mut payload);
@@ -1559,6 +1633,14 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
                 flooded.get_or_insert(i);
             }
             log(&mut out, now, Direction::Out, true, &frame);
+            // Round 14: a duplicate address detection answered.
+            if scenario.dad_conflict
+                && let Some(target) = dad_target(&frame)
+                && !out.dad_answers.iter().any(|(_, a)| *a == target)
+            {
+                out.dad_answers.push((now, target));
+                link.owed.push((Direction::In, dad_answer(target)));
+            }
             let lost = dropped || link.send(Direction::Out, now, frame);
             mark(&mut out, lost);
         }
@@ -2230,6 +2312,65 @@ fn last_tsval(frames: &[Vec<u8>]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dad_solicitation_is_answered_by_a_valid_advertisement_for_its_target() {
+        let target: Ipv6Addr = "fd00::1".parse().unwrap();
+        // The stack under test's NS from the unspecified address to the
+        // solicited-node group (RFC 4862 5.4.2).
+        let ns = frames::icmp_error(
+            IpAddr::from(Ipv6Addr::UNSPECIFIED),
+            "ff02::1:ff00:1".parse().unwrap(),
+            (135, 0),
+            0,
+            &target.octets(),
+        );
+        let frame = frames::ethernet(SUBJECT_MAC, [0x33, 0x33, 0xff, 0, 0, 1], &ns);
+        assert_eq!(dad_target(&frame), Some(target));
+        let na = dad_answer(target);
+        let f = wire::parse(&na).expect("parses");
+        let Packet::Ip(ip) = f.packet else {
+            panic!("not IP")
+        };
+        assert_eq!(ip.ttl, 255, "ND hop limit (RFC 4861 7.1.2)");
+        let Transport::Icmp {
+            kind,
+            code,
+            body,
+            checksum_ok,
+        } = ip.transport
+        else {
+            panic!("not ICMPv6")
+        };
+        assert!(checksum_ok);
+        assert_eq!((kind, code), (136, 0));
+        assert_eq!(body[0] & 0x20, 0x20, "Override");
+        assert_eq!(body[0] & 0x40, 0, "not Solicited");
+        assert_eq!(&body[4..20], &target.octets());
+        // A solicitation from an assigned address is no DAD.
+        let ns2 = frames::icmp_error(
+            subject_ip(true),
+            "ff02::1:ff00:1".parse().unwrap(),
+            (135, 0),
+            0,
+            &target.octets(),
+        );
+        let frame = frames::ethernet(SUBJECT_MAC, [0x33, 0x33, 0xff, 0, 0, 1], &ns2);
+        assert_eq!(dad_target(&frame), None);
+    }
+
+    #[test]
+    fn astray_datagrams_go_to_their_ip_and_link_destinations() {
+        assert_eq!(astray_dst(To::Own, false), (subject_ip(false), SUBJECT_MAC));
+        assert_eq!(astray_dst(To::Other, true).1, SUBJECT_MAC);
+        assert_ne!(astray_dst(To::Other, true).0, subject_ip(true));
+        assert_eq!(
+            astray_dst(To::LinkBroadcast, false),
+            (subject_ip(false), [0xff; 6])
+        );
+        assert!(astray_dst(To::Multicast, true).0.is_multicast());
+        assert!(astray_dst(To::Multicast, false).0.is_multicast());
+    }
 
     #[test]
     fn the_time_wait_syns_tsval_follows_the_last_segment_that_is_no_reset() {

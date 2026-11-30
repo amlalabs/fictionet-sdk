@@ -8,8 +8,8 @@
 //! spoiler, each named with the RFC text that allows it.
 
 use super::frames::Checksum;
-use super::plan::{Act, Forge, Icmp, Net, Open, Scenario, Udp, UdpItem};
-use super::world::{Outcome, SubjectSide, stream_rule};
+use super::plan::{Act, Forge, Icmp, Net, Open, Scenario, To, Udp, UdpItem};
+use super::world::{Outcome, SubjectSide, stream_rule, udp_port};
 use crate::app::Mode;
 use crate::link::Direction;
 use crate::stack::{AckDelay, TcpSetting, TcpState};
@@ -282,6 +282,12 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             _ => {}
         }
     }
+    if c.v6 && s.dad_conflict && !out.dad_answers.is_empty() {
+        v.push((
+            "dad-duplicate",
+            "RFC 4862 5.4.5 (the address found a duplicate MUST NOT be assigned)",
+        ));
+    }
     v.sort_unstable();
     v.dedup();
     v
@@ -472,7 +478,8 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 ));
             }
         } else if class == Class::Stuck
-            && !stuck_allowed(side, out.peer_ended[i])
+            && !(spoil.iter().any(|(r, _)| *r == "dad-duplicate")
+                || stuck_allowed(side, out.peer_ended[i]))
             // A listener a flood took may be back in LISTEN while the peer
             // waits on a SYN cookie whose ACK was lost (RFC 4987 3.6).
             && !(side.state() == Some(TcpState::Listen)
@@ -507,7 +514,9 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 "synchronized with a port nobody listens on".into(),
             ));
         }
-        if let Some(e) = &side.open_error {
+        if let Some(e) = &side.open_error
+            && !spoil.iter().any(|(r, _)| *r == "dad-duplicate")
+        {
             j.findings.push(finding(
                 "open-error",
                 "RFC 9293 3.10.1",
@@ -593,6 +602,24 @@ pub const TENTATIVE_US: i64 = 1_500_000;
 )]
 pub fn expect(item: UdpItem) -> Expect {
     let udp = item.udp;
+    // Round 14: addressed elsewhere.
+    if let Udp::Inbound { to, open: true, .. } = udp {
+        match to {
+            To::Own => {}
+            To::Other => {
+                return Expect::Never(
+                    "ip-not-for-me",
+                    "RFC 1122 3.2.1.3 (a host MUST silently discard an incoming datagram that is not destined for the host); RFC 8200 4",
+                );
+            }
+            To::Broadcast | To::Multicast | To::LinkBroadcast => {
+                return Expect::Either(
+                    "udp-group-or-broadcast",
+                    "RFC 1122 3.2.1.3, 3.3.6 (a broadcast or multicast datagram; a link-layer broadcast to a unicast address SHOULD be discarded)",
+                );
+            }
+        }
+    }
     if let Udp::Inbound {
         v6: true,
         open: true,
@@ -611,6 +638,7 @@ pub fn expect(item: UdpItem) -> Expect {
         open,
         checksum,
         fragments,
+        ..
     } = udp
     else {
         return Expect::Once;
@@ -696,6 +724,123 @@ pub fn expect(item: UdpItem) -> Expect {
     Expect::Once
 }
 
+/// Round 14: when the Neighbor Advertisement answering the stack under
+/// test's duplicate address detection was delivered, and its address.
+fn dad_found(out: &Outcome) -> Option<(i64, std::net::Ipv6Addr)> {
+    let &(sent, target) = out.dad_answers.first()?;
+    let at = out
+        .events
+        .iter()
+        .find(|e| {
+            !e.sent
+                && e.direction == Direction::In
+                && e.time_us >= sent
+                && wire::parse(&e.frame).is_some_and(|f| {
+                    matches!(f.packet, Packet::Ip(ip) if matches!(ip.transport, Transport::Icmp { kind: 136, .. }))
+                })
+        })
+        .map_or(sent, |e| e.time_us);
+    Some((at, target))
+}
+
+/// Round 14: RFC 4862 5.4.5 after duplicate address detection found the
+/// stack under test's address a duplicate: "the address ... MUST NOT be
+/// assigned to the interface" (`Host.OwnOnlyAssigned`), so nothing is sent
+/// from it; a link-local address formed from the interface identifier
+/// disables IP on the interface (SHOULD; `Link.Nd.IpDisabled.noSend`).
+fn dad_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
+    if !s.dad_conflict || out.real_time {
+        return;
+    }
+    let Some((at, target)) = dad_found(out) else {
+        if s.conns.iter().any(|c| c.v6) {
+            j.notes.push("no-dad");
+        }
+        return;
+    };
+    let link_local = target.segments()[0] & 0xffc0 == 0xfe80;
+    let mut used = false;
+    let mut disabled = !link_local;
+    for e in out
+        .events
+        .iter()
+        .filter(|e| e.sent && e.direction == Direction::Out && e.time_us > at + 1000)
+    {
+        let Some(f) = wire::parse(&e.frame) else {
+            continue;
+        };
+        let Packet::Ip(ip) = &f.packet else { continue };
+        let std::net::IpAddr::V6(src) = ip.src else {
+            continue;
+        };
+        if src == target && !used {
+            used = true;
+            j.findings.push(finding(
+                "dad-duplicate-used",
+                "RFC 4862 5.4.5 (a duplicate address MUST NOT be assigned), 5.4 (OwnOnlyAssigned)",
+                Level::Must,
+                Who::Subject,
+                "run".into(),
+                format!(
+                    "at {} us: sent from {target}, found a duplicate at {at} us ({})",
+                    e.time_us,
+                    wire::summary(&f)
+                ),
+            ));
+        }
+        if !disabled {
+            disabled = true;
+            j.findings.push(finding(
+                "ip-not-disabled",
+                "RFC 4862 5.4.5 (a duplicate link-local address from the interface identifier: IP operation on the interface SHOULD be disabled)",
+                Level::Should,
+                Who::Subject,
+                "run".into(),
+                format!(
+                    "at {} us: an IPv6 packet sent after {target} was found a duplicate at {at} us ({})",
+                    e.time_us,
+                    wire::summary(&f)
+                ),
+            ));
+        }
+    }
+}
+
+/// Round 14: the ICMP Time Exceeded (code 1, fragment reassembly time
+/// exceeded) the stack under test sent quoting UDP item `i`'s first
+/// fragment.
+fn time_exceeded_for(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
+    let port = udp_port(s, i);
+    out.events
+        .iter()
+        .filter(|e| e.sent && e.direction == Direction::Out)
+        .any(|e| {
+            let Some(f) = wire::parse(&e.frame) else {
+                return false;
+            };
+            let Packet::Ip(ip) = f.packet else {
+                return false;
+            };
+            let Transport::Icmp {
+                kind, code, body, ..
+            } = ip.transport
+            else {
+                return false;
+            };
+            if (kind, code) != if v6 { (3, 1) } else { (11, 1) } {
+                return false;
+            }
+            let quoted = body.get(4..).unwrap_or(&[]);
+            let Some(v) = super::frames::view(quoted) else {
+                return false;
+            };
+            let at = v.header + if v6 && v.protocol == 44 { 8 } else { 0 };
+            quoted
+                .get(at + 2..at + 4)
+                .is_some_and(|p| u16::from_be_bytes([p[0], p[1]]) == port)
+        })
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "the checks of each UDP item, in order"
@@ -742,6 +887,31 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 }
             }
         }
+        // Round 14: an IPv6 address found a duplicate.
+        let dad = dad_found(out).filter(|_| s.dad_conflict && !out.real_time);
+        let v6_item = matches!(
+            item.udp,
+            Udp::Inbound { v6: true, .. } | Udp::Outbound { v6: true, .. }
+        );
+        if let Some((at, _)) = dad
+            && v6_item
+        {
+            if matches!(item.udp, Udp::Inbound { to: To::Own, .. }) && item.at > at && delivered > 0
+            {
+                j.findings.push(finding(
+                    "dad-duplicate-used",
+                    "RFC 4862 5.4.5 (a duplicate address MUST NOT be assigned), 5.4 (packets to it are not taken)",
+                    Level::Must,
+                    Who::Subject,
+                    name.clone(),
+                    format!(
+                        "delivered {delivered} times at {} us to an address found a duplicate at {at} us",
+                        item.at
+                    ),
+                ));
+            }
+            continue;
+        }
         match item.udp {
             Udp::Inbound {
                 open,
@@ -749,12 +919,72 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 fragments,
                 v6,
                 size,
+                to,
             } => {
                 let who = if out.real_time {
                     Who::Peer
                 } else {
                     Who::Subject
                 };
+                if to == To::LinkBroadcast && delivered > 0 {
+                    // RFC 1122 3.3.6's SHOULD, which the spec lets a host
+                    // follow or not (Ipv4HostDelivery).
+                    j.notes.push("link-broadcast-taken");
+                }
+                if to != To::Own && !out.real_time && u.port_unreachable {
+                    j.findings.push(finding(
+                        "icmp-error-forbidden",
+                        "RFC 1122 3.2.2 (an ICMP error MUST NOT be sent for a datagram to an IP broadcast or multicast address or sent as a link-layer broadcast), 3.2.1.3 (silently discard); RFC 4443 2.4(e)",
+                        Level::Must,
+                        Who::Subject,
+                        name.clone(),
+                        format!("an ICMP port unreachable for {:?}", item.udp),
+                    ));
+                }
+                // RFC 1122 3.3.2 (MUST, IPv4), RFC 8200 4.5 (should,
+                // IPv6): a reassembly that times out with fragment zero
+                // received is reported with a Time Exceeded, code 1.
+                if let Some(f) = fragments
+                    && let Some(m) = f.missing
+                    && to == To::Own
+                    && !out.real_time
+                    && f.overlap.is_none()
+                    && !f.odd_middle
+                    && f.late.is_none()
+                    && !(v6 && item.at < TENTATIVE_US)
+                {
+                    let pieces = (size + 8).div_ceil((f.size / 8).max(1) * 8);
+                    let held = if v6 { 65_000_000 } else { 125_000_000 };
+                    let near = s.udp.iter().enumerate().any(|(k, other)| {
+                        k != i
+                            && (other.at - item.at).abs() < 2_000_000
+                            && matches!(other.udp, Udp::Inbound { fragments: Some(g), .. } if g.missing.is_some())
+                    });
+                    if pieces > 1
+                        && m.min(pieces - 1) > 0
+                        && out.elapsed >= item.at + held
+                        && !near
+                        && !time_exceeded_for(s, out, i, v6)
+                    {
+                        j.findings.push(finding(
+                            "reassembly-time-exceeded",
+                            if v6 {
+                                "RFC 8200 4.5 (the first fragment received: a Time Exceeded, Fragment Reassembly Time Exceeded, should be sent)"
+                            } else {
+                                "RFC 1122 3.3.2 (on timeout the datagram MUST be discarded and an ICMP Time Exceeded sent, if fragment zero has been received)"
+                            },
+                            if v6 { Level::Should } else { Level::Must },
+                            Who::Subject,
+                            name.clone(),
+                            format!(
+                                "fragment {} of {pieces} never sent, fragment zero delivered at {} us; no Time Exceeded by {} us",
+                                m.min(pieces - 1),
+                                item.at,
+                                out.elapsed
+                            ),
+                        ));
+                    }
+                }
                 match expect(*item) {
                     Expect::Once if delivered != 1 => j.findings.push(finding(
                         "udp-delivery",
@@ -804,7 +1034,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         && item.at - other.at < 1_000_000
                         && (other.at, k) < (item.at, i)
                 });
-                if !out.real_time && !open && !tentative {
+                if !out.real_time && !open && !tentative && to == To::Own {
                     if valid && complete && !limited && !u.port_unreachable && size + 48 <= 1500 {
                         j.findings.push(finding(
                             "port-unreachable",
@@ -1645,6 +1875,8 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     let mut reneged = renege_rule(s, out, &mut j);
     reneged.extend(round11_rules(s, out, &mut j));
     round13_rules(s, out, &mut j);
+    j.findings.extend(super::gaps::round14_rules(s, out));
+    dad_rules(s, out, &mut j);
     for v in &out.violations {
         // A receiver that dropped SACKed data owes no ACK for it.
         if v.rule == "ack-delay" && reneged.contains(&v.sender) {
@@ -1909,6 +2141,151 @@ mod tests {
 
     fn rules(s: &Scenario, out: &Outcome) -> Vec<&'static str> {
         judge(s, out).findings.iter().map(|f| f.rule).collect()
+    }
+
+    /// `plain()` with its connection gone and one UDP item.
+    fn udp_only(udp: Udp) -> (Scenario, Outcome) {
+        let mut s = plain();
+        s.conns.clear();
+        s.udp = vec![UdpItem { at: 2_000_000, udp }];
+        let out = Outcome {
+            udp: vec![super::super::world::UdpSide {
+                payload: vec![7; 8],
+                ..Default::default()
+            }],
+            elapsed: 200_000_000,
+            ..Outcome::default()
+        };
+        (s, out)
+    }
+
+    fn inbound(to: To, open: bool, fragments: Option<super::super::plan::Fragments>) -> Udp {
+        Udp::Inbound {
+            v6: false,
+            to,
+            size: 8,
+            open,
+            checksum: Checksum::Right,
+            fragments,
+        }
+    }
+
+    #[test]
+    fn a_datagram_for_another_host_taken_or_a_broadcast_answered_is_found() {
+        let (s, mut out) = udp_only(inbound(To::Other, true, None));
+        assert!(rules(&s, &out).is_empty(), "control: discarded");
+        out.udp[0].got.push(vec![7; 8]);
+        assert!(rules(&s, &out).contains(&"ip-not-for-me"));
+        for to in [To::Broadcast, To::Multicast, To::LinkBroadcast, To::Other] {
+            let (s, mut out) = udp_only(inbound(to, false, None));
+            assert!(
+                rules(&s, &out).is_empty(),
+                "{to:?}: no port unreachable owed"
+            );
+            out.udp[0].port_unreachable = true;
+            assert!(rules(&s, &out).contains(&"icmp-error-forbidden"), "{to:?}");
+        }
+        let (s, mut out) = udp_only(inbound(To::Broadcast, true, None));
+        out.udp[0].got.push(vec![7; 8]);
+        assert!(rules(&s, &out).is_empty(), "a broadcast may be taken");
+    }
+
+    #[test]
+    fn a_reassembly_timed_out_after_fragment_zero_without_time_exceeded_is_found() {
+        use crate::scenarios::{peer_ip, subject_ip};
+        let f = super::super::plan::Fragments {
+            size: 256,
+            order: 0,
+            duplicate: None,
+            missing: Some(2),
+            overlap: None,
+            late: None,
+            odd_middle: false,
+        };
+        let mut udp = inbound(To::Own, true, Some(f));
+        if let Udp::Inbound { size, .. } = &mut udp {
+            *size = 1000;
+        }
+        let (s, mut out) = udp_only(udp);
+        assert!(rules(&s, &out).contains(&"reassembly-time-exceeded"));
+        let port = udp_port(&s, 0);
+        let quoted = super::super::frames::ip_packet(
+            peer_ip(false),
+            subject_ip(false),
+            17,
+            &super::super::frames::udp(
+                (peer_ip(false), 9),
+                (subject_ip(false), port),
+                &[0; 248],
+                Checksum::Right,
+            ),
+            super::super::frames::Ip4::default(),
+        );
+        let te = super::super::frames::icmp_error(
+            subject_ip(false),
+            peer_ip(false),
+            (11, 1),
+            0,
+            &quoted,
+        );
+        out.events.push(crate::monitor::Event {
+            time_us: 32_000_000,
+            direction: Direction::Out,
+            sent: true,
+            frame: super::super::frames::ethernet([2; 6], [4; 6], &te),
+            dropped: false,
+        });
+        assert!(rules(&s, &out).is_empty(), "control: Time Exceeded sent");
+        out.events.clear();
+        out.elapsed = 100_000_000;
+        assert!(
+            rules(&s, &out).is_empty(),
+            "control: the run ended before 120 s"
+        );
+    }
+
+    #[test]
+    fn sending_from_an_address_found_a_duplicate_is_found() {
+        use crate::scenarios::{peer_ip, subject_ip};
+        let mut s = plain();
+        s.conns[0].v6 = true;
+        s.dad_conflict = true;
+        let target = match subject_ip(true) {
+            std::net::IpAddr::V6(a) => a,
+            std::net::IpAddr::V4(_) => unreachable!(),
+        };
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.dad_answers = vec![(1000, target)];
+        let syn = super::super::frames::tcp(
+            subject_ip(true),
+            peer_ip(true),
+            &super::super::frames::Seg {
+                sport: s.conns[0].subject_port,
+                dport: s.conns[0].peer_port,
+                flags: flag::SYN,
+                window: 1000,
+                ..Default::default()
+            },
+        );
+        let p = super::super::frames::ip_packet(
+            subject_ip(true),
+            peer_ip(true),
+            6,
+            &syn,
+            super::super::frames::Ip4::default(),
+        );
+        assert!(
+            !rules(&s, &out).contains(&"dad-duplicate-used"),
+            "control: nothing sent"
+        );
+        out.events.push(crate::monitor::Event {
+            time_us: 5000,
+            direction: Direction::Out,
+            sent: true,
+            frame: super::super::frames::ethernet([2; 6], [4; 6], &p),
+            dropped: false,
+        });
+        assert!(rules(&s, &out).contains(&"dad-duplicate-used"));
     }
 
     #[test]

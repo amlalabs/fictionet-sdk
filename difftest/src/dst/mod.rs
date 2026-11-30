@@ -28,6 +28,7 @@
 
 pub mod edge;
 pub mod frames;
+pub mod gaps;
 pub mod judge;
 pub mod plan;
 pub mod world;

@@ -789,6 +789,17 @@ impl Edge {
                 opts.push(0);
                 vec![v4_with_options(p, &opts)]
             }
+            // Round 14: a Router Alert, value 0 (RFC 2113 2.1: "Router
+            // shall examine packet"; RFC 2711 2.1: MLD); a host ignores it
+            // (RFC 2113 2.2, RFC 2711 2.2).
+            (Carry::RouterAlert, false) => vec![v4_with_options(p, &[148, 4, 0, 0])],
+            (Carry::RouterAlert, true) => {
+                let h = [6, 0, 5, 2, 0, 0, 1, 0];
+                let mut q = v6_fixed(p, 0, h.len() + tcp.len());
+                q.extend_from_slice(&h);
+                q.extend_from_slice(&tcp);
+                vec![q]
+            }
             (Carry::Overlap(size, same), _) => {
                 // Past any TCP header (60 octets at most), so the overlap
                 // is in the data; each segment only the first time.
@@ -978,6 +989,7 @@ mod tests {
                     Carry::Chain(512),
                     Carry::Fragments(64, false),
                     Carry::Fragments(1024, true),
+                    Carry::RouterAlert,
                 ]
             } else {
                 vec![
@@ -986,6 +998,7 @@ mod tests {
                     Carry::Fragments(1024, false),
                     Carry::V4Options(1, false),
                     Carry::V4Options(10, true),
+                    Carry::RouterAlert,
                 ]
             };
             for carry in carries {
@@ -1035,6 +1048,7 @@ mod tests {
             Carry::Fragments(8, false),
             Carry::V4Options(1, false),
             Carry::V4Options(10, true),
+            Carry::RouterAlert,
         ] {
             let mut s = crate::dst::plan::generate(1, 0);
             s.conns.truncate(1);
