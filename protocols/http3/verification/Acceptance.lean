@@ -335,7 +335,7 @@ Rules still not covered, and why:
 * `CanSendCode`, `NoErrorCodeChoice`: which error code an endpoint sends is
   the endpoint's choice; the crate has no code that chooses one. -/
 
-#rfc_coverage (spec := Http3ProtoSpec)
+#rfc_coverage (spec := Http3.Spec.ProtoSpec)
   Http3Spec.decodeVarint => Http3Rfc.stream_header_rfc
   Http3Spec.isGrease => Http3Rfc.is_reserved_rfc
   Http3Spec.isReservedH2FrameType => Http3Rfc.allowed_kind_rfc

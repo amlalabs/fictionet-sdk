@@ -950,7 +950,7 @@ now covered. The other four are the wire encodings of optional extensions
 the stack does not implement yet, in `IpExtWireSpec`: listed below,
 not covered. -/
 
-#rfc_coverage (spec := IpWireSpec)
+#rfc_coverage (spec := Ip.Spec.WireSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
   -- `v6Dst`, `icmpType`, `icmpCode`, `icmp4Meaning`, `icmp6Meaning`, ...): those return numbers,
@@ -1139,7 +1139,7 @@ theorem extTimeExceeded6_encodes :
 (`ipv6::esp_valid` on ESP plaintexts, `icmp::seal4` on extension structures,
 and `icmp::read_v4` / `icmp::read_v6` backwards-compatible reception of
 multi-part ICMPv4 and ICMPv6 errors). -/
-#rfc_coverage (spec := IpExtWireSpec)
+#rfc_coverage (spec := Ip.Spec.ExtWire)
   FictionetSpec.Ip.EspPlaintextEncodes => IpExtCodec.esp_plaintext_valid_spec
   FictionetSpec.Ip.IcmpExtensionEncodes => IpExtCodec.icmp_extension_seal
   FictionetSpec.Ip.Icmp4ExtendedEncodes => IpExtCodec.icmp4_extended_decode

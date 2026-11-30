@@ -404,7 +404,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     decide +kernel)
   (pin := 12067621533395454234)
 
-#rfc_coverage (spec := LinkNdHost)
+#rfc_coverage (spec := Link.Spec.NdHost)
   Link.Nd.Host.nsLearn => LinkNdHostRfc.ns_learn_rfc
   Link.Nd.Host.raLearn => LinkNdHostRfc.ra_learn_rfc
   Link.Nd.Host.naUpdate => LinkNdHostRfc.na_update_rfc
@@ -440,7 +440,7 @@ unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and
 `LinkLayerReceive.lean`. `Recommended` (the sender's SHOULDs) has no theorem
 yet. `ProtectedRedirectMaximal` and `SameEnvelope` are about a Redirect under
 ESP, which the layer never sends. -/
-#rfc_coverage (spec := LinkProtoSpec)
+#rfc_coverage (spec := Link.Spec.Core)
   Link.Nd.EncodesInEthernet => not covered
   Link.Nd.EthFrameOk => not covered
   Link.Nd.Ipv6PacketMatches => not covered

@@ -125,7 +125,7 @@ theorem c11_not_needMore :
       exact absurd hrep (by decide))
   (pin := 16023369122750195634)
 
-#rfc_coverage (spec := PrefixIntProtoSpec)
+#rfc_coverage (spec := PrefixInt.Spec.ProtoSpec)
   PrefixInt.DecoderMust => decode_rfc
   PrefixInt.HasRep => decode_rfc
   PrefixInt.Within => decode_rfc

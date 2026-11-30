@@ -490,7 +490,7 @@ codec):
 * `Link.Nd.Sender.assigned`, `Link.Nd.Sender.dadInProgress` and
   `Link.Nd.Sender.proxied`: address-state fields of `Link.Nd.Sender`. -/
 
-#rfc_coverage (spec := LinkWireSpec)
+#rfc_coverage (spec := Link.Spec.Wire)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
   Link.Arp.bytes => LinkRfc.arp_encode_rfc
   Link.Arp.WellFormed => LinkRfc.arp_encode_rfc

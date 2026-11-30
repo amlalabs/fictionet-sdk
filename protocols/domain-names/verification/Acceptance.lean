@@ -404,7 +404,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     decide +kernel)
   (pin := 5247765892583620747)
 
-#rfc_coverage (spec := DomainNames)
+#rfc_coverage (spec := DomainNames.Spec.Part)
   DomainNames.labelValid => DomainNameProofs.label_valid_spec
   DomainNames.wireLength => DomainNameRfc.name_valid_rfc
   DomainNames.nameValid => DomainNameRfc.name_valid_rfc

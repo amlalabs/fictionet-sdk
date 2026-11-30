@@ -196,7 +196,7 @@ def start : asn1.GetHeader :=
 -- `usize`, and refuses larger ones, which X.690 allows.
 -- `header_encode_rfc` states `identifierOctets` and `lengthOctets` for every
 -- tag number and length the crate holds.
-#rfc_coverage (spec := Asn1ProtoSpec)
+#rfc_coverage (spec := Asn1.Spec.ProtoSpec)
   Asn1Spec.readIdentifier => Asn1Header.header_decode_sound
   Asn1Spec.readLength => Asn1Header.header_decode_complete
   Asn1Spec.readTagNumber => Asn1Header.header_decode_sound

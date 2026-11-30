@@ -3764,7 +3764,7 @@ theorem statusRequest_complete : ∀ (x : Tls.StatusRequest), Tls.statusRequestC
     cases hv)
   (pin := 9501936775297284124)
 
-#rfc_coverage (spec := TlsProtoSpec)
+#rfc_coverage (spec := Tls.Spec.ProtoSpec)
   Tls.tlsPlaintextG => plaintext_decode
   Tls.ContentType.Defined => plaintext_decode
   Tls.PlainRecordFault => plaintext_rfc
