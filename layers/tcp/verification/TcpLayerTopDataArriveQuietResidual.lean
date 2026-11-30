@@ -1280,7 +1280,7 @@ theorem adv_cubic_record {B E : Type}
     (hnew : acksNew inc.agreed inc.proto x = true)
     (hcub : cubicOn (entries inc.log) = true)
     (hms : nw.mss = c.congestion.mss)
-    (hss : nw.ssthresh = c.congestion.ssthresh)
+    (hss : nw.ssthresh.val ≤ c.congestion.ssthresh.val)
     (hcap : c.congestion.mss.val ≤ smssCap lcfg net inc.agreed
       (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
     (hcw_bound : c.congestion.cwnd.val < nw.cwnd.val →
@@ -1317,7 +1317,7 @@ theorem adv_cubic_record {B E : Type}
       (headEs_react x.t optRtt optUrg) (headEs_noCong x.t optRtt optUrg)
       hnew hep hrec ?_ ?_ ?_
     · show nw.ssthresh.val ≤ pc.ssthresh
-      rw [hpss, hss]
+      rw [hpss]; exact hss
     · show nw.cwnd.val ≤ pc.cwnd + nw.mss.val ∨ (cubicOn (entries inc.log) = true ∧
         pc.ssthresh < pc.cwnd ∧ nw.cwnd.val ≤ (cubicCaBounds inc.agreed tr3).2)
       rw [hpcw, hms, hpss]
@@ -1361,6 +1361,82 @@ open TcpLayerTopDataGeneralGoAdvCong (adv_ca_acked adv_repair_acked) in
 four-tuple past ISS**, from the run's facts: the ACK check's congestion step (`hcc`), the new
 acknowledgment (`hnew`), the SMSS cap, the RTT witness, the window bound (`hcw_bound`) and
 `honce`. The decision `x` is any receive (its CE mark and queue are free). -/
+theorem adv_cubic_reaction_ok_frame
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {rs0 : ReceiveState} {net : Network} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hft : HasFourTuple c.state) (hiu : c.send.iss.val < c.send.una.val)
+    (hestL : established inc.agreed inc.proto = true)
+    (hcub_alg : c.settings.algorithm = .Cubic)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hms : c'.congestion.mss = c.congestion.mss)
+    (hss : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val)
+    (hre : c'.congestion.round_end = c.congestion.round_end ∨ c'.congestion.round_end = c.send.max)
+    (hnew : acksNew inc.agreed inc.proto x = true)
+    (hcap : c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net
+      inc.agreed (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
+    (hrtt : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
+    (hcw_bound : c.congestion.cwnd.val < c'.congestion.cwnd.val →
+      (c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
+        (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
+          c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+            (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)).2)) ∧
+      (c.congestion.ssthresh.val < c.congestion.cwnd.val →
+        c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
+          (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)).1))
+    (honce : ∀ i s0 n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
+      sentOnce inc.agreed (entries inc.log) i s0 →
+      (∃ y, occupies s0.seg y = true ∧
+        outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
+        lt32 y (sndState inc.agreed (proj (entries inc.log) ++ [Event.received x])).una = true) →
+      RttSamplingPossible inc.agreed (entries inc.log ++ [.received x m]) i
+        (entries inc.log).length →
+      (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
+        ∃ r, optRtt = some r) :
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+      x m optRtt optUrg
+      (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
+      false := by
+  have hcub : cubicOn (entries inc.log) = true := by
+    have h := hmatch0.settings_sync.2.1
+    rw [hcub_alg] at h
+    exact h
+  have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
+  have hspan : c.send.max.val - c.send.una.val < 4294967296 := by have := env.flight_le; omega
+  obtain ⟨record, -, hep⟩ := adv_cubic_record (m := m) (optRtt := optRtt)
+    (optUrg := optUrg) (nw := c'.congestion) (x := x)
+    (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hms hss hcap
+    hcw_bound
+  refine ⟨adv_ca_acked hmatch0 hft hestL hss0.2.1 hss0.2.2.1 env.una_le_max hspan,
+    adv_repair_acked hmatch0 hft hestL hss0.2.1 hss0.2.2.1 env.una_le_max hspan,
+    hrtt, fun cv hc => ?_, fun h => absurd h (by simp), fun h => ?_, honce⟩
+  · obtain rfl := (Option.some.inj hc).symm
+    refine ⟨record,
+      adv_record_ca_cubic (x := x) (m := m) (optRtt := optRtt)
+        (optUrg := optUrg) (nw := c'.congestion) hmatch0 hft hestL hcub hre hss0.2.1 hss0.2.2.1
+        env.una_le_max hspan,
+      fun _ _ _ _ _ _ _ hcub_false => ?_,
+      record_repair_cubic (x := x) (m := m) (optRtt := optRtt)
+        (optUrg := optUrg) (nw := c'.congestion) hmatch0 hft hestL hcub hre hss0.2.1 hss0.2.2.1
+        env.una_le_max hspan⟩
+    exfalso
+    have hcub3 : cubicOn (entries inc.log ++ Entry.received x m ::
+        headEs x.t optRtt optUrg) = cubicOn (entries inc.log) :=
+      cubicOn_head (entries inc.log) x m x.t _ _
+    change cubicOn (entries inc.log ++ Entry.received x m ::
+        headEs x.t optRtt optUrg) = false at hcub_false
+    rw [hcub3, hcub] at hcub_false
+    cases hcub_false
+  · unfold repairs at h
+    rw [hep] at h
+    cases h
+
+#print axioms adv_cubic_reaction_ok_frame
+
+open TcpLayerTopDataGeneralGoAdvCongCc (CcAck) in
+/-- `adv_cubic_reaction_ok_frame` from the ACK check's congestion step `hcc` (`ccAck_frame`). -/
 theorem adv_cubic_reaction_ok_core
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {net : Network} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
@@ -1398,39 +1474,8 @@ theorem adv_cubic_reaction_ok_core
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
       false := by
   obtain ⟨hms, hss, hre⟩ := ccAck_frame hcc
-  have hcub : cubicOn (entries inc.log) = true := by
-    have h := hmatch0.settings_sync.2.1
-    rw [hcub_alg] at h
-    exact h
-  have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
-  have hspan : c.send.max.val - c.send.una.val < 4294967296 := by have := env.flight_le; omega
-  obtain ⟨record, -, hep⟩ := adv_cubic_record (m := m) (optRtt := optRtt)
-    (optUrg := optUrg) (nw := c'.congestion) (x := x)
-    (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hms hss hcap
-    hcw_bound
-  refine ⟨adv_ca_acked hmatch0 hft hestL hss0.2.1 hss0.2.2.1 env.una_le_max hspan,
-    adv_repair_acked hmatch0 hft hestL hss0.2.1 hss0.2.2.1 env.una_le_max hspan,
-    hrtt, fun cv hc => ?_, fun h => absurd h (by simp), fun h => ?_, honce⟩
-  · obtain rfl := (Option.some.inj hc).symm
-    refine ⟨record,
-      adv_record_ca_cubic (x := x) (m := m) (optRtt := optRtt)
-        (optUrg := optUrg) (nw := c'.congestion) hmatch0 hft hestL hcub hre hss0.2.1 hss0.2.2.1
-        env.una_le_max hspan,
-      fun _ _ _ _ _ _ _ hcub_false => ?_,
-      record_repair_cubic (x := x) (m := m) (optRtt := optRtt)
-        (optUrg := optUrg) (nw := c'.congestion) hmatch0 hft hestL hcub hre hss0.2.1 hss0.2.2.1
-        env.una_le_max hspan⟩
-    exfalso
-    have hcub3 : cubicOn (entries inc.log ++ Entry.received x m ::
-        headEs x.t optRtt optUrg) = cubicOn (entries inc.log) :=
-      cubicOn_head (entries inc.log) x m x.t _ _
-    change cubicOn (entries inc.log ++ Entry.received x m ::
-        headEs x.t optRtt optUrg) = false at hcub_false
-    rw [hcub3, hcub] at hcub_false
-    cases hcub_false
-  · unfold repairs at h
-    rw [hep] at h
-    cases h
+  exact adv_cubic_reaction_ok_frame hmatch0 env hft hiu hestL hcub_alg hnf hms
+    (Nat.le_of_eq (congrArg UScalar.val hss)) hre hnew hcap hrtt hcw_bound honce
 
 #print axioms adv_cubic_reaction_ok_core
 

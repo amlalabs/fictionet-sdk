@@ -567,6 +567,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
+-- Phase 3 (close): the advancing SACK entry of a CLOSE-WAIT / CLOSING / LAST-ACK row (entry_out).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoEntry
 -- Phase 3 (close): CloseGoInputs by ACK class.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoInputs
 -- Phase 2 (data): other_go's ESTABLISHED SACK entry on an ACK of nothing new (otherGoEstSackEntryStep_holds).
