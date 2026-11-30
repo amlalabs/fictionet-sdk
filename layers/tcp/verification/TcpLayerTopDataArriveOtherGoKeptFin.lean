@@ -106,7 +106,7 @@ theorem keptJoinText_of_urg
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64}
     (h : TcpLayerTopDataArriveQuietResidual.KeptJoinUrgSlice laws c c2 c' arv sg ack) :
     KeptJoinText laws c arv sg :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2⟩
 
 /-- **The receive tail of a `KeptJoinSlice` step** (`heard`, the Timestamps
 and ECN steps, `arrive_text` taking the retained FIN, the final `owes`):
