@@ -72,6 +72,8 @@ structure SynRecvGoCongNative (c c' : conn.Conn Bf Rn) : Prop where
   epoch : c'.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true
   /-- `open_ack`, CUBIC's new ACK and `handle_ece` keep `recover`. -/
   recover : c'.congestion.recover = c.congestion.recover
+  /-- `handle_ece` lowers ssthresh at most; `open_ack` and CUBIC's new ACK keep it. -/
+  ssthresh_le : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val
 
 /-! ## The ACK stage's congestion state (`SynRecvGoCongNative`)
 
@@ -236,7 +238,8 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
       (ack.val ≤ x.send.iss.val + 1 → c2.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
         (c2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true)) ∧
-      c2.congestion.recover = x.congestion.recover := by
+      c2.congestion.recover = x.congestion.recover ∧
+      c2.congestion.ssthresh.val ≤ x.congestion.ssthresh.val := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -311,6 +314,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   have hself2 : self2.congestion.mss = x.congestion.mss ∧
       self2.congestion.recovery = x.congestion.recovery ∧
       self2.congestion.recover = x.congestion.recover ∧
+      self2.congestion.ssthresh.val ≤ x.congestion.ssthresh.val ∧
       self2.send_cold.prev_loss_end = x.send_cold.prev_loss_end ∧
       self2.send.una = x.send.una ∧ self2.send.max = x.send.max ∧ self2.state = x.state ∧
       ((b2 && b3) = false → self2.congestion = x.congestion ∧ self2.settings = x.settings ∧
@@ -327,7 +331,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       obtain rfl := TcpLayerArrive.ok_inj h2
       refine ⟨congrArg congestion.Congestion.mss s1Cong,
         congrArg congestion.Congestion.recovery s1Cong,
-        congrArg congestion.Congestion.recover s1Cong, s1Prev, s1Una, s1Max, s1State,
+        congrArg congestion.Congestion.recover s1Cong, Nat.le_of_eq (by rw [s1Cong]), s1Prev, s1Una, s1Max, s1State,
         fun _ => ⟨s1Cong, s1Settings, sound1.2⟩,
         s1Iss, Nat.le_of_eq (by rw [s1Cong]), sound1, s1Buf, s1Rttc, s1Rtt, s1Board, s1Wf⟩
     · rw [hb] at h2
@@ -338,13 +342,14 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       refine ⟨frame2.1.trans (congrArg congestion.Congestion.mss s1Cong),
         frame2.2.2.1.trans (congrArg congestion.Congestion.recovery s1Cong),
         frame2.2.1.trans (congrArg congestion.Congestion.recover s1Cong),
+        (by rw [← s1Cong]; exact frame2.2.2.2.2.2.1),
         (congrArg conn.SendCold.prev_loss_end cold2).trans s1Prev,
         (congrArg conn.Sending.una send2).trans s1Una,
         (congrArg conn.Sending.max send2).trans s1Max, state2.trans s1State,
         (fun h => by cases h), (congrArg conn.Sending.iss send2).trans s1Iss,
         (by rw [← s1Cong]; exact frame2.2.2.2.2.1), sound2, buf2.trans s1Buf,
         rttc2.trans s1Rttc, rtt2.trans s1Rtt, (by rw [sacked2, send2]; exact s1Board), wf2⟩
-  obtain ⟨s2Mss, s2Rec, s2Recover, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd, s2Sound,
+  obtain ⟨s2Mss, s2Rec, s2Recover, s2Ss, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd, s2Sound,
     s2Buf, s2Rttc, s2Rtt, s2Board, s2Wf⟩ := hself2
   have hnf2 : self2.congestion.recovery ≠ .Fast := by rw [s2Rec]; exact hnf
   obtain ⟨self3, h3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -362,7 +367,8 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       (ack.val ≤ x.send.iss.val + 1 →
         self3.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
           (self3.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true)) ∧
-      self3.congestion.recover = x.congestion.recover := by
+      self3.congestion.recover = x.congestion.recover ∧
+      self3.congestion.ssthresh.val ≤ x.congestion.ssthresh.val := by
     cases hb : (b2 && b3)
     · rw [hb] at h3
       obtain ⟨cong2, -, rx2⟩ := s2Quiet hb
@@ -377,15 +383,17 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
         have hz : (0#u64 : U64).val = 0 := rfl
         omega
       have hdr : cg.duplicate_acks = 0#u64 ∧ cg.recovery = .None ∧
-          cg.recover = self2.congestion.recover := by
+          cg.recover = self2.congestion.recover ∧ cg.ssthresh = self2.congestion.ssthresh := by
         rcases hcg with h | ⟨-, h⟩
         · have e := (open_ack_step h).1
           exact ⟨congrArg congestion.Congestion.duplicate_acks e,
-            congrArg congestion.Congestion.recovery e, congrArg congestion.Congestion.recover e⟩
+            congrArg congestion.Congestion.recovery e, congrArg congestion.Congestion.recover e,
+            congrArg congestion.Congestion.ssthresh e⟩
         · unfold CubicShape at h
           exact ⟨congrArg congestion.Congestion.duplicate_acks h.1,
-            congrArg congestion.Congestion.recovery h.1, congrArg congestion.Congestion.recover h.1⟩
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+            congrArg congestion.Congestion.recovery h.1, congrArg congestion.Congestion.recover h.1,
+            congrArg congestion.Congestion.ssthresh h.1⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [hc3, cc_step_mss hcg]; exact s2Mss
       · rw [hc3]; exact hdr.1
       · rw [hc3]; exact hdr.2.1
@@ -393,17 +401,19 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       · intro hai
         obtain ⟨cwnd, epoch⟩ := hzero (hb0 hai)
         exact ⟨Nat.le_of_eq (by rw [hc3, cwnd, cong2]), fun active => eceEpoch (by rwa [← epoch])⟩
-      · rw [hc3, hdr.2.2, s2Recover]
+      · rw [hc3, hdr.2.2.1, s2Recover]
+      · rw [hc3, hdr.2.2.2]; exact s2Ss
     · rw [hb] at h3
       obtain ⟨hc3, hk3, epoch⟩ := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece_with_epoch (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
         hnf2
       refine ⟨(congrArg congestion.Congestion.mss hc3).trans s2Mss,
         congrArg congestion.Congestion.duplicate_acks hc3,
-        congrArg congestion.Congestion.recovery hc3, ?_, ?_, ?_⟩
+        congrArg congestion.Congestion.recovery hc3, ?_, ?_, ?_, ?_⟩
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
       · exact fun _ => ⟨by rw [hc3]; exact s2Cwnd, fun active => eceEpoch (by rwa [← epoch])⟩
       · exact (congrArg congestion.Congestion.recover hc3).trans s2Recover
-  obtain ⟨s3Mss, s3Dup, s3Rec, s3Prev, s3Cwnd, s3Recover⟩ := hself3
+      · rw [hc3]; exact s2Ss
+  obtain ⟨s3Mss, s3Dup, s3Rec, s3Prev, s3Cwnd, s3Recover, s3Ss⟩ := hself3
   -- the scoreboard after the ACK lies within [SEG.ACK, SND.MAX]
   have hboard3 : TcpLayerSackInv.RunsInv lwE self3.sacked ack.val x.send.max.val := by
     have hu2 : self2.send.una.val = x.send.una.val := congrArg UScalar.val s2Una
@@ -479,13 +489,14 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   have e8 := after_ack_opened_cc hgo (s7State.imp_right Or.inl)
   have keep : CcKeep self3 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
   have epoch := e8.2.trans (e7.2.2.trans (e6.2.2.trans e5.2.2))
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [keep.1]; exact s3Mss
   · rw [keep.1]; exact s3Dup
   · rw [keep.1, s3Rec]; intro h; cases h
   · rw [keep.2.1]; exact s3Prev
   · intro hai; rw [keep.1, epoch]; exact s3Cwnd hai
   · rw [keep.1]; exact s3Recover
+  · rw [keep.1]; exact s3Ss
 
 #print axioms accept_ack_opened_cong
 
@@ -1352,7 +1363,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     have h := hfull
     change ack.val = c.send.max.val at h
     omega
-  obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd, n2recover⟩ :=
+  obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd, n2recover, n2ss⟩ :=
     accept_ack_opened_cong (bufLaw laws) (runsLaw laws) (x := opened) hgo' board unaLimit
       congestion openedState mask sendRing issCycle (issUna.trans_lt unaLimit) issUna
       (Nat.le_of_lt maxLimit) rttConfig rtt flight advancing hin2
@@ -1420,7 +1431,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     rw [e_final.2.2, show c6.cc.cubic = c5.cc.cubic from by
       unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
       rw [frame], hc5s]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [e_cong]; exact n2mss
   · rw [e_cong]; exact n2dup
   · rw [e_cong]; exact n2rec
@@ -1429,6 +1440,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
   · rw [epoch]
     exact (n2cwnd hack1).2
   · rw [e_cong]; exact n2recover
+  · rw [e_cong]; exact n2ss
 
 #print axioms synRecv_go_cong_native
 
