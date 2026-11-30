@@ -5585,16 +5585,16 @@ abbrev FinWait1AdvSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoFinWait1AdvStep : Prop := OtherGoKeptStepOf @FinWait1AdvSlice
 
-/-- The FIN-WAIT-1 quiet ACK (SEG.ACK at or below SND.UNA, past our SYN) on a row with a retained
-FIN (`KeptFin`) whose in-order text reaches the FIN's backing run, with or without the SACK entry
-(RFC 6675 section 5) and an ECN-Echo cut, URG set or clear: the text stage takes the FIN and the
-row moves to CLOSING (RFC 9293 section 3.10.7.4, eighth check, FIN-WAIT-1 STATE, our FIN not
-acknowledged). -/
+/-- A FIN-WAIT-1 ACK past our SYN, quiet (SEG.ACK at or below SND.UNA) or advancing, on a row with
+a retained FIN (`KeptFin`) whose in-order text reaches the FIN's backing run, with or without the
+SACK entry (RFC 6675 section 5), fast recovery and an ECN-Echo cut, URG set or clear: the text
+stage takes the FIN (RFC 9293 section 3.10.7.4, eighth check, FIN-WAIT-1 STATE) and the row moves
+to CLOSING, or to TIME-WAIT when the ACK acknowledged our FIN (FIN-WAIT-2 after the ACK check). -/
 abbrev KeptJoinFw1QuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c _c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .FinWait1 ∧
-    c.send.iss.val < c.send.una.val ∧ ¬ c.send.una.val < ack.val ∧
+    c.send.iss.val < c.send.una.val ∧
     ((c.state = .FinWait1 ∨ c.state = .FinWait2) ∧ TcpLayerArrive.KeptFin c ∧
       rxVerd c arv.segment = .accept ∧
       ∃ position textPosition : U64,
@@ -5769,7 +5769,7 @@ structure DataQuietGoLeafResidual : Prop where
       -- Not a FIN-WAIT-1 advancing ACK, our FIN acknowledged or not
       -- (`FinWait1AdvSlice`, `OtherGoFinWait1AdvStep`):
       ¬ FinWait1AdvSlice laws c c2 c' arv sg ack →
-      -- Not a FIN-WAIT-1 quiet ACK whose text reaches a retained FIN
+      -- Not a FIN-WAIT-1 ACK whose text reaches a retained FIN
       -- (`KeptJoinFw1QuietSlice`, `OtherGoKeptJoinFw1QuietStep`):
       ¬ KeptJoinFw1QuietSlice laws c c2 c' arv sg ack →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
@@ -5864,7 +5864,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
       hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hfwk : KeptJoinFw1QuietSlice laws c c2 c' arv sg ack
-  · -- A FIN-WAIT-1 quiet ACK whose text reaches a retained FIN: `OtherGoKeptJoinFw1QuietStep`.
+  · -- A FIN-WAIT-1 ACK whose text reaches a retained FIN: `OtherGoKeptJoinFw1QuietStep`.
     exact finWaitKept hfwk hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
       hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
