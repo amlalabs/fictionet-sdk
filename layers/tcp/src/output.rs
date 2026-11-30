@@ -1429,13 +1429,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.incarnation.retrans.first_handoff,
                     FirstHandoff::Deferred
                 );
+                // A FAR deadline with data outstanding outside the ECN hold is
+                // the saturated one (`now + RTO` past `FAR`): the timer runs and
+                // the stall goes on. Only a stopped timer starts a new stall.
+                let stopped = (self.incarnation.timers.retransmit == FAR)
+                    & (prev_max == self.incarnation.send.una);
                 if first_deferred {
                     if end > prev_max {
                         self.incarnation.retrans.first_handoff = FirstHandoff::None;
                     }
-                } else if (self.incarnation.timers.retransmit == FAR)
-                    | self.incarnation.ecn.timer_hold
-                {
+                } else if stopped | self.incarnation.ecn.timer_hold {
                     self.incarnation.retrans.una_since = now;
                     self.incarnation.retrans.r1_advised = false;
                     self.incarnation.retrans.retransmissions = 0;
