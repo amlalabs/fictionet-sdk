@@ -63,18 +63,18 @@ theorem adv_tail_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    c'.state = c.state ∧
+    c'.state = c2.state ∧
     Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
     Fld.tw_retransmit_clear.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) ∧
     c'.settings.algorithm = c.settings.algorithm := by
-  obtain ⟨-, -, -, -, -, -, hst', -, -, -, -, -, -, -, -, -, -, -, -, -, hframe, -, -, -, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, hst', -, -, -, -, -, -, -, -, -, -, -, -, hmove, hframe, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep lwB lwE env hm hwf hruns hroom hle hedge hseg
       hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   have hset : ∀ e ∈ es, e.setting = false := by
     intro e he
     rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   refine ⟨hst', settings_reads_proc (l := l) (nm := nm) hm.settings_reads hset hframe.settings,
-    tw_retransmit_clear_of_state (by rw [hst']; exact hest.takesText.ne_timeWait),
+    tw_retransmit_clear_of_state (by rw [hst']; exact (hmove.takesText hest.takesText).ne_timeWait),
     congrArg (·.algorithm) hframe.settings⟩
 
 #print axioms adv_tail_fields

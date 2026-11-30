@@ -249,12 +249,12 @@ theorem go_slice_ecn_tail
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨heq, hge, hcap, e6, hnext, keptOwed, -⟩ :=
-    go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
+    go_text_stage lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
       (go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
-  have h6st : c6.state = c.state := by rw [heq]; exact h5st
+  have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
   have v6 : c6.agreed = c5.agreed ∧ c6.ecn = c5.ecn := by rw [heq]; exact ⟨rfl, rfl⟩
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
+  obtain ⟨u, -, rfl⟩ := hncl (by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   exact ⟨v6.1.trans v5.1, v6.2.trans v5.2, hnext, ⟨hge, hcap, e6⟩, keptOwed⟩
 
 #print axioms go_slice_ecn_tail

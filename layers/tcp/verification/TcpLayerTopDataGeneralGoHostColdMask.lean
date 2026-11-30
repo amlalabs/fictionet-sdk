@@ -192,7 +192,7 @@ theorem go_slice_cold_mask_sound {B E : Type}
   -- The text stage.
   obtain ⟨_, _, hcms6, _⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM
-      lwB lwE (by rw [h5st]; exact hest) hcms5 (by rw [stageRing]; exact hwf)
+      lwB lwE (h5st.takesText hest) hcms5 (by rw [stageRing]; exact hwf)
       (by rw [stageRing, stageRuns, h5recv]; exact hruns)
       (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge) hbytes hc6
   by_cases h6cl : c6.state = .Closed

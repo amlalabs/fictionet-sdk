@@ -101,11 +101,10 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
   obtain ⟨shape, _, _, backed⟩ := frame
-  have stateText : text.state = c.state := by
+  have stateText : TcpLayerTopDataGeneralGoTakesText.AckMove c.state text.state := by
     rw [shape]
     exact stage.2.2.2.1
-  obtain ⟨_, _, rowEq⟩ := tail (by
-    rw [stateText]; rcases hest.1 with he | he <;> rw [he] <;> intro impossible <;> cases impossible)
+  obtain ⟨_, _, rowEq⟩ := tail ((stateText.takesText hest.takesText).ne_closed)
   intro _ present
   rw [rowEq] at present ⊢
   exact backed present

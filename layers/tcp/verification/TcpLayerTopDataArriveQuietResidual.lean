@@ -600,7 +600,7 @@ theorem tail_ack_keep_of_geometry
     est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
-  exact ⟨view.2.2.2.2.1, view.2.1, by rw [t_st]; trivial⟩
+  exact ⟨view.2.2.2.2.1, view.2.1, by rw [t_st]; exact ((TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env hest.takesText hgo).takesText hest.takesText).hasFourTuple⟩
 
 /-- **SND.UNA after an advancing ACK's receive is the lifted ACK**, on any open-data, CLOSING or
 LAST-ACK row past our SYN, for the decision `x` of any CE mark and queue: the spec's send state
@@ -2448,7 +2448,7 @@ theorem same_ack_no_eceCut_not_fast_quietReaction_nil {B E : Type}
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
   exact same_ack_no_eceCut_not_fast_quietReaction_nil_tail (x := x) lwB lwE t env hseg hgo (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hfin hnoadv vsend vcong tagr tecn sameTimer
-    est2 hncut hquiet hkept hnf
+    (est2.eq_of_ne (by rw [hest]; intro e; cases e)) hncut hquiet hkept hnf
 
 /-- `est_same_ack_quiet_step_and_latch_of_no_eceCut` for any receive tail that keeps the send
 state, the congestion state, the agreement and the retransmission timer of the row `c2` the
@@ -2634,7 +2634,7 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
     -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le recvLimit (Nat.sub_le _ _)
-  obtain ⟨view, -, -, sameTimer, est2, -, -⟩ :=
+  obtain ⟨view, -, -, sameTimer, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe hedge' hseg hrst hsyn hack hgo hrun hest hkf1
       hrfin hgeometry hfin hverd hbytes
@@ -2644,8 +2644,13 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws) (runsLaw laws) env hmatch0
       timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe hedge' hseg hrst hsyn hack hgo hrun hest hkf1
       hrfin hgeometry hfin hverd hbytes
+  obtain ⟨pos, posLift, posUnadv, -⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
+  have est2' : c2.state = c.state :=
+    (TcpLayerTopDataGeneralGoTakesText.ack_go_state (bufLaw laws) (runsLaw laws) env hest hgo
+      posLift).trans (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
   exact est_same_ack_quiet_step_and_latch_of_no_eceCut_tail (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr hest hkf1
-    hsyn hack hfin hnoadv hgo vsend vcong tagr tecn sameTimer est2 hquietc hrecKept hncut
+    hsyn hack hfin hnoadv hgo vsend vcong tagr tecn sameTimer est2' hquietc hrecKept hncut
 
 /-- **Discharged quiet same-ACK `ProcOut` + `ContainsEstimate` producer when `¬ eceCut c sg`**,
 with or without URG: discharges `hstep`, `hlatch`, `hclock`, and `hrtimer_armed`, leaving
@@ -3617,7 +3622,10 @@ theorem same_ack_retrans_fields {B E : Type}
   have a_idle : c2.idle = c.idle := (hin2 hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have a_iss : c2.send.iss = c.send.iss := (hin2 hrange).2.2.2.2.2.2.2.2.2.1
   rw [t_retrans, t_os]
-  exact ⟨t_send, sameUna, sameMax, t_st, t_idle.trans a_idle, by rw [t_send, a_iss],
+  have t_st' : c'.state = c.state := t_st.trans
+    ((TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo hlift).trans
+      (hkf1.state_same hlift (Nat.not_lt.mpr unadvanced)))
+  exact ⟨t_send, sameUna, sameMax, t_st', t_idle.trans a_idle, by rw [t_send, a_iss],
     fun hz => hwalk_zero synAcked (by rwa [t_send] at hz),
     fun h0 h1 => hwalk_nz h0 (by rwa [t_send] at h1)⟩
 
@@ -4376,7 +4384,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
-  have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
+  have hft' : HasFourTuple c'.state := by rw [t_st]; exact ((TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env hest.takesText hgo).takesText hest.takesText).hasFourTuple
   obtain ⟨view, t_rtt, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
@@ -4533,7 +4541,11 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hres := hfinish (fun f => by
     rw [hes_eq]
     exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
-      (by rcases hest.1 with he | he <;> simp [Fld.holds, hst', he]) hcubic f)
+      (by
+        have h2st : c2.state = c.state :=
+          TcpLayerTopDataGeneralGoTakesText.ack_go_state_kept (bufLaw laws) (runsLaw laws) env
+            hest.takesText hgo hlift hest.finKept
+        rcases hest.1 with he | he <;> simp [Fld.holds, hst', h2st, he]) hcubic f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres

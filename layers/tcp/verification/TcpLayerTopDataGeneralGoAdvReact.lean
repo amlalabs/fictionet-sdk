@@ -1284,11 +1284,11 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, htail⟩ := hread
-  have hst6 : c6.state = c.state := by rw [hpost.1]; exact hk.2.2.2.1
-  obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h)
+  have hst6 : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [hpost.1]; exact hk.2.2.2.1
+  obtain ⟨u, _, hfinal⟩ := htail (by rcases hst6.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h)
   have gen : c'.generation = c.generation := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.1
   have ends : c'.ends = c.ends := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.1
-  have state : c'.state = c.state := by rw [hfinal]; exact hst6
+  have state : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state := hst6.trans_eq (by rw [hfinal])
   have clk : c'.now = c.now := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.1
   have adv : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
     rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.2.2.2.1
@@ -1300,8 +1300,8 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   refine ⟨hrecvx, hnp, fun hok est => ?_⟩
   exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
-    hreads gen ends (by rw [state]; rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h)
-    (by rw [state]; rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) clk defbit
+    hreads gen ends (by rcases state.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    (by rcases state.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h) clk defbit
     adv (fun hn => (hnone hn).2) hsome hok est
 
 #print axioms goStep_adv_react

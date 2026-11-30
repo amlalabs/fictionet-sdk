@@ -47,14 +47,14 @@ theorem go_ack_persist_wake {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (state : c'.state = c.state)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (state : c'.state = c2.state)
     (view : ackView c' = ackView c2) (rowNow : c'.now = c2.now)
     (stamps : c'.agreed.stamps = c2.agreed.stamps)
     (clock : U64) (prior : PersistWake clock c) :
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-    c'.state = c.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config ∧
+    c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config ∧
     AckIdleFrame c c2 ∧ c2.send_cold.urgent = c.send_cold.urgent ∧
     c2.has_rx_ack_window = true ∧ c2.last_rx_ack_window = sg.window := by
   simp only [ackView, Prod.mk.injEq] at view
@@ -84,12 +84,8 @@ theorem go_ack_persist_wake {B E : Type}
   have notLast : c.state ≠ .LastAck := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
   obtain ⟨timeWaitAck, farAck, wake⟩ := timeWait notClosing notLast
   have keepOwed : c2.keep_alive_owed = c.keep_alive_owed := by
-    obtain ⟨noFin, fin⟩ := afterFin
-    by_cases finAcked : (match c.send.fin with
-        | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-        | _ => false) = true
-    · exact ((fin finAcked).2.2.2 (hkf1.not_finWait1 lift finAcked) notClosing notLast).2.2.2.2.2.2
-    · exact (noFin (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.2.2
+    exact (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest
+      afterFin).2.2.2.2.2.2
   refine ⟨by rw [persistTail]; exact persist, ?_, timeWaitTail.trans timeWaitAck,
     farTail.trans farAck, state, rowNow.trans now, config.trans configAck,
     ⟨idle, keepAlive, timeout, heard, keepClock, keepOwed, wake⟩, urgent, hasAckWindow, lastAckWindow⟩
@@ -147,14 +143,14 @@ theorem go_slice_persist_wake {B E : Type}
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-    c'.state = c.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
-  obtain ⟨view, _, rowNow, _, afterState, _, stamps⟩ :=
+    c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
+  obtain ⟨view, _, rowNow, _, -, _, stamps⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
-  have state : c'.state = c.state := (congrArg (fun fields =>
-    fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1) view).trans afterState
+  have state : c'.state = c2.state := congrArg (fun fields =>
+    fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1) view
   obtain ⟨persist, cursor, timeWait, farFlag, established, now, config, _⟩ :=
-    go_ack_persist_wake lwB lwE env hgo hest hkf1 state view rowNow stamps clock prior
+    go_ack_persist_wake lwB lwE env hgo hest state view rowNow stamps clock prior
   exact ⟨persist, cursor, timeWait, farFlag, established, now, config⟩
 
 #print axioms go_slice_persist_wake
@@ -213,8 +209,8 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst step result
   have actual := armed advancing outstanding
-    (by rw [established, hest]; intro h; cases h)
-    (by rw [established, hest]; intro h; cases h)
+    (by rw [established.eq_of_ne (by rw [hest]; intro h; cases h), hest]; intro h; cases h)
+    (by rw [established.eq_of_ne (by rw [hest]; intro h; cases h), hest]; intro h; cases h)
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
@@ -276,8 +272,8 @@ theorem go_slice_advancing_retransmit_armed_geometry {B E : Type}
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst step result
   have actual := armed advancing outstanding
-    (by rw [established]; exact hest.takesText.ne_closed)
-    (by rw [established]; exact hest.takesText.ne_timeWait)
+    ((established.takesText hest.takesText).ne_closed)
+    ((established.takesText hest.takesText).ne_timeWait)
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
@@ -346,8 +342,8 @@ theorem go_slice_hold_source {B E : Type}
   obtain ⟨sameStep', sameRow'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected')
   subst step' result'
   have actual := hold
-    (by rw [established]; rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
-    (by rw [established]; rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    (by rcases established.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    (by rcases established.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckHoldSource

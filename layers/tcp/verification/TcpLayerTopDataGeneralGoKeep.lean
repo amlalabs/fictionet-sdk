@@ -174,7 +174,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   have stageMask := go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs))
     (hc5a hA) hc5b
-  obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hkf1 hc3
+  obtain ⟨hkeep, -, -, -, h52⟩ := go_stage_rx lwB lwE env hest hgo hkf1 hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, h5agreed, -, -, h5now, -, -, -, -, -, -, -, -, -,
     stageRing, stageRuns, stageFin, _⟩ := hkeep
@@ -212,11 +212,15 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have h2next' : c2.send.next = c.send.next := by rw [h2next]; simp [hnlt]
   have hne2 : c.state ≠ .Closing := TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest
   have hne3 : c.state ≠ .LastAck := TcpLayerTopDataGeneralGoTakesText.TakesText.ne_lastAck hest
+  have h2st : c2.state = c.state := by
+    obtain ⟨hF, hT⟩ := h2fa
+    exact bool_cases (fun h => (hF h).2.1)
+      (fun h => ((hT h).2.2.2 (hkf1.not_finWait1 hlift hnlt h) hne2 hne3).2.1)
   have h2fk : c2.send.fin = c.send.fin ∧ c2.keep_alive_owed = c.keep_alive_owed := by
     obtain ⟨hF, hT⟩ := h2fa
     exact bool_cases (fun h => ⟨(hF h).2.2.2.2.2.1, (hF h).2.2.2.2.2.2⟩)
-      (fun h => ⟨((hT h).2.2.2 (hkf1.not_finWait1 hlift h) hne2 hne3).2.2.2.2.2.1,
-        ((hT h).2.2.2 (hkf1.not_finWait1 hlift h) hne2 hne3).2.2.2.2.2.2⟩)
+      (fun h => ⟨((hT h).2.2.2 (hkf1.not_finWait1 hlift hnlt h) hne2 hne3).2.2.2.2.2.1,
+        ((hT h).2.2.2 (hkf1.not_finWait1 hlift hnlt h) hne2 hne3).2.2.2.2.2.2⟩)
   have h2buf : c2.send_buffer = c.send_buffer := (hwin2 hrange).2.2.2 hnlt
   obtain ⟨s_rtt, s_ro, s_urg, s_rt, s_us, s_ps, s_os, s_off, -⟩ :=
     (TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 hlift hrange hnlt).1
@@ -283,19 +287,19 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨heq, -, -, -, -, -, -, h6rt, h6tw, h6per, h6idl, h6wake, -, -⟩ :=
-    go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin stageMask hwf hruns hroom
+    go_text_stage lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin stageMask hwf hruns hroom
       hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
-  have h6st : c6.state = c.state := by rw [heq]; exact h5st
+  have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
   have v56 : IdleView c5 c6 := by
     rw [heq]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       h6idl, h6rt, rfl, rfl, rfl⟩
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
+  obtain ⟨u, -, rfl⟩ := hncl (by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have e6 : c6.rtt_config = c5.rtt_config ∧ c6.send = c5.send ∧ c6.now = c5.now := by
     rw [heq]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨h2tw, h2twf, h2wake⟩ :=
     htwk (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh) (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
-  refine ⟨?_, ?_, ?_, ?_, ?_, h6st, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, (by show c6.state = c.state; rw [heq]; exact h52.trans h2st), ?_, ?_, ?_, ?_⟩
   rotate_left 8
   · have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
       ((h43.2.2.2.2.2.trans h54.2.2.2.2).trans v56).trans

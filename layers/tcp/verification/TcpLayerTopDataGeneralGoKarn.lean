@@ -112,12 +112,12 @@ theorem go_slice_karn_writeback (lwB : PoolProofs.Lawful iR iM)
       row = { c6 with owes := c6.owes || tailOwes c6 u }) :
     row.karn = c2.karn := by
   obtain ⟨hk, _, _, _, hstage⟩ := go_stage_rx_with_karn lwB lwE env (Or.inl hest) hgo (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hc3 hc4a hc4b hc5a hc5b
-  have hstate : c6.state = .Established := by rw [hpost.1]; exact hk.2.2.2.1.trans hest
+  have hstate : c6.state = .Established := by rw [hpost.1]; exact (hk.2.2.2.1.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest
   obtain ⟨_, _, heq⟩ := htail (by rw [hstate]; intro h; cases h)
   rw [heq]
   change c6.karn = c2.karn
   rw [hpost.1]
-  exact hstage
+  exact hstage.1
 
 #print axioms go_slice_karn_writeback
 

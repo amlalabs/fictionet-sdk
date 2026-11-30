@@ -93,7 +93,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     (hgeometry : TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
-    c'.state = c.state ∧
+    c'.state = c2.state ∧
     (c'.ack_owed = true → c'.owes = true) ∧
     (c.ack_owed = true → c'.ack_owed = true) ∧
     (c'.timers.ack = c.timers.ack ∨
@@ -138,7 +138,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hkf1 hc3
+  obtain ⟨hkeep, -, -, -, h52⟩ := go_stage_rx lwB lwE env hest hgo hkf1 hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, h5now, -, -, -, -, -, -, -, -, -,
     stageRing, stageRuns, stageFin, _⟩ := hkeep
@@ -168,9 +168,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     hfa⟩ := hin2 hrange
   have h2ack : c2.ack_owed = c.ack_owed :=
-    bool_cases (fun h => (hfa.1 h).2.2.2.1) (fun h =>
-      ((hfa.2 h).2.2.2 (hkf1.not_finWait1 hlift h)
-        (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh) (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)).2.2.2.1)
+    (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest hfa).2.2.2.1
   -- `heard`, `note_timestamp` and the ECN steps keep the delayed-ACK bookkeeping.
   obtain ⟨c3', hc3', hc3eq, -, h3ack, -, -⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
@@ -233,7 +231,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) hfin'
-  obtain ⟨h6st, a3, a4, a5, a6⟩ : c6.state = c.state ∧
+  obtain ⟨h6st, a3, a4, a5, a6⟩ : c6.state = c5.state ∧
       (c5.ack_owed = true → c6.ack_owed = true) ∧
       (c6.timers.ack = c5.timers.ack ∨
         (c5.timers.ack = seq.FAR ∧ c6.timers.ack ≠ seq.FAR ∧
@@ -248,7 +246,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         rw [h5recv, stageFin]
         exact hnoKept
       obtain ⟨c6', hc6', hpost⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
-        (by rw [h5st]; exact hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
+        (h5st.takesText hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
         (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
         (by rw [stageRing, h5recv]; exact hroom)
         (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
@@ -257,8 +255,8 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       obtain rfl := TcpLayerArrive.ok_inj hc6'
       dsimp only [ArriveTextOpenPost] at hpost
       obtain ⟨heq, -⟩ := hpost
-      have h6st : c6.state = c.state := by rw [heq]; exact h5st
-      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (by rw [h5st]; exact hest) (Or.inl noKept) hfin' hU5 hc6 (h6st.trans h5st.symm)
+      have h6st : c6.state = c5.state := by rw [heq]
+      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (h5st.takesText hest) (Or.inl noKept) hfin' hU5 hc6 h6st
       exact ⟨h6st, a3, a4, a5, a6⟩
     · -- A retained FIN and in-order text that stops before the FIN's run: the row stays
       -- ESTABLISHED (`arrive_text_inorder_keeps_pending_fin`), so the held runs do not join the FIN.
@@ -276,28 +274,28 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         (hc5a hA) hc5b
       obtain ⟨-, -, -, -, -, -, h6st, -⟩ :=
         TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_urgent_keeps_pending_fin iR iM eR eM lwB lwE
-          (by rw [h5st]; exact hest) mask (by rw [stageRing]; exact hwf)
+          (h5st.takesText hest) mask (by rw [stageRing]; exact hwf)
           (by rw [stageRuns, h5recv, stageRing]; exact hrunsMin)
           (by rw [h5recv]; exact hrfin) keptC5 (by rw [h5recv]; exact hedge)
           (by rw [h5recv]; exact liftedStart) textStart (by rw [h5recv]; exact inOrder)
           (by rw [h5recv]; exact hasText) hfin0 hbytes hc6 (Or.inr stops)
-      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (by rw [h5st]; exact hest)
+      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (h5st.takesText hest)
         (Or.inr ⟨by rw [h5recv]; exact hrfin, by rw [h5recv]; exact Nat.le_of_lt hedge⟩)
         hfin' hU5 hc6 h6st
-      exact ⟨h6st.trans h5st, a3, a4, a5, a6⟩
-    · obtain ⟨-, shape, -, -⟩ := kept_fin_empty_text lwB h5recv (by rw [h5st]; exact hest) hle hedge
+      exact ⟨h6st, a3, a4, a5, a6⟩
+    · obtain ⟨-, shape, -, -⟩ := kept_fin_empty_text lwB h5recv (h5st.takesText hest) hle hedge
         hsyn0 hfin0 (by rw [stageRing]; exact hwf) hrfin third hc6
       have st6 : c6.state = c5.state := by rw [shape]
       have ack6 : c6.ack_owed = c5.ack_owed := by rw [shape]
       have tack6 : c6.timers.ack = c5.timers.ack := by rw [shape]
       have unack6 : c6.recv.unacknowledged = c5.recv.unacknowledged := by rw [shape]
       have next6 : c6.recv.next = c5.recv.next := by rw [shape]
-      exact ⟨st6.trans h5st, fun h => by rw [ack6]; exact h, Or.inl tack6,
+      exact ⟨st6, fun h => by rw [ack6]; exact h, Or.inl tack6,
         fun h => by rw [unack6]; exact hU5 (by rw [← tack6]; exact h), fun h => absurd next6 h⟩
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
+  obtain ⟨u, -, rfl⟩ := hncl (by rcases (h5st.trans_eq h6st).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have howes : c6.ack_owed = true → (c6.owes || tailOwes c6 u) = true := by
     intro ha; simp [tailOwes, ha]
-  refine ⟨h6st, howes, fun hh => a3 (by rw [e5ack]; exact hh), ?_, a5, ?_⟩
+  refine ⟨h6st.trans h52, howes, fun hh => a3 (by rw [e5ack]; exact hh), ?_, a5, ?_⟩
   · rcases a4 with e | ⟨e1, e2, e3⟩
     · exact Or.inl (e.trans e5timer)
     · exact Or.inr ⟨by rw [← e5timer]; exact e1, e2, by rw [e3, h5now, e5delay]⟩
@@ -412,11 +410,12 @@ theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes
     hdata samp hsamp
   obtain ⟨-, hrcv6, -, -, -, -, -, -⟩ := hx
+  have hmove := TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env hest hgo
   have h6open : c6.state ≠ .Closed := by
     intro h0
     have e := hcl h0
     rw [e, h0] at a0
-    rcases hest with e' | e' | e' <;> rw [e'] at a0 <;> cases a0
+    exact (hmove.takesText hest).ne_closed a0.symm
   obtain ⟨u, -, hc'⟩ := hncl h6open
   have early : c'.early = c6.early := by rw [hc']
   have hrecv' : c'.recv = c6.recv := by rw [hc']
@@ -437,9 +436,8 @@ theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ⟨hslot, (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   have hst' : c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.state ≠ .SynSent := by
     rw [a0]
-    exact ⟨TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest,
-      TcpLayerTopDataGeneralGoTakesText.TakesText.ne_listen hest,
-      TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest⟩
+    exact ⟨(hmove.takesText hest).ne_closed, (hmove.takesText hest).ne_listen,
+      (hmove.takesText hest).ne_synSent⟩
   refine ⟨?_, fun _ _ => a4⟩
   intro idx rx hidx hneed hnoack
   rw [hproto] at hidx hneed hnoack

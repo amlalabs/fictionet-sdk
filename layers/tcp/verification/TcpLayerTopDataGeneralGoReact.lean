@@ -665,11 +665,11 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, htail⟩ := hread
-  have hst6 : c6.state = c.state := by rw [hpost.1]; exact hk.2.2.2.1
-  obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+  have hst6 : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [hpost.1]; exact hk.2.2.2.1
+  obtain ⟨u, _, hfinal⟩ := htail (by rcases hst6.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
   have gen : c'.generation = c.generation := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.1
   have ends : c'.ends = c.ends := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.1
-  have state : c'.state = c.state := by rw [hfinal]; exact hst6
+  have state : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state := hst6.trans_eq (by rw [hfinal])
   have clk : c'.now = c.now := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.1
   have adv : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
     rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.2.2.2.1
@@ -715,8 +715,8 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           hrel hR hRows hcs_nm hmatch0 hnow hfresh
       gen := gen
       ends := ends
-      not_closed := by rw [state]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest
-      not_listen := by rw [state]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_listen hest
+      not_closed := (state.takesText hest).ne_closed
+      not_listen := (state.takesText hest).ne_listen
       now_le := by rw [clk]; exact Nat.le_of_eq hnow
       deferred := defbit
       reports_none := fun hn => (hnone hn).2

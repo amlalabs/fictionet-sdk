@@ -1699,7 +1699,7 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   exact adv_ecn_sync_open hm hft (by rw [hest]; intro h; cases h) hsyn
     (by rw [hcex, hoffc, Bool.and_false]) hecn hoff hhold0 hru (by rw [tagr, agr2]) hecnK
     (by rw [vsend, una2']; exact Nat.le_of_lt hadv) (by rw [vsend, max2])
-    (by rw [vsend, fin2]) (by rw [vst, est2, hest]; intro h; cases h)
+    (by rw [vsend, fin2]) (by rw [vst, est2.eq_of_ne (by rw [hest]; intro h; cases h), hest]; intro h; cases h)
 
 #print axioms adv_ecn_sync_slice
 
