@@ -341,7 +341,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have hseq_ge : row.incarnation.send.una.val ≤ s'.built.plan.seq.val ∨
       s'.built.plan.seq.val + 1 = row.incarnation.send.una.val := by
     rcases hseq_ka with h | ⟨h1, h2, -, -⟩
-    · exact Or.inl h
+    · exact Or.inl h.1
     · right
       have h2v : row.incarnation.send.max.val = row.incarnation.send.una.val := congrArg UScalar.val h2
       have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
@@ -387,7 +387,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     intro hka1
     rcases hseq_ka with hge | ⟨_, h2, htext, hfl⟩
     · exfalso
-      have h1 : row.send.una.val ≤ s'.built.plan.seq.val := hge
+      have h1 : row.send.una.val ≤ s'.built.plan.seq.val := hge.1
       omega
     have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
     have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
