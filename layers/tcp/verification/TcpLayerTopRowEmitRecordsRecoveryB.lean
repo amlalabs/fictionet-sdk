@@ -187,7 +187,7 @@ theorem sent_quiet_retrans (now : U64) (old sent : conn.Conn B E) (built : outpu
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
     _newState _reopen _established _finState _end occupied _next _max _acked _unacked tupleRun
-    remainder
+    remainder _hs1cold
   have quiet : end1 = built.plan.seq := by
     by_contra hne
     have z : (0#u64 : U64).val = 0 := rfl
@@ -213,7 +213,7 @@ theorem sent_handoff_cleared (now : U64) (old sent : conn.Conn B E) (built : out
   intro self1 self2 self3 self4 self5 idle' tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
     _newState _reopen _established _finState hend occupied _next _max _acked _unacked tupleRun
-    remainder
+    remainder _hs1cold
   have hne : end1 ≠ built.plan.seq := occupied.mpr occ
   have hge : built.plan.seq.val ≤ end1.val := by
     rw [hend]; split <;> split <;> omega
@@ -452,7 +452,7 @@ theorem sent_noText_fields (now : U64) (old sent : conn.Conn B E) (built : outpu
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder
+    remainder _hs1cold
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
     rw [shape5, shape4, shape3, shape2]
   have ecn5 : self5.incarnation.ecn = old.incarnation.ecn := by
@@ -601,7 +601,7 @@ theorem sent_probe_seen_text (now : U64) (old sent : conn.Conn B E) (built : out
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder
+    remainder _hs1cold
   have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have win5 : self5.incarnation.send.window = old.incarnation.send.window := by
@@ -671,7 +671,7 @@ theorem sent_probe_seen_noText (now : U64) (old sent : conn.Conn B E) (built : o
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder
+    remainder _hs1cold
   have seen5 : self5.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by
     rw [shape5, shape4, shape3, shape2, shape1]
   obtain ⟨_, _, tSeen⟩ := tup_noText iR iM eR eM self5 built.plan end1
