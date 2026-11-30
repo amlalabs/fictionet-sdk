@@ -40,7 +40,7 @@ open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  (OtherGoEstSackEntryStep EstSackEntrySlice same_ack_retrans_sync_any (hkiss := hkiss)
+  (OtherGoEstSackEntryStep EstSackEntrySlice same_ack_retrans_sync_any
    same_ack_rtimer_armed_of_finite)
 
 set_option autoImplicit false
