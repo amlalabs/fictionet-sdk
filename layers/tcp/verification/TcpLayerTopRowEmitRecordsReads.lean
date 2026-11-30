@@ -542,9 +542,8 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         · exact q0
       · have four' : HasFourTuple row'.state := by
           change HasFourTuple row'.state; rw [sr']; trivial
-        have hp : phase (Inc.appendOwn inc [.entry (.sent _ _)]).agreed
-            (Inc.appendOwn inc [.entry (.sent _ _)]).proto = .synReceived := by
-          simpa only [rowPhase, sr'] using C.hrm'.phase_eq
+        have hp := C.hrm'.phase_eq
+        simp only [rowPhase, sr'] at hp
         have peer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hp
         have hacked := TcpLayerTopHandshakeSynRecvDuePlus.synRecv_established_false C.hrm' sr'
         unfold established at hacked
