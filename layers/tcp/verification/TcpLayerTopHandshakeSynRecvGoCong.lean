@@ -383,10 +383,10 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
         rcases hcg with h | ⟨-, h⟩
         · have e := (open_ack_step h).1
           exact ⟨congrArg congestion.Congestion.duplicate_acks e,
-            congrArg congestion.Congestion.recovery e, congrArg congestion.Congestion.recover e⟩
+            congrArg congestion.Congestion.recovery e, by rw [e]⟩
         · unfold CubicShape at h
           exact ⟨congrArg congestion.Congestion.duplicate_acks h.1,
-            congrArg congestion.Congestion.recovery h.1, congrArg congestion.Congestion.recover h.1⟩
+            congrArg congestion.Congestion.recovery h.1, by rw [h.1]⟩
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [hc3, cc_step_mss hcg]; exact s2Mss
       · rw [hc3]; exact hdr.1
@@ -481,7 +481,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   have e8 := after_ack_opened_cc hgo (s7State.imp_right Or.inl)
   have keep : CcKeep self3 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
   have epoch := e8.2.trans (e7.2.2.trans (e6.2.2.trans e5.2.2))
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [keep.1]; exact s3Mss
   · rw [keep.1]; exact s3Dup
   · rw [keep.1, s3Rec]; intro h; cases h
