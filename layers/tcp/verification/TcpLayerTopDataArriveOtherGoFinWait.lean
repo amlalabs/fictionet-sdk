@@ -192,9 +192,9 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
     · exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
         env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hk hrfin tailCong tailSend
         tailFour hfin (Or.inl hverd) hbytes hlift hadv htv hfast hno_ent
-    exact TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any optUrg hrel hR hRows hslot
-      hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
-      hlift hadv htv hfast hno_ent hncut
+    exact fun q optUrg => TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any optUrg
+      hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo
+      tailCong tailSend hiu hlift hadv htv hfast hno_ent hncut
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc
     hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin

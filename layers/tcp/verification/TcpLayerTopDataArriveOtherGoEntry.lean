@@ -91,7 +91,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
       tState2, -, -, -, tWin, tLast⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun (Or.inl hest)
-      (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom hfin hverd
+      (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom hfin (Or.inl hverd)
       hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at tView
   have tCong : c'.congestion = c2.congestion := tView.2.2.2.2.1
@@ -101,7 +101,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
   obtain ⟨-, tEcn, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws)
     (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo
     hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
-    geom hfin hverd hbytes
+    geom hfin (Or.inl hverd) hbytes
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -161,8 +161,9 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
   subst hbts
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_gen (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-    hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hest hrfin
-    geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun hlift hadv htv hs_le hc_le
+    hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin
+    (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin
+    geom (fun _ => het0.2.2.2.2.1) (Or.inl hverd) hgo hrun hlift hadv htv hs_le hc_le
     (exitCong c2) false rs hreact (fun e he => (hpinR e he).1) (fun e he => (hpinR e he).2) hstep
     (fun q optUrg huna' _ hrto => by
       refine ⟨?_, ?_, ?_⟩
