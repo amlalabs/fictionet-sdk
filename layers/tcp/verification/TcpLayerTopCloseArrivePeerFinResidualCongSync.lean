@@ -250,7 +250,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {t : Nat} {optRtt : Option Nat} {reduced : Bool} {ceHon : Bool}
-    {samp : Option UInt32}
+    {samp : Option UInt32} {q : List UInt32} {optUrg : Option Nat}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -265,17 +265,20 @@ theorem peerFin_est_bare_adv_cong_sync_any
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
-    (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
+    (htkS : c'.send = c2.send) (htkC : c'.congestion = c2.congestion)
+    (htkCold : c'.send_cold = c2.send_cold) (htkA : c'.agreed = c2.agreed) (htkE : c'.ends = c2.ends)
+    (htkW : c'.has_rx_ack_window = c2.has_rx_ack_window)
+    (htkL : c'.last_rx_ack_window = c2.last_rx_ack_window)
     (hft' : HasFourTuple c'.state) :
-    let x := openRx c c.now.val bts arv .process ceHon [] samp
+    let x := openRx c c.now.val bts arv .process ceHon q samp
     (¬ advEntered c c2 ack →
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
-        (procInc inc (Entry.received x m :: (headEs t optRtt none ++
+        (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
           [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
             c'.congestion.mss.val⟩])))) ∧
     (advEntered c c2 ack →
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
-        (procInc inc (Entry.received x m :: (burstEs t optRtt none (exitCong c2) false ++
+        (procInc inc (Entry.received x m :: (burstEs t optRtt optUrg (exitCong c2) false ++
           entryReaction c' t reduced)))) := by
   intro x
   have hft : HasFourTuple c.state := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> trivial)
@@ -307,14 +310,14 @@ theorem peerFin_est_bare_adv_cong_sync_any
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside hrange
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
-  have hua : c'.send.una = ack := by rw [htk.send, una2']
-  have hmx : c'.send.max = c.send.max := by rw [htk.send, max2]
+  have hua : c'.send.una = ack := by rw [htkS, una2']
+  have hmx : c'.send.max = c.send.max := by rw [htkS, max2]
   have hc'im : c'.send.iss.val < c'.send.max.val := by
-    rw [htk.send, iss2, max2]; exact Nat.lt_of_lt_of_le hiu env.una_le_max
+    rw [htkS, iss2, max2]; exact Nat.lt_of_lt_of_le hiu env.una_le_max
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hopen
     (by rw [hcs_nm]; simp) hmatch0 hiu env.una_le_max
   have hsnd1 := go_snd_sync_open (m := m) (x := x) (bufLaw laws) (runsLaw laws) env hmatch0 hft
-    hntw (Or.inl hiu) hshift hseg hsyn hack rfl rfl hgo htk.send hft' hc'im
+    hntw (Or.inl hiu) hshift hseg hsyn hack rfl rfl hgo htkS hft' hc'im
   have huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
     have h1 := hsnd1.2.1
     rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m [],
@@ -331,9 +334,9 @@ theorem peerFin_est_bare_adv_cong_sync_any
       Bool.and_eq_true, decide_eq_true_eq]
     have := env.flight_le
     constructor <;> omega
-  have hwin : c'.has_rx_ack_window = true := by rw [htk.has_rx_ack_window, has2]
+  have hwin : c'.has_rx_ack_window = true := by rw [htkW, has2]
   have hlastw : c'.last_rx_ack_window.val = x.seg.header.window.toNat := by
-    rw [htk.last_rx_ack_window, last2]
+    rw [htkL, last2]
     change sg.window.val = arv.segment.header.window.toNat
     rw [hseg.window, UInt16.toNat_ofNat']
     have hb : sg.window.val < 65536 := sg.window.hBounds
@@ -359,20 +362,20 @@ theorem peerFin_est_bare_adv_cong_sync_any
         hnsr hntw hiu hgo hlift hadv
         hrange.2 hF env.cold hsum hquiet
       by_cases hp : ack.val ≤ c.congestion.recover.val
-      · have pa := PartialAck.view_right (part hp) htk.congestion htk.send_cold
+      · have pa := PartialAck.view_right (part hp) htkC htkCold
         have k := pa.2.2.2.2.2.2.1
         refine adv_cong_sync_partial hmatch0 hft hestL rfl hack hnew hF pa
-          (by rw [htk.send_cold]; exact round hp) (by rw [hua]; exact hadv)
-          (by rw [hua]; exact hp) huna'' hmx (by rw [htk.agreed, agr2])
-          (by rw [htk.ends, ends2]) ?_ hwin hlastw hfl_lt
+          (by rw [htkCold]; exact round hp) (by rw [hua]; exact hadv)
+          (by rw [hua]; exact hp) huna'' hmx (by rw [htkA, agr2])
+          (by rw [htkE, ends2]) ?_ hwin hlastw hfl_lt
         exact adv_prev_loss_partial hmatch0 hft hestL hF hnew (by rw [hua]; exact hadv)
           (by rw [hua]; exact hp) huna'' hfl_lt k.2.2.2.2.1 k.2.2.2.2.2
       · have hgt : c.congestion.recover.val < ack.val := by omega
         have fa : FullAck c c' c'.send.una := by
-          rw [hua]; exact FullAck.view_right (full hgt) htk.congestion htk.send_cold
+          rw [hua]; exact FullAck.view_right (full hgt) htkC htkCold
         refine adv_cong_sync_full hmatch0 hft hestL rfl hack hnew hF fa (by rw [hua]; exact hgt)
-          huna'' (by rw [hua]; exact hrange.2) hmx (by rw [htk.agreed, agr2])
-          (by rw [htk.ends, ends2]) ?_ hwin hlastw hfl_lt
+          huna'' (by rw [hua]; exact hrange.2) hmx (by rw [htkA, agr2])
+          (by rw [htkE, ends2]) ?_ hwin hlastw hfl_lt
         exact adv_prev_loss_full hmatch0 hft hestL hF (hsaved hF) hnew env.snd_nxt fa
           (by rw [hua]; exact hgt) (by rw [hua]; exact hrange.2) huna'' env.flight_le
     · have hquiet : c2.congestion.recovery ≠ .Fast := fun hF2 => hno_ent ⟨hF2, fun h => hF h.1⟩
@@ -384,21 +387,21 @@ theorem peerFin_est_bare_adv_cong_sync_any
           env.send_shift hgo hlift hadv hrange.2 hF hece_on.1 (by rw [← hseg.flags]; exact hece_on.2)
           hquiet
         have hk' : LossKeep c c' c'.send.una c.send.max := by
-          have k := LossKeep.cold_right hk2 (ColdKeep.of_eq htk.send_cold)
+          have k := LossKeep.cold_right hk2 (ColdKeep.of_eq htkCold)
           rwa [show ack = c'.send.una by rw [hua]] at k
         have hcg' : c'.congestion = { ce_cg with duplicate_acks := 0#u64, recovery := .None } :=
-          htk.congestion.trans hc2
+          htkC.trans hc2
         have hprevL := adv_prev_loss_proc (l := l) (nm := slotRecordId at_ c) (m := m) (t := t)
-          (optRtt := optRtt) (optUrg := none)
+          (optRtt := optRtt) (optUrg := optUrg)
           (cv := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
           hmatch0 hft hestL hF hnew env.snd_nxt (by rw [hua]; exact hadv)
           (by rw [hua]; exact hrange.2) (by rw [hua]; exact huna') hfl_lt hk'
         exact adv_cong_sync_quiet hmatch0 hft hestL rfl hack hnew hF
           (by rw [hcg']; exact frame.1) (by rw [hcg']) (by rw [hcg']; exact frame.2.1)
-          (by rw [htk.congestion]; exact hquiet) (by rw [hcg']; exact frame.2.2.2.2.2.1)
+          (by rw [htkC]; exact hquiet) (by rw [hcg']; exact frame.2.2.2.2.2.1)
           (Or.inr (by rw [hcg']; exact frame.2.2.2.2.1)) (by rw [hcg']; exact round)
           (by rw [hua]; exact hadv) (by rw [hua]; exact huna') (by rw [hua]; exact hrange.2)
-          hmx (by rw [htk.agreed, agr2]) (by rw [htk.ends, ends2]) hprevL hwin hlastw hfl_lt
+          hmx (by rw [htkA, agr2]) (by rw [htkE, ends2]) hprevL hwin hlastw hfl_lt
           hntw
       · have hnoece : c.agreed.ecn = .Off ∨ x.seg.header.flags.ece = false := by
           cases he : c.agreed.ecn with
@@ -414,12 +417,12 @@ theorem peerFin_est_bare_adv_cong_sync_any
           env.send_shift hgo hlift hadv hrange.2 hF
           (hnoece.imp id (fun h => by rw [← hseg.flags]; exact h)) env.cold hquiet
         have hk' : LossKeep c c' c'.send.una c.send.max := by
-          have k := LossKeep.cold_right hk2 (ColdKeep.of_eq htk.send_cold)
+          have k := LossKeep.cold_right hk2 (ColdKeep.of_eq htkCold)
           rwa [show ack = c'.send.una by rw [hua]] at k
         exact adv_cong_sync_open_cc hmatch0 hft hestL rfl hack hnew hF env.snd_nxt
-          (by rw [htk.congestion, hc2]; exact cc_ack_of hcg) (by rw [htk.congestion]; exact hquiet)
+          (by rw [htkC, hc2]; exact cc_ack_of hcg) (by rw [htkC]; exact hquiet)
           (by rw [hua]; exact hadv) (by rw [hua]; exact huna') (by rw [hua]; exact hrange.2)
-          hmx (by rw [htk.agreed, agr2]) (by rw [htk.ends, ends2]) hk' hwin hlastw hfl_lt
+          hmx (by rw [htkA, agr2]) (by rw [htkE, ends2]) hk' hwin hlastw hfl_lt
           hntw
   · intro hent
     have hsum : c.congestion.recovery = .Fast →
@@ -477,7 +480,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
         x'.has_rx_ack_window = c'.has_rx_ack_window →
         x'.last_rx_ack_window = c'.last_rx_ack_window →
         Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' x'
-          (procInc inc (Entry.received x m :: (headEs t optRtt none ++
+          (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
             [Entry.congestion t ⟨x'.congestion.cwnd.val, x'.congestion.ssthresh.val,
               x'.congestion.mss.val⟩]))) →
         bE.congestion.recovery = .None → bE.congestion.duplicate_acks = 0#u64 →
@@ -487,16 +490,16 @@ theorem peerFin_est_bare_adv_cong_sync_any
         c2.send_cold.prev_loss_end = bE.send_cold.prev_loss_end →
         c2.recovery_exit = some ⟨bE.congestion.cwnd, bE.congestion.ssthresh, bE.congestion.mss⟩ →
         Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
-          (procInc inc (Entry.received x m :: (burstEs t optRtt none (exitCong c2) false ++
+          (procInc inc (Entry.received x m :: (burstEs t optRtt optUrg (exitCong c2) false ++
             entryReaction c' t reduced))) := by
       intro bE x' hxc hxk hxs hxa hxe hxst hxw hxl hpre hrecX hdupX e1 e3 e9 e10 eX
-      set hs1 : List (Entry Msg) := headEs t optRtt none ++
+      set hs1 : List (Entry Msg) := headEs t optRtt optUrg ++
         [Entry.congestion t ⟨x'.congestion.cwnd.val, x'.congestion.ssthresh.val,
           x'.congestion.mss.val⟩] with hs1d
       have hex : exitCong c2 = some ⟨x'.congestion.cwnd.val, x'.congestion.ssthresh.val,
           x'.congestion.mss.val⟩ := by
         unfold exitCong; rw [eX, hxc]; rfl
-      have hlog : procInc inc (Entry.received x m :: (burstEs t optRtt none (exitCong c2) false ++
+      have hlog : procInc inc (Entry.received x m :: (burstEs t optRtt optUrg (exitCong c2) false ++
             entryReaction c' t reduced)) =
           procInc (procInc inc (Entry.received x m :: hs1)) (entryReaction c' t reduced) := by
         rw [hex, hs1d]
@@ -506,7 +509,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
       have hneu1 : ∀ e ∈ hs1, TcpLayerTopDataGeneralGoAdvCong.Neutral e := by
         intro e he
         rcases List.mem_append.mp he with he | he
-        · exact (headEs_quiet3 t optRtt none e he).1.neutral
+        · exact (headEs_quiet3 t optRtt optUrg e he).1.neutral
         · rw [List.mem_singleton] at he
           exact (show TcpLayerTopDataGeneralGoAdvCong.Quiet3 e from Or.inr (Or.inr ⟨_, _, he⟩)).neutral
       have hprojH1 : proj hs1 = [] := by
@@ -514,7 +517,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
         apply List.filterMap_eq_nil_iff.mpr
         intro e he
         rcases List.mem_append.mp he with he | he
-        · rcases (headEs_quiet3 t optRtt none e he).1 with ⟨t, r, rfl⟩ | ⟨t, rep, rfl⟩ |
+        · rcases (headEs_quiet3 t optRtt optUrg e he).1 with ⟨t, r, rfl⟩ | ⟨t, rep, rfl⟩ |
             ⟨t, c, rfl⟩ <;> rfl
         · rw [List.mem_singleton] at he; subst he; rfl
       have hpro : (procInc inc (Entry.received x m :: hs1)).proto = inc.proto ++ [.received x] := by
@@ -523,7 +526,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
       have hxmax : x'.send.max = c.send.max := by rw [hxs, hmx]
       refine TcpLayerTopDataGeneralGoAdvCongCc.entry_cong_sync_step hpre (by rw [hxst]; exact hft')
         ?_ (by rw [hxc]; exact hrecX) (by rw [hxc]; exact hdupX) ?_ ?_ ?_ ?_ ?_ ?_
-        (by rw [hxs]) (by rw [hxs]) (by rw [hxa]) (by rw [hxe]) ?_ ?_ (by rw [htk.congestion]; exact r0) ?_ ?_ ?_ ?_ ?_ ?_
+        (by rw [hxs]) (by rw [hxs]) (by rw [hxa]) (by rw [hxe]) ?_ ?_ (by rw [htkC]; exact r0) ?_ ?_ ?_ ?_ ?_ ?_
         (by rw [hxw]) (by rw [hxl]) ?_
       · rw [hpro]
         exact TcpLayerTopHandshakeTickTrace.established_mono _ _ _ hestL
@@ -539,17 +542,17 @@ theorem peerFin_est_bare_adv_cong_sync_any
       · rw [hpro, hxuna]; exact huna'
       · rw [hxuna, hxmax]; exact r6
       · rw [hxuna, hxmax]; have := env.flight_le; omega
-      · rw [htk.congestion, hxc]; exact e1
-      · rw [htk.congestion]; exact r2
-      · rw [htk.congestion, r4, hxmax]
-      · rw [htk.congestion, hxc]; exact e3
-      · rw [htk.send_cold, r7, hxmax, hxuna]
-      · rw [htk.send_cold]; exact r8
-      · rw [htk.send_cold, hxk]; exact e9
-      · rw [htk.send_cold, hxk]; exact e10
+      · rw [htkC, hxc]; exact e1
+      · rw [htkC]; exact r2
+      · rw [htkC, r4, hxmax]
+      · rw [htkC, hxc]; exact e3
+      · rw [htkCold, r7, hxmax, hxuna]
+      · rw [htkCold]; exact r8
+      · rw [htkCold, hxk]; exact e9
+      · rw [htkCold, hxk]; exact e10
       · have hb := TcpLayerTopDataArriveQuietResidual.adv_entry_budget (rest := hs1) (m := m) (bufLaw laws)
           (runsLaw laws) env hmatch0 hrec.1.flight_cover hft hnsr hntw hiu hgo hlift hadv hsaved
-          huna' hprojH1 htk.send_cold hent
+          huna' hprojH1 htkCold hent
         rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
         exact hb
     by_cases hF : c.congestion.recovery = .Fast
@@ -576,18 +579,18 @@ theorem peerFin_est_bare_adv_cong_sync_any
             · exact h : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
       obtain ⟨g1, g2, g3, -⟩ := o8 ep hep
       have hpre := TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_full (l' := l') (nm' := nm') (m := m)
-        (t := t) (optRtt := optRtt) (optUrg := none) hmatch0 hft hestL rfl hack hnew hF hfa
+        (t := t) (optRtt := optRtt) (optUrg := optUrg) hmatch0 hft hestL rfl hack hnew hF hfa
         (by rw [hxuna]; exact hgt) (by rw [hxuna]; exact huna') (by rw [hxuna]; exact hrange.2)
-        (by rw [hxs, hmx]) (by rw [hxa, htk.agreed, agr2]) (by rw [hxe, htk.ends, ends2])
+        (by rw [hxs, hmx]) (by rw [hxa, htkA, agr2]) (by rw [hxe, htkE, ends2])
         (TcpLayerTopDataGeneralGoAdvCongCc.adv_prev_loss_finish (m := m)
-          (rs := headEs t optRtt none ++ [Entry.congestion t ⟨x'.congestion.cwnd.val,
+          (rs := headEs t optRtt optUrg ++ [Entry.congestion t ⟨x'.congestion.cwnd.val,
             x'.congestion.ssthresh.val, x'.congestion.mss.val⟩]) hep g1 g2 (hsaved hF) g3
           (by rw [hxuna]; exact hgt) hnew env.snd_nxt (by rw [hxuna]; exact hrange.2)
           (by rw [hxuna]; exact huna') env.flight_le (by rw [hxk, hxuna]; exact f8)
           (by rw [hxk, hxuna]; exact f9)
           (fun e he => by
             rcases List.mem_append.mp he with he | he
-            · exact (headEs_quiet3 t optRtt none e he).1.neutral
+            · exact (headEs_quiet3 t optRtt optUrg e he).1.neutral
             · rw [List.mem_singleton] at he
               exact (show TcpLayerTopDataGeneralGoAdvCong.Quiet3 e from
                 Or.inr (Or.inr ⟨_, _, he⟩)).neutral)
@@ -613,7 +616,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
           (TcpLayerTopDataGeneralGoSameAckCong.ColdKeep.of_eq hxk)
         rwa [← hxuna] at k
       have hprevL := TcpLayerTopDataGeneralGoAdvCongCc.adv_prev_loss_proc (l := l)
-        (nm := slotRecordId at_ c) (m := m) (t := t) (optRtt := optRtt) (optUrg := none)
+        (nm := slotRecordId at_ c) (m := m) (t := t) (optRtt := optRtt) (optUrg := optUrg)
         (cv := ⟨x'.congestion.cwnd.val, x'.congestion.ssthresh.val, x'.congestion.mss.val⟩)
         hmatch0 hft hestL hF hnew env.snd_nxt (by rw [hxuna]; exact hadv)
         (by rw [hxuna]; exact hrange.2) (by rw [hxuna]; exact huna') hfl_lt hk'
@@ -623,7 +626,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
         (by rw [hxc, xcong]; intro h; cases h) (by rw [hxc, xcong]; exact frame.2.2.2.2.2.1)
         (Or.inr (by rw [hxc, xcong]; exact frame.2.2.2.2.1)) (by rw [hxc, xcong]; exact round)
         (by rw [hxuna]; exact hadv) (by rw [hxuna]; exact huna') (by rw [hxuna]; exact hrange.2)
-        (by rw [hxs, hmx]) (by rw [hxa, htk.agreed, agr2]) (by rw [hxe, htk.ends, ends2]) hprevL
+        (by rw [hxs, hmx]) (by rw [hxa, htkA, agr2]) (by rw [hxe, htkE, ends2]) hprevL
         (by rw [hxw]; exact hwin) (by rw [hxl]; exact hlastw) hfl_lt hntw
       exact finish bE x' hxc hxk hxs hxa hxe hxst hxw hxl hpre (by rw [xcong]) (by rw [xcong])
         e1 e3 e9 e10 (eX rfl)
@@ -657,12 +660,12 @@ theorem peerFin_est_bare_adv_cong_sync_any
           (TcpLayerTopDataGeneralGoSameAckCong.ColdKeep.of_eq hxk)
         rwa [← hxuna] at k
       have hpre := TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_open_cc (l' := l') (nm' := nm') (m := m)
-        (t := t) (optRtt := optRtt) (optUrg := none)
+        (t := t) (optRtt := optRtt) (optUrg := optUrg)
         hmatch0 hft hestL rfl hack hnew hF env.snd_nxt
         (by rw [hxc, xcong]; exact TcpLayerTopDataGeneralGoAdvCongCc.cc_ack_of step)
         (by rw [hxc, xcong, shape.1]; intro h; cases h)
         (by rw [hxuna]; exact hadv) (by rw [hxuna]; exact huna') (by rw [hxuna]; exact hrange.2)
-        (by rw [hxs, hmx]) (by rw [hxa, htk.agreed, agr2]) (by rw [hxe, htk.ends, ends2]) hk'
+        (by rw [hxs, hmx]) (by rw [hxa, htkA, agr2]) (by rw [hxe, htkE, ends2]) hk'
         (by rw [hxw]; exact hwin) (by rw [hxl]; exact hlastw) hfl_lt hntw
       exact finish bE x' hxc hxk hxs hxa hxe hxst hxw hxl hpre (by rw [xcong]; exact shape.1)
         (by rw [xcong]; exact shape.2.1) e1 e3 e9 e10 (eX rfl)
@@ -700,8 +703,9 @@ theorem peerFin_adv_cong_sync_pinned
   intro x
   have hany := peerFin_est_bare_adv_cong_sync_any (l' := l') (nm' := nm') (m := m)
     (t := c.now.val) (optRtt := optRtt) (reduced := pinEntryRed c c2 sg) (bts := bts)
-    (ceHon := ceHon) (samp := samp)
-    hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu hseg hsyn hack hgo hlift hadv htk hft'
+    (ceHon := ceHon) (samp := samp) (q := []) (optUrg := none)
+    hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu hseg hsyn hack hgo hlift hadv htk.send
+    htk.congestion htk.send_cold htk.agreed htk.ends htk.has_rx_ack_window htk.last_rx_ack_window hft'
   by_cases hent : advEntered c c2 ack
   · obtain ⟨hc, hr, hrs⟩ :=
       (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.1 hent
@@ -1172,7 +1176,7 @@ theorem peerFin_nonAdv_reaction_step
               [Entry.congestion x.t
                 ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩])) := by
         simp
-      refine ⟨hended, hawait, habort, hla, Or.inr ⟨inc.proto, x, rfl, rfl⟩, (entries inc.log).length, ?_, ?_,
+      refine ⟨hended, hawait, habort, fun h => absurd (hla.symm.trans h) Bool.false_ne_true, Or.inr ⟨inc.proto, x, rfl, rfl⟩, (entries inc.log).length, ?_, ?_,
         Or.inr (Or.inr (Or.inr ⟨x, m, ?_, rfl, hece, ?_, ?_⟩))⟩
       · rw [hassoc]; simp
       · intro k hk hk2 t' heq
@@ -1240,8 +1244,7 @@ theorem peerFin_reaction_step_pinned
       (pinReaction c c2 c' ack sg c.now.val) := by
   by_cases hadv : c.send.una.val < ack.val
   · exact peerFin_est_bare_adv_reaction_step hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu
-      hseg hsyn hack hgo
-      hlift hadv hhi htkS htkC hft' hrep hsackArg hourFin htime hsmssCap
+      hseg hsyn hack hgo hlift hadv hhi htkS htkC hft' hrep hsackArg hourFin htime hsmssCap
   · have hrn : rttOf c sg.stamps ack tv = none := by simp [rttOf, hadv]
     obtain ⟨hpc, hpr⟩ :=
       (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.2 hadv

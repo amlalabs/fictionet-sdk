@@ -249,11 +249,12 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     · show ended (inc.proto ++ [Event.received x]) = false ∧
         awaitingRstClose (inc.proto ++ [Event.received x]) = false ∧
         pendingAbort inc.agreed (inc.proto ++ [Event.received x]) = false ∧
-        lastAck inc.agreed (inc.proto ++ [Event.received x]) = false
+        (lastAck inc.agreed (inc.proto ++ [Event.received x]) = true →
+          ourFinAcked inc.agreed (inc.proto ++ [Event.received x]) = false)
       refine ⟨?_, ?_, TcpLayerTopHandshakePreEstRxTrace.pendingAbort_snoc_rx _ _ _, ?_⟩
       · rw [TcpLayerTopHandshakePreEstRxTrace.ended_snoc_rx, hm.not_ended]; simp [hact]
       · rw [TcpLayerTopHandshakePreEstRxTrace.awaitingRstClose_snoc_rx, hact]; rfl
-      · simp [lastAck, hof]
+      · intro hla; simp [lastAck, hof] at hla
     · rw [hxseg, hseg.flags, ← ece_bit]
       exact hbits.2
     · exact reads.ecn_may_mark hft (by rw [hst]; intro h; cases h) (fun _ => hiss_max) hon

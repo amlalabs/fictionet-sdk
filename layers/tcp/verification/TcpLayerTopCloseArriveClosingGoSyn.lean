@@ -172,7 +172,8 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
-    (issued : c.send.iss.val < c.send.una.val)
+    (issued : c.send.iss.val < c.send.una.val ∨
+      (c'.state ≠ .TimeWait → c'.cc.cubic.epoch_active = false))
     (single : c'.cc.cubic.epoch_active = true → (es.filter Entry.isCongestion).length ≤ 1)
     (saved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by

@@ -68,18 +68,18 @@ theorem plan_row_flag_facts {B E : Type}
     (built built' : output.Built) (now : U64) (flags : U8)
     (hrun : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
     (h1 : flags = 1#u8) :
-    PlanFlagFacts after built'.plan := by
+    PlanFlagFacts after built'.plan ∧ HeldBelow eR eM after built'.plan := by
   have hne : flags ≠ 0#u8 := by rw [h1]; decide
   have hnot_pa : PLAN_AGAIN ≠ flags := by rw [h1]; unfold PLAN_AGAIN; decide
   have finishBuild : ∀ (cur : conn.Conn B E) (clk : U64) (chosen : output.Plan),
-      PlanFlagFacts cur chosen →
+      PlanFlagFacts cur chosen → HeldBelow eR eM cur chosen →
       (do
         let output ← output.Conn.build bR bM eR eM { cur with now := clk } chosen
         match output with
         | none => ok (0#u8, { cur with now := clk }, built)
         | some out => ok (1#u8, { cur with now := clk }, out)) = ok (flags, after, built') →
-      PlanFlagFacts after built'.plan := by
-    intro cur clk chosen hf hbr
+      PlanFlagFacts after built'.plan ∧ HeldBelow eR eM after built'.plan := by
+    intro cur clk chosen hf hheld hbr
     obtain ⟨o, hb, hfin⟩ := bind_ok_inv hbr
     cases o with
     | none => exact absurd (Prod.mk.inj (ok_inj hfin)).1.symm hne
@@ -87,8 +87,9 @@ theorem plan_row_flag_facts {B E : Type}
       obtain ⟨_, hp_ab⟩ := Prod.mk.inj (ok_inj hfin)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_ab
       rw [TcpLayerSegmentOut.build_facts bR bM eR eM { cur with now := clk } chosen out hb]
-      exact ⟨hf.no_rst, hf.syn_at_iss, hf.tw_ack_only, hf.synSent_only, hf.fin_queued_at_next, hf.fin_sent_at_ge,
-        hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags, hf.ack_unless_syn⟩
+      exact ⟨⟨hf.no_rst, hf.syn_at_iss, hf.tw_ack_only, hf.synSent_only, hf.fin_queued_at_next, hf.fin_sent_at_ge,
+        hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags, hf.ack_unless_syn⟩,
+        hheld⟩
   unfold plan_row at hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨selected, _, hrun⟩ := bind_ok_inv hrun
@@ -100,6 +101,7 @@ theorem plan_row_flag_facts {B E : Type}
     exact absurd (Prod.mk.inj (ok_inj hrun)).1.symm hne
   | Segment pl =>
     have hpl_f : PlanFlagFacts selected pl := plan_flag_facts bR bM eR eM selected pl planned
+    have hpl_h : HeldBelow eR eM selected pl := plan_held_below bR bM eR eM selected pl planned
     dsimp only at hrun
     by_cases hasText : pl.text > 0#u64
     case' neg =>
@@ -108,6 +110,7 @@ theorem plan_row_flag_facts {B E : Type}
       have unchanged : restarted = selected := rfl
       rw [← unchanged] at hrun
       have hrest_f : PlanFlagFacts restarted pl := hpl_f
+      have hrest_h : HeldBelow eR eM restarted pl := hpl_h
     case' pos =>
       rw [ite_eq_left hasText] at hrun
       obtain ⟨idle, _, hrun⟩ := bind_ok_inv hrun
@@ -119,23 +122,25 @@ theorem plan_row_flag_facts {B E : Type}
         have unchanged : restarted = selected := rfl
         rw [← unchanged] at hrun
         have hrest_f : PlanFlagFacts restarted pl := hpl_f
+        have hrest_h : HeldBelow eR eM restarted pl := hpl_h
       case' pos =>
         rw [ite_eq_left idleDue] at hrun
         obtain ⟨⟨again, restarted⟩, hrr, hrun⟩ := bind_ok_inv hrun; simp only [uncurry_apply_pair] at hrun
         have hrest_eqs : restarted.incarnation.state = selected.incarnation.state ∧
-            restarted.incarnation.send = selected.incarnation.send := by
+            restarted.incarnation.send = selected.incarnation.send ∧ HeldBelow eR eM restarted pl := by
           unfold output.Conn.restart_after_idle at hrr
           obtain ⟨_, _, hrr⟩ := bind_ok_inv hrr; obtain ⟨_, _, hrr⟩ := bind_ok_inv hrr
           obtain ⟨⟨_, _⟩, _, hrr⟩ := bind_ok_inv hrr; simp only [uncurry_apply_pair] at hrr
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrr); exact ⟨rfl, rfl⟩
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrr); exact ⟨rfl, rfl, hpl_h⟩
+        have hrest_h : HeldBelow eR eM restarted pl := hrest_eqs.2.2
         have hrest_f : PlanFlagFacts restarted pl :=
-          ⟨hpl_f.no_rst, fun hb => by rw [hrest_eqs.2]; exact hpl_f.syn_at_iss hb,
+          ⟨hpl_f.no_rst, fun hb => by rw [hrest_eqs.2.1]; exact hpl_f.syn_at_iss hb,
            fun htw => hpl_f.tw_ack_only (hrest_eqs.1.symm.trans htw),
            fun hss => hpl_f.synSent_only (hrest_eqs.1.symm.trans hss),
-           fun h0 hq => by rw [hrest_eqs.2] at hq ⊢; exact hpl_f.fin_queued_at_next h0 hq,
-           fun h0 at0 hs => by rw [hrest_eqs.2] at hs ⊢; exact hpl_f.fin_sent_at_ge h0 at0 hs,
+           fun h0 hq => by rw [hrest_eqs.2.1] at hq ⊢; exact hpl_f.fin_queued_at_next h0 hq,
+           fun h0 at0 hs => by rw [hrest_eqs.2.1] at hs ⊢; exact hpl_f.fin_sent_at_ge h0 at0 hs,
            fun hsr h1 => hpl_f.syn_recv_syn_has_ack (hrest_eqs.1.symm.trans hsr) h1,
-           fun h1 => by rw [hrest_eqs.1, hrest_eqs.2]; exact hpl_f.syn_only_at_unacked h1,
+           fun h1 => by rw [hrest_eqs.1, hrest_eqs.2.1]; exact hpl_f.syn_only_at_unacked h1,
            fun hsr => hpl_f.synRecv_no_text (hrest_eqs.1.symm.trans hsr),
            fun h1 => by rw [hrest_eqs.1]; exact hpl_f.syn_flags h1,
            hpl_f.ack_unless_syn⟩
@@ -178,7 +183,7 @@ theorem plan_row_flag_facts {B E : Type}
                 fun h1 => by
                   rw [show actual.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh]
                   exact hrest_f.syn_flags h1,
-                hrest_f.ack_unless_syn⟩ hrun
+                hrest_f.ack_unless_syn⟩ (by rw [hsh]; exact hrest_h) hrun
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun
             obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
@@ -188,11 +193,12 @@ theorem plan_row_flag_facts {B E : Type}
             | none => exact absurd (Prod.mk.inj (ok_inj hrun)).1.symm hne
             | some ack =>
               obtain ⟨clk, _, hrun⟩ := bind_ok_inv hrun
-              exact finishBuild _ clk ack (plan_ack_flag_facts bR bM eR eM _ ack hAck) hrun
+              exact finishBuild _ clk ack (plan_ack_flag_facts bR bM eR eM _ ack hAck)
+                (plan_ack_held_below bR bM eR eM _ ack hAck) hrun
         · obtain ⟨clk, _, hrun⟩ := bind_ok_inv hrun
-          exact finishBuild _ clk pl hrest_f hrun
+          exact finishBuild _ clk pl hrest_f hrest_h hrun
       · obtain ⟨clk, _, hrun⟩ := bind_ok_inv hrun
-        exact finishBuild _ clk pl hrest_f hrun
+        exact finishBuild _ clk pl hrest_f hrest_h hrun
 
 /-- **Unconditional `no_rst_bit` for `plan_row`**. -/
 theorem plan_row_no_rst_bit {B E : Type}
@@ -203,7 +209,7 @@ theorem plan_row_no_rst_bit {B E : Type}
     (hrun : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
     (h1 : flags = 1#u8) :
     built'.plan.flags.val.testBit 2 = false :=
-  (plan_row_flag_facts bR bM eR eM row after key built built' now flags hrun h1).no_rst
+  (plan_row_flag_facts bR bM eR eM row after key built built' now flags hrun h1).1.no_rst
 
 private theorem offer_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
@@ -212,7 +218,7 @@ private theorem offer_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hsel : s1.prepared = Prepared.Row at_) :
     ∃ row : conn.Conn Bf Rn,
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
-      PlanFlagFacts row s1.built.plan := by
+      (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan) := by
   have htail : ∀ (base : Tcp M Bf Rn Rw Ow) (r_in : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw),
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut base.rows at0 = ok (some r_in, back) →
       (if r_in.owes then do
@@ -244,7 +250,7 @@ private theorem offer_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       else ok (none, { base with rows := back (some r_in) })) = ok (some len, s1) →
       ∃ row : conn.Conn Bf Rn,
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
-        PlanFlagFacts row s1.built.plan := by
+        (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan) := by
     intro base r_in back hmut ht
     split at ht
     · obtain ⟨⟨r, b⟩, _, ht⟩ := bind_ok_inv ht; simp only [uncurry_apply_pair] at ht
@@ -315,7 +321,7 @@ private theorem choose_rows_cold_loop_flag_facts {M Bf Rn Rw Ow : Type} {mem : m
       Tcp.choose_rows_cold_loop mem s now count at0 seen = ok (some (at_, len), s1) →
       ∃ row : conn.Conn Bf Rn,
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
-        PlanFlagFacts row s1.built.plan
+        (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h => by
     rw [Tcp.choose_rows_cold_loop] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
@@ -351,7 +357,7 @@ private theorem choose_len_loop0_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory
       s1.prepared = Prepared.Row at_ →
       ∃ row : conn.Conn Bf Rn,
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
-        PlanFlagFacts row s1.built.plan
+        (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
     rw [Tcp.choose_len_loop0] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
@@ -381,7 +387,7 @@ private theorem choose_len_loop1_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory
       s1.prepared = Prepared.Row at_ →
       ∃ row : conn.Conn Bf Rn,
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
-        PlanFlagFacts row s1.built.plan
+        (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
     rw [Tcp.choose_len_loop1] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
@@ -405,14 +411,15 @@ private theorem choose_len_loop1_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory
 
 /-- **Unconditional `PlanFlagFacts` for `Layer.prepare`**: whenever `prepare s now` selects
 `s'.prepared = .Row at_` with slot row `row`, `PlanFlagFacts row s'.built.plan` holds. -/
-theorem prepare_row_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_plan_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (hslot : SlotSome mem s' at_ row) :
-    PlanFlagFacts row s'.built.plan := by
+    PlanFlagFacts row s'.built.plan ∧
+      HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built.plan := by
   have hprep := prep
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
@@ -448,7 +455,9 @@ theorem prepare_row_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         subst s1
         have hres : ∃ row0 : conn.Conn Bf Rn,
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row0) ∧
-            PlanFlagFacts row0 s'.built.plan := by
+            (PlanFlagFacts row0 s'.built.plan ∧
+              HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row0
+                s'.built.plan) := by
           unfold Tcp.choose_len at hcl
           split at hcl
           · obtain ⟨⟨eff, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
@@ -496,6 +505,17 @@ theorem prepare_row_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         have hrow_eq : row0 = row := Option.some.inj (ok_inj (hrow0.symm.trans hr_at))
         subst row0
         exact hff
+
+/-- **Unconditional `PlanFlagFacts` for `Layer.prepare`** (`prepare_row_plan_facts`). -/
+theorem prepare_row_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (row : conn.Conn Bf Rn)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row at_)
+    (hslot : SlotSome mem s' at_ row) :
+    PlanFlagFacts row s'.built.plan :=
+  (prepare_row_plan_facts laws now hd at_ row prep selected hslot).1
 
 /-- **Unconditional `no_rst_bit` for `Layer.prepare`**: whenever `prepare s now` selects
 `s'.prepared = .Row at_`, the planned segment has `s'.built.plan.flags.val.testBit 2 = false`. -/
@@ -586,6 +606,8 @@ end PlanNoRst
 #print axioms plan_row_no_rst_bit
 
 #print axioms prepare_row_flag_facts
+
+#print axioms prepare_row_plan_facts
 
 #print axioms finAcked_cannot_arm
 

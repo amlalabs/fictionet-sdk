@@ -221,7 +221,8 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     (hgo : arrive.Conn.accept_ack bR bM eR eM x seg sack sack_len ack = ok (st, c2))
     (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked x.send.una.val x.send.max.val)
     (hlim : x.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf x.congestion x.cc.cubic)
-    (hst : x.state = .Established ∨ x.state = .FinWait1) (hcms : ColdMaskSound x)
+    (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .Closing)
+    (hcms : ColdMaskSound x)
     (hring : RingWf lwB x.send_buffer)
     (hiss_lo : seq.CYCLE.val ≤ x.send.iss.val) (hiss_hi : x.send.iss.val < seq.LIMIT.val)
     (huna_ge : x.send.iss.val ≤ x.send.una.val) (hmax_lim : x.send.max.val ≤ seq.LIMIT.val)
@@ -232,7 +233,9 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     (hnf : x.congestion.recovery ≠ .Fast) (hprev : x.send_cold.prev_loss_end = 0#u64) :
     c2.congestion.mss = x.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
       c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
-      (ack.val ≤ x.send.iss.val + 1 → c2.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
+      ((ack.val ≤ x.send.iss.val + 1 ∨
+          ∃ at' : U64, x.send.fin = .Sent at' ∧ at'.val ≤ x.send.iss.val + 1) →
+        c2.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
         (c2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true)) := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
@@ -245,9 +248,13 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     · rw [show x.incarnation.state = .Established from h] at hsb ⊢
       exact ⟨(Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).1.symm,
         (Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).2.symm⟩
-    · rw [show x.incarnation.state = .FinWait1 from h] at hsb ⊢
-      exact ⟨(Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).1.symm,
-        (Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).2.symm⟩
+    · rcases h with h | h
+      · rw [show x.incarnation.state = .FinWait1 from h] at hsb ⊢
+        exact ⟨(Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).1.symm,
+          (Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).2.symm⟩
+      · rw [show x.incarnation.state = .Closing from h] at hsb ⊢
+        exact ⟨(Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).1.symm,
+          (Prod.mk.inj (TcpLayerArrive.ok_inj hsb)).2.symm⟩
   obtain ⟨hs0, rfl⟩ := hsb'
   subst hs0
   simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
@@ -258,6 +265,14 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   subst hs1e
   obtain ⟨⟨self1, newSack⟩, h1, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   simp only [uncurry_apply_pair] at hgo
+  have s1Fin : self1.send.fin = x.send.fin := by
+    split at h1
+    · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
+      obtain ⟨-, -, e3, -⟩ := ingest_sack_blocks_cc lwE ingested hsacked hlim
+      rw [e3]
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
+      rfl
   have hself1 : self1.congestion = x.congestion ∧
       self1.send_cold.prev_loss_end = x.send_cold.prev_loss_end ∧
       self1.send.una = x.send.una ∧ self1.send.max = x.send.max ∧
@@ -340,6 +355,17 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
         rttc2.trans s1Rttc, rtt2.trans s1Rtt, (by rw [sacked2, send2]; exact s1Board), wf2⟩
   obtain ⟨s2Mss, s2Rec, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd, s2Sound, s2Buf,
     s2Rttc, s2Rtt, s2Board, s2Wf⟩ := hself2
+  have s2Fin : self2.send.fin = x.send.fin := by
+    cases hb : (b2 && b3)
+    · rw [hb] at h2
+      simp only [Bool.false_eq_true, ↓reduceIte] at h2
+      obtain rfl := TcpLayerArrive.ok_inj h2
+      exact s1Fin
+    · rw [hb] at h2
+      simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
+      obtain ⟨-, -, -, send2, -⟩ :=
+        handle_ece_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h2 s1Wf
+      exact (congrArg conn.Sending.fin send2).trans s1Fin
   have hnf2 : self2.congestion.recovery ≠ .Fast := by rw [s2Rec]; exact hnf
   obtain ⟨self3, h3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
@@ -353,22 +379,28 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   have hself3 : self3.congestion.mss = x.congestion.mss ∧
       self3.congestion.duplicate_acks = 0#u64 ∧ self3.congestion.recovery = .None ∧
       self3.send_cold.prev_loss_end = 0#u64 ∧
-      (ack.val ≤ x.send.iss.val + 1 →
+      ((ack.val ≤ x.send.iss.val + 1 ∨
+          ∃ at' : U64, x.send.fin = .Sent at' ∧ at'.val ≤ x.send.iss.val + 1) →
         self3.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
           (self3.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true)) := by
     cases hb : (b2 && b3)
     · rw [hb] at h3
       obtain ⟨cong2, -, rx2⟩ := s2Quiet hb
-      obtain ⟨bytes, cg, hcg, hc3, hk3, -, hacked, hzero, _⟩ :=
+      obtain ⟨bytes, cg, hcg, hc3, hk3, -, hacked, hzero, -, -, hfinB⟩ :=
         advance_una_inner_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
           (by rw [cong2]; exact hmss) hnf2 rx2
-      -- an ACK at most ISS + 1 acknowledges no text
-      have hb0 : ack.val ≤ x.send.iss.val + 1 → bytes = 0#u64 := by
+      -- an ACK at most ISS + 1, or one past a FIN at most at ISS + 1, acknowledges no text
+      have hb0 : (ack.val ≤ x.send.iss.val + 1 ∨
+          ∃ at' : U64, x.send.fin = .Sent at' ∧ at'.val ≤ x.send.iss.val + 1) →
+          bytes = 0#u64 := by
         intro hai
         apply UScalar.eq_of_val_eq
         have hi : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss
         have hz : (0#u64 : U64).val = 0 := rfl
-        omega
+        rcases hai with hai | ⟨at', hs, hat⟩
+        · omega
+        · have hb := hfinB at' (s2Fin.trans hs)
+          omega
       have hdr : cg.duplicate_acks = 0#u64 ∧ cg.recovery = .None := by
         rcases hcg with h | ⟨-, h⟩
         · have e := (open_ack_step h).1
@@ -464,9 +496,9 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       rw [hrun] at h7
       rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     · rw [← TcpLayerArrive.ok_inj h7]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  have s7State : self7.state = .Established ∨ self7.state = .FinWait1 := by
+  have s7State : self7.state = .Established ∨ self7.state = .FinWait1 ∨ self7.state = .Closing := by
     rw [e7.2.1, e6.2.1, e5.2.1, s3State]; exact hst
-  have e8 := after_ack_opened_cc hgo (s7State.imp_right Or.inl)
+  have e8 := after_ack_opened_cc hgo s7State
   have keep : CcKeep self3 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
   have epoch := e8.2.trans (e7.2.2.trans (e6.2.2.trans e5.2.2))
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -530,11 +562,11 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
   rw [hrun] at hgo
   have h := accept_ack_opened_cong lwB lwE hgo hsacked
-    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr hst) hcms1 hring hiss_lo
+    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr (Or.inl hst)) hcms1 hring hiss_lo
     (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
     (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
     (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev
-  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun hai => (h.2.2.2.2 hai).2⟩
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun hai => (h.2.2.2.2 (Or.inl hai)).2⟩
 
 #print axioms fw1_iss_ack_cong
 
@@ -657,7 +689,8 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
           (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) →
         c2.ecn.timer_hold = false ∧
           (c2.congestion.cwnd.val ≤ c2.congestion.mss.val →
-            (TcpLayerTier1.eceDataEnd x.send).val ≤ c2.ecn.reduced_until.val)) := by
+            (TcpLayerTier1.eceDataEnd x.send).val ≤ c2.ecn.reduced_until.val)) ∧
+      (c2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true) := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -717,6 +750,19 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
   subst hee
   obtain ⟨b3, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨self2, h2, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
+  have eceEpoch : self2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true := by
+    intro active
+    cases hb : (b2 && b3)
+    · rw [hb] at h2
+      simp only [Bool.false_eq_true, ↓reduceIte] at h2
+      obtain rfl := TcpLayerArrive.ok_inj h2
+      rwa [s1Cc] at active
+    · rw [hb] at h2
+      simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
+      rcases TcpLayerTopDataGeneralGoReactCong.handle_ece_epoch h2 with reset | ⟨kept, _⟩
+      · rw [reset] at active
+        cases active
+      · rwa [kept, s1Cc] at active
   -- what the ECN-Echo stage leaves
   have hself2 : self2.congestion.mss = x.congestion.mss ∧
       self2.congestion.recovery = x.congestion.recovery ∧
@@ -843,7 +889,28 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     rw [e7.2, e6.2, e5.2, s2State]; exact hst
   have e8 := after_ack_opened_cc hgo s7State
   have keep : CcKeep self2 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
-  refine ⟨?_, ?_, ?_, ?_, ?_, fun h0 g => ?_⟩
+  have ep5 : self5.cc.cubic = self2.cc.cubic := by
+    split at h5
+    · obtain ⟨_, _, h5⟩ := TcpLayerArrive.bind_ok_inv h5
+      exact congrArg (·.cubic) (TcpLayerTopDataGeneralGoReactCong.take_window_cong_with_epoch h5).2.2.2
+    · rw [← TcpLayerArrive.ok_inj h5]
+  have ep6 : self6.cc.cubic = self5.cc.cubic := by
+    split at h6
+    · exact congrArg (·.cubic) (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong_with_epoch h6).2.2.2
+    · rw [← TcpLayerArrive.ok_inj h6]
+  have ep7 : self7.cc.cubic = self6.cc.cubic := by
+    split at h7
+    · obtain ⟨idl, w, hrun, -⟩ :=
+        TcpLayerTopCloseArriveSpec.arm_idle_general_spec bR bM eR eM self6
+      rw [hrun] at h7
+      rw [← TcpLayerArrive.ok_inj h7]
+    · rw [← TcpLayerArrive.ok_inj h7]
+  have epochFinal : c2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true := by
+    intro active
+    apply eceEpoch
+    rw [← ep5, ← ep6, ← ep7, ← e8.2]
+    exact active
+  refine ⟨?_, ?_, ?_, ?_, ?_, fun h0 g => ?_, epochFinal⟩
   · rw [keep.1]; exact s2Mss
   · rw [keep.1]; exact s2Rec
   · rw [keep.1]; exact s2Cwnd
@@ -881,7 +948,8 @@ theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
           (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
         c2.ecn.timer_hold = false ∧
           (c2.congestion.cwnd.val ≤ c2.congestion.mss.val →
-            (TcpLayerTier1.eceDataEnd c.send).val ≤ c2.ecn.reduced_until.val)) := by
+            (TcpLayerTier1.eceDataEnd c.send).val ≤ c2.ecn.reduced_until.val)) ∧
+      (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   obtain ⟨low, lowRun, lowVal⟩ :=
     TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
@@ -1343,7 +1411,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     omega
   obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd⟩ :=
     accept_ack_opened_cong (bufLaw laws) (runsLaw laws) (x := opened) hgo' board unaLimit
-      congestion openedState mask sendRing issCycle (issUna.trans_lt unaLimit) issUna
+      congestion (openedState.imp_right Or.inl) mask sendRing issCycle (issUna.trans_lt unaLimit) issUna
       (Nat.le_of_lt maxLimit) rttConfig rtt flight advancing hin2
       (Nat.le_succ_of_le (Nat.le_of_eq hfull.symm)) hnf hprev
   -- `c2`'s state and receive side, for the tail.
@@ -1414,9 +1482,9 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
   · rw [e_cong]; exact n2dup
   · rw [e_cong]; exact n2rec
   · rw [e_prev, hprev]; exact n2prev
-  · rw [e_cong]; exact (n2cwnd hack1).1
+  · rw [e_cong]; exact (n2cwnd (Or.inl hack1)).1
   · rw [epoch]
-    exact (n2cwnd hack1).2
+    exact (n2cwnd (Or.inl hack1)).2
 
 #print axioms synRecv_go_cong_native
 
