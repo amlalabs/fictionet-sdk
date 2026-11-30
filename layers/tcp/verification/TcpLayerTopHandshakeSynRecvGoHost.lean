@@ -494,7 +494,7 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
     have hF' : x.seg.header.flags.fin = false := by rw [hxseg]; exact hF
     rcases hverd with h0 | ⟨h0, hw0, -⟩
     · exact TcpLayerTopDataGeneralGoTextFin.text_open_queue (bufLaw laws) (runsLaw laws)
-        (c := c5) (c' := c6) (x := x) hst5 hfin5 hseg' hbytes hsyn' hF'
+        (c := c5) (c' := c6) (x := x) hst5 hfin5 hseg' hbytes hsyn' (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hF')
         (hacc.trans h0) hact (by rw [h5recv]; exact hnxt) (by rw [h5recv]; exact hrwnd) hq6
         hpeer hest1 hring5 hruns5 hroom5 (by rw [h5recv]; exact hlo)
         (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact hwnd) (by rw [h5recv]; exact edge)
