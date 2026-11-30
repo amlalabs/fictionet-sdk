@@ -1667,6 +1667,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         obtain rfl := List.mem_singleton.mp member
         rcases kind with impossible | impossible <;> cases impossible
       syn_unacked_fin_sent := fun _ _ h => by rw [hrf.state] at h; rcases h with h | h <;> cases h
+      syn_unacked_syn_acks := fun _ _ _ _ s hs => by rw [hproto_eq, hos_new] at hs; cases hs
       syn_unacked_no_text := fun _ _ _ => by rw [hrf.send_buffer]
       syn_ack_peer_sync := fun _ _ _ => by
         rw [hproto_eq, hrf.recv_next, hcycle_mod]

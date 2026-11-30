@@ -491,6 +491,65 @@ private theorem ofNat_ne_sub_one (m : Nat) :
   rw [this] at h2
   omega
 
+/-- Crossing SYNs stay crossing when a segment is sent. -/
+theorem emit_crossing_false_of_snoc {p : List Event} {tx : Tx}
+    (h : crossingSyns (p ++ [.sent tx]) = false) : crossingSyns p = false := by
+  unfold crossingSyns at h ⊢
+  rw [TcpLayerTopTimersSendRfc.rxs_snoc_sent, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent,
+    List.any_append] at h
+  cases h1 : (ourSyns p).any (fun s => s.isInitialSyn) <;>
+    cases h2 : (rxs p).any (fun r => r.seg.isInitialSyn && r.d.action == .process) <;>
+    simp [h1, h2] at h ⊢
+
+/-- A planned SYN carries ACK exactly outside SYN-SENT (`PlanFlagFacts.syn_flags`). -/
+theorem emit_syn_ack_iff {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {tx : Tx}
+    (hff : PlanFlagFacts row pl)
+    (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
+    (hack_iff : tx.seg.header.flags.ack = true ↔ (pl.flags &&& arrive.ACK) ≠ 0#u8)
+    (hsyn : tx.seg.isSyn = true) :
+    tx.seg.header.flags.ack = true ↔ row.state ≠ .SynSent := by
+  have hbit : pl.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
+  have hmask : ∀ fl : U8, (fl &&& arrive.ACK) ≠ 0#u8 ↔ fl.val.testBit 4 = true := by
+    intro fl
+    have masked : (fl &&& arrive.ACK).val = if fl.val.testBit 4 then 16 else 0 := by
+      rw [UScalar.val_and, show arrive.ACK.val = 2 ^ 4 by unfold arrive.ACK; decide, Nat.and_two_pow]
+      cases fl.val.testBit 4 <;> rfl
+    constructor
+    · intro nonzero
+      cases bit : fl.val.testBit 4
+      · exfalso
+        apply nonzero
+        apply UScalar.eq_of_val_eq
+        rw [masked, bit]; rfl
+      · rfl
+    · intro bit zero
+      have value := congrArg UScalar.val zero
+      rw [masked, bit] at value
+      exact (by decide : (16 : Nat) ≠ 0) value
+  rw [hack_iff, hff.syn_flags hbit, hmask]
+  change _ ↔ row.incarnation.state ≠ .SynSent
+  cases row.incarnation.state <;> simp
+  all_goals first
+    | (unfold arrive.SYN; decide)
+    | (unfold arrive.SYN arrive.ACK; decide)
+
+/-- A SYN planned outside SYN-SENT goes before our SYN is acknowledged
+(`PlanFlagFacts.syn_only_at_unacked`, ISS <= SND.UNA <= SND.NXT). -/
+theorem emit_syn_una_iss {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {tx : Tx}
+    (hff : PlanFlagFacts row pl)
+    (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
+    (hsyn : tx.seg.isSyn = true) (hnss : row.state ≠ .SynSent)
+    (hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) :
+    row.send.una = row.send.iss := by
+  have hbit : pl.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
+  rcases hff.syn_only_at_unacked hbit with h | h
+  · exact absurd h hnss
+  · have hv := congrArg UScalar.val h
+    apply UScalar.eq_of_val_eq
+    show row.incarnation.send.una.val = row.incarnation.send.iss.val
+    omega
+
 /-- **Full `RowMatchesInc` frame producer across `Layer.emit`** via
 `TcpLayerTopFrame.rowMatchesInc_frame` (ZERO 61-field constructors): discharges 45 of the 62
 fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agreed_sync`,
@@ -569,6 +628,8 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync)
     (hsyn_sack : tx.seg.isSyn = true → row.agreed.sack = conn.Sack.On →
       tx.seg.hasSackPermitted = true)
+    (hsyn_ws : tx.seg.isSynAck = true →
+      (tx.seg.wsValues.isEmpty = true ↔ row.agreed.scaling = conn.Scaling.Off))
     (hsss : Fld.holds (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .syn_sent_syns)
@@ -696,7 +757,50 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   cases f
   -- Irreducible residual fields:
   case syn_sent_syns => exact hsss
-  case our_syns_ws => exact htr_res.our_syns_ws
+  case our_syns_ws =>
+    dsimp only [Fld.holds]
+    refine TcpLayerTopTimersRowEmitActive.our_syns_ws_after_emit hrm0 ?_
+    intro hnc hsyn s hs
+    have hnc0 : crossingSyns inc.proto = false := emit_crossing_false_of_snoc hnc
+    cases hack : tx.seg.header.flags.ack with
+    | false =>
+      have hss : row.state = .SynSent := by
+        by_contra hne; exact absurd ((emit_syn_ack_iff hff hsyn_bit hack_iff hsyn).mpr hne) (by simp [hack])
+      have hss' : row'.state = .SynSent := hss_iff.mpr hss
+      have hall := hsss hss'
+      rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent] at hall
+      have h1 := (hall s (List.mem_append_left _ hs)).1
+      have h2 := (hall tx.seg (List.mem_append_right _ (by simp [hsyn]))).1
+      rw [h1, h2]
+    | true =>
+      have hnss : row.state ≠ .SynSent := (emit_syn_ack_iff hff hsyn_bit hack_iff hsyn).mp hack
+      have huna := emit_syn_una_iss hff hsyn_bit hsyn hnss f_iss_una f_una_nxt
+      have hsa : tx.seg.isSynAck = true := by
+        unfold Segment.isSynAck; unfold Segment.isSyn at hsyn; rw [hsyn, hack]; rfl
+      obtain ⟨_, hws0⟩ := hrm0.syn_unacked_syn_acks hft huna hnss hnc0 s hs
+      exact Bool.eq_iff_iff.mpr (hws0.trans (hsyn_ws hsa).symm)
+  case syn_unacked_syn_acks =>
+    intro _ hui' hnss' hnc s hs
+    have hnc0 : crossingSyns inc.proto = false := by
+      rw [hproto'] at hnc; exact emit_crossing_false_of_snoc hnc
+    have hnss : row.state ≠ .SynSent := fun h => hnss' (hss_iff.mpr h)
+    have hui : row.send.una = row.send.iss := by
+      have h := hui'
+      dsimp only [conn.Conn.send] at h ⊢
+      rw [hcore.send_una_eq, hcore.send_iss_eq] at h; exact h
+    have hag : row'.agreed.scaling = row.agreed.scaling := by
+      show row'.incarnation.agreed.scaling = row.incarnation.agreed.scaling
+      rw [hcore.agreed_eq]
+    rw [hag]
+    rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent] at hs
+    rcases List.mem_append.mp hs with h | h
+    · exact hrm0.syn_unacked_syn_acks hft hui hnss hnc0 s h
+    · cases hsyn : tx.seg.isSyn <;> simp [hsyn] at h
+      subst h
+      have hack := (emit_syn_ack_iff hff hsyn_bit hack_iff hsyn).mpr hnss
+      have hsa : tx.seg.isSynAck = true := by
+        unfold Segment.isSynAck; unfold Segment.isSyn at hsyn; rw [hsyn, hack]; rfl
+      exact ⟨hsa, hsyn_ws hsa⟩
   case crossing_offers =>
     dsimp only [Fld.holds]
     exact TcpLayerTopTimersRowEmitActive.crossing_offers_after_emit hft hrm0 hcore

@@ -724,6 +724,11 @@ theorem call_close_sync
         have h0 := (hrows.syn_una_iss_sync nm.row r hslI hft_r).2 huna
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 hfw
+      syn_unacked_syn_acks := fun _ huna _ hnc => by
+        rw [hr1_eq'] at huna
+        rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hnc
+        rw [hinc1_proto, ourSyns_snoc_closeRequested, hr1_eq']
+        exact hm.syn_unacked_syn_acks hft_r huna hr_ne_ss hnc
       receive_mss_ok := fun _ => by rw [hr1_eq']; exact hm.receive_mss_ok hft_r
       syn_ack_peer_sync := fun _ hst_or huna => by
         rw [hr1_eq'] at huna ⊢

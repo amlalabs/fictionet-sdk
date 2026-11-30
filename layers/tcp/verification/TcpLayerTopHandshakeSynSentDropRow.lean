@@ -306,6 +306,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       our_syns_ws := fun hcr => by
         rw [hproto, crossingSyns_snoc_np hne] at hcr
         rw [hproto, ourSyns_snoc_rx]; exact hm.our_syns_ws hcr
+      syn_unacked_syn_acks := fun _ _ hns => absurd hss hns
       crossing_offers := fun h he hcr hst => by
         have hcas : crossingAckSeen (inc.proto ++ [.received x]) = crossingAckSeen inc.proto :=
           TcpProtoSpec.Progress.crossingAckSeen_snoc_np _ x hne
