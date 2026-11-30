@@ -395,7 +395,10 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
         (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-    have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame (bufLaw laws) (runsLaw laws)
+    have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) (runsLaw laws)
       (by rw [h5st]; exact h2) (h5sound cms2) (by rw [h5buf]; exact recvRing)
       (by rw [h5early, h5recv, h5buf]; exact hruns) (by rw [h5recv]; exact nxtEdge)
       (by rw [h5recv]; exact edge) hbytes h5text
