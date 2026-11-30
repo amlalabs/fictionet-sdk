@@ -588,6 +588,8 @@ package layerTcp where
 -- Phase 2 (data): other_go's ESTABLISHED advancing ACK with an ECN-Echo cut (otherGoEstAdvCutStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEceCut
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEntry
+-- Phase 2/3: AdvReactionOk of every advancing ACK at the peer-FIN pinned witnesses, any open state (adv_reaction_ok_pinned_any).
+@[default_target] lean_lib TcpLayerTopAdvReactionPinned
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
