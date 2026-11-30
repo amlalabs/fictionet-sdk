@@ -901,10 +901,11 @@ private theorem receiveTextLookupPrefix
 
 /-- The receive octets and accepted bytes after a processed open-row
 arrival that moves RCV.NXT from `nxt` to `nxt'` (and over a FIN at `nxt'`
-when `completed`), with the receive state after it `fin'`: the old FIN
-marker, or the FIN this segment brings (`hfinKeep`: a FIN marker is never
-dropped here). The segment may carry a FIN: its place has no octet. -/
-theorem recvOctets_and_acceptedBytes_snoc_process_text
+when `completed`), with the receive state after it `fin'`, and `bound` the
+FIN the accepted octets stop at: `fin'`, or the old FIN marker when the
+arrival's queue dropped it (RFC 2018 section 8). The segment may carry a
+FIN: its place has no octet. -/
+theorem recvOctets_and_acceptedBytes_snoc_process_text_bound
     (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
     (b0 b1 : Board) (irs nxt nxt' edge : Nat) (oldByte : Nat → UInt8) (completed : Bool)
     {fin' : Option UInt32}
@@ -916,9 +917,14 @@ theorem recvOctets_and_acceptedBytes_snoc_process_text
     (hrn : rs.next = UInt32.ofNat nxt)
     (hrfd : rs.finDone = false)
     (hrfin : completed = true → fin' = some (UInt32.ofNat nxt'))
-    (hfinKeep : fin' = none → rs.fin = none)
-    (beforeFin : ∀ q, nxt ≤ q → (q < nxt' ∨ inBoard b1 q) →
+    {bound : Option UInt32}
+    (hbound : (match (generalizing := false) fin' with
+        | some f => some f | none => rs.fin) = bound)
+    (beforeFin : ∀ q, nxt ≤ q → q < nxt' →
       (match (generalizing := false) fin' with
+        | none => true | some f => lt32 (UInt32.ofNat q) f) = true)
+    (beforeBound : ∀ q, nxt ≤ q → (q < nxt' ∨ inBoard b1 q) →
+      (match (generalizing := false) bound with
         | none => true | some f => lt32 (UInt32.ofNat q) f) = true)
     {queue : List UInt32}
     (hrs' : receiveState a (p ++ [.received r]) = some
@@ -1074,7 +1080,7 @@ theorem recvOctets_and_acceptedBytes_snoc_process_text
     refine receiveTextLookupPrefix nxt nxt' completed fin'
       (fun y => ((recvOctets a p).held ++ fresh).lookup y) hnxt'_ge (by omega) ?_ hrfin
     intro q lo hi equals
-    have before := beforeFin q lo (.inl hi)
+    have before := beforeFin q lo hi
     rw [equals] at before
     change lt32 (UInt32.ofNat q) (UInt32.ofNat q) = true at before
     rw [TcpProtoSpec.SendStream.lt32_self] at before
@@ -1084,7 +1090,7 @@ theorem recvOctets_and_acceptedBytes_snoc_process_text
         (List.range r.seg.data.length).filterMap (fun j =>
           let y := r.seg.firstDataSeq + UInt32.ofNat j
           if (receivePositions a p r).contains y && le32 rs.next y &&
-              (match (generalizing := false) fin' with | none => true | some f => lt32 y f) then
+              (match (generalizing := false) bound with | none => true | some f => lt32 y f) then
             some (rcvdData a p + (y - rs.next).toNat, r.seg.data.getD j 0)
           else none) := by as_aux_lemma =>
     have hacc_eq : ∀ q_ev, acceptedBytes a q_ev = (acceptedBytesAcc a q_ev).2 := fun _ => rfl
@@ -1110,12 +1116,7 @@ theorem recvOctets_and_acceptedBytes_snoc_process_text
                else none) = (acceptedBytesAcc a p).2 ++ _
     rw [hrs, hrs', acceptedBytes_fst_eq_rcvdData]
     simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hrfd, Option.bind_some]
-    have selected : (match (generalizing := false) fin' with
-        | some f => some f | none => rs.fin) = fin' := by
-      cases fin' with
-      | some _ => rfl
-      | none => exact hfinKeep rfl
-    rw [selected]
+    rw [hbound]
   have hab_mono : ∀ x ∈ acceptedBytes a p, x ∈ acceptedBytes a (p ++ [.received r]) := by
     intro x hx; rw [hab_step]; exact List.mem_append_left _ hx
   have hab_byteAt : ∀ q, nxt ≤ q → q < edge →
@@ -1144,7 +1145,7 @@ theorem recvOctets_and_acceptedBytes_snoc_process_text
         rw [List.contains_eq_mem, decide_eq_true_eq]
         exact (hpos_mem _).mpr ⟨q, hacc1, Nat.lt_min.mpr ⟨by have := hacc2'.1; omega, hacc2'.2⟩, rfl⟩
       have hle_t : le32 (UInt32.ofNat nxt) (UInt32.ofNat q) = true := le32_ofNat_true hq1 (by omega)
-      have belowFin := beforeFin q hq1 scope
+      have belowFin := beforeBound q hq1 scope
       simp only [hy_eq, hcon_pos, hrn, hle_t, belowFin, Bool.and_self, ↓reduceIte,
         ofNat32_sub_toNat hq1 (by omega), Option.some.injEq, Prod.mk.injEq, and_true]
       show rcvdData a p + (q - nxt) = q - (irs + 1)
@@ -1178,6 +1179,76 @@ theorem recvOctets_and_acceptedBytes_snoc_process_text
       List.contains_iff_mem.mpr (queuedBytes q ⟨seg, hseg_mem, hs1, hs2⟩)
     rw [list_lookup_filter_of_pred _ (fun x => queue.contains x) (UInt32.ofNat q) hcon1]
     exact hheld_mid_lookup q (by omega) (by omega) (Or.inr ⟨seg, hseg_mem, hs1, hs2⟩) hq_sub
+
+/-- `recvOctets_and_acceptedBytes_snoc_process_text_bound` when the receive
+state after the arrival keeps its FIN marker (`hfinKeep`: a FIN marker is
+never dropped here). -/
+theorem recvOctets_and_acceptedBytes_snoc_process_text
+    (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (b0 b1 : Board) (irs nxt nxt' edge : Nat) (oldByte : Nat → UInt8) (completed : Bool)
+    {fin' : Option UInt32}
+    (hverd : r.d.verdict = .accept)
+    (hact : r.d.action = .process)
+    (hnosyn : r.seg.header.flags.syn = false)
+    (hpeer : (peerSyn p).isSome = true)
+    (hrs : receiveState a p = some rs)
+    (hrn : rs.next = UInt32.ofNat nxt)
+    (hrfd : rs.finDone = false)
+    (hrfin : completed = true → fin' = some (UInt32.ofNat nxt'))
+    (hfinKeep : fin' = none → rs.fin = none)
+    (beforeFin : ∀ q, nxt ≤ q → (q < nxt' ∨ inBoard b1 q) →
+      (match (generalizing := false) fin' with
+        | none => true | some f => lt32 (UInt32.ofNat q) f) = true)
+    {queue : List UInt32}
+    (hrs' : receiveState a (p ++ [.received r]) = some
+      { next := UInt32.ofNat (nxt' + if completed then 1 else 0),
+        queued := queue, fin := fin', finDone := completed })
+    (queuedBytes : ∀ q, inBoard b1 q → UInt32.ofNat q ∈ queue)
+    (hq0 : ∀ q, nxt ≤ q → q < edge → (q < nxt' ∨ inBoard b1 q) →
+      (UInt32.ofNat q ∈ rs.queued ↔ inBoard b0 q))
+    (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
+    (hwnd : r.d.rcvWnd = edge - nxt)
+    (hnxt_ge : 4294967296 ≤ nxt)
+    (hle : nxt ≤ edge)
+    (hspan : edge - nxt ≤ 1073741824)
+    (hdlen : r.seg.data.length ≤ 1073741824)
+    (hsa : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true)
+    (hnxt'_ge : nxt ≤ nxt') (hnxt'_le : nxt' ≤ edge)
+    (hcov : ∀ q, nxt ≤ q → q < nxt' →
+      inBoard b0 q ∨
+        (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+         q < min (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) edge))
+    (hb1_win : ∀ q, inBoard b1 q → nxt' ≤ q ∧ q < edge)
+    (hb1_sub : ∀ q, inBoard b1 q →
+      inBoard b0 q ∨
+        (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+         q < min (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) edge))
+    (hrcvd_eq : nxt = irs + 1 + rcvdData a p)
+    (hprev_held : ∀ q, inBoard b0 q →
+      (recvOctets a p).held.lookup (UInt32.ofNat q) = some (oldByte q) ∧
+      (q - (irs + 1), oldByte q) ∈ acceptedBytes a p) :
+    let pos := lifted nxt r.seg.header.seq.toNat
+    let byteAt := fun q => if inBoard b0 q then oldByte q else r.seg.data.getD (q - pos) 0
+    (∀ x ∈ acceptedBytes a p, x ∈ acceptedBytes a (p ++ [.received r])) ∧
+    (∀ k, k < rcvdData a p → (peerOctets a (p ++ [.received r]))[k]? = (peerOctets a p)[k]?) ∧
+    (∀ k, k < nxt' - nxt →
+      (peerOctets a (p ++ [.received r]))[rcvdData a p + k]? = some (some (byteAt (nxt + k))) ∧
+      (rcvdData a p + k, byteAt (nxt + k)) ∈ acceptedBytes a (p ++ [.received r])) ∧
+    (∀ q, inBoard b1 q →
+      (recvOctets a (p ++ [.received r])).held.lookup (UInt32.ofNat q) = some (byteAt q) ∧
+      (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r])) := by
+  have hbound : (match (generalizing := false) fin' with
+      | some f => some f | none => rs.fin) = fin' := by
+    cases fin' with
+    | some _ => rfl
+    | none => exact hfinKeep rfl
+  exact recvOctets_and_acceptedBytes_snoc_process_text_bound a p r rs b0 b1 irs nxt nxt' edge oldByte
+    completed hverd hact hnosyn hpeer hrs hrn hrfd hrfin hbound
+    (fun q lo hi => beforeFin q lo (.inl hi)) beforeFin hrs' queuedBytes hq0 hnxt hwnd hnxt_ge hle
+    hspan hdlen hsa hnxt'_ge hnxt'_le hcov hb1_win hb1_sub hrcvd_eq hprev_held
 
 theorem recvOctets_and_acceptedBytes_snoc_process_nofin
     (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)

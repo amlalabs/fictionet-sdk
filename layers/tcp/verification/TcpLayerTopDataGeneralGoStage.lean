@@ -387,11 +387,22 @@ only its urgent step and keeps the retained FIN. -/
 abbrev KeptFinEmpty (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
   TcpLayerArrive.KeptFin c ∧ ¬ sg.text > 0#usize
 
+/-- A segment with text on a row with a retained FIN (`KeptFin`), URG set or
+clear, whose text does not reach RCV.NXT in order: it starts past RCV.NXT
+(held below the FIN, RFC 9293 section 3.10.7.4 SHLD-31, or not held at all),
+or all of it lies below RCV.NXT. RCV.NXT stays; eviction (RFC 2018 section 8)
+may forget the FIN with its run. -/
+abbrev KeptFinOffNext (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
+  TcpLayerArrive.KeptFin c ∧ sg.text > 0#usize ∧
+    (c.recv.next.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val ∨
+      TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≤ c.recv.next.val)
+
 /-- The receive geometry of an ESTABLISHED row whose receive tail keeps the
 row ESTABLISHED: no retained FIN, or a retained FIN (`KeptFin`) and
 in-order new text, URG set or clear, whose capped take stops before the FIN's
 backing run (`CappedTextBeforeFinRun`), or a retained FIN and a segment
-without text, URG set or clear (`KeptFinEmpty`). -/
+without text, URG set or clear (`KeptFinEmpty`), or a retained FIN and text
+that does not reach RCV.NXT in order (`KeptFinOffNext`). -/
 abbrev TailGeometry (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
   (¬ TcpLayerArrive.KeptFin c) ∨
@@ -403,7 +414,7 @@ abbrev TailGeometry (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
         textPosition.val ≤ c.recv.next.val ∧
         c.recv.next.val - textPosition.val < sg.text.val ∧
         TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition) ∨
-    KeptFinEmpty c sg
+    KeptFinEmpty c sg ∨ KeptFinOffNext c sg
 
 /-- A row that keeps no FIN puts none in the decision's queue. -/
 theorem keptPeerFin_toList_of_not_kept {c : conn.Conn B E} (h : ¬ TcpLayerArrive.KeptFin c) :
