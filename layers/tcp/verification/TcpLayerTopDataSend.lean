@@ -790,6 +790,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     ⟨none, none, .entry ent⟩ rfl]
                 exact hmatch0.syn_recv_listen_carried hsr hop hftw
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
+              syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hproto_eq]; exact hmatch0.syn_unacked_syn_acks hft0 hu0 hns0
               agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
               repair_sack_sync := hmatch0.repair_sack_sync
               live_sync := fun hft => by
@@ -1197,6 +1198,12 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   change row.state = .FinWait1 ∨ row.state = .Closing
                   rwa [hr_state] at hfw
                 rcases hst_ok with h | h | h | h <;> rw [h] at hfw0 <;> rcases hfw0 with h0 | h0 <;> cases h0
+              syn_unacked_syn_acks := fun _ hu hns hnc s hs => by
+                rw [hproto_eq] at hnc hs
+                rw [hr_una, hr_iss] at hu
+                rw [hr_state] at hns
+                rw [hr_agreed]
+                exact hmatch0.syn_unacked_syn_acks hft hu hns hnc s hs
               syn_unacked_no_text := fun _ _ hfw => by
                 have hfw0 : row0.incarnation.state = .FinWait1 := by
                   change row.state = .FinWait1

@@ -606,6 +606,9 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         · simp only [List.mem_singleton] at h; subst h
           rcases hpm with h | h <;> cases h
       syn_unacked_fin_sent := fun _ _ h => by rw [hstay.state] at h; rcases h with h | h <;> cases h
+      syn_unacked_syn_acks := fun _ h _ _ _ _ => by
+        exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
+        have := congrArg UScalar.val h; omega
       syn_unacked_no_text := fun _ _ h => by rw [hstay.state] at h; cases h
       syn_ack_peer_sync := fun _ h => by rw [hstay.state] at h; rcases h with h | h <;> cases h
       ecn_setup_syn_ack := fun _ _ h => by

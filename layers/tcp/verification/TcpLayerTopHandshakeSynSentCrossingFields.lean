@@ -747,6 +747,71 @@ theorem crossing_syn_recv_crossing_offer (hm : RowMatchesInc lwB lwE l nm row in
     · exact List.any_eq_true.mpr ⟨s, hs, by rw [hts, hoff]⟩
   · exact absurd hset hcr
 
+private theorem ourSyns_snoc_sent' (p : List Event) (x : Tx) :
+    ourSyns (p ++ [.sent x]) = ourSyns p ++ (if x.seg.isSyn then [x.seg] else []) := by
+  unfold ourSyns txs
+  rw [List.filterMap_append]
+  cases h : x.seg.isSyn <;> simp [List.filter_cons, Event.tx?, h]
+
+/-- Before any segment is processed, every SYN of ours went without ACK: a `<SYN,ACK>`
+needs the peer's SYN (`SendRules`), and none was processed (`NoProc`). -/
+theorem ourSyns_initial_of_noProc {net : Network} {cfg : LocalConfig} {a : Agreed} :
+    ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cfg a pe) → NoProc p →
+      ∀ s ∈ ourSyns p, s.isInitialSyn = true := by
+  refine TcpProtoSpec.SendStream.snoc_induct (by simp [ourSyns, txs]) ?_
+  intro p e ih hall hnp
+  obtain ⟨hpre, hev⟩ := TcpProtoSpec.SendStream.allOk_snoc hall
+  have hnp0 : NoProc p := fun r hr => hnp r (by
+    unfold rxs; rw [List.filterMap_append]; exact List.mem_append_left _ hr)
+  have ih := ih hpre hnp0
+  intro s hs
+  cases e
+  case sent t =>
+    rw [ourSyns_snoc_sent'] at hs
+    rcases List.mem_append.mp hs with h | h
+    · exact ih s h
+    · cases hsyn : t.seg.isSyn <;> simp [hsyn] at h
+      subst h
+      have hso := hev.2.2.2.2.2.2
+      have hrule := hso.2.1.2.2.2.2.2.1
+      have hps : peerSyn p = none := by
+        unfold peerSyn
+        rw [List.find?_eq_none]
+        intro r hr
+        simp [hnp0 r hr]
+      unfold Segment.isInitialSyn
+      unfold Segment.isSyn at hsyn
+      cases hack : t.seg.header.flags.ack
+      · simp [hsyn]
+      · have := (hrule hsyn hack).1
+        rw [hps] at this; cases this
+  all_goals
+    unfold ourSyns txs at hs
+    simp only [List.filterMap_append, List.filterMap_cons, List.filterMap_nil, Event.tx?,
+      List.append_nil] at hs
+    exact ih s hs
+
+/-- `syn_unacked_syn_acks` for the SYN-RECEIVED row of a crossing `<SYN>`: our SYNs all
+went without ACK (`ourSyns_initial_of_noProc`), so with the crossing `<SYN>` they cross
+and the field asks nothing. -/
+theorem crossing_syn_unacked_syn_acks {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {tolPpm : Nat}
+    (hnp : NoProc inc.proto) (hact : x.d.action = .process) (hinit : x.seg.isInitialSyn = true)
+    (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x])) :
+    Fld.syn_unacked_syn_acks.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_proto]
+  intro _ _ _ hnc s hs
+  exfalso
+  rw [TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx] at hs
+  have hall := (TcpProtoSpec.SendStream.allOk_snoc hv.2.2.2.2.2.2.2.2.2.2).1
+  have hini := ourSyns_initial_of_noProc inc.proto hall hnp s hs
+  have hcr : crossingSyns (inc.proto ++ [.received x]) = true := by
+    unfold crossingSyns
+    rw [TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx, TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx]
+    simp only [Bool.and_eq_true, List.any_eq_true, List.any_append, Bool.or_eq_true]
+    refine ⟨⟨s, hs, hini⟩, Or.inr ⟨x, by simp, by simp [hinit, hact]⟩⟩
+  rw [hcr] at hnc; cases hnc
+
 /-- The fields `crossingNeeds` lists, for the SYN-RECEIVED row of a bare
 crossing `<SYN>`, from the SYN-SENT row, its match, the log facts and the
 native row facts below; `ts_sync`, `ecn_sync`, `alive_sync`, `karn_sync` and
@@ -837,7 +902,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -897,6 +962,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
         · split at h
           · cases h
           · simp at h)) hoffer
+  · exact crossing_syn_unacked_syn_acks hnp hact hinit hv
 
 end
 

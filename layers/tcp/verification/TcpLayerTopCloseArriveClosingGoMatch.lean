@@ -300,6 +300,7 @@ structure CloseGoLogFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   settings_sync : Fld.settings_sync.holds lwB lwE l nm row inc
   path_room : Fld.path_room.holds lwB lwE l nm row inc
   our_syns_ws : Fld.our_syns_ws.holds lwB lwE l nm row inc
+  syn_unacked_syn_acks : Fld.syn_unacked_syn_acks.holds lwB lwE l nm row inc
   not_ended : Fld.not_ended.holds lwB lwE l nm row inc
   not_awaiting_rst : Fld.not_awaiting_rst.holds lwB lwE l nm row inc
   not_pending_abort : Fld.not_pending_abort.holds lwB lwE l nm row inc
@@ -416,7 +417,8 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   refine
     { in_names := ?_, pair_eq := ?_, receive_mss_ok := ?_, sent_le_now := ?_,
       fin_sent_iff := ?_, no_abort_call := g_abort, fin_called_iff := fun _ => g_closecall,
-      settings_sync := g_settings, path_room := ?_, our_syns_ws := ?_, not_ended := ?_,
+      settings_sync := g_settings, path_room := ?_, our_syns_ws := ?_, syn_unacked_syn_acks := ?_,
+      not_ended := ?_,
       not_awaiting_rst := ?_, not_pending_abort := ?_, no_owed_rst := ?_, listening_eq := ?_,
       phase_eq := ?_, live_sync := ?_, agreed_scaling_sync := ?_,
       agreed_sack_sync := fun _ _ _ => by
@@ -484,6 +486,19 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [hproto, TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ hws,
       TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hcrossing, hours]
     exact hm.our_syns_ws
+  · dsimp only [Fld.holds]
+    rw [hproto, TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ hws,
+      TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hcrossing, hours]
+    intro _ hu _ hnc s hs
+    rw [k.agreed]
+    have hu0 : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
+      have h1 := k.una_ge
+      have h2 := env.iss_le_una
+      have h3 : c'.send.una.val = c'.send.iss.val := by rw [hu]
+      rw [k.iss] at h3
+      omega)
+    exact hm.syn_unacked_syn_acks hft hu0
+      (by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h') hnc s hs
   · change ended (procInc inc (Entry.received x m :: es)).proto = false
     rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ hws]
     exact hlogEnd.1

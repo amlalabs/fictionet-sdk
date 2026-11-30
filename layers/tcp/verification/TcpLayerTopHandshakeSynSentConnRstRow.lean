@@ -425,6 +425,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         rcases h with h | h
         · exact absurd (show row.state = .FinWait1 from h) (by rw [hss]; intro h0; cases h0)
         · exact absurd (show row.state = .Closing from h) (by rw [hss]; intro h0; cases h0)
+      syn_unacked_syn_acks := fun _ _ hns => absurd hss hns
       syn_unacked_no_text := fun _ _ h => absurd (show row.state = .FinWait1 from h) (by rw [hss]; intro h0; cases h0)
       syn_ack_peer_sync := fun _ hst => by
         exfalso

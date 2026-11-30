@@ -1931,6 +1931,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       receive_mss_ok := hrm.receive_mss_ok
       path_room := by rw [hproto']; exact hrm.path_room
       syn_unacked_fin_sent := hrm.syn_unacked_fin_sent
+      syn_unacked_syn_acks := fun hft hu hns hnc => by rw [hproto'] at hnc ⊢; exact hrm.syn_unacked_syn_acks hft hu hns hnc
       syn_unacked_no_text := hrm.syn_unacked_no_text
       syn_ack_peer_sync := fun hft hs hu => by rw [hproto']; exact hrm.syn_ack_peer_sync hft hs hu
       ecn_setup_syn_ack := fun hft he hu => by rw [hproto']; exact hrm.ecn_setup_syn_ack hft he hu

@@ -2051,6 +2051,14 @@ structure RowMatchesInc {Bf Rn : Type}
   CLOSING is entered only from FIN-WAIT-1. -/
   syn_unacked_fin_sent : HasFourTuple row.state → row.send.una = row.send.iss →
     (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued
+  /-- Outside SYN-SENT and before our SYN is acknowledged, without crossing SYNs every SYN
+  of ours is a `<SYN,ACK>` (SYN-RECEIVED is entered from SYN-SENT only by a crossing `<SYN>`,
+  RFC 9293 section 3.10.7.3), and it carries a Window Scale option exactly when scaling is
+  agreed on the row (RFC 7323 section 2.2: the `<SYN,ACK>` answers the peer's offer). -/
+  syn_unacked_syn_acks : HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → TcpProtoSpec.crossingSyns inc.proto = false →
+    ∀ s ∈ TcpProtoSpec.ourSyns inc.proto, s.isSynAck = true ∧
+      (s.wsValues.isEmpty = true ↔ row.agreed.scaling = conn.Scaling.Off)
 
 /-- Crossing SYNs include a processed peer SYN. -/
 theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}

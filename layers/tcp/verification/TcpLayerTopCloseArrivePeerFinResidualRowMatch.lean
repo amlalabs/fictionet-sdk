@@ -727,6 +727,20 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
         · exact Or.inl h
         · exact Or.inr h
       rw [hfin']; exact hmatch0.syn_unacked_fin_sent hft hui0 hfw
+    case syn_unacked_syn_acks =>
+      intro _ hui _ hnc s hs
+      have hui0 : c.send.una = c.send.iss := by
+        apply UScalar.eq_of_val_eq
+        have h1 := congrArg UScalar.val hui; have h2 := congrArg UScalar.val hiss'
+        have := env.iss_le_una; omega
+      have hnc0 : crossingSyns inc.proto = false := by
+        have h : crossingSyns (procInc inc (Entry.received x m :: es)).proto = false := hnc
+        rwa [hproto, TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ hws, hcrossing] at h
+      have hs0 : s ∈ ourSyns inc.proto := by
+        have h : s ∈ ourSyns (procInc inc (Entry.received x m :: es)).proto := hs
+        rwa [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours] at h
+      rw [hagr']
+      exact hmatch0.syn_unacked_syn_acks hft hui0 hnss hnc0 s hs0
     case ecn_setup_syn_ack =>
       intro _ _ hui
       rw [hproto, o_pss, hpeer_syns]

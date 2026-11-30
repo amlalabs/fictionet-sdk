@@ -1164,6 +1164,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case path_room => exact lf.path_room
   case syn_unacked_no_text => exact lf.syn_unacked_no_text
   case syn_unacked_fin_sent => exact lf.syn_unacked_fin_sent
+  case syn_unacked_syn_acks => exact lf.syn_unacked_syn_acks
   case syn_ack_peer_sync => exact lf.syn_ack_peer_sync
   case ecn_setup_syn_ack => exact lf.ecn_setup_syn_ack
   case urgent_sync => exact named.urgent_sync
