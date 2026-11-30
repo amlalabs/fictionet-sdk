@@ -925,8 +925,9 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [ecn, retrans]
     rw [smax, iss] at hmax
     rcases sync with h | h | h
-    · obtain ⟨s1, s2, s3, s4⟩ := old.seat_reads (Or.inr h) hmax (by rwa [isnEq] at due)
-      exact ⟨s1, s2, s3, by rw [agreed, log, lastReductionOffset_snoc_close]; exact s4⟩
+    · obtain ⟨s1, s2, s3, s4, s5⟩ := old.seat_reads (Or.inr h) hmax (by rwa [isnEq] at due)
+      exact ⟨s1, s2, s3, by rw [agreed, log, lastReductionOffset_snoc_close]; exact s4,
+        by rw [congestion]; exact s5⟩
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e

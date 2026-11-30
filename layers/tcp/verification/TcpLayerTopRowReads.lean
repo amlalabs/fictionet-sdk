@@ -386,7 +386,8 @@ def SeatReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
     row.send.max = row.send.iss →
     row.isn = .Due →
     row.ecn.reduced_until.val < seq.CYCLE.val ∧ row.retrans.first_handoff = .None ∧
-      row.ecn.timer_hold = false ∧ lastReductionOffset inc.agreed (entries inc.log) = none
+      row.ecn.timer_hold = false ∧ lastReductionOffset inc.agreed (entries inc.log) = none ∧
+        row.congestion.mss.val < row.congestion.cwnd.val
 
 /-- A SYN-RECEIVED row whose ISS is still to be chosen (`isn = Due`, its first
 SYN not sent) was opened passively: by `accept_syn` (`opened = Passive`) or by
@@ -795,16 +796,18 @@ theorem tickAck_mono {row row1 : conn.Conn Bf Rn} {now at' origAck : U64} {a' or
 theorem seatReads_of_lt {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.ecn.reduced_until.val < seq.CYCLE.val)
     (handoff : row.retrans.first_handoff = .None) (hold : row.ecn.timer_hold = false)
-    (log : lastReductionOffset inc.agreed (entries inc.log) = none) : SeatReads row inc :=
-  fun _ _ _ => ⟨h, handoff, hold, log⟩
+    (log : lastReductionOffset inc.agreed (entries inc.log) = none)
+    (cw : row.congestion.mss.val < row.congestion.cwnd.val) : SeatReads row inc :=
+  fun _ _ _ => ⟨h, handoff, hold, log, cw⟩
 
 /-- A row with no ECN reduction recorded (`EcnState::OFF`) and no first-segment
 handoff pending (`start_sending`), on a log with no reduction. -/
 theorem seatReads_of_zero {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.ecn.reduced_until = 0#u64)
     (handoff : row.retrans.first_handoff = .None) (hold : row.ecn.timer_hold = false)
-    (log : lastReductionOffset inc.agreed (entries inc.log) = none) : SeatReads row inc := by
+    (log : lastReductionOffset inc.agreed (entries inc.log) = none)
+    (cw : row.congestion.mss.val < row.congestion.cwnd.val) : SeatReads row inc := by
   have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  refine seatReads_of_lt ?_ handoff hold log
+  refine seatReads_of_lt ?_ handoff hold log cw
   rw [h, hc]
   simp
 
@@ -875,6 +878,8 @@ theorem seatReads_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} (old
     (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
     (isn : row'.isn = row.isn)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (cw : row.congestion.mss.val < row.congestion.cwnd.val →
+      row'.congestion.mss.val < row'.congestion.cwnd.val)
     (rest : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
       row.isn = .Due → row.ecn.timer_hold = false →
       lastReductionOffset inc.agreed (entries inc.log) = none →
@@ -885,8 +890,9 @@ theorem seatReads_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} (old
   rw [max, iss] at hm
   rw [isn] at due
   rw [reduced, handoff]
-  obtain ⟨h1, h2, h3, h4⟩ := old st hm due
-  exact ⟨h1, h2, rest st hm due h3 h4⟩
+  obtain ⟨h1, h2, h3, h4, h5⟩ := old st hm due
+  obtain ⟨r3, r4⟩ := rest st hm due h3 h4
+  exact ⟨h1, h2, r3, r4, cw h5⟩
 
 /-- `seatReads_of_same` for a step that appends to the log entries that record
 no reduction. -/
@@ -896,12 +902,14 @@ theorem seatReads_of_append {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} (o
     (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
     (isn : row'.isn = row.isn)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (cw : row.congestion.mss.val < row.congestion.cwnd.val →
+      row'.congestion.mss.val < row'.congestion.cwnd.val)
     (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (agreed : inc'.agreed = inc.agreed)
     (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
     (quiet : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
       row.isn = .Due → ∀ e ∈ es, NoRedEntry e) : SeatReads row' inc' :=
-  seatReads_of_same old state max iss reduced isn handoff (fun st hm due h0 h => ⟨by rw [hold]; exact h0, by
+  seatReads_of_same old state max iss reduced isn handoff cw (fun st hm due h0 h => ⟨by rw [hold]; exact h0, by
     rw [agreed, log]; exact lastReductionOffset_append_noRed _ _ es h (quiet st hm due)⟩)
 
 /-- The handoff armed on the segment `prepare` just built: the row's ISS is

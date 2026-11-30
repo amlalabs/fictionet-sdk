@@ -454,7 +454,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
         exact synAck_mem_append_quiet inc.agreed _ es quiet hm)
       (by rw [send]) (by rw [send]) ackOwed (by rw [send]))
     (fun old => TcpLayerTopRowReads.seatReads_of_append old state (by rw [send]) (by rw [send])
-      reduced isn (by rw [retrans]) hold agreed es log noRed)
+      reduced isn (by rw [retrans]) (by rw [congestion]; exact id) hold agreed es log noRed)
     (fun old => TcpLayerTopRowReads.rtoArmed_of_same old state hold (by rw [send]) (by rw [send])
       retransmit rto clock)
     (fun old => TcpLayerTopRowReads.issGuard_of_same old state (by rw [send]) (by rw [send]) hold

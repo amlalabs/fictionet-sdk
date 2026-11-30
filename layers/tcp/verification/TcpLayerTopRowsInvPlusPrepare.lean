@@ -3093,7 +3093,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     case seat_reads =>
       exact TcpLayerTopRowReads.seatReads_of_same hrd0.seat_reads hstate
         (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hred hisn
-        (congrArg (·.first_handoff) hret) (fun _ _ _ h l => ⟨hhold h, l⟩)
+        (congrArg (·.first_handoff) hret) (by rw [hcong]; exact id) (fun _ _ _ h l => ⟨hhold h, l⟩)
     case rto_armed => exact hrto hrd0.rto_armed
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
@@ -6999,17 +6999,14 @@ theorem fin_unsent_of_seat {Bf Rn : Type}
     rw [ourFinSeq_none_of_phase_synReceived hph] at recorded
     cases recorded
 
-set_option warningAsError false in
-/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across seating the ISS. The data
-end moves to the seated ISS while the marker stays below CYCLE, so the clause needs a window above
-one SMSS at seating (natively the initial window: `Congestion::new` at OPEN / `accept_syn`, cut only
-by an RTO, which seats nothing): NEEDS `mss < cwnd` on unseated rows (no clause carries it):
-false as stated. Witness: tests/falsify_rest.rs `iss_guard`. -/
-theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {eff start : U64}
-    (old : TcpLayerTopRowReads.IssGuard row)
+/-- `RowReads.iss_guard` across seating the ISS. An unseated row holds no ECN
+timer hold and has a window above one SMSS (`SeatReads`: the initial window of
+`Congestion::new` at OPEN / `accept_syn`, lowered only by `lowered_before_data`
+or an SMSS-only PMTU drop); seating keeps both, so the guard is vacuous. -/
+theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg} {eff start : U64}
+    (seat : TcpLayerTopRowReads.SeatReads row inc) (hDue : row.isn = .Due)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
-    (hUnaIss : row.send.una = row.send.iss)
     (hSeatNowEq : seatedNow = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -7023,10 +7020,11 @@ theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {eff start : 
               (core.num.U64.saturating_add start 1#u64)
               (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
-        else row.incarnation.send_cold })
-    (hFin : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at') :
+        else row.incarnation.send_cold }) :
     TcpLayerTopRowReads.IssGuard seatedNow := by
-  sorry
+  obtain ⟨-, -, hold, -, cw⟩ := seat hState hMaxIss hDue
+  subst hSeatNowEq
+  exact TcpLayerTopRowReads.issGuard_of_wide hold cw
 
 /-- `RowRecords` preservation across `seat_syn_iss` (`isn = .Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`). -/
 theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -7035,7 +7033,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
     (hUnaIss : row.send.una = row.send.iss)
-    (hNoHandoff : row.retrans.first_handoff = .None)
+    (hNoHandoff : row.retrans.first_handoff = .None) (hDue : row.isn = .Due)
     (hNowLe : row.now.val ≤ eff.val)
     (hSeatNowEq : seatedNow = { row with
       now := eff,
@@ -7145,7 +7143,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       [.SynSent, .SynReceived] (by rw [hSeatNowEq]; rcases hState with h | h <;> simp [h]) ?_
     reads_rest
     case iss_guard =>
-      exact issGuard_of_seat_syn_iss hrd0.iss_guard hState hMaxIss hUnaIss hSeatNowEq hFin
+      exact issGuard_of_seat_syn_iss hrd0.seat_reads hDue hState hMaxIss hSeatNowEq
     case ecn_may_mark =>
       exact fun _ notSynSent ready _ => by
         have state : seatedNow.state = .SynSent ∨ seatedNow.state = .SynReceived := by
@@ -7577,9 +7575,18 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
           unsent_ts_offer := by rw [hrest_eq]; exact sf0.unsent_ts_offer }
     case seat_reads =>
       have hold := hrd0.seat_reads
+      intro st hm due
+      have st0 : row.state = .SynSent ∨ row.state = .SynReceived := by
+        rw [hrest_eq] at st; exact st
+      have hp : 0 < row.congestion.mss.val :=
+        hrd0.mss_pos (by rcases st0 with e | e <;> rw [e] <;> trivial)
       exact TcpLayerTopRowReads.seatReads_of_append hold (by rw [hrest_eq])
           (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
-          (by rw [hrest_eq]) (by rw [hrest_eq]) hag es hent hnored
+          (by rw [hrest_eq]) (fun h5 => by
+            rw [hrest_eq]; change c2.mss.val < c2.cwnd.val; rw [hmss_eq]
+            rcases hcw_or with h | h
+            · rw [h]; exact h5
+            · rw [h]; exact TcpLayerTopRowReads.lt_initialWindow hp) (by rw [hrest_eq]) hag es hent hnored st hm due
     case syn_recv_fresh =>
       have hold := hrd0.syn_recv_fresh
       intro st
@@ -8493,7 +8500,7 @@ private theorem offer_tail_single_pass_plus
         (stepped s now).reports_owed (stepped s now).advice_owed i seatedNow :=
       TcpLayerTopTimersOfferRow.slotInv_seat_syn_iss nextReads inv owes hSeats.2.1 hSeats.2.2
         hStartLo hStartHi (by rw [nextClock]) hRed
-        (fun inc hl => ((nextRows.reads nextSlot hl).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2)
+        (fun inc hl => ((nextRows.reads nextSlot hl).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2.1)
         hUrgBase hSeatLt hPassive hSeatNowEq
     have four : HasFourTuple seatedNow.state := by
       rw [hSeatNowEq]; exact four0
@@ -8565,11 +8572,11 @@ private theorem offer_tail_single_pass_plus
             trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hSeats.2.1 hUnaIss hSeats.2.2
             hStartLo hStartHi rowNowLe hRed
             ((nextRows.reads nextSlot (TcpLayerTopTimersOfferRow.last_of_matched nextReads matched
-              hmem)).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2
+              hmem)).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2.1
             (hUrgBase inc) hPassive hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
-        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq
+        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff hSeats.1 rowNowLe hSeatNowEq
           hFinUnsent)
         (ReopenKept.of_same (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact rowNowLe))
       exact ⟨0#u8, seatedNow, s.built, none, after, es, hPlanRun, Or.inl rfl,
@@ -8615,11 +8622,11 @@ private theorem offer_tail_single_pass_plus
             trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hSeats.2.1 hUnaIss hSeats.2.2
             hStartLo hStartHi rowNowLe hRed
             ((nextRows.reads nextSlot (TcpLayerTopTimersOfferRow.last_of_matched nextReads matched
-              hmem)).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2
+              hmem)).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2.1
             (hUrgBase inc) hPassive hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
-        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff rowNowLe hSeatNowEq
+        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff hSeats.1 rowNowLe hSeatNowEq
           hFinUnsent)
         (ReopenKept.of_same (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact rowNowLe))
       exact ⟨1#u8, seatedNow, built, some len, after, es, hPlanRun, Or.inr rfl,

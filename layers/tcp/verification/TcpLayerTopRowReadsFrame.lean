@@ -210,7 +210,7 @@ def Clause.rowReads : Clause → List Part
   | .shift_off => [.state, .agreed]
   | .closing_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .synack_ack => [.state, .sendUna, .sendIss, .sendMax, .ackOwed]
-  | .seat_reads => [.state, .sendMax, .sendIss]
+  | .seat_reads => [.state, .sendMax, .sendIss, .congestion]
   | .syn_recv_fresh => [.state, .congestion, .agreed, .sendColdLoss, .recvColdFin]
   | .rto_armed => [.state, .sendUna, .sendMax, .timersRetransmit, .rtt, .now]
   | .syn_recv_lost => [.state, .congestion, .sendNext, .sendIss, .sendMax]
@@ -670,8 +670,10 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     intro sts hmax hisn
     rw [emax, eiss] at hmax
     rw [eisn] at hisn
-    obtain ⟨r1, r2, r3, r4⟩ := h (by rw [← st]; exact sts) hmax hisn
-    refine ⟨by rw [ered]; exact r1, by rw [ehand]; exact r2, by rw [ehold]; exact r3, kred r4⟩
+    have econg : row'.congestion = row.congestion := hs .congestion (by decide)
+    obtain ⟨r1, r2, r3, r4, r5⟩ := h (by rw [← st]; exact sts) hmax hisn
+    refine ⟨by rw [ered]; exact r1, by rw [ehand]; exact r2, by rw [ehold]; exact r3, kred r4,
+      by rw [econg]; exact r5⟩
   case syn_recv_fresh =>
     have eag : row'.agreed = row.agreed := hs .agreed (by decide)
     have econg : row'.congestion = row.congestion := hs .congestion (by decide)

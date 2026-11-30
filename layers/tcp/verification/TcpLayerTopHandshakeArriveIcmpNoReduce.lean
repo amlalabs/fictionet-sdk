@@ -1753,6 +1753,12 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
     case iss_guard =>
       exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle hcpos
+    case seat_reads =>
+      -- an unseated row keeps a window above the (lowered) SMSS (`PathMtuWindow.wide_of_wide`)
+      exact TcpLayerTopRowReads.seatReads_of_append reads.seat_reads (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (fun h => by rw [hshape]; exact hwin.wide_of_wide hcmle hcpos h) (by rw [hshape]) hag _
+        hlog (fun _ _ _ => TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
     case mss_pos =>
       -- the SMSS is kept or cut to a positive value
       intro four
