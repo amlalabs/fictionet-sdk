@@ -5207,6 +5207,26 @@ abbrev EstQuietCutSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoEstQuietCutStep : Prop := OtherGoKeptStepOf @EstQuietCutSlice
 
+/-- The arms of `DataQuietGoLeafResidual.other_go` at an ACK of nothing new (SEG.ACK at most
+SND.UNA) on a row that takes text (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2) past our SYN (ISS <
+SND.UNA): accepted with any text stopping before a retained FIN's run or absent
+(`TailGeometry`), or outside the window under RFC 9293 section 3.10.7.4's zero-window allowance;
+any recovery state and URG; an ECN-Echo cut on ESTABLISHED only. -/
+abbrev TakesTextQuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (c _c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
+    (ack : U64) : Prop :=
+  TcpLayerTopDataGeneralGoTakesText.TakesText c.state ∧ c.send.iss.val < c.send.una.val ∧
+    ¬ c.send.una.val < ack.val ∧
+    ((rxVerd c arv.segment = .accept ∧
+        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+      rxVerd c arv.segment = .outsideWindow) ∧
+    (c.state = .Established ∨ ¬ eceCut c sg)
+
+/-- The `ProcOut` of a `TakesTextQuietSlice` step, with the premises of
+`DataQuietGoLeafResidual.other_go` (proved in
+`TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds`). -/
+def OtherGoTakesTextQuietStep : Prop := OtherGoKeptStepOf @TakesTextQuietSlice
+
 /-- Three arms of `other_go` proved one by one give their union. -/
 theorem otherGoKeptStepOf_or3
     {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
@@ -5351,6 +5371,9 @@ structure DataQuietGoLeafResidual : Prop where
       -- Not an ESTABLISHED quiet ACK with an ECN-Echo cut
       -- (`EstQuietCutSlice`, `OtherGoEstQuietCutStep`):
       ¬ EstQuietCutSlice laws c c2 c' arv sg ack →
+      -- Not an ACK of nothing new on a row that takes text, accepted or of the zero-window
+      -- allowance (`TakesTextQuietSlice`, `OtherGoTakesTextQuietStep`):
+      ¬ TakesTextQuietSlice laws c c2 c' arv sg ack →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
       s'.key = s.key → s'.turn = s.turn →
@@ -5373,7 +5396,8 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
     (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
     (sackEntry : OtherGoEstSackEntryStep) (zeroWindow : OtherGoEstZeroWindowStep)
     (finWaitSame : OtherGoFinWaitSameStep)
-    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep) : DataQuietGoPlusStep := by
+    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
+    (takesTextQuiet : OtherGoTakesTextQuietStep) : DataQuietGoPlusStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -5417,6 +5441,12 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
   by_cases hcq : EstQuietCutSlice laws c c2 c' arv sg ack
   · -- An ESTABLISHED quiet ACK with an ECN-Echo cut: `OtherGoEstQuietCutStep`.
     exact quietCut hcq hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
+      hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
+      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+  by_cases htq : TakesTextQuietSlice laws c c2 c' arv sg ack
+  · -- An ACK of nothing new on a row that takes text: `OtherGoTakesTextQuietStep`.
+    exact takesTextQuiet htq hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
       hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -5579,7 +5609,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                   (fun ⟨_, k, _⟩ => hnoKept k)
                     (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k)
                     (fun hcw => absurd (hest.symm.trans hcw.1) (by intro h0; cases h0))
-                    hbs hzw hfw hcs hcq hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                    hbs hzw hfw hcs hcq htq hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
                 hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
@@ -5593,7 +5623,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
             (fun ⟨_, k, _⟩ => hnoKept k)
                   (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k)
                   (fun hcw => absurd (hest.symm.trans hcw.1) (by intro h0; cases h0))
-                  hbs hzw hfw hcs hcq hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                  hbs hzw hfw hcs hcq htq hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   · by_cases hbq : c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
           TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
           (ack.val < c.send.una.val ∨
@@ -5706,7 +5736,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
                 hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
                 (fun ⟨h1, h3, h4, _⟩ => hbase ⟨h1, hRows.est_recv_fin at_ c hslot h1, h3, h4⟩)
-                  hbq hbt hb1 hb2 hb3 hbs hzw hfw hcs hcq hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+                  hbq hbt hb1 hb2 hb3 hbs hzw hfw hcs hcq htq hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
 
 section Producers
 
@@ -5718,7 +5748,8 @@ theorem dataQuietEst_plus_of_leaf (leaf : DataQuietGoLeafResidual)
     (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
     (sackEntry : OtherGoEstSackEntryStep) (zeroWindow : OtherGoEstZeroWindowStep)
     (finWaitSame : OtherGoFinWaitSameStep)
-    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep) :
+    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
+    (takesTextQuiet : OtherGoTakesTextQuietStep) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -5744,7 +5775,8 @@ theorem dataQuietEst_plus_of_leaf (leaf : DataQuietGoLeafResidual)
   have hopen : IsOpenDataState row.state := by simp [IsOpenDataState, hst]
   exact dataQuiet_open_step_plus now effective b proto dg src dst net bytes sy ce at_ row
     hb ha hn hd huni hsy hce relPlus hclk htarg hopen hnotDue
-    (dataQuietGoPlusStep_of_leaf leaf keptJoin closeWait sackEntry zeroWindow finWaitSame estCut quietCut)
+    (dataQuietGoPlusStep_of_leaf leaf keptJoin closeWait sackEntry zeroWindow finWaitSame estCut quietCut
+      takesTextQuiet)
 
 /-- **Direct `TcpTopInvPlus` discharge of `dataQuietOther`** (`FinWait1`, `FinWait2`,
 `CloseWait`) from `DataQuietGoLeafResidual`. -/
@@ -5752,7 +5784,8 @@ theorem dataQuietOther_plus_of_leaf (leaf : DataQuietGoLeafResidual)
     (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
     (sackEntry : OtherGoEstSackEntryStep) (zeroWindow : OtherGoEstZeroWindowStep)
     (finWaitSame : OtherGoFinWaitSameStep)
-    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep) :
+    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
+    (takesTextQuiet : OtherGoTakesTextQuietStep) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -5780,7 +5813,8 @@ theorem dataQuietOther_plus_of_leaf (leaf : DataQuietGoLeafResidual)
     rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   exact dataQuiet_open_step_plus now effective b proto dg src dst net bytes sy ce at_ row
     hb ha hn hd huni hsy hce relPlus hclk htarg hopen hnotDue
-    (dataQuietGoPlusStep_of_leaf leaf keptJoin closeWait sackEntry zeroWindow finWaitSame estCut quietCut)
+    (dataQuietGoPlusStep_of_leaf leaf keptJoin closeWait sackEntry zeroWindow finWaitSame estCut quietCut
+      takesTextQuiet)
 
 /-- **End-to-end `DataArrivePlus` producer over `TcpTopInvPlus`** from `dataDuePlus` and
 `DataQuietGoLeafResidual`. -/
@@ -5794,7 +5828,8 @@ theorem dataArrive_plus_of_due_and_leaf
     (closeWait : OtherGoCloseWaitStep) (sackEntry : OtherGoEstSackEntryStep)
     (zeroWindow : OtherGoEstZeroWindowStep)
     (finWaitSame : OtherGoFinWaitSameStep)
-    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep) :
+    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
+    (takesTextQuiet : OtherGoTakesTextQuietStep) :
     DataArrivePlus mem laws config key := by
   intro s l h now b relPlus phase
   obtain ⟨at_, row, htarg, hopen⟩ := phase
@@ -5830,7 +5865,8 @@ theorem dataArrive_plus_of_due_and_leaf
         exact tcpTopInvPlus_of_obsEq hroute.1 relClk
     exact dataQuiet_open_step_plus now effective b proto dg src dst net bytes sy ce at_ row
       hb ha hn hd huni hsy hce relPlusB hclk htarg' hopen hnotDueB
-      (dataQuietGoPlusStep_of_leaf leaf keptJoin closeWait sackEntry zeroWindow finWaitSame estCut quietCut)
+      (dataQuietGoPlusStep_of_leaf leaf keptJoin closeWait sackEntry zeroWindow finWaitSame estCut quietCut
+      takesTextQuiet)
 
 end Producers
 

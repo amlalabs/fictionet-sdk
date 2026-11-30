@@ -1854,7 +1854,8 @@ theorem tcp_meets_rfc_discharged
           TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
           TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
           TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
-          TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds))
+          TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+          TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds))
       dataQuietLeaf TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
       TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
       TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
@@ -1862,6 +1863,7 @@ theorem tcp_meets_rfc_discharged
       TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
       TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
       TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+      TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
@@ -1879,7 +1881,8 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
         TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
         TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
-        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds)
+        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds)
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf)
       closeGoInputs matchedArriveRecords)
     hp4Hz
